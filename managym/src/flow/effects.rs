@@ -496,17 +496,42 @@ impl Game {
         maximum.map(|size| size.max(0) as usize)
     }
 
-    /// Whether damage can be prevented: no effect says it can't (CR 615.12).
-    pub(crate) fn damage_can_be_prevented(&self, combat: bool) -> bool {
+    /// Whether damage from `source` can be prevented: no effect says it
+    /// can't (CR 615.12).
+    pub(crate) fn damage_can_be_prevented(&self, source: Option<ObjectId>, combat: bool) -> bool {
+        let kinds = [DamageKind::Any, DamageKind::Combat, DamageKind::Noncombat];
         // `player_has` reads printed statics as well as resolved effects.
         !(0..2).any(|seat| {
-            [DamageKind::Any, DamageKind::Combat, DamageKind::Noncombat]
+            let player = PlayerId(seat);
+            kinds
                 .into_iter()
                 .filter(|kind| kind.includes(combat))
-                .any(|kind| {
-                    self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented(kind))
-                })
+                .any(|kind| self.player_has(player, &Modification::DamageCantBePrevented(kind)))
+                || self.sourced_damage_unpreventable(player, source, combat)
         })
+    }
+
+    /// Whether `player`'s statics or effects make damage from `source`
+    /// unpreventable ("damage dealt by creatures you control", CR 615.12).
+    fn sourced_damage_unpreventable(
+        &self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        combat: bool,
+    ) -> bool {
+        let covers = |modification: &Modification, controller, origin| {
+            matches!(modification, Modification::SourcesDamageCantBePrevented { kind, sources }
+                if kind.includes(combat)
+                    && self.damage_source_matches(sources, controller, origin, source))
+        };
+        self.player_effects(player).any(|effect| {
+            effect
+                .source_object
+                .is_some_and(|origin| covers(&effect.modification, effect.controller, origin))
+        }) || (!self.with_layer_board(|board| board.player_modifications[player.0].is_empty())
+            && self.layer_board().player_modifications[player.0]
+                .iter()
+                .any(|rule| covers(&rule.modification, rule.controller, rule.source) && rule.applies(self)))
     }
 
     /// Whether spells and abilities can be countered: no effect says they

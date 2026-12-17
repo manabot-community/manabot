@@ -5813,6 +5813,22 @@ fn modification_sentence(
             };
             format!("{damage} can't be prevented{until}")
         }
+        Modification::SourcesDamageCantBePrevented { kind, sources } => {
+            let damage = match kind {
+                DamageKind::Any => "Damage",
+                DamageKind::Combat => "Combat damage",
+                DamageKind::Noncombat => "Noncombat damage",
+            };
+            let by = match &**sources {
+                DamageSource::Matching { whose, predicate: Some(predicate) } => format!(
+                    "{}{}",
+                    predicate_description(predicate, "sources"),
+                    if whose.is_any() { "" } else { " you control" }
+                ),
+                _ => "sources".to_string(),
+            };
+            format!("{damage} that would be dealt by {by} can't be prevented{until}")
+        }
         Modification::EachCreatureAttacksAndAvoidsController => format!(
             "Each creature attacks each combat if able and attacks a player other than {} if able{until}",
             if affected.is_you() { "you" } else { "the effect's controller" }

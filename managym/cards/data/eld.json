@@ -1544,5 +1544,57 @@
       {"replace": "EntersWithCounters", "on": "This", "kind": "wish", "count": 3}
     ],
     "text_box": "This artifact enters with three wish counters on it.\n{1}, {T}, Remove a wish counter from this artifact: Search your library for a card, put it into your hand, then shuffle. An opponent gains control of this artifact. Activate only during your turn."
+  },
+  {
+    "key": "eld.questing_beast",
+    "scryfall_id": "5357e802-2d25-48d3-a188-101c142787b7",
+    "name": "Questing Beast",
+    "mana_cost": "{2}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["vigilance", "deathtouch", "haste"],
+    "statics": [
+      {"BlockRestriction": {"CantBeBlockedBy": {"card_type": "Creature", "max_power": 2}}},
+      {
+        "static": "PlayerHas",
+        "modification": {
+          "SourcesDamageCantBePrevented": {
+            "kind": "Combat",
+            "sources": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}}
+          }
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "Opponent",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Planeswalker"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": "TriggeringAmount", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance, deathtouch, haste\nQuesting Beast can't be blocked by creatures with power 2 or less.\nCombat damage that would be dealt by creatures you control can't be prevented.\nWhenever Questing Beast deals combat damage to an opponent, it deals that much damage to target planeswalker that player controls."
   }
 ]

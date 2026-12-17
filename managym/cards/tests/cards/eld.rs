@@ -2682,3 +2682,57 @@ fn lovestruck_beast_reduced_to_one_one_can_attack_alone() {
         matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == beast)
     }));
 }
+
+fn questing_beast_cohort(extra: &[&str]) -> (Scenario, managym::state::game_object::PermanentId) {
+    let mut names = vec!["Questing Beast"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    let beast = s.force_permanent_on_battlefield(0, "Questing Beast");
+    crate::support::game::clear_summoning_sickness(&mut s, beast);
+    (s, beast)
+}
+
+fn questing_beast_attack(s: &mut Scenario, beast: managym::state::game_object::PermanentId) {
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(s, beast);
+}
+
+/// CR 615.12: combat damage dealt by creatures its controller controls can't
+/// be prevented, so a shield counter does not save a blocker from deathtouch.
+#[test]
+fn questing_beast_combat_damage_ignores_shield_counters() {
+    let (mut s, beast) = questing_beast_cohort(&["Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::game::set_counters(&mut s, giant, CounterKind::Shield, 1);
+    questing_beast_attack(&mut s, beast);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }));
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 0);
+}
+
+/// Scope: only combat damage. Noncombat damage stays preventable.
+#[test]
+fn questing_beast_leaves_noncombat_damage_preventable() {
+    let (mut s, _) = questing_beast_cohort(&["Hill Giant", "Lightning Bolt"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::game::set_counters(&mut s, giant, CounterKind::Shield, 1);
+    s.set_player_mana_pool(0, "R");
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+/// Daunt (power 2 or less can't block) and ruling 4: with no planeswalker
+/// to target, the trigger does nothing while the player takes the damage.
+#[test]
+fn questing_beast_is_not_blocked_by_small_creatures_and_hits_the_player() {
+    let (mut s, beast) = questing_beast_cohort(&["Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    questing_beast_attack(&mut s, beast);
+    s.advance_to_step(StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 16);
+}

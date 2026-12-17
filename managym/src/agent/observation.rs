@@ -1208,6 +1208,7 @@ impl ContinuousEffectData {
             | Modification::Control
             | Modification::HasAbilitiesOfSource
             | Modification::DamageCantBePrevented(_)
+            | Modification::SourcesDamageCantBePrevented { .. }
             | Modification::NothingCanBeCountered
             | Modification::EachCreatureAttacksAndAvoidsController => {}
         }
