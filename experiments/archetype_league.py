@@ -212,10 +212,10 @@ STAGE2_COEV_UPDATES = 600
 STAGE2_CHECKPOINT_EVERY = 300
 STAGE2_COEV_CHECKPOINT_EVERY = 200
 
-# Shared Colab G4 packing (4 runs <= 96 GiB VRAM; $10 Stage 1 + $15 Stage 2 = $25 cap).
+# Shared Colab G4 packing (4 runs <= 80 GiB usable VRAM on 96 GiB G4; $10 Stage 1 + $15 Stage 2 = $25 cap).
 COLAB_LEASE_HOURS = 11.9
-TRAIN_RESOURCES = Resources(vram_gb=22, ram_gb=12, vcpus=2)
-COEV_RESOURCES = Resources(vram_gb=24, ram_gb=14, vcpus=2)
+TRAIN_RESOURCES = Resources(vram_gb=18, ram_gb=12, vcpus=2)
+COEV_RESOURCES = Resources(vram_gb=22, ram_gb=14, vcpus=2)
 STAGE1_MAX_USD = Decimal("2.50")
 STAGE2_MAX_USD = Decimal("3.75")
 TRAIN_MAX_ATTEMPTS = 8
