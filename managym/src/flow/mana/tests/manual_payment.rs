@@ -456,6 +456,50 @@ fn rallier_counts_each_waterbend_or_mana_tap_once_at_priority() {
 }
 
 #[test]
+fn counted_sacrifices_keep_every_remaining_treasure_in_order() {
+    let player = PlayerId(0);
+    let name = "Magda, Brazen Outlaw";
+    let mut game = payment_game(343, [(name, 4), ("Forest", 36)]);
+    game.keep_opening_hands();
+    let magda = game.scenario_force_battlefield(player, name, true).unwrap();
+    let mut choices = Vec::new();
+    for _ in 0..6 {
+        let id = game.create_token("token.treasure", player).unwrap();
+        if choices.len() < 5 {
+            assert!(game.tap_permanent(id, false));
+        }
+        choices.push(game.live_permanent(id).object);
+    }
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: magda,
+        ability_index: 0,
+    };
+
+    // Only the last Treasure can pay an additional {1}.
+    let mut priced = game.clone();
+    let source = priced.live_permanent(magda).object;
+    priced.state[source].activated_abilities[0].mana_cost = ManaCost::parse("1");
+    priced.tick().unwrap();
+    step_action(&mut priced, activate.clone()).unwrap();
+    let eligible = |game: &Game| {
+        let (_, payment, component) = game.paying().unwrap();
+        game.announced_cost_objects(player, payment, component)
+    };
+    assert_eq!(eligible(&priced), choices[..5]);
+
+    game.tick().unwrap();
+    step_action(&mut game, activate).unwrap();
+    let select = |object| Action::SelectCard { player, object };
+    for _ in 0..5 {
+        assert_eq!(eligible(&game), choices);
+        let object = choices.remove(0);
+        step_action(&mut game, select(object)).unwrap();
+    }
+    assert_eq!(game.state.stack_objects.len(), 1);
+}
+
+#[test]
 fn counted_sacrifices_offer_only_cards_that_can_fund_delve() {
     use crate::state::card::AdditionalCost;
 

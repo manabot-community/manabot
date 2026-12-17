@@ -4735,7 +4735,7 @@ pub(crate) fn visit_visible_cards(
             .iter()
         {
             // A face-down card shows only to whoever may look at it.
-            if !game.hides_face_down_exile(*object_id, agent_player) {
+            if !visible.hides_exiled_card(*object_id) {
                 add_object(*object_id, ZoneType::Exile);
             }
         }

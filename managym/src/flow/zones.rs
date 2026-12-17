@@ -18,8 +18,8 @@ use crate::{
         game::{CastChoices, Game},
         identity::{DepartedObject, LatestAppearance, Transition},
         proposed_event::{
-            EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, PendingEvent,
-            ProposedEvent, ReplacementId, ZoneEntry,
+            EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, MoveKnowledge,
+            PendingEvent, ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{Asker, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
@@ -1602,6 +1602,7 @@ impl Game {
         old_zone: Option<ZoneType>,
         to_zone: ZoneType,
         entry: &ZoneEntry,
+        decklist_recorded: bool,
     ) -> Option<CardDefId> {
         let owner = self.state.entry_object(prior_object).owner;
         match old_zone {
@@ -1640,7 +1641,8 @@ impl Game {
             }
             // A visible face-down card can also lose its inspection permission.
             Some(zone)
-                if zone != ZoneType::Hand
+                if !decklist_recorded
+                    && zone != ZoneType::Hand
                     && (matches!(to_zone, ZoneType::Hand | ZoneType::Library)
                         || entry.is_face_down()) =>
             {
@@ -1692,12 +1694,12 @@ impl Game {
 
     /// Return the appearance minted by this move (CR 400.7), including
     /// the initial appearance of an object entering its first zone.
-    pub(crate) fn commit_zone_move(
+    pub(super) fn commit_zone_move(
         &mut self,
         prior: LatestAppearance,
         to_zone: ZoneType,
         mut entry: ZoneEntry,
-        shown_printing: Option<CardDefId>,
+        knowledge: MoveKnowledge,
         departing_lki: Option<PermanentLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> Option<Transition> {
@@ -1748,7 +1750,12 @@ impl Game {
                 );
             }
         }
-        let known_top = self.forget_zone_departure(prior_object, old_zone, to_zone, &entry);
+        let MoveKnowledge {
+            shown_printing,
+            decklist_recorded,
+        } = knowledge;
+        let known_top =
+            self.forget_zone_departure(prior_object, old_zone, to_zone, &entry, decklist_recorded);
         let holder = match (to_zone, entry.controller) {
             (ZoneType::Battlefield, Some(controller)) => controller,
             _ => owner,
