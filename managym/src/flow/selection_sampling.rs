@@ -16,6 +16,7 @@ use rand_chacha::ChaCha8Rng;
 
 use crate::{
     flow::{
+        cast_permission::FaceDownExile,
         decision::{
             CastOffer, Decision, EffectFrame, FrameCompletion, OfferedCards, ResolutionRef,
             SelectionDomain, SpendCompletion, SuspendedResolution,
@@ -41,6 +42,7 @@ use crate::{
 pub(crate) struct VisibleObjects<'a> {
     pub(crate) game: &'a Game,
     pub(crate) viewer: PlayerId,
+    face_down: Vec<Option<&'a FaceDownExile>>,
     public: OnceCell<Vec<ObjectId>>,
     opponent_hand: OnceCell<Vec<ObjectId>>,
     libraries: [OnceCell<Vec<ObjectId>>; 2],
@@ -48,6 +50,30 @@ pub(crate) struct VisibleObjects<'a> {
 }
 
 impl VisibleObjects<'_> {
+    /// A deck scan tests every exiled card. Keep the first record for each
+    /// live appearance (CR 400.7, 406.3) only for this immutable read.
+    pub(crate) fn index_exile(&mut self) {
+        let state = &self.game.state;
+        let records = &state.cast_permissions.face_down;
+        if records.len() <= 16 {
+            return;
+        }
+        self.face_down = vec![None; state.objects.len()];
+        for record in records {
+            if state.live(record.object).is_some() {
+                self.face_down[record.object.slot()].get_or_insert(record);
+            }
+        }
+    }
+
+    pub(crate) fn hides_exiled_card(&self, object: ObjectId) -> bool {
+        if self.face_down.is_empty() {
+            return self.game.hides_face_down_exile(object, self.viewer);
+        }
+        self.face_down[object.slot()]
+            .is_some_and(|record| record.hidden_from(self.game, self.viewer))
+    }
+
     pub(crate) fn public(&self) -> &[ObjectId] {
         self.public
             .get_or_init(|| self.game.pending_public_objects())
@@ -861,6 +887,7 @@ impl Game {
         VisibleObjects {
             game: self,
             viewer,
+            face_down: Vec::new(),
             public: OnceCell::new(),
             opponent_hand: OnceCell::new(),
             libraries: Default::default(),

@@ -161,7 +161,8 @@ impl DeckEvidence {
             }
         }
         let mut exact_objects = BTreeSet::new();
-        let visible_objects = game.visible_objects(viewer);
+        let mut visible_objects = game.visible_objects(viewer);
+        visible_objects.index_exile();
         let exposed_hand = visible_objects.opponent_hand();
         let exposed_library = visible_objects.library(owner);
         for &card in player.deck.iter().chain(player.sideboard.iter()) {
@@ -172,7 +173,7 @@ impl DeckEvidence {
             let visible = match zone {
                 ZoneType::Library => exposed_library.binary_search(&object).is_ok(),
                 ZoneType::Hand => exposed_hand.contains(&object),
-                _ => game.sees_printing(object, viewer),
+                _ => visible_objects.sees_printing(object),
             };
             if !visible && !captures.contains(&object) && !revealed.contains(&object) {
                 continue;

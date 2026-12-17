@@ -681,6 +681,57 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
 }
 
 #[test]
+fn exile_evidence_tracks_only_inspectable_copies_for_each_viewer() {
+    let mut game = game(&[("Island", 30)], &[]);
+    for owner in [OWNER, VIEWER] {
+        let viewer = PlayerId(1 - owner.0);
+        let mut visible = BTreeSet::new();
+        for i in 0..20 {
+            let top = game.library_from_top(owner).next().unwrap();
+            let object = game
+                .move_object_with_entry(
+                    game.latest_appearance(top).unwrap(),
+                    ZoneType::Exile,
+                    ZoneEntry {
+                        face_down: i != 0,
+                        ..Default::default()
+                    },
+                )
+                .unwrap()
+                .arrival
+                .into_id();
+            match i {
+                0 => {}
+                1 | 19 => game.let_look_at_face_down(object, FaceDownViewer::Player(viewer), None),
+                _ => continue,
+            }
+            visible.insert(object);
+        }
+        assert_eq!(DeckEvidence::read(&game, owner, &[]).exact_objects, visible);
+        assert_eq!(
+            game.known_decklist(viewer)
+                .unwrap()
+                .known_main
+                .values()
+                .sum::<usize>(),
+            3
+        );
+    }
+    game.state.disclosure = DecklistDisclosure::Open;
+    game.scenario_refresh_priority().unwrap();
+    for viewer in [VIEWER, OWNER] {
+        let owner = PlayerId(1 - viewer.0);
+        let before = DeckEvidence::read(&game, owner, &[]).exact_objects;
+        let mut branch = game.clone();
+        branch.determinize(viewer, 31).unwrap();
+        assert_eq!(
+            DeckEvidence::read(&branch, owner, &[]).exact_objects,
+            before
+        );
+    }
+}
+
+#[test]
 fn known_decklist_keeps_a_printing_after_a_conditioned_look_stops_showing_it() {
     use crate::state::ability::Condition;
 
