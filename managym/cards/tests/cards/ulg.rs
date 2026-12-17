@@ -647,3 +647,31 @@ fn memory_jar_swaps_hands_for_seven_cards_until_the_end_step() {
         .iter()
         .all(|card| zone_of(&s, *card) == Some(ZoneType::Hand)));
 }
+
+/// Ruling 2004-10-04: nobody, owner included, sees Memory Jar's exiled cards
+/// until they return to hand.
+#[test]
+fn memory_jar_exiled_cards_are_hidden_from_both_players_until_returned() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::resolve_everything;
+    use managym::agent::observation::Observation;
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Memory Jar", "Gray Ogre", "Hill Giant"]);
+    let jar = s.force_permanent_on_battlefield(0, "Memory Jar");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    activate(&mut s, jar, 0);
+    resolve_everything(&mut s);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let seen = Observation::for_player(s.game(), viewer);
+        assert!(
+            !seen
+                .agent_cards
+                .iter()
+                .chain(&seen.opponent_cards)
+                .any(|c| c.zone == ZoneType::Exile),
+            "exiled cards are not visible to {viewer:?}"
+        );
+    }
+}

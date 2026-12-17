@@ -1483,3 +1483,26 @@ fn caustic_bronco_loses_life_for_its_controller_or_each_opponent_by_last_known_s
         }
     }
 }
+
+/// Rulings 2024-04-12: the revealed card's X is 0 and a split card's mana value
+/// is the sum of its halves.
+#[test]
+fn caustic_bronco_reads_x_as_zero_and_split_cards_as_both_halves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_top},
+        play::{attack_with, resolve_everything},
+    };
+    use managym::flow::turn::StepKind;
+
+    for (card, mana_value) in [("Walking Ballista", 0), ("Consign // Oblivion", 7)] {
+        let mut s = five_color_setup(&["Caustic Bronco", card]);
+        let bronco = s.force_permanent_on_battlefield(0, "Caustic Bronco");
+        clear_summoning_sickness(&mut s, bronco);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let top = pin_top(&mut s, &[card])[0];
+        attack_with(&mut s, bronco);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Hand), "{card}");
+        assert_eq!(s.life(0), 20 - mana_value, "{card}");
+    }
+}

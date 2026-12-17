@@ -848,3 +848,43 @@ fn generous_ent_creates_a_food() {
     crate::support::play::enter_and_settle(&mut s, "Generous Ent");
     assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
 }
+
+/// Ruling 2024-11-08: Food is an artifact type, never a creature type, even on
+/// a creature like Generous Ent; the token is an artifact, not a creature.
+#[test]
+fn food_is_an_artifact_subtype_and_never_a_creature_type() {
+    let mut s = five_color_setup(&["Generous Ent"]);
+    crate::support::play::enter_and_settle(&mut s, "Generous Ent");
+    let [food] = s.battlefield_permanents_named(0, "Food Token")[..] else {
+        panic!("no Food");
+    };
+    let types = &s.game().characteristics(food).types;
+    assert!(types.is_artifact() && !types.is_creature());
+    assert!(!managym::state::subtype::is_creature_type("Food"));
+}
+
+/// Ruling 2023-06-16: Palantír's target is chosen as the trigger goes on the
+/// stack; if the opponent stops being a legal target, the whole ability is
+/// removed: no counter, no scry, no draw or mill.
+#[test]
+fn palantir_of_orthanc_does_nothing_when_its_target_becomes_illegal() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{counters_of, hand, library},
+        play::resolve_everything,
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Palantír of Orthanc", "Crystal Barricade", "Gray Ogre"]);
+    let palantir = s.force_permanent_on_battlefield(0, "Palantír of Orthanc");
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    assert_eq!(s.game().state.stack_objects.len(), 1, "trigger is on the stack");
+    let (cards_in_hand, cards_in_library) = (hand(&s, 0).len(), library(&s, 0).len());
+    s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, palantir, CounterKind::Influence), 0);
+    assert_eq!((hand(&s, 0).len(), library(&s, 0).len()), (cards_in_hand, cards_in_library));
+}

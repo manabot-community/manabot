@@ -499,3 +499,89 @@ fn phyrexian_metamorph_copies_a_creature_and_is_also_an_artifact() {
     assert!(types.is_artifact() && types.is_creature());
     assert_eq!(s.game().characteristics(copy).pt(), (2, 2));
 }
+
+fn metamorph_copying(
+    s: &mut crate::support::game::Scenario,
+    copied: Option<managym::state::game_object::Target>,
+) -> managym::state::game_object::ObjectId {
+    use crate::support::play::{choose, pay_rest, resolve_top};
+    use managym::agent::action::Action;
+    let card = crate::support::play::cast(s, "Phyrexian Metamorph");
+    spend_colorless(s);
+    pay_rest(s);
+    resolve_top(s);
+    match copied {
+        Some(target) => assert!(s.choose_target(target)),
+        None => choose(s, |a| matches!(a, Action::Decline { .. })),
+    }
+    settle(s);
+    card
+}
+
+/// Rulings 2011-06-01: declining to copy leaves a 0/0 artifact creature that
+/// dies; copying a noncreature artifact is no longer a creature; copying a
+/// copy copies what it copied; a token's original characteristics are copied
+/// but the copy is not a token; counters, tapped state and noncopy effects are
+/// not copied; X is zero.
+#[test]
+fn phyrexian_metamorph_copies_exactly_the_copiable_values() {
+    use crate::support::game::set_counters;
+    use crate::support::inspect::{current_object, permanent_of};
+    use crate::support::play::enter_and_settle;
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    // Declined: enters as a 0/0 artifact creature and dies.
+    let mut s = five_color_setup(&["Phyrexian Metamorph", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = metamorph_copying(&mut s, None);
+    assert!(permanent_of(&s, card).is_none());
+
+    // A noncreature artifact: only an artifact.
+    let mut s = five_color_setup(&["Phyrexian Metamorph", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let card = metamorph_copying(&mut s, Some(Target::Permanent(ring)));
+    let copy = permanent_of(&s, card).expect("entered");
+    let types = &s.game().characteristics(copy).types;
+    assert!(types.is_artifact() && !types.is_creature());
+
+    // A copy of a copy, and no tapped state, counters or noncopy effects.
+    let mut s = five_color_setup(&["Phyrexian Metamorph", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let first = metamorph_copying(&mut s, Some(Target::Permanent(ogre)));
+    let first_copy = permanent_of(&s, first).expect("entered");
+    assert_eq!(s.game().characteristics(first_copy).pt(), (2, 2));
+    assert!(!s.game().state.permanents[first_copy].as_ref().unwrap().tapped);
+    let second = metamorph_copying(&mut s, Some(Target::Permanent(first_copy)));
+    let second_copy = permanent_of(&s, second).expect("entered");
+    assert_eq!(current_object(&s, second).name, "Gray Ogre");
+    assert!(s.game().characteristics(second_copy).types.is_artifact());
+
+    // A token: its original characteristics, but not a token.
+    let mut s = five_color_setup(&["Phyrexian Metamorph", "Prosperous Innkeeper"]);
+    enter_and_settle(&mut s, "Prosperous Innkeeper");
+    let [treasure] = s.battlefield_permanents_named(0, "Treasure Token")[..] else {
+        panic!("no Treasure");
+    };
+    let card = metamorph_copying(&mut s, Some(Target::Permanent(treasure)));
+    assert_eq!(current_object(&s, card).name, "Treasure Token");
+    assert_eq!(current_object(&s, card).kind(), managym::state::game_object::ObjectKind::Card);
+
+    // X in the copied mana cost is zero: a copied Walking Ballista enters empty.
+    let mut s = five_color_setup(&["Phyrexian Metamorph", "Walking Ballista"]);
+    let ballista = s.force_permanent_on_battlefield(1, "Walking Ballista");
+    set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 3);
+    let card = metamorph_copying(&mut s, Some(Target::Permanent(ballista)));
+    assert!(permanent_of(&s, card).is_none(), "0/0 Ballista with no counters dies");
+}
+
+/// Ruling 2011-06-01: the copied permanent's enters triggers fire for the copy.
+#[test]
+fn phyrexian_metamorph_copy_triggers_the_copied_enters_ability() {
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Phyrexian Metamorph", "Generous Ent"]);
+    let ent = s.force_permanent_on_battlefield(1, "Generous Ent");
+    metamorph_copying(&mut s, Some(Target::Permanent(ent)));
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
