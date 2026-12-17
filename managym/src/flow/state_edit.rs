@@ -783,7 +783,7 @@ impl Game {
                 },
                 ..Default::default()
             };
-            self.forget_zone_departure(object, Some(from), to, &entry)
+            self.forget_zone_departure(object, Some(from), to, &entry, false)
         };
         if from == ZoneType::Exile {
             self.state

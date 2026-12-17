@@ -681,6 +681,78 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
 }
 
 #[test]
+fn exile_returns_preserve_seen_copies_across_public_moves_and_shuffles() {
+    for telepathy in [false, true] {
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("viewer", counts(&[("Forest", 29), ("Telepathy", 1)])),
+            PlayerConfig::new("owner", counts(&[("Island", 30)])),
+        ]);
+        setup.decklists = DecklistDisclosure::Closed.into();
+        let mut game = Game::new(setup, 7, false);
+        game.keep_opening_hands();
+        if telepathy {
+            game.scenario_force_battlefield(VIEWER, "Telepathy", true)
+                .unwrap();
+            game.scenario_refresh_priority().unwrap();
+        }
+        let mut moves = Vec::new();
+        for i in 0..20 {
+            let top = game.library_from_top(OWNER).next().unwrap();
+            let exiled = game
+                .move_object_with_entry(
+                    game.latest_appearance(top).unwrap(),
+                    ZoneType::Exile,
+                    ZoneEntry {
+                        face_down: true,
+                        ..Default::default()
+                    },
+                )
+                .unwrap()
+                .arrival
+                .into_id();
+            if i == 0 {
+                game.let_look_at_face_down(exiled, FaceDownViewer::Player(VIEWER), None);
+            }
+            moves.push((exiled, ZoneType::Hand));
+        }
+        // A newly public copy must count together with the inspectable
+        // copy before it disappears into the hidden hand.
+        moves.swap(0, 12);
+        let top = game.library_from_top(OWNER).next().unwrap();
+        moves.insert(10, (top, ZoneType::Graveyard));
+        let mut single = game.clone();
+        for &(object, to) in &moves {
+            let _ = single
+                .move_object_with_entry(
+                    single.latest_appearance(object).unwrap(),
+                    to,
+                    ZoneEntry::default(),
+                )
+                .unwrap();
+        }
+        let proposals = moves
+            .into_iter()
+            .map(|(object, to)| game.zone_move_proposal(object, to, ZoneEntry::default()));
+        let batch = game.event_batch(EventBinding::None, proposals);
+        game.complete_immediate_batch(batch);
+        // Match the pre-publication ledger. Telepathy sees the last
+        // arrival at refresh, after the final departure scan.
+        let seen = |g: &Game| g.seen.as_ref().unwrap()[VIEWER.0].main.clone();
+        assert_eq!(seen(&game), seen(&single));
+        for branch in [&mut game, &mut single] {
+            branch.refresh_visible_cards();
+            branch.shuffle_library(OWNER);
+        }
+        assert_eq!(seen(&game), seen(&single));
+        assert_eq!(main(&game), main(&single));
+        assert_eq!(
+            main(&game),
+            counts(&[("Island", if telepathy { 28 } else { 2 })])
+        );
+    }
+}
+
+#[test]
 fn exile_evidence_tracks_only_inspectable_copies_for_each_viewer() {
     let mut game = game(&[("Island", 30)], &[]);
     for owner in [OWNER, VIEWER] {
@@ -700,6 +772,12 @@ fn exile_evidence_tracks_only_inspectable_copies_for_each_viewer() {
                 .unwrap()
                 .arrival
                 .into_id();
+            if i == 18 {
+                let mut indexed = game.visible_objects(viewer);
+                indexed.index_exile();
+                assert!(indexed.hides_exiled_card(object));
+                assert!(!indexed.hides_exiled_card(top));
+            }
             match i {
                 0 => {}
                 1 | 19 => game.let_look_at_face_down(object, FaceDownViewer::Player(viewer), None),

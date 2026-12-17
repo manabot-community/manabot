@@ -70,8 +70,9 @@ impl VisibleObjects<'_> {
         if self.face_down.is_empty() {
             return self.game.hides_face_down_exile(object, self.viewer);
         }
-        self.face_down[object.slot()]
-            .is_some_and(|record| record.hidden_from(self.game, self.viewer))
+        self.face_down[object.slot()].is_some_and(|record| {
+            record.object == object && record.hidden_from(self.game, self.viewer)
+        })
     }
 
     pub(crate) fn public(&self) -> &[ObjectId] {
