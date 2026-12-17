@@ -91,8 +91,11 @@ mod currency_converter {
     /// Nonland cards come back as a 2/2 black Rogue, not a Treasure.
     #[test]
     fn converts_a_nonland_to_a_rogue() {
-        let mut s =
-            five_color_unfunded_setup(&["Currency Converter", "Thrill of Possibility", "Gray Ogre"]);
+        let mut s = five_color_unfunded_setup(&[
+            "Currency Converter",
+            "Thrill of Possibility",
+            "Gray Ogre",
+        ]);
         force_lands(&mut s, 0, "Mountain", 2);
         let conv = s.force_permanent_on_battlefield(0, "Currency Converter");
         clear_summoning_sickness(&mut s, conv);
@@ -109,7 +112,9 @@ mod currency_converter {
         settle(&mut s);
         assert_eq!(zone_of(&s, now(&s, fodder)), Some(ZoneType::Graveyard));
         assert_eq!(s.battlefield_permanents_named(0, "Rogue Token").len(), 1);
-        assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Treasure Token")
+            .is_empty());
     }
 
     /// The trigger says "from your graveyard": a card Rest in Peace already
@@ -138,7 +143,9 @@ mod currency_converter {
         settle(&mut s);
         assert_eq!(zone_of(&s, now(&s, fodder)), Some(ZoneType::Exile));
         assert!(s.battlefield_permanents_named(0, "Rogue Token").is_empty());
-        assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Treasure Token")
+            .is_empty());
     }
 
     /// A land linked before Rest in Peace arrived is still a land card when the

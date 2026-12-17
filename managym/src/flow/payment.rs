@@ -1987,12 +1987,21 @@ impl Game {
         payment: &PaymentProgress,
         resolving: &EffectFrame,
     ) -> bool {
+        self.opponent_effect_bars_components(payment, resolving, &payment.owed)
+    }
+
+    fn opponent_effect_bars_components(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &EffectFrame,
+        components: &[CostComponent],
+    ) -> bool {
         if payment.entry.is_some() {
             return false;
         }
         let cause = resolving.resolving_controller.unwrap_or(resolving.controller);
         use crate::state::effect::Modification;
-        payment.owed.iter().any(|component| {
+        components.iter().any(|component| {
             let rule = match component {
                 CostComponent::Discard
                 | CostComponent::DiscardMatching(_)
@@ -2122,6 +2131,7 @@ impl Game {
     ) -> bool {
         let (source, frame) = self.resolution_payment_frame(payment, resolving);
         self.can_pay_remaining_tail(payment, resolving)
+            && !self.opponent_effect_bars_components(payment, resolving, branch)
             && branch.iter().all(|part| {
                 self.can_pay_component(payment.player, source, &frame, part, &payment.receipt)
             })

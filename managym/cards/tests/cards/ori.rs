@@ -1492,8 +1492,8 @@ fn jace_vryns_prodigy_transformed_by_a_spell_dies_without_loyalty() {
         inspect::zone_of,
         play::{cast_card, resolve_top},
     };
-    use managym::state::game_object::Target;
     use managym::state::ability::{Effect, ObjectSelector, TargetSpec};
+    use managym::state::game_object::Target;
 
     let mut s = five_color_setup(&["Jace, Vryn's Prodigy", "Unsummon"]);
     let jace = s.force_permanent_on_battlefield(0, "Jace, Vryn's Prodigy");

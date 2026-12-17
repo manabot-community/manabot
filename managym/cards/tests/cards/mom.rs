@@ -583,6 +583,53 @@ fn cr_701_53a_incubate_zero_makes_an_incubator_that_dies_when_transformed() {
         .is_empty());
 }
 
+/// CR 707.8a / XMage `IncubateTest`: a copy of an Incubator token has both
+/// faces, so it can still transform into a Phyrexian artifact creature.
+#[test]
+#[ignore = "e9cc54: a Metamorph copy of an Incubator token does not transform when {2} resolves"]
+fn cr_707_8a_a_copy_of_an_incubator_token_transforms() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        inspect::{can_activate, permanent_of},
+        play::{activate, cast, pay_rest, resolve_top, settle, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Phyrexian Metamorph", 2)]);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+
+    s.set_player_mana_pool(0, "UUUU");
+    let card = cast(&mut s, "Phyrexian Metamorph");
+    spend_colorless(&mut s);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+
+    let copy = permanent_of(&s, card).expect("the Metamorph entered as a copy");
+    s.set_player_mana_pool(0, "UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_activate(&s, copy),
+        "the copy keeps the transform ability"
+    );
+    activate(&mut s, copy, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    // The copy has no counters: transformed to the 0/0 Phyrexian face it dies
+    // (CR 704.5f), while the original Incubator is untouched.
+    assert!(permanent_of(&s, card).is_none());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Incubator Token"),
+        vec![token]
+    );
+}
+
 /// Doubling Season doubles Sunfall's Incubator token and, because the counters
 /// are part of the same entry, the +1/+1 counters it enters with
 /// (CR 614.1c, 701.53a; Phase `incubate.rs`).

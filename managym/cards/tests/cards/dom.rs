@@ -1251,7 +1251,10 @@ fn teferi_hero_of_dominaria_plus_one_can_untap_an_opponents_land() {
     let walker = teferi_hero_with(&mut s, 0);
     let theirs = s.force_permanent_on_battlefield(1, "Forest");
     next_precombat_main_of(&mut s, 0);
-    s.game_mut().state.permanents[theirs].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[theirs]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     activate(&mut s, walker, 0);
     resolve_top(&mut s);
     settle(&mut s);

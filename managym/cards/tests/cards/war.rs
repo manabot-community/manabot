@@ -1669,17 +1669,29 @@ fn nissa_who_shakes_the_world_plus_one_animates_a_land_for_good() {
 fn nissa_who_shakes_the_world_plus_one_has_no_creature_or_opposing_land_targets() {
     use crate::support::{
         inspect::counters_of,
-        play::{activate, resolve_top, settle},
+        play::{activate, next_precombat_main_of, resolve_top, settle},
     };
-    use managym::state::permanent::CounterKind;
+    use managym::state::{game_object::Target, permanent::CounterKind};
     let mut s = five_color_setup(&[NISSA, "Forest"]);
     let walker = walker_with(&mut s, NISSA, 5);
     let theirs = s.force_permanent_on_battlefield(1, "Forest");
+    let mine = s.force_permanent_on_battlefield(0, "Forest");
+    // Animate my Forest, making it a creature land.
+    activate(&mut s, walker, 0);
+    let _ = s.choose_target(Target::Permanent(mine));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 3);
+
+    // Next turn only a creature land and an opposing land remain: the +1 offers
+    // no target, resolves, and changes neither land.
+    next_precombat_main_of(&mut s, 0);
     activate(&mut s, walker, 0);
     resolve_top(&mut s);
     settle(&mut s);
+    assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 3);
     assert_eq!(counters_of(&s, theirs, CounterKind::PlusOnePlusOne), 0);
-    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 6);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 7);
 }
 
 /// −8: emblem making lands indestructible, then any number of Forests enter

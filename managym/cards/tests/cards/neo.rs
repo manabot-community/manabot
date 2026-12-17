@@ -879,7 +879,9 @@ mod fable_of_the_mirror_breaker {
         let reflection = permanent_named(&s, REFLECTION);
         let types = s.game().characteristics(reflection).types;
         assert!(types.is_creature());
-        assert!(types.types.contains(&managym::state::card::CardType::Enchantment));
+        assert!(types
+            .types
+            .contains(&managym::state::card::CardType::Enchantment));
     }
 
     /// Chapter III returns the Saga "under your control": a stolen Fable
@@ -890,8 +892,10 @@ mod fable_of_the_mirror_breaker {
         s.force_permanent_on_battlefield(0, FABLE);
         let saga = permanent_named(&s, FABLE);
         set_counters(&mut s, saga, CounterKind::Lore, 2);
-        s.game_mut().state.permanents[saga].as_mut().unwrap().controller =
-            managym::state::game_object::PlayerId(1);
+        s.game_mut().state.permanents[saga]
+            .as_mut()
+            .unwrap()
+            .controller = managym::state::game_object::PlayerId(1);
         s.advance_to_active_step(0, StepKind::Upkeep);
         s.advance_to_active_step(1, StepKind::Upkeep);
         s.advance_to_active_step(1, StepKind::Main);
