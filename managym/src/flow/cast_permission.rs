@@ -276,6 +276,21 @@ pub enum FaceDownViewer {
 }
 
 impl FaceDownExile {
+    pub(crate) fn hidden_from(&self, game: &Game, viewer: PlayerId) -> bool {
+        let permitted = |player| {
+            game.shares_information(viewer, player)
+                && self
+                    .condition
+                    .as_ref()
+                    .is_none_or(|condition| game.check_static_condition(condition, player))
+        };
+        !match &self.viewer {
+            None => false,
+            Some(FaceDownViewer::Player(player)) => permitted(*player),
+            Some(FaceDownViewer::Source { viewers, .. }) => viewers.iter().copied().any(permitted),
+        }
+    }
+
     pub fn new(object: ObjectId) -> Self {
         Self {
             object,
@@ -615,22 +630,8 @@ impl Game {
     /// A face-down card is hidden unless the viewer shares a permitted
     /// player's information and that player's permission condition holds.
     pub(crate) fn hides_face_down_exile(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        self.face_down_record(object).is_some_and(|record| {
-            let permitted = |player| {
-                self.shares_information(viewer, player)
-                    && record
-                        .condition
-                        .as_ref()
-                        .is_none_or(|condition| self.check_static_condition(condition, player))
-            };
-            !match &record.viewer {
-                None => false,
-                Some(FaceDownViewer::Player(player)) => permitted(*player),
-                Some(FaceDownViewer::Source { viewers, .. }) => {
-                    viewers.iter().copied().any(permitted)
-                }
-            }
-        })
+        self.face_down_record(object)
+            .is_some_and(|record| record.hidden_from(self, viewer))
     }
 
     /// `owner`'s face-down exiled cards hidden from `viewer`, in exile

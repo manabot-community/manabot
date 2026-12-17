@@ -172,7 +172,7 @@ impl DeckEvidence {
             let visible = match zone {
                 ZoneType::Library => exposed_library.binary_search(&object).is_ok(),
                 ZoneType::Hand => exposed_hand.contains(&object),
-                _ => game.sees_printing(object, viewer),
+                _ => visible_objects.sees_printing(object),
             };
             if !visible && !captures.contains(&object) && !revealed.contains(&object) {
                 continue;

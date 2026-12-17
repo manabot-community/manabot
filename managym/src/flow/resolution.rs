@@ -5315,12 +5315,23 @@ impl Game {
                 None
             }
             Effect::Remember { what } => {
-                for binding in self.capture_bindings(what, frame) {
-                    if !frame
+                let bindings = self.capture_bindings(what, frame);
+                let mut seen = (bindings.len() > 16).then(|| {
+                    frame
                         .remembered
                         .iter()
-                        .any(|existing| existing.object == binding.object)
-                    {
+                        .map(|binding| binding.object)
+                        .collect::<BTreeSet<_>>()
+                });
+                for binding in bindings {
+                    let new = match &mut seen {
+                        Some(seen) => seen.insert(binding.object),
+                        None => !frame
+                            .remembered
+                            .iter()
+                            .any(|existing| existing.object == binding.object),
+                    };
+                    if new {
                         frame.remembered.push(binding);
                     }
                 }
