@@ -1196,14 +1196,15 @@ impl Game {
     pub(super) fn stack_targeting_source(
         &self,
         stacked: &StackObject,
-        source: Option<AbilitySource>,
+        copy_face: Option<&Object>,
     ) -> TargetingSource {
         match stacked {
             StackObject::Spell(spell) => {
-                self.face_targeting_source(spell.controller, &self.state[spell.object])
+                let face = copy_face.unwrap_or_else(|| &self.state[spell.object]);
+                self.face_targeting_source(spell.controller, face)
             }
             StackObject::ActivatedAbility(_) | StackObject::TriggeredAbility(_) => {
-                self.ability_targeting_source(stacked.controller(), source)
+                self.ability_targeting_source(stacked.controller(), stacked.effect_source())
             }
         }
     }
@@ -2306,7 +2307,7 @@ impl Game {
         }
         let requirements = self.stack_target_requirements(stacked, None);
         let divisions = stacked.target_divisions();
-        let targeting = self.stack_targeting_source(stacked, source);
+        let targeting = self.stack_targeting_source(stacked, None);
         let mut slots: Vec<_> = stacked
             .targets()
             .iter()

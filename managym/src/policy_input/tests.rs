@@ -1059,11 +1059,7 @@ fn autumns_veil_projects_only_legal_targets_and_replays_the_choice() {
     let mut replay = game.clone();
     let cast = |id| move |a: &Action| matches!(a, Action::CastSpell {object, ..} if *object == id);
     replay_choice(&mut game, &mut replay, cast(veil));
-    for _ in 0..2 {
-        replay_choice(&mut game, &mut replay, |a| {
-            matches!(a, Action::PassPriority { .. })
-        });
-    }
+    replay_resolution(&mut game, &mut replay);
     replay_choice(&mut game, &mut replay, cast(bounce));
     let actions = &game.action_space().unwrap().actions;
     check_views(&game, |input| {
@@ -7241,6 +7237,12 @@ fn trigger_sources(game: &Game) -> Vec<ObjectId> {
         .collect()
 }
 
+fn replay_resolution(game: &mut Game, replay: &mut Game) {
+    for _ in 0..2 {
+        replay_choice(game, replay, pass_priority);
+    }
+}
+
 // Replay each native choice through the semantic offer at the same slot.
 fn replay_choice(game: &mut Game, replay: &mut Game, choose: impl Fn(&Action) -> bool) {
     use crate::{decision::Command, search_state::witness};
@@ -7316,12 +7318,6 @@ fn offspring_ability_loss_entry_views_and_replay() {
             predicate::CardPredicate,
         },
     };
-    fn resolve_top(game: &mut Game, replay: &mut Game) {
-        for _ in 0..2 {
-            replay_choice(game, replay, pass_priority);
-        }
-    }
-
     #[derive(Clone, Copy, PartialEq)]
     enum Entry {
         Paid,
@@ -7396,7 +7392,7 @@ fn offspring_ability_loss_entry_views_and_replay() {
                     matches!(a, Action::PayCost { .. })
                 }
             });
-            resolve_top(&mut game, &mut replay);
+            replay_resolution(&mut game, &mut replay);
 
             let check = |game: &Game, stacked: bool, expected: &[(i32, bool)]| {
                 check_views(game, |input| {
@@ -7449,11 +7445,11 @@ fn offspring_ability_loss_entry_views_and_replay() {
                         matches!(a, Action::Decline { .. })
                     });
                 }
-                resolve_top(&mut game, &mut replay);
+                replay_resolution(&mut game, &mut replay);
                 check(&game, true, &[(0, true)]);
             }
             if triggered {
-                resolve_top(&mut game, &mut replay);
+                replay_resolution(&mut game, &mut replay);
                 check(&game, false, &[(0, case == Respond), (1, false)]);
             }
         }
