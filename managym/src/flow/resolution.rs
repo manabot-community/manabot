@@ -1053,14 +1053,18 @@ pub(crate) struct ManaSplit {
 }
 
 impl ManaSplit {
-    fn output(&self, amounts: [u8; 6]) -> Effect {
-        Effect::add_mana(match &self.restriction {
+    fn output(&self, amounts: [u8; 6]) -> Mana {
+        match &self.restriction {
             Some(r) => Mana::restricted_to(r.clone(), amounts),
             None => Mana {
                 mana: amounts,
                 ..Default::default()
             },
-        })
+        }
+    }
+
+    pub(crate) fn chosen_mana(&self) -> Mana {
+        self.output(self.selected)
     }
 
     pub(super) fn pick(&mut self, mode: usize) -> Option<()> {
@@ -1089,13 +1093,13 @@ impl ManaSplit {
             if let Some(color) = self.colors.first() {
                 self.selected[*color as usize] += self.remaining;
             }
-            frame.queue.push_front(self.output(self.selected));
+            frame.queue.push_front(Effect::add_mana(self.chosen_mana()));
             return None;
         }
         let options = self
             .colors
             .iter()
-            .map(|&color| vec![self.output(Mana::single(color).mana)])
+            .map(|&color| vec![Effect::add_mana(self.output(Mana::single(color).mana))])
             .collect();
         frame.mana_split = Some(self);
         Some(Decision::ChooseOption {
