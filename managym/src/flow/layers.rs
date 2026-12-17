@@ -1245,7 +1245,8 @@ impl ReadSet {
                     self.zone(*zone);
                 }
             }
-            EffectValue::SharedCardTypesWithExiledWithSource => {
+            EffectValue::SharedCardTypesWithExiledWithSource
+            | EffectValue::CardTypesAmongExiledWithSource => {
                 self.zone(ZoneType::Exile);
             }
             EffectValue::GraveyardsAtLeast { .. } => {
@@ -3491,6 +3492,11 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         match value {
             EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast => {
                 Some(self.game().source_spent_to_cast(self.source?.object, value))
+            }
+            EffectValue::CardTypesAmongExiledWithSource => {
+                let game = self.game();
+                let linked = game.linked_to_printed(self.source?.object);
+                Some(game.linked_exiled_card_types(linked).types.len() as i32)
             }
             _ => None,
         }

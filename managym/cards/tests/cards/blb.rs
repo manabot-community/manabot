@@ -2641,3 +2641,42 @@ fn thought_stalker_warlock_counts_life_lost_even_after_a_net_gain() {
 fn force_opp_hand(s: &mut Scenario) {
     crate::support::game::force_new_card_in_hand(s, 1, "Gray Ogre");
 }
+
+/// The +4/+4 and trample read the distinct card types among cards exiled with
+/// this creature (CR 607.2a, 205.2a): a multitype card contributes each of its
+/// types, and a card exiled with a different Curator contributes nothing.
+#[test]
+fn keen_eyed_curator_grows_at_four_card_types_among_its_own_exiled_cards() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&[
+        "Keen-Eyed Curator",
+        "Forest",
+        "Lightning Bolt",
+        "Crystal Barricade",
+        "Gray Ogre",
+    ]);
+    let curator = s.force_permanent_on_battlefield(0, "Keen-Eyed Curator");
+    let exile_from_graveyard = |s: &mut Scenario, name: &str| {
+        let card = plant_in_graveyard(s, 0, name);
+        crate::support::play::activate(s, curator, 0);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        spend_colorless(s);
+        resolve_top(s);
+        assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+    };
+    let pt = |s: &Scenario| {
+        let c = s.game().characteristics(curator);
+        (c.power, c.toughness, c.keywords.has(Keyword::Trample))
+    };
+    assert_eq!(pt(&s), (3, 3, false));
+    exile_from_graveyard(&mut s, "Forest");
+    exile_from_graveyard(&mut s, "Lightning Bolt");
+    exile_from_graveyard(&mut s, "Gray Ogre");
+    // Land, instant, creature: three types.
+    assert_eq!(pt(&s), (3, 3, false));
+    // An artifact creature adds only the artifact type it lacked: four total.
+    exile_from_graveyard(&mut s, "Crystal Barricade");
+    assert_eq!(pt(&s), (7, 7, true));
+}

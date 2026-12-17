@@ -965,6 +965,13 @@ impl ValueEnv for GameValueEnv<'_> {
             let exiled = self.game.linked_exiled_card_types(linked);
             return Some(spell.types.types.intersection(&exiled.types).count() as i32);
         }
+        if matches!(value, EffectValue::CardTypesAmongExiledWithSource) {
+            let linked = match self.frame {
+                Some(frame) => self.game.linked_ability_source(frame),
+                None => Some(self.game.linked_to_printed(self.source?)),
+            }?;
+            return Some(self.game.linked_exiled_card_types(linked).types.len() as i32);
+        }
         if let EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast = value {
             return Some(match self.frame {
                 Some(frame) => spent_to_cast(&frame.spent, value),

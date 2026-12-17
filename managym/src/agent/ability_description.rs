@@ -3027,6 +3027,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::SharedCardTypesWithExiledWithSource => {
             "the number of card types it shares with cards exiled with this".into()
         }
+        EffectValue::CardTypesAmongExiledWithSource => {
+            "the number of card types among cards exiled with this".into()
+        }
         EffectValue::MostPermanentsSharingName(predicate) => format!(
             "the greatest number of {} you control with the same name",
             predicate_description(predicate, "permanents"),

@@ -3222,6 +3222,9 @@ pub enum EffectValue {
     /// The number of card types the spell being cast shares with cards
     /// exiled with the cost reduction's source (CR 607.2a, 205.2a).
     SharedCardTypesWithExiledWithSource,
+    /// The number of distinct card types among cards still exiled with the
+    /// source's linked ability (CR 607.2a, 205.2a).
+    CardTypesAmongExiledWithSource,
     /// Excess damage (CR 120.4a) the resolution's latest damage instruction
     /// dealt to its permanent; 0 outside a resolution.
     ExcessDamage,
@@ -9424,7 +9427,9 @@ impl EffectValue {
             },
             Self::X => read == ContextRead::AnnouncedX,
             Self::TimesKicked => read == ContextRead::SourceCastPayment,
-            Self::SharedCardTypesWithExiledWithSource => read == ContextRead::SourceRecordedState,
+            Self::SharedCardTypesWithExiledWithSource | Self::CardTypesAmongExiledWithSource => {
+                read == ContextRead::SourceRecordedState
+            }
             Self::StationAmount => read == ContextRead::PaidCost,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
                 read == ContextRead::SourceCastPayment
@@ -9484,6 +9489,7 @@ impl EffectValue {
                 Needs::FRAME.union(Needs::TRIGGERING)
             }
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
+            Self::CardTypesAmongExiledWithSource => Needs::SOURCE,
             Self::X
             | Self::TimesKicked
             | Self::ChosenNumber
