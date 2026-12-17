@@ -7792,7 +7792,7 @@ impl Game {
         self.advance_mana_upfront().inspect_err(|_| {
             self.abort_announcement(Announcement::Mana);
         })?;
-        self.state.priority_mut().clear_loop_watch();
+        self.state.clear_loop_watch();
         Ok(())
     }
 
