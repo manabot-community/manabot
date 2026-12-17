@@ -1030,6 +1030,73 @@ fn input_reads_lone_flashback_offers_and_the_announced_spell() {
 }
 
 #[test]
+fn autumns_veil_projects_only_legal_targets_and_replays_the_choice() {
+    let [caster, opponent] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&[
+        "Autumn's Veil",
+        "Unsummon",
+        "Gray Ogre",
+        "Hill Giant",
+        "Opt",
+    ]);
+    let veil = hand_card(&mut game, caster, "Autumn's Veil");
+    let bounce = hand_card(&mut game, caster, "Unsummon");
+    let secrets = [
+        hand_card(&mut game, caster, "Island"),
+        hand_card(&mut game, opponent, "Opt"),
+    ]
+    .map(|id| game.state[id].definition_id.catalog_id().unwrap().0);
+    game.scenario_force_battlefield(caster, "Gray Ogre", true)
+        .unwrap();
+    let legal = ["Gray Ogre", "Hill Giant"].map(|name| {
+        Target::Permanent(
+            game.scenario_force_battlefield(opponent, name, true)
+                .unwrap(),
+        )
+    });
+    *game.state.mana_pool_mut(caster) = Mana::parse("GU").into();
+    game.scenario_refresh_priority().unwrap();
+    let mut replay = game.clone();
+    let cast = |id| move |a: &Action| matches!(a, Action::CastSpell {object, ..} if *object == id);
+    replay_choice(&mut game, &mut replay, cast(veil));
+    replay_resolution(&mut game, &mut replay);
+    replay_choice(&mut game, &mut replay, cast(bounce));
+    let actions = &game.action_space().unwrap().actions;
+    check_views(&game, |input| {
+        assert_eq!(
+            zone_definitions(input, ZoneType::Hand),
+            [secrets[input.viewer.0]]
+        );
+        let shields = input.edges.iter().filter(|edge| {
+            edge.kind == EdgeKind::Affects.word()
+                && input.nodes[edge.source]
+                    .programs
+                    .iter()
+                    .any(|text| text.contains(&field("spells_only")))
+        });
+        assert_eq!(shields.clone().count(), 2);
+        for shield in shields {
+            assert!(
+                matches!(&input.nodes[shield.target].data, NodeData::Player(player)
+                if player.is_viewer == i32::from(input.viewer == caster))
+            );
+        }
+        if input.viewer == caster {
+            let targets = offers(input).map(|edge| match actions[edge.offered.unwrap()] {
+                Action::ChooseTarget { target, .. } => target,
+                _ => panic!("expected a target"),
+            });
+            assert!(targets.eq(legal));
+        }
+    });
+    replay_choice(
+        &mut game,
+        &mut replay,
+        |a| matches!(a, Action::ChooseTarget {target, ..} if *target == legal[1]),
+    );
+}
+
+#[test]
 fn input_binds_each_force_of_negation_payment_and_keeps_the_hand_private() {
     use crate::state::{
         payment::{How, Toward},
@@ -7170,6 +7237,12 @@ fn trigger_sources(game: &Game) -> Vec<ObjectId> {
         .collect()
 }
 
+fn replay_resolution(game: &mut Game, replay: &mut Game) {
+    for _ in 0..2 {
+        replay_choice(game, replay, pass_priority);
+    }
+}
+
 // Replay each native choice through the semantic offer at the same slot.
 fn replay_choice(game: &mut Game, replay: &mut Game, choose: impl Fn(&Action) -> bool) {
     use crate::{decision::Command, search_state::witness};
@@ -7245,12 +7318,6 @@ fn offspring_ability_loss_entry_views_and_replay() {
             predicate::CardPredicate,
         },
     };
-    fn resolve_top(game: &mut Game, replay: &mut Game) {
-        for _ in 0..2 {
-            replay_choice(game, replay, pass_priority);
-        }
-    }
-
     #[derive(Clone, Copy, PartialEq)]
     enum Entry {
         Paid,
@@ -7325,7 +7392,7 @@ fn offspring_ability_loss_entry_views_and_replay() {
                     matches!(a, Action::PayCost { .. })
                 }
             });
-            resolve_top(&mut game, &mut replay);
+            replay_resolution(&mut game, &mut replay);
 
             let check = |game: &Game, stacked: bool, expected: &[(i32, bool)]| {
                 check_views(game, |input| {
@@ -7378,11 +7445,11 @@ fn offspring_ability_loss_entry_views_and_replay() {
                         matches!(a, Action::Decline { .. })
                     });
                 }
-                resolve_top(&mut game, &mut replay);
+                replay_resolution(&mut game, &mut replay);
                 check(&game, true, &[(0, true)]);
             }
             if triggered {
-                resolve_top(&mut game, &mut replay);
+                replay_resolution(&mut game, &mut replay);
                 check(&game, false, &[(0, case == Respond), (1, false)]);
             }
         }
