@@ -554,6 +554,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
             predicate: Box::new(CardPredicate::creature()),
             in_zone: None,
             owned_by: Actor::AnyPlayer,
+            controlled_by: Actor::AnyPlayer,
         },
         ObjectSelector::Zone(ZoneType::Hand),
         ObjectSelector::OutsideGame,

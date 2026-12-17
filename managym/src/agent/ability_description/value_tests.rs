@@ -49,7 +49,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 32] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 33] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 

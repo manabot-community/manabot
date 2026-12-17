@@ -1556,10 +1556,12 @@ mod tests {
             },
             Decision::PartitionPiles {
                 player,
+                chooser: player,
                 looked: vec![],
                 next: 0,
                 face_up: vec![],
                 public: false,
+                outcome: Default::default(),
             },
             Decision::ChoosePile {
                 player,
@@ -1567,6 +1569,7 @@ mod tests {
                 looked: vec![],
                 face_up: vec![],
                 public: false,
+                outcome: Default::default(),
             },
             Decision::OpponentSplitsRevealed {
                 player,
