@@ -390,7 +390,7 @@
   },
   {
     "key": "war.narset_parter_of_veils",
-    "scryfall_id": "4a292d75-ae06-41e7-bce9-a5331ba7a9be",
+    "scryfall_id": "8c39f9b4-02b9-4d44-b8d6-4fd02ebbb0c5",
     "name": "Narset, Parter of Veils",
     "mana_cost": "{1}{U}{U}",
     "supertypes": ["Legendary"],
@@ -453,7 +453,7 @@
   },
   {
     "key": "war.nissa_who_shakes_the_world",
-    "scryfall_id": "41e108a5-4e2f-42cf-9ea1-87bf3c0a2b7f",
+    "scryfall_id": "f857bbe4-5619-4733-a0c7-69700f2ef4f3",
     "name": "Nissa, Who Shakes the World",
     "mana_cost": "{3}{G}{G}",
     "supertypes": ["Legendary"],
@@ -575,7 +575,7 @@
   },
   {
     "key": "war.saheeli_sublime_artificer",
-    "scryfall_id": "12612d5c-9264-48bb-b5ad-21710c9f080c",
+    "scryfall_id": "5a10b543-d5d4-42a8-9ee8-dada59a2ad7e",
     "name": "Saheeli, Sublime Artificer",
     "mana_cost": "{1}{U/R}{U/R}",
     "supertypes": ["Legendary"],
@@ -640,7 +640,7 @@
   },
   {
     "key": "war.tamiyo_collector_of_tales",
-    "scryfall_id": "786d89de-da0c-47af-80ae-2734dc0514fc",
+    "scryfall_id": "76776b24-a2e1-4590-88e7-8a421baf2fc4",
     "name": "Tamiyo, Collector of Tales",
     "mana_cost": "{2}{U}{G}",
     "supertypes": ["Legendary"],
