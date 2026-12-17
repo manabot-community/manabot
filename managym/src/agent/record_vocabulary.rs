@@ -529,6 +529,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ],
     );
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule, ZeroLife);
+    witnesses!(out, EffectDuration;
+        EndOfTurn, Indefinite, WhileYouControlSource, UntilYourNextTurn, UntilEndOfYourNextTurn,
+        UntilSourceCastFromExile, ControllersNextUntapStep, YourNextUntapStep,
+        WhileSourceOnBattlefield, WhileSourceTapped, WhileAffectedHasCounter(counter),
+        EndOfCombat, WhileYouControlAffected, WhileAttached,
+    );
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
     witnesses!(out, CastAlternative; Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
     register_rules::<CastAlternative>(out, &CastAlternative::TextSwap(TextSwap::Overload));

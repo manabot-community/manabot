@@ -8636,3 +8636,32 @@ fn grist_in_hand_projects_its_off_battlefield_face_in_every_consumer() {
         .expect("observed Grist");
     assert_eq!((card.power, card.toughness), (1, 1));
 }
+
+/// CR 702.151b + CR 611.2b: a reconfigured Lion Sash's `WhileAttached` effect
+/// (and the other source/affected-bound durations) is an admitted program word
+/// with and without card frames.
+#[test]
+fn bound_continuous_durations_are_admitted_in_both_frame_layouts() {
+    let mut game = priority_fixture(&["Lion Sash"]);
+    let sash = game
+        .scenario_force_battlefield(PlayerId(0), "Lion Sash", true)
+        .unwrap();
+    let object = game.state.permanents[sash].as_ref().unwrap().object;
+    for duration in [
+        EffectDuration::WhileAttached,
+        EffectDuration::WhileYouControlAffected,
+        EffectDuration::WhileSourceTapped,
+    ] {
+        game.apply_continuous(
+            Some(object),
+            PlayerId(0),
+            [Affected::Object(object)],
+            Modification::RemoveTypes(vec![crate::state::card::CardType::Creature]),
+            duration,
+        );
+    }
+    game.scenario_refresh_priority().unwrap();
+    for card_frames in [false, true] {
+        admitted_input(&game, card_frames);
+    }
+}

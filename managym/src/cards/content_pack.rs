@@ -737,7 +737,7 @@ impl ContentPack {
                             "power": card.power,
                             "toughness": card.toughness, "kicker": card.optional_cost(),
                             "ward": card.ward().and_then(PaymentCost::mana),
-                            "is_token": row.kind == DefinitionKind::Token,
+                            "is_token": matches!(row.kind, DefinitionKind::Token | DefinitionKind::TokenBackFace),
                         });
                         if let Some(loyalty) = card.loyalty {
                             public["printed_loyalty"] = loyalty.into();
