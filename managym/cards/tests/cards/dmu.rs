@@ -1476,4 +1476,140 @@ mod serra_paragon {
         assert!(can_cast(&s, ogre));
         assert!(!can_cast(&s, angel));
     }
+
+    const FLUSH: &str = "20WWWWUUUUBBBBRRRRGGGG";
+
+    fn cast_from_graveyard(s: &mut Scenario, name: &str) -> ObjectId {
+        let card = move_from_library(s, 0, name, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(s, card);
+        settle(s);
+        card
+    }
+
+    /// XMage `testAetherworksMarvel`: a board wipe that kills Serra Paragon
+    /// and the permanent played with it together still exiles that permanent
+    /// and gains 2 life, because the granted ability looks back (CR 603.10a).
+    #[test]
+    fn a_simultaneous_wipe_still_exiles_the_played_permanent() {
+        let mut s = paragon_setup(&["Summit Sentinel", "Day of Judgment"]);
+        let sentinel = cast_from_graveyard(&mut s, "Summit Sentinel");
+        let wipe = crate::support::game::force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+        let life = s.life(0);
+        s.set_player_mana_pool(0, FLUSH);
+        cast_card(&mut s, wipe);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Serra Paragon").is_empty());
+        assert_eq!(zone_of(&s, sentinel), Some(ZoneType::Exile));
+        assert_eq!(s.life(0), life + 2);
+    }
+
+    /// XMage `testChromaticStar`: a sacrificed permanent fires both its own
+    /// dies trigger and the granted exile trigger.
+    #[test]
+    fn a_sacrificed_permanent_fires_its_own_trigger_and_the_granted_one() {
+        use crate::support::{inspect::{card_of, hand}, play::{activate, select_card}};
+        let mut s = paragon_setup(&["Summit Sentinel", "Goblin Bombardment"]);
+        let sentinel = cast_from_graveyard(&mut s, "Summit Sentinel");
+        let sentinel_card = card_of(&s, permanent_of(&s, sentinel).unwrap());
+        let outlet = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
+        s.set_player_mana_pool(0, FLUSH);
+        let (life, cards) = (s.life(0), hand(&s, 0).len());
+        activate(&mut s, outlet, 0);
+        assert!(s.choose_target(managym::state::game_object::Target::Player(
+            managym::state::game_object::PlayerId(1)
+        )));
+        select_card(&mut s, sentinel_card);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, sentinel), Some(ZoneType::Exile));
+        assert_eq!(s.life(0), life + 2, "granted trigger");
+        assert_eq!(hand(&s, 0).len(), cards + 1, "its own dies trigger");
+    }
+
+    /// A countered spell never becomes a permanent, so nothing triggers.
+    #[test]
+    fn a_countered_spell_gains_no_life() {
+        let mut s = paragon_setup(&["Gray Ogre", "Counterspell"]);
+        let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, ogre);
+        let life = s.life(0);
+        crate::support::cards::counter_pending_spell(&mut s, ogre, 1);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        assert_eq!(s.life(0), life);
+    }
+
+    /// Only your own turn, and only permanent spells: an opponent's turn and
+    /// an instant are both rejected, while the same card is offered on your turn.
+    #[test]
+    fn it_rejects_opponents_turns_and_instants_and_sorceries() {
+        use managym::flow::turn::StepKind;
+        let mut s = paragon_setup(&["Brazen Borrower", "Lightning Bolt"]);
+        let borrower = move_from_library(&mut s, 0, "Brazen Borrower", ZoneType::Graveyard);
+        let bolt = move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, borrower), "own turn");
+        assert!(!can_cast(&s, bolt), "an instant is not a permanent spell");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(0, FLUSH);
+        s.set_player_mana_pool(1, FLUSH);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        while s.action_space().player != Some(managym::state::game_object::PlayerId(0))
+            || s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority
+        {
+            s.pass_priority();
+        }
+        s.set_player_mana_pool(0, FLUSH);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, borrower), "not your turn");
+    }
+
+    /// Ruling: the exile trigger still gains the 2 life when the permanent
+    /// was already exiled from the graveyard in response.
+    #[test]
+    fn it_still_gains_life_when_the_card_is_exiled_in_response() {
+        let mut s = paragon_setup(&["Runeclaw Bear", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Forest");
+        let bear = cast_from_graveyard(&mut s, "Runeclaw Bear");
+        let permanent = permanent_of(&s, bear).unwrap();
+        let life = s.life(0);
+        bolt(&mut s, permanent);
+        crate::support::game::move_card(&mut s, bear, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bear), Some(ZoneType::Exile));
+        assert_eq!(s.life(0), life + 2);
+    }
+
+    /// Flickering Serra Paragon makes a new object, which has its own
+    /// once-each-turn allowance.
+    #[test]
+    fn flickering_serra_paragon_resets_the_turn_allowance() {
+        let mut s = paragon_setup(&["Runeclaw Bear", "Gray Ogre", "Unsummon"]);
+        s.force_permanent_on_battlefield(0, "Forest");
+        cast_from_graveyard(&mut s, "Runeclaw Bear");
+        let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, ogre), "allowance spent");
+        let [paragon] = s.battlefield_permanents_named(0, "Serra Paragon")[..] else {
+            panic!("one Paragon");
+        };
+        s.set_player_mana_pool(0, FLUSH);
+        crate::support::play::flicker_permanent(&mut s, paragon);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, ogre), "a new Serra Paragon is a new allowance");
+    }
+
+    /// An Adventure card's instant half is not a permanent spell, so only
+    /// the creature face is offered from the graveyard.
+    #[test]
+    fn only_the_creature_face_of_an_adventure_card_is_castable() {
+        use managym::state::card::SpellProfile;
+        let mut s = paragon_setup(&["Brazen Borrower"]);
+        let borrower = move_from_library(&mut s, 0, "Brazen Borrower", ZoneType::Graveyard);
+        s.set_player_mana_pool(0, FLUSH);
+        let profiles = crate::support::play::cast_profiles(&mut s, borrower);
+        assert_eq!(profiles, [SpellProfile::Front]);
+    }
 }
