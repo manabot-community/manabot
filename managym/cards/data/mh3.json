@@ -1169,7 +1169,7 @@
     "text_box": "Flying\nWhenever Tamiyo attacks, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhen you draw your third card in a turn, exile Tamiyo, then return her to the battlefield transformed under her owner's control.",
     "back_face": {
       "name": "Tamiyo, Seasoned Scholar",
-      "color_override": ["Blue"],
+      "color_override": ["Blue", "Green"],
       "supertypes": ["Legendary"],
       "types": ["Planeswalker"],
       "subtypes": ["Tamiyo"],
@@ -1187,7 +1187,8 @@
                   "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
                   "per": "Object",
                   "attackers": "Any",
-                  "attacked": "You"
+                  "attacked": "You",
+                  "attacked_kind": "PlayerOrPlaneswalker"
                 }
               },
               "frequency": "EachMatch",
@@ -1220,7 +1221,18 @@
             {
               "effect": "If",
               "condition": {"if": "TargetMatches", "predicate": {"colors_any": ["Green"]}},
-              "then": [{"effect": "AddMana", "mana": "{W}{U}{B}{R}{G}"}]
+              "then": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [{"effect": "AddMana", "mana": "{W}"}],
+                    [{"effect": "AddMana", "mana": "{U}"}],
+                    [{"effect": "AddMana", "mana": "{B}"}],
+                    [{"effect": "AddMana", "mana": "{R}"}],
+                    [{"effect": "AddMana", "mana": "{G}"}]
+                  ]
+                }
+              ]
             }
           ]
         },
