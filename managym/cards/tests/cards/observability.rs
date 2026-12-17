@@ -443,6 +443,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             },
         ),
         (true, Modification::NothingCanBeCountered),
+        (true, Modification::OpponentEffectsCantCauseDiscard),
+        (true, Modification::OpponentEffectsCantCauseSacrifice),
         (true, Modification::EachCreatureAttacksAndAvoidsController),
         permanent(Modification::replacement(
             ReplacementEffect::EntersWithCounters {
