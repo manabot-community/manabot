@@ -2645,6 +2645,33 @@ fn bone_shards_destroys_a_planeswalker() {
         .is_empty());
 }
 
+/// CR 601.2g-h: the sole creature can pay for the spell's {B} and then be
+/// sacrificed as its additional cost; Bone Shards still resolves.
+#[test]
+fn bone_shards_sacrifices_the_only_creature_that_paid_its_mana() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Bone Shards", "Birds of Paradise", "Hill Giant"]);
+    let birds = s.force_permanent_on_battlefield(0, "Birds of Paradise");
+    clear_summoning_sickness(&mut s, birds);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let shards = force_new_card_in_hand(&mut s, 0, "Bone Shards");
+    cast_card(&mut s, shards);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    assert_eq!(cost_offers(&s), ["Sacrifice Birds of Paradise"]);
+    s.step_action(0);
+    assert!(s
+        .battlefield_permanents_named(0, "Birds of Paradise")
+        .is_empty());
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+}
+
 /// Both costs are paid during casting (CR 601.2g-h): the sacrificed creature
 /// is already in the graveyard while Bone Shards waits on the stack.
 #[test]

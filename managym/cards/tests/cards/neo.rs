@@ -827,6 +827,43 @@ fn boseiju_search_can_be_declined() {
     assert!(s.battlefield_permanents_named(1, "Watery Grave").is_empty());
 }
 
+/// An indestructible target survives the Channel, but it is still the target
+/// of the ability, so its controller still gets the optional land search.
+#[test]
+fn boseiju_indestructible_target_survives_and_still_searches() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::offered_cards,
+        play::{activate_card, choose, pass_until, select_card, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&[
+        "Boseiju, Who Endures",
+        "Cascading Cataracts",
+        "Watery Grave",
+    ]);
+    let boseiju = move_to_hand(&mut s, "Boseiju, Who Endures");
+    let cataracts = s.force_permanent_on_battlefield(1, "Cascading Cataracts");
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, boseiju, 0);
+    assert!(s.choose_target(Target::Permanent(cataracts)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    let grave = offered_cards(&s)
+        .into_iter()
+        .find(|c| s.game().state[*c].name == "Watery Grave")
+        .expect("the target's controller may still search");
+    select_card(&mut s, grave);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Cascading Cataracts")
+            .len(),
+        1
+    );
+    assert_eq!(s.battlefield_permanents_named(1, "Watery Grave").len(), 1);
+}
+
 /// Otawara's Channel returns any artifact, creature, enchantment or
 /// planeswalker (yours included) but never a land.
 #[test]

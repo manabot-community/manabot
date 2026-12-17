@@ -3044,6 +3044,39 @@ fn arena_of_glory_plain_tap_adds_one_red_and_untaps() {
     assert!(!tapped(&s, arena));
 }
 
+/// CR 701.43b: a permanent that is still exerted can be exerted again the same
+/// turn once something untaps it (Deserted Temple); the new exert skips the
+/// controller's next untap step.
+#[test]
+fn arena_of_glory_re_exerts_after_deserted_temple_untaps_it_the_same_turn() {
+    let mut s = five_color_setup(&["Arena of Glory", "Deserted Temple"]);
+    s.allow_priority_floats();
+    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, arena, 0);
+    choose_mode(&mut s, 0);
+    assert!(tapped(&s, arena));
+    let temple = s.force_permanent_on_battlefield(0, "Deserted Temple");
+    s.set_player_mana_pool(0, "C");
+    activate(&mut s, temple, 0);
+    assert!(s.choose_target(Target::Permanent(arena)));
+    settle(&mut s);
+    assert!(
+        !tapped(&s, arena),
+        "Deserted Temple untapped the exerted Arena"
+    );
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, arena, 0);
+    choose_mode(&mut s, 0);
+    assert!(tapped(&s, arena));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, arena), "the second exert skips the next untap");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, arena), "and only the next one");
+}
+
 /// XMage `ArenaOfGloryTest.test_TwoCreatureHaste`: the exerted {R}{R} split
 /// across two one-drops hastes both; mana from a plain tap does not (CR 106.6).
 #[test]

@@ -4022,6 +4022,100 @@ fn reserved_counter_removals_project_permanent_and_kind() {
     }
 }
 
+/// CR 701.43a: a pending exerting mana fee projects its exert to both viewers
+/// in both layouts, and forks stay in lockstep with the original.
+#[test]
+fn exerting_mana_upfront_projects_exert_and_forks_in_lockstep() {
+    use crate::{
+        flow::decision::Decision,
+        search_state::witness,
+        state::{
+            ability::PaymentCost,
+            card::{ActivatedAbilityDefinition, TapCost},
+            mana::ManaCost,
+            payment::Toward,
+            predicate::CardPredicate,
+        },
+    };
+    let player = PlayerId(0);
+    let mut game = priority_fixture(
+        &["Gray Ogre"; 4]
+            .into_iter()
+            .chain(["Mountain"])
+            .collect::<Vec<_>>(),
+    );
+    game.mana_payment[player.0] = ManaPayment::Manual;
+    game.mana_floats[player.0] = crate::state::player::ManaFloats::All;
+    let source = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let helpers = [(); 2].map(|_| {
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap()
+    });
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let source_object = game.permanent_object(source).unwrap();
+    game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{R}"),
+        costs: vec![
+            PaymentCost::source(How::Exerted),
+            PaymentCost::Tap(
+                TapCost {
+                    predicate: CardPredicate::creature(),
+                    count: 2,
+                    another: false,
+                },
+                Toward::Printed,
+            ),
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("RRR"))].into(),
+        ..Default::default()
+    }];
+    hand_card(&mut game, player, "Gray Ogre");
+    game.refresh_priority_actions(player);
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == source),
+    );
+    let tapped = game.permanent_object(helpers[0]).unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == tapped),
+    );
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::ManaUpfront { tap_remaining: 1, ref activation, .. } if activation.exert_source
+    ));
+    let exerted = program(&PaymentCost::source(How::Exerted)).unwrap();
+    let holds = |tokens: &[Word]| tokens.windows(exerted.len()).any(|w| w == exerted);
+    check_views(&game, |input| {
+        if offers(input).count() == 0 {
+            return;
+        }
+        assert!(
+            input
+                .nodes
+                .iter()
+                .any(|n| n.programs.iter().any(|p| holds(p)))
+                || input.edges.iter().any(|e| holds(&e.literal)),
+            "the pending fee shows the exert"
+        );
+    });
+    let mut observed = game.fork_observed();
+    let mut unobserved = game.fork_unobserved();
+    let slot = step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    observed.step(slot).unwrap();
+    unobserved.step(slot).unwrap();
+    for fork in [&observed, &unobserved] {
+        assert_eq!(
+            witness(fork).legal_surface.hash,
+            witness(&game).legal_surface.hash
+        );
+    }
+}
+
 #[test]
 fn brynhildr_input_carries_put_lore_counter_on_source() {
     use crate::state::{
