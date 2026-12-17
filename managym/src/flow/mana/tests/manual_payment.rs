@@ -3236,7 +3236,8 @@ fn exerting_mana_upfront_decision_keeps_exert_across_snapshot() {
         )
     };
     assert!(exerts(env.fixture_game_mut()));
-    let context = |game: &Game| serde_json::to_string(&game.decision_context(player).unwrap()).unwrap();
+    let context =
+        |game: &Game| serde_json::to_string(&game.decision_context(player).unwrap()).unwrap();
     let live = context(env.fixture_game_mut());
     let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
     assert!(exerts(restored.fixture_game_mut()));
