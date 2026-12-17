@@ -203,3 +203,20 @@ fn leovold_draws_when_an_opponent_targets_its_controller_or_their_permanent() {
     settle_accepting(&mut s);
     assert_eq!(hand(&s, 0).len(), before, "no trigger for its own Bolt");
 }
+
+/// Ruling: one spell targeting Leovold's controller and a permanent they
+/// control triggers Leovold's ability once for each of them (CR 603.2c).
+#[test]
+fn leovold_triggers_once_for_each_of_its_controllers_targets_of_one_spell() {
+    let mut s = five_color_setup(&[LEOVOLD, "Twin Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, LEOVOLD);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = hand(&s, 1).len();
+    cast(&mut s, "Twin Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle_accepting(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 2);
+}
