@@ -1919,3 +1919,37 @@ mod slice_7 {
         assert!(castable(&mut s, oculus));
     }
 }
+
+/// CR 701.40 / 712.11 / 702.37e: a manifested double-faced card is a
+/// face-down 2/2 that can be turned up by its front face's mana cost.
+#[test]
+fn a_manifested_double_faced_card_turns_up_as_its_front_face() {
+    use crate::support::{
+        inspect::{now, permanent_named},
+        play::{cast, choose, resolve_top, select_card},
+    };
+    use managym::{agent::action::Action, state::player::ManaPayment};
+
+    let mut s = five_color_setup(&["Manifest Dread", "Jace, Vryn's Prodigy"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Manifest Dread");
+    let [jace, _] = pin_top(&mut s, &["Jace, Vryn's Prodigy", "Forest"])
+        .try_into()
+        .unwrap();
+    resolve_top(&mut s);
+    select_card(&mut s, jace);
+    let object = now(&s, jace);
+    let id = s.game().lookup_current_permanent(object).unwrap();
+    assert!(s.game().state[object].is_face_down());
+    let face_down = s.game().characteristics(id);
+    assert_eq!((face_down.power, face_down.toughness), (2, 2));
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |action| matches!(action, Action::TurnFaceUp { object: chosen, .. } if *chosen == object),
+    );
+    assert!(!s.game().state[object].is_face_down());
+    assert_eq!(s.game().state[object].name, "Jace, Vryn's Prodigy");
+    let _ = permanent_named(&s, "Jace, Vryn's Prodigy");
+}
