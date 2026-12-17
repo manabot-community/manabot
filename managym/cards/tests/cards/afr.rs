@@ -1358,4 +1358,24 @@ mod portable_hole {
             Some(ZoneType::Graveyard)
         );
     }
+
+    /// Counters on the exiled permanent cease to exist; the returning card is a
+    /// new object (CR 400.7, 610.3).
+    #[test]
+    fn returning_permanent_has_no_counters() {
+        use crate::support::{game::set_counters, inspect::counters_of};
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Portable Hole", "Llanowar Elves"]);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        set_counters(&mut s, elves, CounterKind::PlusOnePlusOne, 2);
+        let hole = enter_until_target(&mut s, "Portable Hole");
+        assert!(s.choose_target(Target::Permanent(elves)));
+        settle(&mut s);
+        let cur = crate::support::inspect::now(&s, hole);
+        move_card(&mut s, cur, ZoneType::Graveyard);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(1, "Llanowar Elves");
+        assert_eq!(back.len(), 1);
+        assert_eq!(counters_of(&s, back[0], CounterKind::PlusOnePlusOne), 0);
+    }
 }
