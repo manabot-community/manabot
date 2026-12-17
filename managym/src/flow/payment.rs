@@ -2441,12 +2441,28 @@ impl Game {
         excluded: Option<ObjectId>,
         predicate: &'a CardPredicate,
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        let asker = Asker::if_present(source);
+        self.graveyard_objects(player)
+            .filter(self.graveyard_exile_filter(source, excluded, predicate))
+    }
+
+    fn graveyard_objects(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
         self.state
             .zone_cards(ZoneType::Graveyard, player)
             .map(|card| self.state.object_of(card))
-            .filter(move |object| Some(*object) != excluded)
-            .filter(move |object| self.object_matches_predicate(*object, predicate, asker))
+    }
+
+    fn graveyard_exile_filter<'a>(
+        &'a self,
+        source: Option<ObjectId>,
+        excluded: Option<ObjectId>,
+        predicate: &'a CardPredicate,
+    ) -> impl Fn(&ObjectId) -> bool + 'a {
+        let asker = Asker::if_present(source);
+        let unconstrained = predicate.is_default();
+        move |&object| {
+            Some(object) != excluded
+                && (unconstrained || self.object_matches_predicate(object, predicate, asker))
+        }
     }
 
     fn graveyard_exile_source<A: Borrow<EffectiveActivation>>(
@@ -2573,8 +2589,9 @@ impl Game {
             | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => (predicate, 0),
             _ => return Vec::new(),
         };
-        let matches = self.pending_graveyard_matches(player, payment, predicate);
-        self.graveyard_choices(matches.collect(), remaining)
+        let mut cards = Vec::with_capacity(self.state.zones.size(ZoneType::Graveyard, player));
+        cards.extend(self.pending_graveyard_matches(player, payment, predicate));
+        self.graveyard_choices(cards, remaining)
     }
 
     fn pending_graveyard_matches<'a>(
@@ -2585,16 +2602,14 @@ impl Game {
     ) -> impl Iterator<Item = ObjectId> + 'a {
         let (source, excluded) = self.graveyard_exile_source(&payment.operation);
         let present = self
-            .graveyard_exile_matches(player, source, excluded, predicate)
+            .graveyard_objects(player)
             .filter(move |card| !reserved_graveyard_exiles(&payment.receipt).any(|id| id == *card));
         // CR 601.2h: a chosen discard or sacrifice can supply another card.
-        let arriving = std::iter::once_with(move || self.graveyard_arrivals(player, payment))
-            .flatten()
-            .filter(move |object| Some(*object) != excluded)
-            .filter(move |object| {
-                self.object_matches_predicate(*object, predicate, Asker::if_present(source))
-            });
-        present.chain(arriving)
+        let arriving =
+            std::iter::once_with(move || self.graveyard_arrivals(player, payment)).flatten();
+        present
+            .chain(arriving)
+            .filter(self.graveyard_exile_filter(source, excluded, predicate))
     }
 
     /// Cards available for delve or forage, in graveyard order (CR 111.8).

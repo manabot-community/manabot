@@ -3557,8 +3557,16 @@ fn filtered_exile_can_use_a_chosen_discard_or_sacrifice() {
         3
     );
     assert!(game.pay_with_object(PAYER, land).is_err());
-    for object in [discard, sacrifice, creature] {
+    for object in [discard, sacrifice] {
         let mut branch = game.fork_unobserved();
         branch.pay_with_object(PAYER, object).unwrap();
     }
+    game.pay_with_object(PAYER, creature).unwrap();
+    let mut arrivals = [discard, sacrifice];
+    arrivals.sort_by_key(|&id| (game.state[id].definition_id, id));
+    assert_eq!(
+        game.graveyard_exile_objects(PAYER, game.pending_payment(PAYER).unwrap()),
+        arrivals
+    );
+    assert!(game.pay_with_object(PAYER, creature).is_err());
 }
