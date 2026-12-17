@@ -35,7 +35,7 @@ use crate::{
             PaymentCost, Program, PropertyValue,
         },
         card::{
-            ActivatedAbilityDefinition, CardType, CardTypeSet, EffectiveActivation, Restriction,
+            ActivatedAbilityDefinition, CardTypeSet, EffectiveActivation, Restriction,
             SacrificeCost, TapCost,
         },
         game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
@@ -272,6 +272,24 @@ pub enum CostComponent {
 }
 
 impl CostComponent {
+    pub(super) fn check_graveyard_threshold(&self) -> Result<(), &'static str> {
+        match self {
+            Self::ExileFromGraveyardSymbols {
+                min_symbols,
+                symbols,
+                ..
+            } => (symbols >= min_symbols)
+                .then_some(())
+                .ok_or("more mana symbols are owed"),
+            Self::ExileFromGraveyardCardTypes {
+                min_types, types, ..
+            } => (types.len() >= usize::from(*min_types))
+                .then_some(())
+                .ok_or("more card types are owed"),
+            _ => Err("the current cost cannot be completed"),
+        }
+    }
+
     /// How an object this component takes is paid: sacrificed or returned.
     fn object_cost_how(&self) -> How {
         match self {
@@ -1922,7 +1940,7 @@ impl Game {
             } => {
                 let mut among = *types;
                 for object in self.cost_objects(player, source, frame, component, receipt) {
-                    among.extend(self.graveyard_card_types(object).iter());
+                    among.extend(self.state[object].types.types);
                 }
                 among.len() >= usize::from(*min_types)
             }
@@ -3312,6 +3330,20 @@ impl Game {
     ) -> Result<(), AgentError> {
         let mut payment = self.pending_payment(player)?.clone();
         let permanent = self.state.permanent_of(object);
+        let reserve_exile = |payment: &mut Payment| {
+            if !self
+                .graveyard_exile_objects(player, payment)
+                .contains(&object)
+            {
+                return Err(AgentError(
+                    "not a graveyard card this cost can exile".into(),
+                ));
+            }
+            payment
+                .receipt
+                .contribute(object, How::Exiled, Toward::GraveyardExile);
+            Ok(())
+        };
         match payment.owed[0].clone() {
             CostComponent::TapPower {
                 power,
@@ -3531,17 +3563,7 @@ impl Game {
                 min_symbols,
                 symbols,
             } => {
-                if !self
-                    .graveyard_exile_objects(player, &payment)
-                    .contains(&object)
-                {
-                    return Err(AgentError(
-                        "not a graveyard card this cost can exile".into(),
-                    ));
-                }
-                payment
-                    .receipt
-                    .contribute(object, How::Exiled, Toward::GraveyardExile);
+                reserve_exile(&mut payment)?;
                 let gained =
                     u16::try_from(self.graveyard_symbols(object, color)).unwrap_or(u16::MAX);
                 payment.owed[0] = CostComponent::ExileFromGraveyardSymbols {
@@ -3556,18 +3578,8 @@ impl Game {
                 min_types,
                 mut types,
             } => {
-                if !self
-                    .graveyard_exile_objects(player, &payment)
-                    .contains(&object)
-                {
-                    return Err(AgentError(
-                        "not a graveyard card this cost can exile".into(),
-                    ));
-                }
-                payment
-                    .receipt
-                    .contribute(object, How::Exiled, Toward::GraveyardExile);
-                types.extend(self.graveyard_card_types(object).iter());
+                reserve_exile(&mut payment)?;
+                types.extend(self.state[object].types.types);
                 payment.owed[0] = CostComponent::ExileFromGraveyardCardTypes {
                     predicate,
                     min_types,
@@ -3703,29 +3715,14 @@ impl Game {
                 self.finish_tap_power(&mut payment);
                 self.advance_payment(player, payment)
             }
-            CostComponent::ExileFromGraveyardSymbols {
-                min_symbols,
-                symbols,
-                ..
-            } => {
-                if symbols < min_symbols {
-                    return Err(AgentError("more mana symbols are owed".into()));
-                }
+            component => {
+                component
+                    .check_graveyard_threshold()
+                    .map_err(|msg| AgentError(msg.into()))?;
                 let mut payment = payment.clone();
                 payment.owed.remove(0);
                 self.advance_payment(player, payment)
             }
-            CostComponent::ExileFromGraveyardCardTypes {
-                min_types, types, ..
-            } => {
-                if types.len() < usize::from(*min_types) {
-                    return Err(AgentError("more card types are owed".into()));
-                }
-                let mut payment = payment.clone();
-                payment.owed.remove(0);
-                self.advance_payment(player, payment)
-            }
-            _ => Err(AgentError("the current cost cannot be completed".into())),
         }
     }
 
@@ -3749,20 +3746,9 @@ impl Game {
     ) -> bool {
         let mut among = CardTypeSet::default();
         for object in self.graveyard_exile_matches(player, Some(spell), Some(spell), predicate) {
-            among.extend(self.graveyard_card_types(object).iter());
+            among.extend(self.state[object].types.types);
         }
         among.len() >= usize::from(min_types)
-    }
-
-    /// The card types of the graveyard card `object` (CR 205.2a).
-    fn graveyard_card_types(&self, object: ObjectId) -> CardTypeSet {
-        match self.card_property(object, ObjectProperty::CardTypes) {
-            Some(PropertyValue::Set(words)) => <CardType as strum::VariantArray>::VARIANTS
-                .iter()
-                .filter(|ty| words[0] >> **ty as u32 & 1 == 1)
-                .collect(),
-            _ => CardTypeSet::default(),
-        }
     }
 
     fn finish_tap_power(&mut self, payment: &mut Payment) {
