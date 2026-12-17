@@ -1850,9 +1850,23 @@ impl Observation {
                 action_space_type: space.kind,
                 actions: if expose_actions {
                     let mut descriptions = TriggerDescriptions::default();
+                    let taps = game
+                        .paying()
+                        .filter(|(_, payment, _)| {
+                            payment.paying_mana() && game.state.suspended_decision.is_none()
+                        })
+                        .map(|(player, payment, _)| {
+                            game.published_help_taps(player, payment, &space.actions)
+                        });
                     game.actions_with_trigger_frames(agent_player, &space.actions)
                         .map(|(action, trigger)| {
-                            Self::action_option(visible, action, trigger, &mut descriptions)
+                            Self::action_option(
+                                visible,
+                                action,
+                                trigger,
+                                &mut descriptions,
+                                taps.as_ref(),
+                            )
                         })
                         .collect()
                 } else {
@@ -3294,6 +3308,7 @@ impl Observation {
         action: &Action,
         trigger: Option<(&'a PendingTrigger, usize)>,
         descriptions: &mut TriggerDescriptions<'a>,
+        taps: Option<&crate::flow::payment::HelpTapChoices<'_>>,
     ) -> ActionOption {
         let (trigger, frame) = trigger.unzip();
         let game = visible.game;
@@ -3353,7 +3368,7 @@ impl Observation {
             route_mana_value,
             quota_type,
             play_route,
-            description: game.action_description_with_trigger(action, trigger, descriptions),
+            description: game.action_description_with_trigger(action, trigger, descriptions, taps),
             continuation_index: frame.filter(|_| action.player() == visible.viewer),
             action_type: action.action_type(),
             pays_directly: matches!(action, Action::WaterbendTap { .. }),
