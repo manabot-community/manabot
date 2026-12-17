@@ -2603,6 +2603,48 @@ fn bone_shards_requires_exactly_one_additional_cost() {
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
 }
 
+/// CR 601.2a-b: with Bone Shards as the only card in hand (the spell leaves the
+/// hand to be cast, so nothing else can be discarded) and no creature to
+/// sacrifice, the additional cost cannot be paid and the spell is not offered.
+#[test]
+fn bone_shards_is_not_castable_as_the_last_card_with_no_creature() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::can_cast,
+    };
+    let mut s = five_color_unfunded_setup(&["Bone Shards", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "B");
+    let shards = force_new_card_in_hand(&mut s, 0, "Bone Shards");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, shards));
+}
+
+/// Bone Shards destroys a planeswalker as well as a creature.
+#[test]
+fn bone_shards_destroys_a_planeswalker() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, set_counters},
+        play::{cast_card, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Bone Shards", "Gray Ogre", "Chandra, Flameshaper"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let walker = s.force_permanent_on_battlefield(1, "Chandra, Flameshaper");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    s.set_player_mana_pool(0, "B");
+    let shards = force_new_card_in_hand(&mut s, 0, "Bone Shards");
+    cast_card(&mut s, shards);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(walker)));
+    }
+    s.step_action(0);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Chandra, Flameshaper")
+        .is_empty());
+}
+
 /// Both costs are paid during casting (CR 601.2g-h): the sacrificed creature
 /// is already in the graveyard while Bone Shards waits on the stack.
 #[test]
