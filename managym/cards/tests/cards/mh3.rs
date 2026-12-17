@@ -3620,3 +3620,61 @@ fn shifting_woodland_still_resolves_after_delirium_is_lost_in_response() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(woodland).pt(), (2, 2));
 }
+
+/// XMage `ShiftingWoodlandTest.test_Copy_StopOnLTB_DeathTrigger`: the copied
+/// creature's dies trigger fires from last-known information, and the card
+/// that reaches the graveyard is Shifting Woodland (CR 400.7, 603.10a).
+#[test]
+fn shifting_woodland_copy_dies_trigger_fires_and_it_is_woodland_in_the_graveyard() {
+    use crate::support::inspect::find_owned_card_off_battlefield;
+    let mut s = five_color_unfunded_setup(&[
+        "Shifting Woodland",
+        "Solemn Simulacrum",
+        "Sol Ring",
+        "Lightning Bolt",
+        "Mountain",
+    ]);
+    let (woodland, simulacrum) = woodland_copies(&mut s, "Solemn Simulacrum");
+    activate_woodland(&mut s, woodland, simulacrum);
+    assert_eq!(s.game().characteristics(woodland).pt(), (2, 2));
+    let woodland_card = card_of(&s, woodland);
+    let cards = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(woodland)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    let woodland_card = crate::support::inspect::now(&s, woodland_card);
+    assert_eq!(zone_of(&s, woodland_card), Some(ZoneType::Graveyard));
+    assert_eq!(
+        find_owned_card_off_battlefield(&s, 0, "Shifting Woodland"),
+        woodland_card,
+        "the card in the graveyard is Shifting Woodland, not the copied card"
+    );
+    assert_eq!(
+        hand(&s, 0).len(),
+        cards + 1,
+        "the copied Solemn Simulacrum's dies trigger drew a card"
+    );
+}
+
+/// XMage `ShiftingWoodlandTest.test_Copy_MDFC` (CR 712.8a): copying a modal
+/// double-faced card in the graveyard copies only its front face.
+#[test]
+fn shifting_woodland_copies_only_the_front_face_of_a_modal_double_faced_card() {
+    let mut s = five_color_setup(&[
+        "Shifting Woodland",
+        "Jennifer Walters",
+        "Sol Ring",
+        "Lightning Bolt",
+        "Mountain",
+    ]);
+    let (woodland, jennifer) = woodland_copies(&mut s, "Jennifer Walters");
+    activate_woodland(&mut s, woodland, jennifer);
+    assert_eq!(
+        s.game().characteristics(woodland).pt(),
+        (2, 3),
+        "front face power and toughness, not the 6/6 back face"
+    );
+}
