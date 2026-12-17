@@ -691,7 +691,7 @@ mod intrepid_adversary {
     use crate::support::{
         game::{five_color_setup, move_card},
         inspect::{counters_of, library_card},
-        play::{choose, settle},
+        play::{choose, choose_mode, pay_rest, settle},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
@@ -699,7 +699,7 @@ mod intrepid_adversary {
     };
 
     /// Enter Intrepid Adversary with `pool` floating, pay `{1}{W}` `times`
-    /// times, then stop; the reflexive trigger is left on the stack.
+    /// times; the reflexive trigger is left on the stack.
     fn enter_paying(pool: &str, times: usize) -> crate::support::game::Scenario {
         let mut s = five_color_setup(&["Intrepid Adversary"]);
         let id = library_card(&mut s, 0, "Intrepid Adversary");
@@ -709,11 +709,11 @@ mod intrepid_adversary {
         s.pass_priority();
         s.pass_priority();
         s.pass_priority();
-        for _ in 0..times {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        }
-        if s.action_space().kind != ActionSpaceKind::Priority {
+        if times == 0 {
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        } else {
+            choose_mode(&mut s, times);
+            crate::support::play::pay_committed(&mut s);
         }
         s
     }
@@ -779,35 +779,17 @@ mod intrepid_adversary {
         assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
     }
 
-    /// Untapped lands pay Intrepid Adversary's `{1}{W}` through the
-    /// resolution payment, whether the player taps lands by hand or lets the
-    /// engine do it. Ancient Tomb's `{C}{C}` plus two Plains should pay
-    /// `{1}{W}` twice; that shape is the open reproducer below.
-    #[test]
-    fn untapped_lands_pay_the_resolution_payment() {
-        pay_with_lands(ManaPayment::Manual, &["Plains", "Plains"], 1);
-        pay_with_lands(ManaPayment::Auto, &["Plains", "Plains"], 1);
-    }
-
-    #[test]
-    #[ignore = "80c075: Ancient Tomb + 2 Plains cannot pay {1}{W} twice (manual: PayOrNot omits Plains taps and PayCost after the Tomb floats {C}{C}; auto: first payment spends both Plains)"]
-    fn ancient_tomb_and_plains_pay_the_resolution_payment_twice() {
-        pay_with_lands(
-            ManaPayment::Manual,
-            &["Ancient Tomb", "Plains", "Plains"],
-            2,
-        );
-        pay_with_lands(ManaPayment::Auto, &["Ancient Tomb", "Plains", "Plains"], 2);
-    }
-
-    /// Enter Intrepid Adversary with only `lands` to pay, tapping them by hand
-    /// under `ManaPayment::Manual`, and pay `times` times.
-    fn pay_with_lands(payment: ManaPayment, lands: &[&str], times: i32) {
+    fn count_choice(payment: ManaPayment, sources: &[&str]) -> crate::support::game::Scenario {
         use crate::support::game::five_color_unfunded_setup;
-        let mut s = five_color_unfunded_setup(&["Intrepid Adversary", "Plains", "Ancient Tomb"]);
+        let mut s = five_color_unfunded_setup(&[
+            "Intrepid Adversary",
+            "Plains",
+            "Ancient Tomb",
+            "Sol Ring",
+        ]);
         s.game_mut().mana_payment[0] = payment;
-        for land in lands {
-            s.force_permanent_on_battlefield(0, land);
+        for source in sources {
+            s.force_permanent_on_battlefield(0, source);
         }
         let id = library_card(&mut s, 0, "Intrepid Adversary");
         move_card(&mut s, id, ZoneType::Battlefield);
@@ -815,27 +797,71 @@ mod intrepid_adversary {
         s.pass_priority();
         s.pass_priority();
         s.pass_priority();
-        for _ in 0..times {
-            while !s
+        s
+    }
+
+    fn pay_with_sources(payment: ManaPayment, sources: &[&str], count: usize, life: i32) {
+        let mut s = count_choice(payment, sources);
+        s.assert_exact_restore(|s| choose_mode(s, count));
+        if payment == ManaPayment::Manual {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            assert!(!s
                 .action_space()
                 .actions
                 .iter()
-                .any(|a| matches!(a, Action::PayCost { .. }))
-            {
-                choose(&mut s, |a| {
-                    matches!(
-                        a,
-                        Action::ActivateAbility { .. } | Action::ChooseMode { .. }
-                    )
-                });
-            }
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+                .any(|a| matches!(a, Action::Decline { .. })));
+            s.assert_exact_restore(pay_rest);
+        } else {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         }
-        if s.action_space().kind != ActionSpaceKind::Priority {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        }
+        assert_eq!(s.game().state.stack_objects.len(), 1);
         settle(&mut s);
-        assert_eq!(valor(&s), times, "{payment:?} {lands:?}");
+        assert_eq!(valor(&s), count as i32);
+        assert_eq!(s.life(0), life);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    #[test]
+    fn untapped_lands_pay_the_resolution_payment() {
+        for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+            pay_with_sources(payment, &["Plains", "Plains"], 1, 20);
+            pay_with_sources(payment, &["Sol Ring", "Plains", "Plains"], 2, 20);
+        }
+    }
+
+    #[test]
+    fn ancient_tomb_and_plains_pay_the_resolution_payment_twice() {
+        for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+            pay_with_sources(payment, &["Ancient Tomb", "Plains", "Plains"], 2, 18);
+        }
+    }
+
+    #[test]
+    fn one_payment_spares_ancient_tomb() {
+        let mut s = count_choice(ManaPayment::Auto, &["Ancient Tomb", "Plains", "Plains"]);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(valor(&s), 1);
+        assert_eq!(s.life(0), 20);
+        let tomb = s.battlefield_permanents_named(0, "Ancient Tomb")[0];
+        assert!(!crate::support::inspect::tapped(&s, tomb));
+    }
+
+    #[test]
+    fn insufficient_sources_create_no_trigger() {
+        for source in ["Ancient Tomb", "Plains"] {
+            let mut s = count_choice(ManaPayment::Auto, &[source]);
+            assert!(matches!(
+                s.action_space().actions.as_slice(),
+                [Action::Decline { .. }]
+            ));
+            s.step_action(0);
+            assert!(s.game().state.stack_objects.is_empty());
+            assert_eq!(valor(&s), 0);
+            assert_eq!(s.life(0), 20);
+            let land = s.battlefield_permanents_named(0, source)[0];
+            assert!(!crate::support::inspect::tapped(&s, land));
+        }
     }
 
     /// Creatures you control are only buffed while Intrepid Adversary is on
@@ -852,9 +878,7 @@ mod intrepid_adversary {
         s.pass_priority();
         s.pass_priority();
         s.pass_priority();
-        for _ in 0..2 {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        }
+        choose_mode(&mut s, 2);
         settle(&mut s);
         assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
         let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];

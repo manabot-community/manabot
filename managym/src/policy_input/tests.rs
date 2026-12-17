@@ -8404,3 +8404,47 @@ fn mana_split_projects_remaining_and_chosen_colors() {
         }
     }
 }
+
+#[test]
+fn intrepid_adversary_offers_only_payable_counts_to_the_chooser() {
+    let mut game = priority_fixture(&["Intrepid Adversary"]);
+    let player = PlayerId(0);
+    hand_card(&mut game, player, "Intrepid Adversary");
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("WWWWWW"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    for _ in 0..4 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let actions = &game.action_space().unwrap().actions;
+    assert!(matches!(
+        actions.as_slice(),
+        [
+            Action::ChooseMode { mode: 1, .. },
+            Action::ChooseMode { mode: 2, .. },
+            Action::Decline { .. }
+        ]
+    ));
+    assert_eq!(
+        game.action_description(&actions[1]).as_deref(),
+        Some("Pay {2}{W}{W} (2 times)")
+    );
+    for card_frames in [false, true] {
+        for viewer in [player, PlayerId(1)] {
+            let input = project_for_player(&game, viewer, usize::MAX, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(offers(&input).count(), if viewer == player { 3 } else { 0 });
+        }
+    }
+    let hash = game.state.deterministic_hash();
+    for mode in [0, 3, 128, usize::MAX] {
+        assert!(game
+            .execute_decision_action(&Action::ChooseMode { player, mode })
+            .is_err());
+        assert_eq!(game.state.deterministic_hash(), hash);
+    }
+}

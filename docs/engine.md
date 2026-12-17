@@ -5341,10 +5341,11 @@ Repeatable mana optional payments (`Effect::OptionalPayment` with `repeat: true`
 and a nonzero `PaymentCost::Mana`, such as Intrepid Adversary's *"you may pay
 {1}{W} any number of times"*) and `Effect::OptionalManaPaymentX` (such as
 Wildborn Preserver) both suspend on `Decision::ChoosePaymentX` (CR 608.2d,
-608.2g, 605.3a): the payer chooses an affordable count (`1..=max` or `Decline`)
-checked against all legal mana abilities (`SourcePolicy::All`, including
+608.2g, 605.3a). The payer declines or chooses an affordable count. Repetitions
+start at one. X starts at the printed minimum, so Wildborn Preserver can pay
+zero and still trigger. The engine checks all legal mana abilities (`SourcePolicy::All`, including
 multi-mana and damage-dealing sources such as Ancient Tomb or Sol Ring), then
-pays the full combined cost (`N × unit` or `{X}`) as one committed
+collects the full combined cost (`N × unit` or `{X}`) as one committed
 `PaymentProgress` with no second pay-or-decline confirmation. For example, when
 Intrepid Adversary enters with Ancient Tomb and two Plains untapped at 20 life,
 the prompt offers `Pay {1}{W} (1 time)`, `Pay {2}{W}{W} (2 times)`, and
@@ -5468,8 +5469,9 @@ When Wildborn Preserver's trigger resolves, the graph links the resolving abilit
 to the Preserver. Each payable value of X (evaluated across all legal mana
 abilities) carries the instructions for the reflexive trigger. Choosing a value
 commits `{X}` directly with no second pay-or-decline confirmation (paying
-immediately under `mana_payment="auto"` or forced sources, or opening only the
-committed source-selection payment under `mana_payment="manual"`). After
+immediately under `mana_payment="auto"`). Under `mana_payment="manual"`, the
+payer selects sources for the committed cost. With trivial skipping disabled,
+even a lone `PayCost` appears. After
 payment, the reflexive trigger on the stack shows the chosen X. Declining skips
 the payment and the reflexive trigger. Repeatable mana optional payments such as
 Intrepid Adversary use the same count-choice prompt: the question shows the unit

@@ -1507,7 +1507,8 @@ Their [ownership and authoring contract](../docs/engine.md#resolution-contracts)
 covers ordinary mana, repeatable mana, life and waterbend without a card-specific
 decision. Repeatable mana `Effect::OptionalPayment` (such as Intrepid Adversary)
 and `OptionalManaPaymentX` (such as Wildborn Preserver) both choose an
-affordable count (`1..=max` or `Decline`) against all legal mana abilities, then
+affordable count or decline. Repetition counts start at one. X may start at
+zero, which still counts as paying. Both check all legal mana abilities, then
 commit the full scaled mana cost (`N × unit` or `{X}`) as one `PaymentProgress`
 with no second pay-or-decline step. Their `WhenYouDo` branch creates a distinct
 occurrence retaining `TimesPaid` or X; `TargetRequirement.total_mana_value_at_most`
@@ -2302,14 +2303,15 @@ and two untapped Plains at 20 life, the count prompt offers:
 
 Choosing action 1 commits `{2}{W}{W}` as one payment (no second `Decline`):
 under `mana_payment="auto"`, the engine taps Ancient Tomb (2 damage) and both
-Plains immediately and puts 2 valor counters on Intrepid Adversary; under
-`mana_payment="manual"`, only mana activations that keep `{2}{W}{W}` payable are
-offered until automatic mana covers the remainder. Choosing action 0 commits
+Plains immediately. Under `mana_payment="manual"`, only mana activations that
+keep `{2}{W}{W}` payable are offered until automatic mana covers the remainder.
+The reflexive trigger adds two valor counters when it resolves, after players
+have a chance to respond. Choosing action 0 commits
 `{1}{W}`, so `"auto"` taps the two Plains and leaves Ancient Tomb untapped at 20
 life. On an unpayable board (Ancient Tomb alone or a single Plains), only
 `Decline` is legal, leaving lands untapped with no reflexive trigger.
 `OptionalManaPaymentX` (such as Wildborn Preserver with Ancient Tomb and a
-Forest, offering `X = 1..=3` plus `Decline`) follows the same one-step commit.
+Forest, offering `X = 0..=3` plus `Decline`) follows the same one-step commit.
 
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat

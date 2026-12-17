@@ -992,6 +992,17 @@ impl Game {
 
     fn mode_description(&self, mode: usize) -> Option<String> {
         if let Some(suspended) = self.state.suspended_decision.as_ref() {
+            if let Decision::ChoosePaymentX {
+                unit: Some(unit), ..
+            } = &suspended.decision
+            {
+                let cost = super::decision::payment_x_cost(Some(unit), mode.try_into().ok()?)?;
+                let suffix = if mode == 1 { "" } else { "s" };
+                return Some(format!(
+                    "Pay {} ({mode} time{suffix})",
+                    cost_description(&cost)
+                ));
+            }
             if let Decision::Payment(payment) | Decision::Behold(payment) = &suspended.decision {
                 if let Some(CostComponent::RemoveCounters {
                     choosing_from: Some(object),

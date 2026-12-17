@@ -1179,6 +1179,10 @@ impl Game {
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",
                 ),
+                Decision::ChoosePaymentX { unit: Some(_), .. } => (
+                    "resolution_payment",
+                    "Choose how many times to pay the displayed cost, or decline.",
+                ),
                 Decision::ChoosePaymentX { .. } => (
                     "resolution_payment",
                     "Choose X for the optional payment, or decline. Targets are chosen only after payment.",
