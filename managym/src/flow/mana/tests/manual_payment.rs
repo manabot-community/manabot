@@ -2884,7 +2884,8 @@ fn summoning_sick_sources_can_waterbend_or_pay_a_nontap_mana_cost() {
 
 #[test]
 fn improvise_offers_each_drum_only_if_another_can_pay_the_rest() {
-    use crate::flow::payment::{CostPermissionContext, Help};
+    use crate::flow::payment::{CostPermissionContext, Help, TapPayment};
+    use crate::state::payment::Toward;
 
     let player = PlayerId(0);
     let mut game = payment_game(343, [("Island", 38), ("Springleaf Drum", 2)]);
@@ -2902,12 +2903,8 @@ fn improvise_offers_each_drum_only_if_another_can_pay_the_rest() {
     #[cfg(feature = "benchmark")]
     crate::benchmark_payments::reset();
     let offers = game.help_taps(player, &cost, permissions, &candidates);
-    assert_eq!(offers.len(), 2);
-    for ((id, modes), expected) in offers.iter().zip(candidates) {
-        assert_eq!(*id, expected);
-        assert_eq!(modes.len(), 1);
-        assert_eq!(modes[0].mode(), 6);
-    }
+    let improvise = TapPayment::fixed(Toward::Improvise, Color::Generic);
+    assert_eq!(offers, candidates.map(|id| (id, vec![improvise])));
     #[cfg(feature = "benchmark")]
     assert_eq!(crate::benchmark_payments::snapshot().supply_indexes, 1);
 

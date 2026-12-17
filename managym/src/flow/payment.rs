@@ -4616,7 +4616,7 @@ impl Game {
     }
 
     /// Resolve direct payments for eligible permanents with one payment model.
-    pub(crate) fn help_tap_payments(
+    fn help_tap_payments(
         &self,
         player: PlayerId,
         payment: &Payment,

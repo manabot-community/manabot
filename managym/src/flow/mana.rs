@@ -3390,7 +3390,8 @@ impl PaymentModel<'_> {
         if let Some(payable) = demand.without_taps(pool) {
             return Some(payable.then(|| vec![PaymentStep::Spend]));
         }
-        self.with_supply(policy, |index| index.plan(&self.sources, pool, &demand))
+        self.supply(policy, &OnceLock::new())
+            .plan(&self.sources, pool, &demand)
     }
 
     /// `pool` plus every untapped fixed source's output.
@@ -3518,9 +3519,8 @@ impl PaymentModel<'_> {
             .then(|| Demand::new(self.life, query.obligations, query.policy, self.life_colors))
             .flatten()
             .map(|demand| {
-                self.with_supply(query.policy, |index| {
-                    index.counted_choices(query.pool, &demand, candidates, count)
-                })
+                self.supply(query.policy, &OnceLock::new())
+                    .counted_choices(query.pool, &demand, candidates, count)
             });
         candidates
             .iter()
@@ -3781,10 +3781,6 @@ impl PaymentModel<'_> {
     fn unmodified_scan(&self) -> Option<&ScannedSources> {
         self.scan
             .filter(|base| Arc::ptr_eq(&base.sources, &self.sources))
-    }
-
-    fn with_supply<T>(&self, policy: SourcePolicy, use_index: impl FnOnce(&SupplyIndex) -> T) -> T {
-        use_index(self.supply(policy, &OnceLock::new()))
     }
 
     fn supply<'a>(
@@ -7119,14 +7115,14 @@ impl Game {
             // enough unreserved candidates remain untapped.
             let [first, second] =
                 reservations.map(|r| r.filter(|r| r.taps()).map(SourceReservation::permanent));
-            let answer = model.with_supply(SourcePolicy::All, |index| {
-                index.counted_taps_suffice(
+            let answer = model
+                .supply(SourcePolicy::All, &OnceLock::new())
+                .counted_taps_suffice(
                     self.tap_component_candidate_iter(player, &payment.operation, cost, toward),
                     cost.count,
                     selected_tap,
                     [first, second, None],
-                )
-            });
+                );
             debug_assert_eq!(
                 answer,
                 {
