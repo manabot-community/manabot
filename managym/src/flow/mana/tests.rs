@@ -2519,6 +2519,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Grove of the Burnwillows",
             "Rubble Rouser",
             "Strixhaven Stadium",
+            "Talisman of Dominance",
             "Tarnished Citadel",
             "The Great Henge"
         ]

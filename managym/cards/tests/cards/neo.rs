@@ -718,7 +718,10 @@ mod fable_of_the_mirror_breaker {
         cast(&mut s, FABLE);
         resolve_top(&mut s);
         settle(&mut s);
-        assert_eq!(counters_of(&s, permanent_named(&s, FABLE), CounterKind::Lore), 1);
+        assert_eq!(
+            counters_of(&s, permanent_named(&s, FABLE), CounterKind::Lore),
+            1
+        );
         let shaman = permanent_named(&s, "Goblin Shaman Token");
         assert_eq!(s.game().characteristics(shaman).pt(), (2, 2));
         clear_summoning_sickness(&mut s, shaman);
@@ -746,7 +749,10 @@ mod fable_of_the_mirror_breaker {
         s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice);
         settle(&mut s);
         assert!(!hand(&s, 0).contains(&discarded));
-        assert!(hand(&s, 0).len() >= before, "one discarded, one drawn (plus the turn's draw)");
+        assert!(
+            hand(&s, 0).len() >= before,
+            "one discarded, one drawn (plus the turn's draw)"
+        );
     }
 
     /// Chapter III exiles the Saga and returns it as Reflection of Kiki-Jiki.
@@ -776,4 +782,194 @@ mod fable_of_the_mirror_breaker {
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     }
+}
+
+/// Touch the Spirit Realm exiles an artifact or creature until it leaves;
+/// the exiled card comes back when the enchantment does.
+#[test]
+fn touch_the_spirit_realm_exiles_until_it_leaves() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, move_card};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{cast_card, pay_rest, settle};
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Touch the Spirit Realm", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let touch = force_new_card_in_hand(&mut s, 0, "Touch the Spirit Realm");
+    cast_card(&mut s, touch);
+    pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    let [touch_perm] = s.battlefield_permanents_named(0, "Touch the Spirit Realm")[..] else {
+        panic!("Touch did not resolve");
+    };
+    let touch_card = card_of(&s, touch_perm);
+    move_card(&mut s, touch_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
+
+/// Channel exiles the target and returns it at the next end step.
+#[test]
+fn touch_the_spirit_realm_channel_returns_the_target_at_end_of_turn() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{activate_card, settle};
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Touch the Spirit Realm", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let touch = force_new_card_in_hand(&mut s, 0, "Touch the Spirit Realm");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, touch, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, touch), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
+
+/// Rulings 2022-02-18: an exiled permanent's Auras go to the graveyard, its
+/// Equipment stays unattached, its counters vanish, and the card returns as a
+/// new object when Touch the Spirit Realm leaves.
+#[test]
+fn touch_the_spirit_realm_exile_unattaches_and_returns_a_new_object() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, move_card, set_counters};
+    use crate::support::inspect::{card_of, counters_of, zone_of};
+    use crate::support::play::{cast_card, pay_rest, settle};
+    use managym::state::permanent::CounterKind;
+    use managym::state::{
+        game_object::{AttachmentTarget, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&[
+        "Touch the Spirit Realm",
+        "Gray Ogre",
+        "Pacifism",
+        "Trusty Boomerang",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    let attachments = ["Pacifism", "Trusty Boomerang"].map(|name| {
+        let id = s.force_permanent_on_battlefield(1, name);
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(ogre_card));
+        card_of(&s, id)
+    });
+    let touch = force_new_card_in_hand(&mut s, 0, "Touch the Spirit Realm");
+    cast_card(&mut s, touch);
+    pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, attachments[0]), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, attachments[1]), Some(ZoneType::Battlefield));
+    let [touch_perm] = s.battlefield_permanents_named(0, "Touch the Spirit Realm")[..] else {
+        panic!("Touch did not resolve");
+    };
+    let touch_card = card_of(&s, touch_perm);
+    move_card(&mut s, touch_card, ZoneType::Graveyard);
+    settle(&mut s);
+    let back = crate::support::inspect::permanent_of(&s, ogre_card).expect("returned");
+    assert_eq!(counters_of(&s, back, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// Ruling 2022-02-18: if Touch leaves before its enters trigger resolves, the
+/// target is not exiled.
+#[test]
+fn touch_the_spirit_realm_leaving_first_exiles_nothing() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, move_card};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{cast_card, pay_rest, settle};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Touch the Spirit Realm", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let touch = force_new_card_in_hand(&mut s, 0, "Touch the Spirit Realm");
+    cast_card(&mut s, touch);
+    pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let [touch_perm] = s.battlefield_permanents_named(0, "Touch the Spirit Realm")[..] else {
+        panic!("Touch did not enter");
+    };
+    let touch_card = card_of(&s, touch_perm);
+    move_card(&mut s, touch_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
+
+/// Rulings 2022-02-18: channel needs a target to be activated, an exiled token
+/// ceases to exist, and a double-faced card returns front face up.
+#[test]
+fn touch_the_spirit_realm_channel_targets_tokens_and_double_faced_cards() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, pin_top};
+    use crate::support::inspect::{can_activate_card, card_of};
+    use crate::support::play::{activate_card, enter_and_settle, pass_until, select_card, settle};
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Touch the Spirit Realm", "Prosperous Innkeeper"]);
+    let touch = force_new_card_in_hand(&mut s, 0, "Touch the Spirit Realm");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate_card(&s, touch), "channel needs a target");
+    enter_and_settle(&mut s, "Prosperous Innkeeper");
+    let [treasure] = s.battlefield_permanents_named(0, "Treasure Token")[..] else {
+        panic!("no Treasure");
+    };
+    s.set_player_mana_pool(0, "1W");
+    activate_card(&mut s, touch, 0);
+    assert!(s.choose_target(Target::Permanent(treasure)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+
+    let mut s = five_color_setup(&[
+        "Touch the Spirit Realm",
+        "Delver of Secrets",
+        "Giant Growth",
+    ]);
+    let delver = s.force_permanent_on_battlefield(0, "Delver of Secrets");
+    let delver_card = card_of(&s, delver);
+    let tops = pin_top(&mut s, &["Giant Growth"]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, tops[0]);
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(delver).name,
+        "Insectile Aberration"
+    );
+    let touch = force_new_card_in_hand(&mut s, 0, "Touch the Spirit Realm");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "1W");
+    activate_card(&mut s, touch, 0);
+    assert!(s.choose_target(Target::Permanent(delver)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let back = crate::support::inspect::permanent_of(&s, delver_card).expect("returned");
+    assert_eq!(s.game().characteristics(back).name, "Delver of Secrets");
 }

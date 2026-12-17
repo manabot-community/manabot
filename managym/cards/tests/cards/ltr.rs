@@ -717,3 +717,181 @@ mod troll_of_khazad_dum {
             .any(|c| s.game().state[*c].name == "Swamp"));
     }
 }
+
+mod palantir_of_orthanc {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::counters_of,
+        play::enter_and_settle,
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    /// Run player 0's end step trigger: keep both scried cards on top and give
+    /// the opponent's choice (`mode` 0 draws, 1 mills and drains) to the
+    /// opponent. Returns the Palantír's influence counters.
+    fn end_step(
+        s: &mut crate::support::game::Scenario,
+        palantir: managym::state::game_object::ObjectId,
+        mode: usize,
+    ) -> i32 {
+        s.advance_to_active_step(0, StepKind::End);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        loop {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => break,
+                ActionSpaceKind::Priority => s.pass_priority(),
+                ActionSpaceKind::Modal => {
+                    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+                    s.step_action(mode);
+                }
+                _ => s.step_action(0),
+            }
+        }
+        let _ = palantir;
+        let palantir = crate::support::inspect::permanent_named(s, "Palantír of Orthanc");
+        counters_of(s, palantir, CounterKind::Influence)
+    }
+
+    /// The opponent may have the controller draw: nothing is milled and no
+    /// life is lost.
+    #[test]
+    fn opponent_lets_you_draw_instead_of_milling() {
+        let mut s = five_color_setup(&["Palantír of Orthanc", "Hill Giant"]);
+        let palantir = enter_and_settle(&mut s, "Palantír of Orthanc");
+        pin_library_top(&mut s, 0, &["Hill Giant", "Hill Giant"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        let life = s.life(1);
+        assert_eq!(end_step(&mut s, palantir, 0), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard);
+        assert_eq!(s.life(1), life);
+    }
+
+    /// Declining: mill X (the influence counters) and the opponent loses life
+    /// equal to the milled cards' total mana value.
+    #[test]
+    fn declining_mills_one_card_and_drains_its_mana_value() {
+        let mut s = five_color_setup(&["Palantír of Orthanc", "Hill Giant"]);
+        let palantir = enter_and_settle(&mut s, "Palantír of Orthanc");
+        pin_library_top(&mut s, 0, &["Hill Giant", "Hill Giant"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        let life = s.life(1);
+        assert_eq!(end_step(&mut s, palantir, 1), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+        assert_eq!(s.life(1), life - 4);
+    }
+}
+
+/// Eagles of the North pumps only the creatures on the battlefield as the
+/// trigger resolves; a later arrival is untouched.
+#[test]
+fn eagles_of_the_north_pumps_creatures_present_at_resolution_only() {
+    use crate::support::{
+        inspect::{keywords, observed},
+        play::enter_and_settle,
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Eagles of the North", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Eagles of the North");
+    assert_eq!(observed(&s, ogre).power, 3);
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    enter_and_settle(&mut s, "Gray Ogre");
+    let [_, late] = s.battlefield_permanents_named(0, "Gray Ogre")[..] else {
+        panic!("two ogres");
+    };
+    assert_eq!(observed(&s, late).power, 2);
+    assert!(!keywords(&s, late).has(Keyword::FirstStrike));
+}
+
+/// Plainscycling and Forestcycling are cycling: they discard the card for a
+/// land search of that type.
+#[test]
+fn eagles_and_generous_ent_typecycle_for_their_land_types() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, now, zone_of},
+        play::{activate_card, choose, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    for (card, land) in [
+        ("Eagles of the North", "Plains"),
+        ("Generous Ent", "Forest"),
+    ] {
+        let mut s = five_color_setup(&[card]);
+        let cycler = force_new_card_in_hand(&mut s, 0, card);
+        s.set_player_mana_pool(0, "1");
+        activate_card(&mut s, cycler, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, cycler)), Some(ZoneType::Graveyard));
+        assert!(hand(&s, 0).iter().any(|c| s.game().state[*c].name == land));
+    }
+}
+
+/// Generous Ent makes a Food token when it enters.
+#[test]
+fn generous_ent_creates_a_food() {
+    let mut s = five_color_setup(&["Generous Ent"]);
+    crate::support::play::enter_and_settle(&mut s, "Generous Ent");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
+
+/// Ruling 2024-11-08: Food is an artifact type, never a creature type, even on
+/// a creature like Generous Ent; the token is an artifact, not a creature.
+#[test]
+fn food_is_an_artifact_subtype_and_never_a_creature_type() {
+    let mut s = five_color_setup(&["Generous Ent"]);
+    crate::support::play::enter_and_settle(&mut s, "Generous Ent");
+    let [food] = s.battlefield_permanents_named(0, "Food Token")[..] else {
+        panic!("no Food");
+    };
+    let types = &s.game().characteristics(food).types;
+    assert!(types.is_artifact() && !types.is_creature());
+    assert!(!managym::state::subtype::is_creature_type("Food"));
+}
+
+/// Ruling 2023-06-16: Palantír's target is chosen as the trigger goes on the
+/// stack; if the opponent stops being a legal target, the whole ability is
+/// removed: no counter, no scry, no draw or mill.
+#[test]
+fn palantir_of_orthanc_does_nothing_when_its_target_becomes_illegal() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{counters_of, hand, library},
+        play::resolve_everything,
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Palantír of Orthanc", "Crystal Barricade", "Gray Ogre"]);
+    let palantir = s.force_permanent_on_battlefield(0, "Palantír of Orthanc");
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "trigger is on the stack"
+    );
+    let (cards_in_hand, cards_in_library) = (hand(&s, 0).len(), library(&s, 0).len());
+    s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, palantir, CounterKind::Influence), 0);
+    assert_eq!(
+        (hand(&s, 0).len(), library(&s, 0).len()),
+        (cards_in_hand, cards_in_library)
+    );
+}

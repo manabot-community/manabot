@@ -64,6 +64,8 @@ mod c21;
 mod chk;
 #[path = "cards/clb.rs"]
 mod clb;
+#[path = "cards/clu.rs"]
+mod clu;
 #[path = "cards/cmd.rs"]
 mod cmd;
 #[path = "cards/cmr.rs"]

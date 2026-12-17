@@ -93,6 +93,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "amassed",
     "can proliferate",
     "cards drawn this way",
+    "payments made this way",
     "chosen resolution value",
     "chosen to proliferate",
     "counters removed this way",
@@ -224,6 +225,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "last known in combat",
     "last known land",
     "last known tapped",
+    "last known saddled",
     "last known entered this turn",
     "last known attachment",
     "last known definition",
@@ -365,6 +367,7 @@ fn characteristic_values(lki: &PermanentLki) -> impl Serialize + '_ {
         meld_partner: _, // Physical components have their own viewer references on arrival.
         abilities_lost,
         dealt_damage_this_turn,
+        saddled: _,
         power,
         toughness,
         counters,
@@ -1223,6 +1226,9 @@ impl<'a> Projection<'a> {
         }
         if lki.battlefield.tapped {
             self.field("last known tapped", &true);
+        }
+        if lki.saddled {
+            self.field("last known saddled", &true);
         }
         if lki
             .battlefield
@@ -2374,6 +2380,14 @@ fn project_frame(
     }
     if effect.damaged_players.iter().any(|&damaged| damaged) {
         out.field("damaged player", &effect.damaged_players);
+    }
+    if let Some(split) = &effect.mana_split {
+        out.field_with_note("chosen so far", &(split.selected, split.remaining), || {
+            split.progress()
+        });
+    }
+    if effect.times_paid != 0 {
+        out.field("payments made this way", &effect.times_paid);
     }
     if effect.cards_drawn != 0 {
         out.field("cards drawn this way", &effect.cards_drawn);

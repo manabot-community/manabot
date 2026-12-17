@@ -3,6 +3,7 @@
 
 use crate::{
     ability::{Actor, Condition, ContextRead, EffectValue, PaymentCost},
+    effect::Modification,
     mana::{ManaCost, ManaSpending},
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -66,6 +67,10 @@ pub struct PlayTerms {
     /// This permission opens only during the caster’s main phase with an empty stack (CR 702.170d).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sorcery_only: bool,
+    /// What the permanent played or cast this way gains as it enters and
+    /// keeps for as long as it remains (CR 611.2a, 400.7a).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub entry_modifications: Vec<Modification<EffectValue>>,
 }
 
 impl PlayTerms {
@@ -89,6 +94,7 @@ impl PlayTerms {
             lands_enter_tapped: _,
             warped: _,
             sorcery_only: _,
+            entry_modifications,
         } = self;
         max_mana_value
             .as_ref()
@@ -97,6 +103,11 @@ impl PlayTerms {
                 .as_ref()
                 .is_some_and(|condition| condition.reads(read))
             || additional_costs.iter().any(|cost| cost.reads(read))
+            || entry_modifications.iter().any(|modification| {
+                modification
+                    .find_amount(|v| v.reads(read).then_some(()))
+                    .is_some()
+            })
     }
 
     pub fn flashback(cost: PlayCost) -> Self {

@@ -2652,6 +2652,10 @@ pub enum PlayerSelector {
     /// player is dealt damage this way", CR 120.3), after prevention and
     /// redirection.
     DamagedThisWay,
+    /// The player controlling the resolving ability or spell, named from
+    /// inside a `ForPlayer` that has switched `You` to another player ("that
+    /// player may have you draw a card", CR 113.8).
+    ResolvingController,
 }
 
 /// Which mana types [`Effect::AddManaOfType`] offers.
@@ -2712,6 +2716,7 @@ impl PlayerSelector {
             | Self::EnchantedPlayer
             | Self::SourceOwner
             | Self::ChosenPlayer
+            | Self::ResolvingController
             | Self::DamagedThisWay => Needs::FRAME,
             Self::OwnerOf(what) => Needs::FRAME.union(what.needs()),
         }
@@ -2736,6 +2741,7 @@ impl PlayerSelector {
             | Self::TargetOwner
             | Self::Accepting
             | Self::Declining
+            | Self::ResolvingController
             | Self::DamagedThisWay => false,
         }
     }
@@ -2773,6 +2779,7 @@ impl PlayerSelector {
             | Self::SourceOwner
             | Self::ChosenPlayer
             | Self::OwnerOf(_)
+            | Self::ResolvingController
             | Self::DamagedThisWay => None,
         }
     }
@@ -3318,6 +3325,9 @@ pub enum EffectValue {
     AttackedThisTurn(Box<CardPredicate>),
     /// Number of kicker costs paid for the spell (CR 702.33d, 702.33e).
     TimesKicked,
+    /// How many times the resolving `OptionalPayment { repeat }` was paid
+    /// (CR 118.12).
+    TimesPaid,
 }
 
 /// One cost element (CR 118.1), wherever it is paid: an activation's cost,
@@ -3504,6 +3514,14 @@ pub enum PaymentCost {
         color: Color,
         min_symbols: u16,
     },
+    /// "Exile any number of [predicate] cards from your graveyard with
+    /// [N] or more card types among them" (CR 205.2a, 702.138a): cards are
+    /// chosen one at a time and the payer may stop once the chosen cards
+    /// hold `min_types` distinct card types; all are exiled together.
+    ExileFromGraveyardCardTypes {
+        predicate: CardPredicate,
+        min_types: u8,
+    },
     /// CR 608.2g, 202.1: pay the named object’s mana cost, reduced by
     /// up to this much generic mana. Read the cost during resolution.
     ObjectManaCost {
@@ -3556,7 +3574,8 @@ impl PaymentCost {
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardCardTypes { .. } => false,
         }
     }
 
@@ -3733,6 +3752,7 @@ impl PaymentCost {
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardCardTypes { .. }
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
             | Self::AnyOf(_)
@@ -4951,6 +4971,12 @@ pub enum Effect {
     },
     OptionalPayment {
         cost: Box<PaymentCost>,
+        /// "Any number of times" (CR 118.12): the controller keeps paying
+        /// `cost` until declining or unable; `if_paid` then runs once,
+        /// reading the count as `TimesPaid`, and `if_declined` runs if it
+        /// was never paid.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        repeat: bool,
         if_paid: Vec<Effect>,
         if_declined: Vec<Effect>,
     },
@@ -7089,7 +7115,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
             | Self::SacrificePower { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardCardTypes { .. } => false,
         }
     }
 
@@ -7134,7 +7161,8 @@ impl PaymentCost {
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardCardTypes { .. } => false,
         }
     }
 }
@@ -9427,6 +9455,7 @@ impl EffectValue {
             },
             Self::X => read == ContextRead::AnnouncedX,
             Self::TimesKicked => read == ContextRead::SourceCastPayment,
+            Self::TimesPaid => false,
             Self::SharedCardTypesWithExiledWithSource | Self::CardTypesAmongExiledWithSource => {
                 read == ContextRead::SourceRecordedState
             }
@@ -9492,6 +9521,7 @@ impl EffectValue {
             Self::CardTypesAmongExiledWithSource => Needs::SOURCE,
             Self::X
             | Self::TimesKicked
+            | Self::TimesPaid
             | Self::ChosenNumber
             | Self::TargetDivision
             | Self::ExcessDamage
@@ -10168,6 +10198,7 @@ mod tests {
             },
             Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::LifeValue(Box::new(x()))),
+                repeat: false,
                 if_paid: vec![],
                 if_declined: vec![],
             },
@@ -10220,6 +10251,7 @@ mod tests {
             cost: Box::new(PaymentCost::LifeValue(Box::new(
                 ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
             ))),
+            repeat: false,
             if_paid: vec![],
             if_declined: vec![],
         };

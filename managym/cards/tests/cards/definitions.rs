@@ -1066,6 +1066,7 @@ impl TargetAudit {
                     cost,
                     if_paid,
                     if_declined,
+                    ..
                 } => {
                     children("if_paid", if_paid);
                     children("if_declined", if_declined);
@@ -2883,6 +2884,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "L'Rell, Fierce Visionary",
             "Manaform Hellkite",
             "Meek Attack",
+            "Memory Jar",
             "Mimic Vat",
             "Morningtide's Light",
             "Mystifying Maze",
@@ -2910,6 +2912,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Teferi, Hero of Dominaria",
             "Test of Priorities",
             "The Fire Crystal",
+            "Touch the Spirit Realm",
             "Twining Twins",
             "Unexpected Request",
             "Venerated Stormsinger",

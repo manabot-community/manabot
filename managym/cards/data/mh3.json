@@ -682,6 +682,62 @@
     "text_box": "Skip your draw step.\nAt the beginning of your end step, you may pay any amount of life. If you do, draw that many cards.\nYour maximum hand size is five.\nIf a card or token would be put into your graveyard from anywhere, exile it instead."
   },
   {
+    "key": "mh3.nethergoyf",
+    "scryfall_id": "3ee3945e-5089-4751-b7b3-5961c39d2a33",
+    "name": "Nethergoyf",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Lhurgoyf"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                },
+                "property": "CardTypes",
+                "aggregate": "Distinct"
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                  },
+                  "property": "CardTypes",
+                  "aggregate": "Distinct"
+                },
+                "right": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{2}{B}"},
+          "additional_costs": [{"cost": "ExileFromGraveyardCardTypes", "min_types": 4}]
+        }
+      }
+    ],
+    "text_box": "Nethergoyf's power is equal to the number of card types among cards in your graveyard and its toughness is equal to that number plus 1.\nEscape—{2}{B}, Exile any number of other cards from your graveyard with four or more card types among them. (You may cast this card from your graveyard for its escape cost.)"
+  },
+  {
     "key": "mh3.ocelot_pride",
     "scryfall_id": "859d2ff4-8b8c-410b-8636-7e6a539fd291",
     "name": "Ocelot Pride",

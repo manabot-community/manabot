@@ -331,9 +331,14 @@ impl BoardArithmeticProfile {
             | ExtraPowerUpActivation
             | PayLifeForMana(_)
             | CantCastOrActivate => self.writes_non_pt = true,
-            CantActivatePowerUp | CantDraw | CantDrawMoreThan(_)
-            | OpponentEffectsCantCauseDiscard | OpponentEffectsCantCauseSacrifice => {}
-            DamageCantBePrevented(_) => self.damage_replacements = true,
+            CantActivatePowerUp
+            | CantDraw
+            | CantDrawMoreThan(_)
+            | OpponentEffectsCantCauseDiscard
+            | OpponentEffectsCantCauseSacrifice => {}
+            DamageCantBePrevented(_) | SourcesDamageCantBePrevented { .. } => {
+                self.damage_replacements = true
+            }
             // Protection prevents damage (CR 702.16e).
             GrantStatic(ability) if matches!(**ability, StaticAbility::Protection(_)) => {
                 self.damage_replacements = true;

@@ -764,6 +764,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 lands_enter_tapped: true,
                 warped: true,
                 sorcery_only: true,
+                entry_modifications: vec![Modification::CantDraw],
             }),
         },
         Milled,
@@ -798,6 +799,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             min_symbols: 15,
             symbols: 1,
         },
+        ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4, types: Default::default() },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
             from: this.clone(),
@@ -859,6 +861,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Loyalty(LoyaltyCost::MinusX),
         ExileFromGraveyard { predicate: creature(), count: 1 },
         ExileFromGraveyardSymbols { predicate: creature(), color: Color::Black, min_symbols: 15 },
+        ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
     );
     register_rules(
         out,
@@ -907,6 +910,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         OpponentEffectsCantCauseDiscard,
         OpponentEffectsCantCauseSacrifice,
         CantCastMoreThan { spells: predicate(), each_turn: 1 },
+        CantDrawMoreThan(1),
         SpendAnyManaToCast(predicate()),
         SpendAnyColorToCast(predicate()),
         SpendAnyColorToActivate(predicate()),
@@ -924,7 +928,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
             Firebending, SetBasePt, ModifyPt, Saddled, LoseKeywords,
             KeepUnspentMana,
-            MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
+            MaxHandSize, DamageCantBePrevented, SourcesDamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
             AdditionalLandPlay,
             NextCreatureCastFlash, NextSpellFree, NextSpellHasStorm, CreatureRule, BlockRestriction,
             LifeTotalCantChange, PayLifeToAddMana,

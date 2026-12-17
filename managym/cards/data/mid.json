@@ -370,6 +370,57 @@
     "text_box": "Destroy target creature. You lose 2 life."
   },
   {
+    "key": "mid.intrepid_adversary",
+    "scryfall_id": "651d249f-6771-41ed-8ccf-c8fa85419a75",
+    "name": "Intrepid Adversary",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{1}{W}"},
+              "repeat": true,
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "x": "TimesPaid",
+                  "program": [
+                    {"effect": "PutCounters", "on": "This", "kind": "valor", "amount": "X"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {"value": "Property", "of": "This", "property": {"Counters": "valor"}},
+              "toughness": {"value": "Property", "of": "This", "property": {"Counters": "valor"}}
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Lifelink\nWhen this creature enters, you may pay {1}{W} any number of times. When you pay this cost one or more times, put that many valor counters on this creature.\nCreatures you control get +1/+1 for each valor counter on this creature."
+  },
+  {
     "key": "mid.jadar_ghoulcaller_of_nephalia",
     "scryfall_id": "ff971ba7-68b8-482a-9cb1-741f6893550c",
     "name": "Jadar, Ghoulcaller of Nephalia",

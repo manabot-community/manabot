@@ -95,6 +95,60 @@
     "text_box": "Exile target creature you control, then return it to the battlefield under its owner's control.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)"
   },
   {
+    "key": "mh1.fallen_shinobi",
+    "scryfall_id": "900c9dfd-ece1-4b09-a801-0fa05e1994b9",
+    "name": "Fallen Shinobi",
+    "mana_cost": "{3}{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Ninja"],
+    "power": 5,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [{"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"}]
+            },
+            {"effect": "Remember", "what": "Moved"},
+            {
+              "effect": "GrantPlay",
+              "what": "Remembered",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true, "cost": "WithoutPayingManaCost"}
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "ReturnToHand", "predicate": {"card_type": "Creature"}}],
+        "zone": "Hand",
+        "ninjutsu": true,
+        "mana_cost": "{2}{U}{B}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "tapped": true,
+            "attacking": true
+          }
+        ]
+      }
+    ],
+    "text_box": "Ninjutsu {2}{U}{B} ({2}{U}{B}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nWhenever this creature deals combat damage to a player, that player exiles the top two cards of their library. Until end of turn, you may play those cards without paying their mana costs."
+  },
+  {
     "key": "mh1.fists_of_flame",
     "scryfall_id": "4fa3c0d8-0a3e-43b0-b81e-a3d22ce6a4b2",
     "name": "Fists of Flame",

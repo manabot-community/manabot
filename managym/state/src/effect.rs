@@ -199,6 +199,14 @@ pub enum Modification<N = i32> {
     /// protection's damage prevention don't apply while it lasts; other
     /// replacement effects on damage still do.
     DamageCantBePrevented(DamageKind),
+    /// Damage of `kind` dealt by `sources` can't be prevented, for the
+    /// controller of the static ("combat damage that would be dealt by
+    /// creatures you control can't be prevented", CR 615.12). Other damage
+    /// stays preventable.
+    SourcesDamageCantBePrevented {
+        kind: DamageKind,
+        sources: Box<crate::card::DamageSource>,
+    },
     /// Rules effect on the game: spells and abilities can't be countered
     /// (CR 101.2, 701.6). They stay legal targets and the countering object's
     /// other effects still happen.
@@ -314,7 +322,7 @@ pub enum Modification<N = i32> {
     /// The affected player can't draw cards (CR 101.2, 121.3).
     CantDraw,
     /// The affected player can't draw more than this many cards each turn
-    /// (CR 101.2, 121.2).
+    /// (CR 121.2b, 121.3).
     CantDrawMoreThan(u8),
     /// Spells and abilities the affected player's opponents control can't
     /// cause them to discard cards (CR 101.2, 701.9).
@@ -387,6 +395,7 @@ impl<N> Modification<N> {
             | Self::KeepUnspentMana(_)
             | Self::MaxHandSize(_)
             | Self::DamageCantBePrevented(_)
+            | Self::SourcesDamageCantBePrevented { .. }
             | Self::NothingCanBeCountered
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::AdditionalLandPlay
@@ -483,6 +492,7 @@ impl<N> Modification<N> {
             | Self::KeepUnspentMana(_)
             | Self::MaxHandSize(_)
             | Self::DamageCantBePrevented(_)
+            | Self::SourcesDamageCantBePrevented { .. }
             | Self::NothingCanBeCountered
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::AdditionalLandPlay
@@ -628,6 +638,12 @@ impl<N> Modification<N> {
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented(kind) => Modification::DamageCantBePrevented(*kind),
+            Self::SourcesDamageCantBePrevented { kind, sources } => {
+                Modification::SourcesDamageCantBePrevented {
+                    kind: *kind,
+                    sources: sources.clone(),
+                }
+            }
             Self::NothingCanBeCountered => Modification::NothingCanBeCountered,
             Self::EachCreatureAttacksAndAvoidsController => {
                 Modification::EachCreatureAttacksAndAvoidsController

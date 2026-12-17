@@ -208,6 +208,31 @@
     "text_box": "When this creature enters, you may search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.\nWhen this creature dies, you may draw a card."
   },
   {
+    "key": "mrd.talisman_of_dominance",
+    "scryfall_id": "991037a2-fea2-49f5-8ace-ebbf9f678cff",
+    "name": "Talisman of Dominance",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {U} or {B}. This artifact deals 1 damage to you."
+  },
+  {
     "key": "mrd.thirst_for_knowledge",
     "scryfall_id": "0ff1f608-203e-4413-8753-37fc49731c87",
     "name": "Thirst for Knowledge",
