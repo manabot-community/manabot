@@ -1178,6 +1178,7 @@ impl From<CounterDestination> for CounterFate {
 }
 
 impl Game {
+    /// A spell uses the characteristics of the face being cast.
     pub(super) fn face_targeting_source(
         &self,
         controller: PlayerId,
@@ -1190,24 +1191,55 @@ impl Game {
         )
     }
 
+    /// At retargeting and resolution (CR 115.7, 608.2b), the stack object
+    /// distinguishes a spell from an ability, even one triggered by casting it.
+    pub(super) fn stack_targeting_source(
+        &self,
+        stacked: &StackObject,
+        source: Option<AbilitySource>,
+    ) -> TargetingSource {
+        match stacked {
+            StackObject::Spell(spell) => {
+                self.face_targeting_source(spell.controller, &self.state[spell.object])
+            }
+            StackObject::ActivatedAbility(_) | StackObject::TriggeredAbility(_) => {
+                self.ability_targeting_source(stacked.controller(), source)
+            }
+        }
+    }
+
+    pub(super) fn ability_targeting_source(
+        &self,
+        controller: PlayerId,
+        source: Option<AbilitySource>,
+    ) -> TargetingSource {
+        match source {
+            Some(source) => self.targeting_source(controller, source.object()),
+            // A dungeon room ability has no source object (CR 309.4).
+            None => TargetingSource::dungeon_room(controller),
+        }
+    }
+
+    /// An ability keeps its source's qualities, including those of a departed
+    /// spell, without becoming a spell itself (CR 113.3, 115.9).
     pub(super) fn targeting_source(
         &self,
         controller: PlayerId,
         source: ObjectId,
     ) -> TargetingSource {
-        let ability = |source: TargetingSource| TargetingSource {
-            from_ability: true,
-            ..source
-        };
-        if let Some(id) = self.state.permanent_of(source) {
-            ability(TargetingSource::layered(controller, &self.layer_view(id)))
+        let qualities = if let Some(id) = self.state.permanent_of(source) {
+            TargetingSource::layered(controller, &self.layer_view(id))
         } else if let Some(lki) = self.object_lki(source) {
-            ability(TargetingSource::from_lki(controller, lki))
+            TargetingSource::from_lki(controller, lki)
         } else if let Some(spell) = self.state.spell_lki.get(&source) {
             let printing = self.recorded_spell_printing(source, spell.profile);
             TargetingSource::from_face(controller, printing, Color::bits(&spell.colors))
         } else {
-            ability(self.face_targeting_source(controller, self.state.source_base(source).1))
+            self.face_targeting_source(controller, self.state.source_base(source).1)
+        };
+        TargetingSource {
+            from_ability: true,
+            ..qualities
         }
     }
 
@@ -2274,10 +2306,7 @@ impl Game {
         }
         let requirements = self.stack_target_requirements(stacked, None);
         let divisions = stacked.target_divisions();
-        let targeting = match source {
-            Some(source) => self.targeting_source(stacked.controller(), source.object()),
-            None => TargetingSource::dungeon_room(stacked.controller()),
-        };
+        let targeting = self.stack_targeting_source(stacked, source);
         let mut slots: Vec<_> = stacked
             .targets()
             .iter()
