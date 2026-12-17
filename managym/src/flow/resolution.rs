@@ -7801,7 +7801,7 @@ impl Game {
     /// The paying appearance's battlefield LKI (CR 608.2h), the exiled
     /// card an "exile a card" cost made (CR 400.7j), or the paying
     /// appearance while it remains.
-    fn paid_appearance(&self, object: ObjectId, how: How) -> Option<ObjectId> {
+    pub(crate) fn paid_appearance(&self, object: ObjectId, how: How) -> Option<ObjectId> {
         if self.object_lki(object).is_some() {
             return Some(object);
         }

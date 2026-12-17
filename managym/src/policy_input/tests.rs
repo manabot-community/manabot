@@ -8471,3 +8471,88 @@ fn mana_split_projects_remaining_and_chosen_colors() {
         }
     }
 }
+
+#[test]
+fn delve_offers_exclude_reserved_cards_in_both_frame_layouts() {
+    let payer = PlayerId(0);
+    let teval = "Teval, Arbiter of Virtue";
+    let mut game = priority_fixture(&[
+        teval,
+        "Gray Ogre",
+        "Forest",
+        "Mountain",
+        "Opt",
+        "Counterspell",
+    ]);
+    game.scenario_force_battlefield(payer, teval, true).unwrap();
+    let spell = hand_card(&mut game, payer, "Gray Ogre");
+    hand_card(&mut game, PlayerId(1), "Counterspell");
+    let [reserved, second, spare] = ["Forest", "Mountain", "Opt"].map(|name| {
+        let card = hand_card(&mut game, payer, name);
+        game.move_object(card, ZoneType::Graveyard)
+    });
+    game.state.mana_pool_mut(payer).add(&Mana::parse("R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+
+    for pick in [reserved, second] {
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == pick),
+        );
+        let pending = pick == reserved;
+        let actions = &game.action_space().unwrap().actions;
+        for frames in [false, true] {
+            let input = admitted_input(&game, frames);
+            assert!(offers(&input)
+                .map(|edge| edge.offered.unwrap())
+                .eq(0..actions.len()));
+            if pending {
+                use crate::state::{mana::Color, payment::Toward};
+                let mut remaining = vec![second, spare];
+                for edge in offers(&input) {
+                    let Action::SelectCard { object, .. } = actions[edge.offered.unwrap()] else {
+                        panic!("expected a delve payment")
+                    };
+                    assert!(remaining.contains(&object));
+                    remaining.retain(|&id| id != object);
+                    assert_eq!(
+                        input.nodes[edge.target].definition,
+                        Some(game.state[object].definition_id.0)
+                    );
+                    assert_eq!(
+                        edge.literal,
+                        program(&(Toward::Delve, Color::Generic)).unwrap()
+                    );
+                }
+                assert!(remaining.is_empty());
+            } else {
+                assert!(actions
+                    .iter()
+                    .any(|a| matches!(a, Action::PassPriority { .. })));
+            }
+            let count = |zone: ZoneType, owned| {
+                input
+                    .nodes
+                    .iter()
+                    .filter_map(|node| {
+                        let NodeData::Object(data) = &node.data else {
+                            return None;
+                        };
+                        if data.zone != zone as i32 + 1 || data.viewer_owns != owned {
+                            return None;
+                        }
+                        assert_eq!(node.definition.is_some(), owned == 1);
+                        Some(node.count)
+                    })
+                    .sum::<f32>()
+            };
+            assert_eq!(count(ZoneType::Hand, 0), 1.);
+            assert_eq!(count(ZoneType::Graveyard, 1), if pending { 3. } else { 1. });
+            assert_eq!(count(ZoneType::Exile, 1), if pending { 0. } else { 2. });
+        }
+    }
+}

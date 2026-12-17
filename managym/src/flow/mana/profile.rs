@@ -549,10 +549,6 @@ impl BoardArithmeticProfile {
             && !self.counter_or_zone_replacements
     }
 
-    pub(in crate::flow) fn stateful_delve(self) -> bool {
-        self.reads().graveyard.any
-    }
-
     /// The profile covers every layered mana ability before output and cost finalization.
     pub(super) fn mana_ability_reads_board(&self, raw: &ActivatedAbilityDefinition) -> bool {
         let reads = self.stateful_abilities && ability_reads_board(raw);
