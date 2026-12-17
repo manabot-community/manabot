@@ -256,6 +256,7 @@ impl BoardArithmeticProfile {
             | SuppressWardTriggers(_)
             | KeepMarkedDamage
             | TriggersAdditionalTime(_)
+            | OffBattlefieldCharacteristics { .. }
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
             | MayNotUntap

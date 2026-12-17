@@ -188,6 +188,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::KeepMarkedDamage
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
+        | StaticAbility::OffBattlefieldCharacteristics { .. }
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::MayNotUntap

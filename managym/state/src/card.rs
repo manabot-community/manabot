@@ -4084,6 +4084,16 @@ pub enum StaticAbility {
     /// control" (`YouControl`) or "equipped creature" (`Attached`). Each
     /// such ability adds one occurrence.
     TriggersAdditionalTime(AdditionalTriggers),
+    /// "[Name] is a [types] card in every zone but the battlefield" (CR 113.6b):
+    /// the printed face is the battlefield face, and in any other zone the
+    /// card also has these types, subtypes and power/toughness. The catalog
+    /// face never already holds them.
+    OffBattlefieldCharacteristics {
+        types: Vec<CardType>,
+        subtypes: Vec<String>,
+        power: i32,
+        toughness: i32,
+    },
     /// A triggered ability this card grants while on the battlefield
     /// ("Other Allies you control have prowess").
     TriggeredGrant(StaticTriggeredGrant),
@@ -4383,6 +4393,7 @@ impl StaticAbility {
             | Self::Morph(_)
             | Self::FlashWithCleanupSacrifice
             | Self::Plot(_)
+            | Self::OffBattlefieldCharacteristics { .. }
             | Self::Companion(_) => AbilityRating::Listed,
         }
     }
@@ -5053,6 +5064,48 @@ impl InsetSpell {
             | Self::Prototype(program) => program,
             Self::Split { right, .. } => right,
         }
+    }
+}
+
+impl PrintedCharacteristics {
+    /// The face this card shows in `zone` (CR 113.6b): its battlefield face on
+    /// the battlefield, otherwise with any `OffBattlefieldCharacteristics`
+    /// added. `None` when `self` already is that face.
+    pub fn face_in(&self, zone: crate::zone::ZoneType) -> Option<PrintedCharacteristics> {
+        let on_battlefield = zone == crate::zone::ZoneType::Battlefield;
+        let mut face = None::<PrintedCharacteristics>;
+        for ability in &self.statics {
+            let StaticAbility::OffBattlefieldCharacteristics {
+                types,
+                subtypes,
+                power,
+                toughness,
+            } = ability
+            else {
+                continue;
+            };
+            let face = face.get_or_insert_with(|| self.clone());
+            if on_battlefield {
+                for ty in types {
+                    face.types.types.remove(ty);
+                }
+                face.subtypes.retain(|subtype| !subtypes.contains(subtype));
+                face.power = None;
+                face.toughness = None;
+            } else {
+                for ty in types {
+                    face.types.types.insert(*ty);
+                }
+                for subtype in subtypes {
+                    if !face.subtypes.contains(subtype) {
+                        face.subtypes.insert(0, subtype.clone());
+                    }
+                }
+                face.power = Some(*power);
+                face.toughness = Some(*toughness);
+            }
+        }
+        face.filter(|face| face != self)
     }
 }
 

@@ -4988,6 +4988,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         StaticAbility::ActivateAbilitiesAsThoughHaste(_)
         | StaticAbility::HasChosenCreatureType
         | StaticAbility::HasChosenBasicLandType
+        | StaticAbility::OffBattlefieldCharacteristics { .. }
         | StaticAbility::BeginOnBattlefield
         | StaticAbility::BeginOnBattlefieldWith { .. }
         | StaticAbility::Companion(_)

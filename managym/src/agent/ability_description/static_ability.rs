@@ -29,6 +29,20 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::HasChosenCreatureType => {
             "This is the chosen creature type in addition to its other types".into()
         }
+        StaticAbility::OffBattlefieldCharacteristics {
+            types,
+            subtypes,
+            power,
+            toughness,
+        } => format!(
+            "This is a {power}/{toughness} {} card in every zone but the battlefield",
+            subtypes
+                .iter()
+                .cloned()
+                .chain(types.iter().map(|ty| format!("{ty:?}")))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
         StaticAbility::HasChosenBasicLandType => "This is the chosen basic land type".into(),
         StaticAbility::BeginOnBattlefield => {
             "If this card is in your opening hand, you may begin the game with it on the battlefield"

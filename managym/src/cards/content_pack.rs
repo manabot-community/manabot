@@ -954,13 +954,16 @@ impl ContentPack {
         object_id: PublicId,
     ) -> Option<Object> {
         let row = self.definition(definition_id)?;
-        Some(Object::from_definition(
+        let mut object = Object::from_definition(
             object_id,
             owner,
             definition_id,
             Arc::clone(&row.printed),
             row.kind,
-        ))
+        );
+        // A new card starts in a deck, outside the battlefield (CR 113.6b).
+        object.show_zone_face(crate::state::zone::ZoneType::Library);
+        Some(object)
     }
 }
 

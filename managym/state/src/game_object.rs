@@ -1154,6 +1154,18 @@ impl Object {
         if to == ZoneType::Battlefield && self.kind == ObjectKind::Copy {
             self.kind = ObjectKind::Token;
         }
+        self.show_zone_face(to);
+    }
+
+    /// CR 113.6b: a card whose printed face is its battlefield face shows
+    /// its other-zone characteristics everywhere else. A copy form keeps the
+    /// copied values (CR 707.2).
+    pub fn show_zone_face(&mut self, zone: ZoneType) {
+        if self.is_card() && self.form.is_none() {
+            if let Some(face) = self.definition.face_in(zone) {
+                self.definition = Arc::new(face);
+            }
+        }
     }
 
     /// A fresh copy for the stack or for preparation in exile, never a card.
