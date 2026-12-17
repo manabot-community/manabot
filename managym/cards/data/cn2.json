@@ -1,5 +1,33 @@
 [
   {
+    "key": "cn2.leovold_emissary_of_trest",
+    "scryfall_id": "49bb0ad3-1082-41f1-82a4-52a4006cc9b6",
+    "name": "Leovold, Emissary of Trest",
+    "mana_cost": "{U}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Advisor"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": {"Matching": {"whose": {"controlled_by": "You"}}},
+            "by": "Opponent",
+            "players": "You"
+          },
+          "program": [{"effect": "May", "effects": [{"effect": "DrawCards", "count": 1}]}]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "PlayerHas", "who": "Opponent", "modification": {"CantDrawMoreThan": 1}}
+    ],
+    "text_box": "Each opponent can't draw more than one card each turn.\nWhenever you or a permanent you control becomes the target of a spell or ability an opponent controls, you may draw a card."
+  },
+  {
     "key": "cn2.subterranean_tremors",
     "scryfall_id": "1b9510b8-6601-4116-8713-ff7649c000eb",
     "name": "Subterranean Tremors",

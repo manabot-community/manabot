@@ -2682,3 +2682,437 @@ fn lovestruck_beast_reduced_to_one_one_can_attack_alone() {
         matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == beast)
     }));
 }
+
+fn questing_beast_cohort(extra: &[&str]) -> (Scenario, managym::state::game_object::PermanentId) {
+    let mut names = vec!["Questing Beast"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    let beast = s.force_permanent_on_battlefield(0, "Questing Beast");
+    crate::support::game::clear_summoning_sickness(&mut s, beast);
+    (s, beast)
+}
+
+fn questing_beast_attack(s: &mut Scenario, beast: managym::state::game_object::PermanentId) {
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(s, beast);
+}
+
+/// CR 615.12: combat damage dealt by creatures its controller controls can't
+/// be prevented, so a shield counter does not save a blocker from deathtouch.
+#[test]
+fn questing_beast_combat_damage_ignores_shield_counters() {
+    let (mut s, beast) = questing_beast_cohort(&["Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::game::set_counters(&mut s, giant, CounterKind::Shield, 1);
+    questing_beast_attack(&mut s, beast);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 0);
+}
+
+/// Scope: only combat damage. Noncombat damage stays preventable.
+#[test]
+fn questing_beast_leaves_noncombat_damage_preventable() {
+    let (mut s, _) = questing_beast_cohort(&["Hill Giant", "Lightning Bolt"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::game::set_counters(&mut s, giant, CounterKind::Shield, 1);
+    s.set_player_mana_pool(0, "R");
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+/// Daunt (power 2 or less can't block) and ruling 4: with no planeswalker
+/// to target, the trigger does nothing while the player takes the damage.
+#[test]
+fn questing_beast_is_not_blocked_by_small_creatures_and_hits_the_player() {
+    let (mut s, beast) = questing_beast_cohort(&["Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    questing_beast_attack(&mut s, beast);
+    s.advance_to_step(StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 16);
+}
+
+/// Robber of the Rich exiles the defender's top card only when they hold more
+/// cards in hand, and the card is castable in any turn a Rogue attacked.
+#[test]
+fn robber_of_the_rich_exiles_only_when_defender_has_more_cards() {
+    use crate::support::game::{
+        clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand, pin_library_top,
+    };
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{attack_with, pass_until};
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::zone::ZoneType;
+
+    for (extra, exiled) in [(0, false), (2, true)] {
+        let mut s = combat_priority_setup(&["Robber of the Rich", "Gray Ogre"]);
+        let robber = s.force_permanent_on_battlefield(0, "Robber of the Rich");
+        clear_summoning_sickness(&mut s, robber);
+        for _ in 0..extra {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        let top = pin_library_top(&mut s, 1, &["Gray Ogre", "Gray Ogre"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, robber);
+        for _ in 0..6 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(
+            zone_of(&s, top[0]) == Some(ZoneType::Exile),
+            exiled,
+            "extra cards in hand = {extra}"
+        );
+    }
+}
+
+/// Oracle ruling: the damage Questing Beast deals to the planeswalker is not
+/// combat damage, so a shield counter on the planeswalker still prevents it.
+#[test]
+fn questing_beast_damage_to_the_planeswalker_is_preventable_noncombat_damage() {
+    use crate::support::game::set_counters;
+    let (mut s, beast) = questing_beast_cohort(&["Jace, the Mind Sculptor"]);
+    let jace = s.force_permanent_on_battlefield(1, "Jace, the Mind Sculptor");
+    set_counters(&mut s, jace, CounterKind::Loyalty, 3);
+    set_counters(&mut s, jace, CounterKind::Shield, 1);
+    questing_beast_attack(&mut s, beast);
+    s.advance_to_step(StepKind::CombatDamage);
+    for _ in 0..4 {
+        if s.choose_target(Target::Permanent(jace)) {
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 16);
+    assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 3);
+    assert_eq!(counters_of(&s, jace, CounterKind::Shield), 0);
+}
+
+/// Oracle ruling: once a power-3-or-greater creature has blocked Questing
+/// Beast, lowering that creature's power does not unblock it.
+#[test]
+fn questing_beast_stays_blocked_when_the_blockers_power_drops() {
+    use crate::support::game::until_end_of_turn;
+    let (mut s, beast) = questing_beast_cohort(&["Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    questing_beast_attack(&mut s, beast);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
+    until_end_of_turn(&mut s, giant, Modification::pump(-2, 0));
+    s.advance_to_step(StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 20);
+}
+
+/// Pin `top` on the defender's library, give the defender two extra cards and
+/// attack with Robber of the Rich; the trigger has resolved on return.
+fn robber_attacks(
+    top: &[&str],
+    attack_walker: bool,
+) -> (
+    Scenario,
+    managym::state::game_object::PermanentId,
+    Vec<ObjectId>,
+) {
+    use crate::support::game::{combat_priority_setup, pin_library_top};
+    let mut names = vec![
+        "Robber of the Rich",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Jace, the Mind Sculptor",
+    ];
+    names.extend_from_slice(top);
+    let mut s = combat_priority_setup(&names);
+    let robber = s.force_permanent_on_battlefield(0, "Robber of the Rich");
+    crate::support::game::clear_summoning_sickness(&mut s, robber);
+    for _ in 0..2 {
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    }
+    let jace = attack_walker.then(|| {
+        let j = s.force_permanent_on_battlefield(1, "Jace, the Mind Sculptor");
+        crate::support::game::set_counters(&mut s, j, CounterKind::Loyalty, 3);
+        j
+    });
+    let cards = pin_library_top(&mut s, 1, top);
+    let walker = jace.map(|j| permanent_of_walker(&s, j));
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        let index = s.action_space().actions.iter().position(|a| match a {
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(target),
+                ..
+            } => {
+                *permanent == robber
+                    && matches!(
+                        (target, walker),
+                        (managym::state::game_object::AttackTarget::Permanent(o), Some(w)) if *o == w
+                    ) == attack_walker
+            }
+            _ => false,
+        });
+        match index {
+            Some(i) => s.step_action(i),
+            None => s.decline_attack(),
+        }
+    }
+    for _ in 0..6 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        if zone_of(&s, cards[0]) == Some(ZoneType::Exile) {
+            break;
+        }
+        s.pass_priority();
+    }
+    (s, robber, cards)
+}
+
+fn permanent_of_walker(s: &Scenario, walker: managym::state::game_object::PermanentId) -> ObjectId {
+    crate::support::inspect::permanent(s, walker).object
+}
+
+/// Oracle ruling: the exiled card keeps its normal timing, with any-color mana.
+#[test]
+fn robber_of_the_rich_exiled_card_keeps_its_timing() {
+    let (mut s, _, cards) = robber_attacks(&["Divination", "Gray Ogre"], false);
+    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "RRR");
+    assert!(
+        !can_cast(&s, cards[0]),
+        "a sorcery waits for the main phase"
+    );
+    s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    s.set_player_mana_pool(0, "RRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_cast(&s, cards[0]),
+        "castable after combat with any-color mana"
+    );
+}
+
+/// Oracle rulings: the Rogue may have left combat or the battlefield and the
+/// card is still castable that turn; a land is never playable.
+#[test]
+fn robber_of_the_rich_card_is_castable_after_the_rogue_leaves_but_lands_are_not_playable() {
+    for (top, castable) in [("Lightning Bolt", true), ("Forest", false)] {
+        let (mut s, robber, cards) = robber_attacks(&[top, "Gray Ogre"], false);
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
+        let card = crate::support::inspect::card_of(&s, robber);
+        crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "5");
+        assert_eq!(can_cast(&s, cards[0]), castable, "{top}");
+        assert!(!crate::support::inspect::can_play_land(&s, cards[0]));
+    }
+}
+
+/// Oracle ruling: an Adventure cast with Robber of the Rich lets the thief,
+/// not the owner, cast the creature from exile later.
+#[test]
+fn robber_of_the_rich_adventure_creature_is_cast_by_the_thief() {
+    use managym::state::card::SpellProfile;
+    let (mut s, _, cards) = robber_attacks(&["Giant Killer", "Gray Ogre"], false);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm_card = crate::support::inspect::card_of(&s, wurm);
+    s.set_player_mana_pool(0, "RRRR");
+    crate::support::play::cast_profile(&mut s, cards[0], SpellProfile::Adventure);
+    let _ = s.choose_target(Target::Permanent(wurm));
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Graveyard));
+    let exiled = crate::support::inspect::now(&s, cards[0]);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    s.set_player_mana_pool(0, "W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, exiled));
+    cast_card(&mut s, exiled);
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Giant Killer").len(), 1);
+}
+
+/// Oracle ruling: when Robber attacks a planeswalker, its controller is the
+/// defending player whose hand size is compared.
+#[test]
+fn robber_of_the_rich_attacking_a_planeswalker_compares_its_controllers_hand() {
+    let (s, _, cards) = robber_attacks(&["Gray Ogre", "Gray Ogre"], true);
+    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
+}
+
+/// Oracle ruling: the permission is per-turn on attacking with a Rogue, even
+/// after Robber leaves the battlefield.
+#[test]
+fn robber_of_the_rich_permission_returns_when_another_rogue_attacks_later() {
+    let (mut s, robber, cards) = robber_attacks(&["Lightning Bolt", "Gray Ogre"], false);
+    let card = crate::support::inspect::card_of(&s, robber);
+    crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Draw);
+    s.set_player_mana_pool(0, "5");
+    assert!(!can_cast(&s, cards[0]), "no Rogue has attacked this turn");
+    let second = s.force_permanent_on_battlefield(0, "Robber of the Rich");
+    crate::support::game::clear_summoning_sickness(&mut s, second);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, second);
+    s.set_player_mana_pool(0, "5");
+    assert!(can_cast(&s, cards[0]));
+}
+
+/// Oracle ruling: the trigger does nothing if the defender no longer has more
+/// cards in hand as it resolves.
+#[test]
+fn robber_of_the_rich_does_nothing_when_the_hand_shrinks_before_resolution() {
+    use crate::support::game::{clear_hand, combat_priority_setup, pin_library_top};
+    let mut s = combat_priority_setup(&["Robber of the Rich", "Gray Ogre"]);
+    let robber = s.force_permanent_on_battlefield(0, "Robber of the Rich");
+    crate::support::game::clear_summoning_sickness(&mut s, robber);
+    for _ in 0..2 {
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    }
+    let top = pin_library_top(&mut s, 1, &["Gray Ogre"]);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with(&mut s, robber);
+    assert!(!crate::support::inspect::stack_text(&s).is_empty());
+    clear_hand(&mut s, 1);
+    for _ in 0..6 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_ne!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+}
+
+/// Ruling 2019-10-04: Questing Beast stops only prevention effects, so a
+/// damage replacement (Gratuitous Violence doubling) still applies to its
+/// combat damage, CR 615.12 vs 614.1.
+#[test]
+fn questing_beast_combat_damage_is_still_doubled_by_a_replacement_effect() {
+    let (mut s, beast) = questing_beast_cohort(&["Gratuitous Violence"]);
+    s.force_permanent_on_battlefield(0, "Gratuitous Violence");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    questing_beast_attack(&mut s, beast);
+    s.advance_to_step(StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 12);
+}
+
+/// Scope: another creature its controller controls also deals combat damage
+/// that can't be prevented, CR 615.12.
+#[test]
+fn questing_beast_makes_other_creatures_you_control_unpreventable() {
+    let (mut s, _) = questing_beast_cohort(&["Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    crate::support::game::clear_summoning_sickness(&mut s, mine);
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::game::set_counters(&mut s, theirs, CounterKind::Shield, 1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, mine);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 0);
+}
+
+/// Negative scope: it protects only creatures its controller controls; an
+/// opponent's creature's combat damage can still be prevented.
+#[test]
+fn questing_beast_does_not_stop_prevention_of_an_opponents_combat_damage() {
+    let (mut s, _) = questing_beast_cohort(&["Hill Giant"]);
+    let blocker = s.force_permanent_on_battlefield(0, "Hill Giant");
+    crate::support::game::clear_summoning_sickness(&mut s, blocker);
+    crate::support::game::set_counters(&mut s, blocker, CounterKind::Shield, 1);
+    let attacker = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::game::clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(counters_of(&s, blocker, CounterKind::Shield), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+}
+
+/// Ruling 2019-10-04: the card Robber of the Rich exiles is exiled face up,
+/// so both seats see it by name in exile.
+#[test]
+fn robber_of_the_rich_exiles_the_card_face_up_for_both_seats() {
+    use crate::support::game::{
+        clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand, pin_library_top,
+    };
+    use crate::support::play::attack_with;
+    use managym::agent::observation::Observation;
+
+    let mut s = combat_priority_setup(&["Robber of the Rich", "Gray Ogre", "Giant Spider"]);
+    let robber = s.force_permanent_on_battlefield(0, "Robber of the Rich");
+    clear_summoning_sickness(&mut s, robber);
+    for _ in 0..2 {
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    }
+    pin_library_top(&mut s, 1, &["Giant Spider", "Gray Ogre"]);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, robber);
+    for _ in 0..6 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let obs = Observation::for_player(s.game(), viewer);
+        let cards = if viewer == PlayerId(1) {
+            &obs.agent_cards
+        } else {
+            &obs.opponent_cards
+        };
+        let exiled: Vec<_> = cards
+            .iter()
+            .filter(|c| c.zone == ZoneType::Exile && c.characteristics.name == "Giant Spider")
+            .collect();
+        assert_eq!(exiled.len(), 1, "viewer {viewer:?} sees the exiled card");
+        assert!(!exiled[0].face_down, "viewer {viewer:?}");
+    }
+}

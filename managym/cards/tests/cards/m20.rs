@@ -1850,3 +1850,143 @@ fn nightpack_ambusher_counts_a_countered_spell_as_cast() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Wolf Token").is_empty());
 }
+
+/// Golos's activation exiles the top three cards of its controller's library.
+#[test]
+fn golos_exiles_three_cards_for_its_activation() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        play::{activate, enter_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup_counts(&[("Golos, Tireless Pilgrim", 1), ("Forest", 6)]);
+    enter_and_settle(&mut s, "Golos, Tireless Pilgrim");
+    let golos = s.battlefield_permanents_named(0, "Golos, Tireless Pilgrim")[0];
+    s.set_player_mana_pool(0, "2WUBRG");
+    let exiled = s.zone_size(0, ZoneType::Exile);
+    activate(&mut s, golos, 0);
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), exiled + 3);
+}
+
+/// Scenario with Golos on the battlefield and `top` pinned as player 0's top
+/// cards; its activation is paid for but not yet made.
+fn golos_with_top(
+    top: &[&str],
+) -> (
+    crate::support::game::Scenario,
+    Vec<managym::state::game_object::ObjectId>,
+) {
+    use crate::support::game::{combat_priority_setup, pin_library_top};
+    let mut names = vec!["Golos, Tireless Pilgrim"];
+    names.extend_from_slice(top);
+    let mut s = combat_priority_setup(&names);
+    s.force_permanent_on_battlefield(0, "Golos, Tireless Pilgrim");
+    let cards = pin_library_top(&mut s, 0, top);
+    (s, cards)
+}
+
+fn golos_activate(s: &mut crate::support::game::Scenario) {
+    use crate::support::play::{activate, pay_rest};
+    let golos = s.battlefield_permanents_named(0, "Golos, Tireless Pilgrim")[0];
+    s.set_player_mana_pool(0, "2WUBRG");
+    activate(s, golos, 0);
+    pay_rest(s);
+    settle(s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+}
+
+/// Golos's last ability doesn't change when the exiled cards can be played
+/// (2019-07-12 ruling): a sorcery and a land wait for a main phase, and the
+/// cards left unplayed stay in exile.
+#[test]
+fn golos_exiled_cards_keep_their_timing_and_stay_exiled_when_unplayed() {
+    use crate::support::inspect::{can_cast, can_play_land};
+    use managym::flow::turn::StepKind;
+    let (mut s, cards) = golos_with_top(&["Divination", "Forest", "Gray Ogre"]);
+    let [divination, forest, ogre] = cards[..] else {
+        panic!("three pinned cards");
+    };
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    golos_activate(&mut s);
+    for card in [divination, forest, ogre] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert!(
+        !can_cast(&s, divination),
+        "a sorcery waits for a main phase"
+    );
+    assert!(!can_cast(&s, ogre), "a creature waits for a main phase");
+    assert!(!can_play_land(&s, forest), "a land waits for a main phase");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, divination));
+    assert!(can_cast(&s, ogre));
+    assert!(can_play_land(&s, forest));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    for card in [divination, forest, ogre] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+}
+
+/// CR 107.3b: casting without paying a cost that has {X} fixes X at zero, so
+/// a free Mind Twist makes the opponent discard nothing.
+#[test]
+fn golos_free_cast_of_an_x_spell_chooses_zero() {
+    use crate::support::inspect::can_cast;
+    use crate::support::play::cast_card;
+    use managym::flow::turn::StepKind;
+    let (mut s, cards) = golos_with_top(&["Mind Twist", "Forest", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    golos_activate(&mut s);
+    let twist = cards[0];
+    assert!(can_cast(&s, twist));
+    let hand = s.zone_size(1, ZoneType::Hand);
+    let twist = now(&s, twist);
+    cast_card(&mut s, twist);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, twist), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(1, ZoneType::Hand), hand);
+}
+
+/// 2019-07-12 ruling: a free cast offers no alternative cost, but mandatory
+/// additional costs are still paid (Thrill of Possibility's discard).
+#[test]
+fn golos_free_cast_pays_additional_costs_and_offers_no_alternative_cost() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::can_cast;
+    use crate::support::play::cast_card;
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+    let (mut s, cards) = golos_with_top(&[
+        "Thrill of Possibility",
+        "Overlord of the Balemurk",
+        "Forest",
+        "Gray Ogre",
+    ]);
+    s.advance_to_active_step(0, StepKind::Main);
+    crate::support::game::clear_hand(&mut s, 0);
+    let held = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    golos_activate(&mut s);
+    let [thrill, overlord, _, _] = cards[..] else {
+        panic!("three pinned cards");
+    };
+    let overlord_casts = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::CastSpell { object, .. } if *object == now(&s, overlord)))
+        .count();
+    assert_eq!(overlord_casts, 1, "no impending alternative cost");
+    assert!(can_cast(&s, thrill));
+    let thrill = now(&s, thrill);
+    cast_card(&mut s, thrill);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        crate::support::play::select_card(&mut s, held);
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, thrill), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, held), Some(ZoneType::Graveyard));
+}

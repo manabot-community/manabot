@@ -610,3 +610,68 @@ fn unearth_returns_a_cheap_creature_card_from_your_graveyard() {
     settle(&mut s);
     assert!(permanent_of(&s, ogre).is_some());
 }
+
+/// Memory Jar exiles each player's hand face down, draws both players seven,
+/// and at the next end step each discards their new hand and gets back
+/// exactly the cards they exiled.
+#[test]
+fn memory_jar_swaps_hands_for_seven_cards_until_the_end_step() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::hand;
+    use crate::support::play::resolve_everything;
+
+    let mut s = five_color_setup(&["Memory Jar", "Gray Ogre", "Hill Giant", "Forest"]);
+    let jar = s.force_permanent_on_battlefield(0, "Memory Jar");
+    let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let theirs = [
+        force_new_card_in_hand(&mut s, 1, "Hill Giant"),
+        force_new_card_in_hand(&mut s, 1, "Forest"),
+    ];
+    activate(&mut s, jar, 0);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
+    assert!(theirs
+        .iter()
+        .all(|card| zone_of(&s, *card) == Some(ZoneType::Exile)));
+    assert_eq!(hand(&s, 0).len(), 7);
+    assert_eq!(hand(&s, 1).len(), 7);
+    assert!(s.battlefield_permanents_named(0, "Memory Jar").is_empty());
+    let _ = jar;
+
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand));
+    assert_eq!(hand(&s, 1).len(), 2);
+    assert!(theirs
+        .iter()
+        .all(|card| zone_of(&s, *card) == Some(ZoneType::Hand)));
+}
+
+/// Ruling 2004-10-04: nobody, owner included, sees Memory Jar's exiled cards
+/// until they return to hand.
+#[test]
+fn memory_jar_exiled_cards_are_hidden_from_both_players_until_returned() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::resolve_everything;
+    use managym::agent::observation::Observation;
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Memory Jar", "Gray Ogre", "Hill Giant"]);
+    let jar = s.force_permanent_on_battlefield(0, "Memory Jar");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    activate(&mut s, jar, 0);
+    resolve_everything(&mut s);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let seen = Observation::for_player(s.game(), viewer);
+        assert!(
+            !seen
+                .agent_cards
+                .iter()
+                .chain(&seen.opponent_cards)
+                .any(|c| c.zone == ZoneType::Exile),
+            "exiled cards are not visible to {viewer:?}"
+        );
+    }
+}

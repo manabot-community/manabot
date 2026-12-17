@@ -199,6 +199,14 @@ pub enum Modification<N = i32> {
     /// protection's damage prevention don't apply while it lasts; other
     /// replacement effects on damage still do.
     DamageCantBePrevented(DamageKind),
+    /// Damage of `kind` dealt by `sources` can't be prevented, for the
+    /// controller of the static ("combat damage that would be dealt by
+    /// creatures you control can't be prevented", CR 615.12). Other damage
+    /// stays preventable.
+    SourcesDamageCantBePrevented {
+        kind: DamageKind,
+        sources: Box<crate::card::DamageSource>,
+    },
     /// Rules effect on the game: spells and abilities can't be countered
     /// (CR 101.2, 701.6). They stay legal targets and the countering object's
     /// other effects still happen.
@@ -313,6 +321,9 @@ pub enum Modification<N = i32> {
     SpendAnyManaToCast(Box<crate::predicate::CardPredicate>),
     /// The affected player can't draw cards (CR 101.2, 121.3).
     CantDraw,
+    /// The affected player can't draw more than this many cards each turn
+    /// (CR 121.2b, 121.3).
+    CantDrawMoreThan(u8),
     /// CR 116.2c, 605.3a and 119.4: pay 1 life to add {C} at mana ability timing.
     PayLifeToAddMana,
     /// Layer 6 replaces the enchant ability with one tied to this return (CR 702.5a).
@@ -378,6 +389,7 @@ impl<N> Modification<N> {
             | Self::KeepUnspentMana(_)
             | Self::MaxHandSize(_)
             | Self::DamageCantBePrevented(_)
+            | Self::SourcesDamageCantBePrevented { .. }
             | Self::NothingCanBeCountered
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::AdditionalLandPlay
@@ -416,6 +428,7 @@ impl<N> Modification<N> {
             | Self::SpendAnyColorToCast(_)
             | Self::SpendAnyColorToActivate(_)
             | Self::CantDraw
+            | Self::CantDrawMoreThan(_)
             | Self::PayLifeToAddMana
             | Self::SetEnchant(_) => AbilityRating::Listed,
         }
@@ -471,6 +484,7 @@ impl<N> Modification<N> {
             | Self::KeepUnspentMana(_)
             | Self::MaxHandSize(_)
             | Self::DamageCantBePrevented(_)
+            | Self::SourcesDamageCantBePrevented { .. }
             | Self::NothingCanBeCountered
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::AdditionalLandPlay
@@ -493,6 +507,7 @@ impl<N> Modification<N> {
             | Self::AllCreatureTypes
             | Self::CantGainLife
             | Self::CantDraw
+            | Self::CantDrawMoreThan(_)
             | Self::CastOnlyFromHand
             | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
@@ -613,6 +628,12 @@ impl<N> Modification<N> {
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented(kind) => Modification::DamageCantBePrevented(*kind),
+            Self::SourcesDamageCantBePrevented { kind, sources } => {
+                Modification::SourcesDamageCantBePrevented {
+                    kind: *kind,
+                    sources: sources.clone(),
+                }
+            }
             Self::NothingCanBeCountered => Modification::NothingCanBeCountered,
             Self::EachCreatureAttacksAndAvoidsController => {
                 Modification::EachCreatureAttacksAndAvoidsController
@@ -634,6 +655,7 @@ impl<N> Modification<N> {
             },
             Self::CantGainLife => Modification::CantGainLife,
             Self::CantDraw => Modification::CantDraw,
+            Self::CantDrawMoreThan(limit) => Modification::CantDrawMoreThan(*limit),
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
             Self::CastOnlyAsSorcery => Modification::CastOnlyAsSorcery,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,

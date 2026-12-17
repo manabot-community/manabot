@@ -2589,6 +2589,7 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
         PlayerSelector::EnchantedPlayer => "enchanted player".into(),
         PlayerSelector::ChosenPlayer => "the chosen player".into(),
         PlayerSelector::SourceOwner => "this object's owner".into(),
+        PlayerSelector::ResolvingController => "the controller of this ability".into(),
         PlayerSelector::OwnerOf(what) => {
             format!(
                 "{} owner",
@@ -3035,6 +3036,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             predicate_description(predicate, "creatures"),
         ),
         EffectValue::TimesKicked => "the number of times it was kicked".into(),
+        EffectValue::TimesPaid => "the number of times it was paid".into(),
         EffectValue::ChosenNumber => "the chosen number".into(),
         EffectValue::GraveyardsAtLeast { cards } => {
             format!("the number of graveyards with {cards} or more cards in them")
@@ -3567,6 +3569,13 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             predicate_description(predicate, "cards"),
             color_word(*color)
         ),
+        PaymentCost::ExileFromGraveyardCardTypes {
+            predicate,
+            min_types,
+        } => format!(
+            "any number of {} exiled from your graveyard with {min_types} or more card types among them",
+            predicate_description(predicate, "cards"),
+        ),
         // Read after "pays" and "You may pay": the amount only.
         PaymentCost::Discard => "a discarded card".into(),
         PaymentCost::DiscardAtRandom => "a card discarded at random".into(),
@@ -3813,6 +3822,13 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             "Exile any number of {} from your graveyard with {min_symbols} or more {} mana symbols among their mana costs",
             predicate_description(predicate, "cards"),
             color_word(*color)
+        ),
+        PaymentCost::ExileFromGraveyardCardTypes {
+            predicate,
+            min_types,
+        } => format!(
+            "Exile any number of {} from your graveyard with {min_types} or more card types among them",
+            predicate_description(predicate, "cards"),
         ),
         PaymentCost::Behold {
             predicate,
@@ -4325,8 +4341,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ),
         RemoveCounters { chosen: Some(kind), from, .. } => format!("Remove a {} counter from {}", counter_description(*kind), selector_description(triggering, from)),
         ApplyContinuous { affected, modification, duration } => continuous_description_in(triggering, affected, modification, *duration),
-        OptionalPayment { cost, if_paid, if_declined } => {
+        OptionalPayment { cost, repeat, if_paid, if_declined } => {
             let cost = payment_description(cost);
+            let cost = if *repeat { format!("{cost} any number of times") } else { cost };
             format!("You may pay {cost}. If paid: {}. Otherwise: {}", effects_description_in(triggering, if_paid), effects_description_in(triggering, if_declined))
         },
         ExchangeLifeTotals { with } => format!("Exchange life totals with {}",player_description(triggering, with)),
@@ -5685,6 +5702,10 @@ fn modification_sentence(
         }
         Modification::CantGainLife => format!("{subject} can't gain life{until}"),
         Modification::CantDraw => format!("{subject} can't draw cards{until}"),
+        Modification::CantDrawMoreThan(limit) => {
+            let cards = if *limit == 1 { "card" } else { "cards" };
+            format!("{subject} can't draw more than {limit} {cards} each turn{until}")
+        }
         Modification::CastOnlyFromHand => {
             format!("{subject} can cast spells only from their hand{until}")
         }
@@ -5791,6 +5812,31 @@ fn modification_sentence(
                 DamageKind::Noncombat => "Noncombat damage",
             };
             format!("{damage} can't be prevented{until}")
+        }
+        Modification::SourcesDamageCantBePrevented { kind, sources } => {
+            let damage = match kind {
+                DamageKind::Any => "Damage",
+                DamageKind::Combat => "Combat damage",
+                DamageKind::Noncombat => "Noncombat damage",
+            };
+            let by = match &**sources {
+                DamageSource::Matching { whose, predicate } => {
+                    let noun = match predicate {
+                        Some(predicate) => predicate_description(predicate, "sources"),
+                        None => "sources".to_string(),
+                    };
+                    if whose.controlled_by.is_you() {
+                        format!("{noun} you control")
+                    } else if whose.controlled_by.is_opponent() {
+                        format!("{noun} your opponents control")
+                    } else {
+                        noun
+                    }
+                }
+                DamageSource::This => "this source".to_string(),
+                _ => "sources".to_string(),
+            };
+            format!("{damage} that would be dealt by {by} can't be prevented{until}")
         }
         Modification::EachCreatureAttacksAndAvoidsController => format!(
             "Each creature attacks each combat if able and attacks a player other than {} if able{until}",
@@ -7175,6 +7221,7 @@ mod tests {
             },
             Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::parse("1W"))),
+                repeat: false,
                 if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 if_declined: vec![Effect::deal_damage(1, ObjectSelector::you())],
             },

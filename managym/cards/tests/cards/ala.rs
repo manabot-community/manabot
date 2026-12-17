@@ -131,3 +131,81 @@ fn pass_to_choice(s: &mut crate::support::game::Scenario) {
         s.pass_priority();
     }
 }
+
+/// Tidehollow Sculler exiles the chosen nonland card from the revealed hand
+/// (never a land) and returns it to its owner's hand when it leaves.
+#[test]
+fn tidehollow_sculler_takes_a_nonland_card_and_returns_it_when_it_leaves() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, move_card};
+    use crate::support::inspect::{card_of, hand, offered_cards, zone_of};
+    use crate::support::play::{cast_card, resolve_top, select_card, settle, target_opponent};
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Tidehollow Sculler", "Gray Ogre", "Forest"]);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+    let spell = force_new_card_in_hand(&mut s, 0, "Tidehollow Sculler");
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        target_opponent(&mut s);
+    }
+    resolve_top(&mut s);
+    assert_eq!(offered_cards(&s), vec![ogre], "lands are not choosable");
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert!(hand(&s, 1).contains(&forest));
+    let [sculler] = s.battlefield_permanents_named(0, "Tidehollow Sculler")[..] else {
+        panic!("Sculler did not resolve");
+    };
+    let sculler = card_of(&s, sculler);
+    move_card(&mut s, sculler, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, ogre),
+        Some(ZoneType::Hand),
+        "returned to its owner's hand"
+    );
+}
+
+/// Ruling: if Sculler leaves before its enter ability resolves, the card is
+/// exiled and never returns.
+#[test]
+fn tidehollow_sculler_leaving_first_exiles_the_card_for_good() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, move_card};
+    use crate::support::inspect::{card_of, offered_cards, zone_of};
+    use crate::support::play::{cast_card, resolve_top, select_card, settle, target_opponent};
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Tidehollow Sculler", "Gray Ogre"]);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Tidehollow Sculler");
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    // Sculler is on the battlefield with its enter trigger on the stack.
+    let [sculler] = s.battlefield_permanents_named(0, "Tidehollow Sculler")[..] else {
+        panic!("Sculler did not resolve");
+    };
+    let sculler = card_of(&s, sculler);
+    move_card(&mut s, sculler, ZoneType::Graveyard);
+    for _ in 0..6 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target_opponent(&mut s);
+        } else if !offered_cards(&s).is_empty()
+            && s.action_space().kind != ActionSpaceKind::Priority
+        {
+            select_card(&mut s, ogre);
+        } else {
+            resolve_top(&mut s);
+        }
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+}

@@ -95,6 +95,61 @@
     "text_box": "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature.\n{3}{G}{G}: Double the number of +1/+1 counters on each creature you control."
   },
   {
+    "key": "otj.caustic_bronco",
+    "scryfall_id": "e9a268ba-c442-4fe4-90b4-2810c8474f4e",
+    "name": "Caustic Bronco",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Snake", "Horse", "Mount"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            "RevealLibraryTop",
+            {"effect": "Move", "what": "CardsThisWay", "to": "Hand"},
+            {
+              "effect": "If",
+              "condition": "SourceSaddled",
+              "then": [
+                {
+                  "effect": "LoseLife",
+                  "player": "EachOpponent",
+                  "amount": {"value": "Property", "of": "Moved", "property": "ManaValue"}
+                }
+              ],
+              "otherwise": [
+                {
+                  "effect": "LoseLife",
+                  "player": "You",
+                  "amount": {"value": "Property", "of": "Moved", "property": "ManaValue"}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 3, "toward": "Saddle"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "Saddled",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this creature attacks, reveal the top card of your library and put it into your hand. You lose life equal to that card's mana value if this creature isn't saddled. Otherwise, each opponent loses that much life.\nSaddle 3 (Tap any number of other creatures you control with total power 3 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
+  },
+  {
     "key": "otj.final_showdown",
     "scryfall_id": "358968f9-45bd-4022-b6bc-f1f7e0adf0e7",
     "name": "Final Showdown",

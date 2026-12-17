@@ -210,6 +210,15 @@
     "text_box": "Target opponent reveals their hand. You choose a noncreature, nonland card from it. That player discards that card."
   },
   {
+    "key": "usg.exploration",
+    "scryfall_id": "2f09e451-0246-45a2-8bfd-07d3c65ddfe6",
+    "name": "Exploration",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "statics": [{"static": "PlayerHas", "modification": "AdditionalLandPlay"}],
+    "text_box": "You may play an additional land on each of your turns."
+  },
+  {
     "key": "usg.fog_bank",
     "scryfall_id": "6ade0d30-5a57-439e-95e8-5f865880031f",
     "name": "Fog Bank",

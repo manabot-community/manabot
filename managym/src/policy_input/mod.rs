@@ -1563,6 +1563,17 @@ fn project_view(
     if let Some((space, _)) = decision {
         view.decision(space.kind, actions)?;
     }
+    // Split progress is public even when this viewer has no offered actions.
+    if let Some(split) = game
+        .state
+        .suspended_decision
+        .as_ref()
+        .and_then(|suspended| suspended.frame.mana_split.as_deref())
+    {
+        view.ask_term = Some(AskTerm::AddMana);
+        view.ask_text = program(&split.chosen_mana())?;
+        view.remaining = Some(i32::from(split.remaining));
+    }
     let holder = view.holder.unwrap_or(view.turn);
     view.link_resolving_ability(holder);
     let span = if let Some(span) = view.ask_span.take() {

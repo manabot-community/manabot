@@ -2881,3 +2881,130 @@ fn ocelot_pride_token_copies_trigger_their_enters_abilities() {
         2
     );
 }
+
+mod nethergoyf {
+    use super::*;
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{permanent_of, zone_of},
+        play::{castable, choose, pay_rest, select_card},
+    };
+
+    const NAME: &str = "Nethergoyf";
+
+    fn setup(graveyard: &[&str]) -> (Scenario, ObjectId, Vec<ObjectId>) {
+        let mut names = vec![NAME];
+        names.extend(graveyard);
+        let mut s = five_color_setup(&names);
+        let goyf = plant_in_graveyard(&mut s, 0, NAME);
+        let cards = graveyard
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        (s, goyf, cards)
+    }
+
+    fn finish_offered(s: &Scenario) -> bool {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+    }
+
+    /// Its power counts card types among cards in your graveyard, not cards,
+    /// and the toughness is one more (Rulings #1, #2, #3).
+    #[test]
+    fn counts_distinct_card_types_among_graveyard_cards() {
+        let mut s =
+            five_color_setup(&[NAME, "Hill Giant", "Hill Giant", "Sol Ring", "Dryad Arbor"]);
+        let goyf = s.force_permanent_on_battlefield(0, NAME);
+        assert_eq!(s.game().characteristics(goyf).pt(), (0, 1));
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        assert_eq!(s.game().characteristics(goyf).pt(), (1, 2));
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+        // A land creature adds only its land type.
+        plant_in_graveyard(&mut s, 0, "Dryad Arbor");
+        assert_eq!(s.game().characteristics(goyf).pt(), (3, 4));
+    }
+
+    /// Ruling: the characteristic-defining ability works in all zones, not
+    /// just the battlefield.
+    #[test]
+    fn its_size_is_defined_in_every_zone() {
+        let (mut s, goyf, _) = setup(&["Lightning Bolt"]);
+        // In the graveyard it counts itself (creature) and the Bolt (instant).
+        assert_eq!(s.game().object_pt(goyf).0, 2);
+        let hand = crate::support::game::move_card(&mut s, goyf, ZoneType::Hand);
+        assert_eq!(s.game().object_pt(hand).0, 1, "only the Bolt remains");
+        let exile = crate::support::game::move_card(&mut s, hand, ZoneType::Exile);
+        assert_eq!(s.game().object_pt(exile).0, 1);
+    }
+
+    /// Ruling: it counts card types, not cards: artifact creature cards add
+    /// two types however many there are.
+    #[test]
+    fn counts_types_not_cards_for_artifact_creatures() {
+        let mut s = five_color_setup(&[NAME, "Golos, Tireless Pilgrim", "Sol Ring"]);
+        let goyf = s.force_permanent_on_battlefield(0, NAME);
+        plant_in_graveyard(&mut s, 0, "Golos, Tireless Pilgrim");
+        assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+        plant_in_graveyard(&mut s, 0, "Golos, Tireless Pilgrim");
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+    }
+
+    /// Escape needs four card types among other cards: three types plus the
+    /// Nethergoyf itself is not enough.
+    #[test]
+    fn escape_needs_four_types_among_other_cards() {
+        let (mut s, goyf, _) = setup(&["Lightning Bolt", "Sol Ring", "Forest"]);
+        assert!(!castable(&mut s, goyf));
+        let (mut s, goyf, _) = setup(&["Lightning Bolt", "Sol Ring", "Forest", "Hill Giant"]);
+        assert!(castable(&mut s, goyf));
+    }
+
+    /// Cards are exiled one at a time; the payer may finish once four types
+    /// are chosen, or keep exiling more than needed.
+    #[test]
+    fn escape_exiles_any_number_once_four_types_are_chosen() {
+        let (mut s, goyf, cards) = setup(&[
+            "Lightning Bolt",
+            "Sol Ring",
+            "Forest",
+            "Hill Giant",
+            "Hill Giant",
+        ]);
+        cast_card(&mut s, goyf);
+        spend_colorless(&mut s);
+        for &card in &cards[..3] {
+            select_card(&mut s, card);
+            assert!(!finish_offered(&s));
+        }
+        select_card(&mut s, cards[3]);
+        assert!(finish_offered(&s));
+        select_card(&mut s, cards[4]);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pay_rest(&mut s);
+        for card in cards {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+        settle(&mut s);
+        assert!(permanent_of(&s, goyf).is_some());
+    }
+
+    /// A dual-typed card contributes each of its types.
+    #[test]
+    fn escape_counts_every_type_of_a_multitype_card() {
+        let (mut s, goyf, cards) = setup(&["Dryad Arbor", "Sol Ring", "Pacifism"]);
+        cast_card(&mut s, goyf);
+        spend_colorless(&mut s);
+        for &card in &cards[..2] {
+            select_card(&mut s, card);
+            assert!(!finish_offered(&s));
+        }
+        select_card(&mut s, cards[2]);
+        assert!(finish_offered(&s));
+    }
+}

@@ -1245,6 +1245,7 @@ fn public_facts_resolution_payment_records_waterbend_taps() {
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::waterbend(1)),
+            repeat: false,
             if_paid: Vec::new(),
             if_declined: Vec::new(),
         }],
@@ -1300,6 +1301,7 @@ fn public_facts_resolution_sacrifice_records_the_committed_board() {
                 another: false,
                 attached_to_source: false,
             })),
+            repeat: false,
             if_paid: Vec::new(),
             if_declined: Vec::new(),
         }],

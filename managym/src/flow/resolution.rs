@@ -52,7 +52,7 @@ use crate::{
             AbilitySource, AttachmentTarget, CopiableValues, Object, ObjectId, ObjectKind,
             PermanentId, PermanentLki, PlayerId, PublicId, Target,
         },
-        mana::{Color, ManaCost},
+        mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
         payment::{How, PaymentReceipt, Toward},
         permanent::{CounterKind, Counters},
         predicate::{CardPredicate, SourceRelation},
@@ -968,6 +968,7 @@ impl ValueEnv for GameValueEnv<'_> {
         Some(match value {
             EffectValue::X => frame.x,
             EffectValue::TimesKicked => i32::from(frame.announced_costs.kicker_count()),
+            EffectValue::TimesPaid => frame.times_paid,
             EffectValue::ChosenNumber => match frame.chosen_value.as_deref().or(match self.asker {
                 Asker::Entering(_, chosen) => Some(chosen),
                 _ => None,
@@ -1038,6 +1039,73 @@ fn selects_scoped_partition(what: &ObjectSelector) -> bool {
         ObjectSelector::Selected | ObjectSelector::Unselected => true,
         ObjectSelector::Union(members) => members.iter().all(selects_scoped_partition),
         _ => false,
+    }
+}
+
+/// CR 106.1, 608.2d. Pick a multiset in color order. Only the complete
+/// output enters the pool, before the next instruction runs.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct ManaSplit {
+    pub(crate) remaining: u8,
+    colors: Colors,
+    restriction: Option<ManaRestriction>,
+    pub(crate) selected: [u8; 6],
+}
+
+impl ManaSplit {
+    fn output(&self, amounts: [u8; 6]) -> Mana {
+        match &self.restriction {
+            Some(r) => Mana::restricted_to(r.clone(), amounts),
+            None => Mana {
+                mana: amounts,
+                ..Default::default()
+            },
+        }
+    }
+
+    pub(crate) fn chosen_mana(&self) -> Mana {
+        self.output(self.selected)
+    }
+
+    pub(super) fn pick(&mut self, mode: usize) -> Option<()> {
+        let color = *self.colors.iter().nth(mode)?;
+        self.selected[color as usize] += 1;
+        self.remaining -= 1;
+        self.colors.retain(|c| *c >= color);
+        Some(())
+    }
+
+    pub(crate) fn progress(&self) -> String {
+        let mut text = format!("{} remaining", self.remaining);
+        for (symbol, count) in ["W", "U", "B", "R", "G", "C"]
+            .into_iter()
+            .zip(self.selected)
+        {
+            if count > 0 {
+                text.push_str(&format!(", {count}{{{symbol}}} chosen"));
+            }
+        }
+        text
+    }
+
+    pub(super) fn advance(mut self: Box<Self>, frame: &mut EffectFrame) -> Option<Decision> {
+        if self.remaining == 0 || self.colors.len() <= 1 {
+            if let Some(color) = self.colors.first() {
+                self.selected[*color as usize] += self.remaining;
+            }
+            frame.queue.push_front(Effect::add_mana(self.chosen_mana()));
+            return None;
+        }
+        let options = self
+            .colors
+            .iter()
+            .map(|&color| vec![Effect::add_mana(self.output(Mana::single(color).mana))])
+            .collect();
+        frame.mana_split = Some(self);
+        Some(Decision::ChooseOption {
+            player: frame.controller,
+            options,
+        })
     }
 }
 
@@ -2605,6 +2673,15 @@ impl Game {
                     .choice_candidates(&decision, Asker::Frame(frame))
                     .is_empty();
         }
+        // CR 121.2b, 608.2d: a player can't choose to draw more cards than
+        // their draw allowance leaves.
+        if let Effect::DrawCards { count, who } = first {
+            let count = self.effect_value(count, frame).max(0) as u32;
+            return self.selected_players(who, frame).all(|player| {
+                self.remaining_draws_this_turn(player)
+                    .is_none_or(|remaining| remaining >= count)
+            });
+        }
         // CR 701.17b: a player can't choose to mill more cards than their library holds.
         let Effect::MillCards { count, player } = first else {
             return true;
@@ -2741,6 +2818,10 @@ impl Game {
             }
             PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
             PlayerSelector::ChosenPlayer => self.source_chosen_player(frame?.source_ref()?),
+            PlayerSelector::ResolvingController => {
+                let frame = frame?;
+                Some(frame.resolving_controller.unwrap_or(frame.controller))
+            }
             PlayerSelector::SourceOwner => {
                 frame?.source().and_then(|source| self.object_owner(source))
             }
@@ -5587,17 +5668,41 @@ impl Game {
             }
             Effect::OptionalPayment {
                 cost,
+                repeat,
                 if_paid,
                 if_declined,
-            } => Some(
-                PaymentProgress::new(
+            } => {
+                let owed = CostComponent::resolving(&self.bind_resolution_cost(cost, frame));
+                if !*repeat {
+                    return Some(
+                        PaymentProgress::new(
+                            frame.controller,
+                            owed,
+                            if_paid.clone(),
+                            if_declined.clone(),
+                        )
+                        .decision(),
+                    );
+                }
+                // CR 118.12: each pass is one payment; paying re-asks, and
+                // stopping runs the original branches once.
+                let mut payment = PaymentProgress::new(
                     frame.controller,
-                    CostComponent::resolving(&self.bind_resolution_cost(cost, frame)),
-                    if_paid.clone(),
-                    if_declined.clone(),
-                )
-                .decision(),
-            ),
+                    owed,
+                    vec![effect.clone()],
+                    vec![Effect::If {
+                        condition: Box::new(crate::state::ability::Condition::compare(
+                            EffectValue::TimesPaid,
+                            crate::state::ability::CompareOp::Gt,
+                            EffectValue::Fixed(0),
+                        )),
+                        then: if_paid.clone(),
+                        otherwise: if_declined.clone(),
+                    }],
+                );
+                payment.repeats = true;
+                Some(payment.decision())
+            }
             Effect::WhenYouDo {
                 per_created_token,
                 intervening_if,
@@ -5718,6 +5823,7 @@ impl Game {
                                 cost: Box::new(crate::state::ability::PaymentCost::Mana(
                                     Default::default(),
                                 )),
+                                repeat: false,
                                 if_paid: vec![effect.clone()],
                                 if_declined: Vec::new(),
                             }
@@ -6714,8 +6820,18 @@ impl Game {
                 frame.batch = Some(self.event_batch(binding, events));
                 None
             }
+            Effect::AddManaCombination {
+                amount,
+                colors,
+                restriction,
+            } => Box::new(ManaSplit {
+                remaining: self.effect_value(amount, frame).clamp(0, u8::MAX as i32) as u8,
+                colors: colors.clone(),
+                restriction: restriction.clone(),
+                selected: [0; 6],
+            })
+            .advance(frame),
             Effect::AddOneColorManaValue { .. }
-            | Effect::AddManaCombination { .. }
             | Effect::AddManaPerColor { .. }
             | Effect::AddManaOfType { .. } => {
                 frame.prepend_effects(

@@ -631,6 +631,54 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, create a 1/1 white Soldier creature token."
   },
   {
+    "key": "dmu.serra_paragon",
+    "scryfall_id": "ce295f1e-fb31-4275-a5d3-8c6f29afff40",
+    "name": "Serra Paragon",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "limit": "OnceEachTurn",
+        "terms": {
+          "predicate": {
+            "card_types_any": [
+              "Artifact",
+              "Battle",
+              "Creature",
+              "Enchantment",
+              "Land",
+              "Planeswalker"
+            ]
+          },
+          "max_mana_value": 3,
+          "play_lands": true,
+          "own_turn_only": true,
+          "entry_modifications": [
+            {
+              "GrantTriggered": {
+                "Triggered": {
+                  "condition": {"when": "Dies", "subject": "This"},
+                  "program": [
+                    {"effect": "Move", "what": "This", "to": "Exile"},
+                    {"effect": "GainLife", "amount": 2}
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nOnce during each of your turns, you may play a land from your graveyard or cast a permanent spell with mana value 3 or less from your graveyard. If you do, it gains \"When this permanent is put into a graveyard from the battlefield, exile it and you gain 2 life.\""
+  },
+  {
     "key": "dmu.sheoldred_the_apocalypse",
     "scryfall_id": "d67be074-cdd4-41d9-ac89-0a0456c4e4b2",
     "name": "Sheoldred, the Apocalypse",

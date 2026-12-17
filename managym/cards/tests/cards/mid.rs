@@ -686,3 +686,185 @@ fn decayed_zombie_made_at_end_step_attacks_only_on_the_next_turn() {
         matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == zombie)
     }));
 }
+
+mod intrepid_adversary {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{counters_of, library_card},
+        play::{choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{permanent::CounterKind, player::ManaPayment, zone::ZoneType},
+    };
+
+    /// Enter Intrepid Adversary with `pool` floating, pay `{1}{W}` `times`
+    /// times, then stop; the reflexive trigger is left on the stack.
+    fn enter_paying(pool: &str, times: usize) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Intrepid Adversary"]);
+        let id = library_card(&mut s, 0, "Intrepid Adversary");
+        s.set_player_mana_pool(0, pool);
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        for _ in 0..times {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        s
+    }
+
+    fn valor(s: &crate::support::game::Scenario) -> i32 {
+        let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];
+        counters_of(s, adversary, CounterKind::Valor)
+    }
+
+    /// CR 118.12: paying zero times creates no reflexive trigger.
+    #[test]
+    fn declining_pays_nothing_and_adds_no_counters() {
+        let mut s = enter_paying("WWWW", 0);
+        assert!(s.game().state.stack_objects.is_empty());
+        settle(&mut s);
+        assert_eq!(valor(&s), 0);
+        let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];
+        let view = s.game().characteristics(adversary);
+        assert_eq!((view.power, view.toughness), (3, 1));
+    }
+
+    /// Ruling: paying more than once still makes one reflexive trigger, which
+    /// counts every payment and gives each creature you control +1/+1 apiece.
+    #[test]
+    fn two_payments_make_one_trigger_for_two_valor_counters() {
+        let mut s = enter_paying("WWWW", 2);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        settle(&mut s);
+        assert_eq!(valor(&s), 2);
+        let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];
+        let view = s.game().characteristics(adversary);
+        assert_eq!((view.power, view.toughness), (5, 3));
+    }
+
+    /// Ruling: after the payments a second ability triggers and players may
+    /// respond to it; the valor counters arrive only as it resolves.
+    #[test]
+    fn valor_counters_wait_for_the_reflexive_trigger_to_resolve() {
+        let mut s = enter_paying("WWWW", 1);
+        assert_eq!(s.game().state.stack_objects.len(), 1, "the trigger waits");
+        assert_eq!(valor(&s), 0, "no counters while it can be responded to");
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(valor(&s), 1);
+    }
+
+    /// The offer ends when the pool can no longer pay `{1}{W}`.
+    #[test]
+    fn payment_stops_when_mana_runs_out() {
+        let mut s = enter_paying("WWW", 1);
+        settle(&mut s);
+        assert_eq!(valor(&s), 1);
+    }
+
+    /// Ancient Tomb's `{C}{C}` floating beside a Plains' `{W}` pays `{1}{W}`
+    /// once; the leftover `{C}` stays floating and cannot pay a second `{W}`.
+    #[test]
+    fn floating_multi_mana_pays_once_and_keeps_the_remainder() {
+        let mut s = enter_paying("CCW", 1);
+        settle(&mut s);
+        assert_eq!(valor(&s), 1);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    }
+
+    /// Untapped lands pay Intrepid Adversary's `{1}{W}` through the
+    /// resolution payment, whether the player taps lands by hand or lets the
+    /// engine do it. Ancient Tomb's `{C}{C}` plus two Plains should pay
+    /// `{1}{W}` twice; that shape is the open reproducer below.
+    #[test]
+    fn untapped_lands_pay_the_resolution_payment() {
+        pay_with_lands(ManaPayment::Manual, &["Plains", "Plains"], 1);
+        pay_with_lands(ManaPayment::Auto, &["Plains", "Plains"], 1);
+    }
+
+    #[test]
+    #[ignore = "80c075: Ancient Tomb + 2 Plains cannot pay {1}{W} twice (manual: PayOrNot omits Plains taps and PayCost after the Tomb floats {C}{C}; auto: first payment spends both Plains)"]
+    fn ancient_tomb_and_plains_pay_the_resolution_payment_twice() {
+        pay_with_lands(
+            ManaPayment::Manual,
+            &["Ancient Tomb", "Plains", "Plains"],
+            2,
+        );
+        pay_with_lands(ManaPayment::Auto, &["Ancient Tomb", "Plains", "Plains"], 2);
+    }
+
+    /// Enter Intrepid Adversary with only `lands` to pay, tapping them by hand
+    /// under `ManaPayment::Manual`, and pay `times` times.
+    fn pay_with_lands(payment: ManaPayment, lands: &[&str], times: i32) {
+        use crate::support::game::five_color_unfunded_setup;
+        let mut s = five_color_unfunded_setup(&["Intrepid Adversary", "Plains", "Ancient Tomb"]);
+        s.game_mut().mana_payment[0] = payment;
+        for land in lands {
+            s.force_permanent_on_battlefield(0, land);
+        }
+        let id = library_card(&mut s, 0, "Intrepid Adversary");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        for _ in 0..times {
+            while !s
+                .action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::PayCost { .. }))
+            {
+                choose(&mut s, |a| {
+                    matches!(
+                        a,
+                        Action::ActivateAbility { .. } | Action::ChooseMode { .. }
+                    )
+                });
+            }
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(valor(&s), times, "{payment:?} {lands:?}");
+    }
+
+    /// Creatures you control are only buffed while Intrepid Adversary is on
+    /// the battlefield; removing it takes the +1/+1 per valor counter away.
+    #[test]
+    fn removing_the_adversary_removes_the_buff_from_other_creatures() {
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Intrepid Adversary", "Gray Ogre", "Swords to Plowshares"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let id = library_card(&mut s, 0, "Intrepid Adversary");
+        s.set_player_mana_pool(0, "WWWW");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        for _ in 0..2 {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+        let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];
+        s.set_player_mana_pool(0, "W");
+        crate::support::play::cast(&mut s, "Swords to Plowshares");
+        assert!(s.choose_target(Target::Permanent(adversary)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Intrepid Adversary")
+            .is_empty());
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    }
+}

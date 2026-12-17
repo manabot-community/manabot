@@ -640,7 +640,8 @@ impl Game {
                         }
                         .into(),
                     ),
-                    CostComponent::ExileFromGraveyardSymbols { .. } => {
+                    CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some("Finish exiling cards".into())
                     }
                     _ => None,
@@ -730,7 +731,8 @@ impl Game {
                     }
                     CostComponent::ReturnToHand(..) => Some(leaving("Return", " to hand")),
                     CostComponent::ExileFromGraveyard { .. }
-                    | CostComponent::ExileFromGraveyardSymbols { .. } => {
+                    | CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Forage { .. } => {
@@ -791,7 +793,8 @@ impl Game {
                         Some(
                             CostComponent::Exile { .. }
                             | CostComponent::ExileFromGraveyard { .. }
-                            | CostComponent::ExileFromGraveyardSymbols { .. },
+                            | CostComponent::ExileFromGraveyardSymbols { .. }
+                            | CostComponent::ExileFromGraveyardCardTypes { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold { exile, .. }) => {
                             Some(self.behold_label(*object_id, *exile))
@@ -1286,7 +1289,14 @@ impl Game {
             }
             Some(Decision::ChooseOption { options, .. }) => match options.get(mode)?.as_slice() {
                 [] => Some("Decline".into()),
-                [Effect::AddMana { mana, .. }] => Some(format!("Add {}", mana_description(mana))),
+                [Effect::AddMana { mana, .. }] => {
+                    let unit = mana_description(mana);
+                    let frame = &self.state.suspended_decision.as_ref()?.frame;
+                    Some(match &frame.mana_split {
+                        Some(split) => format!("Choose {unit} ({})", split.progress()),
+                        None => format!("Add {unit}"),
+                    })
+                }
                 // "Put N +1/+1 counters on [it]" names the exact object (endure).
                 [Effect::PutCounters {
                     on: crate::state::ability::ObjectSelector::Remembered,
@@ -2484,13 +2494,10 @@ impl Game {
                 select(self.graveyard_exile_objects(player, payment)),
                 Vec::new(),
             ),
-            CostComponent::ExileFromGraveyardSymbols {
-                min_symbols,
-                symbols,
-                ..
-            } => {
+            component @ (CostComponent::ExileFromGraveyardSymbols { .. }
+            | CostComponent::ExileFromGraveyardCardTypes { .. }) => {
                 let mut actions = select(self.graveyard_exile_objects(player, payment));
-                if *symbols >= *min_symbols {
+                if component.check_graveyard_threshold().is_ok() {
                     actions.push(Action::PayCost { player });
                 }
                 (ActionSpaceKind::LookAndSelect, actions, Vec::new())

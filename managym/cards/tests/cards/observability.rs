@@ -377,6 +377,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::PayLifeToAddMana),
         (true, Modification::CantGainLife),
         (true, Modification::CantDraw),
+        (true, Modification::CantDrawMoreThan(1)),
         (true, Modification::CastOnlyFromHand),
         (true, Modification::CastOnlyAsSorcery),
         permanent(Modification::RemoveTypes(vec![CardType::Creature])),
@@ -431,6 +432,16 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             }),
         ),
         (true, Modification::DamageCantBePrevented(DamageKind::Any)),
+        (
+            true,
+            Modification::SourcesDamageCantBePrevented {
+                kind: DamageKind::Combat,
+                sources: Box::new(DamageSource::Matching {
+                    whose: Whose::controlled_by(Actor::You),
+                    predicate: None,
+                }),
+            },
+        ),
         (true, Modification::NothingCanBeCountered),
         (true, Modification::EachCreatureAttacksAndAvoidsController),
         permanent(Modification::replacement(
@@ -607,6 +618,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::OwnerOf(_) => "PlayerSelector::OwnerOf",
         PlayerSelector::DamagedThisWay => "PlayerSelector::DamagedThisWay",
         PlayerSelector::ChosenPlayer => "PlayerSelector::ChosenPlayer",
+        PlayerSelector::ResolvingController => "PlayerSelector::ResolvingController",
     }
 }
 
@@ -630,6 +642,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::SourceOwner,
         PlayerSelector::DamagedThisWay,
         PlayerSelector::ChosenPlayer,
+        PlayerSelector::ResolvingController,
     ]
 }
 
@@ -1204,6 +1217,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::OptionalPayment {
             cost: Box::new(PaymentCost::waterbend(2)),
+            repeat: false,
             if_paid: draw(),
             if_declined: vec![Effect::discard()],
         },

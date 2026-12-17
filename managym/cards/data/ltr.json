@@ -48,6 +48,71 @@
     "text_box": "When Bill the Pony enters, create two Food tokens. (They're artifacts with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nSacrifice a Food: Until end of turn, target creature you control assigns combat damage equal to its toughness rather than its power."
   },
   {
+    "key": "ltr.eagles_of_the_north",
+    "scryfall_id": "c1bd3bc0-77bd-40fe-b4f1-835a04cb6e41",
+    "name": "Eagles of the North",
+    "mana_cost": "{5}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Soldier"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["first_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Plains"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, creatures you control get +1/+0 and gain first strike until end of turn.\nPlainscycling {1} ({1}, Discard this card: Search your library for a Plains card, reveal it, put it into your hand, then shuffle.)"
+  },
+  {
     "key": "ltr.gandalf_the_white",
     "scryfall_id": "e384c20b-d0c1-4781-9d11-e89e5a6bf3fc",
     "name": "Gandalf the White",
@@ -102,6 +167,44 @@
       }
     ],
     "text_box": "Gandalf's Sanction deals X damage to target creature, where X is the number of instant and sorcery cards in your graveyard. Excess damage is dealt to that creature's controller instead."
+  },
+  {
+    "key": "ltr.generous_ent",
+    "scryfall_id": "85d22d5d-3875-42ff-b51e-c6e21db201f5",
+    "name": "Generous Ent",
+    "mana_cost": "{5}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Treefolk"],
+    "power": 5,
+    "toughness": 7,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Forest"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nForestcycling {1} ({1}, Discard this card: Search your library for a Forest card, reveal it, put it into your hand, then shuffle.)"
   },
   {
     "key": "ltr.lotho_corrupt_shirriff",
@@ -191,6 +294,69 @@
       }
     ],
     "text_box": "Trample\nWhenever this creature attacks, another target creature you control gets +2/+0 and gains trample until end of turn.\nMountaincycling {1} ({1}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)"
+  },
+  {
+    "key": "ltr.palantir_of_orthanc",
+    "scryfall_id": "4c27c6ac-889f-4591-8789-4a6f1a264d98",
+    "name": "Palantír of Orthanc",
+    "mana_cost": "{3}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "influence", "amount": 1},
+            {"effect": "Scry", "count": 2},
+            {
+              "effect": "ForPlayer",
+              "player": {"Target": {"players": "Opponent"}},
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [
+                      {
+                        "effect": "ForPlayer",
+                        "player": "ResolvingController",
+                        "effects": [{"effect": "DrawCards", "count": 1}]
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "ForPlayer",
+                        "player": "ResolvingController",
+                        "effects": [
+                          {
+                            "effect": "MillCards",
+                            "count": {
+                              "value": "Property",
+                              "of": "This",
+                              "property": {"Counters": "influence"}
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "effect": "LoseLife",
+                        "player": "You",
+                        "amount": {
+                          "value": "Property",
+                          "of": "CardsThisWay",
+                          "property": "ManaValue"
+                        }
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, put an influence counter on Palantír of Orthanc and scry 2. Then target opponent may have you draw a card. If that player doesn't, you mill X cards, where X is the number of influence counters on Palantír of Orthanc, and that player loses life equal to the total mana value of those cards."
   },
   {
     "key": "ltr.reprieve",

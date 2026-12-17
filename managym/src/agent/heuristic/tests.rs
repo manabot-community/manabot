@@ -1309,6 +1309,7 @@ fn heuristic_surviving_mana_pays_with_imprisoned_land_and_saves_red() {
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
+            repeat: false,
             if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             if_declined: Vec::new(),
         }],
@@ -1406,6 +1407,7 @@ fn heuristic_source_reluctance_excludes_plain_intrinsic_mana() {
             player,
             vec![Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::parse("1"))),
+                repeat: false,
                 if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 if_declined: Vec::new(),
             }],
