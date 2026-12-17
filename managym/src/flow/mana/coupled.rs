@@ -448,10 +448,7 @@ impl<'a> CoupledPayment<'a> {
             self.game.payment_cache.borrow_mut().coupled.searches += 1;
         }
         let mut fork = fork_for_payment(self.game);
-        // Delve counts unreserved cards from the announced payment's receipt.
-        if self.help.delve.is_none() {
-            fork.pending_choice = None;
-        }
+        fork.pending_choice = None;
         let native = self.game.native_mana_obligations(self.player);
         if obligations.starts_with(&native) {
             obligations.drain(..native.len());
@@ -497,6 +494,7 @@ impl<'a> CoupledPayment<'a> {
                 policy
             },
             prefix_taps: None,
+            reserved_graveyard: self.game.reserved_graveyard_exiles(),
             failed: CoupledMemoTable::default(),
         };
         if automatic_prefix {
@@ -596,6 +594,9 @@ struct CoupledSearch<'a, 'game> {
     /// Remaining exact taps before the initial fee. Its callers may use
     /// any legal production once that fee is spent.
     prefix_taps: Option<usize>,
+    /// Graveyard cards already reserved for exile on the announced payment,
+    /// plus a candidate delve card being probed.
+    reserved_graveyard: Vec<ObjectId>,
     failed: CoupledMemoTable,
 }
 
@@ -694,10 +695,10 @@ impl CoupledSearch<'_, '_> {
 
     /// Whether the cost's graveyard exiles, paid after its mana, can be.
     fn graveyard_holds(&self, game: &Game) -> bool {
-        self.payment
-            .graveyard
-            .as_ref()
-            .is_none_or(|need| game.graveyard_holds(self.payment.player, need))
+        self.payment.graveyard.as_ref().is_none_or(|need| {
+            game.graveyard_shortfall_excluding(self.payment.player, need, &self.reserved_graveyard)
+                == 0
+        })
     }
 
     /// Whether remaining mana activations can still put enough cards into
@@ -707,7 +708,7 @@ impl CoupledSearch<'_, '_> {
             return true;
         };
         let player = self.payment.player;
-        let shortfall = game.graveyard_shortfall_count(player, need);
+        let shortfall = game.graveyard_shortfall_excluding(player, need, &self.reserved_graveyard);
         if shortfall == 0 {
             return true;
         }
@@ -772,12 +773,9 @@ impl CoupledSearch<'_, '_> {
                 if helped.cost.generic_requirement() == 0 {
                     return None;
                 }
-                let Some(PendingChoice::Pay { payment, .. }) = &mut game.pending_choice else {
-                    return None;
-                };
-                payment
-                    .receipt
-                    .contribute(object, How::Exiled, Toward::Delve);
+                if !self.reserved_graveyard.contains(&object) {
+                    self.reserved_graveyard.push(object);
+                }
                 helped.permissions = helped.permissions.after_cost_paid();
                 helped.pay_pip(Color::Generic);
             }
@@ -1466,11 +1464,12 @@ impl CoupledSearch<'_, '_> {
         let mut concrete = Vec::new();
         for obligation in obligations {
             if let Obligation::Helped(helped) = obligation {
-                concrete.extend(game.help_obligations(
+                concrete.extend(game.help_obligations_excluding(
                     self.payment.player,
                     &helped.cost,
                     helped.permissions,
                     helped.life,
+                    &self.reserved_graveyard,
                 ));
             } else {
                 concrete.push(obligation.clone());
@@ -1554,7 +1553,12 @@ impl CoupledSearch<'_, '_> {
         obligations: &[Obligation],
     ) -> Option<Vec<PaymentStep>> {
         let player = self.payment.player;
-        let cost = game.cost_after_delve(player, &helped.cost, helped.permissions.help);
+        let cost = game.cost_after_delve_excluding(
+            player,
+            &helped.cost,
+            helped.permissions.help,
+            &self.reserved_graveyard,
+        );
         if game.state.players[player.0].mana_pool.mana().can_pay(&cost) {
             let mut after_spend: Vec<_> = Obligation::life(helped.life).into_iter().collect();
             after_spend.extend_from_slice(&obligations[1..]);

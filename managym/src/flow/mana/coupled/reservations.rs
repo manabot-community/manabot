@@ -79,6 +79,7 @@ fn search<'a, 'game>(payment: &'a CoupledPayment<'game>) -> CoupledSearch<'a, 'g
         payment,
         policy: SourcePolicy::All,
         prefix_taps: None,
+        reserved_graveyard: payment.game.reserved_graveyard_exiles(),
         failed: CoupledMemoTable::default(),
     }
 }
@@ -741,4 +742,39 @@ fn failed_life_payment_remembers_each_unchanged_obligation_tail() {
     let mut paid = game.fork_unobserved();
     paid.change_life(PLAYER, -1);
     assert_cached_failure(&mut search, &paid, &owed[3..], None);
+}
+
+#[test]
+fn non_delve_coupled_plan_respects_forage_graveyard_reservations() {
+    let (mut game, source, _) = board();
+    let card = game.state.zones.zone_objects(ZoneType::Hand, PLAYER)[0];
+    let graveyard_card = game.move_object(card, ZoneType::Graveyard);
+    let mut payment = announced(&game, source, CostStage::ManaAbilities);
+    payment
+        .receipt
+        .contribute(graveyard_card, How::Exiled, Toward::Forage);
+    game.pending_choice = Some(PendingChoice::Pay {
+        player: PLAYER,
+        payment: Box::new(payment),
+    });
+    let need = GraveyardExile {
+        predicate: Box::new(CardPredicate::default()),
+        count: 1,
+        source: None,
+        excluded: None,
+    };
+    let root = game.payment_model_with_help(
+        PLAYER,
+        None,
+        Help::default(),
+        Some(need),
+        None,
+        false,
+    );
+    let coupled = root.coupled.as_deref().unwrap();
+    // Only one card is in the graveyard and it is already reserved for forage,
+    // so the printed graveyard-exile cost cannot be met without another arrival.
+    assert!(coupled
+        .plan(Mana::default(), Vec::new(), SourcePolicy::All, None)
+        .is_none());
 }

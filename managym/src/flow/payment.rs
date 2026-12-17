@@ -2468,6 +2468,13 @@ impl Game {
         (!self.graveyard_holds(player, &cost)).then_some(cost)
     }
 
+    /// Cards reserved for graveyard exile on the announced payment in progress.
+    pub(crate) fn reserved_graveyard_exiles(&self) -> Vec<ObjectId> {
+        self.paying()
+            .map(|(_, payment, _)| reserved_graveyard_exiles(&payment.receipt).collect())
+            .unwrap_or_default()
+    }
+
     /// Whether `player`'s graveyard holds the cards `cost` exiles.
     pub(crate) fn graveyard_holds(&self, player: PlayerId, cost: &GraveyardExile) -> bool {
         self.graveyard_shortfall_count(player, cost) == 0
@@ -2489,6 +2496,23 @@ impl Game {
                     reserved_graveyard_exiles(receipt).any(|paid| paid == *object)
                 })
             })
+            .take(count)
+            .count();
+        count - have
+    }
+
+    /// How many additional matching cards `player`'s graveyard still needs to
+    /// satisfy `cost`, excluding `reserved` cards already committed to exile.
+    pub(crate) fn graveyard_shortfall_excluding(
+        &self,
+        player: PlayerId,
+        cost: &GraveyardExile,
+        reserved: &[ObjectId],
+    ) -> usize {
+        let count = usize::from(cost.count);
+        let have = self
+            .graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
+            .filter(|object| !reserved.contains(object))
             .take(count)
             .count();
         count - have
@@ -2533,16 +2557,49 @@ impl Game {
     /// (CR 601.2a). A pending payment also excludes cards already reserved for
     /// exile (CR 601.2h).
     pub(crate) fn graveyard_payers(&self, player: PlayerId, spell: ObjectId) -> Vec<ObjectId> {
-        let reserved: Vec<ObjectId> = self
+        let reserved = self
             .paying()
             .filter(|(_, payment, _)| payment.operation.spell() == Some(spell))
-            .map(|(_, payment, _)| reserved_graveyard_exiles(&payment.receipt).collect())
-            .unwrap_or_default();
+            .map(|(_, payment, _)| &payment.receipt);
         self.state
             .zone_cards(ZoneType::Graveyard, player)
             .map(|card| self.state.object_of(card))
-            .filter(|object| *object != spell && !reserved.contains(object))
+            .filter(|object| {
+                *object != spell
+                    && !reserved.is_some_and(|receipt| {
+                        reserved_graveyard_exiles(receipt).any(|paid| paid == *object)
+                    })
+            })
             .collect()
+    }
+
+    pub(crate) fn graveyard_payers_count(&self, player: PlayerId, spell: ObjectId) -> usize {
+        let reserved = self
+            .paying()
+            .filter(|(_, payment, _)| payment.operation.spell() == Some(spell))
+            .map(|(_, payment, _)| &payment.receipt);
+        self.state
+            .zone_cards(ZoneType::Graveyard, player)
+            .map(|card| self.state.object_of(card))
+            .filter(|object| {
+                *object != spell
+                    && !reserved.is_some_and(|receipt| {
+                        reserved_graveyard_exiles(receipt).any(|paid| paid == *object)
+                    })
+            })
+            .count()
+    }
+
+    pub(crate) fn graveyard_payers_excluding<'a>(
+        &'a self,
+        player: PlayerId,
+        spell: ObjectId,
+        reserved: &'a [ObjectId],
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        self.state
+            .zone_cards(ZoneType::Graveyard, player)
+            .map(|card| self.state.object_of(card))
+            .filter(move |object| *object != spell && !reserved.contains(object))
     }
 
     /// The cards `player` may discard, excluding a card the operation

@@ -239,6 +239,18 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
                 spell.spent.contributed(How::Exiled, Toward::Forage).count(),
                 if branch == "cards" { 3 } else { 0 }
             );
+            if branch == "cards" {
+                let context = s.game().decision_context(PlayerId(0)).unwrap();
+                assert!(
+                    context
+                        .pending
+                        .iter()
+                        .any(|line| line.starts_with("Paid with: exiled ")
+                            && line.ends_with(" to forage.")),
+                    "{:?}",
+                    context.pending
+                );
+            }
             assert_eq!(
                 s.zone_size(0, ZoneType::Exile),
                 if branch == "cards" { 3 } else { 0 }
