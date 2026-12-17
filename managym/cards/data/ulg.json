@@ -153,10 +153,10 @@
             "player": "EachPlayer",
             "effects": [
               {"effect": "Move", "face_down": true, "what": {"Zone": "Hand"}, "to": "Exile"},
-              {"effect": "Remember", "what": "Moved"},
-              {"effect": "DrawCards", "count": 7}
+              {"effect": "Remember", "what": "Moved"}
             ]
           },
+          {"effect": "DrawCards", "who": "EachPlayer", "count": 7},
           {
             "effect": "CreateDelayedTrigger",
             "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},

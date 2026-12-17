@@ -2811,7 +2811,11 @@ impl ActivatedAbilityDefinition {
             && !self
                 .costs
                 .iter()
-                .any(|cost| matches!(cost, PaymentCost::ExileFromGraveyardSymbols { .. }))
+                .any(|cost| matches!(
+                    cost,
+                    PaymentCost::ExileFromGraveyardSymbols { .. }
+                        | PaymentCost::ExileFromGraveyardCardTypes { .. }
+                ))
             && *predicate == CardPredicate::default())
         .then_some(count)
     }

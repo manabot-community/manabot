@@ -1932,7 +1932,12 @@ impl Game {
                     .filter(|record| {
                         matches!(
                             record.modification,
-                            Modification::AddKeywords(_) | Modification::GrantTriggered(_)
+                            Modification::AddKeywords(_)
+                                | Modification::GrantTriggered(_)
+                                | Modification::AddTypes(_)
+                                | Modification::AddSubtypes(_)
+                                | Modification::SetTypes { .. }
+                                | Modification::LoseAllAbilities
                         )
                     })
                     .map(|record| ContinuousEffect {
