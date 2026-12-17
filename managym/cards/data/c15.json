@@ -85,6 +85,45 @@
     "text_box": "Each player mills X cards. For each creature card put into a graveyard this way, you create a tapped 2/2 black Zombie creature token. (To mill a card, a player puts the top card of their library into their graveyard.)"
   },
   {
+    "key": "c15.fiery_confluence",
+    "scryfall_id": "7b61c9bc-16e8-417f-99e7-8bd83d4666c5",
+    "name": "Fiery Confluence",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 1,
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              }
+            }
+          ],
+          [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        ],
+        "min": 3,
+        "up_to": 3,
+        "allow_repeat": true
+      }
+    },
+    "text_box": "Choose three. You may choose the same mode more than once.\n• Fiery Confluence deals 1 damage to each creature.\n• Fiery Confluence deals 2 damage to each opponent.\n• Destroy target artifact."
+  },
+  {
     "key": "c15.mizzixs_mastery",
     "scryfall_id": "6b5e28e8-1e6d-4e7f-bc85-427bb39ae14b",
     "name": "Mizzix's Mastery",

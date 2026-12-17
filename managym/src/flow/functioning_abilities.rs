@@ -46,6 +46,8 @@ pub(crate) enum FunctionZones {
     /// CR 113.6 default + CR 114.4: battlefield permanents (while phased in)
     /// and emblems and face-up conspiracies in the command zone.
     Default,
+    /// CR 113.6b: characteristics a card has everywhere except the battlefield.
+    NotBattlefield,
     /// CR 113.6: an ability restricted to a single zone, such as foretell
     /// in hand or flashback in the graveyard.
     InZone(ZoneType),
@@ -94,6 +96,7 @@ impl AbilitySourceContext {
                 _ => false,
             },
             FunctionZones::OutsideGame => zone.is_none() && kind == ObjectKind::Card,
+            FunctionZones::NotBattlefield => zone.is_some_and(|zone| zone != ZoneType::Battlefield),
             FunctionZones::InZone(expected) => zone == Some(expected),
             FunctionZones::InZones(zones) => zone.is_some_and(|zone| zones.contains(zone)),
             FunctionZones::Casting => matches!(
@@ -135,6 +138,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::CantBeCountered | StaticAbility::CantBeCopied => {
             FunctionZones::InZone(ZoneType::Stack)
         }
+        StaticAbility::OffBattlefieldCharacteristics { .. } => FunctionZones::NotBattlefield,
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::Companion(_) => FunctionZones::OutsideGame,
         StaticAbility::BeginOnBattlefield
@@ -171,6 +175,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CostModification(_)
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
+        | StaticAbility::Reconfigure
         | StaticAbility::RevealLibraryTop
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::AttachedHas(_)
@@ -190,6 +195,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::MayNotUntap
+        | StaticAbility::MayExertAsAttacks { .. }
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }
         | StaticAbility::SpellsHaveConspire { .. }
@@ -217,7 +223,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         TriggerCondition::YouCycleThis => FunctionZones::AllZones,
         TriggerCondition::WasCast { condition }
         | TriggerCondition::WasCreated { condition }
-        | TriggerCondition::OnceEachTurn { condition }
+        | TriggerCondition::OnceEachTurn { condition, .. }
         | TriggerCondition::FromZone { condition, .. }
         | TriggerCondition::EnteredOrCastFrom { condition, .. }
         | TriggerCondition::Prepared { condition }
@@ -266,6 +272,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::DealsCombatDamage { .. }
         | TriggerCondition::LeavesGraveyard { .. }
         | TriggerCondition::PutIntoExile { .. }
+        | TriggerCondition::PutIntoLibrary
         | TriggerCondition::DealsDamage { .. }
         | TriggerCondition::IsDealtDamage { .. }
         | TriggerCondition::PlaysExiledWithThis { .. }
@@ -1120,7 +1127,9 @@ mod tests {
             .announce_spell_on_stack(PlayerId(0), spell_card, CastChoices::default())
             .unwrap();
         assert!(game.static_ability_functions(spell_on_stack, &StaticAbility::CantBeCountered));
-        let mut batch = game.counter_spells([spell_on_stack], None, |_| false);
+        let mut batch = game.counter_spells([spell_on_stack], None, |_| {
+            crate::flow::resolution::CounterFate::Graveyard
+        });
         let _ = game.advance_event_batch(&mut batch, None);
         assert_eq!(
             game.state.zones.zone_of(spell_on_stack),

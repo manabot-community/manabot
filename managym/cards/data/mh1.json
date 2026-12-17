@@ -29,6 +29,45 @@
     "text_box": "Vanishing 3 (This creature enters with three time counters on it. At the beginning of your upkeep, remove a time counter from it. When the last is removed, sacrifice it.)\nWhen this creature enters, create four 1/1 green Squirrel creature tokens.\nSquirrels you control get +1/+1."
   },
   {
+    "key": "mh1.echo_of_eons",
+    "scryfall_id": "ff590af2-2d6c-4f16-a9b8-1a6dab6e9ad5",
+    "name": "Echo of Eons",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ForPlayer",
+        "player": "EachPlayer",
+        "effects": [
+          {
+            "effect": "ShuffleIntoLibrary",
+            "player": "You",
+            "what": {
+              "Union": [
+                {"Zone": "Hand"},
+                {
+                  "select": "Each",
+                  "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                }
+              ]
+            }
+          },
+          {"effect": "DrawCards", "count": 7}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{2}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Each player shuffles their hand and graveyard into their library, then draws seven cards.\nFlashback {2}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "mh1.ephemerate",
     "scryfall_id": "2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa",
     "name": "Ephemerate",
@@ -54,6 +93,60 @@
       }
     ],
     "text_box": "Exile target creature you control, then return it to the battlefield under its owner's control.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)"
+  },
+  {
+    "key": "mh1.fallen_shinobi",
+    "scryfall_id": "900c9dfd-ece1-4b09-a801-0fa05e1994b9",
+    "name": "Fallen Shinobi",
+    "mana_cost": "{3}{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Ninja"],
+    "power": 5,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [{"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"}]
+            },
+            {"effect": "Remember", "what": "Moved"},
+            {
+              "effect": "GrantPlay",
+              "what": "Remembered",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true, "cost": "WithoutPayingManaCost"}
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "ReturnToHand", "predicate": {"card_type": "Creature"}}],
+        "zone": "Hand",
+        "ninjutsu": true,
+        "mana_cost": "{2}{U}{B}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "tapped": true,
+            "attacking": true
+          }
+        ]
+      }
+    ],
+    "text_box": "Ninjutsu {2}{U}{B} ({2}{U}{B}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nWhenever this creature deals combat damage to a player, that player exiles the top two cards of their library. Until end of turn, you may play those cards without paying their mana costs."
   },
   {
     "key": "mh1.fists_of_flame",
@@ -156,6 +249,52 @@
       {"effect": "Destroy", "what": "Targets"}
     ],
     "text_box": "If it's not your turn, you may exile a green card from your hand rather than pay this spell's mana cost.\nDestroy up to two target artifacts and/or enchantments."
+  },
+  {
+    "key": "mh1.giver_of_runes",
+    "scryfall_id": "4e117771-5a8b-4812-b487-32ba34b7f724",
+    "name": "Giver of Runes",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kor", "Cleric"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "ChooseValue",
+                "kind": "ColorOrColorless",
+                "effects": [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {"GrantStatic": {"Protection": "ChosenColor"}},
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Another target creature you control gains protection from colorless or from the color of your choice until end of turn."
   },
   {
     "key": "mh1.goatnap",
@@ -570,6 +709,48 @@
     "text_box": "Until end of turn, target creature you control becomes a green Wurm with base power and toughness 6/4.\nOverload {4}{G}{G} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
   },
   {
+    "key": "mh1.seasoned_pyromancer",
+    "scryfall_id": "2e139ad1-1079-49e9-babd-6399c44ad333",
+    "name": "Seasoned Pyromancer",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Shaman"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Discard", "count": 2},
+            {"effect": "DrawCards", "count": 2},
+            {
+              "effect": "CreateToken",
+              "token": "token.elemental_1_1_r",
+              "count": {
+                "value": "Objects",
+                "of": {
+                  "select": "Matching",
+                  "of": "CardsThisWay",
+                  "predicate": {"none_of": [{"card_type": "Land"}]}
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{3}{R}{R}",
+        "effects": [{"effect": "CreateToken", "token": "token.elemental_1_1_r", "count": 2}]
+      }
+    ],
+    "text_box": "When this creature enters, discard two cards, then draw two cards. For each nonland card discarded this way, create a 1/1 red Elemental creature token.\n{3}{R}{R}, Exile this card from your graveyard: Create two 1/1 red Elemental creature tokens."
+  },
+  {
     "key": "mh1.sisay_weatherlight_captain",
     "scryfall_id": "5a293c45-1e73-4527-be2f-2dcd5c47b610",
     "name": "Sisay, Weatherlight Captain",
@@ -954,6 +1135,54 @@
       }
     },
     "text_box": "Exile target creature you don't control. For each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle.\nOverload {4}{W}{W} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
+    "key": "mh1.wrenn_and_six",
+    "scryfall_id": "4a706ecf-3277-40e3-871c-4ba4ead16e20",
+    "name": "Wrenn and Six",
+    "mana_cost": "{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Wrenn"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"},
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -7}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.wrenn_and_six"}]
+      }
+    ],
+    "text_box": "+1: Return up to one target land card from your graveyard to your hand.\n−1: Wrenn and Six deals 1 damage to any target.\n−7: You get an emblem with \"Instant and sorcery cards in your graveyard have retrace.\""
   },
   {
     "key": "mh1.yawgmoth_thran_physician",

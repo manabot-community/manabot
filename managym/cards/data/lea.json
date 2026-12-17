@@ -318,6 +318,36 @@
     "text_box": "Cast this spell only before the combat damage step.\nTarget creature gains trample and gets +X/+0 until end of turn, where X is its power. At the beginning of the next end step, destroy that creature if it attacked this turn."
   },
   {
+    "key": "lea.birds_of_paradise",
+    "scryfall_id": "55fe6449-1f23-43dc-adee-d144cd505b5c",
+    "name": "Birds of Paradise",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Bird"],
+    "power": 0,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\n{T}: Add one mana of any color."
+  },
+  {
     "key": "lea.channel",
     "scryfall_id": "c1862c47-71cc-45a3-8805-a5ddc62e55ea",
     "name": "Channel",
@@ -392,6 +422,27 @@
     "types": ["Instant"],
     "spell_effects": [{"effect": "AddMana", "mana": "{B}{B}{B}"}],
     "text_box": "Add {B}{B}{B}."
+  },
+  {
+    "key": "lea.demonic_tutor",
+    "scryfall_id": "711d4d54-5520-4de8-9b93-79902ed8e562",
+    "name": "Demonic Tutor",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a card, put that card into your hand, then shuffle."
   },
   {
     "key": "lea.disenchant",

@@ -150,6 +150,7 @@ fn coarse_filter_admits_trigger_occurrences() {
             DelayedTriggerEvent::Whenever(Box::new(condition.clone())),
             DelayedTriggerEvent::OnTurn {
                 turn,
+                any_player: false,
                 condition: Box::new(condition.clone()),
             },
         ] {
@@ -203,6 +204,40 @@ fn coarse_filter_admits_trigger_occurrences() {
         subject,
         per: Per::Object,
     };
+    let dies = C::Dies {
+        subject: This,
+        per: Per::Object,
+    };
+    let mut death_only = game.fork_unobserved();
+    death_only.state[object].abilities = vec![Ability::Triggered {
+        condition: dies.clone(),
+        intervening_if: None,
+        program: vec![].into(),
+    }];
+    assert!(death_only
+        .trigger_ability_sources(&entry)
+        .iter()
+        .all(|source| source.object != object));
+    check(
+        C::WasCreated {
+            condition: Box::new(C::AnyOf(vec![dies, enters(matching())])),
+        },
+        moved(soldier, None, ZoneType::Battlefield, None, false),
+    );
+    check(
+        C::Discards {
+            who,
+            per: Per::Object,
+            card: matching(),
+        },
+        moved(
+            mountain,
+            Some(ZoneType::Hand),
+            ZoneType::Battlefield,
+            None,
+            true,
+        ),
+    );
     check(enters(This), entry.clone());
     check(enters(matching()), entry.clone());
     check(
@@ -263,6 +298,8 @@ fn coarse_filter_admits_trigger_occurrences() {
         C::LeavesTheBattlefield {
             subject: matching(),
             to: None,
+            except_to: None,
+            per: managym_state::ability::Per::Object,
         },
         death.clone(),
     );
@@ -356,9 +393,16 @@ fn coarse_filter_admits_trigger_occurrences() {
     check(
         C::PutIntoExile {
             from: ZoneSet::single(ZoneType::Hand),
+            whose: Actor::AnyPlayer,
         },
         E::CardsExiled {
             cards: vec![(bolt, ZoneType::Hand)],
+        },
+    );
+    check(
+        C::PutIntoLibrary,
+        E::CardsPutIntoLibrary {
+            cards: vec![(bolt, ZoneType::Graveyard)],
         },
     );
     check(
@@ -691,6 +735,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         player_condition: None,
     };
     let either = C::OnceEachTurn {
+        max: 1,
         condition: Box::new(C::While {
             holds: Condition::YourTurn,
             condition: Box::new(C::AnyOf(vec![beginning, draws])),
@@ -821,4 +866,50 @@ fn turning_up_an_ordinary_manifest_skips_trigger_matching() {
     assert!(!game.may_watch(EventKinds::of(EventKind::PermanentTurnedFaceUp)));
     game.process_game_events();
     assert!(game.state.pending_triggers.is_empty());
+}
+
+#[test]
+fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
+    let (mut game, ..) = target_authority_tests::fixture();
+    let player = PlayerId(0);
+    let [first, victim, survivor, last] = std::array::from_fn(|_| {
+        let id = game.create_token("token.pest_1_1_bg", player).unwrap();
+        game.permanent_object(id).unwrap()
+    });
+    let any = TriggerSubject::any(CardPredicate::creature());
+    let dies = |subject| Ability::Triggered {
+        condition: C::dies(subject),
+        intervening_if: None,
+        program: vec![].into(),
+    };
+    game.state[first].abilities = vec![dies(TriggerSubject::ThisOr(Box::new(any.clone())))];
+    game.state[last].abilities = vec![dies(This), dies(any.clone())];
+    let mut before = game.snapshot_trigger_sources();
+    before.retain(|s| [first, victim, survivor, last].contains(&s.object));
+    let arrival = game.move_object(victim, ZoneType::Graveyard);
+    let event = |departed| E::CardMoved {
+        object_id: arrival,
+        from: Some(ZoneType::Battlefield),
+        to: ZoneType::Graveyard,
+        departed: Some(departed),
+        discarded: false,
+        controller: player,
+        face_down: false,
+        public_source: true,
+        visible: true,
+    };
+    let candidates = |before: &[TriggerSourceSnapshot], departed| {
+        DepartureSources::new(&game, before)
+            .matching(&event(departed))
+            .map(|s| s.object)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(candidates(&before, victim), [first, victim, last]);
+    assert_eq!(candidates(&before, arrival), [first, last]);
+
+    // A granted observer on a self-death source still sees another death.
+    let source = before.iter_mut().find(|s| s.object == survivor).unwrap();
+    Arc::make_mut(source.lki.as_mut().unwrap()).granted_abilities =
+        Box::new([EffectiveTrigger::printed(1, dies(any))]);
+    assert_eq!(candidates(&before, victim), [first, victim, survivor, last]);
 }

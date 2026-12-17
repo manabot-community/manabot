@@ -429,6 +429,58 @@
     "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)\n{T}: Another target creature with power 2 or less can't be blocked this turn."
   },
   {
+    "key": "m20.golos_tireless_pilgrim",
+    "scryfall_id": "1fa48620-4c3d-4f75-be1f-c12c4aa59f51",
+    "name": "Golos, Tireless Pilgrim",
+    "mana_cost": "{5}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Scout"],
+    "power": 3,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{W}{U}{B}{R}{G}",
+        "effects": [
+          {"effect": "Move", "what": {"LibraryTop": 3}, "to": "Exile"},
+          {"effect": "Remember", "what": "Moved"},
+          {
+            "effect": "GrantPlay",
+            "what": "Remembered",
+            "until": "ThisTurn",
+            "terms": {"play_lands": true, "cost": "WithoutPayingManaCost"}
+          }
+        ]
+      }
+    ],
+    "text_box": "When Golos enters, you may search your library for a land card, put that card onto the battlefield tapped, then shuffle.\n{2}{W}{U}{B}{R}{G}: Exile the top three cards of your library. You may play them this turn without paying their mana costs."
+  },
+  {
     "key": "m20.lotus_field",
     "scryfall_id": "0e013033-3995-4ba8-b0c3-0614c79aaaab",
     "name": "Lotus Field",

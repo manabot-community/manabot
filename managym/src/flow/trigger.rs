@@ -174,9 +174,13 @@ pub enum DelayedTriggerEvent {
     /// Any ordinary [`TriggerCondition`], matched by the shared trigger matcher.
     Whenever(Box<crate::state::ability::TriggerCondition>),
     /// [`Self::Whenever`], heard only during the controller's `turn`th own
-    /// turn, as [`crate::flow::turn::TurnState::own_turn_round`] counts it.
+    /// turn, as [`crate::flow::turn::TurnState::own_turn_round`] counts it, or,
+    /// with `any_player`, during the game's `turn`th turn whoever takes it
+    /// ("at the beginning of the next turn's upkeep").
     OnTurn {
         turn: u32,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        any_player: bool,
         condition: Box<crate::state::ability::TriggerCondition>,
     },
 }
@@ -194,6 +198,11 @@ impl DelayedTriggerEvent {
             } => DelayedEventRef::Dies,
             Self::Leaves { controller, .. } => DelayedEventRef::DiesUnderControl(*controller),
             Self::Whenever(condition) => DelayedEventRef::Whenever(condition),
+            Self::OnTurn {
+                any_player: true,
+                condition,
+                ..
+            } => DelayedEventRef::OnNextTurn(condition),
             Self::OnTurn { condition, .. } => DelayedEventRef::OnYourNextTurn(condition),
         })
     }

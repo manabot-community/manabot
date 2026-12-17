@@ -1489,7 +1489,7 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "3b127c9b2dbd2daf6a63f1d53a225acabfd71a4818a79dd1eb0db98d178e77ca",
+      "digest": "38e23f98103a89574820b5655e674d64037917231212186440fd6b8b6ec59f6e",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.learn",
@@ -2037,7 +2037,8 @@
             "turn_history": {
               "permanents_left": 1,
               "nonland_permanents_left": 1,
-              "permanents_returned_to_hand": 1
+              "permanents_returned_to_hand": 1,
+              "creatures_left": 1
             },
             "cast_in_earlier_turn": true,
             "hand": [],
@@ -2324,7 +2325,7 @@
           "version": "2.0.0",
           "manifest_sha256": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d"
         },
-        "frame_hash": "0ef0464ce4a9f3a4c598185058e774cca5d93935ecfc60e5cb3a49023153283c"
+        "frame_hash": "99d507519733c6432316112dc4be7b8e890f65d8ec19642f7c97be54a406583c"
       }
     },
     "DISCARD": {

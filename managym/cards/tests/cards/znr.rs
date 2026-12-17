@@ -722,3 +722,193 @@ fn crucible_stormcaller_copies_a_targetless_spell_when_the_original_is_countered
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Omnath, Locus of Creation (CR 603.4, 608.2b): the landfall ability
+/// counts resolutions, not triggers.
+mod omnath_locus_of_creation {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card, Scenario},
+        inspect::library_card,
+        play::{counter_stacked_ability, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// Put a land onto the battlefield and leave its landfall trigger
+    /// on the stack.
+    fn land_until_stacked(s: &mut Scenario) {
+        let id = library_card(s, 0, "Forest");
+        move_card(s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+    }
+
+    fn land(s: &mut Scenario) {
+        land_until_stacked(s);
+        settle(s);
+    }
+
+    fn board() -> Scenario {
+        let mut s = five_color_unfunded_setup(&["Omnath, Locus of Creation", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Omnath, Locus of Creation");
+        s
+    }
+
+    fn pool(s: &Scenario) -> usize {
+        s.game().state.players[0].mana_pool.total() as usize
+    }
+
+    #[test]
+    fn landfall_scales_with_each_resolution_this_turn() {
+        let mut s = board();
+        land(&mut s);
+        s.assert_life(0, 24);
+        assert_eq!(pool(&s), 0);
+
+        land(&mut s);
+        s.assert_life(0, 24);
+        assert_eq!(pool(&s), 4);
+
+        land(&mut s);
+        s.assert_life(1, 16);
+
+        land(&mut s);
+        s.assert_life(0, 24);
+        s.assert_life(1, 16);
+        assert_eq!(pool(&s), 4, "the fourth landfall does nothing");
+    }
+
+    #[test]
+    fn a_countered_trigger_does_not_count_as_a_resolution() {
+        let mut s = board();
+        land_until_stacked(&mut s);
+        counter_stacked_ability(&mut s);
+        s.assert_life(0, 20);
+        land(&mut s);
+        s.assert_life(0, 24);
+    }
+
+    #[test]
+    fn third_landfall_damages_opponent_and_planeswalker_in_one_batch() {
+        use crate::support::{game::until_end_of_turn, inspect::counters_of};
+        use managym::state::{
+            card::{Keyword, Keywords},
+            effect::Modification,
+            permanent::CounterKind,
+        };
+
+        let mut s = five_color_unfunded_setup(&[
+            "Omnath, Locus of Creation",
+            "Ajani's Pridemate",
+            "Chandra, Flameshaper",
+        ]);
+        let omnath = s.force_permanent_on_battlefield(0, "Omnath, Locus of Creation");
+        // Resolve the first two landfalls before Pridemate enters so only the
+        // third landfall's lifelink lifegain can trigger Pridemate.
+        land(&mut s);
+        land(&mut s);
+        let chandra = s.force_permanent_on_battlefield(1, "Chandra, Flameshaper");
+        s.game_mut().state.permanents[chandra]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::Loyalty, 6);
+        let pridemate = s.force_permanent_on_battlefield(0, "Ajani's Pridemate");
+        until_end_of_turn(
+            &mut s,
+            omnath,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+        );
+
+        land(&mut s);
+        s.assert_life(1, 16);
+        assert_eq!(counters_of(&s, chandra, CounterKind::Loyalty), 2);
+        s.assert_life(0, 32);
+        assert_eq!(
+            counters_of(&s, pridemate, CounterKind::PlusOnePlusOne),
+            1,
+            "CR 120.4: opponent and planeswalker damage happen in one simultaneous batch"
+        );
+    }
+}
+
+/// Luminarch Aspirant: a counter on a creature you control each combat.
+mod luminarch_aspirant {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, permanent_named},
+        play::{enter_and_settle, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    #[test]
+    fn puts_a_counter_on_itself_at_the_beginning_of_combat() {
+        let mut s = five_color_setup(&["Luminarch Aspirant"]);
+        enter_and_settle(&mut s, "Luminarch Aspirant");
+        let aspirant = permanent_named(&s, "Luminarch Aspirant");
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, aspirant, CounterKind::PlusOnePlusOne), 1);
+    }
+}
+
+mod skyclave_apparition {
+    use crate::support::{
+        game::five_color_setup,
+        play::{bolt, enter_until_target, settle},
+    };
+    use managym::state::game_object::Target;
+
+    /// Exiles a cheap nontoken permanent; when the Apparition leaves, its
+    /// owner gets an X/X Illusion with X the exiled card's mana value, and the
+    /// card stays exiled.
+    #[test]
+    fn leaving_gives_the_owner_an_illusion_of_the_exiled_cards_value() {
+        let mut s = five_color_setup(&[
+            "Skyclave Apparition",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Lightning Bolt",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        enter_until_target(&mut s, "Skyclave Apparition");
+        assert!(!s.choose_target(Target::Permanent(wurm)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        let app = s.battlefield_permanents_named(0, "Skyclave Apparition")[0];
+        bolt(&mut s, app);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        let illusions = s.battlefield_permanents_named(1, "Illusion Token");
+        assert_eq!(illusions.len(), 1);
+        let (p, t) = s.game().characteristics(illusions[0]).pt();
+        assert_eq!((p, t), (3, 3));
+    }
+
+    /// Ruling 2020-09-25: if the Apparition leaves before its first ability
+    /// resolves, that ability still exiles its target and, with nothing yet
+    /// exiled when it left, nobody gets an Illusion.
+    #[test]
+    fn leaving_before_the_exile_resolves_still_exiles_and_makes_no_illusion() {
+        let mut s = five_color_setup(&["Skyclave Apparition", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_until_target(&mut s, "Skyclave Apparition");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let app = s.battlefield_permanents_named(0, "Skyclave Apparition")[0];
+        let card = crate::support::inspect::card_of(&s, app);
+        crate::support::game::move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Skyclave Apparition")
+            .is_empty());
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert!(s
+            .battlefield_permanents_named(1, "Illusion Token")
+            .is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Illusion Token")
+            .is_empty());
+    }
+}

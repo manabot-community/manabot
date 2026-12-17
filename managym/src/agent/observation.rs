@@ -141,9 +141,20 @@ pub struct PlayerData {
     /// the game.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub enduring_story: bool,
+    /// The city's blessing designation (CR 702.131b), held for the rest of
+    /// the game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub citys_blessing: bool,
     /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
     #[serde(default, skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
+    /// CR 309.7 / 701.49: the dungeon this player's venture marker is in and
+    /// its room index (`DungeonId` ordinal, room index in that dungeon).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub venture_marker: Option<(u8, u8)>,
+    /// CR 309.7: bit per `DungeonId` ordinal this player has completed.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub completed_dungeons: u8,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hexproof: bool,
     pub known_hand: BTreeMap<u32, u32>,
@@ -834,7 +845,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 108] = [
+pub const MODIFICATION_NAMES: [&str; 113] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -943,6 +954,11 @@ pub const MODIFICATION_NAMES: [&str; 108] = [
     "SearchedCardsExiled",
     "PayLifeToAddMana",
     "SpendAnyColorToCast",
+    "SpendAnyColorToActivate",
+    "CantDrawMoreThan",
+    "SourcesDamageCantBePrevented",
+    "OpponentEffectsCantCauseDiscard",
+    "OpponentEffectsCantCauseSacrifice",
 ];
 
 impl ContinuousEffectData {
@@ -1050,8 +1066,11 @@ impl ContinuousEffectData {
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
             | Modification::CantCastMoreThan { .. }
+            | Modification::CantDrawMoreThan(_)
+            | Modification::SourcesDamageCantBePrevented { .. }
             | Modification::SpendAnyManaToCast(_)
             | Modification::SpendAnyColorToCast(_)
+            | Modification::SpendAnyColorToActivate(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::RemoveTypes(_)
@@ -1175,6 +1194,8 @@ impl ContinuousEffectData {
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CantDraw
+            | Modification::OpponentEffectsCantCauseDiscard
+            | Modification::OpponentEffectsCantCauseSacrifice
             | Modification::CastOnlyFromHand
             | Modification::CastOnlyAsSorcery
             | Modification::CantCastOrActivateNonmana
@@ -1418,6 +1439,7 @@ impl crate::flow::game::PendingChoice {
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
             | Self::HarmonizeTap { object, .. }
+            | Self::EmergeSacrifice { object, .. }
             | Self::FreeCastChoice { object, .. }
             | Self::CastCostChoice { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),
@@ -1828,9 +1850,23 @@ impl Observation {
                 action_space_type: space.kind,
                 actions: if expose_actions {
                     let mut descriptions = TriggerDescriptions::default();
+                    let taps = game
+                        .paying()
+                        .filter(|(_, payment, _)| {
+                            payment.paying_mana() && game.state.suspended_decision.is_none()
+                        })
+                        .map(|(player, payment, _)| {
+                            game.published_help_taps(player, payment, &space.actions)
+                        });
                     game.actions_with_trigger_frames(agent_player, &space.actions)
                         .map(|(action, trigger)| {
-                            Self::action_option(visible, action, trigger, &mut descriptions)
+                            Self::action_option(
+                                visible,
+                                action,
+                                trigger,
+                                &mut descriptions,
+                                taps.as_ref(),
+                            )
                         })
                         .collect()
                 } else {
@@ -2031,7 +2067,13 @@ impl Observation {
             no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player)
                 && game.maximum_hand_size(player).is_none(),
             enduring_story: game.state.players[player.0].enduring_story,
+            citys_blessing: game.state.players[player.0].citys_blessing,
             speed: game.state.players[player.0].speed,
+            venture_marker: game.state.players[player.0]
+                .dungeon
+                .current
+                .map(|(dungeon, room)| (dungeon as u8, room)),
+            completed_dungeons: game.state.players[player.0].dungeon.completed,
             known_library: viewer
                 .into_iter()
                 .flat_map(|viewer| game.library_facts(player, viewer))
@@ -2712,17 +2754,16 @@ impl Observation {
         let source_power = game.stack_source_power(stack_object);
         let paid_amount = game.stack_paid_amount(stack_object).map(|(_, value)| value);
         // A cast still being announced has no receipt yet, but its route
-        // already says whether it is harmonize or flashback.
-        let harmonizing = match stack_object {
-            StackObject::Spell(spell) => {
-                spell.spent.was_cast_with(PlayKeyword::Harmonize)
-                    || game.pending_spell_cast().is_some_and(|(object, cast)| {
-                        object == spell.object
-                            && game.cast_keyword(object, cast) == Some(PlayKeyword::Harmonize)
-                    })
-            }
-            _ => false,
+        // already names the keyword it is cast with.
+        let cast_with = match stack_object {
+            StackObject::Spell(spell) => spell.spent.cast_keyword().or_else(|| {
+                game.pending_spell_cast()
+                    .filter(|(object, _)| *object == spell.object)
+                    .and_then(|(object, cast)| game.cast_keyword(object, cast))
+            }),
+            _ => None,
         };
+        let harmonizing = cast_with == Some(PlayKeyword::Harmonize);
         let (colors, color_sources) = match stack_object {
             StackObject::Spell(spell) => {
                 let mut bits = game.color_override_bits(spell.object, game.global_added_colors());
@@ -2856,14 +2897,7 @@ impl Observation {
                 }
                 _ => None,
             },
-            cast_with: match stack_object {
-                StackObject::Spell(spell) => spell
-                    .spent
-                    .cast_keyword()
-                    .or(harmonizing.then_some(PlayKeyword::Harmonize))
-                    .map(|keyword| format!("{keyword:?}")),
-                _ => None,
-            },
+            cast_with: cast_with.map(|keyword| format!("{keyword:?}")),
             kicked: stack_object.kicked(),
             gift_recipient: match stack_object {
                 StackObject::Spell(spell) => spell
@@ -3182,6 +3216,7 @@ impl Observation {
             | GameEvent::SpellTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsExiled { .. }
+            | GameEvent::CardsPutIntoLibrary { .. }
             | GameEvent::CardsDiscarded { .. }
             | GameEvent::PermanentDealtDamage { .. }
             | GameEvent::ExiledCardPlayed { .. }
@@ -3273,6 +3308,7 @@ impl Observation {
         action: &Action,
         trigger: Option<(&'a PendingTrigger, usize)>,
         descriptions: &mut TriggerDescriptions<'a>,
+        taps: Option<&crate::flow::payment::HelpTapChoices<'_>>,
     ) -> ActionOption {
         let (trigger, frame) = trigger.unzip();
         let game = visible.game;
@@ -3332,7 +3368,7 @@ impl Observation {
             route_mana_value,
             quota_type,
             play_route,
-            description: game.action_description_with_trigger(action, trigger, descriptions),
+            description: game.action_description_with_trigger(action, trigger, descriptions, taps),
             continuation_index: frame.filter(|_| action.player() == visible.viewer),
             action_type: action.action_type(),
             pays_directly: matches!(action, Action::WaterbendTap { .. }),
@@ -4626,7 +4662,13 @@ pub(crate) fn visit_visible_cards(
             continue;
         };
         for decision in suspended.decisions() {
-            if let Decision::ChoosePile { owner, looked, .. } = decision {
+            if let Decision::ChoosePile {
+                owner,
+                looked,
+                outcome: crate::flow::decision::PileOutcome::HandOrGraveyard,
+                ..
+            } = decision
+            {
                 if *owner == perspective {
                     for object in looked {
                         add_object(*object, ZoneType::Library);
@@ -4703,7 +4745,7 @@ pub(crate) fn visit_visible_cards(
             .iter()
         {
             // A face-down card shows only to whoever may look at it.
-            if !game.hides_face_down_exile(*object_id, agent_player) {
+            if !visible.hides_exiled_card(*object_id) {
                 add_object(*object_id, ZoneType::Exile);
             }
         }

@@ -1,5 +1,42 @@
 [
   {
+    "key": "frf.crux_of_fate",
+    "scryfall_id": "e1d45374-a41b-4b3f-a7c8-3eb5ca767cf6",
+    "name": "Crux of Fate",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature", "subtype": "Dragon"}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"subtype": "Dragon"}],
+                  "card_type": "Creature"
+                }
+              }
+            }
+          ]
+        ],
+        "min": 1
+      }
+    },
+    "text_box": "Choose one —\n• Destroy all Dragon creatures.\n• Destroy all non-Dragon creatures."
+  },
+  {
     "key": "frf.flamewake_phoenix",
     "scryfall_id": "fefd5848-9fe1-4129-a5d7-e51606bf76ef",
     "name": "Flamewake Phoenix",
@@ -78,6 +115,46 @@
       }
     ],
     "text_box": "{T}: Draw two cards. Target opponent gains control of this creature. Activate only during your turn."
+  },
+  {
+    "key": "frf.monastery_mentor",
+    "scryfall_id": "abcd0e32-2e6b-419b-9e8a-af38f2b48a66",
+    "name": "Monastery Mentor",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.monk_1_1_w_prowess", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhenever you cast a noncreature spell, create a 1/1 white Monk creature token with prowess."
   },
   {
     "key": "frf.shamanic_revelation",

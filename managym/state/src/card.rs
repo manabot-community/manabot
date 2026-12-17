@@ -560,6 +560,10 @@ macro_rules! for_each_keyword {
             /// artifacts, legendaries and/or Sagas, they have an enduring
             /// story for the rest of the game.
             Storied => storied,
+            /// CR 702.131a — If its controller controls ten or more
+            /// permanents, they get the city's blessing for the rest of
+            /// the game.
+            Ascend => ascend,
             /// CR 702.18 — Can't be the target of spells or abilities.
             Shroud => shroud,
             /// CR 702.179a — If a player controls a permanent with start your
@@ -824,6 +828,10 @@ impl StaticScope {
             } if *restriction == whose => Some(predicate),
             _ => None,
         }
+    }
+
+    pub fn is_this(&self) -> bool {
+        matches!(self, Self::This)
     }
 
     pub fn all(predicate: CardPredicate) -> Self {
@@ -1689,6 +1697,12 @@ pub enum ValueChoiceKind {
     /// the chooser can pay, paid as it is chosen. Positive amounts need a
     /// life total that can change (CR 119.8).
     LifeToPay,
+    /// "Pay any amount of {E}" (CR 107.14, 122.1): a number from zero to the
+    /// counters of this kind the chooser has, removed as it is chosen.
+    PlayerCountersToPay(crate::permanent::CounterKind),
+    /// "Protection from colorless or from the color of your choice"
+    /// (CR 105.1, 702.16a): a color or colorless (CR 105.2c).
+    ColorOrColorless,
     /// "Choose odd or even" (CR 107.1b).
     Parity,
     /// One instance of riot (CR 702.136a): a +1/+1 counter or haste. The
@@ -2137,6 +2151,26 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
         _ => effect.reads_produced_color(),
     };
     allowed_suffix && !effect.reads_target()
+}
+
+#[test]
+fn extra_costs_and_damage_each_require_a_mana_tap_decision() {
+    let output = Effect::add_mana(Mana::parse("R"));
+    let mut tap = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![output.clone()].into(),
+        ..Default::default()
+    };
+    assert!(tap.is_simple_mana_tap());
+
+    tap.costs.push(PaymentCost::source(How::Exerted));
+    assert!(tap.pays_inline());
+    assert!(!tap.is_simple_mana_tap());
+
+    tap.costs.pop();
+    tap.effects = vec![output, Effect::deal_damage(1, ObjectSelector::you())].into();
+    assert!(tap.pays_inline());
+    assert!(!tap.is_simple_mana_tap());
 }
 
 #[test]
@@ -2794,10 +2828,13 @@ impl ActivatedAbilityDefinition {
         });
         let (predicate, count) = exiles.next()?;
         (exiles.next().is_none()
-            && !self
-                .costs
-                .iter()
-                .any(|cost| matches!(cost, PaymentCost::ExileFromGraveyardSymbols { .. }))
+            && !self.costs.iter().any(|cost| {
+                matches!(
+                    cost,
+                    PaymentCost::ExileFromGraveyardSymbols { .. }
+                        | PaymentCost::ExileFromGraveyardCardTypes { .. }
+                )
+            })
             && *predicate == CardPredicate::default())
         .then_some(count)
     }
@@ -2894,11 +2931,17 @@ impl ActivatedAbilityDefinition {
     /// For a mana ability with {T}, an extra cost, limited use or side
     /// effect requires the player to choose the activation explicitly.
     pub fn mana_tap_needs_decision(&self) -> bool {
+        self.mana_tap_needs_decision_with_suffix(self.mana_suffix())
+    }
+
+    /// Reuse the suffix from [`Self::mana_parts`] when enumerating payment sources.
+    pub fn mana_tap_needs_decision_with_suffix(&self, suffix: &[Effect]) -> bool {
         self.mana_cost.mana_value != 0
             || self.mana_cost.x != 0
             || self.has_graveyard_exile_cost()
             || self.is_use_limited()
-            || self.mana_activation_has_side_effects()
+            || self.mana_cost_has_side_effects()
+            || !suffix.is_empty()
     }
 
     /// The total power of other creatures this ability taps as a cost, and
@@ -3047,6 +3090,11 @@ impl ActivatedAbilityDefinition {
         })
     }
 
+    /// "Exert this permanent" (CR 701.43a): it skips its controller's next untap step.
+    pub fn exerts_source(&self) -> bool {
+        self.pays_with(&ObjectSelector::This, How::Exerted)
+    }
+
     /// "Exile [the permanent granting this ability]".
     pub fn exiles_grantor(&self) -> bool {
         self.pays_with(&ObjectSelector::Grantor, How::Exiled)
@@ -3082,10 +3130,15 @@ impl ActivatedAbilityDefinition {
     /// For a known mana ability, does activation change anything besides
     /// paying mana, tapping its own source and producing its output?
     pub fn mana_activation_has_side_effects(&self) -> bool {
+        self.mana_cost_has_side_effects() || !self.mana_suffix().is_empty()
+    }
+
+    fn mana_cost_has_side_effects(&self) -> bool {
         self.life_cost() > 0
             || self.remove_counters().is_some()
             || self.add_counters().is_some()
             || self.source_leaves()
+            || self.exerts_source()
             || self.sacrifice().is_some()
             || self.mana_exile().is_some()
             || self.discards_source()
@@ -3093,7 +3146,6 @@ impl ActivatedAbilityDefinition {
             || self.chosen_tap().is_some()
             || self.tap_power().is_some()
             || self.has_grantor_cost()
-            || !self.mana_suffix().is_empty()
     }
 
     /// What a mana ability does besides adding mana ("You gain 2 life"),
@@ -3694,6 +3746,9 @@ impl SourceQuality {
 pub enum CreatureRule {
     AttacksDespiteDefender,
     AssignDamageWithToughnessWhenGreater,
+    /// "Assigns combat damage equal to its toughness rather than its power"
+    /// (CR 510.1a), even when toughness is the smaller number.
+    AssignDamageWithToughness,
     AssignDamageWithAbsolutePower,
     StationWithToughnessWhenGreater,
     /// "Saddles Mounts and crews Vehicles using its toughness rather than its power."
@@ -3742,6 +3797,11 @@ pub enum AdditionalTriggerEvent {
     /// to trigger": the permanent entering is covered by this scope, read
     /// relative to the static's source.
     Enters(Box<StaticScope>),
+    /// "If a legendary permanent or an artifact entering or leaving the
+    /// battlefield causes a triggered ability ... to trigger": one scope read
+    /// once per entry or departure, so a permanent matching two qualities
+    /// still adds a single occurrence per static (CR 603.2d).
+    EntersOrLeaves(Box<StaticScope>),
     /// "If a creature attacking causes a triggered ability ... to trigger":
     /// the attack declaration, whoever controls the attacker (CR 508.1m).
     CreatureAttacks,
@@ -3957,6 +4017,11 @@ pub enum StaticAbility {
     HasActivatedAbilitiesOf {
         source: InheritedAbilitySource,
         predicate: CardPredicate,
+        /// The permanents that acquire the abilities (Agatha's Soul
+        /// Cauldron: "creatures you control with +1/+1 counters on them").
+        #[author(default = StaticScope::This)]
+        #[serde(skip_serializing_if = "StaticScope::is_this")]
+        scope: StaticScope,
     },
     /// A blocking restriction on this creature (CR 509.1b).
     BlockRestriction(BlockRestriction),
@@ -3984,6 +4049,11 @@ pub enum StaticAbility {
     /// (none for bare vanishing, N = 0), and registration or a grant expands
     /// it into its upkeep and last-counter triggers.
     Vanishing(u8),
+    /// Reconfigure (CR 702.151a): marks a creature Equipment that may attach
+    /// to another creature. Attaching it to a creature makes it stop being a
+    /// creature while attached (CR 702.151b); the printed attach and unattach
+    /// abilities are authored beside it.
+    Reconfigure,
     /// Suspend N—[cost] (CR 702.62a): when the card's owner could begin to
     /// cast it from hand, they may pay `cost` and exile it with `time` time
     /// counters. Registration expands it into its upkeep and last-counter
@@ -4049,6 +4119,16 @@ pub enum StaticAbility {
     /// control" (`YouControl`) or "equipped creature" (`Attached`). Each
     /// such ability adds one occurrence.
     TriggersAdditionalTime(AdditionalTriggers),
+    /// "[Name] is a [types] card in every zone but the battlefield" (CR 113.6b):
+    /// the printed face is the battlefield face, and in any other zone the
+    /// card also has these types, subtypes and power/toughness. The catalog
+    /// face never already holds them.
+    OffBattlefieldCharacteristics {
+        types: Vec<CardType>,
+        subtypes: Vec<String>,
+        power: i32,
+        toughness: i32,
+    },
     /// A triggered ability this card grants while on the battlefield
     /// ("Other Allies you control have prowess").
     TriggeredGrant(StaticTriggeredGrant),
@@ -4058,6 +4138,13 @@ pub enum StaticAbility {
     /// "You may choose not to untap this during your untap step" (CR 502.3):
     /// asked of its controller each untap step it is tapped.
     MayNotUntap,
+    /// "You may exert this creature as it attacks" (CR 701.43a, 508.1g): the
+    /// attack declaration offers an exerting variant. `when_you_do` is the
+    /// reflexive trigger the exert queues (CR 603.12, "When you do, ...").
+    MayExertAsAttacks {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        when_you_do: Option<Program>,
+    },
     /// "[spells] you cast have casualty N" (CR 702.153a): each instance is
     /// its own optional sacrifice of a creature with power N or greater, and
     /// copies the spell when paid.
@@ -4125,14 +4212,26 @@ pub enum CompanionCondition {
     NonlandsHaveParity(crate::permanent::Parity),
     NonlandsShareCardType,
     PermanentsHaveActivatedAbility,
+    /// Lutri (CR 702.139a): no two nonland cards share a name.
+    UniqueNonlandNames,
+    /// Yorion (CR 702.139a, 100.2a): the starting deck holds at least this
+    /// many cards more than the format's minimum deck size.
+    MinimumDeckSizePlus(u8),
 }
 
 impl CompanionCondition {
-    pub fn accepts<'a>(&self, deck: impl IntoIterator<Item = &'a PrintedCharacteristics>) -> bool {
+    pub fn accepts<'a>(
+        &self,
+        deck: impl IntoIterator<Item = &'a PrintedCharacteristics>,
+        minimum_deck_size: usize,
+    ) -> bool {
         use crate::permanent::Parity;
 
+        let mut count = 0usize;
+        let mut names = std::collections::HashSet::new();
         let mut shared = CardTypes::new(CardType::VARIANTS.iter().copied()).types;
-        deck.into_iter().all(|card| {
+        let each_card = deck.into_iter().all(|card| {
+            count += 1;
             let value = card.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
             match self {
                 Self::NoRepeatedManaSymbols => card
@@ -4154,6 +4253,10 @@ impl CompanionCondition {
                     }
                     !shared.is_empty()
                 }
+                Self::UniqueNonlandNames => {
+                    card.types.is_land() || names.insert(card.name.as_str())
+                }
+                Self::MinimumDeckSizePlus(_) => true,
                 Self::PermanentsHaveActivatedAbility => {
                     !card.types.is_permanent()
                         || !card.activated_abilities.is_empty()
@@ -4162,7 +4265,14 @@ impl CompanionCondition {
                             && crate::subtype::has_basic_land_type(&card.subtypes))
                 }
             }
-        })
+        });
+        each_card
+            && match self {
+                Self::MinimumDeckSizePlus(extra) => {
+                    count >= minimum_deck_size + usize::from(*extra)
+                }
+                _ => true,
+            }
     }
 }
 
@@ -4274,6 +4384,7 @@ impl StaticAbility {
             | Self::SpellsHaveConspire { .. }
             | Self::Ward(_)
             | Self::Vanishing(_)
+            | Self::Reconfigure
             | Self::TriggeredGrant(_) => AbilityRating::Resolution,
             Self::ActivateAbilitiesAsThoughHaste(_)
             | Self::HasChosenCreatureType
@@ -4310,12 +4421,14 @@ impl StaticAbility {
             | Self::TriggersAdditionalTime(_)
             | Self::UntapsDuringOtherUntapSteps
             | Self::MayNotUntap
+            | Self::MayExertAsAttacks { .. }
             | Self::SpellsHaveAssist { .. }
             | Self::CardsInHandHaveMiracle { .. }
             | Self::SpellsHaveAlternative { .. }
             | Self::Morph(_)
             | Self::FlashWithCleanupSacrifice
             | Self::Plot(_)
+            | Self::OffBattlefieldCharacteristics { .. }
             | Self::Companion(_) => AbilityRating::Listed,
         }
     }
@@ -4606,6 +4719,25 @@ pub enum AlternativeCost {
     Overload(ManaCost),
     /// Surge (CR 702.117a): available after you or a teammate casts another spell this turn.
     Surge(ManaCost),
+    /// Bestow (CR 702.103a): "You may cast this card by paying [cost] rather
+    /// than its mana cost." A bestowed cast selects the card's
+    /// [`InsetSpell::Bestow`] Aura spell; the card is a creature again if it
+    /// is never attached (CR 702.103e).
+    Bestow(ManaCost),
+    /// Impending (CR 702.176a): "You may cast this card by paying [cost]
+    /// rather than its mana cost." The permanent enters with time counters
+    /// and is not a creature while it has one; both are statics and a
+    /// replacement conditioned on `Condition::CastWithKeyword`.
+    Impending(ManaCost),
+    /// Emerge (CR 702.119a): "You may cast this spell by paying [cost] and
+    /// sacrificing a [`from`] permanent rather than paying its mana cost." The
+    /// generic part of the total cost is reduced by the sacrificed permanent's
+    /// mana value (CR 702.119b); the caster picks it at CR 601.2b and it is
+    /// sacrificed at CR 601.2h.
+    Emerge {
+        cost: ManaCost,
+        from: Box<crate::predicate::CardPredicate>,
+    },
 }
 
 /// A keyword whose alternative cost also changes the spell's text (CR 612.1).
@@ -4627,6 +4759,8 @@ pub enum TextSwap {
     Cleave,
     /// CR 702.96a.
     Overload,
+    /// CR 702.103a.
+    Bestow,
 }
 
 impl TextSwap {
@@ -4635,6 +4769,7 @@ impl TextSwap {
         match self {
             Self::Cleave => "cleave",
             Self::Overload => "overload",
+            Self::Bestow => "bestow",
         }
     }
 }
@@ -4662,11 +4797,14 @@ impl AlternativeCost {
     pub fn mana(&self) -> ManaCost {
         match self {
             Self::Pay { cost, .. } | Self::Evoke(cost) => cost.mana().unwrap_or_default(),
+            Self::Emerge { cost, .. } => cost.clone(),
             Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
             | Self::Overload(cost)
+            | Self::Bestow(cost)
+            | Self::Impending(cost)
             | Self::Surge(cost) => cost.clone(),
         }
     }
@@ -4747,6 +4885,7 @@ impl AlternativeCost {
         match self {
             Self::Cleave(cost) => Some((TextSwap::Cleave, cost)),
             Self::Overload(cost) => Some((TextSwap::Overload, cost)),
+            Self::Bestow(cost) => Some((TextSwap::Bestow, cost)),
             _ => None,
         }
     }
@@ -4766,6 +4905,9 @@ impl AlternativeCost {
             Self::Evoke(_) => Some(PlayKeyword::Evoke),
             Self::Dash(_) => Some(PlayKeyword::Dash),
             Self::Surge(_) => Some(PlayKeyword::Surge),
+            Self::Bestow(_) => Some(PlayKeyword::Bestow),
+            Self::Impending(_) => Some(PlayKeyword::Impending),
+            Self::Emerge { .. } => Some(PlayKeyword::Emerge),
             Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
@@ -4775,11 +4917,14 @@ impl AlternativeCost {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
             Self::Pay { cost, .. } | Self::Evoke(cost) => cost.may_spend_mana(),
+            Self::Emerge { cost, .. } => spends(cost),
             Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
             | Self::Overload(cost)
+            | Self::Bestow(cost)
+            | Self::Impending(cost)
             | Self::Surge(cost) => spends(cost),
         }
     }
@@ -4884,6 +5029,9 @@ impl serde::Serialize for SpellProfile {
             Self::Swapped(TextSwap::Overload) => {
                 serializer.serialize_unit_variant("SpellProfile", 6, "Overloaded")
             }
+            Self::Swapped(TextSwap::Bestow) => {
+                serializer.serialize_unit_variant("SpellProfile", 10, "Bestowed")
+            }
             Self::FaceDown => serializer.serialize_unit_variant("SpellProfile", 5, "FaceDown"),
             Self::SplitLeft => serializer.serialize_unit_variant("SpellProfile", 7, "SplitLeft"),
             Self::SplitRight => serializer.serialize_unit_variant("SpellProfile", 8, "SplitRight"),
@@ -4913,6 +5061,10 @@ pub enum InsetSpell {
     /// The card's text with "target" changed to "each", cast for its overload
     /// cost (CR 702.96a). The rest of the card stays, as for cleave.
     Overload(Arc<PrintedCharacteristics>),
+    /// The Aura spell a bestowed card is on the stack (CR 702.103a-b): an
+    /// Enchantment — Aura with enchant creature, keeping the card's name,
+    /// mana cost and abilities.
+    Bestow(Arc<PrintedCharacteristics>),
     /// Two faces sharing one card (CR 709.1).
     Split {
         left: Arc<PrintedCharacteristics>,
@@ -4931,6 +5083,7 @@ impl InsetSpell {
             Self::Prototype(_) => Some(SpellProfile::Prototype),
             Self::Cleave(_) => Some(SpellProfile::Swapped(TextSwap::Cleave)),
             Self::Overload(_) => Some(SpellProfile::Swapped(TextSwap::Overload)),
+            Self::Bestow(_) => Some(SpellProfile::Swapped(TextSwap::Bestow)),
             Self::Prepared(_) | Self::Split { .. } => None,
         }
     }
@@ -4942,9 +5095,52 @@ impl InsetSpell {
             | Self::Prepared(program)
             | Self::Cleave(program)
             | Self::Overload(program)
+            | Self::Bestow(program)
             | Self::Prototype(program) => program,
             Self::Split { right, .. } => right,
         }
+    }
+}
+
+impl PrintedCharacteristics {
+    /// The face this card shows in `zone` (CR 113.6b): its battlefield face on
+    /// the battlefield, otherwise with any `OffBattlefieldCharacteristics`
+    /// added. `None` when `self` already is that face.
+    pub fn face_in(&self, zone: crate::zone::ZoneType) -> Option<PrintedCharacteristics> {
+        let on_battlefield = zone == crate::zone::ZoneType::Battlefield;
+        let mut face = None::<PrintedCharacteristics>;
+        for ability in &self.statics {
+            let StaticAbility::OffBattlefieldCharacteristics {
+                types,
+                subtypes,
+                power,
+                toughness,
+            } = ability
+            else {
+                continue;
+            };
+            let face = face.get_or_insert_with(|| self.clone());
+            if on_battlefield {
+                for ty in types {
+                    face.types.types.remove(ty);
+                }
+                face.subtypes.retain(|subtype| !subtypes.contains(subtype));
+                face.power = None;
+                face.toughness = None;
+            } else {
+                for ty in types {
+                    face.types.types.insert(*ty);
+                }
+                for subtype in subtypes {
+                    if !face.subtypes.contains(subtype) {
+                        face.subtypes.insert(0, subtype.clone());
+                    }
+                }
+                face.power = Some(*power);
+                face.toughness = Some(*toughness);
+            }
+        }
+        face.filter(|face| face != self)
     }
 }
 
@@ -5041,6 +5237,9 @@ pub struct TokenDefinition {
     /// What every token created from this definition starts with.
     #[author(flatten)]
     pub printed: PrintedCharacteristics,
+    /// The back face of a transforming token (CR 111.10i, 712.1), registered
+    /// by the content pack as its own row right after the front.
+    pub back_face: Option<Box<PrintedCharacteristics>>,
 }
 
 /// The name of a token whose creating effect gives it none: its subtypes
@@ -5087,6 +5286,7 @@ pub struct CardSets {
     pub emblems: fn() -> &'static [EmblemDefinition],
     /// The combined back-face definitions of meld pairs (CR 713.5c).
     pub meld_results: fn() -> Vec<MeldResultDefinition>,
+    pub oracle_id_by_key: fn(&str) -> Option<&'static str>,
     pub key_by_oracle_id: fn(&str) -> Option<&'static str>,
     pub cards_printed_in: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
     pub cards_in_booster: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
@@ -5148,7 +5348,15 @@ impl ObjectDefinition {
             scryfall_id: token.scryfall_id,
             printed: Arc::new(token.printed.clone()),
             kind: crate::game_object::ObjectKind::Token,
-            back_face: None,
+            back_face: token.back_face.as_ref().map(|face| face.name.clone()),
+        }
+    }
+
+    /// A row with no identity of its own: a transforming token's back face.
+    pub fn token_face(printed: PrintedCharacteristics) -> Self {
+        Self {
+            kind: crate::game_object::ObjectKind::Token,
+            ..Self::face(printed)
         }
     }
 }
@@ -5171,6 +5379,8 @@ struct DefinitionWire<'a> {
     cleave: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     overload: Option<&'a PrintedCharacteristics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bestow: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     split_left: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5294,6 +5504,11 @@ impl PrintedCharacteristics {
             .map(InsetSpell::characteristics)
     }
 
+    /// The Aura spell this card is when bestowed (CR 702.103a).
+    pub fn bestow_spell(&self) -> Option<&Arc<Self>> {
+        self.inset_definition(SpellProfile::Swapped(TextSwap::Bestow))
+    }
+
     pub fn split_halves(&self) -> Option<(&Arc<Self>, &Arc<Self>)> {
         match &self.inset {
             Some(InsetSpell::Split { left, right }) => Some((left, right)),
@@ -5402,6 +5617,9 @@ impl PrintedCharacteristics {
                 .map(Arc::as_ref),
             overload: self
                 .inset_definition(SpellProfile::Swapped(TextSwap::Overload))
+                .map(Arc::as_ref),
+            bestow: self
+                .inset_definition(SpellProfile::Swapped(TextSwap::Bestow))
                 .map(Arc::as_ref),
             split_left: self
                 .inset_definition(SpellProfile::SplitLeft)

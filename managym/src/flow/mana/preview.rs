@@ -822,6 +822,7 @@ mod tests {
                 cost: Box::new(crate::state::ability::PaymentCost::Mana(ManaCost::parse(
                     "1",
                 ))),
+                repeat: false,
                 if_paid: Vec::new(),
                 if_declined: Vec::new(),
             }],
@@ -853,6 +854,7 @@ mod tests {
             PlayerId(0),
             vec![Effect::OptionalPayment {
                 cost: Box::new(crate::state::ability::PaymentCost::Mana(ManaCost::default())),
+                repeat: false,
                 if_paid: Vec::new(),
                 if_declined: Vec::new(),
             }],

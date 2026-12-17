@@ -151,6 +151,61 @@
     "text_box": "Whenever you cast a historic spell, draw a card. (Artifacts, legendaries, and Sagas are historic.)"
   },
   {
+    "key": "dom.karn_scion_of_urza",
+    "scryfall_id": "07a3d9e8-8597-498b-869c-cff79e0df516",
+    "name": "Karn, Scion of Urza",
+    "mana_cost": "{4}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Karn"],
+    "loyalty": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "Reveal", "what": {"LibraryTop": 2}},
+          {
+            "effect": "OpponentChoosesRevealed",
+            "from": {"LibraryTop": 2},
+            "count": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              {
+                "effect": "Move",
+                "what": "Unselected",
+                "to": "Exile",
+                "with_counters": [{"kind": "silver"}]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Exile"},
+            "predicate": {"with_counter": "silver"},
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.construct_0_0_artifacts", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "+1: Reveal the top two cards of your library. An opponent chooses one of them. Put that card into your hand and exile the other with a silver counter on it.\n−1: Put a card you own with a silver counter on it from exile into your hand.\n−2: Create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\""
+  },
+  {
     "key": "dom.knight_of_grace",
     "scryfall_id": "7bbbddc0-f8b3-4255-bd82-d50f829ca009",
     "name": "Knight of Grace",
@@ -328,6 +383,80 @@
       }
     ],
     "text_box": "Landfall — Whenever a land you control enters, you gain 1 life and draw a card."
+  },
+  {
+    "key": "dom.teferi_hero_of_dominaria",
+    "scryfall_id": "5d10b752-d9cb-419d-a5c4-d4ee1acb655e",
+    "name": "Teferi, Hero of Dominaria",
+    "mana_cost": "{3}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Teferi"],
+    "loyalty": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "program": [
+              {
+                "effect": "May",
+                "effects": [
+                  {
+                    "effect": "Untap",
+                    "what": {
+                      "select": "Chosen",
+                      "clause": {"zones": ["Battlefield"], "tapped": true, "card_type": "Land"}
+                    }
+                  }
+                ]
+              },
+              {
+                "effect": "May",
+                "effects": [
+                  {
+                    "effect": "Untap",
+                    "what": {
+                      "select": "Chosen",
+                      "clause": {"zones": ["Battlefield"], "tapped": true, "card_type": "Land"}
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "Move", "library_end": {"FromTop": 3}, "what": "Target", "to": "Library"}
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -8}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.teferi_hero_of_dominaria"}]
+      }
+    ],
+    "text_box": "+1: Draw a card. At the beginning of the next end step, untap up to two lands.\n−3: Put target nonland permanent into its owner's library third from the top.\n−8: You get an emblem with \"Whenever you draw a card, exile target permanent an opponent controls.\""
   },
   {
     "key": "dom.tempest_djinn",

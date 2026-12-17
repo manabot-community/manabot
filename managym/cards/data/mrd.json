@@ -1,5 +1,31 @@
 [
   {
+    "key": "mrd.aether_spellbomb",
+    "scryfall_id": "f3792e8b-4ad7-4e2d-994c-c4eaac0fa55f",
+    "name": "Aether Spellbomb",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{U}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "to": "Hand"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{U}, Sacrifice this artifact: Return target creature to its owner's hand.\n{1}, Sacrifice this artifact: Draw a card."
+  },
+  {
     "key": "mrd.chrome_mox",
     "scryfall_id": "6a058e68-70af-4a64-859c-c881e5578368",
     "notes": [
@@ -110,6 +136,40 @@
     "text_box": "Flying"
   },
   {
+    "key": "mrd.myr_retriever",
+    "scryfall_id": "ee766f7b-4e9c-442d-bf53-31c204646449",
+    "name": "Myr Retriever",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Myr"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Artifact"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, return another target artifact card from your graveyard to your hand."
+  },
+  {
     "key": "mrd.platinum_angel",
     "scryfall_id": "59bb5aee-b334-4c24-875b-56751d4add02",
     "name": "Platinum Angel",
@@ -121,6 +181,37 @@
     "keywords": ["flying"],
     "statics": [{"static": "PlayerHas", "modification": "CantLoseAndOpponentsCantWin"}],
     "text_box": "Flying\nYou can't lose the game and your opponents can't win the game."
+  },
+  {
+    "key": "mrd.pyrite_spellbomb",
+    "scryfall_id": "97b9bab9-12ee-4da5-9d53-d0b82d9279cd",
+    "name": "Pyrite Spellbomb",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{R}, Sacrifice this artifact: It deals 2 damage to any target.\n{1}, Sacrifice this artifact: Draw a card."
   },
   {
     "key": "mrd.seething_song",
@@ -172,6 +263,31 @@
       }
     ],
     "text_box": "When this creature enters, you may search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.\nWhen this creature dies, you may draw a card."
+  },
+  {
+    "key": "mrd.talisman_of_dominance",
+    "scryfall_id": "991037a2-fea2-49f5-8ace-ebbf9f678cff",
+    "name": "Talisman of Dominance",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {U} or {B}. This artifact deals 1 damage to you."
   },
   {
     "key": "mrd.thirst_for_knowledge",

@@ -775,10 +775,13 @@ impl Game {
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(crate::state::ability::PaymentCost::Mana(cost)))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke. Evoke cost: {}. If evoked, the permanent is sacrificed when it enters.", payment_description(cost)),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Emerge { cost, from })) => format!("Choose whether to emerge: pay {} and sacrifice {} rather than pay the mana cost; its mana value reduces the generic cost.", cost_description(cost), crate::agent::ability_description::with_indefinite_article(
+                    &crate::agent::ability_description::predicate_description(from, "permanent"),
+                )),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Dash(cost))) => format!("Choose whether to dash: pay {} rather than the mana cost; the creature has haste and returns to its owner's hand at the next end step.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_,
-                    AlternativeCost::Cleave(_) | AlternativeCost::Overload(_),
+                    AlternativeCost::Cleave(_) | AlternativeCost::Overload(_) | AlternativeCost::Bestow(_) | AlternativeCost::Impending(_),
                 ))
                 | None => String::new(),
                 Some(CastCostPrompt::Casualty(_, instance)) => format!("Choose whether to pay casualty {} from {} #{}: sacrifice a creature with power {} or greater to copy this spell.", instance.power, self.observed_object_name(instance.grant.source), self.observed_object_id(instance.grant.source).0, instance.power),
@@ -803,14 +806,20 @@ impl Game {
             },
             _ => String::new(),
         };
+        let help_instruction;
         let discard_instruction;
         let reservation_instruction;
         let (stage, instruction) = match &self.pending_choice {
             Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
-                CostComponent::Mana { help, .. } if *help != Help::default() => (
-                    "payment",
-                    "Produce mana, pay part of the cost another way, or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed.",
-                ),
+                CostComponent::Mana { help, .. } if *help != Help::default() => {
+                    let timing = if help.delve.is_some() {
+                        "Taps commit immediately. Cards chosen for delve are exiled together when payment completes."
+                    } else {
+                        "Each such payment commits immediately."
+                    };
+                    help_instruction = format!("Produce mana, pay part of the cost another way, or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {{1}} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {{1}}. {} The payment ends once no mana is owed.", timing);
+                    ("payment", help_instruction.as_str())
+                }
                 CostComponent::Mana { .. } => (
                     "payment",
                     "Produce mana or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. The payment ends once no mana is owed.",
@@ -909,7 +918,11 @@ impl Game {
                 ),
                 CostComponent::ExileFromGraveyardSymbols { .. } => (
                     "additional_cost",
-                    "Choose cards in your graveyard to exile as an activation cost, one at a time. Once the chosen cards hold the required mana symbols you may finish paying or choose more. Chosen cards are reserved and exiled together, in one event, as the payment completes.",
+                    "Choose cards in your graveyard to exile as a cost, one at a time. Once the chosen cards hold the required mana symbols you may finish paying or choose more. Chosen cards are reserved and exiled together, in one event, as the payment completes.",
+                ),
+                CostComponent::ExileFromGraveyardCardTypes { .. } => (
+                    "additional_cost",
+                    "Choose cards in your graveyard to exile as a cost, one at a time. Once the chosen cards hold the required number of card types you may finish paying or choose more. Chosen cards are reserved and exiled together, in one event, as the payment completes.",
                 ),
                 CostComponent::RemoveCounters {
                     choosing_from: None,
@@ -990,6 +1003,10 @@ impl Game {
             Some(PendingChoice::AdditionalCost { .. }) => {
                 ("additional_cost", "Choose how to pay the additional cost.")
             }
+            Some(PendingChoice::EmergeSacrifice { .. }) => (
+                "additional_cost",
+                "Choose a permanent to sacrifice to emerge. The cost is reduced by generic mana equal to its mana value.",
+            ),
             Some(PendingChoice::HarmonizeTap { .. }) => (
                 "additional_cost",
                 "Choose a creature to tap for harmonize, or decline. The cost is reduced by generic mana equal to its power.",
@@ -1167,6 +1184,10 @@ impl Game {
                 Decision::OrderReplacement { .. } => (
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",
+                ),
+                Decision::ChoosePaymentX { unit: Some(_), .. } => (
+                    "resolution_payment",
+                    "Choose how many times to pay the displayed cost, or decline.",
                 ),
                 Decision::ChoosePaymentX { .. } => (
                     "resolution_payment",
@@ -1362,6 +1383,20 @@ impl Game {
                 Decision::ExileLinked { .. } => (
                     "linked_exile",
                     "Choose a card to exile; the resolving ability's controller may later cast it as that ability allows.",
+                ),
+                Decision::PartitionPiles {
+                    outcome: crate::flow::decision::PileOutcome::SacrificeChosen,
+                    ..
+                } => (
+                    "partition_piles",
+                    "Put the indicated permanent into pile 1 or pile 2. The chosen player then sacrifices every permanent in the pile of their choice.",
+                ),
+                Decision::ChoosePile {
+                    outcome: crate::flow::decision::PileOutcome::SacrificeChosen,
+                    ..
+                } => (
+                    "choose_pile",
+                    "Choose which pile to sacrifice. Every permanent in it is sacrificed; the other pile stays.",
                 ),
                 Decision::PartitionPiles { public: true, .. } => (
                     "partition_piles",

@@ -700,3 +700,674 @@ fn pugnacious_hammerskull_stuns_itself_unless_another_dinosaur_is_present() {
         );
     }
 }
+
+/// Inti: discarding on attack puts a +1/+1 counter and trample on an
+/// attacker (CR 603.12), and any discard exiles the top card, playable until
+/// your next end step.
+#[test]
+fn inti_discards_for_a_counter_and_exiles_the_top_card_for_each_discard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::{counters_of, keywords, zone_of},
+        play::{attack_with, choose, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Inti, Seneschal of the Sun", "Gray Ogre"]);
+    let inti = s.force_permanent_on_battlefield(0, "Inti, Seneschal of the Sun");
+    clear_summoning_sickness(&mut s, inti);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, inti);
+    for _ in 0..30 {
+        if counters_of(&s, inti, CounterKind::PlusOnePlusOne) == 1 {
+            break;
+        }
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => assert!(s.choose_target(Target::Permanent(inti))),
+            ActionSpaceKind::PayOrNot => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => select_card(&mut s, fodder),
+        }
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+    assert_eq!(counters_of(&s, inti, CounterKind::PlusOnePlusOne), 1);
+    assert!(keywords(&s, inti).has(Keyword::Trample));
+    let exiled = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, managym::state::game_object::PlayerId(0));
+    assert_eq!(exiled.len(), 1);
+}
+
+/// Inti ruling: the +1/+1 counter ability is reflexive. Nothing is targeted
+/// when the attack trigger goes on the stack; the target is chosen only after
+/// the discard, as the second ability is put on the stack.
+#[test]
+fn inti_chooses_its_counter_target_only_after_the_discard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::{counters_of, zone_of},
+        play::{attack_with, choose, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Inti, Seneschal of the Sun", "Gray Ogre"]);
+    let inti = s.force_permanent_on_battlefield(0, "Inti, Seneschal of the Sun");
+    clear_summoning_sickness(&mut s, inti);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, inti);
+    let mut paid = false;
+    for _ in 0..30 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                assert!(paid, "no target before the discard is paid");
+                assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+                assert_eq!(counters_of(&s, inti, CounterKind::PlusOnePlusOne), 0);
+                assert!(s.choose_target(Target::Permanent(inti)));
+                break;
+            }
+            ActionSpaceKind::PayOrNot => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => {
+                select_card(&mut s, fodder);
+                paid = true;
+            }
+        }
+    }
+    assert!(paid);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, inti, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Inti ruling: a land exiled by the discard ability is played under normal
+/// timing, so it cannot be played in combat but can be in the next main phase.
+#[test]
+fn inti_exiled_land_is_playable_only_in_a_main_phase_with_an_empty_stack() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand, pin_top},
+        inspect::{has_action, now},
+        play::{attack_with, choose, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Inti, Seneschal of the Sun", "Gray Ogre", "Forest"]);
+    let inti = s.force_permanent_on_battlefield(0, "Inti, Seneschal of the Sun");
+    clear_summoning_sickness(&mut s, inti);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let forest = pin_top(&mut s, &["Forest"])[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, inti);
+    for _ in 0..30 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => assert!(s.choose_target(Target::Permanent(inti))),
+            ActionSpaceKind::PayOrNot => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::Priority if !s.game().state.stack_objects.is_empty() => {
+                s.pass_priority()
+            }
+            ActionSpaceKind::Priority => break,
+            _ => select_card(&mut s, fodder),
+        }
+    }
+    settle(&mut s);
+    let exiled: Vec<_> = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, managym::state::game_object::PlayerId(0))
+        .iter()
+        .copied()
+        .collect();
+    assert_eq!(exiled, vec![now(&s, forest)]);
+    let plays = |s: &crate::support::game::Scenario| {
+        has_action(s, |a| matches!(a, Action::PlayLand { .. }))
+    };
+    assert!(!plays(&s), "no land play during combat");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(plays(&s), "playable in the next main phase");
+}
+
+/// Malcolm, Alluring Scoundrel: chorus counters, loot, and a free cast at four.
+mod malcolm {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_library_top},
+        inspect::counters_of,
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    #[test]
+    fn combat_damage_adds_a_chorus_counter_and_loots() {
+        let mut s = five_color_setup(&["Malcolm, Alluring Scoundrel", "Gray Ogre", "Forest"]);
+        let malcolm = s.force_permanent_on_battlefield(0, "Malcolm, Alluring Scoundrel");
+        clear_summoning_sickness(&mut s, malcolm);
+        pin_library_top(&mut s, 0, &["Forest"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, malcolm);
+        s.advance_until(|s| s.life(1) < 20, "combat damage".into());
+        settle(&mut s);
+        s.assert_life(1, 18);
+        assert_eq!(counters_of(&s, malcolm, CounterKind::Chorus), 1);
+        s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    }
+
+    /// The fourth chorus counter lets the looted card be cast for free.
+    #[test]
+    fn the_fourth_chorus_counter_casts_the_discarded_card_for_free() {
+        use crate::support::{game::set_counters, play::choose};
+        use managym::agent::action::Action;
+        let mut s = five_color_setup(&["Malcolm, Alluring Scoundrel", "Gray Ogre", "Forest"]);
+        let malcolm = s.force_permanent_on_battlefield(0, "Malcolm, Alluring Scoundrel");
+        clear_summoning_sickness(&mut s, malcolm);
+        set_counters(&mut s, malcolm, CounterKind::Chorus, 3);
+        pin_library_top(&mut s, 0, &["Gray Ogre"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, malcolm);
+        s.advance_until(|s| s.life(1) < 20, "combat damage".into());
+        for _ in 0..30 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::CastSpell { .. }))
+            {
+                choose(&mut s, |a| matches!(a, Action::CastSpell { .. }));
+            } else {
+                s.step_action(0);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(counters_of(&s, malcolm, CounterKind::Chorus), 4);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            1,
+            "the discarded creature was cast without paying its mana cost"
+        );
+    }
+
+    /// Resolve the combat-damage trigger, discarding `discard` and casting it
+    /// for free when offered. Returns the graveyard object that was offered
+    /// to cast, if any.
+    fn resolve_loot(
+        s: &mut crate::support::game::Scenario,
+        discard: &str,
+    ) -> Option<managym::state::game_object::ObjectId> {
+        use crate::support::inspect::find_owned_card;
+        use managym::agent::action::Action;
+        let mut offered = None;
+        for _ in 0..40 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            let actions = s.action_space().actions.clone();
+            let pick = match s.action_space().kind {
+                ActionSpaceKind::Discard => actions.iter().position(|a| {
+                    matches!(a, Action::SelectCard { object, .. } if *object == find_owned_card(s, 0, discard))
+                }),
+                ActionSpaceKind::LookAndSelect => actions
+                    .iter()
+                    .position(|a| matches!(a, Action::SelectCard { .. })),
+                _ => None,
+            };
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                if let Some(Action::SelectCard { object, .. }) = pick.map(|i| &actions[i]) {
+                    offered = Some(*object);
+                }
+            }
+            s.step_action(pick.unwrap_or(0));
+        }
+        offered
+    }
+
+    fn malcolm_loots(
+        counters: i32,
+        library: &str,
+        hand: &[&str],
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        use crate::support::game::{force_new_card_in_hand, set_counters};
+        let mut names = vec!["Malcolm, Alluring Scoundrel", library, "Forest"];
+        names.extend_from_slice(hand);
+        let mut s = five_color_setup(&names);
+        let malcolm = s.force_permanent_on_battlefield(0, "Malcolm, Alluring Scoundrel");
+        clear_summoning_sickness(&mut s, malcolm);
+        set_counters(&mut s, malcolm, CounterKind::Chorus, counters);
+        for name in hand {
+            force_new_card_in_hand(&mut s, 0, name);
+        }
+        pin_library_top(&mut s, 0, &[library]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, malcolm);
+        s.advance_until(|s| s.life(1) < 20, "combat damage".into());
+        (s, malcolm)
+    }
+
+    /// Ruling a8625c981813: if Malcolm left before the trigger resolves, no
+    /// counter is added, but the loot still happens and the free cast depends
+    /// on the counters it had when last on the battlefield (CR 113.7a).
+    #[test]
+    fn malcolm_leaving_before_resolution_uses_its_last_known_counters() {
+        use crate::support::game::move_card;
+        for (counters, cast) in [(4, true), (3, false)] {
+            let (mut s, malcolm) = malcolm_loots(counters, "Gray Ogre", &[]);
+            let object = s.game().permanent_object(malcolm).unwrap();
+            move_card(&mut s, object, ZoneType::Graveyard);
+            resolve_loot(&mut s, "Gray Ogre");
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Gray Ogre").len(),
+                usize::from(cast),
+                "{counters} counters on its last battlefield appearance"
+            );
+        }
+    }
+
+    /// Ruling d42a006c33b1: a spell with {X} cast for free has X = 0 and is
+    /// never asked for a value (CR 107.3b). The 0/0 Ballista dies, so the
+    /// graveyard card is a new object that went through the stack.
+    #[test]
+    fn a_free_cast_spell_has_x_zero() {
+        use crate::support::inspect::find_owned_card;
+        let (mut s, _) = malcolm_loots(3, "Walking Ballista", &[]);
+        let offered = resolve_loot(&mut s, "Walking Ballista").expect("cast offered");
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Walking Ballista")
+            .is_empty());
+        assert_ne!(find_owned_card(&s, 0, "Walking Ballista"), offered);
+    }
+
+    /// Ruling b8e826de43fd: a mandatory additional cost is still paid when
+    /// casting without paying the mana cost (CR 118.9d).
+    #[test]
+    fn a_free_cast_still_pays_a_mandatory_additional_cost() {
+        use crate::support::inspect::find_owned_card;
+        let (mut s, _) = malcolm_loots(3, "Thrill of Possibility", &["Gray Ogre"]);
+        let offered = resolve_loot(&mut s, "Thrill of Possibility").expect("cast offered");
+        settle(&mut s);
+        assert_ne!(find_owned_card(&s, 0, "Thrill of Possibility"), offered);
+        s.assert_zone_size(0, ZoneType::Graveyard, 2);
+    }
+
+    /// A land discarded with the fourth counter stays in the graveyard.
+    #[test]
+    fn a_discarded_land_is_not_cast() {
+        use crate::support::game::set_counters;
+        let mut s = five_color_setup(&["Malcolm, Alluring Scoundrel", "Forest"]);
+        let malcolm = s.force_permanent_on_battlefield(0, "Malcolm, Alluring Scoundrel");
+        clear_summoning_sickness(&mut s, malcolm);
+        set_counters(&mut s, malcolm, CounterKind::Chorus, 3);
+        pin_library_top(&mut s, 0, &["Forest"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, malcolm);
+        s.advance_until(|s| s.life(1) < 20, "combat damage".into());
+        settle(&mut s);
+        assert_eq!(counters_of(&s, malcolm, CounterKind::Chorus), 4);
+        assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+        s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    }
+}
+
+/// Preacher of the Schism: attack the player with the most life, or attack
+/// while you have the most life (ties count for both).
+mod preacher_of_the_schism {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_library_top},
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    /// Attack with Preacher at the given life totals; returns (tokens, cards
+    /// drawn, your life) after its triggers resolve.
+    fn attack(mine: i32, theirs: i32) -> (usize, i64, i32) {
+        let mut s = five_color_setup(&["Preacher of the Schism", "Forest"]);
+        let preacher = s.force_permanent_on_battlefield(0, "Preacher of the Schism");
+        clear_summoning_sickness(&mut s, preacher);
+        pin_library_top(&mut s, 0, &["Forest"]);
+        s.game_mut().state.players[0].life = mine;
+        s.game_mut().state.players[1].life = theirs;
+        let hand = s.zone_size(0, ZoneType::Hand) as i64;
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, preacher);
+        settle(&mut s);
+        (
+            s.battlefield_permanents_named(0, "Vampire Token").len(),
+            s.zone_size(0, ZoneType::Hand) as i64 - hand,
+            s.life(0),
+        )
+    }
+
+    #[test]
+    fn tied_for_most_life_makes_a_vampire_and_draws() {
+        assert_eq!(attack(20, 20), (1, 1, 19));
+    }
+
+    #[test]
+    fn ahead_draws_but_attacks_a_player_with_less_life() {
+        assert_eq!(attack(20, 10), (0, 1, 19));
+    }
+
+    #[test]
+    fn behind_makes_a_vampire_without_drawing() {
+        assert_eq!(attack(10, 20), (1, 0, 10));
+    }
+
+    /// Rulings 7e595a7058a5 and 8e9e39d83324: once both triggers have
+    /// triggered, later life changes do not stop them (CR 603.4 checks the
+    /// condition only as the event occurs).
+    #[test]
+    fn life_changes_after_the_attack_do_not_stop_either_trigger() {
+        let mut s = five_color_setup(&["Preacher of the Schism", "Forest"]);
+        let preacher = s.force_permanent_on_battlefield(0, "Preacher of the Schism");
+        clear_summoning_sickness(&mut s, preacher);
+        pin_library_top(&mut s, 0, &["Forest"]);
+        s.game_mut().state.players[0].life = 20;
+        s.game_mut().state.players[1].life = 20;
+        let hand = s.zone_size(0, ZoneType::Hand);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, preacher);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+        s.game_mut().state.players[0].life = 5;
+        s.game_mut().state.players[1].life = 30;
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Vampire Token").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.life(0), 4);
+    }
+
+    /// Ruling c798e1276032: the middle ability needs the attacked object to be
+    /// a player, so attacking a planeswalker makes no Vampire even when the
+    /// defending player has the most life (CR 508.1b).
+    #[test]
+    fn attacking_a_planeswalker_makes_no_vampire() {
+        use crate::support::game::set_counters;
+        use managym::{
+            agent::action::Action, flow::combat::AttackTarget, state::permanent::CounterKind,
+        };
+        let mut s = five_color_setup(&["Preacher of the Schism", "Ajani Resolute", "Forest"]);
+        let preacher = s.force_permanent_on_battlefield(0, "Preacher of the Schism");
+        clear_summoning_sickness(&mut s, preacher);
+        let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+        set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+        let walker_object = s.game().permanent_object(walker).unwrap();
+        s.game_mut().state.players[0].life = 10;
+        s.game_mut().state.players[1].life = 20;
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. }
+                if *permanent == preacher && *obj == walker_object)
+        });
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            s.decline_attack();
+        }
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Vampire Token")
+            .is_empty());
+    }
+}
+
+mod sentinel_and_map {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, combat_priority_setup, five_color_setup, pin_library_top,
+            Scenario,
+        },
+        inspect::{counters, library, permanent_named, tapped, zone_of},
+        play::{activate, attack_with, choose_mode, enter_and_settle, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PermanentId, PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    const SENTINEL: &str = "Sentinel of the Nameless City";
+
+    fn maps(s: &Scenario) -> Vec<PermanentId> {
+        s.battlefield_permanents_named(0, "Map Token")
+    }
+
+    /// A Map and a creature to explore with, with `mana` floating.
+    fn map_and_ogre(s: &mut Scenario) -> (PermanentId, PermanentId) {
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let map = s.game_mut().create_token("token.map", PlayerId(0)).unwrap();
+        settle(s);
+        s.set_player_mana_pool(0, "1");
+        (map, ogre)
+    }
+
+    fn explore_with_map(s: &mut Scenario, map: PermanentId, target: PermanentId) {
+        activate(s, map, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+
+    /// "Whenever this creature enters or attacks, create a Map token."
+    #[test]
+    fn sentinel_makes_a_map_when_it_enters_and_each_time_it_attacks() {
+        let mut s = combat_priority_setup(&[SENTINEL]);
+        let sentinel = {
+            enter_and_settle(&mut s, SENTINEL);
+            permanent_named(&s, SENTINEL)
+        };
+        assert_eq!(maps(&s).len(), 1);
+        clear_summoning_sickness(&mut s, sentinel);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, sentinel);
+        settle(&mut s);
+        assert_eq!(maps(&s).len(), 2);
+        assert!(!tapped(&s, sentinel), "vigilance");
+    }
+
+    /// CR 701.44a: a revealed land goes to hand; no counter, no choice.
+    #[test]
+    fn map_explores_a_land_into_hand_without_a_counter() {
+        let mut s = five_color_setup(&["Gray Ogre", "Forest"]);
+        let (map, ogre) = map_and_ogre(&mut s);
+        let top = pin_library_top(&mut s, 0, &["Forest"])[0];
+        let before = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(0))
+            .len();
+        explore_with_map(&mut s, map, ogre);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+        assert_eq!(
+            s.game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, PlayerId(0))
+                .len(),
+            before + 1
+        );
+        assert_eq!(counters(&s, ogre), 0);
+        assert!(maps(&s).is_empty(), "the Map was sacrificed as a cost");
+    }
+
+    /// CR 701.44a: a nonland card gives the creature a +1/+1 counter, then
+    /// stays on top or goes to the graveyard at its controller's choice.
+    #[test]
+    fn map_explores_a_nonland_for_a_counter_and_may_bin_it() {
+        for bin in [false, true] {
+            let mut s = five_color_setup(&["Gray Ogre", "Craw Wurm"]);
+            let (map, ogre) = map_and_ogre(&mut s);
+            let top = pin_library_top(&mut s, 0, &["Craw Wurm"])[0];
+            explore_with_map(&mut s, map, ogre);
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            assert_eq!(counters(&s, ogre), 1, "the counter precedes the choice");
+            choose_mode(&mut s, if bin { 0 } else { 1 });
+            settle(&mut s);
+            let expected = if bin {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Library
+            };
+            assert_eq!(zone_of(&s, top), Some(expected), "bin={bin}");
+        }
+    }
+
+    /// Leaving a nonland card on top and exploring again reveals the same
+    /// card again, so the creature gets a second counter.
+    #[test]
+    fn map_exploring_twice_reveals_the_card_left_on_top_again() {
+        let mut s = five_color_setup(&["Gray Ogre", "Craw Wurm"]);
+        let (first, ogre) = map_and_ogre(&mut s);
+        let second = s.game_mut().create_token("token.map", PlayerId(0)).unwrap();
+        settle(&mut s);
+        let top = pin_library_top(&mut s, 0, &["Craw Wurm"])[0];
+        for map in [first, second] {
+            s.set_player_mana_pool(0, "1");
+            explore_with_map(&mut s, map, ogre);
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, 1);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+        }
+        assert_eq!(counters(&s, ogre), 2, "the same nonland was revealed twice");
+    }
+
+    /// An empty library reveals nothing, and the creature still gets its
+    /// counter (CR 701.44b).
+    #[test]
+    fn map_explores_an_empty_library_for_a_counter() {
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        let (map, ogre) = map_and_ogre(&mut s);
+        for object in library(&s, 0) {
+            s.game_mut().move_object(object, ZoneType::Graveyard);
+        }
+        explore_with_map(&mut s, map, ogre);
+        assert_ne!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::Modal,
+            "nothing was revealed, so there is no mill choice"
+        );
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre), 1);
+    }
+
+    /// The target must be a creature you control.
+    #[test]
+    fn map_offers_only_your_creatures() {
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        let (map, ogre) = map_and_ogre(&mut s);
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        activate(&mut s, map, 0);
+        let targets = crate::support::inspect::offered_targets(&s);
+        assert!(targets.contains(&Target::Permanent(ogre)));
+        assert!(!targets.contains(&Target::Permanent(theirs)));
+        assert!(!targets.contains(&Target::Permanent(map)));
+    }
+
+    /// "Activate only as a sorcery": not while a spell is on the stack.
+    #[test]
+    fn map_activates_only_at_sorcery_speed() {
+        let mut s = five_color_setup(&["Gray Ogre", "Lightning Bolt"]);
+        let (map, _ogre) = map_and_ogre(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offers = |s: &Scenario| {
+            s.action_space().actions.iter().any(
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == map),
+            )
+        };
+        assert!(offers(&s), "empty stack in your main phase");
+        s.set_player_mana_pool(0, "1R");
+        let bolt = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        crate::support::play::cast_card(&mut s, bolt);
+        crate::support::play::target_opponent(&mut s);
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!offers(&s), "a spell is on the stack");
+    }
+}
+
+mod deep_cavern_bat {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::zone_of,
+        play::{enter_until_target, select_card, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    /// Exiles a nonland card from the opponent's hand until the Bat leaves.
+    #[test]
+    fn exiles_a_nonland_card_from_hand_until_it_leaves() {
+        let mut s = five_color_setup(&["Deep-Cavern Bat", "Gray Ogre", "Forest"]);
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 1, "Forest");
+        let bat = enter_until_target(&mut s, "Deep-Cavern Bat");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle_until_select(&mut s, ogre);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        let cur = crate::support::inspect::now(&s, bat);
+        move_card(&mut s, cur, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, ogre)),
+            Some(ZoneType::Hand)
+        );
+    }
+
+    /// Ruling 2023-11-10: if the Bat leaves before the ability resolves, no
+    /// card is exiled from the hand.
+    #[test]
+    fn exiles_nothing_when_it_left_before_the_ability_resolved() {
+        let mut s = five_color_setup(&["Deep-Cavern Bat", "Gray Ogre"]);
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let bat = enter_until_target(&mut s, "Deep-Cavern Bat");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let cur = crate::support::inspect::now(&s, bat);
+        move_card(&mut s, cur, ZoneType::Graveyard);
+        s.pass_priority();
+        s.pass_priority();
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, ogre);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+
+    fn settle_until_select(
+        s: &mut crate::support::game::Scenario,
+        card: managym::state::game_object::ObjectId,
+    ) {
+        s.pass_priority();
+        s.pass_priority();
+        select_card(s, card);
+        settle(s);
+    }
+}

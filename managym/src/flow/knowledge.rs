@@ -302,7 +302,7 @@ impl Game {
             self.abort_announcement(kind);
         } else {
             // CR 104.4b: a successful priority action breaks a pass loop.
-            self.state.priority_mut().clear_loop_watch();
+            self.state.clear_loop_watch();
         }
         result
     }
@@ -541,6 +541,7 @@ impl Game {
                 if let Decision::ChoosePile {
                     owner: pile_owner,
                     face_up,
+                    outcome: crate::flow::decision::PileOutcome::HandOrGraveyard,
                     ..
                 } = decision
                 {

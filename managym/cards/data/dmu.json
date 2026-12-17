@@ -92,6 +92,25 @@
     "text_box": "Target creature you control deals damage equal to its power to target creature or planeswalker you don't control."
   },
   {
+    "key": "dmu.cut_down",
+    "scryfall_id": "753db072-5d6a-4f37-8f7d-255572ecd3bd",
+    "name": "Cut Down",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "max_power_plus_toughness": 5,
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Destroy target creature with total power and toughness 5 or less."
+  },
+  {
     "key": "dmu.ertai_resurrected",
     "scryfall_id": "7f7e780e-fbc5-4dc0-b5c7-efcb8645c7c6",
     "name": "Ertai Resurrected",
@@ -612,6 +631,54 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, create a 1/1 white Soldier creature token."
   },
   {
+    "key": "dmu.serra_paragon",
+    "scryfall_id": "ce295f1e-fb31-4275-a5d3-8c6f29afff40",
+    "name": "Serra Paragon",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "limit": "OnceEachTurn",
+        "terms": {
+          "predicate": {
+            "card_types_any": [
+              "Artifact",
+              "Battle",
+              "Creature",
+              "Enchantment",
+              "Land",
+              "Planeswalker"
+            ]
+          },
+          "max_mana_value": 3,
+          "play_lands": true,
+          "own_turn_only": true,
+          "entry_modifications": [
+            {
+              "GrantTriggered": {
+                "Triggered": {
+                  "condition": {"when": "Dies", "subject": "This"},
+                  "program": [
+                    {"effect": "Move", "what": "This", "to": "Exile"},
+                    {"effect": "GainLife", "amount": 2}
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nOnce during each of your turns, you may play a land from your graveyard or cast a permanent spell with mana value 3 or less from your graveyard. If you do, it gains \"When this permanent is put into a graveyard from the battlefield, exile it and you gain 2 life.\""
+  },
+  {
     "key": "dmu.sheoldred_the_apocalypse",
     "scryfall_id": "d67be074-cdd4-41d9-ac89-0a0456c4e4b2",
     "name": "Sheoldred, the Apocalypse",
@@ -659,6 +726,44 @@
       }
     ],
     "text_box": "Put a +1/+1 counter on target creature. It gains lifelink and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
+  },
+  {
+    "key": "dmu.tear_asunder",
+    "scryfall_id": "629aa907-9533-4681-9bf2-9e56450a4cc2",
+    "name": "Tear Asunder",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "additional_costs": [{"Kicker": {"Mana": "{1}{B}"}}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Kicker {1}{B} (You may pay an additional {1}{B} as you cast this spell.)\nExile target artifact or enchantment. If this spell was kicked, exile target nonland permanent instead."
   },
   {
     "key": "dmu.the_elder_dragon_war",
@@ -714,6 +819,42 @@
       }
     ],
     "text_box": "Read ahead (Choose a chapter and start with that many lore counters. Add one after your draw step. Skipped chapters don't trigger. Sacrifice after III.)\nI — This Saga deals 2 damage to each creature and each opponent.\nII — Discard any number of cards, then draw that many cards.\nIII — Create a 4/4 red Dragon creature token with flying."
+  },
+  {
+    "key": "dmu.the_raven_man",
+    "scryfall_id": "6e761fb2-ae4f-4d72-a142-f7e9bd681303",
+    "name": "The Raven Man",
+    "mana_cost": "{1}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "EachPlayer", "count": "CardsDiscarded"},
+            "op": "Gt",
+            "right": 0
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.bird_1_1_b_flying_cant_block", "count": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "Discard", "who": "EachOpponent"}]
+      }
+    ],
+    "text_box": "At the beginning of each end step, if a player discarded a card this turn, create a 1/1 black Bird creature token with flying and \"This token can't block.\"\n{3}{B}, {T}: Each opponent discards a card. Activate only as a sorcery."
   },
   {
     "key": "dmu.tolarian_terror",

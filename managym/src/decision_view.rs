@@ -402,7 +402,9 @@ impl WaitingEvent {
         match event.as_delayed_event() {
             None => Self::DiesOrExiled,
             Some(DelayedEventRef::Dies | DelayedEventRef::DiesUnderControl(_)) => Self::Dies,
-            Some(DelayedEventRef::Whenever(condition)) => Self::watching(condition),
+            Some(DelayedEventRef::Whenever(condition) | DelayedEventRef::OnNextTurn(condition)) => {
+                Self::watching(condition)
+            }
             Some(DelayedEventRef::OnYourNextTurn(condition)) => match Self::watching(condition) {
                 Self::YourEndStep => Self::YourNextEndStep,
                 event => event,
@@ -674,9 +676,13 @@ impl Game {
             mana_outputs: Vec::new(),
         };
         match decision {
-            Decision::ChoosePaymentX { .. }
-            | Decision::Proliferate { .. }
-            | Decision::EachPlayerMay { .. } => suspended.can_decline = true,
+            Decision::ChoosePaymentX { unit, .. } => {
+                suspended.cost = unit.clone();
+                suspended.can_decline = true;
+            }
+            Decision::Proliferate { .. } | Decision::EachPlayerMay { .. } => {
+                suspended.can_decline = true
+            }
             Decision::SearchNamed {
                 owner,
                 name,
@@ -1155,6 +1161,7 @@ impl Game {
             }
             PendingChoice::AdditionalCost { object, cast, .. }
             | PendingChoice::HarmonizeTap { object, cast, .. }
+            | PendingChoice::EmergeSacrifice { object, cast, .. }
             | PendingChoice::FreeCastChoice { object, cast, .. }
             | PendingChoice::CastCostChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {

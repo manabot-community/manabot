@@ -18,8 +18,8 @@ use crate::{
         game::{CastChoices, Game},
         identity::{DepartedObject, LatestAppearance, Transition},
         proposed_event::{
-            EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, PendingEvent,
-            ProposedEvent, ReplacementId, ZoneEntry,
+            EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, MoveKnowledge,
+            PendingEvent, ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{Asker, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
@@ -109,9 +109,41 @@ impl ZoneEntry {
         game.battlefield_entry_face(id, self)?;
         let mut object = game.state.entry_object(id).clone();
         object.mint_appearance(from, ZoneType::Battlefield, self.entry_copy);
-        self.show_profile(&mut object);
+        if self.shows_profile_in(ZoneType::Battlefield) {
+            self.show_profile(&mut object);
+        }
         self.show_battlefield_face(&mut object);
+        self.show_bestowed_aura(&mut object);
         (!object.types.is_instant_or_sorcery()).then_some(object)
+    }
+
+    /// CR 614.12, 702.103b: a bestowed permanent entering attached enters as
+    /// an Aura, not a creature, so creature-entry replacements do not apply.
+    fn show_bestowed_aura(&self, object: &mut Object) {
+        let bestowed = self.spell.as_ref().is_some_and(|spell| {
+            spell.cast_keyword == Some(crate::state::permission::PlayKeyword::Bestow)
+        });
+        if bestowed && self.attached_to.is_some() {
+            object
+                .types
+                .types
+                .remove(&crate::state::card::CardType::Creature);
+            if !object.subtypes.iter().any(|s| s == "Aura") {
+                object.subtypes.push("Aura".into());
+            }
+        }
+    }
+
+    /// Whether the cast's printed spell shows in `zone`. A bestowed Aura spell
+    /// is the card only on the stack: on the battlefield and elsewhere it is
+    /// the creature card again (CR 702.103e).
+    fn shows_profile_in(&self, zone: ZoneType) -> bool {
+        use crate::state::card::{SpellProfile, TextSwap};
+        let bestowed = self.profile == SpellProfile::Swapped(TextSwap::Bestow)
+            || self.spell.as_ref().is_some_and(|spell| {
+                spell.cast_keyword == Some(crate::state::permission::PlayKeyword::Bestow)
+            });
+        !bestowed || zone == ZoneType::Stack
     }
 
     fn show_profile(&self, object: &mut Object) {
@@ -579,6 +611,7 @@ impl Game {
                     };
                     reveals.push(Effect::OptionalPayment {
                         cost: Box::new(PaymentCost::Mana(ManaCost::default())),
+                        repeat: false,
                         if_paid: vec![
                             Effect::Reveal {
                                 what: ObjectSelector::This,
@@ -605,7 +638,38 @@ impl Game {
 
     /// CR 101.2, 121.3: whether `player` can draw at all.
     pub(crate) fn can_draw_cards(&self, player: PlayerId) -> bool {
-        !self.player_has(player, &Modification::CantDraw)
+        self.remaining_draws_this_turn(player) != Some(0)
+    }
+
+    /// CR 121.2b, 121.3: how many more cards `player` may draw this turn,
+    /// or `None` when no rule caps their draws. Draws already made count
+    /// against a cap that arrives later.
+    pub(crate) fn remaining_draws_this_turn(&self, player: PlayerId) -> Option<u32> {
+        if self.player_has(player, &Modification::CantDraw) {
+            return Some(0);
+        }
+        let capped = |modification: &Modification| match modification {
+            Modification::CantDrawMoreThan(limit) => Some(u32::from(*limit)),
+            _ => None,
+        };
+        let from_effects = self
+            .player_effects(player)
+            .filter_map(|effect| capped(&effect.modification));
+        let from_statics = self.static_player_cap(player, capped);
+        let limit = from_effects.chain(from_statics).min()?;
+        Some(limit.saturating_sub(self.state.turn.history[player.0].cards_drawn))
+    }
+
+    /// CR 101.2: an effect controlled by `cause` can't make `victim` do what
+    /// `rule` forbids when `cause` is their opponent. Costs, cleanup and
+    /// state-based actions never ask.
+    pub(crate) fn opponent_effect_prohibits(
+        &self,
+        victim: PlayerId,
+        cause: PlayerId,
+        rule: &Modification,
+    ) -> bool {
+        victim != cause && self.player_has(victim, rule)
     }
 
     /// An instruction for each player to draw some number of cards, replaced
@@ -1516,6 +1580,13 @@ impl Game {
         let face: &PrintedCharacteristics = match entry.face {
             EntryFace::FaceDown => PrintedCharacteristics::face_down(),
             _ if entry.entry_copy => object,
+            // CR 702.103e: the bestowed Aura spell enters as the card itself.
+            EntryFace::Front if !entry.shows_profile_in(ZoneType::Battlefield) => {
+                default_content_pack()
+                    .definition(object.retained_base().0)?
+                    .printed
+                    .as_ref()
+            }
             EntryFace::Front => object,
             EntryFace::ModalBack => {
                 &default_content_pack()
@@ -1543,6 +1614,7 @@ impl Game {
         old_zone: Option<ZoneType>,
         to_zone: ZoneType,
         entry: &ZoneEntry,
+        decklist_recorded: bool,
     ) -> Option<CardDefId> {
         let owner = self.state.entry_object(prior_object).owner;
         match old_zone {
@@ -1581,7 +1653,8 @@ impl Game {
             }
             // A visible face-down card can also lose its inspection permission.
             Some(zone)
-                if zone != ZoneType::Hand
+                if !decklist_recorded
+                    && zone != ZoneType::Hand
                     && (matches!(to_zone, ZoneType::Hand | ZoneType::Library)
                         || entry.is_face_down()) =>
             {
@@ -1633,12 +1706,12 @@ impl Game {
 
     /// Return the appearance minted by this move (CR 400.7), including
     /// the initial appearance of an object entering its first zone.
-    pub(crate) fn commit_zone_move(
+    pub(super) fn commit_zone_move(
         &mut self,
         prior: LatestAppearance,
         to_zone: ZoneType,
         mut entry: ZoneEntry,
-        shown_printing: Option<CardDefId>,
+        knowledge: MoveKnowledge,
         departing_lki: Option<PermanentLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> Option<Transition> {
@@ -1689,7 +1762,12 @@ impl Game {
                 );
             }
         }
-        let known_top = self.forget_zone_departure(prior_object, old_zone, to_zone, &entry);
+        let MoveKnowledge {
+            shown_printing,
+            decklist_recorded,
+        } = knowledge;
+        let known_top =
+            self.forget_zone_departure(prior_object, old_zone, to_zone, &entry, decklist_recorded);
         let holder = match (to_zone, entry.controller) {
             (ZoneType::Battlefield, Some(controller)) => controller,
             _ => owner,
@@ -1704,9 +1782,14 @@ impl Game {
                     PlayerHistoryFact::NonlandPermanentsLeft,
                     PlayerHistoryFact::CreaturesDied,
                     PlayerHistoryFact::NontokenCreaturesDied,
+                    PlayerHistoryFact::CreaturesLeft,
                 ],
             );
             super::turn::saturating_bump(&mut history.permanents_left, 1);
+            super::turn::saturating_bump(
+                &mut history.creatures_left,
+                u16::from(lki.was_creature()),
+            );
             super::turn::saturating_bump(
                 &mut history.nonland_permanents_left,
                 u16::from(!lki.was_land()),
@@ -1766,7 +1849,7 @@ impl Game {
         let object_id = transition.arrival.id();
         // Showing the front face is a no-op; a mutable object borrow would
         // invalidate every battlefield characteristic.
-        if !entry.profile.is_front() {
+        if !entry.profile.is_front() && entry.shows_profile_in(to_zone) {
             entry.show_profile(&mut self.state[object_id]);
         }
         if let Some(player) = entry.adventure_player {
@@ -1866,9 +1949,27 @@ impl Game {
                     .effects
                     .on(prior_object)
                     .filter(|record| {
+                        if let Modification::GrantStatic(ability) = &record.modification {
+                            // These abilities function only on the stack (CR 113.6).
+                            return !matches!(
+                                **ability,
+                                StaticAbility::CantBeCountered | StaticAbility::CantBeCopied
+                            );
+                        }
                         matches!(
                             record.modification,
-                            Modification::AddKeywords(_) | Modification::GrantTriggered(_)
+                            Modification::AddKeywords(_)
+                                | Modification::GrantTriggered(_)
+                                | Modification::AddTypes(_)
+                                | Modification::AddSubtypes(_)
+                                | Modification::SetTypes { .. }
+                                | Modification::LoseAllAbilities
+                                | Modification::GrantActivated(_)
+                                | Modification::RemoveTypes(_)
+                                | Modification::AddColors(_)
+                                | Modification::SetColors(_)
+                                | Modification::SetBasePt { .. }
+                                | Modification::ModifyPt { .. }
                         )
                     })
                     .map(|record| ContinuousEffect {

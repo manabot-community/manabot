@@ -1,0 +1,1 @@
+{"card":"tor.grim_lavamancer","published_at":"2022-12-08","ruling_hash":"e16c30a3bc1f","summary":"The two cards are exiled as a cost and cannot be responded to.","status":"tested","test":"cards::tor::grim_lavamancer_exiles_cards_as_cost"}

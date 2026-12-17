@@ -462,6 +462,10 @@ impl Game {
             meld_partner: None,
             abilities_lost: characteristics.abilities_lost,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
+            saddled: self.permanent_has_modification(
+                permanent_id,
+                &crate::state::effect::Modification::Saddled,
+            ),
             power: characteristics.power,
             toughness: characteristics.toughness,
             counters: permanent.counters.clone(),

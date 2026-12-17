@@ -36,6 +36,85 @@
     "text_box": "Flying, trample\nWhen Atsushi dies, choose one —\n• Exile the top two cards of your library. Until the end of your next turn, you may play those cards.\n• Create three Treasure tokens."
   },
   {
+    "key": "neo.boseiju_who_endures",
+    "scryfall_id": "2135ac5a-187b-4dc9-8f82-34e8d1603416",
+    "name": "Boseiju, Who Endures",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {
+                  "Generic": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "supertype": "legendary",
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "zone": "Hand",
+        "mana_cost": "{1}{G}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "any_of": [
+                {"card_type": "Artifact"},
+                {"card_type": "Enchantment"},
+                {"none_of": [{"supertype": "basic"}], "card_type": "Land"}
+              ]
+            }
+          },
+          {
+            "effect": "ForPlayer",
+            "player": "TargetController",
+            "effects": [
+              {
+                "effect": "May",
+                "effects": [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {
+                      "subtypes_any": ["Plains", "Island", "Swamp", "Mountain", "Forest"],
+                      "card_type": "Land"
+                    },
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "{T}: Add {G}.\nChannel — {1}{G}, Discard this card: Destroy target artifact, enchantment, or nonbasic land an opponent controls. That player may search their library for a land card with a basic land type, put it onto the battlefield, then shuffle. This ability costs {1} less to activate for each legendary creature you control."
+  },
+  {
     "key": "neo.colossal_skyturtle",
     "scryfall_id": "f40bd797-4d12-4098-a1a8-d7e5b7b82ac9",
     "name": "Colossal Skyturtle",
@@ -73,6 +152,96 @@
     ],
     "statics": [{"Ward": {"Mana": "{2}"}}],
     "text_box": "Flying, ward {2}\nChannel — {2}{G}, Discard this card: Return target card from your graveyard to your hand.\nChannel — {1}{U}, Discard this card: Return target creature to its owner's hand."
+  },
+  {
+    "key": "neo.fable_of_the_mirror_breaker",
+    "scryfall_id": "24c0d87b-0049-4beb-b9cb-6f813b7aa7dc",
+    "name": "Fable of the Mirror-Breaker",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {"effect": "CreateToken", "token": "token.goblin_shaman_2_2_r_treasure", "count": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "max": 2,
+              "effects": [
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {"effect": "Move", "what": "This", "to": "Exile"},
+            {"effect": "Move", "what": "Moved", "to": "Battlefield", "transformed": true}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Create a 2/2 red Goblin Shaman creature token with \"Whenever this token attacks, create a Treasure token.\"\nII — You may discard up to two cards. If you do, draw that many cards.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.",
+    "back_face": {
+      "name": "Reflection of Kiki-Jiki",
+      "color_override": ["Red"],
+      "types": ["Creature", "Enchantment"],
+      "subtypes": ["Goblin", "Shaman"],
+      "power": 2,
+      "toughness": 2,
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{1}",
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"supertype": "Legendary"}],
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "CreateTokenCopy",
+                  "of": "Target",
+                  "exceptions": [{"AddKeywords": ["haste"]}]
+                },
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "CreatedThisWay",
+                  "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "text_box": "{1}, {T}: Create a token that's a copy of another target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step."
+    }
   },
   {
     "key": "neo.isshin_two_heavens_as_one",
@@ -139,6 +308,97 @@
     "text_box": "Flash\nFlying\nWhen Kyodai enters, another target permanent gains indestructible for as long as you control Kyodai.\n{W}{U}{B}{R}{G}: Kyodai gets +5/+5 until end of turn."
   },
   {
+    "key": "neo.lion_sash",
+    "scryfall_id": "3e1766e9-2fa7-4446-a255-7beea1467ece",
+    "name": "Lion Sash",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Equipment", "Cat"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{W}",
+        "effects": [
+          {"effect": "Move", "what": {"select": "Target", "zones": ["Graveyard"]}, "to": "Exile"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "TargetCardExiled",
+              "card_types_any": [
+                "Artifact",
+                "Creature",
+                "Enchantment",
+                "Land",
+                "Planeswalker",
+                "Battle"
+              ]
+            },
+            "then": [
+              {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [{"effect": "Attach", "attachment": "This", "what": "Target"}]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{2}",
+        "restrictions": {
+          "sorcery_timing": true,
+          "condition": {
+            "if": "AttachedTo",
+            "attachment": "This",
+            "predicate": {"card_type": "Creature"}
+          }
+        },
+        "effects": [{"effect": "Unattach", "what": "This"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "plus_one_plus_one"}
+              },
+              "toughness": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "plus_one_plus_one"}
+              }
+            }
+          }
+        ]
+      },
+      "Reconfigure"
+    ],
+    "text_box": "{W}: Exile target card from a graveyard. If it was a permanent card, put a +1/+1 counter on this permanent.\nEquipped creature gets +1/+1 for each +1/+1 counter on this Equipment.\nReconfigure {2} ({2}: Attach to target creature you control; or unattach from a creature. Reconfigure only as a sorcery. While attached, this isn't a creature.)"
+  },
+  {
     "key": "neo.mirrorshell_crab",
     "scryfall_id": "0394c8df-2e8a-4477-93b7-569934d7b936",
     "name": "Mirrorshell Crab",
@@ -163,6 +423,56 @@
     ],
     "statics": [{"Ward": {"Mana": "{3}"}}],
     "text_box": "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)\nChannel — {2}{U}, Discard this card: Counter target spell or ability unless its controller pays {3}."
+  },
+  {
+    "key": "neo.otawara_soaring_city",
+    "scryfall_id": "486d7edc-d983-41f0-8b78-c99aecd72996",
+    "name": "Otawara, Soaring City",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {
+                  "Generic": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "supertype": "legendary",
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "zone": "Hand",
+        "mana_cost": "{3}{U}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Artifact", "Creature", "Enchantment", "Planeswalker"]
+            },
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{U}"}],
+    "text_box": "{T}: Add {U}.\nChannel — {3}{U}, Discard this card: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control."
   },
   {
     "key": "neo.secluded_courtyard",
@@ -256,6 +566,69 @@
       }
     ],
     "text_box": "Flash\nAs long as The Wandering Emperor entered this turn, you may activate her loyalty abilities any time you could cast an instant.\n+1: Put a +1/+1 counter on up to one target creature. It gains first strike until end of turn.\n−1: Create a 2/2 white Samurai creature token with vigilance.\n−2: Exile target tapped creature. You gain 2 life."
+  },
+  {
+    "key": "neo.touch_the_spirit_realm",
+    "scryfall_id": "e16ab44e-4257-4c0c-b705-8ac1e9c1d835",
+    "name": "Touch the Spirit Realm",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{1}{W}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "Move", "what": "Target", "to": "Exile"},
+              {
+                "effect": "CreateDelayedTrigger",
+                "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                "frequency": "Once",
+                "expiry": "Never",
+                "remember": "Moved",
+                "program": [
+                  {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this enchantment enters, exile up to one target artifact or creature until this enchantment leaves the battlefield.\nChannel — {1}{W}, Discard this card: Exile target artifact or creature. Return it to the battlefield under its owner's control at the beginning of the next end step."
   },
   {
     "key": "neo.uncharted_haven",

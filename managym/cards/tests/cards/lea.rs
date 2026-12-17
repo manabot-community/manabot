@@ -2580,3 +2580,87 @@ mod original_duals {
         assert!(!characteristics.has_subtype("Swamp"));
     }
 }
+
+/// Demonic Tutor: search for any card, put it into hand (not a draw), shuffle.
+mod demonic_tutor {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{library_card, zone_of},
+        play::{cast, resolve_top, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn puts_the_chosen_card_into_hand() {
+        let mut s = five_color_unfunded_setup(&["Demonic Tutor", "Serra Angel"]);
+        s.set_player_mana_pool(0, "1B");
+        cast(&mut s, "Demonic Tutor");
+        resolve_top(&mut s);
+        let angel = library_card(&s, 0, "Serra Angel");
+        select_card(&mut s, angel);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, angel), Some(ZoneType::Hand));
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    }
+
+    /// Rulings 2004-10-04: the card is put into hand, not drawn (CR 121.1), so draw
+    /// watchers stay quiet, and it is not revealed to the opponent (CR 701.23).
+    #[test]
+    fn tutoring_is_neither_a_draw_nor_a_reveal() {
+        use managym::{agent::observation::Observation, state::game_object::PlayerId};
+        let mut s = five_color_unfunded_setup(&["Demonic Tutor", "Serra Angel", "Ravenhill Flock"]);
+        let flock = s.force_permanent_on_battlefield(0, "Ravenhill Flock");
+        s.set_player_mana_pool(0, "1B");
+        cast(&mut s, "Demonic Tutor");
+        resolve_top(&mut s);
+        let angel = library_card(&s, 0, "Serra Angel");
+        select_card(&mut s, angel);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, angel), Some(ZoneType::Hand));
+        assert_eq!(crate::support::inspect::counters(&s, flock), 0);
+        let theirs = Observation::for_player(s.game(), PlayerId(1));
+        assert!(theirs
+            .opponent_cards
+            .iter()
+            .all(|c| c.zone != ZoneType::Hand
+                || c.characteristics.name.is_empty()
+                || c.characteristics.name != "Serra Angel"));
+        let mine = Observation::for_player(s.game(), PlayerId(0));
+        assert!(mine
+            .agent_cards
+            .iter()
+            .any(|c| c.zone == ZoneType::Hand && c.characteristics.name == "Serra Angel"));
+    }
+}
+
+/// Birds of Paradise taps for any one of the five colors and, as a new
+/// creature, cannot tap the turn it arrives (CR 302.6).
+#[test]
+fn birds_of_paradise_taps_for_each_color() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::can_activate,
+        play::{activate, choose_mode, enter_and_settle},
+    };
+    use managym::state::mana::Mana;
+    for (mode, color) in "WUBRG".chars().enumerate() {
+        let mut s = five_color_unfunded_setup(&["Birds of Paradise"]);
+        s.allow_priority_floats();
+        let birds = s.force_permanent_on_battlefield(0, "Birds of Paradise");
+        clear_summoning_sickness(&mut s, birds);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, birds, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(
+            *s.game().state.players[0].mana_pool.mana(),
+            Mana::parse(&color.to_string())
+        );
+    }
+    let mut s = five_color_unfunded_setup(&["Birds of Paradise"]);
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "G");
+    let card = enter_and_settle(&mut s, "Birds of Paradise");
+    let birds = crate::support::inspect::permanent_of(&s, card).unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, birds));
+}

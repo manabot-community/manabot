@@ -301,10 +301,11 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_game_state(&mut self, state: &GameState) {
         let GameState {
             procedure,
-            format: _,     // immutable starting rules without object ids
-            disclosure: _, // decklist visibility enum, no ids
-            cards: _,      // immutable physical card roster
-            objects: _,    // object storage
+            format: _,            // immutable starting rules without object ids
+            disclosure: _,        // decklist visibility enum, no ids
+            minimum_deck_size: _, // event deck floor, no ids
+            cards: _,             // immutable physical card roster
+            objects: _,           // object storage
             permanents,
             object_to_permanent: _, // storage index
             object_lki: _,          // vouched history (departed objects)
@@ -425,7 +426,9 @@ impl<'a> ReferenceCensus<'a> {
                 counters: _,
                 drew_when_empty: _,
                 enduring_story: _,
+                citys_blessing: _,
                 speed: _,
+                dungeon: _, // no object references
                 mana_pool,
             } = player;
             mana_pool.visit_referenced_objects(|obj| self.mark_object(obj));
@@ -732,6 +735,7 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
             announced_costs,
             harmonize,
+            emerge,
             additional_cost: _,
             priced_modes: _,
             hybrid: _,
@@ -747,6 +751,7 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_object(grant.source);
         }
         self.mark_opt_object(harmonize.creature());
+        self.mark_opt_object(*emerge);
     }
 
     fn walk_activation_source(&mut self, source: ActivationSource) {
@@ -780,6 +785,7 @@ impl<'a> ReferenceCensus<'a> {
             meld_partner,
             abilities_lost: _,
             dealt_damage_this_turn: _,
+            saddled: _,
             power: _,
             toughness: _,
             counters: _,
@@ -1054,6 +1060,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsExiled { .. }
+            | GameEvent::CardsPutIntoLibrary { .. }
             | GameEvent::TurnStarted { .. }
             | GameEvent::DayNightChanged { .. }
             | GameEvent::StepStarted { .. }
@@ -1294,6 +1301,11 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 cast,
             }
+            | PendingChoice::EmergeSacrifice {
+                object,
+                player: _,
+                cast,
+            }
             | PendingChoice::FreeCastChoice {
                 player: _,
                 object,
@@ -1425,6 +1437,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Forage { .. }
             | CostComponent::ExileFromGraveyard { .. }
             | CostComponent::ExileFromGraveyardSymbols { .. }
+            | CostComponent::ExileFromGraveyardCardTypes { .. }
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)
             | CostComponent::LifeForMana(_)
@@ -1475,6 +1488,7 @@ impl<'a> ReferenceCensus<'a> {
             receipt,
             if_paid: _,
             if_declined: _,
+            times_paid: _,
             entry,
             spends,
             counters_on_decline,
@@ -1504,6 +1518,7 @@ impl<'a> ReferenceCensus<'a> {
             copiable_ability: _,
             batch,
             iteration,
+            mana_split: _,
             remembered,
             inherited_from: _,
             source_transforms: _,
@@ -1515,6 +1530,7 @@ impl<'a> ReferenceCensus<'a> {
             triggering_modes: _,
             announced_costs: _,
             x: _,
+            times_paid: _,
             spent,
             excess_damage: _,
             chosen_value: _,
@@ -2231,10 +2247,12 @@ impl<'a> ReferenceCensus<'a> {
             } => self.mark_opt_object(*source),
             Decision::PartitionPiles {
                 player: _,
+                chooser: _,
                 looked,
                 next: _,
                 face_up,
                 public: _,
+                outcome: _,
             } => {
                 for &object in looked.iter().chain(face_up) {
                     self.mark_object(object);
@@ -2246,6 +2264,7 @@ impl<'a> ReferenceCensus<'a> {
                 looked,
                 face_up,
                 public: _,
+                outcome: _,
             } => {
                 for &object in looked.iter().chain(face_up) {
                     self.mark_object(object);
@@ -2900,6 +2919,7 @@ fn decompose_foldable_action(action: &Action) -> Option<(ActionShell, FoldSubjec
 
 impl Game {
     /// Pair each candidate with whether live rules state names it individually.
+    #[cfg(test)]
     pub(super) fn object_references<'a>(
         &'a self,
         objects: &'a [ObjectId],
@@ -3401,7 +3421,9 @@ impl Game {
         }
         if let Some(choice) = &self.pending_choice {
             return match choice {
-                PendingChoice::Pay { .. } | PendingChoice::HarmonizeTap { .. } => true,
+                PendingChoice::Pay { .. }
+                | PendingChoice::HarmonizeTap { .. }
+                | PendingChoice::EmergeSacrifice { .. } => true,
                 PendingChoice::ActivatedTarget { .. }
                 | PendingChoice::AnnounceX { .. }
                 | PendingChoice::AnnounceHybrid { .. }

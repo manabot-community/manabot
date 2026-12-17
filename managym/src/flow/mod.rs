@@ -10,8 +10,8 @@ pub mod damage;
 mod day_night;
 pub mod decision;
 pub mod decision_group;
+mod dungeon;
 pub mod effects;
-mod enduring_story;
 pub mod event;
 #[cfg(any(test, feature = "python"))]
 #[doc(hidden)]
@@ -23,6 +23,7 @@ pub mod identity;
 pub mod interchangeable;
 mod knowledge;
 mod layers;
+mod player_designations;
 pub use layers::modification_has_layer;
 pub mod mana;
 mod matching;

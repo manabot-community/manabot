@@ -1260,3 +1260,256 @@ fn chandras_ignition_damage_is_dealt_by_the_chosen_creature_with_its_lifelink() 
     s.assert_life(1, 20 - 2);
     s.assert_life(0, 20 + 4);
 }
+
+const JACE_PRODIGY: &str = "Jace, Vryn's Prodigy";
+const JACE_TELEPATH: &str = "Jace, Telepath Unbound";
+
+fn jace_with_graveyard(cards: usize) -> Scenario {
+    use crate::support::game::{force_new_card_in_hand, move_card};
+    let mut s = five_color_setup(&[JACE_PRODIGY, "Forest", "Lightning Bolt", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    for _ in 0..cards {
+        let id = force_new_card_in_hand(&mut s, 0, "Forest");
+        move_card(&mut s, id, ZoneType::Graveyard);
+    }
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    s
+}
+
+/// The graveyard is counted after the discard, so four cards plus the
+/// looted one transform Jace (CR 712.14); three plus the discard do not.
+#[test]
+fn jace_vryns_prodigy_transforms_only_with_five_cards_after_the_discard() {
+    use crate::support::{
+        inspect::permanent_named,
+        play::{activate, resolve_top},
+    };
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, JACE_PRODIGY).is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, JACE_TELEPATH).len(), 1);
+
+    let mut s = jace_with_graveyard(3);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, JACE_PRODIGY).len(), 1);
+}
+
+/// CR 712.14 / 306.5b / 712.8: a Jace transformed by his own ability enters
+/// with his printed loyalty, uses only the back face's characteristics (mana
+/// value of the front face), and may activate in the main phase it arrives.
+#[test]
+fn jace_telepath_unbound_enters_with_loyalty_and_activates_the_turn_it_transforms() {
+    use crate::support::{
+        inspect::{counters_of, observed, permanent_named},
+        play::{activate, resolve_top},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 5);
+    assert_eq!(observed(&s, walker).mana_value(), 2);
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 6);
+}
+
+/// CR 712.8a: off the battlefield the card has only its front face, so the
+/// graveyard Jace has mana value 2 and the planeswalker face is never offered
+/// as a cast.
+#[test]
+fn jace_vryns_prodigy_off_the_battlefield_is_only_its_front_face() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::now;
+    let mut s = five_color_setup(&[JACE_PRODIGY]);
+    let card = plant_in_graveyard(&mut s, 0, JACE_PRODIGY);
+    let object = now(&s, card);
+    assert_eq!(s.game().state[object].name, JACE_PRODIGY);
+    assert_eq!(s.game().state[object].mana_value_with_x(0), 2);
+}
+
+/// CR 712.2 / 704.5j: the front face and the transformed back face have
+/// different names, so one of each stays under the legend rule.
+#[test]
+fn jace_front_and_back_faces_coexist_under_the_legend_rule() {
+    use crate::support::play::{activate, resolve_top};
+    let mut s = jace_with_graveyard(4);
+    let jace = crate::support::inspect::permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, JACE_PRODIGY).len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, JACE_TELEPATH).len(), 1);
+}
+
+/// −3 lets you cast the card at sorcery timing, pays full costs, exiles it
+/// when it would be put into the graveyard, and leaves it alone if it is not
+/// cast (CR 601.2, 117.1a).
+#[test]
+fn jace_telepath_unbound_minus_three_casts_from_the_graveyard_and_exiles() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{can_cast, now, permanent_named, zone_of},
+        play::{activate, cast_card, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    assert!(!s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, bolt));
+    cast_card(&mut s, bolt);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Ruling 2015-06-22: the −3 permission follows the card's timing rules and
+/// full costs: a sorcery is castable in your main phase with an empty stack,
+/// not in combat, and only with its whole cost.
+#[test]
+fn jace_telepath_unbound_minus_three_keeps_sorcery_timing_and_full_cost() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, plant_in_graveyard},
+        inspect::{can_cast, now, permanent_named},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[JACE_PRODIGY, "Forest", "Divination"]);
+    s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    for _ in 0..4 {
+        let id = force_new_card_in_hand(&mut s, 0, "Forest");
+        move_card(&mut s, id, ZoneType::Graveyard);
+    }
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    let divination = plant_in_graveyard(&mut s, 0, "Divination");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, divination))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, divination), "{{2}}{{U}} is the full cost");
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, divination));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, divination), "sorcery timing");
+}
+
+/// "If you don't cast the card that turn, nothing happens": it stays in the
+/// graveyard, and the permission ends with the turn.
+#[test]
+fn jace_telepath_unbound_minus_three_uncast_card_stays_in_the_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{can_cast, now, permanent_named, zone_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    crate::support::play::next_precombat_main_of(&mut s, 1);
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert!(!can_cast(&s, bolt));
+}
+
+/// The exile applies only to a spell cast from the graveyard under the
+/// permission: a card that goes to hand and is later put into the graveyard
+/// is not exiled, though it was targeted.
+#[test]
+fn jace_telepath_unbound_minus_three_loses_track_of_a_card_in_a_hidden_zone() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{now, permanent_named, zone_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let in_hand = move_card(&mut s, bolt, ZoneType::Hand);
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let again = move_card(&mut s, in_hand, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, again), Some(ZoneType::Graveyard));
+}
+
+/// Ruling [2015-06-22]: a transform effect on the front-face creature Jace
+/// makes a planeswalker with no loyalty counters, which goes to the graveyard.
+#[test]
+fn jace_vryns_prodigy_transformed_by_a_spell_dies_without_loyalty() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::ability::{Effect, ObjectSelector, TargetSpec};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Jace, Vryn's Prodigy", "Unsummon"]);
+    let jace = s.force_permanent_on_battlefield(0, "Jace, Vryn's Prodigy");
+    let card = card_of(&s, jace);
+    let spell = crate::support::game::move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::Transform {
+        what: ObjectSelector::target(TargetSpec::creature()),
+        may: false,
+    }]
+    .into();
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(jace)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Jace, Telepath Unbound")
+        .is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}

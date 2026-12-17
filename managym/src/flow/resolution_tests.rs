@@ -665,6 +665,42 @@ fn activated_ability_records_both_v16_source_projections_from_one_object() {
 }
 
 #[test]
+fn resolution_allows_a_red_spell_but_blocks_its_ability_after_departure() {
+    use crate::state::{
+        card::{SourceQuality, StaticAbility},
+        mana::Color,
+    };
+
+    let caster = PlayerId(0);
+    let (mut game, victim, _) = fixture(caster);
+    let target = Target::Permanent(victim);
+    let red = SourceQuality::Color(Color::Red);
+    game.apply_continuous(
+        None,
+        PlayerId(1),
+        [game.affected_permanent(victim).unwrap()],
+        Modification::GrantStatic(Box::new(StaticAbility::AbilitiesCantTarget(red))),
+        EffectDuration::EndOfTurn,
+    );
+    stack(
+        &mut game,
+        Entry::Spell,
+        caster,
+        vec![damage()],
+        vec![target],
+        vec![0],
+    );
+    let spell = game.state.stack_objects[0].source_object().unwrap();
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.permanents[victim].as_ref().unwrap().damage, 1);
+
+    assert!(game.state.spell_lki.contains_key(&spell));
+    let ability = game.targeting_source(caster, spell);
+    assert!(ability.matches(red));
+    assert!(!game.target_is_legal(target, &TargetSpec::creature(), &ability, Asker::Rules));
+}
+
+#[test]
 fn resolution_keeps_eligibility_after_hexproof_and_across_choice_clones() {
     for controller in [PlayerId(0), PlayerId(1)] {
         for entry in ENTRIES {
@@ -1159,6 +1195,7 @@ fn counter_spell_cannot_affect_an_ability() {
                 vec![Effect::Counter {
                     what: ObjectSelector::target(TargetSpec::spell()),
                     exile_if: None,
+                    to: None,
                 }],
             ))),
             ..TriggerOccurrence::new(
@@ -1202,6 +1239,7 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
         vec![Effect::Counter {
             what: ObjectSelector::target(spec.clone()),
             exile_if: None,
+            to: None,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],
@@ -1263,6 +1301,7 @@ fn counter_uses_every_legal_slot_in_the_named_clause() {
                 effects: vec![Effect::Counter {
                     what: ObjectSelector::ClauseTarget(1),
                     exile_if: None,
+                    to: None,
                 }],
             },
         ],
@@ -1362,6 +1401,7 @@ fn counter_counters_a_triggering_stack_ability() {
         vec![Effect::Counter {
             what: ObjectSelector::Triggering,
             exile_if: None,
+            to: None,
         }],
         Vec::new(),
         Vec::new(),
@@ -2427,6 +2467,7 @@ fn delayed_lifetime_countered_first_occurrence_does_not_rearm() {
         vec![Effect::Counter {
             what: ObjectSelector::target(TargetSpec::ability()),
             exile_if: None,
+            to: None,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],
@@ -10435,6 +10476,7 @@ fn preparation_resolution_upkeep_checks_each_sources_live_link_twice() {
         effects.push(Effect::OnNthResolutionThisTurn {
             n: 1,
             effect: Box::new(Effect::gain_life(1)),
+            otherwise: Vec::new(),
         });
         game.emit(GameEvent::StepStarted {
             step: StepKind::Upkeep,
@@ -10794,12 +10836,14 @@ fn effect_value_counts_sacrificed_tokens_with_their_departure_characteristics() 
         predicate: Box::new(CardPredicate::creature()),
         in_zone: None,
         owned_by: Actor::You,
+        controlled_by: Actor::AnyPlayer,
     };
     let opponent_creatures = ObjectSelector::Matching {
         of: Box::new(ObjectSelector::Moved),
         predicate: Box::new(CardPredicate::creature()),
         in_zone: None,
         owned_by: Actor::Opponent,
+        controlled_by: Actor::AnyPlayer,
     };
     game.run_frame(super::EffectFrame::new(
         controller,
@@ -10834,6 +10878,7 @@ fn effect_value_reads_an_attachment_in_static_amounts() {
         predicate: Box::new(CardPredicate::creature()),
         in_zone: None,
         owned_by: Actor::AnyPlayer,
+        controlled_by: Actor::AnyPlayer,
     }
     .property(ObjectProperty::Power, Aggregate::Sum)
     .non_negative();
@@ -10938,6 +10983,7 @@ fn effect_value_comparison_depends_on_earlier_type_changes() {
         predicate: Box::new(CardPredicate::card_type(CardType::Artifact)),
         in_zone: None,
         owned_by: Actor::AnyPlayer,
+        controlled_by: Actor::AnyPlayer,
     }
     .count()
     .non_negative();
@@ -12185,4 +12231,75 @@ fn pitch_evoke_uses_another_card_and_keeps_the_printed_mana_value() {
         game.state.zones.zone_of(appearance(&game, spell)),
         Some(ZoneType::Graveyard)
     );
+}
+
+#[test]
+fn mana_combination_paths_match_fixed_outputs_before_one_replaced_draw() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            card::{mana_output_choices, materialize_mana_combination, ReplacementEffect},
+            mana::{Color, Colors, Mana, ManaRestriction},
+        },
+    };
+
+    fn collect(game: &Game, outputs: &mut Vec<Mana>) {
+        let pool = game.state.players[0].mana_pool.mana();
+        let Some(space) = game.suspended_decision_action_space() else {
+            outputs.push(pool.clone());
+            return;
+        };
+        assert_eq!(pool.total(), 0);
+        assert!((2..=5).contains(&space.actions.len()));
+        for action in space.actions {
+            let mut branch = game.fork_unobserved();
+            branch.execute_decision_action(&action).unwrap();
+            collect(&branch, outputs);
+        }
+    }
+
+    let player = PlayerId(0);
+    let (mut root, _, _) = fixture(player);
+    let source = root
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let object = root.permanent_object(source).unwrap();
+    let suffix = Mana::single(Color::Colorless);
+    // Like Manamorphose, draw after the split. Replace that draw with a
+    // distinguishable unit so every path checks both timing and multiplicity.
+    root.state[object].replacement_effects = vec![ReplacementEffect::DrawInstead {
+        who: Actor::You,
+        except_first_in_draw_step: false,
+        effects: vec![Effect::add_mana(suffix.clone())],
+    }];
+    for colors in [
+        Colors::new(),
+        Colors::from([Color::Red]),
+        Colors::from(Color::COLORS),
+    ] {
+        for restriction in [None, Some(ManaRestriction::CannotPayGeneric)] {
+            for amount in 0..=4 {
+                let eager = materialize_mana_combination(amount, &colors, restriction.as_ref());
+                let mut expected = mana_output_choices(&eager).unwrap();
+                for output in &mut expected {
+                    output.add(&suffix);
+                }
+                let mut game = root.fork_unobserved();
+                game.run_frame(EffectFrame::new(
+                    player,
+                    vec![
+                        Effect::AddManaCombination {
+                            amount: EffectValue::Fixed(amount),
+                            colors: colors.clone(),
+                            restriction: restriction.clone(),
+                        },
+                        Effect::draw_cards(1.into()),
+                    ],
+                ));
+                let mut outputs = Vec::new();
+                collect(&game, &mut outputs);
+                assert_eq!(outputs, expected);
+            }
+        }
+    }
 }

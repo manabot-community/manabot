@@ -1610,6 +1610,10 @@
           "description": "Whether this player has cast a spell in an earlier turn of the game.",
           "type": "boolean"
         },
+        "citys_blessing": {
+          "description": "The city's blessing designation (CR 702.131b).",
+          "type": "boolean"
+        },
         "combat_damage_sources": {
           "description": "Each source that dealt this player combat damage this turn, as it was\nthen: its shown definition's registry key and whether it was legendary.",
           "type": "array",
@@ -1654,6 +1658,13 @@
               "type": "null"
             }
           ]
+        },
+        "completed_dungeons": {
+          "description": "CR 309.7: bit per dungeon ordinal this player has completed.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
         },
         "counters": {
           "type": "object",
@@ -1923,6 +1934,29 @@
             "format": "uint32",
             "minimum": 0
           }
+        },
+        "venture_marker": {
+          "description": "CR 309.7: (dungeon ordinal, room index) of the venture marker.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          ]
         },
         "zone_counts": {
           "type": "object",
@@ -2252,6 +2286,12 @@
           "minimum": 0
         },
         "creatures_died": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "creatures_left": {
+          "description": "Creatures that left the battlefield under this player's control, to\nany zone (CR 400.7).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

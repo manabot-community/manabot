@@ -14,6 +14,16 @@ use super::*;
 use crate::flow::payment::{CostPip, CostStage, TapPayment};
 use crate::state::payment::Toward;
 
+impl CostPermissionContext {
+    fn reservations(self) -> [Option<SourceReservation>; 2] {
+        [
+            self.reserved_tap.map(SourceReservation::tap),
+            self.reserved_departure
+                .map(|id| SourceReservation::owed(id, false, true)),
+        ]
+    }
+}
+
 impl Help {
     /// Each arriving card that delve can exile pays one generic pip.
     pub(in crate::flow) fn cost_after_arrivals(
@@ -136,6 +146,22 @@ impl Game {
         }
     }
 
+    pub(super) fn cost_after_delve_excluding<'a>(
+        &self,
+        player: PlayerId,
+        cost: &'a ManaCost,
+        help: Help,
+        reserved: &[ObjectId],
+    ) -> Cow<'a, ManaCost> {
+        let Some(spell) = help.delve else {
+            return Cow::Borrowed(cost);
+        };
+        let cards = self
+            .graveyard_payers_excluding(player, spell, reserved)
+            .count();
+        Cow::Owned(cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8))
+    }
+
     pub(super) fn cost_after_delve<'a>(
         &self,
         player: PlayerId,
@@ -145,7 +171,7 @@ impl Game {
         let Some(spell) = help.delve else {
             return Cow::Borrowed(cost);
         };
-        let cards = self.graveyard_payers(player, spell).len();
+        let cards = self.graveyard_payers_count(player, spell);
         Cow::Owned(cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8))
     }
 
@@ -170,13 +196,33 @@ impl Game {
         life: LifeCost,
     ) -> Vec<Obligation> {
         let cost = self.cost_after_delve(player, cost, permissions.help);
+        Self::help_obligations_for(&cost, permissions, life)
+    }
+
+    pub(super) fn help_obligations_excluding(
+        &self,
+        player: PlayerId,
+        cost: &ManaCost,
+        permissions: CostPermissionContext,
+        life: LifeCost,
+        reserved: &[ObjectId],
+    ) -> Vec<Obligation> {
+        let cost = self.cost_after_delve_excluding(player, cost, permissions.help, reserved);
+        Self::help_obligations_for(&cost, permissions, life)
+    }
+
+    fn help_obligations_for(
+        cost: &ManaCost,
+        permissions: CostPermissionContext,
+        life: LifeCost,
+    ) -> Vec<Obligation> {
         let waterbend = permissions.waterbend.min(cost.generic_requirement());
         let keyword = if permissions.help.convoke || permissions.help.improvise {
             cost.generic_requirement() - waterbend
         } else {
             0
         };
-        let mut obligations = tap_obligations(&cost, keyword, waterbend, permissions.help.convoke);
+        let mut obligations = tap_obligations(cost, keyword, waterbend, permissions.help.convoke);
         obligations.extend(Obligation::life(life));
         obligations
     }
@@ -240,17 +286,14 @@ impl Game {
             let cost = help.cost_after_arrivals(cost, arrivals);
             let obligations =
                 self.cost_obligations(player, &cost, permissions, life, model.coupled.is_some());
-            let query = PaymentQuery {
+            model.payable(PaymentQuery {
+                reservations: permissions.reservations(),
                 counted: taps.map(|(candidates, count)| CountedTaps {
                     candidates,
                     count,
                     selected: None,
                 }),
                 ..PaymentQuery::new(pool, &obligations)
-            };
-            model.payable(match permissions.reserved_tap {
-                Some(permanent) => query.reserving_tap(permanent),
-                None => query,
             })
         };
         match sacrifice {
@@ -323,14 +366,20 @@ impl Game {
                         )
                         .is_some()
                 };
-                let reads = self.with_layer_board(|board| board.arithmetic.reads().graveyard);
-                let mut answers = FastHashMap::default();
-                candidates = reads
-                    .payment_keys(self, &candidates)
-                    .filter_map(|(object, key)| {
-                        (*answers.entry(key).or_insert_with(|| payable(object))).then_some(object)
-                    })
-                    .collect();
+                // Reserving a card changes only how many matching cards
+                // remain for a separate graveyard exile cost.
+                let mut answers = [None; 2];
+                candidates.retain(|&object| {
+                    let matches = coupled.graveyard.as_ref().is_some_and(|need| {
+                        Some(object) != need.excluded
+                            && self.object_matches_predicate(
+                                object,
+                                &need.predicate,
+                                Asker::if_present(need.source),
+                            )
+                    });
+                    *answers[usize::from(matches)].get_or_insert_with(|| payable(object))
+                });
             } else if payment.stage.mana_abilities_open() {
                 // Uncoupled, the graveyard's cards pay alike: ask once.
                 self.close_mana_abilities(&mut model, player, Some(payment));
@@ -481,8 +530,8 @@ impl Game {
         let tapped_return = payment.and_then(|payment| self.announced_tapped_return(payment));
         let mut model =
             self.payment_model_with_help(player, None, help, None, tapped_return, false);
-        if let Some(permanent) = permissions.reserved_tap {
-            model.reserve(SourceReservation::tap(permanent));
+        for reservation in permissions.reservations().into_iter().flatten() {
+            model.reserve(reservation);
         }
         // Help taps occur after the mana-ability window (CR 601.2h).
         self.close_mana_abilities(&mut model, player, payment);
@@ -492,6 +541,8 @@ impl Game {
             .coupled
             .as_ref()
             .map(|_| self.cost_obligations(player, cost, permissions, life, true));
+        // The closed sources stay fixed. Only the remaining cost and reserved tap vary.
+        let supply = OnceLock::new();
         candidates
             .iter()
             .filter_map(|&tapped| {
@@ -512,7 +563,10 @@ impl Game {
                             permissions.after_tap(payment),
                             life,
                         );
-                        model.payable(PaymentQuery::new(&pool, &obligations).reserving_tap(tapped))
+                        model.payable_with_supply(
+                            PaymentQuery::new(&pool, &obligations).reserving_tap(tapped),
+                            &supply,
+                        )
                     })
                     .collect();
                 (!options.is_empty()).then_some((tapped, options))

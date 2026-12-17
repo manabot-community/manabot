@@ -40,7 +40,7 @@ use crate::{
             PermanentLki, PlayerId, Target, Timestamp,
         },
         payment::How,
-        permanent::{CounterKind, Counters, SpellEntry},
+        permanent::{CounterKind, Counters, Permanent, SpellEntry},
         predicate::{CardPredicate, PredicateSource},
         zone::ZoneType,
     },
@@ -70,7 +70,7 @@ impl DiscardCause {
 
     pub(crate) fn effect(frame: &super::decision::EffectFrame) -> Self {
         Self::Effect {
-            controller: frame.resolving_controller.unwrap_or(frame.controller),
+            controller: frame.effect_controller(),
             source: frame.source_ref(),
         }
     }
@@ -1387,6 +1387,12 @@ impl EntryQuestion {
                 };
             }
             ValueChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
+            ValueChoiceKind::ColorOrColorless => {
+                crate::state::mana::Color::COLORS_OR_COLORLESS.len()
+            }
+            &ValueChoiceKind::PlayerCountersToPay(kind) => {
+                game.state.players[player.0].counters.get(kind).max(0) as usize + 1
+            }
             ValueChoiceKind::Opponent => 1,
             ValueChoiceKind::Player => 2,
             ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType => {
@@ -2053,6 +2059,12 @@ fn prevent_all_damage() -> ReplacementEffect {
     }
 }
 
+#[derive(Default)]
+pub(super) struct MoveKnowledge {
+    pub shown_printing: Option<CardDefId>,
+    pub decklist_recorded: bool,
+}
+
 impl Game {
     pub(super) fn discard_proposal(&self, object: ObjectId, cause: DiscardCause) -> ProposedEvent {
         self.zone_move_proposal(
@@ -2062,6 +2074,36 @@ impl Game {
                 discard: Some(cause),
                 ..Default::default()
             },
+        )
+    }
+
+    /// CR 101.2 applies to sacrifices caused by effects, including pile choices.
+    pub(super) fn effect_sacrifice(
+        &self,
+        frame: &EffectFrame,
+        permanent: &Permanent,
+    ) -> Option<ProposedEvent> {
+        if self.opponent_effect_prohibits(
+            permanent.controller,
+            frame.effect_controller(),
+            &Modification::OpponentEffectsCantCauseSacrifice,
+        ) {
+            return None;
+        }
+        Some(ProposedEvent::Sacrifice {
+            target: permanent.object,
+        })
+    }
+
+    /// CR 701.9, 101.2: an opponent's spell or ability can't discard this card.
+    pub(crate) fn discard_prohibited(&self, object: ObjectId, cause: DiscardCause) -> bool {
+        let DiscardCause::Effect { controller, .. } = cause else {
+            return false;
+        };
+        self.opponent_effect_prohibits(
+            self.state[object].owner,
+            controller,
+            &Modification::OpponentEffectsCantCauseDiscard,
         )
     }
 
@@ -2075,6 +2117,7 @@ impl Game {
             binding,
             objects
                 .into_iter()
+                .filter(|&object| !self.discard_prohibited(object, cause))
                 .map(|object| self.discard_proposal(object, cause)),
         )
     }
@@ -2689,8 +2732,9 @@ impl Game {
         } else {
             Vec::new()
         };
-        // CR 603.10a: graveyard-departure triggers look back, including when
-        // the source enters the battlefield from the graveyard in this batch.
+        // CR 603.10a: graveyard-departure and exile- or library-entry triggers
+        // look back, including when the source enters the battlefield from the
+        // graveyard in this batch.
         let departure_sources = if batch.events.iter().any(|pending| {
             matches!(
                 pending.event,
@@ -2698,7 +2742,7 @@ impl Game {
                     from: Some(ZoneType::Graveyard),
                     ..
                 } | ProposedEvent::ZoneMove {
-                    to: ZoneType::Exile,
+                    to: ZoneType::Exile | ZoneType::Library,
                     ..
                 }
             )
@@ -2824,8 +2868,22 @@ impl Game {
                 }
             }
         }
+        let mut recorded = [false; 2];
         for (pending, (departing_lki, reveals_departure)) in batch.events.iter().zip(departing) {
             let event = &pending.event;
+            // CR 400.7, 406.3: returning cards from exile to a hidden hand
+            // can only lose evidence. Any other event can expose new cards
+            // (including through changed statics), even for the other seat.
+            let returning = !shuffle_moved
+                && pending.counter_removal.is_none()
+                && matches!(event,
+                    ProposedEvent::ZoneMove {
+                        from: Some(ZoneType::Exile), to: ZoneType::Hand, entry, ..
+                    } if entry.shuffle_library.is_none()
+                );
+            if !returning {
+                recorded = [false; 2];
+            }
             // "When damage is prevented this way" (CR 603.12).
             if let (Some(trigger), ProposedEvent::Damage { .. }) =
                 (pending.reflexive.as_deref(), event)
@@ -2928,7 +2986,7 @@ impl Game {
                 ) if self.presentation.is_some() => self.object_event_ref(*object_id),
                 _ => None,
             };
-            let mut shown_printing = None;
+            let mut knowledge = MoveKnowledge::default();
             if let ProposedEvent::ZoneMove {
                 object_id,
                 from,
@@ -2953,7 +3011,16 @@ impl Game {
                     || entry.shuffle_library == Some(true))
                 .then(|| card.retained_base().0)
                 .and_then(CardDefId::catalog_id);
-                shown_printing = if reveals_departure {
+                if returning
+                    && card.is_card()
+                    && !self.sees_entire_hand(PlayerId(1 - owner.0), owner)
+                {
+                    knowledge.decklist_recorded = recorded[owner.0];
+                    recorded[owner.0] = true;
+                } else {
+                    recorded[owner.0] = false;
+                }
+                knowledge.shown_printing = if reveals_departure {
                     reveal
                 } else {
                     revealed_to_hand.then_some(card.definition_id)
@@ -2999,7 +3066,7 @@ impl Game {
             let mut result = self.commit_proposed_event(
                 event,
                 appearance,
-                shown_printing,
+                knowledge,
                 departing_lki,
                 &mut followups,
             );
@@ -4904,7 +4971,7 @@ impl Game {
                 .effect
                 .declared()
                 .is_some_and(|e| e.prevents_damage())
-        }) && (cant_be_prevented || !self.damage_can_be_prevented(combat))
+        }) && (cant_be_prevented || !self.damage_can_be_prevented(damage_source, combat))
         {
             // A shield counter still comes off; the damage is dealt anyway.
             candidates.retain(|candidate| {
@@ -5388,7 +5455,7 @@ impl Game {
         }
     }
 
-    fn damage_source_matches(
+    pub(super) fn damage_source_matches(
         &self,
         filter: &DamageSource,
         controller: PlayerId,
@@ -5663,7 +5730,10 @@ impl Game {
                 DamageTransform::PreventNext { then } => {
                     // Damage already reduced to zero is not dealt, so it
                     // does not use the shield up (CR 615.1a).
-                    if *amount > 0 && !*cant_be_prevented && self.damage_can_be_prevented(*combat) {
+                    if *amount > 0
+                        && !*cant_be_prevented
+                        && self.damage_can_be_prevented(*dealer, *combat)
+                    {
                         let source = candidate.identity.source;
                         if let Some(controller) = candidate.effect_controller {
                             pending.reflexive = Some(Box::new(ReflexiveTrigger {
@@ -5699,12 +5769,13 @@ impl Game {
                         *amount > 0,
                         self.prevention_counter_target(*recipient, source, *target),
                     ) {
-                        let prevented =
-                            if !*cant_be_prevented && self.damage_can_be_prevented(*combat) {
-                                std::mem::take(amount)
-                            } else {
-                                0
-                            };
+                        let prevented = if !*cant_be_prevented
+                            && self.damage_can_be_prevented(*dealer, *combat)
+                        {
+                            std::mem::take(amount)
+                        } else {
+                            0
+                        };
                         let delta = match quantity {
                             PreventionCounterAmount::Fixed(n) => (*n).min(i32::MAX as u32) as i32,
                             PreventionCounterAmount::PreventedDamage => prevented,
@@ -5721,7 +5792,10 @@ impl Game {
                     }
                 }
                 DamageTransform::PreventAndRetaliate => {
-                    if *amount > 0 && !*cant_be_prevented && self.damage_can_be_prevented(*combat) {
+                    if *amount > 0
+                        && !*cant_be_prevented
+                        && self.damage_can_be_prevented(*dealer, *combat)
+                    {
                         let source = candidate.identity.source;
                         let prevented = std::mem::take(amount);
                         pending.retaliate_damage = dealer
@@ -5763,7 +5837,7 @@ impl Game {
                 }
                 DamageTransform::PreventAndRemoveCounters { kind, then } => {
                     let unpreventable =
-                        *cant_be_prevented || !self.damage_can_be_prevented(*combat);
+                        *cant_be_prevented || !self.damage_can_be_prevented(*dealer, *combat);
                     pending.counter_removal = Some(Box::new(ReplacedCounterRemoval {
                         source: candidate.identity.source,
                         kind: *kind,
@@ -6006,7 +6080,7 @@ impl Game {
         &mut self,
         event: &ProposedEvent,
         appearance: Option<LatestAppearance>,
-        shown_printing: Option<CardDefId>,
+        knowledge: MoveKnowledge,
         lki: Option<PermanentLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
@@ -6074,7 +6148,7 @@ impl Game {
                     appearance,
                     to,
                     entry.for_zone(to),
-                    shown_printing,
+                    knowledge,
                     lki,
                     followups,
                 ));

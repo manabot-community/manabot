@@ -51,6 +51,42 @@ _SOURCE_CARD_TYPES = frozenset(
         "sorcery",
     )
 )
+# Ordinals of managym `DungeonId` (CR 309.2a) and their rooms, topmost first
+# (CR 309.2b), mirroring `managym/state/src/dungeon.rs`.
+_DUNGEON_NAMES = (
+    "Lost Mine of Phandelver",
+    "Dungeon of the Mad Mage",
+    "Tomb of Annihilation",
+)
+_DUNGEON_ROOMS = (
+    (
+        "Cave Entrance",
+        "Goblin Lair",
+        "Mine Tunnels",
+        "Storeroom",
+        "Dark Pool",
+        "Fungi Cavern",
+        "Temple of Dumathoin",
+    ),
+    (
+        "Yawning Portal",
+        "Dungeon Level",
+        "Goblin Bazaar",
+        "Twisted Caverns",
+        "Lost Level",
+        "Runestone Caverns",
+        "Muiral's Graveyard",
+        "Deep Mines",
+        "Mad Wizard's Lair",
+    ),
+    (
+        "Trapped Entry",
+        "Veils of Fear",
+        "Oubliette",
+        "Sandfall Cell",
+        "Cradle of the Death God",
+    ),
+)
 _PHASES = ("beginning", "first main", "combat", "second main", "ending")
 _STEPS = (
     "untap",
@@ -469,6 +505,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(
             f"had {count} permanent{'' if count == 1 else 's'} returned to their hand"
         )
+    if count := history.creatures_left:
+        parts.append(f"had {count} creature{'' if count == 1 else 's'} leave the battlefield")
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
@@ -669,6 +707,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "PayLifeForMana": f"may pay 2 life for each {(effect.color or '').lower()} mana",
         "SpendAnyManaToCast": "may spend mana as though it were any type to cast certain spells",
         "SpendAnyColorToCast": "may spend mana as though it were any color to cast certain spells",
+        "SpendAnyColorToActivate": "may spend mana as though it were any color to activate certain abilities",
         "CastOnlyFromHand": "can cast spells only from their hand",
         "CastOnlyAsSorcery": "can cast spells only any time they could cast a sorcery",
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
@@ -1273,8 +1312,23 @@ class _Renderer:
                 lines.append("Has no maximum hand size for the rest of the game.")
             if player.enduring_story:
                 lines.append("Has an enduring story for the rest of the game.")
+            if player.citys_blessing:
+                lines.append("Has the city's blessing for the rest of the game.")
             if player.speed:
                 lines.append(f"Has speed {player.speed}.")
+            if player.venture_marker is not None:
+                dungeon, room = player.venture_marker
+                lines.append(
+                    f"Venture marker is in {_DUNGEON_ROOMS[dungeon][room]} of "
+                    f"{_DUNGEON_NAMES[dungeon]}."
+                )
+            if player.completed_dungeons:
+                names = ", ".join(
+                    name
+                    for bit, name in enumerate(_DUNGEON_NAMES)
+                    if player.completed_dungeons >> bit & 1
+                )
+                lines.append(f"Has completed {names}.")
             if player.keeps_red_mana:
                 lines.append("Keeps unspent red mana until end of turn.")
             if damage := player.noncombat_damage_taken_last_turn:

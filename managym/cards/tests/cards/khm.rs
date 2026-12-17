@@ -1097,6 +1097,125 @@ fn goldspan_dragon_triggers_once_for_a_spell_targeting_it_twice() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
 
+/// Esika's Chariot makes two Cats when it enters; once crewed by them, its
+/// attack trigger copies a token you control.
+#[test]
+fn esikas_chariot_makes_cats_and_copies_a_token_when_it_attacks() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{card_of, permanent_named},
+        play::{attack_with, cast, pay_rest, select_card},
+    };
+    let mut s = five_color_setup(&["Esika's Chariot"]);
+    cast(&mut s, "Esika's Chariot");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
+    assert_eq!(cats.len(), 2);
+    let chariot = permanent_named(&s, "Esika's Chariot");
+    clear_summoning_sickness(&mut s, chariot);
+    activate(&mut s, chariot, 0);
+    for cat in &cats {
+        let card = card_of(&s, *cat);
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert!(s.game().characteristics(chariot).is_creature());
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, chariot);
+    assert!(s.choose_target(Target::Permanent(cats[0])));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 3);
+}
+
+/// The token Esika's Chariot copies keeps neither the original's tapped
+/// status nor its attacking: the copy enters untapped and not attacking.
+#[test]
+fn esikas_chariot_copy_is_untapped_and_not_a_copy_of_the_original_state() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{card_of, permanent_named, tapped},
+        play::{attack_with, cast, pay_rest, select_card},
+    };
+    let mut s = five_color_setup(&["Esika's Chariot"]);
+    cast(&mut s, "Esika's Chariot");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
+    let chariot = permanent_named(&s, "Esika's Chariot");
+    clear_summoning_sickness(&mut s, chariot);
+    activate(&mut s, chariot, 0);
+    for cat in &cats {
+        let card = card_of(&s, *cat);
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, chariot);
+    assert!(tapped(&s, cats[0]), "crewing tapped the original token");
+    assert!(s.choose_target(Target::Permanent(cats[0])));
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Cat Token")
+        .into_iter()
+        .find(|id| !cats.contains(id))
+        .expect("a third Cat");
+    assert!(!tapped(&s, copy));
+}
+
+/// CR 707.2, 707.10: when the targeted token is itself a copy of something
+/// else, Esika's Chariot's token takes those copiable values, and the copied
+/// permanent's "enters" ability triggers for it.
+#[test]
+fn esikas_chariot_copies_a_token_that_is_copying_something_else() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::{card_of, permanent_named},
+        play::{attack_with, cast, cast_card, pay_rest, select_card, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Esika's Chariot", "Mirrorform", "Mistmeadow Council"]);
+    let council = s.force_permanent_on_battlefield(1, "Mistmeadow Council");
+    cast(&mut s, "Esika's Chariot");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
+    let chariot = permanent_named(&s, "Esika's Chariot");
+    clear_summoning_sickness(&mut s, chariot);
+    activate(&mut s, chariot, 0);
+    for cat in &cats {
+        let card = card_of(&s, *cat);
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, chariot);
+    assert!(s.choose_target(Target::Permanent(cats[0])));
+    // In response, the Cats become copies of the Council.
+    let mirror = force_new_card_in_hand(&mut s, 0, "Mirrorform");
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, mirror);
+    assert!(s.choose_target(Target::Permanent(council)));
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    let councils = s.battlefield_permanents_named(0, "Mistmeadow Council");
+    assert_eq!(councils.len(), 4, "Chariot, two Cats and the new token");
+    let token = *councils
+        .iter()
+        .find(|id| ![chariot, cats[0], cats[1]].contains(id))
+        .expect("the new token");
+    assert_eq!(
+        s.game().characteristics(token).pt(),
+        s.game().characteristics(council).pt(),
+    );
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "the copied Council's enters draw triggered for the token"
+    );
+}
+
 mod showdown_of_the_skalds {
     use crate::support::{
         game::five_color_setup,
@@ -1220,5 +1339,96 @@ mod showdown_of_the_skalds {
                 "one counter per spell cast this turn"
             );
         }
+    }
+}
+
+/// Magda gives a Treasure each time one of its Dwarves becomes tapped.
+#[test]
+fn magda_makes_a_treasure_when_a_dwarf_attacks() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, resolve_everything},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Magda, Brazen Outlaw"]);
+    let magda = s.force_permanent_on_battlefield(0, "Magda, Brazen Outlaw");
+    clear_summoning_sickness(&mut s, magda);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, magda);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Sacrificing five Treasures puts an artifact or Dragon card from the
+/// library onto the battlefield; four are not enough.
+#[test]
+fn magda_sacrifices_five_treasures_to_fetch_an_artifact() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        inspect::can_activate,
+        play::{activate, enter_and_settle, resolve_everything, settle},
+    };
+    let mut s = five_color_setup_counts(&[
+        ("Magda, Brazen Outlaw", 1),
+        ("Prosperous Innkeeper", 6),
+        ("Sol Ring", 1),
+        ("Gray Ogre", 2),
+    ]);
+    let magda = s.force_permanent_on_battlefield(0, "Magda, Brazen Outlaw");
+    for _ in 0..4 {
+        enter_and_settle(&mut s, "Prosperous Innkeeper");
+    }
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 4);
+    assert!(!can_activate(&s, magda));
+    enter_and_settle(&mut s, "Prosperous Innkeeper");
+    activate(&mut s, magda, 0);
+    for _ in 0..8 {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect
+            && s.game().state.stack_objects.len() == 1
+        {
+            break;
+        }
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+            crate::support::play::choose(&mut s, |a| {
+                matches!(a, managym::agent::action::Action::SelectCard { .. })
+            });
+        } else {
+            s.pass_priority();
+        }
+    }
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::SelectCard { .. })
+    });
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+}
+
+/// Ruling 2021-02-05: Magda triggers only when a Dwarf actually changes from
+/// untapped to tapped, and she never taps Dwarves herself.
+#[test]
+fn magda_triggers_only_on_an_actual_untapped_to_tapped_change() {
+    use crate::support::{game::five_color_setup, inspect::tapped, play::resolve_everything};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Magda, Brazen Outlaw", "Rapier Wit"]);
+    let magda = s.force_permanent_on_battlefield(0, "Magda, Brazen Outlaw");
+    assert!(!tapped(&s, magda), "Magda does not tap Dwarves herself");
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    for expected in [1, 1] {
+        s.set_player_mana_pool(0, "WC");
+        crate::support::play::cast_owned(&mut s, "Rapier Wit");
+        assert!(s.choose_target(Target::Permanent(magda)));
+        resolve_everything(&mut s);
+        assert!(tapped(&s, magda));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            expected,
+            "tapping an already tapped Dwarf makes no Treasure"
+        );
     }
 }

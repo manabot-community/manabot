@@ -262,7 +262,10 @@ impl Projection<'_> {
             .filter(|_| self.card_frames)
             .and_then(|id| default_content_pack().definition(id))
             .map_or_else(ObjectNode::default, |card| {
-                let face = &card.printed;
+                // CR 113.6b: library, hand and sideboard counts show the card's
+                // other-zone face.
+                let printed = card.printed.face_in(ZoneType::Library);
+                let face = printed.as_ref().unwrap_or(&card.printed);
                 self.printed_frame(face, seat, || {
                     face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value)
                 })

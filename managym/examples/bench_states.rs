@@ -3131,10 +3131,16 @@ fn run(
         {
             continue;
         }
-        let private = (recipe.state.as_str(), checkpoint) == ("taste-exile", "settled");
-        if layer == "hypothesize" && !private
+        let private = matches!(
+            (recipe.state.as_str(), checkpoint),
+            ("taste-exile" | "jar-hands", "settled")
+        );
+        let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
+        if layer == "hypothesize" && !private && !split
             || layer == "policy-viewers"
                 && !private
+                && !split
+                && recipe.state != "trawler-triggers"
                 && (recipe.state.as_str(), checkpoint) != ("granted-wish", "outside-game")
         {
             continue;
@@ -3174,6 +3180,9 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("yorion-blink", "first" | "last", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. })),
             (
                 "photon-barrage-copies" | "photon-barrage-targets" | "heroic-feast-targets",
                 _,
@@ -3351,10 +3360,19 @@ fn run(
                 }
                 #[cfg(feature = "python")]
                 "policy-viewers" => {
-                    for viewer in 0..2 {
-                        black_box(env.policy_input_for_player(viewer, 512, true).unwrap());
+                    let layouts: &[bool] = if split || recipe.state == "trawler-triggers" {
+                        &[false, true]
+                    } else {
+                        &[true]
+                    };
+                    for &frames in layouts {
+                        for viewer in 0..2 {
+                            black_box(env.policy_input_for_player(viewer, 512, frames).unwrap());
+                        }
                     }
-                    Output::Steps { steps: 2 }
+                    Output::Steps {
+                        steps: 2 * layouts.len(),
+                    }
                 }
                 "hypothesize" => {
                     for viewer in 0..2 {
@@ -3390,6 +3408,12 @@ fn run(
                         cap_hits: scores.cap_hits,
                         scores: scores.scores,
                     }
+                }
+                "step:choice" if recipe.state == "relic-charges" && checkpoint == "colors" => {
+                    for _ in 0..recipe.size {
+                        env.step(0).unwrap();
+                    }
+                    Output::Steps { steps: recipe.size }
                 }
                 _ => {
                     env.step(index.unwrap() as i64).unwrap();
@@ -3672,6 +3696,54 @@ mod tests {
         benchmark_layers::reset();
         trigger.step(pass as i64).unwrap();
         assert_eq!(benchmark_layers::snapshot().trigger_sources, 0);
+    }
+
+    #[test]
+    fn relic_split_restores_and_rejects_stale_color_commands() {
+        use managym::{agent::RestoreOptions, decision::Command};
+        let r = recipe("relic-charges", 4);
+        let (_, first) = checkpoints(&build(&r), &r)
+            .into_iter()
+            .find(|(name, _)| name == "colors")
+            .unwrap();
+        let mut middle = follow(&first, &[("choice", 0), ("choice", 1)]);
+        #[cfg(feature = "python")]
+        for viewer in 0..2 {
+            for frames in [false, true] {
+                middle.policy_input_for_player(viewer, 512, frames).unwrap();
+            }
+        }
+        let frame = middle.semantic_decision_frame().unwrap();
+        assert_eq!(frame.offers.len(), 4);
+        let command = Command {
+            command_id: "relic-blue".into(),
+            expected_revision: frame.revision,
+            offer_id: frame.offers[0].id.0,
+            object_preconditions: vec![],
+        };
+        let snapshot = middle.snapshot().unwrap();
+        let mut replay = snapshot.restore(RestoreOptions::exact(None)).unwrap();
+        let mut fork = middle.fork().unwrap();
+        fork.step(3).unwrap();
+        assert_eq!(
+            fork.fixture_game_mut().state.players[0].mana_pool.mana(),
+            &managym::state::mana::Mana::parse("WUGG")
+        );
+        for env in [&mut middle, &mut replay] {
+            env.execute_semantic_command(&command).unwrap();
+            let digest = env.state_digest().unwrap();
+            assert!(env.execute_semantic_command(&command).is_err());
+            assert_eq!(env.state_digest().unwrap(), digest);
+            env.step(0).unwrap();
+            assert_eq!(
+                env.fixture_game_mut().state.players[0].mana_pool.mana(),
+                &managym::state::mana::Mana::parse("WUUU")
+            );
+        }
+        assert_eq!(
+            middle.state_digest().unwrap(),
+            replay.state_digest().unwrap()
+        );
     }
 
     #[test]

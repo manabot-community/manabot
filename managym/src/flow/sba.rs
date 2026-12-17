@@ -254,7 +254,14 @@ impl Game {
         }
         let progress = self.perform_state_based_batch(&board, &[]);
         if progress == SbaProgress::Stable {
-            let reads = if board.sba_reads_turn_or_stack() || !self.state.transients_checked {
+            let reads = if board.sba_reads_turn_or_stack()
+                || !self.state.transients_checked
+                || self
+                    .state
+                    .players
+                    .iter()
+                    .any(|player| player.dungeon.on_bottommost_room())
+            {
                 SbaReads::TurnOrStack
             } else {
                 SbaReads::BoardOnly
@@ -289,6 +296,8 @@ impl Game {
         // CR 704.5aa joins this batch: it applies even to a permanent that
         // dies in the same check.
         let started_engines = self.start_engines(board);
+        // CR 704.5t: completing a dungeon joins this batch.
+        let started_engines = self.complete_dungeons() | started_engines;
         let mut has_non_aura_attachments = false;
         let mut has_opposing_counters = false;
         let mut has_deathtouch_damage = false;
@@ -298,7 +307,8 @@ impl Game {
             for (permanent_id, characteristics) in board.iter() {
                 let permanent = self.state.permanents[permanent_id].as_ref().unwrap();
                 has_non_aura_attachments |= permanent.attached_to.is_some()
-                    && !(board.has_auras && characteristics.has_subtype("Aura"));
+                    && (!(board.has_auras && characteristics.has_subtype("Aura"))
+                        || self.bestow_attachment_illegal(permanent_id, characteristics));
                 has_opposing_counters |= !permanent.counters.is_empty()
                     && permanent.counter_count(CounterKind::PlusOnePlusOne) > 0
                     && permanent.counter_count(CounterKind::MinusOneMinusOne) > 0;
@@ -496,20 +506,19 @@ impl Game {
                     let Some(view) = board.get(id) else {
                         return false;
                     };
-                    !view.has_subtype("Aura")
-                        && !(view.has_subtype("Equipment")
-                            && !view.is_creature()
-                            && self
-                                .attached_creature(id)
-                                .is_some_and(|target| !self.protected_from_permanent(target, id)))
+                    self.bestow_attachment_illegal(id, view)
+                        || !view.has_subtype("Aura")
+                            && !(view.has_subtype("Equipment")
+                                && !view.is_creature()
+                                && self.attached_creature(id).is_some_and(|target| {
+                                    !self.protected_from_permanent(target, id)
+                                }))
                 })
                 .collect()
         };
         let performed = !detached.is_empty();
         for permanent_id in detached {
-            if let Some(permanent) = self.state.permanents[permanent_id].as_mut() {
-                permanent.attached_to = None;
-            }
+            self.detach_permanent(permanent_id);
         }
         performed
     }
@@ -656,16 +665,32 @@ impl Game {
         aura: PermanentId,
         view: &Characteristics,
     ) -> bool {
-        if !view.has_subtype("Aura") {
-            return false;
-        }
-        self.state.permanents[aura]
+        !self.is_bestowed(aura) && self.aura_misattached(aura, view)
+    }
+
+    fn aura_misattached(&self, aura: PermanentId, view: &Characteristics) -> bool {
+        view.has_subtype("Aura")
+            && self.state.permanents[aura]
+                .as_ref()
+                .is_some_and(|permanent| {
+                    permanent
+                        .attached_to
+                        .is_none_or(|host| !self.aura_can_enchant(aura, host, view))
+                })
+    }
+
+    fn is_bestowed(&self, id: PermanentId) -> bool {
+        self.state.permanents[id]
             .as_ref()
-            .is_some_and(|permanent| {
-                permanent
-                    .attached_to
-                    .is_none_or(|host| !self.aura_can_enchant(aura, host, view))
-            })
+            .and_then(|permanent| permanent.spell_entry.as_ref())
+            .and_then(|entry| entry.payment.as_ref())
+            .is_some_and(|spent| spent.was_cast_with(crate::state::permission::PlayKeyword::Bestow))
+    }
+
+    /// CR 702.103f: a bestowed Aura that is attached illegally becomes
+    /// unattached, and so a creature again, instead of going to the graveyard.
+    fn bestow_attachment_illegal(&self, id: PermanentId, view: &Characteristics) -> bool {
+        self.is_bestowed(id) && self.aura_misattached(id, view)
     }
 
     pub(super) fn aura_can_enchant(

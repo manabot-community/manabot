@@ -210,6 +210,19 @@ mod seats {
         mana_payment: ManaPayment,
         #[serde(default, skip_serializing_if = "DecklistDisclosure::is_open")]
         disclosure: DecklistDisclosure,
+        #[serde(
+            default = "constructed_minimum",
+            skip_serializing_if = "is_constructed_minimum"
+        )]
+        minimum_deck_size: u16,
+    }
+
+    fn constructed_minimum() -> u16 {
+        crate::format::constructed::CONSTRUCTED_MIN_CARDS as u16
+    }
+
+    fn is_constructed_minimum(size: &u16) -> bool {
+        *size == constructed_minimum()
     }
 
     pub(super) fn serialize<S: Serializer>(setup: &GameSetup, s: S) -> Result<S::Ok, S::Error> {
@@ -218,6 +231,7 @@ mod seats {
             mana_floats: setup.mana_floats[i],
             mana_payment: setup.mana_payment[i],
             disclosure: setup.decklists.resolve(0), // resolved at reset
+            minimum_deck_size: setup.minimum_deck_size,
         }))
     }
 
@@ -226,12 +240,53 @@ mod seats {
         if seats[0].disclosure != seats[1].disclosure {
             return Err(D::Error::custom("inconsistent seat disclosure"));
         }
+        if seats[0].minimum_deck_size != seats[1].minimum_deck_size {
+            return Err(D::Error::custom("inconsistent seat minimum deck size"));
+        }
         Ok(Arc::new(GameSetup {
             format: None,
             decklists: seats[0].disclosure.into(),
             mana_floats: seats.each_ref().map(|s| s.mana_floats),
             mana_payment: seats.each_ref().map(|s| s.mana_payment),
+            minimum_deck_size: seats[0].minimum_deck_size,
             players: seats.into_iter().map(|s| s.player).collect(),
         }))
+    }
+}
+
+#[cfg(test)]
+mod minimum_deck_size_tests {
+    use super::*;
+
+    fn provenance(minimum: u16) -> GameProvenance {
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("a", [("Forest".to_string(), 40)].into()),
+            PlayerConfig::new("b", [("Forest".to_string(), 40)].into()),
+        ]);
+        setup.minimum_deck_size = minimum;
+        GameProvenance {
+            setup: Arc::new(setup),
+            skip_trivial: true,
+            player_policies: agents(),
+            decision_memory: true,
+            decision_memory_include_own: false,
+            actions: Arc::new(Vec::new()),
+            interventions: Arc::new(Vec::new()),
+        }
+    }
+
+    #[test]
+    fn minimum_deck_size_round_trips_and_is_omitted_at_the_default() {
+        let limited = serde_json::to_value(provenance(40)).unwrap();
+        assert_eq!(limited["player_configs"][0]["minimum_deck_size"], 40);
+        let back: GameProvenance = serde_json::from_value(limited).unwrap();
+        assert_eq!(back.setup.minimum_deck_size, 40);
+
+        let constructed = serde_json::to_value(provenance(60)).unwrap();
+        assert!(constructed["player_configs"][0]
+            .get("minimum_deck_size")
+            .is_none());
+        let back: GameProvenance = serde_json::from_value(constructed).unwrap();
+        assert_eq!(back.setup.minimum_deck_size, 60);
     }
 }

@@ -1443,3 +1443,66 @@ fn goldvein_hydra_counts_its_buffed_last_known_power() {
     move_and_settle(&mut s, card, ZoneType::Graveyard);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 4);
 }
+
+/// CR 702.171b, 608.2h: the trigger reveals the top card into hand, then the
+/// controller loses life equal to its mana value, or each opponent does while
+/// the Mount is saddled. A Mount that dies with the trigger on the stack is
+/// still read as it last existed (ruling 2024-04-12).
+#[test]
+fn caustic_bronco_loses_life_for_its_controller_or_each_opponent_by_last_known_saddle() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, pin_top, until_end_of_turn},
+        play::{attack_with, resolve_everything},
+    };
+    use managym::{flow::turn::StepKind, state::effect::Modification};
+
+    for (card, mana_value) in [("Hill Giant", 4), ("Forest", 0)] {
+        for (saddled, dies_first) in [(false, false), (true, false), (false, true), (true, true)] {
+            let mut s = five_color_setup(&["Caustic Bronco", card]);
+            let bronco = s.force_permanent_on_battlefield(0, "Caustic Bronco");
+            clear_summoning_sickness(&mut s, bronco);
+            if saddled {
+                until_end_of_turn(&mut s, bronco, Modification::Saddled);
+            }
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            let top = pin_top(&mut s, &[card])[0];
+            attack_with(&mut s, bronco);
+            if dies_first {
+                let object = crate::support::inspect::card_of(&s, bronco);
+                move_card(&mut s, object, ZoneType::Graveyard);
+            }
+            resolve_everything(&mut s);
+            let label = format!("{card} saddled={saddled} dies_first={dies_first}");
+            assert_eq!(zone_of(&s, top), Some(ZoneType::Hand), "{label}");
+            let (you, opponent) = if saddled {
+                (20, 20 - mana_value)
+            } else {
+                (20 - mana_value, 20)
+            };
+            assert_eq!((s.life(0), s.life(1)), (you, opponent), "{label}");
+        }
+    }
+}
+
+/// Rulings 2024-04-12: the revealed card's X is 0 and a split card's mana value
+/// is the sum of its halves.
+#[test]
+fn caustic_bronco_reads_x_as_zero_and_split_cards_as_both_halves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_top},
+        play::{attack_with, resolve_everything},
+    };
+    use managym::flow::turn::StepKind;
+
+    for (card, mana_value) in [("Walking Ballista", 0), ("Consign // Oblivion", 7)] {
+        let mut s = five_color_setup(&["Caustic Bronco", card]);
+        let bronco = s.force_permanent_on_battlefield(0, "Caustic Bronco");
+        clear_summoning_sickness(&mut s, bronco);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let top = pin_top(&mut s, &[card])[0];
+        attack_with(&mut s, bronco);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Hand), "{card}");
+        assert_eq!(s.life(0), 20 - mana_value, "{card}");
+    }
+}

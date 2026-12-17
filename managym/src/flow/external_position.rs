@@ -782,7 +782,7 @@ impl Game {
             }
         }
         game.refresh_control();
-        game.sync_enduring_story();
+        game.sync_player_designations();
         game.sync_start_your_engines();
 
         if method == "chooseSpellAbilityToPlay" {
@@ -911,11 +911,12 @@ impl Game {
                     target,
                     requirement,
                     &targeting,
-                    identity,
+                    Some(identity),
                     None,
                     x,
                     &frame.spent,
                     false,
+                    None,
                     &[],
                 ) {
                     return Err(unmatched());

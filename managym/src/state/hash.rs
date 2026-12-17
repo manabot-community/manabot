@@ -300,6 +300,10 @@ impl From<&CombatState> for CanonicalCombat {
     }
 }
 
+fn is_constructed_minimum(size: &u16) -> bool {
+    usize::from(*size) == crate::format::constructed::CONSTRUCTED_MIN_CARDS
+}
+
 #[derive(Serialize)]
 struct CanonicalMatchState<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -307,6 +311,8 @@ struct CanonicalMatchState<'a> {
     procedure: &'a crate::flow::game::GameProcedure,
     #[serde(skip_serializing_if = "crate::state::player::DecklistDisclosure::is_open")]
     disclosure: crate::state::player::DecklistDisclosure,
+    #[serde(skip_serializing_if = "is_constructed_minimum")]
+    minimum_deck_size: u16,
     hash_contract_version: u32,
     content_schema_version: u32,
     #[serde(rename = "cards")]
@@ -366,6 +372,7 @@ impl<'a> CanonicalMatchState<'a> {
             procedure,
             format,
             disclosure,
+            minimum_deck_size,
             // Immutable roster facts already occur in the v16 object rows.
             cards: _,
             // Sampling history has no effect on ordinary rules execution.
@@ -444,6 +451,7 @@ impl<'a> CanonicalMatchState<'a> {
             procedure,
             format: format.as_deref(),
             disclosure: *disclosure,
+            minimum_deck_size: *minimum_deck_size,
             hash_contract_version: MATCH_STATE_HASH_VERSION,
             content_schema_version: content.schema_version,
             objects,

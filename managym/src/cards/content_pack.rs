@@ -59,6 +59,8 @@ pub struct ContentPackManifest {
 pub enum DefinitionKind {
     Card,
     BackFace,
+    /// The back face of a transforming token (CR 111.10i).
+    TokenBackFace,
     MeldResult,
     Token,
     Emblem,
@@ -236,7 +238,9 @@ impl ContentPack {
                     // Retain fixture back faces to preserve recorded name-choice indices.
                     DefinitionKind::BackFace => true,
                     DefinitionKind::Card | DefinitionKind::MeldResult => !row.fixture,
-                    DefinitionKind::Token | DefinitionKind::Emblem => false,
+                    DefinitionKind::Token
+                    | DefinitionKind::TokenBackFace
+                    | DefinitionKind::Emblem => false,
                 };
                 // Preserve name indices. CR 315.3 keeps conspiracies out of
                 // every zone where the chosen name can match.
@@ -508,6 +512,13 @@ impl ContentPack {
     /// Append `token`'s object definition as the next row, found by its key.
     pub fn register_token(&mut self, token: &TokenDefinition) {
         self.register(ObjectDefinition::token(token), DefinitionKind::Token, false);
+        if let Some(back_face) = token.back_face.as_deref() {
+            self.register(
+                ObjectDefinition::token_face(back_face.clone()),
+                DefinitionKind::TokenBackFace,
+                false,
+            );
+        }
     }
 
     fn register_emblem(&mut self, emblem: &EmblemDefinition) {
@@ -548,6 +559,7 @@ impl ContentPack {
         );
         let (object_kind, keys) = match kind {
             DefinitionKind::Token => (ObjectKind::Token, Some(&mut self.tokens_by_key)),
+            DefinitionKind::TokenBackFace => (ObjectKind::Token, None),
             DefinitionKind::Emblem => (ObjectKind::Emblem, Some(&mut self.emblems_by_key)),
             DefinitionKind::Card | DefinitionKind::BackFace | DefinitionKind::MeldResult => {
                 (ObjectKind::Card, None)
@@ -693,7 +705,14 @@ impl ContentPack {
     /// before it; any other row is its own card.
     pub fn card_of_face(&self, id: CardDefId) -> CardDefId {
         match self.row(id) {
-            Some(row) if row.kind == DefinitionKind::BackFace => CardDefId(id.0 - 1),
+            Some(row)
+                if matches!(
+                    row.kind,
+                    DefinitionKind::BackFace | DefinitionKind::TokenBackFace
+                ) =>
+            {
+                CardDefId(id.0 - 1)
+            }
             _ => id,
         }
     }
@@ -718,7 +737,7 @@ impl ContentPack {
                             "power": card.power,
                             "toughness": card.toughness, "kicker": card.optional_cost(),
                             "ward": card.ward().and_then(PaymentCost::mana),
-                            "is_token": row.kind == DefinitionKind::Token,
+                            "is_token": matches!(row.kind, DefinitionKind::Token | DefinitionKind::TokenBackFace),
                         });
                         if let Some(loyalty) = card.loyalty {
                             public["printed_loyalty"] = loyalty.into();
@@ -855,7 +874,11 @@ impl ContentPack {
                 // A catalog back face and a single-faced copy of it both
                 // lack a back_face field, but only the former has another face.
                 if row.definition.back_face != values.definition.back_face
-                    || (values.faces.is_none() && row.kind == DefinitionKind::BackFace)
+                    || (values.faces.is_none()
+                        && matches!(
+                            row.kind,
+                            DefinitionKind::BackFace | DefinitionKind::TokenBackFace
+                        ))
                 {
                     return false;
                 }
@@ -933,13 +956,16 @@ impl ContentPack {
         object_id: PublicId,
     ) -> Option<Object> {
         let row = self.definition(definition_id)?;
-        Some(Object::from_definition(
+        let mut object = Object::from_definition(
             object_id,
             owner,
             definition_id,
             Arc::clone(&row.printed),
             row.kind,
-        ))
+        );
+        // A new card starts in a deck, outside the battlefield (CR 113.6b).
+        object.show_zone_face(crate::state::zone::ZoneType::Library);
+        Some(object)
     }
 }
 

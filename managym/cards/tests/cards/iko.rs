@@ -10,8 +10,9 @@ use crate::support::{
         offered_targets, permanent_named, permanent_of, tapped, zone_of,
     },
     play::{
-        activate, activate_first, cast, choose, choose_mode, command, offers_ability, pass_until,
-        play_and_settle, resolve_top, select_card, settle, spend_colorless, target_opponent,
+        activate, activate_first, cast, choose, choose_mode, command, enter_and_settle,
+        offers_ability, pass_until, play_and_settle, resolve_top, select_card, settle,
+        spend_colorless, target_opponent,
     },
 };
 use managym::{
@@ -2199,6 +2200,170 @@ mod triomes {
     }
 }
 
+fn lutri_companion_deck(duplicate_nonland: bool, sideboard_duplicate: bool) -> bool {
+    use managym::state::player::PlayerConfig;
+    let mut main: std::collections::BTreeMap<String, usize> =
+        [("Forest".into(), 12), ("Lightning Bolt".into(), 1)].into();
+    if duplicate_nonland {
+        main.insert("Lightning Bolt".into(), 2);
+    }
+    let mut side: std::collections::BTreeMap<String, usize> =
+        [("Lutri, the Spellchaser".into(), 1)].into();
+    if sideboard_duplicate {
+        side.insert("Lightning Bolt".into(), 3);
+    }
+    let game = managym::Game::new(
+        vec![
+            PlayerConfig::new("companion", main.into_iter().collect())
+                .with_sideboard(side.into_iter().collect()),
+            PlayerConfig::new("opponent", [("Mountain".into(), 12)].into()),
+        ],
+        7,
+        false,
+    );
+    game.action_space().unwrap().actions.iter().any(|action| {
+        matches!(action, Action::SelectCard { object, .. } if game.state[*object].name == "Lutri, the Spellchaser")
+    })
+}
+
+#[test]
+fn lutri_companion_requires_unique_nonland_names_in_the_main_deck() {
+    assert!(
+        lutri_companion_deck(false, false),
+        "repeated lands are fine"
+    );
+    assert!(!lutri_companion_deck(true, false));
+    assert!(lutri_companion_deck(false, true), "sideboard is ignored");
+}
+
+#[test]
+fn lutri_copies_an_instant_or_sorcery_you_cast_with_it() {
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Lightning Bolt"]);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    settle(&mut s);
+    assert_eq!(s.life(1), 14);
+}
+
+#[test]
+fn lutri_put_onto_the_battlefield_does_not_copy() {
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Lightning Bolt"]);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    enter_and_settle(&mut s, "Lutri, the Spellchaser");
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+}
+
+/// CR 707.10: Lutri's copy is created on the stack, not cast, so "whenever
+/// you cast" triggers see only the original Bolt.
+#[test]
+fn lutri_copy_is_not_cast() {
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Lightning Bolt", "Guttersnipe"]);
+    s.force_permanent_on_battlefield(0, "Guttersnipe");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    settle(&mut s);
+    // Two from Guttersnipe for the cast Bolt, three from each Bolt.
+    assert_eq!(s.life(1), 12);
+}
+
+/// Lutri's copy is put on the stack above the original, so it resolves first
+/// while the original card is still on the stack.
+#[test]
+fn lutri_copy_resolves_before_the_original_spell() {
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Lightning Bolt"]);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    // Lutri has resolved; its trigger now copies the Bolt.
+    s.step_action(0);
+    resolve_top(&mut s);
+    // Keep the copy's target.
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 17, "the copy resolved first");
+    assert_eq!(
+        zone_of(&s, now(&s, bolt)),
+        Some(ZoneType::Stack),
+        "the original Bolt is still waiting on the stack"
+    );
+    settle(&mut s);
+    assert_eq!(s.life(1), 14);
+}
+
+/// Cast Magma Opus (3 damage to the opponent, 1 to a Hill Giant) and copy it
+/// with Lutri; `retarget` moves the copy's first target to the Gray Ogre.
+/// Returns (opponent life, Gray Ogre damage if it survives, Hill Giant damage).
+fn lutri_copies_magma_opus(retarget: bool) -> (i32, Option<i32>, i32) {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, pay_rest},
+    };
+    let mut s = five_color_setup(&[
+        "Lutri, the Spellchaser",
+        "Magma Opus",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let opus = force_new_card_in_hand(&mut s, 0, "Magma Opus");
+    cast_card(&mut s, opus);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    s.step_action(0);
+    resolve_top(&mut s);
+    if retarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let ogre_damage = s.game().state.permanents[ogre].as_ref().map(|p| p.damage);
+    let giant_damage = s.game().state.permanents[giant].as_ref().unwrap().damage;
+    (s.life(1), ogre_damage, giant_damage)
+}
+
+/// CR 707.10c: the copy keeps the 3 and 1 damage division the original was
+/// cast with.
+#[test]
+fn lutri_copy_of_a_divided_damage_spell_keeps_the_division() {
+    assert_eq!(lutri_copies_magma_opus(false), (14, Some(0), 2));
+}
+
+/// The division can't change, but the copy's targets still can: the
+/// 3 damage meant for the opponent kills the Gray Ogre instead.
+#[test]
+fn lutri_copy_of_a_divided_damage_spell_can_retarget_its_share() {
+    assert_eq!(lutri_copies_magma_opus(true), (17, None, 2));
+}
+
+/// Lutri copies any instant or sorcery you control, targeted or not: two
+/// Pyroclasms kill a 3/3 that one would not.
+#[test]
+fn lutri_copies_a_spell_without_targets() {
+    use crate::support::{game::five_color_setup, play::cast};
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Pyroclasm", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Pyroclasm");
+    crate::support::play::pay_rest(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+}
+
 mod vivien_monsters_advocate {
     use super::*;
     use crate::support::{
@@ -2365,5 +2530,210 @@ mod vivien_monsters_advocate {
     fn cast_card_at_priority(s: &mut Scenario, card: managym::state::game_object::ObjectId) {
         s.game_mut().scenario_refresh_priority().unwrap();
         crate::support::play::cast_card(s, card);
+    }
+}
+
+pub(super) const YORION: &str = "Yorion, Sky Nomad";
+
+pub(super) fn offers_yorion(main_size: usize) -> bool {
+    offers_yorion_with_minimum(main_size, 60)
+}
+
+pub(super) fn offers_yorion_with_minimum(main_size: usize, minimum_deck_size: u16) -> bool {
+    use managym::state::player::{GameSetup, PlayerConfig};
+    let main = [("Forest".to_string(), main_size)].into();
+    let side = [(YORION.to_string(), 1), ("Forest".to_string(), 5)].into();
+    let setup = GameSetup {
+        minimum_deck_size,
+        ..GameSetup::from(vec![
+            PlayerConfig::new("companion", main).with_sideboard(side),
+            PlayerConfig::new("opponent", [("Mountain".into(), 60)].into()),
+        ])
+    };
+    let game = managym::Game::new(setup, 7, false);
+    game.action_space().unwrap().actions.iter().any(|action| {
+        matches!(action, Action::SelectCard { object, .. } if game.state[*object].name == YORION)
+    })
+}
+
+/// Judge Q&A 3870#q2, 2020-04-17 ruling: Limited events set the minimum
+/// deck size to forty, so Yorion needs sixty main-deck cards there.
+#[test]
+fn limited_companion_needs_sixty_main_deck_cards() {
+    assert!(offers_yorion_with_minimum(60, 40));
+    assert!(!offers_yorion_with_minimum(59, 40));
+    assert!(
+        !offers_yorion_with_minimum(60, 60),
+        "Constructed floor is unchanged"
+    );
+}
+
+mod yorion_sky_nomad {
+    use super::*;
+
+    /// CR 702.139a, 100.2a: the starting deck needs at least twenty cards
+    /// more than the 60-card Constructed minimum; sideboard cards do not
+    /// count (2020-04-17 ruling).
+    #[test]
+    fn companion_needs_eighty_main_deck_cards() {
+        assert!(offers_yorion(80));
+        assert!(!offers_yorion(79));
+    }
+
+    /// A possible-world deck for an opponent who revealed Yorion is checked
+    /// against the same count, including repeated cards.
+    #[test]
+    fn known_decklist_counts_every_copy() {
+        use managym::state::card::CompanionCondition;
+        let content = managym::cards::content_pack::default_content_pack();
+        let forest = content
+            .definition(content.definition_id("Forest").unwrap())
+            .unwrap()
+            .printed
+            .clone();
+        let yorion = CompanionCondition::MinimumDeckSizePlus(20);
+        let deck = |n: usize| std::iter::repeat_n(forest.as_ref(), n);
+        assert!(yorion.accepts(deck(80), 60));
+        assert!(!yorion.accepts(deck(79), 60));
+        assert!(yorion.accepts(deck(60), 40), "Limited minimum is 40");
+        assert!(!yorion.accepts(deck(59), 40));
+    }
+
+    /// Yorion exiles only the other nonland permanents its controller owns
+    /// and controls, and they return at the beginning of the next end step.
+    #[test]
+    fn blinks_chosen_own_nonland_permanents_until_the_end_step() {
+        let mut s = five_color_setup(&[YORION, "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let stolen = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let (ogre_card, giant_card, stolen_card) =
+            (card_of(&s, ogre), card_of(&s, giant), card_of(&s, stolen));
+        s.set_player_mana_pool(0, "3WW");
+        cast(&mut s, YORION);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        let object = |card| now(&s, card);
+        assert!(offered.contains(&object(ogre_card)) && offered.contains(&object(giant_card)));
+        assert!(!offered.contains(&object(stolen_card)));
+        let target = now(&s, ogre_card);
+        select_card(&mut s, target);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Battlefield));
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    }
+
+    /// Valley Questcaller returns with another Bat at the end step: the two
+    /// enter at the same time, so Questcaller's scry trigger fires for the
+    /// batch (2024-07-26 ruling). Yorion's choice also happens as the trigger
+    /// resolves: nothing is on the stack between choosing and exiling, and
+    /// counters on the exiled permanents are gone on return (ruling
+    /// 2020-04-17).
+    #[test]
+    fn blink_returns_together_for_questcaller_and_drops_counters() {
+        let mut s = five_color_setup(&[YORION, "Valley Questcaller", "Darkstar Augur"]);
+        let q = s.force_permanent_on_battlefield(0, "Valley Questcaller");
+        let bat = s.force_permanent_on_battlefield(0, "Darkstar Augur");
+        crate::support::game::set_counters(
+            &mut s,
+            bat,
+            managym::state::permanent::CounterKind::PlusOnePlusOne,
+            2,
+        );
+        let (qc, bc) = (card_of(&s, q), card_of(&s, bat));
+        s.set_player_mana_pool(0, "3WW");
+        cast(&mut s, YORION);
+        for _ in 0..12 {
+            let space = s.action_space();
+            if space
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
+                break;
+            }
+            if matches!(
+                space.kind,
+                ActionSpaceKind::OrderTriggers | ActionSpaceKind::Scry
+            ) {
+                s.step_action(0);
+            } else {
+                s.pass_priority();
+            }
+        }
+        let o = now(&s, qc);
+        select_card(&mut s, o);
+        let o = now(&s, bc);
+        select_card(&mut s, o);
+        // Chosen and exiled as the trigger resolves: no stack object, no
+        // priority window between choice and exile.
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(zone_of(&s, qc), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, bc), Some(ZoneType::Exile));
+        s.advance_to_active_step(0, StepKind::End);
+        let mut scries = 0;
+        for _ in 0..20 {
+            let space = s.action_space();
+            match space.kind {
+                ActionSpaceKind::Scry => {
+                    scries += 1;
+                    s.step_action(0);
+                }
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => break,
+                _ => s.pass_priority(),
+            }
+        }
+        assert_eq!(zone_of(&s, qc), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, bc), Some(ZoneType::Battlefield));
+        assert_eq!(scries, 1, "one scry for the simultaneous batch");
+        let returned = crate::support::inspect::permanent_named(&s, "Darkstar Augur");
+        assert_eq!(
+            crate::support::inspect::counters(&s, returned),
+            0,
+            "counters cease to exist"
+        );
+    }
+
+    /// Ruling 2020-04-17: Auras attached to the exiled permanents go to their
+    /// owners' graveyards; Equipment becomes unattached and stays; the
+    /// returned permanent is a new object with no relation to the old one.
+    #[test]
+    fn exiled_host_loses_aura_and_equipment_and_returns_as_a_new_object() {
+        use managym::state::game_object::AttachmentTarget;
+        let mut s = five_color_setup(&[YORION, "Gray Ogre", "Pacifism", "Trusty Boomerang"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let [aura, equipment] = ["Pacifism", "Trusty Boomerang"].map(|name| {
+            let id = s.force_permanent_on_battlefield(0, name);
+            s.game_mut().state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(ogre_card));
+            id
+        });
+        let aura_card = card_of(&s, aura);
+        s.set_player_mana_pool(0, "3WW");
+        cast(&mut s, YORION);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        let target = now(&s, ogre_card);
+        select_card(&mut s, target);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            crate::support::inspect::permanent(&s, equipment).attached_to,
+            None,
+            "Equipment stays on the battlefield unattached"
+        );
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let returned = permanent_of(&s, ogre_card).unwrap();
+        assert_ne!(returned, ogre, "a new object");
     }
 }

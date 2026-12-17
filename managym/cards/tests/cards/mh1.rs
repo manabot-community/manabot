@@ -1803,3 +1803,548 @@ fn deep_forest_hermit_makes_four_buffed_squirrels_and_vanishes() {
         .iter()
         .all(|q| s.game().characteristics(*q).power == 2));
 }
+
+/// Giver of Runes (CR 105.1, 702.16): colorless is offered beside the five
+/// colors, and protection from the chosen color keeps its target safe.
+#[test]
+fn giver_of_runes_offers_colorless_and_each_color_for_another_creature() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::offer_labels;
+    use crate::support::play::{activate_first, choose_entry_value};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Giver of Runes", "Gray Ogre", "Lightning Bolt"]);
+    let giver = s.force_permanent_on_battlefield(0, "Giver of Runes");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, giver);
+    activate_first(&mut s, giver);
+    assert!(
+        !s.choose_target(Target::Permanent(giver)),
+        "another creature"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    let labels = offer_labels(&s);
+    assert_eq!(labels.len(), 6);
+    assert_eq!(labels[5], "Choose Colorless");
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+}
+
+/// Giver of Runes ruling: protection gained in response makes the spell's only
+/// target illegal, so Lightning Bolt does not resolve and the creature survives.
+#[test]
+fn giver_of_runes_protection_in_response_fizzles_a_spell_targeting_the_creature() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::{activate_first, choose_entry_value};
+
+    let mut s = five_color_setup(&["Giver of Runes", "Gray Ogre", "Lightning Bolt"]);
+    let giver = s.force_permanent_on_battlefield(0, "Giver of Runes");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, giver);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    activate_first(&mut s, giver);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(crate::support::inspect::permanent(&s, ogre).damage, 0);
+}
+
+/// Echo of Eons: each player shuffles hand and graveyard into the library and
+/// draws seven; flashback {2}{U} casts it again and exiles it.
+#[test]
+fn echo_of_eons_resets_both_players_and_flashes_back() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::now,
+        play::{cast_card, resolve_top},
+    };
+    let mut s = five_color_unfunded_setup(&["Echo of Eons", "Gray Ogre", "Hill Giant"]);
+    s.force_card_in_hand(1, "Gray Ogre");
+    s.force_card_in_hand(1, "Gray Ogre");
+    plant_in_graveyard(&mut s, 1, "Hill Giant");
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.set_player_mana_pool(0, "4UU");
+    let echo = cast(&mut s, "Echo of Eons");
+    resolve_top(&mut s);
+    settle(&mut s);
+    for player in [0, 1] {
+        s.assert_zone_size(player, ZoneType::Hand, 7);
+    }
+    s.assert_zone_size(1, ZoneType::Graveyard, 0);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    assert_eq!(zone_of(&s, echo), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "2U");
+    let echo_now = now(&s, echo);
+    cast_card(&mut s, echo_now);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, echo), Some(ZoneType::Exile));
+    for player in [0, 1] {
+        s.assert_zone_size(player, ZoneType::Hand, 7);
+    }
+}
+
+/// Seasoned Pyromancer: discard two then draw two, an Elemental per nonland
+/// discard, and the graveyard ability.
+mod seasoned_pyromancer {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::zone_of,
+        play::{activate_card, cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn makes_an_elemental_for_each_nonland_card_discarded() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer", "Gray Ogre", "Forest"]);
+        clear_hand(&mut s, 0);
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 0, "Forest");
+        let pyromancer = force_new_card_in_hand(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "1RR");
+        cast_card(&mut s, pyromancer);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Elemental Token").len(),
+            1
+        );
+        s.assert_zone_size(0, ZoneType::Graveyard, 2);
+        s.assert_zone_size(0, ZoneType::Hand, 2);
+    }
+
+    /// CR 701.8c: the Elementals count cards discarded this way, so cards
+    /// Rest in Peace exiles instead still count.
+    #[test]
+    fn counts_discards_exiled_by_rest_in_peace() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer", "Gray Ogre", "Rest in Peace"]);
+        clear_hand(&mut s, 0);
+        s.force_permanent_on_battlefield(0, "Rest in Peace");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let pyromancer = force_new_card_in_hand(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "1RR");
+        cast_card(&mut s, pyromancer);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Elemental Token").len(),
+            2
+        );
+        s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    }
+
+    /// Ruling ef6da10835fe: with fewer than two cards in hand, discard the
+    /// hand and still draw two (CR 701.9).
+    #[test]
+    fn discards_a_short_hand_and_still_draws_two() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer", "Forest"]);
+        clear_hand(&mut s, 0);
+        force_new_card_in_hand(&mut s, 0, "Forest");
+        let pyromancer = force_new_card_in_hand(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "1RR");
+        cast_card(&mut s, pyromancer);
+        settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Graveyard, 1);
+        s.assert_zone_size(0, ZoneType::Hand, 2);
+        assert!(s
+            .battlefield_permanents_named(0, "Elemental Token")
+            .is_empty());
+    }
+
+    #[test]
+    fn exiles_itself_from_the_graveyard_for_two_elementals() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer"]);
+        let card = plant_in_graveyard(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "3RR");
+        activate_card(&mut s, card, 0);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Elemental Token").len(),
+            2
+        );
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+}
+
+mod wrenn_and_six {
+    use super::*;
+    use crate::support::game::{
+        clear_hand, plant_in_graveyard, put_onto_battlefield, set_counters,
+    };
+    use crate::support::play::resolve_everything;
+    use managym::state::permanent::CounterKind;
+
+    fn emblem_board() -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Wrenn and Six", "Lightning Bolt", "Forest", "Mountain"]);
+        clear_hand(&mut s, 0);
+        let wrenn = put_onto_battlefield(&mut s, 0, "Wrenn and Six");
+        set_counters(&mut s, wrenn, CounterKind::Loyalty, 7);
+        activate(&mut s, wrenn, 2);
+        resolve_everything(&mut s);
+        s
+    }
+
+    fn bolt_offered(
+        s: &mut crate::support::game::Scenario,
+        bolt: managym::state::game_object::ObjectId,
+    ) -> bool {
+        crate::support::play::castable(s, bolt)
+    }
+
+    /// CR 702.81a: retrace is an additional cost, so the spell returns to the
+    /// graveyard after resolving and can be cast again with another land.
+    #[test]
+    fn emblem_retraces_an_instant_by_discarding_a_land_again_and_again() {
+        let mut s = emblem_board();
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        assert!(
+            !bolt_offered(&mut s, bolt),
+            "no land card in hand: no retrace"
+        );
+        force_new_card_in_hand(&mut s, 0, "Forest");
+        force_new_card_in_hand(&mut s, 0, "Mountain");
+        s.set_player_mana_pool(0, "R");
+        assert!(bolt_offered(&mut s, bolt));
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 17);
+        s.assert_zone_size(0, ZoneType::Hand, 1);
+        // Wrenn and Six (spent loyalty), the discarded land, and the Bolt.
+        s.assert_zone_size(0, ZoneType::Graveyard, 3);
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let retraced = s.action_space().actions.iter().any(|action| {
+            matches!(action, Action::CastSpell { object, .. }
+                if zone_of(&s, *object) == Some(ZoneType::Graveyard))
+        });
+        assert!(retraced, "the resolved spell can be retraced again");
+    }
+
+    #[test]
+    fn emblem_does_not_retrace_a_permanent_card() {
+        let mut s = emblem_board();
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        force_new_card_in_hand(&mut s, 0, "Mountain");
+        s.set_player_mana_pool(0, "R");
+        assert!(!bolt_offered(&mut s, forest));
+    }
+
+    #[test]
+    fn plus_returns_a_land_and_minus_pings_any_target() {
+        let mut s = five_color_setup(&["Wrenn and Six", "Forest"]);
+        clear_hand(&mut s, 0);
+        let wrenn = put_onto_battlefield(&mut s, 0, "Wrenn and Six");
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        crate::support::play::activate(&mut s, wrenn, 0);
+        assert!(s.choose_target(Target::GraveyardCard(forest)));
+        resolve_everything(&mut s);
+        s.assert_zone_size(0, ZoneType::Hand, 1);
+        // One loyalty ability per turn: the minus is a fresh board.
+        let mut s = five_color_setup(&["Wrenn and Six"]);
+        let wrenn = put_onto_battlefield(&mut s, 0, "Wrenn and Six");
+        crate::support::play::activate(&mut s, wrenn, 1);
+        target_opponent(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 19);
+    }
+}
+
+/// Fallen Shinobi's combat damage exiles two cards from the damaged player's
+/// library, which its controller may then cast without paying their costs.
+#[test]
+fn fallen_shinobi_exiles_two_and_lets_you_cast_them_free() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup, pin_library_top};
+    use crate::support::inspect::{can_cast, zone_of};
+    use crate::support::play::{attack_with, pass_until};
+
+    let mut s = combat_priority_setup(&["Fallen Shinobi", "Gray Ogre", "Lightning Bolt"]);
+    let shinobi = s.force_permanent_on_battlefield(0, "Fallen Shinobi");
+    clear_summoning_sickness(&mut s, shinobi);
+    let top = pin_library_top(
+        &mut s,
+        1,
+        &["Lightning Bolt", "Lightning Bolt", "Gray Ogre"],
+    );
+    s.set_player_mana_pool(0, "");
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, shinobi);
+    for _ in 0..30 {
+        if zone_of(&s, top[0]) == Some(ZoneType::Exile) {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        } else {
+            break;
+        }
+    }
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, now(&s, top[0])) || can_cast(&s, now(&s, top[1])));
+}
+
+/// CR 702.49a: Fallen Shinobi's ninjutsu costs {2}{U}{B} and enters tapped
+/// and attacking in place of an unblocked attacker.
+#[test]
+fn fallen_shinobi_ninjutsu_replaces_an_unblocked_attacker() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup};
+    use crate::support::inspect::tapped;
+    use crate::support::play::{activate_card, attack_with};
+
+    let mut s = combat_priority_setup(&["Fallen Shinobi", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let shinobi = force_new_card_in_hand(&mut s, 0, "Fallen Shinobi");
+    s.set_player_mana_pool(0, "UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == shinobi)),
+        "{{2}}{{U}}{{B}} is not affordable with UB"
+    );
+    s.set_player_mana_pool(0, "2UB");
+    s.set_player_mana_pool(0, "UUBB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, shinobi, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let [on_field] = s.battlefield_permanents_named(0, "Fallen Shinobi")[..] else {
+        panic!("Shinobi did not enter");
+    };
+    assert!(tapped(&s, on_field));
+    assert!(s.game().state.permanents[ogre].is_none(), "Ogre returned");
+}
+
+/// Player 0's `attacker` is attacking player 1 and the game waits at `step`
+/// with Fallen Shinobi in hand and {2}{U}{B} floating.
+fn ninjutsu_at(
+    attacker: &str,
+    opposing: &[&str],
+    step: StepKind,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+    managym::state::game_object::ObjectId,
+) {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup};
+    use crate::support::play::attack_with;
+    let mut names = vec!["Fallen Shinobi", attacker];
+    names.extend_from_slice(opposing);
+    let mut s = combat_priority_setup(&names);
+    let creature = s.force_permanent_on_battlefield(0, attacker);
+    clear_summoning_sickness(&mut s, creature);
+    for name in opposing {
+        s.force_permanent_on_battlefield(1, name);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, creature);
+    s.advance_to_active_step(0, step);
+    let shinobi = force_new_card_in_hand(&mut s, 0, "Fallen Shinobi");
+    s.set_player_mana_pool(0, "UUBB");
+    if s.action_space().kind == ActionSpaceKind::Priority {
+        s.game_mut().scenario_refresh_priority().unwrap();
+    }
+    (s, creature, shinobi)
+}
+
+fn ninjutsu_offered(
+    s: &crate::support::game::Scenario,
+    shinobi: managym::state::game_object::ObjectId,
+) -> bool {
+    s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == shinobi))
+}
+
+fn ninjutsu(
+    s: &mut crate::support::game::Scenario,
+    shinobi: managym::state::game_object::ObjectId,
+) {
+    crate::support::play::activate_card(s, shinobi, 0);
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
+}
+
+/// CR 702.49a: ninjutsu is activated only once blockers are declared; before
+/// that the attacker is neither blocked nor unblocked, and a blocked
+/// attacker cannot be returned.
+#[test]
+fn ninjutsu_waits_for_blockers_and_needs_an_unblocked_attacker() {
+    let (s, _, shinobi) = ninjutsu_at("Gray Ogre", &[], StepKind::DeclareAttackers);
+    assert!(!ninjutsu_offered(&s, shinobi));
+    let (s, _, shinobi) = ninjutsu_at("Gray Ogre", &[], StepKind::DeclareBlockers);
+    assert!(ninjutsu_offered(&s, shinobi));
+    let (mut s, _, shinobi) = ninjutsu_at("Gray Ogre", &["Gray Ogre"], StepKind::DeclareBlockers);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Priority);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !ninjutsu_offered(&s, shinobi),
+        "a blocked attacker cannot be returned"
+    );
+}
+
+/// Ruling: the Ninja stays in hand until the ability resolves; if it leaves
+/// first, it never enters the battlefield.
+#[test]
+fn ninjutsu_ninja_that_left_hand_in_response_does_not_enter() {
+    let (mut s, ogre, shinobi) = ninjutsu_at("Gray Ogre", &[], StepKind::DeclareBlockers);
+    ninjutsu(&mut s, shinobi);
+    assert_eq!(zone_of(&s, shinobi), Some(ZoneType::Hand));
+    crate::support::game::move_card(&mut s, shinobi, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Fallen Shinobi")
+        .is_empty());
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "the cost still returned the Ogre"
+    );
+}
+
+/// Ruling: ninjutsu may wait for the end-of-combat step, but then all combat
+/// damage is already dealt and the Ninja deals none.
+#[test]
+fn ninjutsu_after_combat_damage_deals_no_damage() {
+    let (mut s, _, shinobi) = ninjutsu_at("Gray Ogre", &[], StepKind::EndOfCombat);
+    assert_eq!(s.life(1), 18);
+    assert!(ninjutsu_offered(&s, shinobi));
+    ninjutsu(&mut s, shinobi);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Fallen Shinobi").len(), 1);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 18);
+}
+
+/// Ruling: ninjutsu activated in the first-strike damage step puts the Ninja
+/// in for the regular damage step, even though it has no first strike.
+#[test]
+fn ninjutsu_in_the_first_strike_step_hits_in_the_regular_step() {
+    let (mut s, _, shinobi) = ninjutsu_at("Fencing Ace", &[], StepKind::CombatDamage);
+    assert_eq!(s.life(1), 19, "the double striker's first hit landed");
+    ninjutsu(&mut s, shinobi);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(
+        s.life(1),
+        14,
+        "Fencing Ace left before its regular hit; the Ninja deals 5"
+    );
+}
+
+/// Ruling: the Ninja enters attacking the same player but was never declared
+/// as an attacker, so "whenever a creature attacks" abilities don't see it.
+#[test]
+fn ninjutsu_ninja_attacks_the_same_player_without_being_declared() {
+    use crate::support::inspect::observed;
+    let (mut s, _, shinobi) = ninjutsu_at(
+        "Gray Ogre",
+        &["Sabotage Strategist"],
+        StepKind::DeclareBlockers,
+    );
+    // Sabotage Strategist's attack trigger shrank only the declared Ogre.
+    s.set_player_mana_pool(0, "UUBB");
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareBlocker { attacker: None, .. })
+        });
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !ninjutsu_offered(&s, shinobi) {
+        panic!("{:?}", s.action_space().kind);
+    }
+    ninjutsu(&mut s, shinobi);
+    settle(&mut s);
+    let [ninja] = s.battlefield_permanents_named(0, "Fallen Shinobi")[..] else {
+        panic!("Shinobi entered");
+    };
+    assert_eq!(
+        observed(&s, ninja).power,
+        5,
+        "no attack trigger shrank the Ninja"
+    );
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(
+        s.life(1),
+        20 - 5,
+        "it attacked the same player the Ogre did"
+    );
+}
+
+fn shinobi_exiling(
+    top: &[&str],
+) -> (
+    crate::support::game::Scenario,
+    Vec<managym::state::game_object::ObjectId>,
+) {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup, pin_library_top};
+    use crate::support::play::{attack_with, pass_until};
+    let mut names = vec!["Fallen Shinobi"];
+    names.extend_from_slice(top);
+    let mut s = combat_priority_setup(&names);
+    let shinobi = s.force_permanent_on_battlefield(0, "Fallen Shinobi");
+    clear_summoning_sickness(&mut s, shinobi);
+    let cards = pin_library_top(&mut s, 1, top);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, shinobi);
+    for _ in 0..30 {
+        if zone_of(&s, cards[0]) == Some(ZoneType::Exile) {
+            break;
+        }
+        s.pass_priority();
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, cards)
+}
+
+/// Ruling: Fallen Shinobi's permission doesn't change timing: the exiled
+/// sorcery and land wait for a main phase, and uncast cards stay in exile.
+#[test]
+fn fallen_shinobi_exiled_cards_keep_their_timing_and_stay_exiled() {
+    use crate::support::inspect::{can_cast, can_play_land};
+    let (mut s, cards) = shinobi_exiling(&["Divination", "Forest", "Gray Ogre"]);
+    let [divination, forest, _] = cards[..] else {
+        panic!("three pinned cards");
+    };
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
+    assert!(
+        !can_cast(&s, divination),
+        "a sorcery waits for a main phase"
+    );
+    assert!(!can_play_land(&s, forest), "a land waits for a main phase");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, divination));
+    assert!(can_play_land(&s, forest));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    for card in [divination, forest] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+}

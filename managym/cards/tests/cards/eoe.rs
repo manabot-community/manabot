@@ -2897,6 +2897,8 @@ fn composition_beyond_the_quiet_exiles_the_union_simultaneously() {
                         true,
                     ),
                     to: Some(ZoneType::Exile),
+                    except_to: None,
+                    per: managym::state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::gain_life(1)].into(),

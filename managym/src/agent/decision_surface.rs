@@ -565,10 +565,14 @@ impl Game {
             .as_ref()
             .into_iter()
             .flat_map(|combat| combat.attackers_to_declare.iter().copied());
-        if current.into_iter().chain(pending.clone()).any(|attacker| {
-            self.must_attack(attacker)
-                || self.has_restriction(attacker, crate::state::card::Restriction::CantAttackAlone)
-        }) {
+        let attackers = current.into_iter().chain(pending);
+        if self.any_can_exert_as_attacks(attackers.clone())
+            || attackers.clone().any(|attacker| {
+                self.must_attack(attacker)
+                    || self
+                        .has_restriction(attacker, crate::state::card::Restriction::CantAttackAlone)
+            })
+        {
             return true;
         }
         let Some(combat) = self.state.combat.as_deref() else {
@@ -577,7 +581,7 @@ impl Game {
         if combat.declined_attackers.is_empty() {
             return false;
         }
-        let candidates: Vec<_> = current.into_iter().chain(pending).collect();
+        let candidates: Vec<_> = attackers.collect();
         self.any_interchangeable_permanent(&combat.declined_attackers, &candidates)
     }
 
@@ -606,6 +610,7 @@ impl Game {
                 player,
                 permanent,
                 attack,
+                ..
             } = action
             else {
                 return Err(DecisionSurfaceError::Invariant(

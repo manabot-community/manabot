@@ -1,11 +1,14 @@
 //! Tests for cards filed in `src/blb.rs`, in card order.
 
 use crate::support::{
-    game::{five_color_setup, move_card, move_to_hand, pin_top, response_priority_setup, Scenario},
+    game::{
+        five_color_setup, five_color_unfunded_setup, move_card, move_to_hand, pin_top,
+        response_priority_setup, Scenario,
+    },
     inspect::{counters, library, permanent_named, zone_of},
     play::{
-        cast, cast_card, cast_owned, choose_mode, resolve_top, select_card, selection_command,
-        settle, spend_colorless,
+        cast, cast_card, cast_owned, choose_mode, command, resolve_top, select_card,
+        selection_command, settle, spend_colorless,
     },
 };
 use managym::{
@@ -236,6 +239,18 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
                 spell.spent.contributed(How::Exiled, Toward::Forage).count(),
                 if branch == "cards" { 3 } else { 0 }
             );
+            if branch == "cards" {
+                let context = s.game().decision_context(PlayerId(0)).unwrap();
+                assert!(
+                    context
+                        .pending
+                        .iter()
+                        .any(|line| line.starts_with("Paid with: exiled ")
+                            && line.ends_with(" to forage.")),
+                    "{:?}",
+                    context.pending
+                );
+            }
             assert_eq!(
                 s.zone_size(0, ZoneType::Exile),
                 if branch == "cards" { 3 } else { 0 }
@@ -311,6 +326,7 @@ fn feed_the_cycle_forages_a_food_token_and_delves_another_card() {
         spell
             .spent
             .contributed(How::Exiled, Toward::Delve)
+            .map(|paid| s.game().state.zones.successor(paid).unwrap())
             .collect::<Vec<_>>(),
         [now(&s, giant)]
     );
@@ -397,6 +413,7 @@ fn feed_the_cycle_delves_its_food_only_if_it_reaches_the_payers_graveyard() {
         assert_eq!(
             receipt
                 .contributed(How::Exiled, Toward::Delve)
+                .map(|paid| s.game().state.zones.successor(paid).unwrap())
                 .collect::<Vec<_>>(),
             [now(&s, chosen)]
         );
@@ -2287,4 +2304,429 @@ fn scavengers_talent_mill_resolves_before_the_ability_that_sacrificed() {
     assert_eq!(s.life(0), life, "the Food ability has not resolved yet");
     settle(&mut s);
     assert_eq!(s.life(0), life + 3);
+}
+
+fn thundertrap_trainer_cast(pool: &str, offspring: bool) -> crate::support::game::Scenario {
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer"]);
+    s.set_player_mana_pool(0, pool);
+    cast(&mut s, "Thundertrap Trainer");
+    if offspring {
+        command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    } else {
+        command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s
+}
+
+#[test]
+fn thundertrap_trainer_without_offspring_enters_alone() {
+    let s = thundertrap_trainer_cast("5U", false);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Thundertrap Trainer")
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn thundertrap_trainer_offspring_adds_a_one_one_token_copy_for_four_more() {
+    let s = thundertrap_trainer_cast("5U", true);
+    let trainers = s.battlefield_permanents_named(0, "Thundertrap Trainer");
+    assert_eq!(trainers.len(), 2);
+    let mut sizes: Vec<_> = trainers
+        .iter()
+        .map(|&id| s.game().characteristics(id).pt())
+        .collect();
+    sizes.sort();
+    assert_eq!(sizes, [(1, 1), (1, 2)]);
+}
+
+#[test]
+fn thundertrap_trainer_offspring_needs_the_extra_four() {
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer"]);
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Thundertrap Trainer");
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. })));
+}
+
+/// The offspring cost is paid at most once: one extra token however much mana is left.
+#[test]
+fn thundertrap_trainer_offspring_is_paid_only_once() {
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer"]);
+    s.set_player_mana_pool(0, "9U");
+    cast(&mut s, "Thundertrap Trainer");
+    command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Thundertrap Trainer")
+            .len(),
+        2
+    );
+}
+
+/// The token is still created when the original dies before the offspring
+/// ability resolves (the ability uses last-known information).
+#[test]
+fn thundertrap_trainer_token_is_made_even_if_the_original_dies_first() {
+    use crate::support::{game::force_new_card_in_hand, play::pass_until};
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer", "Lightning Bolt"]);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(0, "5U");
+    cast(&mut s, "Thundertrap Trainer");
+    command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::OrderTriggers);
+    s.step_action(0);
+    let original = s.battlefield_permanents_named(0, "Thundertrap Trainer");
+    assert_eq!(original.len(), 1, "both enters triggers are on the stack");
+    s.pass_priority();
+    s.set_player_mana_pool(1, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(original[0])));
+    settle(&mut s);
+    let bodies = s.battlefield_permanents_named(0, "Thundertrap Trainer");
+    assert_eq!(bodies.len(), 1, "only the token remains");
+    assert_eq!(s.game().characteristics(bodies[0]).pt(), (1, 1));
+}
+
+/// When the original is copying something else as the offspring ability
+/// resolves, the token enters as that copy except it is 1/1, and the copied
+/// creature's "enters" ability triggers for the token.
+#[test]
+fn thundertrap_trainer_token_copies_what_the_original_is_copying() {
+    use crate::support::{game::force_new_card_in_hand, play::pass_until};
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s =
+        five_color_unfunded_setup(&["Thundertrap Trainer", "Mirrorform", "Mistmeadow Council"]);
+    let council = s.force_permanent_on_battlefield(1, "Mistmeadow Council");
+    let mirror = force_new_card_in_hand(&mut s, 0, "Mirrorform");
+    s.set_player_mana_pool(0, "5U");
+    cast(&mut s, "Thundertrap Trainer");
+    command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::OrderTriggers);
+    s.step_action(0);
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, mirror);
+    assert!(s.choose_target(Target::Permanent(council)));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Mistmeadow Council");
+    assert_eq!(
+        copies.len(),
+        2,
+        "the original and its token are both Councils"
+    );
+    let mut sizes: Vec<_> = copies
+        .iter()
+        .map(|&id| s.game().characteristics(id).pt())
+        .collect();
+    sizes.sort();
+    assert_eq!(sizes[0], (1, 1), "the token is 1/1");
+    assert_ne!(sizes[1], (1, 1));
+    assert!(s
+        .battlefield_permanents_named(0, "Thundertrap Trainer")
+        .is_empty());
+    assert!(
+        s.zone_size(0, ZoneType::Hand) > hand,
+        "the token's copied \"enters\" draw triggered"
+    );
+}
+
+/// A countered creature spell never enters, so offspring makes no token.
+#[test]
+fn thundertrap_trainer_countered_with_offspring_makes_no_token() {
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer", "Counterspell"]);
+    s.set_player_mana_pool(0, "5U");
+    let trainer = cast(&mut s, "Thundertrap Trainer");
+    command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    s.set_player_mana_pool(1, "UU");
+    crate::support::cards::counter_pending_spell(&mut s, trainer, 1);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Thundertrap Trainer")
+        .is_empty());
+}
+
+/// The offspring token is created, not cast: a creature-cast trigger fires
+/// once for the spell and not again for the token.
+#[test]
+fn thundertrap_trainer_offspring_token_is_not_cast() {
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer", "Silk, Web Weaver"]);
+    s.force_permanent_on_battlefield(0, "Silk, Web Weaver");
+    s.set_player_mana_pool(0, "5U");
+    cast(&mut s, "Thundertrap Trainer");
+    command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Thundertrap Trainer")
+            .len(),
+        2
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Citizen Token")
+            .len(),
+        1
+    );
+}
+
+/// Thundertrap Trainer: "Look at the top four cards of your library. You may
+/// reveal a noncreature, nonland card from among them and put it into your
+/// hand." The chosen card is revealed, so the opponent learns it (CR 701.20a).
+#[test]
+fn thundertrap_trainer_reveals_the_noncreature_nonland_card_it_takes() {
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer", "Lightning Bolt", "Gray Ogre"]);
+    let pinned = pin_top(&mut s, &["Gray Ogre", "Lightning Bolt"]);
+    let bolt = pinned[1];
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Thundertrap Trainer");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::LookAndSelect,
+    );
+    s.drain_events();
+    select_card(&mut s, bolt);
+    settle(&mut s);
+    let events = s.drain_events();
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, GameEvent::CardRevealed { .. })),
+        "{events:?}"
+    );
+    let bolt = crate::support::inspect::now(&s, bolt);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+    assert!(
+        Observation::for_player(s.game(), PlayerId(1))
+            .opponent
+            .known_hand
+            .values()
+            .sum::<u32>()
+            == 1,
+        "the opponent saw the revealed card enter the hand"
+    );
+}
+
+/// Dour Port-Mage: its own bounce ability lets another creature leave the
+/// battlefield without dying, which draws.
+#[test]
+fn dour_port_mage_draws_when_another_creature_is_bounced() {
+    let mut s = five_color_setup(&["Dour Port-Mage", "Gray Ogre"]);
+    let mage = s.force_permanent_on_battlefield(0, "Dour Port-Mage");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, mage);
+    s.set_player_mana_pool(0, "1U");
+    crate::support::play::activate(&mut s, mage, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "ogre was bounced"
+    );
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+}
+
+/// A creature that dies did not "leave without dying" (CR 700.4).
+#[test]
+fn dour_port_mage_does_not_draw_when_another_creature_dies() {
+    let mut s = five_color_setup(&["Dour Port-Mage", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Dour Port-Mage");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::bolt(&mut s, ogre);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+}
+
+/// "Another": Dour Port-Mage leaving by itself, or an opponent's creature
+/// leaving, draws nothing.
+#[test]
+fn dour_port_mage_ignores_itself_and_opposing_creatures() {
+    let mut s = five_color_setup(&["Dour Port-Mage", "Gray Ogre"]);
+    let mage = s.force_permanent_on_battlefield(0, "Dour Port-Mage");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let foe_object = s.game().state.permanents[foe].as_ref().unwrap().object;
+    let mage_object = s.game().state.permanents[mage].as_ref().unwrap().object;
+    s.game_mut().move_object(foe_object, ZoneType::Hand);
+    s.game_mut().move_object(mage_object, ZoneType::Hand);
+    settle(&mut s);
+    // Only the mage itself returned to hand: no draw on top of that.
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+}
+
+/// "One or more" (CR 603.2c): three creatures exiled at once, including
+/// Dour Port-Mage itself, trigger it exactly once (CR 603.10a).
+#[test]
+fn dour_port_mage_draws_once_for_a_simultaneous_batch_including_itself() {
+    let mut s = five_color_unfunded_setup(&["Winds of Abandon", "Dour Port-Mage", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Dour Port-Mage");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let winds = crate::support::game::force_new_card_in_hand(&mut s, 0, "Winds of Abandon");
+    s.set_player_mana_pool(0, "4WW");
+    crate::support::play::cast_profile(
+        &mut s,
+        winds,
+        managym::state::card::SpellProfile::Swapped(managym::state::card::TextSwap::Overload),
+    );
+    let hand = s.zone_size(1, ZoneType::Hand);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.assert_zone_size(1, ZoneType::Hand, hand + 1);
+}
+
+/// Valley Questcaller: pumps the other Rabbits, Bats, Birds and Mice you
+/// control, never itself or other creature types.
+#[test]
+fn valley_questcaller_pumps_the_tribe_but_not_itself() {
+    let mut s = five_color_setup(&["Valley Questcaller", "Darkstar Augur", "Gray Ogre"]);
+    let q = s.force_permanent_on_battlefield(0, "Valley Questcaller");
+    let bat = s.force_permanent_on_battlefield(0, "Darkstar Augur");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.game().characteristics(q).pt(), (2, 3));
+    assert_eq!(s.game().characteristics(bat).pt(), (3, 4));
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+}
+
+/// Thought-Stalker Warlock: no life lost this turn means a plain discard.
+#[test]
+fn thought_stalker_warlock_makes_the_opponent_discard() {
+    let mut s = five_color_setup(&["Thought-Stalker Warlock", "Gray Ogre"]);
+    force_opp_hand(&mut s);
+    let before = s.zone_size(1, ZoneType::Hand);
+    cast(&mut s, "Thought-Stalker Warlock");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_zone_size(1, ZoneType::Hand, before - 1);
+}
+
+/// Thought-Stalker Warlock's trigger asks whether an opponent lost life this
+/// turn, not what their life total did: gaining 2 then losing 1 still counts,
+/// so the caster (not the opponent) picks the discard.
+#[test]
+fn thought_stalker_warlock_counts_life_lost_even_after_a_net_gain() {
+    use managym::state::ability::{Effect, PlayerSelector};
+    let mut s = five_color_setup(&["Thought-Stalker Warlock", "Gray Ogre", "Unsummon"]);
+    force_opp_hand(&mut s);
+    let spell = move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::GainLife {
+            who: PlayerSelector::EachOpponent,
+            amount: 2.into(),
+        },
+        Effect::LoseLife {
+            player: PlayerSelector::EachOpponent,
+            amount: 1.into(),
+        },
+    ]
+    .into();
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    settle(&mut s);
+    cast(&mut s, "Thought-Stalker Warlock");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // The opponent gained 2 and lost 1, ending above where they started the
+    // turn, yet the caster is the one who chooses the card.
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+}
+
+fn force_opp_hand(s: &mut Scenario) {
+    crate::support::game::force_new_card_in_hand(s, 1, "Gray Ogre");
+}
+
+/// The +4/+4 and trample read the distinct card types among cards exiled with
+/// this creature (CR 607.2a, 205.2a): a multitype card contributes each of its
+/// types, and a card exiled with a different Curator contributes nothing.
+#[test]
+fn keen_eyed_curator_grows_at_four_card_types_among_its_own_exiled_cards() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&[
+        "Keen-Eyed Curator",
+        "Forest",
+        "Lightning Bolt",
+        "Crystal Barricade",
+        "Gray Ogre",
+    ]);
+    let curator = s.force_permanent_on_battlefield(0, "Keen-Eyed Curator");
+    let exile_from_graveyard = |s: &mut Scenario, name: &str| {
+        let card = plant_in_graveyard(s, 0, name);
+        crate::support::play::activate(s, curator, 0);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        spend_colorless(s);
+        resolve_top(s);
+        assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+    };
+    let pt = |s: &Scenario| {
+        let c = s.game().characteristics(curator);
+        (c.power, c.toughness, c.keywords.has(Keyword::Trample))
+    };
+    assert_eq!(pt(&s), (3, 3, false));
+    exile_from_graveyard(&mut s, "Forest");
+    exile_from_graveyard(&mut s, "Lightning Bolt");
+    exile_from_graveyard(&mut s, "Gray Ogre");
+    // Land, instant, creature: three types.
+    assert_eq!(pt(&s), (3, 3, false));
+    // An artifact creature adds only the artifact type it lacked: four total.
+    exile_from_graveyard(&mut s, "Crystal Barricade");
+    assert_eq!(pt(&s), (7, 7, true));
+}
+
+/// Ruling 2024-07-26: supertypes (Legendary, basic) and subtypes (Human,
+/// Soldier, Forest) are not card types, so land, creature and instant make
+/// three types and the Curator stays 3/3 until an artifact arrives.
+#[test]
+fn keen_eyed_curator_counts_card_types_not_supertypes_or_subtypes() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&[
+        "Keen-Eyed Curator",
+        "Forest",
+        "Lightning Bolt",
+        "Thalia, Guardian of Thraben",
+        "Crystal Barricade",
+    ]);
+    let curator = s.force_permanent_on_battlefield(0, "Keen-Eyed Curator");
+    let exile_from_graveyard = |s: &mut Scenario, name: &str| {
+        let card = plant_in_graveyard(s, 0, name);
+        crate::support::play::activate(s, curator, 0);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        spend_colorless(s);
+        resolve_top(s);
+        assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+    };
+    let pt = |s: &Scenario| {
+        let c = s.game().characteristics(curator);
+        (c.power, c.toughness, c.keywords.has(Keyword::Trample))
+    };
+    for name in ["Forest", "Lightning Bolt", "Thalia, Guardian of Thraben"] {
+        exile_from_graveyard(&mut s, name);
+    }
+    assert_eq!(pt(&s), (3, 3, false));
+    exile_from_graveyard(&mut s, "Crystal Barricade");
+    assert_eq!(pt(&s), (7, 7, true));
 }

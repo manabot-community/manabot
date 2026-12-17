@@ -20,8 +20,9 @@ use crate::{
         cast_permission::{PlayGrant, PlayRoute, FORETELL_ACTION_COST},
         combat::AttackTarget,
         decision::{
-            pile_members, CastOffer, Decision, Leftover, ManaProduction, ManaUpfrontActivation,
-            OfferedCards, SelectionDomain, SpendCompletion, SuspendedResolution,
+            payment_x_cost, pile_members, CastOffer, Decision, Leftover, ManaProduction,
+            ManaUpfrontActivation, OfferedCards, SelectionDomain, SpendCompletion,
+            SuspendedResolution,
         },
         game::{
             ActivatedTargeting, ActivationSource, CastChoiceStep, DivisionParent, PendingChoice,
@@ -158,6 +159,14 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             predicate: predicate.clone(),
             color: *color,
             min_symbols: *min_symbols,
+        }),
+        CostComponent::ExileFromGraveyardCardTypes {
+            predicate,
+            min_types,
+            ..
+        } => Ok(PaymentCost::ExileFromGraveyardCardTypes {
+            predicate: predicate.clone(),
+            min_types: *min_types,
         }),
         CostComponent::Forage { .. } => Ok(PaymentCost::Forage),
         CostComponent::Behold {
@@ -682,25 +691,20 @@ impl<'game> Projection<'game> {
         }
 
         self.ask_term = Some(AskTerm::Mana);
-        let candidates: Vec<_> = actions
-            .iter()
-            .filter_map(|action| match action {
-                Action::WaterbendTap { permanent, .. } => Some(*permanent),
-                _ => None,
-            })
-            .collect();
-        let payments: HashMap<_, _> = self
-            .game
-            .help_tap_payments(player, payment, &candidates)
-            .into_iter()
-            .collect();
+        let payments = self.game.published_help_taps(player, payment, actions);
         self.offers(actions, |view, action| match action {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
             Action::ChooseMode { .. } => Ok((life_payment(cost, action)?, None)),
+            Action::SelectCard { object, .. } if payment.help().delve.is_some() => Ok((
+                program(&(Toward::Delve, Color::Generic))?,
+                Some(view.card(*object)?),
+            )),
             Action::WaterbendTap { permanent, .. } => {
-                let options = payments.get(permanent).ok_or_else(|| unsupported(action))?;
+                let options = payments
+                    .get(*permanent)
+                    .ok_or_else(|| unsupported(action))?;
                 let mut text = Program::new();
                 for &paid in options {
                     append_term(&mut text, tap_payment(paid, cost)?);
@@ -747,6 +751,18 @@ impl<'game> Projection<'game> {
                 symbols: 0,
             })?;
             self.remaining = Some(i32::from(min_symbols.saturating_sub(*symbols)));
+        } else if let CostComponent::ExileFromGraveyardCardTypes {
+            predicate,
+            min_types,
+            types,
+        } = component
+        {
+            self.ask_text = program(&CostComponent::ExileFromGraveyardCardTypes {
+                predicate: predicate.clone(),
+                min_types: *min_types,
+                types: Default::default(),
+            })?;
+            self.remaining = Some(i32::from(min_types.saturating_sub(types.len() as u8)));
         } else if matches!(component, CostComponent::ExileFromHand(_)) {
             self.ask_term = Some(AskTerm::ExileFromHand);
         } else if matches!(component, CostComponent::Unattach(_)) {
@@ -792,6 +808,7 @@ impl<'game> Projection<'game> {
                 if matches!(
                     component,
                     CostComponent::ExileFromGraveyardSymbols { .. }
+                        | CostComponent::ExileFromGraveyardCardTypes { .. }
                         | CostComponent::SacrificePower { .. }
                 ) =>
             {
@@ -912,6 +929,9 @@ impl<'game> Projection<'game> {
         }
         if activation.tap_source {
             costs.push(PaymentCost::source(How::Tapped));
+        }
+        if activation.exert_source {
+            costs.push(PaymentCost::source(How::Exerted));
         }
         if let Some((kind, count)) = activation.remove_counters {
             costs.push(PaymentCost::RemoveCounters {
@@ -1832,18 +1852,36 @@ impl<'game> Projection<'game> {
                     self.cost_objects(node, &payment.receipt)?;
                     return self.resolution_payment(payment, actions);
                 }
-                Decision::ChoosePaymentX { if_paid, .. } => {
+                Decision::ChoosePaymentX {
+                    unit,
+                    if_paid,
+                    if_declined,
+                    ..
+                } => {
+                    if let Some(unit) = unit {
+                        self.ask_text = pips(unit)?;
+                    }
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::X);
                     let paid = literal(Some(TextTerm::PayCost.word()), effect_program(if_paid)?);
                     return self.offers(actions, |_, action| match action {
                         Action::ChooseMode { mode, .. } => {
                             let mut text = program(mode)?;
+                            if let Some(unit) = unit {
+                                let cost = payment_x_cost(Some(unit), *mode)
+                                    .ok_or_else(|| unsupported(action))?;
+                                append_term(&mut text, pips(&cost)?);
+                            }
                             append_term(&mut text, paid.clone());
                             Ok((text, None))
                         }
                         Action::Decline { .. } => {
-                            Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+                            let effects = if if_declined.is_empty() {
+                                Vec::new()
+                            } else {
+                                effect_program(if_declined)?
+                            };
+                            Ok((literal(Some(TextTerm::Decline.word()), effects), None))
                         }
                         _ => Err(unsupported(action)),
                     });
@@ -2229,13 +2267,22 @@ impl<'game> Projection<'game> {
                     Ok((literal(role, mana), None))
                 })
             }
-            (Some(PendingChoice::HarmonizeTap { object, .. }), _) => {
+            (Some(PendingChoice::HarmonizeTap { object, .. }), _)
+            | (Some(PendingChoice::EmergeSacrifice { object, .. }), _) => {
+                let (toward, chosen) = if matches!(
+                    game.pending_choice,
+                    Some(PendingChoice::EmergeSacrifice { .. })
+                ) {
+                    (Toward::Emerge, TextTerm::Sacrifice)
+                } else {
+                    (Toward::Harmonize, TextTerm::Tap)
+                };
                 self.ask_term = Some(AskTerm::AdditionalCosts);
-                self.ask_text = program(&Toward::Harmonize)?;
+                self.ask_text = program(&toward)?;
                 self.announce(*object)?;
                 self.offers(actions, |view, action| match action {
                     Action::SelectCard { object, .. } => {
-                        Ok((vec![TextTerm::Tap.word()], Some(view.card(*object)?)))
+                        Ok((vec![chosen.word()], Some(view.card(*object)?)))
                     }
                     Action::Decline { .. } => {
                         Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
@@ -2429,6 +2476,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::Forage { .. }
                     | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::ExileFromGraveyardCardTypes { .. }
                     | CostComponent::Unattach(_)
                     | CostComponent::SacrificePower { .. }
                     | CostComponent::RemoveCounters { .. }) => {
@@ -2569,12 +2617,20 @@ impl<'game> Projection<'game> {
                     let (role, target) = match a {
                         Action::DeclareAttacker {
                             attack: Some(AttackTarget::Player(seat)),
+                            exert,
                             ..
-                        } => (None, Some(view.target(Target::Player(*seat)))),
+                        } => (
+                            exert.then(|| TextTerm::Exert.word()),
+                            Some(view.target(Target::Player(*seat))),
+                        ),
                         Action::DeclareAttacker {
                             attack: Some(AttackTarget::Permanent(object)),
+                            exert,
                             ..
-                        } => (None, Some(view.card(*object)?)),
+                        } => (
+                            exert.then(|| TextTerm::Exert.word()),
+                            Some(view.card(*object)?),
+                        ),
                         Action::DeclareBlocker {
                             attacker: Some(id), ..
                         } => (None, Some(view.target(Target::Permanent(*id)))),

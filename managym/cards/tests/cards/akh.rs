@@ -561,3 +561,260 @@ fn cascading_cataracts_survives_and_filters_into_five_mana() {
         1
     );
 }
+
+mod glorybringer {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup, Scenario};
+    use crate::support::inspect::{permanent_named, tapped};
+    use crate::support::play::settle;
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PermanentId;
+
+    /// Declare `attacker` attacking, exerted or not, declining everything else.
+    fn attack(s: &mut Scenario, attacker: PermanentId, exert: bool) {
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            let index = s.action_space().actions.iter().position(|action| {
+                matches!(action, Action::DeclareAttacker { permanent, attack: Some(_), exert: e, .. }
+                    if *permanent == attacker && *e == exert)
+            });
+            match index {
+                Some(index) => s.step_action(index),
+                None => s.decline_attack(),
+            }
+        }
+    }
+
+    fn setup() -> (Scenario, PermanentId) {
+        let mut s = five_color_setup(&["Glorybringer", "Gray Ogre"]);
+        let dragon = s.force_permanent_on_battlefield(0, "Glorybringer");
+        clear_summoning_sickness(&mut s, dragon);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        (s, dragon)
+    }
+
+    /// Both an exerting and a plain attack are offered (CR 701.43a); exerting
+    /// deals 4 to a non-Dragon creature before blockers, and the dragon skips
+    /// its controller's next untap step but untaps in the one after.
+    #[test]
+    fn exerting_deals_four_damage_and_skips_one_untap() {
+        let mut s = five_color_setup(&["Glorybringer", "Gray Ogre"]);
+        let dragon = s.force_permanent_on_battlefield(0, "Glorybringer");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, dragon);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        let offers = &s.action_space().actions;
+        assert!(offers.iter().any(|a| matches!(
+            a,
+            Action::DeclareAttacker {
+                attack: Some(_),
+                exert: true,
+                ..
+            }
+        )));
+        assert!(offers.iter().any(|a| matches!(
+            a,
+            Action::DeclareAttacker {
+                attack: Some(_),
+                exert: false,
+                ..
+            }
+        )));
+        attack(&mut s, dragon, true);
+        settle(&mut s);
+        assert!(
+            s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+            "{ogre:?}"
+        );
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(tapped(&s, permanent_named(&s, "Glorybringer")));
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!tapped(&s, permanent_named(&s, "Glorybringer")));
+    }
+
+    /// A recorded exerting-attack Command replays across a cold snapshot
+    /// restore and an in-memory fork to the same state digest, and the
+    /// exerted declaration differs from another offer.
+    #[test]
+    fn recorded_exert_command_replays_across_cold_restore_and_fork() {
+        use managym::decision::Command;
+        let (mut s, _dragon) = setup();
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let snapshot = s.snapshot();
+        let mut env = snapshot.restore(Default::default()).unwrap();
+        let mut cold = snapshot.restore(Default::default()).unwrap();
+        let mut fork = env.fork().unwrap();
+        let frame = env.semantic_decision_frame().unwrap();
+        let command_for = |suffix: &str| {
+            let offer = frame
+                .offers
+                .iter()
+                .find(|o| o.label.ends_with(suffix))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "no offer ending {suffix}: {:?}",
+                        frame
+                            .offers
+                            .iter()
+                            .map(|o| o.label.clone())
+                            .collect::<Vec<_>>()
+                    )
+                });
+            Command {
+                command_id: suffix.into(),
+                expected_revision: frame.revision,
+                offer_id: offer.id.0,
+                object_preconditions: vec![],
+            }
+        };
+        let exert = command_for("with Glorybringer (exert)");
+        let recorded = serde_json::to_string(&exert).unwrap();
+        env.execute_semantic_command(&exert).unwrap();
+        cold.execute_semantic_command(&serde_json::from_str(&recorded).unwrap())
+            .unwrap();
+        fork.execute_semantic_command(&exert).unwrap();
+        let digest = env.state_digest().unwrap();
+        assert_eq!(cold.state_digest().unwrap(), digest);
+        assert_eq!(fork.state_digest().unwrap(), digest);
+
+        let mut plain = snapshot.restore(Default::default()).unwrap();
+        plain
+            .execute_semantic_command(&command_for("DeclareAttacker"))
+            .unwrap();
+        assert_ne!(plain.state_digest().unwrap(), digest);
+    }
+
+    /// Attacking without exert queues no trigger and untaps normally.
+    #[test]
+    fn declining_to_exert_deals_no_damage_and_untaps_normally() {
+        let (mut s, dragon) = setup();
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        attack(&mut s, dragon, false);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), vec![ogre]);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!tapped(&s, permanent_named(&s, "Glorybringer")));
+    }
+
+    /// CR 701.43a: the exert choice is part of the declaration, so the
+    /// decision surface offers plain and exerted attacks as distinct single
+    /// offers rather than a grouped plan with no exert flag.
+    #[test]
+    fn decision_surface_offers_exert_as_distinct_single_offers() {
+        let (s, _) = setup();
+        let decision = s
+            .game()
+            .decision(Some(managym::state::game_object::PlayerId(0)))
+            .expect("attack decision");
+        assert_eq!(
+            decision.spec,
+            managym::flow::decision_group::DecisionSpec::Single
+        );
+        let labels: Vec<_> = decision.offers.iter().map(|o| o.label.as_str()).collect();
+        assert!(
+            labels
+                .iter()
+                .any(|l| l.ends_with("with Glorybringer (exert)")),
+            "{labels:?}"
+        );
+        assert!(
+            labels.iter().any(|l| l.ends_with("with Glorybringer")),
+            "{labels:?}"
+        );
+    }
+
+    /// Exert is still offered with no legal target for its trigger; the
+    /// creature stays exerted (Glorybringer ruling, 2017-04-18).
+    #[test]
+    fn exert_is_legal_without_a_target_and_still_exerts() {
+        let (mut s, dragon) = setup();
+        attack(&mut s, dragon, true);
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(tapped(&s, permanent_named(&s, "Glorybringer")));
+    }
+
+    /// A Dragon is never a legal target for the reflexive trigger.
+    #[test]
+    fn exert_trigger_cannot_target_dragons() {
+        let (mut s, dragon) = setup();
+        let other = s.force_permanent_on_battlefield(1, "Glorybringer");
+        attack(&mut s, dragon, true);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Glorybringer"),
+            vec![other]
+        );
+    }
+
+    /// Exert and plain attacks on a player differ in the observation's offer
+    /// description, not only in the policy input.
+    #[test]
+    fn exert_offer_is_described_in_the_observation() {
+        use managym::agent::observation::Observation;
+        use managym::state::game_object::PlayerId;
+        let (s, _) = setup();
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        let offers = &observation.action_space.actions;
+        let described = |exert: bool| {
+            offers
+                .iter()
+                .zip(&s.action_space().actions)
+                .filter(|(_, a)| matches!(a, Action::DeclareAttacker { attack: Some(_), exert: e, .. } if *e == exert))
+                .map(|(o, _)| o.description.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            described(true),
+            vec![Some("Attack Seat 2 with Glorybringer (exert)".to_string())]
+        );
+        assert_eq!(described(false), vec![None]);
+    }
+
+    /// An exerted creature already untapped at its next untap step loses the
+    /// exert effect without doing anything, so a later plain attack untaps
+    /// normally (Glorybringer ruling, 2017-04-18).
+    #[test]
+    fn exert_expires_when_the_creature_is_already_untapped() {
+        let (mut s, dragon) = setup();
+        attack(&mut s, dragon, true);
+        settle(&mut s);
+        s.game_mut().state.permanents[dragon]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!tapped(&s, dragon));
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack(&mut s, dragon, false);
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!tapped(&s, dragon));
+    }
+
+    /// A stolen Glorybringer exerted this turn untaps in its owner's next
+    /// untap step, since only its exerting controller's untap step is skipped
+    /// (Glorybringer ruling, 2017-04-18).
+    #[test]
+    fn stolen_exerted_dragon_untaps_in_its_owners_untap_step() {
+        use crate::support::play::cast;
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Glorybringer", "Act of Treason"]);
+        let dragon = s.force_permanent_on_battlefield(1, "Glorybringer");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Act of Treason");
+        assert!(s.choose_target(Target::Permanent(dragon)));
+        settle(&mut s);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack(&mut s, dragon, true);
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!tapped(&s, dragon));
+    }
+}

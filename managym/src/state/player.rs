@@ -152,9 +152,17 @@ pub struct Player {
     /// and/or Sagas, they have it for the rest of the game.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub enduring_story: bool,
+    /// The city's blessing (CR 702.131b): once its controller controls ten
+    /// or more permanents with ascend on the battlefield, they have it for
+    /// the rest of the game.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub citys_blessing: bool,
     /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
     #[serde(skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
+    /// Venture marker and completed dungeons (CR 309, 701.49).
+    #[serde(skip_serializing_if = "crate::state::dungeon::PlayerDungeon::is_empty")]
+    pub dungeon: crate::state::dungeon::PlayerDungeon,
     pub mana_pool: ManaPool,
 }
 
@@ -176,7 +184,9 @@ impl Player {
             counters: Default::default(),
             drew_when_empty: false,
             enduring_story: false,
+            citys_blessing: false,
             speed: 0,
+            dungeon: Default::default(),
             mana_pool: ManaPool::default(),
         }
     }
@@ -319,6 +329,9 @@ pub struct GameSetup {
     pub decklists: DecklistMode,
     pub mana_floats: [ManaFloats; 2],
     pub mana_payment: [ManaPayment; 2],
+    /// Smallest main deck the event allows: 40 for Limited, 60 for Constructed.
+    /// Companion deck-size conditions (Yorion) read it.
+    pub minimum_deck_size: u16,
 }
 
 impl From<Vec<PlayerConfig>> for GameSetup {
@@ -329,6 +342,7 @@ impl From<Vec<PlayerConfig>> for GameSetup {
             decklists: DecklistMode::Open,
             mana_floats: [ManaFloats::Off; 2],
             mana_payment: [ManaPayment::Manual; 2],
+            minimum_deck_size: crate::format::constructed::CONSTRUCTED_MIN_CARDS as u16,
         }
     }
 }

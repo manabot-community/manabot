@@ -801,6 +801,54 @@
     "text_box": "{R}: All creatures gain trample and haste until end of turn.\n{1}{G}: Put a +1/+1 counter on target creature.\n{2}{W}: Target player gains 5 life.\n{3}{U}: Target player draws a card.\n{4}{B}: Put target creature card from a graveyard onto the battlefield under its owner's control."
   },
   {
+    "key": "eld.lovestruck_beast",
+    "scryfall_id": "4ccdef9c-1e85-4358-8059-8972479f7556",
+    "name": "Lovestruck Beast",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast", "Noble"],
+    "power": 5,
+    "toughness": 5,
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantAttack",
+        "unless": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "min_power": 1,
+                "min_toughness": 1,
+                "max_toughness": 1,
+                "card_type": "Creature",
+                "max_power": 1
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        }
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Heart's Desire",
+        "mana_cost": "{G}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [{"effect": "CreateToken", "token": "token.human", "count": 1}],
+        "text_box": "Create a 1/1 white Human creature token. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "This creature can't attack unless you control a 1/1 creature."
+  },
+  {
     "key": "eld.lucky_clover",
     "scryfall_id": "4b5d23a6-3a23-4169-aea1-f10bf5153180",
     "name": "Lucky Clover",
@@ -926,6 +974,36 @@
     "text_box": "({T}: Add {U}.)\nThis land enters tapped unless you control three or more other Islands.\nWhen this land enters untapped, you may put target instant or sorcery card from your graveyard on top of your library."
   },
   {
+    "key": "eld.once_upon_a_time",
+    "scryfall_id": "4034e5ba-9974-43e3-bde7-8d9b4586c3a4",
+    "name": "Once Upon a Time",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "alternative_costs": [{"Pay": {"cost": {"Mana": "{0}"}, "condition": "FirstSpellOfGame"}}],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 5},
+        "predicate": {"card_types_any": ["Creature", "Land"]},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ],
+        "if_declined": [
+          {
+            "effect": "Move",
+            "library_end": "BottomRandom",
+            "what": {"LibraryTop": 5},
+            "to": "Library"
+          }
+        ]
+      }
+    ],
+    "text_box": "If this spell is the first spell you've cast this game, you may cast it without paying its mana cost.\nLook at the top five cards of your library. You may reveal a creature or land card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."
+  },
+  {
     "key": "eld.order_of_midnight",
     "scryfall_id": "330cc452-4382-401d-9432-ac27ae6e27ad",
     "name": "Order of Midnight",
@@ -961,6 +1039,63 @@
       }
     },
     "text_box": "Flying\nThis creature can't block."
+  },
+  {
+    "key": "eld.questing_beast",
+    "scryfall_id": "5357e802-2d25-48d3-a188-101c142787b7",
+    "name": "Questing Beast",
+    "mana_cost": "{2}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["haste", "vigilance", "deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "Opponent",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Planeswalker"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": "TriggeringAmount", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {"BlockRestriction": {"CantBeBlockedBy": {"card_type": "Creature", "max_power": 2}}},
+      {
+        "static": "PlayerHas",
+        "modification": {
+          "SourcesDamageCantBePrevented": {
+            "kind": "Combat",
+            "sources": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Vigilance, deathtouch, haste\nQuesting Beast can't be blocked by creatures with power 2 or less.\nCombat damage that would be dealt by creatures you control can't be prevented.\nWhenever Questing Beast deals combat damage to an opponent, it deals that much damage to target planeswalker that player controls."
   },
   {
     "key": "eld.raging_redcap",
@@ -1100,6 +1235,53 @@
       }
     },
     "text_box": "This creature can't block."
+  },
+  {
+    "key": "eld.robber_of_the_rich",
+    "scryfall_id": "0ecbe097-ba51-42e5-957c-382eb66c08f0",
+    "name": "Robber of the Rich",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Archer", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["reach", "haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInHand"},
+            "op": "Gt",
+            "right": {"value": "Player", "who": "You", "quantity": "CardsInHand"}
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"}]
+            },
+            {"effect": "Remember", "what": "Moved"},
+            {
+              "effect": "GrantPlay",
+              "what": "Remembered",
+              "until": "WhileInZone",
+              "terms": {
+                "condition": {
+                  "if": "Compare",
+                  "left": {"value": "AttackedThisTurn", "subtype": "Rogue"},
+                  "op": "Ge",
+                  "right": 1
+                },
+                "spending": "AnyColor"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach, haste\nWhenever this creature attacks, if defending player has more cards in hand than you, exile the top card of their library. During any turn you attacked with a Rogue, you may cast that card and you may spend mana as though it were mana of any color to cast that spell."
   },
   {
     "key": "eld.run_away_together",

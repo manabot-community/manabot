@@ -751,6 +751,7 @@ mod tests {
             game.declare_attacker(
                 attacker,
                 Some(crate::flow::combat::AttackTarget::Player(defender)),
+                false,
             )
             .unwrap();
         }
@@ -777,6 +778,7 @@ mod tests {
         game.declare_attacker(
             extra,
             Some(crate::flow::combat::AttackTarget::Player(defender)),
+            false,
         )
         .unwrap();
         let last = game.create_token("token.ally", defender).unwrap();
@@ -922,7 +924,9 @@ mod tests {
             let source = game.state.live(object_id).unwrap();
             game.step(usize::from(outcome == "declined")).unwrap();
             if outcome == "countered" {
-                let batch = game.counter_spells([object_id], None, |_| false);
+                let batch = game.counter_spells([object_id], None, |_| {
+                    crate::flow::resolution::CounterFate::Graveyard
+                });
                 game.run_frame(crate::flow::decision::EffectFrame {
                     batch: Some(batch),
                     completion: crate::flow::decision::FrameCompletion::Continue,

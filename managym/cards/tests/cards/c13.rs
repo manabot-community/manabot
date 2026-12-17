@@ -218,3 +218,154 @@ fn true_name_nemesis_cannot_be_enchanted_or_equipped_by_the_chosen_player() {
     assert!(aura_targets.contains(&Target::Permanent(ogre)));
     assert!(!aura_targets.contains(&Target::Permanent(nemesis)));
 }
+
+mod unexpectedly_absent {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::library,
+        play::{cast_card, choose_mode, pay_rest, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Cast with `x`, returning the library (bottom first) and the card's index.
+    fn absent(x: usize, library_size: usize) -> (Vec<String>, Option<usize>) {
+        let mut s = five_color_setup(&["Unexpectedly Absent", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        while s.zone_size(1, ZoneType::Library) > library_size {
+            let top = *library(&s, 1).last().unwrap();
+            crate::support::game::move_card(&mut s, top, ZoneType::Graveyard);
+        }
+        let card = move_to_hand(&mut s, "Unexpectedly Absent");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, x);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        let names: Vec<String> = library(&s, 1)
+            .iter()
+            .map(|&id| s.game().state[id].name.clone())
+            .collect();
+        let index = names.iter().rposition(|name| name == "Gray Ogre");
+        (names, index)
+    }
+
+    #[test]
+    fn x_zero_goes_on_top_and_x_two_goes_beneath_two_cards() {
+        let (names, _) = absent(0, 5);
+        assert_eq!(names.last().unwrap(), "Gray Ogre");
+        let (names, _) = absent(2, 5);
+        assert_eq!(names.len(), 6);
+        assert_eq!(names[names.len() - 3], "Gray Ogre", "third from the top");
+    }
+
+    #[test]
+    fn a_short_library_puts_it_on_the_bottom() {
+        let (names, _) = absent(9, 3);
+        assert_eq!(names[0], "Gray Ogre");
+    }
+}
+
+/// Toxic Deluge: X life is paid as the spell is cast, then every creature
+/// (yours included) gets -X/-X until end of turn; one entering later is
+/// unaffected (CR 611.2c).
+#[test]
+fn toxic_deluge_pays_x_life_and_shrinks_only_creatures_present_at_resolution() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::pt_modifications,
+        play::{cast, choose_mode, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Toxic Deluge", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Toxic Deluge");
+    choose_mode(&mut s, 2);
+    s.assert_life(0, 18);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(pt_modifications(&s, giant), (-2, -2));
+    let late = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(pt_modifications(&s, late), (0, 0));
+}
+
+/// X may be 0 and may be the controller's whole life total (CR 118.4).
+#[test]
+fn toxic_deluge_offers_every_x_up_to_the_life_total() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::mode_labels,
+        play::{cast, choose_mode, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Toxic Deluge"]);
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Toxic Deluge");
+    assert_eq!(mode_labels(&s).len(), 21, "X from 0 through 20");
+    choose_mode(&mut s, 20);
+    s.assert_life(0, 0);
+    settle(&mut s);
+}
+
+/// Ruling 2020-08-07: cast for free (Omniscience), Toxic Deluge still has its
+/// controller choose X and pay that much life (CR 601.2b, 601.2f).
+#[test]
+fn toxic_deluge_cast_for_free_still_chooses_x_and_pays_life() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{choose, choose_mode, settle},
+    };
+    use managym::{agent::action::Action, flow::cast_permission::PlayRoute};
+    let mut s = five_color_unfunded_setup(&["Omniscience", "Toxic Deluge", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let deluge = force_new_card_in_hand(&mut s, 0, "Toxic Deluge");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(&mut s, |a| {
+        matches!(a, Action::CastSpell { object, route: Some(route), .. }
+            if *object == deluge && *route != PlayRoute::Hand)
+    });
+    choose_mode(&mut s, 3);
+    assert_eq!(top_spell(&s).spent.total(), 0, "no mana was paid");
+    s.assert_life(0, 17);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+/// CR 119.8: while a player's life total can't change they can't pay life, so
+/// Toxic Deluge is castable with X = 0 only (CR 118.3).
+#[test]
+fn toxic_deluge_under_life_total_cant_change_allows_only_x_zero() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::mode_labels,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{
+        effect::{Affected, EffectDuration, Modification},
+        game_object::PlayerId,
+    };
+    let mut s = five_color_unfunded_setup(&["Toxic Deluge", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Player(PlayerId(0))],
+        Modification::LifeTotalCantChange,
+        EffectDuration::EndOfTurn,
+    );
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Toxic Deluge");
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+        assert_eq!(mode_labels(&s).len(), 1, "only X = 0 is payable");
+        choose_mode(&mut s, 0);
+    }
+    s.assert_life(0, 20);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[ogre].is_some(),
+        "-0/-0 kills nothing"
+    );
+}

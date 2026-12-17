@@ -1030,6 +1030,73 @@ fn input_reads_lone_flashback_offers_and_the_announced_spell() {
 }
 
 #[test]
+fn autumns_veil_projects_only_legal_targets_and_replays_the_choice() {
+    let [caster, opponent] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&[
+        "Autumn's Veil",
+        "Unsummon",
+        "Gray Ogre",
+        "Hill Giant",
+        "Opt",
+    ]);
+    let veil = hand_card(&mut game, caster, "Autumn's Veil");
+    let bounce = hand_card(&mut game, caster, "Unsummon");
+    let secrets = [
+        hand_card(&mut game, caster, "Island"),
+        hand_card(&mut game, opponent, "Opt"),
+    ]
+    .map(|id| game.state[id].definition_id.catalog_id().unwrap().0);
+    game.scenario_force_battlefield(caster, "Gray Ogre", true)
+        .unwrap();
+    let legal = ["Gray Ogre", "Hill Giant"].map(|name| {
+        Target::Permanent(
+            game.scenario_force_battlefield(opponent, name, true)
+                .unwrap(),
+        )
+    });
+    *game.state.mana_pool_mut(caster) = Mana::parse("GU").into();
+    game.scenario_refresh_priority().unwrap();
+    let mut replay = game.clone();
+    let cast = |id| move |a: &Action| matches!(a, Action::CastSpell {object, ..} if *object == id);
+    replay_choice(&mut game, &mut replay, cast(veil));
+    replay_resolution(&mut game, &mut replay);
+    replay_choice(&mut game, &mut replay, cast(bounce));
+    let actions = &game.action_space().unwrap().actions;
+    check_views(&game, |input| {
+        assert_eq!(
+            zone_definitions(input, ZoneType::Hand),
+            [secrets[input.viewer.0]]
+        );
+        let shields = input.edges.iter().filter(|edge| {
+            edge.kind == EdgeKind::Affects.word()
+                && input.nodes[edge.source]
+                    .programs
+                    .iter()
+                    .any(|text| text.contains(&field("spells_only")))
+        });
+        assert_eq!(shields.clone().count(), 2);
+        for shield in shields {
+            assert!(
+                matches!(&input.nodes[shield.target].data, NodeData::Player(player)
+                if player.is_viewer == i32::from(input.viewer == caster))
+            );
+        }
+        if input.viewer == caster {
+            let targets = offers(input).map(|edge| match actions[edge.offered.unwrap()] {
+                Action::ChooseTarget { target, .. } => target,
+                _ => panic!("expected a target"),
+            });
+            assert!(targets.eq(legal));
+        }
+    });
+    replay_choice(
+        &mut game,
+        &mut replay,
+        |a| matches!(a, Action::ChooseTarget {target, ..} if *target == legal[1]),
+    );
+}
+
+#[test]
 fn input_binds_each_force_of_negation_payment_and_keeps_the_hand_private() {
     use crate::state::{
         payment::{How, Toward},
@@ -3955,6 +4022,114 @@ fn reserved_counter_removals_project_permanent_and_kind() {
     }
 }
 
+/// Pause halfway through a two-creature tap cost so the announced exert
+/// (CR 701.43a) must survive projection, restore and both search forks.
+#[test]
+fn exerting_mana_upfront_survives_projection_restore_and_forks() {
+    use crate::{
+        flow::decision::Decision,
+        search_state::witness,
+        state::{
+            ability::PaymentCost,
+            card::{ActivatedAbilityDefinition, TapCost},
+            payment::Toward,
+            predicate::CardPredicate,
+        },
+        Env,
+    };
+    let player = PlayerId(0);
+    let mut env = Env::new(353, false, false);
+    env.reset(vec![
+        PlayerConfig::new(
+            "payer",
+            [("Mountain".into(), 34), ("Gray Ogre".into(), 6)].into(),
+        ),
+        PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
+    ])
+    .unwrap();
+    let game = env.fixture_game_mut();
+    game.keep_opening_hands();
+    while !game.can_cast_sorceries(player) {
+        step_offer(game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    game.scenario_clear_hand(player);
+    game.mana_floats[player.0] = crate::state::player::ManaFloats::All;
+    let source = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let helpers = [(); 2].map(|_| {
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap()
+    });
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let source_object = game.permanent_object(source).unwrap();
+    game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{R}"),
+        costs: vec![
+            PaymentCost::source(How::Exerted),
+            PaymentCost::Tap(
+                TapCost {
+                    predicate: CardPredicate::creature(),
+                    count: 2,
+                    another: false,
+                },
+                Toward::Printed,
+            ),
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("RRR"))].into(),
+        ..Default::default()
+    }];
+    hand_card(game, player, "Gray Ogre");
+    game.refresh_priority_actions(player);
+    step_offer(game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(
+        game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == source),
+    );
+    let tapped = game.permanent_object(helpers[0]).unwrap();
+    step_offer(
+        game,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == tapped),
+    );
+    let context = |game: &Game| {
+        assert!(matches!(
+            game.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::ManaUpfront { tap_remaining: 1, ref activation, .. } if activation.exert_source
+        ));
+        serde_json::to_value(game.decision_context(player).unwrap()).unwrap()
+    };
+    let live = context(game);
+    let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    let cold = restored.fixture_game_mut();
+    assert_eq!(context(cold), live);
+
+    let game = env.fixture_game_mut();
+    let exerted = program(&PaymentCost::source(How::Exerted)).unwrap();
+    check_views(game, |input| {
+        if input.viewer == player {
+            assert!(
+                input.nodes.iter().any(|node| {
+                    matches!(node.data, NodeData::Effect(_))
+                        && node
+                            .programs
+                            .iter()
+                            .any(|p| p.windows(exerted.len()).any(|w| w == exerted))
+                }),
+                "the announced ability shows the exert cost"
+            );
+        }
+    });
+    let mut observed = game.fork_observed();
+    let mut unobserved = game.fork_unobserved();
+    let slot = step_offer(game, |a| matches!(a, Action::SelectCard { .. }));
+    let expected = witness(game).legal_surface.hash;
+    for branch in [cold, &mut observed, &mut unobserved] {
+        branch.step(slot).unwrap();
+        assert_eq!(witness(branch).legal_surface.hash, expected);
+    }
+}
+
 #[test]
 fn brynhildr_input_carries_put_lore_counter_on_source() {
     use crate::state::{
@@ -5502,7 +5677,12 @@ fn input_player_schedule_and_permanent_use_facts_reach_the_board() {
         .counters
         .change(CounterKind::Poison, 2);
     game.state.players[player.0].enduring_story = true;
+    game.state.players[player.0].citys_blessing = true;
     game.state.players[player.0].speed = 3;
+    game.state.players[player.0].dungeon = crate::state::dungeon::PlayerDungeon {
+        current: Some((crate::state::dungeon::DungeonId::TombOfAnnihilation, 2)),
+        completed: 0b001,
+    };
     game.state.mark_speed_trigger_fired(player);
     game.state
         .turn
@@ -5698,7 +5878,18 @@ fn input_player_schedule_and_permanent_use_facts_reach_the_board() {
             assert!(player
                 .programs
                 .contains(&vec![TextTerm::EnduringStory.word()]));
+            assert!(player
+                .programs
+                .contains(&vec![TextTerm::CitysBlessing.word()]));
             assert!(player.programs.contains(&fact(TextTerm::Speed, number(3))));
+            let mut marker = number(2);
+            marker.extend(number(2));
+            assert!(player
+                .programs
+                .contains(&fact(TextTerm::VentureMarker, marker)));
+            assert!(player
+                .programs
+                .contains(&fact(TextTerm::CompletedDungeons, number(1))));
             assert!(player
                 .programs
                 .contains(&vec![TextTerm::SpeedTriggerFired.word()]));
@@ -7154,6 +7345,12 @@ fn trigger_sources(game: &Game) -> Vec<ObjectId> {
         .collect()
 }
 
+fn replay_resolution(game: &mut Game, replay: &mut Game) {
+    for _ in 0..2 {
+        replay_choice(game, replay, pass_priority);
+    }
+}
+
 // Replay each native choice through the semantic offer at the same slot.
 fn replay_choice(game: &mut Game, replay: &mut Game, choose: impl Fn(&Action) -> bool) {
     use crate::{decision::Command, search_state::witness};
@@ -7229,12 +7426,6 @@ fn offspring_ability_loss_entry_views_and_replay() {
             predicate::CardPredicate,
         },
     };
-    fn resolve_top(game: &mut Game, replay: &mut Game) {
-        for _ in 0..2 {
-            replay_choice(game, replay, pass_priority);
-        }
-    }
-
     #[derive(Clone, Copy, PartialEq)]
     enum Entry {
         Paid,
@@ -7309,7 +7500,7 @@ fn offspring_ability_loss_entry_views_and_replay() {
                     matches!(a, Action::PayCost { .. })
                 }
             });
-            resolve_top(&mut game, &mut replay);
+            replay_resolution(&mut game, &mut replay);
 
             let check = |game: &Game, stacked: bool, expected: &[(i32, bool)]| {
                 check_views(game, |input| {
@@ -7362,11 +7553,11 @@ fn offspring_ability_loss_entry_views_and_replay() {
                         matches!(a, Action::Decline { .. })
                     });
                 }
-                resolve_top(&mut game, &mut replay);
+                replay_resolution(&mut game, &mut replay);
                 check(&game, true, &[(0, true)]);
             }
             if triggered {
-                resolve_top(&mut game, &mut replay);
+                replay_resolution(&mut game, &mut replay);
                 check(&game, false, &[(0, case == Respond), (1, false)]);
             }
         }
@@ -7808,6 +7999,278 @@ fn glimpse_of_nature_keeps_its_source_through_ordering_and_stacking() {
     }
 }
 
+fn ironworks_fixture(payment: ManaPayment, skip_trivial: bool) -> (Game, [PermanentId; 4]) {
+    let me = PlayerId(0);
+    let names = [
+        "Mox Opal",
+        "Krark-Clan Ironworks",
+        "Myr Retriever",
+        "Scrap Trawler",
+        "Chromatic Sphere",
+    ];
+    let mut game = priority_fixture(&names);
+    game.skip_trivial = skip_trivial;
+    game.mana_payment[me.0] = payment;
+    let board =
+        std::array::from_fn(|i| game.scenario_force_battlefield(me, names[i], true).unwrap());
+    hand_card(&mut game, me, "Chromatic Sphere");
+    game.refresh_priority_actions(me);
+    (game, board)
+}
+
+/// Mid-payment for Chromatic Sphere, with Krark-Clan Ironworks still offered
+/// after `{1}` is covered (CR 601.2g-h), every consumer of the decision agrees:
+/// both viewers' policy input in both layouts, the semantic frame, and forks.
+#[test]
+fn krark_clan_ironworks_payment_window_reads_the_same_everywhere() {
+    use crate::search_state::witness;
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let (mut game, [opal, kci, _, _]) = ironworks_fixture(payment, false);
+        step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+        if payment == ManaPayment::Manual {
+            step_offer(
+                &mut game,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == opal),
+            );
+            // Opal taps for one mana of any color: the color is the player's pick.
+            check_views(&game, |_| {});
+            step_offer(&mut game, |a| {
+                matches!(a, Action::ChooseMode { mode: 0, .. })
+            });
+        }
+        let has_kci =
+            game.action_space().unwrap().actions.iter().any(
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == kci),
+            );
+        // Automatic payment pays {1} itself; only manual keeps the window open.
+        assert_eq!(
+            has_kci,
+            payment == ManaPayment::Manual,
+            "{payment:?}: {:?}",
+            game.action_space().unwrap().actions
+        );
+        check_views(&game, |_| {});
+        // Forks offer the same decisions and stay in lockstep with the original.
+        let mut observed = game.fork_observed();
+        let mut unobserved = game.fork_unobserved();
+        for fork in [&observed, &unobserved] {
+            assert_eq!(
+                fork.action_space().unwrap().actions,
+                game.action_space().unwrap().actions,
+                "{payment:?}"
+            );
+        }
+        let pay = |a: &Action| matches!(a, Action::PayCost { .. } | Action::PassPriority { .. });
+        let slot = step_offer(&mut game, pay);
+        observed.step(slot).unwrap();
+        unobserved.step(slot).unwrap();
+        // Same step, same outcome: pool, stack, and the next legal surface.
+        for fork in [&observed, &unobserved] {
+            assert_eq!(
+                fork.state.players[0].mana_pool.total(),
+                game.state.players[0].mana_pool.total(),
+                "{payment:?}"
+            );
+            assert_eq!(fork.state.stack_objects.len(), 1, "{payment:?}");
+            assert_eq!(
+                witness(fork).legal_surface.hash,
+                witness(&game).legal_surface.hash,
+                "{payment:?}"
+            );
+        }
+        assert_eq!(game.state.stack_objects.len(), 1);
+    }
+}
+
+/// Only the forced final sacrifice may disappear under trivial skipping.
+#[test]
+fn krark_clan_ironworks_sacrifices_through_env_semantic_commands_under_skip_trivial() {
+    use crate::{agent::action::ActionSpaceKind, decision::Command, Env};
+
+    for skip_trivial in [false, true] {
+        let (game, [opal, kci, retriever, trawler]) =
+            ironworks_fixture(ManaPayment::Manual, skip_trivial);
+        let sacrifices = [retriever, opal, trawler, kci];
+        let mut env = Env::new(1, skip_trivial, false);
+        env.game = Some(game);
+        let mut chosen = 0;
+        for _ in 0..40 {
+            let game = env.game.as_ref().unwrap();
+            let space = game.action_space().unwrap();
+            check_views(game, |_| {});
+            if space.kind == ActionSpaceKind::OrderTriggers {
+                break;
+            }
+            assert_eq!(
+                game.fork_unobserved().action_space().unwrap().actions,
+                space.actions
+            );
+            let frame = game.semantic_decision_frame().unwrap();
+            let slot = space
+                .actions
+                .iter()
+                .position(|a| match a {
+                    Action::CastSpell { .. } => true,
+                    Action::ActivateAbility { permanent, .. } => *permanent == kci,
+                    Action::SelectCard { object, .. } => {
+                        game.permanent_object(sacrifices[chosen]) == Some(*object)
+                    }
+                    Action::ChooseMode { mode: 0, .. } => true,
+                    _ => false,
+                })
+                .unwrap_or_else(|| panic!("unexpected payment offers: {:?}", space.actions));
+            if matches!(space.actions[slot], Action::SelectCard { .. }) {
+                chosen += 1;
+            }
+            env.step_semantic_command(&Command {
+                command_id: format!("kci-{}", frame.revision),
+                expected_revision: frame.revision,
+                offer_id: frame.offers[slot].id.0,
+                object_preconditions: vec![],
+            })
+            .unwrap();
+        }
+        let game = env.game.as_ref().unwrap();
+        let space = game.action_space().unwrap();
+        assert_eq!(space.kind, ActionSpaceKind::OrderTriggers);
+        assert_eq!(chosen, if skip_trivial { 3 } else { 4 });
+        assert_eq!(space.actions.len(), 4);
+        for first in 0..space.actions.len() {
+            let mut branch = game.fork_unobserved();
+            branch.step(first).unwrap();
+            check_views(&branch, |_| {});
+        }
+    }
+}
+
+/// A cold `GameSnapshot` restore at every decision of Chromatic Sphere's
+/// payment (mid-payment through the Krark-Clan Ironworks sacrifices and at
+/// `OrderTriggers`) offers the same actions and projects the same observation
+/// and policy input in both layouts as the live game, and stays in lockstep
+/// when both take the same step.
+#[test]
+fn krark_clan_ironworks_payment_survives_a_cold_snapshot_restore() {
+    use crate::agent::{action::ActionSpaceKind, env::Env};
+    let (mut game, _) = ironworks_fixture(ManaPayment::Manual, false);
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    let mut live = Env::new(1, false, false);
+    live.game = Some(game);
+    let same = |live: &mut Env, restored: &mut Env, at: &str| {
+        let (live_game, cold) = (live.fixture_game_mut(), restored.fixture_game_mut());
+        assert_eq!(
+            cold.action_space().unwrap(),
+            live_game.action_space().unwrap(),
+            "{at}"
+        );
+        for card_frames in [false, true] {
+            assert_eq!(
+                admitted_input(cold, card_frames),
+                admitted_input(live_game, card_frames),
+                "{at} card_frames={card_frames}"
+            );
+        }
+        for player in 0..2 {
+            assert_eq!(
+                restored.observation_for_player(player).unwrap(),
+                live.observation_for_player(player).unwrap(),
+                "{at} viewer {player}"
+            );
+        }
+    };
+
+    let (mut mid_payment, mut ordering) = (0, 0);
+    for _ in 0..40 {
+        let space = live.fixture_game_mut().action_space().unwrap().clone();
+        let mut restored = live
+            .snapshot()
+            .unwrap()
+            .restore(Default::default())
+            .unwrap();
+        same(&mut live, &mut restored, &format!("{:?}", space.kind));
+        let ordering_window = space.kind == ActionSpaceKind::OrderTriggers;
+        if ordering_window {
+            ordering += 1;
+        } else {
+            mid_payment += 1;
+        }
+        // Both continue with the same step and still agree.
+        let slot = space
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::ActivateAbility { .. }))
+            .unwrap_or(0);
+        live.fixture_game_mut().step(slot).unwrap();
+        restored.fixture_game_mut().step(slot).unwrap();
+        same(&mut live, &mut restored, &format!("after step {slot}"));
+        if ordering_window {
+            break;
+        }
+    }
+    assert!(mid_payment >= 4, "restored mid-payment: {mid_payment}");
+    assert_eq!(ordering, 1, "restored at OrderTriggers");
+}
+
+/// With `{1}` already floating when Chromatic Sphere is activated, the cost
+/// is covered at once (CR 601.2g-h): Manual keeps Mox Opal and Krark-Clan
+/// Ironworks offered beside `PayCost`; Auto commits the payment itself.
+#[test]
+fn floating_mana_keeps_the_window_open_for_manual_and_commits_for_auto() {
+    let me = PlayerId(0);
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut game = priority_fixture(&["Mox Opal", "Krark-Clan Ironworks", "Chromatic Sphere"]);
+        game.mana_payment[me.0] = payment;
+        for name in ["Mox Opal", "Krark-Clan Ironworks"] {
+            game.scenario_force_battlefield(me, name, true).unwrap();
+        }
+        game.scenario_force_battlefield(me, "Chromatic Sphere", true)
+            .unwrap();
+        game.state.players[0].mana_pool.add(&Mana::parse("1"), None);
+        game.refresh_priority_actions(me);
+        step_offer(&mut game, |a| matches!(a, Action::ActivateAbility { .. }));
+        let actions = game.action_space().unwrap().actions.clone();
+        let offers_sources = actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateAbility { .. }));
+        let offers_pay = actions.iter().any(|a| matches!(a, Action::PayCost { .. }));
+        if payment == ManaPayment::Manual {
+            assert!(offers_sources && offers_pay, "{actions:?}");
+            check_views(&game, |_| {});
+        } else {
+            assert!(!offers_sources, "{actions:?}");
+        }
+    }
+}
+
+/// Control: with no Krark-Clan Ironworks or Mox Opal on the board, casting
+/// Chromatic Sphere from a basic land asks for no decision beyond the cast
+/// and the land tap, in both payment modes.
+#[test]
+fn an_ordinary_land_cast_offers_no_extra_payment_decisions() {
+    let me = PlayerId(0);
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut game = priority_fixture(&["Island", "Chromatic Sphere"]);
+        game.mana_payment[me.0] = payment;
+        game.scenario_force_battlefield(me, "Island", true).unwrap();
+        hand_card(&mut game, me, "Chromatic Sphere");
+        game.refresh_priority_actions(me);
+        step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+        let mut decisions = 0;
+        while game.state.stack_objects.is_empty() {
+            let space = game.action_space().unwrap();
+            check_views(&game, |_| {});
+            let slot = space
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::ActivateAbility { .. }))
+                .unwrap_or(0);
+            game.step(slot).unwrap();
+            decisions += 1;
+            assert!(decisions <= 1, "{payment:?}: {:?}", game.action_space());
+        }
+        assert_eq!(game.state.stack_objects.len(), 1, "{payment:?}");
+    }
+}
+
 fn investigators(game: &Game) -> Vec<PlayerId> {
     game.state
         .events
@@ -8011,5 +8474,432 @@ fn open_decklists_keep_hidden_agendas_private_until_reveal() {
                 }
             }
         }
+    }
+}
+
+/// CR 701.49a, 309.4: a venture's dungeon choice is a `ChooseOption` offer per
+/// dungeon, and a room's ability waits on the stack as a `DungeonRoom` trigger;
+/// both project, admit and encode under either `card_frames` layout.
+#[test]
+fn input_projects_venture_choice_and_room_trigger() {
+    use crate::{
+        flow::decision::Decision,
+        state::{ability::Effect, dungeon::DungeonId},
+    };
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&[]);
+    let options = DungeonId::ALL
+        .iter()
+        .map(|&dungeon| vec![Effect::EnterRoom { dungeon, room: 0 }])
+        .collect();
+    game.suspend_rule_decision(Decision::ChooseOption { player, options });
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        assert_eq!(
+            offers(&input).count(),
+            DungeonId::ALL.len(),
+            "frames={card_frames}"
+        );
+    }
+
+    let mut game = priority_fixture(&[]);
+    game.enter_room(player, DungeonId::LostMineOfPhandelver, 0);
+    let _ = game.flush_triggers();
+    assert_eq!(game.state.stack_objects.len(), 1);
+    game.refresh_priority_actions(player);
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        assert!(
+            input.nodes.iter().any(
+                |node| matches!(&node.data, NodeData::Effect(effect) if effect.stack_depth == 1)
+            ),
+            "frames={card_frames}"
+        );
+    }
+}
+
+#[test]
+fn mana_split_projects_remaining_and_chosen_colors() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::mana::{Color, Colors},
+    };
+
+    let mut root = priority_fixture(&[]);
+    root.run_frame(EffectFrame::new(
+        PlayerId(0),
+        vec![Effect::AddManaCombination {
+            amount: 4.into(),
+            colors: Colors::from(Color::COLORS),
+            restriction: None,
+        }],
+    ));
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+
+    let pick = |game: &Game, index: usize| {
+        let mut next = game.fork_unobserved();
+        next.execute_decision_action(&game.action_space().unwrap().actions[index])
+            .unwrap();
+        next.publish_action_space(next.suspended_decision_action_space().unwrap());
+        next
+    };
+    let white = pick(&root, 0);
+    let ww = pick(&white, 0);
+    let wu = pick(&white, 1);
+    let uu = pick(&pick(&root, 1), 0);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        for frames in [false, true] {
+            let check = |game: &Game, remaining, chosen| {
+                let input = project_for_player(game, viewer, 64, frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                let actions = game.action_space().unwrap();
+                let count = if actions.player == Some(viewer) {
+                    actions.actions.len()
+                } else {
+                    0
+                };
+                assert_eq!(offers(&input).count(), count);
+                assert_eq!(input.ask.remaining, Some(remaining));
+                let NodeData::Turn(turn) = &input.nodes[input.turn].data else {
+                    panic!()
+                };
+                assert_eq!(turn.remaining, remaining);
+                let mut expected = vec![AskTerm::AddMana.word()];
+                expected.extend(program(&Mana::parse(chosen)).unwrap());
+                expected.extend(number(remaining));
+                assert_eq!(ask_text(&input), expected);
+                input
+            };
+            check(&root, 4, "");
+            assert_ne!(check(&white, 3, "W"), check(&ww, 2, "WW"));
+            assert_ne!(check(&wu, 2, "WU"), check(&uu, 2, "UU"));
+        }
+    }
+}
+
+#[test]
+fn intrepid_adversary_offers_only_payable_counts_to_the_chooser() {
+    let mut game = priority_fixture(&["Intrepid Adversary"]);
+    let player = PlayerId(0);
+    hand_card(&mut game, player, "Intrepid Adversary");
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("WWWWWW"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    for _ in 0..4 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let actions = &game.action_space().unwrap().actions;
+    assert!(matches!(
+        actions.as_slice(),
+        [
+            Action::ChooseMode { mode: 1, .. },
+            Action::ChooseMode { mode: 2, .. },
+            Action::Decline { .. }
+        ]
+    ));
+    assert_eq!(
+        game.action_description(&actions[1]).as_deref(),
+        Some("Pay {2}{W}{W} (2 times)")
+    );
+    for card_frames in [false, true] {
+        for viewer in [player, PlayerId(1)] {
+            let input = project_for_player(&game, viewer, usize::MAX, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(offers(&input).count(), if viewer == player { 3 } else { 0 });
+        }
+    }
+    let hash = game.state.deterministic_hash();
+    for mode in [0, 3, 128, usize::MAX] {
+        assert!(game
+            .execute_decision_action(&Action::ChooseMode { player, mode })
+            .is_err());
+        assert_eq!(game.state.deterministic_hash(), hash);
+    }
+}
+
+#[test]
+fn delve_offers_exclude_reserved_cards_in_both_frame_layouts() {
+    let payer = PlayerId(0);
+    let teval = "Teval, Arbiter of Virtue";
+    let mut game = priority_fixture(&[
+        teval,
+        "Gray Ogre",
+        "Forest",
+        "Mountain",
+        "Opt",
+        "Counterspell",
+    ]);
+    game.scenario_force_battlefield(payer, teval, true).unwrap();
+    let spell = hand_card(&mut game, payer, "Gray Ogre");
+    hand_card(&mut game, PlayerId(1), "Counterspell");
+    let [reserved, second, spare] = ["Forest", "Mountain", "Opt"].map(|name| {
+        let card = hand_card(&mut game, payer, name);
+        game.move_object(card, ZoneType::Graveyard)
+    });
+    game.state.mana_pool_mut(payer).add(&Mana::parse("R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+
+    for pick in [reserved, second] {
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == pick),
+        );
+        let pending = pick == reserved;
+        let actions = &game.action_space().unwrap().actions;
+        for frames in [false, true] {
+            let input = admitted_input(&game, frames);
+            assert!(offers(&input)
+                .map(|edge| edge.offered.unwrap())
+                .eq(0..actions.len()));
+            if pending {
+                use crate::state::{mana::Color, payment::Toward};
+                let mut remaining = vec![second, spare];
+                for edge in offers(&input) {
+                    let Action::SelectCard { object, .. } = actions[edge.offered.unwrap()] else {
+                        panic!("expected a delve payment")
+                    };
+                    assert!(remaining.contains(&object));
+                    remaining.retain(|&id| id != object);
+                    assert_eq!(
+                        input.nodes[edge.target].definition,
+                        Some(game.state[object].definition_id.0)
+                    );
+                    assert_eq!(
+                        edge.literal,
+                        program(&(Toward::Delve, Color::Generic)).unwrap()
+                    );
+                }
+                assert!(remaining.is_empty());
+            } else {
+                assert!(actions
+                    .iter()
+                    .any(|a| matches!(a, Action::PassPriority { .. })));
+            }
+            let count = |zone: ZoneType, owned| {
+                input
+                    .nodes
+                    .iter()
+                    .filter_map(|node| {
+                        let NodeData::Object(data) = &node.data else {
+                            return None;
+                        };
+                        if data.zone != zone as i32 + 1 || data.viewer_owns != owned {
+                            return None;
+                        }
+                        assert_eq!(node.definition.is_some(), owned == 1);
+                        Some(node.count)
+                    })
+                    .sum::<f32>()
+            };
+            assert_eq!(count(ZoneType::Hand, 0), 1.);
+            assert_eq!(count(ZoneType::Graveyard, 1), if pending { 3. } else { 1. });
+            assert_eq!(count(ZoneType::Exile, 1), if pending { 0. } else { 2. });
+        }
+    }
+}
+
+/// CR 113.6b + CR 205.1b: Grist in hand projects its off-battlefield face (a
+/// 1/1 Insect creature) to every consumer, with and without card frames.
+#[test]
+fn grist_in_hand_projects_its_off_battlefield_face_in_every_consumer() {
+    let mut game = priority_fixture(&["Grist, the Hunger Tide"]);
+    let grist = hand_card(&mut game, PlayerId(0), "Grist, the Hunger Tide");
+    game.scenario_refresh_priority().unwrap();
+    let definition = game.state[grist].definition_id.0;
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let row = input
+            .nodes
+            .iter()
+            .find_map(|node| match &node.data {
+                NodeData::Object(data)
+                    if node.definition == Some(definition)
+                        && data.zone == ZoneType::Hand as i32 + 1 =>
+                {
+                    Some(data)
+                }
+                _ => None,
+            })
+            .expect("Grist in hand");
+        // Frames carry the off-battlefield body; without them a hand row has none.
+        let body = if card_frames { (1, 1) } else { (0, 0) };
+        assert_eq!((row.power, row.toughness), body, "frames={card_frames}");
+    }
+    let view = Observation::for_player(&game, PlayerId(0));
+    let card = view
+        .agent_cards
+        .iter()
+        .find(|c| c.name == "Grist, the Hunger Tide")
+        .expect("observed Grist");
+    assert_eq!((card.power, card.toughness), (1, 1));
+}
+
+/// CR 702.151b + CR 611.2b: a reconfigured Lion Sash's `WhileAttached` effect
+/// (and the other source/affected-bound durations) is an admitted program word
+/// with and without card frames.
+#[test]
+fn bound_continuous_durations_are_admitted_in_both_frame_layouts() {
+    let mut game = priority_fixture(&["Lion Sash"]);
+    let sash = game
+        .scenario_force_battlefield(PlayerId(0), "Lion Sash", true)
+        .unwrap();
+    let object = game.state.permanents[sash].as_ref().unwrap().object;
+    for duration in [
+        EffectDuration::WhileAttached,
+        EffectDuration::WhileYouControlAffected,
+        EffectDuration::WhileSourceTapped,
+    ] {
+        game.apply_continuous(
+            Some(object),
+            PlayerId(0),
+            [Affected::Object(object)],
+            Modification::RemoveTypes(vec![crate::state::card::CardType::Creature]),
+            duration,
+        );
+    }
+    game.scenario_refresh_priority().unwrap();
+    for card_frames in [false, true] {
+        admitted_input(&game, card_frames);
+    }
+}
+
+/// CR 700.3: Liliana of the Veil's `-6` permanent-pile decisions (`PartitionPiles`
+/// and `ChoosePile` with `PileOutcome::SacrificeChosen`) admit cleanly in both
+/// frame layouts — including the `"unassigned permanents"` execution field.
+#[test]
+fn liliana_permanent_piles_admit_in_both_frame_layouts() {
+    use crate::flow::decision::{Decision, PileOutcome};
+    use crate::state::ability::PlayerSelector;
+    let mut game = priority_fixture(&["Liliana of the Veil", "Island", "Swamp"]);
+    let _p1 = game
+        .scenario_force_battlefield(PlayerId(1), "Island", false)
+        .unwrap();
+    let _p2 = game
+        .scenario_force_battlefield(PlayerId(1), "Swamp", false)
+        .unwrap();
+    let frame = crate::flow::decision::EffectFrame::new(
+        PlayerId(0),
+        vec![Effect::SeparatePiles {
+            look: 0,
+            public: true,
+            permanents_of: Some(PlayerSelector::EachOpponent),
+        }],
+    );
+    game.run_frame(frame);
+    if let Some(space) = game.suspended_decision_action_space() {
+        game.publish_action_space(space);
+    }
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        Some(Decision::PartitionPiles {
+            outcome: PileOutcome::SacrificeChosen,
+            ..
+        })
+    ));
+    for card_frames in [false, true] {
+        admitted_input(&game, card_frames);
+    }
+    // Assign the two permanents to pile 1 and pile 2, then verify ChoosePile.
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 0, .. })
+    });
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        Some(Decision::ChoosePile {
+            outcome: PileOutcome::SacrificeChosen,
+            ..
+        })
+    ));
+    for card_frames in [false, true] {
+        admitted_input(&game, card_frames);
+    }
+}
+
+/// CR 111.10i + CR 701.53a: a transformed Incubator token (`Phyrexian Token`,
+/// `DefinitionKind::TokenBackFace`) reports `is_token: true` in its public
+/// definition and admits cleanly across both policy-input frame layouts.
+#[test]
+fn incubator_back_face_projects_as_token_in_both_frame_layouts() {
+    let mut game = priority_fixture(&["Sunfall"]);
+    let frame = crate::flow::decision::EffectFrame::new(
+        PlayerId(0),
+        vec![Effect::Incubate {
+            count: crate::state::ability::EffectValue::Fixed(2),
+            token: "token.incubator".to_owned(),
+        }],
+    );
+    game.run_frame(frame);
+    let incubator = game
+        .iter_battlefield_permanents(PlayerId(0))
+        .find(|&id| {
+            let object = game.state.permanents[id].as_ref().unwrap().object;
+            game.state[object].name == "Incubator Token"
+        })
+        .expect("Incubator token on battlefield");
+    // Transform the Incubator token to its Phyrexian Token back face.
+    let object = game.state.permanents[incubator].as_ref().unwrap().object;
+    game.transform_permanent(incubator, crate::flow::zones::TransformCause::Instruction);
+    game.scenario_refresh_priority().unwrap();
+    let back_def_id = game.state[object].definition_id;
+    let pub_def = default_content_pack()
+        .public_definition(back_def_id)
+        .expect("public definition for Phyrexian Token");
+    assert_eq!(pub_def["name"], serde_json::json!("Phyrexian Token"));
+    assert_eq!(pub_def["is_token"], serde_json::json!(true));
+    let view = Observation::for_player(&game, PlayerId(0));
+    let perm = view
+        .agent_permanents
+        .iter()
+        .find(|p| p.back_face_up == Some(true))
+        .expect("observed Phyrexian Token");
+    assert!(perm.is_token);
+    for card_frames in [false, true] {
+        admitted_input(&game, card_frames);
+    }
+}
+
+/// CR 702.81a: Wrenn and Six's emblem grants Retrace to instants and sorceries
+/// in the graveyard and admits cleanly in both policy-input frame layouts.
+#[test]
+fn wrenn_and_six_emblem_retrace_admits_in_both_frame_layouts() {
+    let mut game = priority_fixture(&["Wrenn and Six", "Lightning Bolt", "Mountain"]);
+    let frame = crate::flow::decision::EffectFrame::new(
+        PlayerId(0),
+        vec![Effect::CreateEmblem {
+            key: "emblem.wrenn_and_six".to_owned(),
+        }],
+    );
+    game.run_frame(frame);
+    let bolt = hand_card(&mut game, PlayerId(0), "Lightning Bolt");
+    let _bolt = game.move_object(bolt, ZoneType::Graveyard);
+    let _land = hand_card(&mut game, PlayerId(0), "Mountain");
+    game.state
+        .mana_pool_mut(PlayerId(0))
+        .add(&Mana::parse("R"), None);
+    game.scenario_refresh_priority().unwrap();
+    assert!(
+        game.action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::CastSpell { .. })),
+        "Retrace should offer casting Lightning Bolt from the graveyard"
+    );
+    for card_frames in [false, true] {
+        admitted_input(&game, card_frames);
     }
 }

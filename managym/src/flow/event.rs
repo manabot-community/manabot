@@ -405,6 +405,12 @@ pub enum GameEvent {
         #[serde(skip)]
         cards: Vec<(ObjectId, ZoneType)>,
     },
+    /// Cards put into a library in one batch, each with the zone it left.
+    /// Built for trigger matching.
+    CardsPutIntoLibrary {
+        #[serde(skip)]
+        cards: Vec<(ObjectId, ZoneType)>,
+    },
     /// Trigger occurrence for one permanent dealt damage in a damage batch,
     /// summed across its sources (CR 510.2).
     PermanentDealtDamage {
@@ -565,6 +571,7 @@ pub enum EventKind {
     CrewsOrSaddles,
     LastCounterRemoved,
     CardsExiled,
+    CardsPutIntoLibrary,
     PermanentTurnedFaceUp,
     Investigated,
 
@@ -604,6 +611,7 @@ impl GameEvent {
             GameEvent::CardsDiscarded { .. } => EventKind::CardsDiscarded,
             GameEvent::CardsLeftGraveyard { .. } => EventKind::CardsLeftGraveyard,
             GameEvent::CardsExiled { .. } => EventKind::CardsExiled,
+            GameEvent::CardsPutIntoLibrary { .. } => EventKind::CardsPutIntoLibrary,
             GameEvent::PermanentDealtDamage { .. } => EventKind::PermanentDealtDamage,
             GameEvent::ExiledCardPlayed { .. } => EventKind::ExiledCardPlayed,
             GameEvent::LandPlayed { .. } => EventKind::LandPlayed,

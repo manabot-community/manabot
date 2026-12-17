@@ -132,14 +132,14 @@ fn teval_grants_delve_and_takes_life_equal_to_mana_value() {
             .spent
             .contributed(How::Exiled, Toward::Delve)
             .collect();
-        assert_eq!(exiled.len(), 2, "auto={auto}");
+        assert_eq!(exiled, [graveyard[0], graveyard[2]], "auto={auto}");
         assert_eq!(spell.spent.contributions().len(), 2);
         for object in &exiled {
             assert!(s
                 .game()
                 .state
                 .zones
-                .contains(*object, ZoneType::Exile, PlayerId(0)));
+                .contains(now(&s, *object), ZoneType::Exile, PlayerId(0)));
         }
         s.assert_zone_size(0, ZoneType::Graveyard, 1);
         let context = s.game().decision_context(PlayerId(0)).unwrap();
@@ -287,6 +287,7 @@ fn teval_thrill_discards_hill_giant_then_delves_it() {
         spell
             .spent
             .contributed(How::Exiled, Toward::Delve)
+            .map(|paid| s.game().state.zones.successor(paid).unwrap())
             .collect::<Vec<_>>(),
         [now(&s, giant)]
     );
@@ -3733,6 +3734,7 @@ fn windcrag_siege_mardu_respects_a_once_each_turn_attack_trigger() {
         Modification::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::OnceEachTurn {
                 condition: Box::new(TriggerCondition::attacks(TriggerSubject::This, Per::Object)),
+                max: 1,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(3)].into(),
@@ -10267,4 +10269,108 @@ fn call_the_spirit_dragons_skips_a_dragon_that_cant_have_counters() {
         .sum();
     assert_eq!(total, 4);
     assert!(!s.game().is_game_over());
+}
+
+/// CR 601.2g–h, 702.66a, 603.2c. The additional cost supplies a new
+/// graveyard appearance (CR 400.7) to the same delve batch in either order.
+#[test]
+fn teval_delves_an_arriving_card_and_a_graveyard_card_together() {
+    for (name, land) in [
+        ("Deadly Dispute", "Swamp"),
+        ("Thrill of Possibility", "Mountain"),
+    ] {
+        for arriving_first in [false, true] {
+            let mut s = five_color_unfunded_setup(&[
+                name,
+                "Thalia, Guardian of Thraben",
+                "Teval, Arbiter of Virtue",
+                "Laelia, the Blade Reforged",
+                "Gray Ogre",
+                "Hill Giant",
+            ]);
+            s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+            s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+            let laelia = s.force_permanent_on_battlefield(0, "Laelia, the Blade Reforged");
+            s.force_permanent_on_battlefield(0, land);
+            let spell = force_new_card_in_hand(&mut s, 0, name);
+            let arriving = if name == "Deadly Dispute" {
+                let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                card_of(&s, ogre)
+            } else {
+                force_new_card_in_hand(&mut s, 0, "Gray Ogre")
+            };
+            let old = plant_in_graveyard(&mut s, 0, "Hill Giant");
+            let old = now(&s, old);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            cast_card(&mut s, spell);
+            select_card(&mut s, arriving);
+            let order = if arriving_first {
+                [arriving, old]
+            } else {
+                [old, arriving]
+            };
+            select_card(&mut s, order[0]);
+            s.assert_zone_size(0, ZoneType::Exile, 0);
+            select_card(&mut s, order[1]);
+            let zones = &s.game().state.zones;
+            let paid = top_spell(&s)
+                .spent
+                .contributed(How::Exiled, Toward::Delve)
+                .collect::<Vec<_>>();
+            assert_eq!(paid.len(), 2);
+            assert!(paid.contains(&old));
+            for card in [old, arriving] {
+                let exiled = now(&s, card);
+                assert!(paid
+                    .iter()
+                    .any(|&payer| zones.successor(payer) == Some(exiled)));
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            }
+            settle(&mut s);
+            assert_eq!(
+                counters(&s, laelia),
+                1,
+                "{name}, arriving first = {arriving_first}"
+            );
+        }
+    }
+}
+
+/// CR 603.2c. Each payment triggers both graveyard and exile watchers once.
+#[test]
+fn separate_delve_payments_each_trigger_once_after_manual_spending() {
+    let mut s = five_color_unfunded_setup(&[
+        "Teval, Arbiter of Virtue",
+        "Attuned Hunter",
+        "Ketramose, the New Dawn",
+        "Laelia, the Blade Reforged",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    s.force_permanent_on_battlefield(0, "Ketramose, the New Dawn");
+    let hunter = s.force_permanent_on_battlefield(0, "Attuned Hunter");
+    let laelia = s.force_permanent_on_battlefield(0, "Laelia, the Blade Reforged");
+    plant_in_graveyard(&mut s, 0, "Island");
+    for (count, names) in [(1, ["Gray Ogre", "Forest"]), (2, ["Swamp", "Plains"])] {
+        let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        let cards = names.map(|name| plant_in_graveyard(&mut s, 0, name));
+        s.set_player_mana_pool(0, "CWR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, giant);
+        for card in cards {
+            select_card(&mut s, card);
+        }
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        assert!(offer_labels(&s)
+            .iter()
+            .any(|label| label.starts_with("Spend {C}")));
+        s.assert_zone_size(0, ZoneType::Graveyard, 3);
+        spend_colorless(&mut s);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+        assert_eq!(counters(&s, hunter), count);
+        assert_eq!(counters(&s, laelia), count);
+    }
 }

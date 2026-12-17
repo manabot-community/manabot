@@ -564,13 +564,20 @@ impl Game {
         let round = self.state.turn.own_turn_round(active.0);
         // CR 603.7b: a wait for "your next turn" ends with that turn, even
         // one that ended before its end step (CR 725.1).
+        let turn_number = self.state.turn.turn_number;
         let ends = |trigger: &DelayedTrigger| {
             trigger.expiry == DelayedExpiry::ThisTurn
-                || trigger.controller == active
-                    && matches!(
-                        trigger.event,
-                        DelayedTriggerEvent::OnTurn { turn, .. } if turn <= round
-                    )
+                || match trigger.event {
+                    DelayedTriggerEvent::OnTurn {
+                        turn,
+                        any_player: true,
+                        ..
+                    } => turn <= turn_number,
+                    DelayedTriggerEvent::OnTurn { turn, .. } => {
+                        trigger.controller == active && turn <= round
+                    }
+                    _ => false,
+                }
         };
         if self.state.delayed_triggers.iter().any(ends) {
             self.state

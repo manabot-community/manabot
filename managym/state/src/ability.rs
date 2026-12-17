@@ -476,6 +476,10 @@ pub enum TriggerCarrier<C = TriggerCondition> {
     Condition(C),
     Delayed,
     Reflexive,
+    /// CR 309.4: a dungeon room's ability. It belongs to the venture marker,
+    /// not to any object, so the trigger has no source. It names its room so
+    /// CR 704.5t can tell the bottommost room's ability from an earlier one.
+    DungeonRoom(crate::dungeon::DungeonId, u8),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
@@ -498,6 +502,9 @@ impl InlineTrigger {
                 TriggerCarrier::Condition(condition) => TriggerCarrier::Condition(condition),
                 TriggerCarrier::Delayed => TriggerCarrier::Delayed,
                 TriggerCarrier::Reflexive => TriggerCarrier::Reflexive,
+                TriggerCarrier::DungeonRoom(dungeon, room) => {
+                    TriggerCarrier::DungeonRoom(*dungeon, *room)
+                }
             },
             program: &self.body.program,
             intervening_if: self.body.intervening_if.as_ref(),
@@ -627,7 +634,13 @@ pub enum TriggerCondition {
     Trains { subject: TriggerSubject },
     /// Trigger at most once per exact source incarnation (or grant clock) each
     /// turn, regardless of wrapper order or trigger doublers.
-    OnceEachTurn { condition: Box<TriggerCondition> },
+    OnceEachTurn {
+        condition: Box<TriggerCondition>,
+        /// CR 603.2: "triggers only twice each turn" caps at `max`.
+        #[author(default = 1)]
+        #[serde(skip_serializing_if = "is_one_trigger")]
+        max: u8,
+    },
     /// "When [condition]": a state trigger (CR 603.8) of a battlefield
     /// source, asked of its source rather than an event ("When there are
     /// four or more page counters on Mazemind Tome"). It triggers whenever
@@ -687,12 +700,20 @@ pub enum TriggerCondition {
         per: Per,
     },
     /// "When [subject] leaves the battlefield": to any other zone, looking
-    /// back in time (CR 603.10a).
+    /// back in time (CR 603.10a). `per` is `Batch` for "one or more ...
+    /// leave" (CR 603.2c): once for the simultaneous departures.
     LeavesTheBattlefield {
         subject: TriggerSubject,
         /// Destination zone ("is put into a hand from the battlefield").
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to: Option<ZoneType>,
+        /// A destination that does not count ("without dying": any zone but
+        /// the graveyard, CR 700.4).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        except_to: Option<ZoneType>,
+        #[author(default = Per::Object)]
+        #[serde(default, skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever [subject] attacks" (CR 508.1, after the declare-attackers
     /// turn-based action). `per` says whether it triggers once for each
@@ -980,7 +1001,18 @@ pub enum TriggerCondition {
     /// "Whenever one or more cards are put into exile from [from]": once for
     /// each simultaneous move, looking back to the sources before it (CR
     /// 603.10a). Tokens are not cards.
-    PutIntoExile { from: ZoneSet },
+    PutIntoExile {
+        from: ZoneSet,
+        /// Whose cards: owned by this actor relative to the watcher's
+        /// controller ("one or more cards you own are put into exile").
+        #[author(default = Actor::AnyPlayer)]
+        #[serde(skip_serializing_if = "Actor::is_any")]
+        whose: Actor,
+    },
+    /// "Whenever one or more cards are put into a library from anywhere
+    /// but a library": once for each simultaneous move, looking back to the
+    /// sources before it (CR 603.10a). Tokens are not cards (CR 111.7).
+    PutIntoLibrary,
     /// "Whenever [subject] deals combat damage to [to]" (CR 510.2), with
     /// prevented damage excluded. `to` is a player matching that actor, or
     /// `None` for any recipient ("deals combat damage"); then each creature
@@ -1125,6 +1157,11 @@ pub enum Condition {
     /// "As long as you have an enduring story" (CR 702.195a): the
     /// controller has the designation, which lasts for the rest of the game.
     HasEnduringStory,
+    /// "As long as you've completed a dungeon" (CR 309.7).
+    CompletedDungeon,
+    /// "if you have the city's blessing" (CR 702.131c): the controller has
+    /// the designation, which lasts for the rest of the game.
+    HasCitysBlessing,
     /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
     /// has maximum speed. Graveyard abilities read the card owner's speed.
     HasMaxSpeed,
@@ -1160,7 +1197,10 @@ pub enum Condition {
     /// "If this spell is the first spell you've cast this game" (CR 601.2i):
     /// this spell's own cast was its controller's first, asked of the spell
     /// itself so a later response cast changes nothing. A copy was never
-    /// cast (CR 707.10), so it is not.
+    /// cast (CR 707.10), so it is not. Asked while the cast is announced
+    /// (CR 601.2b, "if you haven't cast a spell this game" as an alternative
+    /// cost's gate), no cast is recorded yet and the cast about to be
+    /// recorded would be the first.
     FirstSpellOfGame,
     /// "if you've cast another [predicate] spell this turn": a recorded cast
     /// other than the resolving spell. A copy of a spell was never cast (CR
@@ -1544,6 +1584,8 @@ impl DayNight {
 #[author(default)]
 pub enum AttackedKind {
     Player,
+    /// A player or a planeswalker (CR 506.3a), not a battle.
+    PlayerOrPlaneswalker,
     #[default]
     Any,
 }
@@ -1875,6 +1917,8 @@ impl Condition {
             | Self::ControlsDistinctNamesAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }
             | Self::HasEnduringStory
+            | Self::CompletedDungeon
+            | Self::HasCitysBlessing
             | Self::HasMaxSpeed
             | Self::AttackedThisCombat(_)
             | Self::AttackingYou(_)
@@ -1939,7 +1983,7 @@ impl Condition {
             Self::CastAnotherThisTurn(predicate) => {
                 Needs::SOURCE.union(Needs::predicate(predicate))
             }
-            Self::CastFrom { .. } | Self::FirstSpellOfGame => Needs::SOURCE,
+            Self::CastFrom { .. } => Needs::SOURCE,
             Self::TriggeringHadCounters => Needs::TRIGGERING,
             Self::TriggeringMatches(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))
@@ -1976,6 +2020,8 @@ impl Condition {
             } => Needs::predicate(predicate),
             Self::YourTurn
             | Self::HasEnduringStory
+            | Self::CompletedDungeon
+            | Self::HasCitysBlessing
             | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)
@@ -1989,6 +2035,7 @@ impl Condition {
             | Self::PerformedThisTurn { .. }
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
+            | Self::FirstSpellOfGame
             | Self::BentAllFourThisTurn => Needs::default(),
         }
     }
@@ -2284,6 +2331,9 @@ pub enum TurnCount {
     /// Permanents put into their owner's hand from the battlefield, tokens
     /// included (CR 400.3, 111.7), whoever returned them.
     PermanentsReturnedToHand,
+    /// Creatures that left the battlefield under the player's control to any
+    /// zone, tokens included (CR 400.7, 603.10a).
+    CreaturesLeft,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -2575,6 +2625,10 @@ pub enum PlayerSelector {
     /// The controller of the frame's primary target permanent or spell, as
     /// it is or last existed ("its controller").
     TargetController,
+    /// "That player or that permanent's controller" (Chain Lightning): the
+    /// frame's primary target when it is a player, else its controller as
+    /// it is or last existed (CR 608.2h).
+    TargetOrController,
     /// The owner of the frame's primary target.
     TargetOwner,
     /// The owners of the objects `what` names ("the exiled card's owner",
@@ -2598,6 +2652,10 @@ pub enum PlayerSelector {
     /// player is dealt damage this way", CR 120.3), after prevention and
     /// redirection.
     DamagedThisWay,
+    /// The player controlling the resolving ability or spell, named from
+    /// inside a `ForPlayer` that has switched `You` to another player ("that
+    /// player may have you draw a card", CR 113.8).
+    ResolvingController,
 }
 
 /// Which mana types [`Effect::AddManaOfType`] offers.
@@ -2651,12 +2709,14 @@ impl PlayerSelector {
             Self::Target(_)
             | Self::TargetClause(_)
             | Self::TargetController
+            | Self::TargetOrController
             | Self::TargetOwner
             | Self::Accepting
             | Self::Declining
             | Self::EnchantedPlayer
             | Self::SourceOwner
             | Self::ChosenPlayer
+            | Self::ResolvingController
             | Self::DamagedThisWay => Needs::FRAME,
             Self::OwnerOf(what) => Needs::FRAME.union(what.needs()),
         }
@@ -2677,14 +2737,16 @@ impl PlayerSelector {
             | Self::Target(_)
             | Self::TargetClause(_)
             | Self::TargetController
+            | Self::TargetOrController
             | Self::TargetOwner
             | Self::Accepting
             | Self::Declining
+            | Self::ResolvingController
             | Self::DamagedThisWay => false,
         }
     }
 
-    fn is_you(&self) -> bool {
+    pub fn is_you(&self) -> bool {
         *self == Self::You
     }
 
@@ -2709,6 +2771,7 @@ impl PlayerSelector {
             | Self::TriggeringController
             | Self::TargetClause(_)
             | Self::TargetController
+            | Self::TargetOrController
             | Self::TargetOwner
             | Self::Accepting
             | Self::Declining
@@ -2716,6 +2779,7 @@ impl PlayerSelector {
             | Self::SourceOwner
             | Self::ChosenPlayer
             | Self::OwnerOf(_)
+            | Self::ResolvingController
             | Self::DamagedThisWay => None,
         }
     }
@@ -3165,6 +3229,9 @@ pub enum EffectValue {
     /// The number of card types the spell being cast shares with cards
     /// exiled with the cost reduction's source (CR 607.2a, 205.2a).
     SharedCardTypesWithExiledWithSource,
+    /// The number of distinct card types among cards still exiled with the
+    /// source's linked ability (CR 607.2a, 205.2a).
+    CardTypesAmongExiledWithSource,
     /// Excess damage (CR 120.4a) the resolution's latest damage instruction
     /// dealt to its permanent; 0 outside a resolution.
     ExcessDamage,
@@ -3226,6 +3293,9 @@ pub enum EffectValue {
     Player {
         who: PlayerSelector,
         quantity: PlayerQuantity,
+        /// How the per-player quantities combine; `Max` reads "the most life".
+        #[serde(default, skip_serializing_if = "Aggregate::is_sum")]
+        aggregate: Aggregate,
     },
     /// "Each graveyard with `cards` or more cards in it": the number of
     /// players whose graveyard holds at least that many cards.
@@ -3255,6 +3325,9 @@ pub enum EffectValue {
     AttackedThisTurn(Box<CardPredicate>),
     /// Number of kicker costs paid for the spell (CR 702.33d, 702.33e).
     TimesKicked,
+    /// How many times the resolving `OptionalPayment { repeat }` was paid
+    /// (CR 118.12).
+    TimesPaid,
 }
 
 /// One cost element (CR 118.1), wherever it is paid: an activation's cost,
@@ -3441,6 +3514,14 @@ pub enum PaymentCost {
         color: Color,
         min_symbols: u16,
     },
+    /// "Exile any number of [predicate] cards from your graveyard with
+    /// [N] or more card types among them" (CR 205.2a, 702.138a): cards are
+    /// chosen one at a time and the payer may stop once the chosen cards
+    /// hold `min_types` distinct card types; all are exiled together.
+    ExileFromGraveyardCardTypes {
+        predicate: CardPredicate,
+        min_types: u8,
+    },
     /// CR 608.2g, 202.1: pay the named object’s mana cost, reduced by
     /// up to this much generic mana. Read the cost during resolution.
     ObjectManaCost {
@@ -3493,7 +3574,8 @@ impl PaymentCost {
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardCardTypes { .. } => false,
         }
     }
 
@@ -3670,6 +3752,7 @@ impl PaymentCost {
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardCardTypes { .. }
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
             | Self::AnyOf(_)
@@ -3779,6 +3862,26 @@ impl serde::Serialize for EntryCounters {
             (&self.kind, &self.count).serialize(serializer)
         }
     }
+}
+
+/// Where a countered spell goes instead of its owner's graveyard
+/// (CR 701.6a, 614.1a).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum CounterDestination {
+    /// "Put it into its owner's hand instead" (Remand).
+    Hand,
+    /// "Put it on top of its owner's library instead" (Memory Lapse).
+    LibraryTop,
 }
 
 /// Where in a library a moved or ordered card goes.
@@ -3939,6 +4042,11 @@ pub enum ObjectSelector {
         /// way", CR 108.3), read where `you` is the resolving player.
         #[serde(skip_serializing_if = "Actor::is_any")]
         owned_by: Actor,
+        /// Only permanents this player now controls (CR 108.4), read where
+        /// `you` is the resolving player: a delayed return that checks the
+        /// moved permanent is still under your control.
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
+        controlled_by: Actor,
     },
     /// Cards the resolving player owns in a zone. Hidden selection retains
     /// the zone provenance across sampled worlds.
@@ -4086,6 +4194,7 @@ impl ObjectSelector {
             predicate: Box::new(predicate),
             in_zone: None,
             owned_by: Actor::AnyPlayer,
+            controlled_by: Actor::AnyPlayer,
         }
     }
 
@@ -4730,6 +4839,11 @@ pub enum Effect {
         /// A stated end replaces the usual shuffle-into-library movement.
         #[serde(skip_serializing_if = "Option::is_none")]
         library_end: Option<LibraryEnd>,
+        /// "Just beneath the top X cards" (CR 401.5): overrides `library_end`
+        /// with the depth read as the instruction resolves; 0 is the top and
+        /// a library with fewer cards takes the bottom.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        library_depth: Option<Box<EffectValue>>,
         what: ObjectSelector,
         to: ZoneType,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -4857,6 +4971,12 @@ pub enum Effect {
     },
     OptionalPayment {
         cost: Box<PaymentCost>,
+        /// "Any number of times" (CR 118.12): the controller keeps paying
+        /// `cost` until declining or unable; `if_paid` then runs once,
+        /// reading the count as `TimesPaid`, and `if_declined` runs if it
+        /// was never paid.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        repeat: bool,
         if_paid: Vec<Effect>,
         if_declined: Vec<Effect>,
     },
@@ -5137,6 +5257,10 @@ pub enum Effect {
     /// runs from this source as that turn begins, so its end-of-turn effects
     /// and this-turn delayed triggers belong to that turn and no other.
     TakeExtraTurn {
+        /// Who takes the turn ("target player takes an extra turn").
+        #[author(default = PlayerSelector::You)]
+        #[serde(skip_serializing_if = "PlayerSelector::is_you")]
+        who: PlayerSelector,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         during: Vec<Effect>,
     },
@@ -5306,6 +5430,13 @@ pub enum Effect {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         optional: bool,
     },
+    /// "Look at" cards (CR 701.20 distinguishes it from revealing): only the
+    /// effect's controller learns them, and nothing is revealed. Cards in
+    /// another player's hand become known to the controller as definition
+    /// minima; the controller's own cards teach nobody anything.
+    LookAt {
+        what: ObjectSelector,
+    },
     /// "You may [effects]. Do this only once each turn." Offered only while
     /// the exact source has not taken this ability's option this turn; only
     /// accepting spends it. If it is the whole triggered program, accepting
@@ -5385,6 +5516,12 @@ pub enum Effect {
         /// against the spell on the stack; `None` keeps the graveyard.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         exile_if: Option<Box<CardPredicate>>,
+        /// "If that spell is countered this way, put it [into its owner's
+        /// hand / on top of its owner's library] instead of into that
+        /// player's graveyard" (CR 701.6a, 614.1a). A spell that is not
+        /// countered stays on the stack.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<CounterDestination>,
     },
     /// The selected players draw in APNAP order (CR 121.2c).
     DrawCards {
@@ -5453,6 +5590,14 @@ pub enum Effect {
     /// Fabricate N (CR 702.123a): put N +1/+1 counters on the source
     /// or create N Servo artifact creature tokens.
     Fabricate {
+        count: EffectValue,
+        #[serde(rename = "token_name")]
+        token: String,
+    },
+    /// "Incubate N" (CR 701.53a): create an Incubator token (CR 111.10i)
+    /// that enters with N +1/+1 counters, N read once as the instruction
+    /// resolves. Incubate 0 creates it with no counters.
+    Incubate {
         count: EffectValue,
         #[serde(rename = "token_name")]
         token: String,
@@ -5557,6 +5702,17 @@ pub enum Effect {
         delta: i8,
         floor: u8,
     },
+    /// CR 701.49a: venture into the dungeon. The controller moves their marker
+    /// to the entry room of a dungeon they choose, or down an arrow from the
+    /// room it is on.
+    VentureIntoTheDungeon,
+    /// CR 701.49b-c: put the venture marker on `room` of `dungeon`, then the
+    /// room's ability triggers (CR 309.4). Produced by venturing as the option
+    /// the player picks.
+    EnterRoom {
+        dungeon: crate::dungeon::DungeonId,
+        room: u8,
+    },
     /// Evaluate the count once, then perform the instruction that many times.
     Repeat {
         count: EffectValue,
@@ -5570,6 +5726,8 @@ pub enum Effect {
         n: u32,
         #[author(rename = "then")]
         effect: Box<Effect>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        otherwise: Vec<Effect>,
     },
     /// Scry `count` (CR 701.22), with arbitrary top and bottom ordering.
     Scry {
@@ -5580,10 +5738,16 @@ pub enum Effect {
     /// The controller privately splits their library prefix, or reveals it
     /// for an opponent to split. The other player chooses a pile for the
     /// controller's hand. The rest go to the controller's graveyard.
+    ///
+    /// With `permanents_of`, the controller instead separates all permanents
+    /// that player controls into two piles and that player sacrifices every
+    /// permanent in the pile of their choice (CR 700.3).
     SeparatePiles {
         look: usize,
         #[serde(default, skip_serializing_if = "crate::is_zero")]
         public: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        permanents_of: Option<PlayerSelector>,
     },
     /// Surveil `count` (CR 701.25): look at the top cards and put any
     /// number of them into the graveyard, then order the kept cards on top.
@@ -5861,6 +6025,11 @@ pub enum DelayedEvent {
     /// current turn doesn't count, and a next turn without the event ends the
     /// wait.
     OnYourNextTurn(Box<TriggerCondition>),
+    /// A [`TriggerCondition`] matched only during the very next turn, whoever
+    /// takes it ("at the beginning of the next turn's upkeep", CR 603.7): the
+    /// current turn doesn't count, and a next turn without the event ends the
+    /// wait.
+    OnNextTurn(Box<TriggerCondition>),
     /// Any ordinary [`TriggerCondition`], matched by the shared trigger matcher.
     /// The event supplies context, separate from captured subjects.
     Whenever(Box<TriggerCondition>),
@@ -5874,6 +6043,7 @@ pub enum DelayedEventRef<'a> {
     Dies,
     DiesUnderControl(Actor),
     OnYourNextTurn(&'a TriggerCondition),
+    OnNextTurn(&'a TriggerCondition),
     Whenever(&'a TriggerCondition),
 }
 
@@ -5883,6 +6053,7 @@ impl DelayedEvent {
             Self::Dies => DelayedEventRef::Dies,
             Self::DiesUnderControl(actor) => DelayedEventRef::DiesUnderControl(*actor),
             Self::OnYourNextTurn(condition) => DelayedEventRef::OnYourNextTurn(condition),
+            Self::OnNextTurn(condition) => DelayedEventRef::OnNextTurn(condition),
             Self::Whenever(condition) => DelayedEventRef::Whenever(condition),
         }
     }
@@ -6944,7 +7115,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
             | Self::SacrificePower { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardCardTypes { .. } => false,
         }
     }
 
@@ -6989,7 +7161,8 @@ impl PaymentCost {
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardCardTypes { .. } => false,
         }
     }
 }
@@ -7291,7 +7464,7 @@ impl Effect {
                         .is_some_and(|condition| condition.reads(read))
                         || program.reads(read))
             }
-            Self::TakeExtraTurn { during } => read.is_source() && read.in_effects(during),
+            Self::TakeExtraTurn { during, .. } => read.is_source() && read.in_effects(during),
             Self::PutCounters { .. }
             | Self::PutCountersFrom { .. }
             | Self::Tap { .. }
@@ -7342,6 +7515,7 @@ impl Effect {
             | Self::Reveal { .. }
             | Self::RevealUntil { .. }
             | Self::RevealHandDiscardChosen { .. }
+            | Self::LookAt { .. }
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
@@ -7350,6 +7524,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
@@ -7359,6 +7534,8 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::Repeat { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
@@ -7458,6 +7635,7 @@ impl Effect {
             | Self::MillCards { count: amount, .. }
             | Self::Earthbend { count: amount, .. }
             | Self::Amass { count: amount, .. }
+            | Self::Incubate { count: amount, .. }
             | Self::Endure { count: amount, .. }
             | Self::Fabricate { count: amount, .. }
             | Self::Scry { count: amount }
@@ -7526,6 +7704,7 @@ impl Effect {
             | Self::Reveal { .. }
             | Self::RevealUntil { .. }
             | Self::RevealHandDiscardChosen { .. }
+            | Self::LookAt { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::If { .. }
             | Self::RepeatWhile { .. }
@@ -7539,6 +7718,8 @@ impl Effect {
             | Self::RestoreController(_)
             | Self::BindColor { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
@@ -7705,6 +7886,7 @@ impl Effect {
             | Self::ShuffleGraveyardIntoLibrary
             | Self::Reveal { .. }
             | Self::RevealHandDiscardChosen { .. }
+            | Self::LookAt { .. }
             | Self::WhenYouDo { .. }
             | Self::DealDamage { .. }
             | Self::Counter { .. }
@@ -7715,6 +7897,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Endure { .. }
             | Self::Fabricate { .. }
             | Self::Attach { .. }
@@ -7724,6 +7907,8 @@ impl Effect {
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
@@ -7830,6 +8015,7 @@ impl Effect {
             | Effect::Earthbend { what: selector, .. }
             | Effect::DiscardCards { what: selector }
             | Effect::Reveal { what: selector }
+            | Effect::LookAt { what: selector }
             | Effect::Remember { what: selector }
             | Effect::RecordSourceChoice { what: selector }
             | Effect::MayLookAtWhileExiled { what: selector, .. }
@@ -7893,6 +8079,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Fabricate { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ForPlayer { .. }
@@ -7901,6 +8088,8 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
@@ -7937,6 +8126,7 @@ impl Effect {
             Self::Discard { who, .. }
             | Self::DiscardHand { who }
             | Self::DrawCards { who, .. }
+            | Self::TakeExtraTurn { who, .. }
             | Self::Sacrifice { who, .. }
             | Self::ExchangeLifeTotals { with: who }
             | Self::RevealTopCrossLoseLife { players: who }
@@ -7979,6 +8169,8 @@ impl Effect {
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
             | Self::Train
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::ShareAbilities { .. }
             | Self::PutCountersFrom { .. }
             | Self::Tap { .. }
@@ -8015,7 +8207,6 @@ impl Effect {
             | Self::MayExileTriggeringWithSource
             | Self::ChooseExiledWithSource { .. }
             | Self::HaveAbilitiesOf { .. }
-            | Self::TakeExtraTurn { .. }
             | Self::EndTheTurn
             | Self::ForEachColor { .. }
             | Self::LoseGame
@@ -8033,6 +8224,7 @@ impl Effect {
             | Self::ShuffleGraveyardIntoLibrary
             | Self::OwnerPutsIntoLibrary { .. }
             | Self::Reveal { .. }
+            | Self::LookAt { .. }
             | Self::RevealUntil { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::WhenYouDo { .. }
@@ -8044,6 +8236,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Endure { .. }
             | Self::Fabricate { .. }
             | Self::Attach { .. }
@@ -8334,6 +8527,7 @@ impl Effect {
             | Self::RecordSourceChoice { .. }
             | Self::Reveal { .. }
             | Self::RevealHandDiscardChosen { .. }
+            | Self::LookAt { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::WhenYouDo { .. }
             | Self::If { .. }
@@ -8345,6 +8539,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Endure { .. }
             | Self::Fabricate { .. }
             | Self::Attach { .. }
@@ -8356,6 +8551,8 @@ impl Effect {
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
@@ -8519,7 +8716,10 @@ impl Effect {
 
     /// "Take an extra turn after this one."
     pub fn take_extra_turn() -> Self {
-        Effect::TakeExtraTurn { during: Vec::new() }
+        Effect::TakeExtraTurn {
+            who: PlayerSelector::You,
+            during: Vec::new(),
+        }
     }
 
     /// "Sacrifice this."
@@ -8878,6 +9078,7 @@ impl Effect {
             unrevealed,
             face_down: false,
             library_end: None,
+            library_depth: None,
             what,
             to,
             tapped: false,
@@ -8931,6 +9132,7 @@ impl Effect {
             unrevealed: false,
             face_down: false,
             library_end: Some(end),
+            library_depth: None,
             what,
             to: ZoneType::Library,
             tapped: false,
@@ -8972,6 +9174,7 @@ impl Effect {
                 unrevealed: false,
                 face_down: false,
                 library_end: None,
+                library_depth: None,
                 what: ObjectSelector::Moved,
                 to: ZoneType::Battlefield,
                 tapped: false,
@@ -9010,6 +9213,7 @@ impl Effect {
             attacking_player: None,
             attach_to: None,
             library_end: None,
+            library_depth: None,
         }
     }
 
@@ -9056,6 +9260,7 @@ impl Effect {
             unrevealed: false,
             face_down: false,
             library_end: None,
+            library_depth: None,
             what,
             to: ZoneType::Battlefield,
             tapped,
@@ -9091,6 +9296,7 @@ impl Effect {
             unrevealed: false,
             face_down: false,
             library_end: None,
+            library_depth: None,
             what,
             to: ZoneType::Exile,
             tapped: false,
@@ -9113,6 +9319,7 @@ impl Effect {
                 unrevealed: false,
                 face_down: true,
                 library_end: None,
+                library_depth: None,
                 what,
                 to: ZoneType::Exile,
                 tapped: false,
@@ -9175,7 +9382,11 @@ impl Effect {
 
 impl EffectValue {
     pub fn player(who: PlayerSelector, quantity: PlayerQuantity) -> Self {
-        Self::Player { who, quantity }
+        Self::Player {
+            who,
+            quantity,
+            aggregate: Aggregate::Sum,
+        }
     }
 
     fn arithmetic(self, op: ArithmeticOp, right: impl Into<Self>) -> Self {
@@ -9244,7 +9455,10 @@ impl EffectValue {
             },
             Self::X => read == ContextRead::AnnouncedX,
             Self::TimesKicked => read == ContextRead::SourceCastPayment,
-            Self::SharedCardTypesWithExiledWithSource => read == ContextRead::SourceRecordedState,
+            Self::TimesPaid => false,
+            Self::SharedCardTypesWithExiledWithSource | Self::CardTypesAmongExiledWithSource => {
+                read == ContextRead::SourceRecordedState
+            }
             Self::StationAmount => read == ContextRead::PaidCost,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
                 read == ContextRead::SourceCastPayment
@@ -9304,8 +9518,10 @@ impl EffectValue {
                 Needs::FRAME.union(Needs::TRIGGERING)
             }
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
+            Self::CardTypesAmongExiledWithSource => Needs::SOURCE,
             Self::X
             | Self::TimesKicked
+            | Self::TimesPaid
             | Self::ChosenNumber
             | Self::TargetDivision
             | Self::ExcessDamage
@@ -9728,7 +9944,7 @@ impl TriggerCondition {
         match self {
             Self::WasCast { condition }
             | Self::WasCreated { condition }
-            | Self::OnceEachTurn { condition }
+            | Self::OnceEachTurn { condition, .. }
             | Self::FromZone { condition, .. }
             | Self::EnteredOrCastFrom { condition, .. }
             | Self::Prepared { condition }
@@ -9780,6 +9996,7 @@ impl TriggerCondition {
             | Self::DealsCombatDamage { .. }
             | Self::LeavesGraveyard { .. }
             | Self::PutIntoExile { .. }
+            | Self::PutIntoLibrary
             | Self::DealsDamage { .. }
             | Self::IsDealtDamage { .. }
             | Self::PlaysExiledWithThis { .. }
@@ -9981,6 +10198,7 @@ mod tests {
             },
             Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::LifeValue(Box::new(x()))),
+                repeat: false,
                 if_paid: vec![],
                 if_declined: vec![],
             },
@@ -10033,6 +10251,7 @@ mod tests {
             cost: Box::new(PaymentCost::LifeValue(Box::new(
                 ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
             ))),
+            repeat: false,
             if_paid: vec![],
             if_declined: vec![],
         };
@@ -10114,6 +10333,15 @@ mod tests {
         ] {
             assert_eq!(effect.declared_target(), Some(&spec));
         }
+        let look_at_selected = Effect::LookAt {
+            what: ObjectSelector::Selected,
+        };
+        assert!(look_at_selected.declared_target().is_none());
+        let look_at_target = Effect::LookAt {
+            what: ObjectSelector::target(spec.clone()),
+        };
+        assert_eq!(look_at_target.declared_target(), Some(&spec));
+        assert!(look_at_target.reads_target());
         let triggering = Effect::ControlPlayer {
             player: PlayerSelector::TriggeringPlayer,
             duration: PlayerControlDuration::NextTurn,
@@ -10222,6 +10450,7 @@ mod tests {
         };
         assert!(!prepared(TriggerCondition::YouCastThis).once_each_turn());
         assert!(prepared(TriggerCondition::OnceEachTurn {
+            max: 1,
             condition: Box::new(TriggerCondition::YouCastThis),
         })
         .once_each_turn());
@@ -10331,7 +10560,8 @@ mod tests {
     #[test]
     fn effects_report_values_durations_and_deferred_programs() {
         use super::{
-            ContextRead as R, Effect, EffectDuration, EffectValue, Modes, ObjectSelector, Program,
+            ContextRead as R, Effect, EffectDuration, EffectValue, Modes, ObjectSelector,
+            PlayerSelector, Program,
         };
         use crate::effect::{CopyException, Modification};
         use crate::permission::{PlayDuration, PlayTerms};
@@ -10430,6 +10660,7 @@ mod tests {
 
         // A delayed trigger runs later from this source, with only its reads.
         let delayed = Effect::TakeExtraTurn {
+            who: PlayerSelector::You,
             during: vec![Effect::Train],
         };
         assert!(delayed.reads(R::SourceObject));
@@ -10448,4 +10679,8 @@ impl crate::walk::Walk for AbilityKey {
         v.node(self);
         self.set.walk(v);
     }
+}
+
+fn is_one_trigger(max: &u8) -> bool {
+    *max == 1
 }

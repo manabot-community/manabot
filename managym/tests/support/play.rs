@@ -353,6 +353,14 @@ pub fn choose_mode(s: &mut Scenario, wanted: usize) {
     s.step_action(index);
 }
 
+/// Use fixed sources for an already committed manual resolution payment.
+/// Scenarios with trivial skipping off expose even a lone PayCost.
+pub fn pay_committed(s: &mut Scenario) {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(!has_action(s, |a| matches!(a, Action::Decline { .. })));
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
+}
+
 /// Follow the published labels through a grouped name or creature-type decision.
 pub fn choose_entry_value(s: &mut Scenario, value: &str) {
     loop {
@@ -479,6 +487,19 @@ pub fn select_card(s: &mut Scenario, object: ObjectId) {
         |a| matches!(a, Action::SelectCard { .. }),
     );
     s.step_action(i);
+}
+
+/// Select the first offered card until a payment that chooses cards (discard,
+/// sacrifice, exile from a graveyard) has been paid in full.
+pub fn select_cost_cards(s: &mut Scenario) {
+    while s
+        .action_space()
+        .actions
+        .first()
+        .is_some_and(|a| matches!(a, Action::SelectCard { .. }))
+    {
+        s.step_action(0);
+    }
 }
 
 /// Bind the exact object and revision for a published card selection.
@@ -1206,6 +1227,7 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
             effects: vec![Effect::Counter {
                 what: ObjectSelector::target(TargetSpec::ability()),
                 exile_if: None,
+                to: None,
             }]
             .into(),
             ..Default::default()

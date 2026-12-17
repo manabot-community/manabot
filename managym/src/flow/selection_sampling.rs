@@ -9,13 +9,18 @@
 //! exact-object mapping across active decisions, saved callers and captured
 //! bindings, so the same selection cannot acquire two meanings on resume.
 
-use std::{cell::OnceCell, collections::BTreeMap, ops::Range};
+use std::{
+    cell::{Cell, OnceCell},
+    collections::BTreeMap,
+    ops::Range,
+};
 
 use rand::{seq::SliceRandom, Rng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::{
     flow::{
+        cast_permission::FaceDownExile,
         decision::{
             CastOffer, Decision, EffectFrame, FrameCompletion, OfferedCards, ResolutionRef,
             SelectionDomain, SpendCompletion, SuspendedResolution,
@@ -41,6 +46,8 @@ use crate::{
 pub(crate) struct VisibleObjects<'a> {
     pub(crate) game: &'a Game,
     pub(crate) viewer: PlayerId,
+    checked_exile: Cell<bool>,
+    face_down: OnceCell<Vec<Option<&'a FaceDownExile>>>,
     public: OnceCell<Vec<ObjectId>>,
     opponent_hand: OnceCell<Vec<ObjectId>>,
     libraries: [OnceCell<Vec<ObjectId>>; 2],
@@ -48,6 +55,28 @@ pub(crate) struct VisibleObjects<'a> {
 }
 
 impl VisibleObjects<'_> {
+    pub(crate) fn hides_exiled_card(&self, object: ObjectId) -> bool {
+        let state = &self.game.state;
+        let records = &state.cast_permissions.face_down;
+        // A single lookup or a short list costs less than building the index.
+        if records.len() <= 16 || !self.checked_exile.replace(true) {
+            return self.game.hides_face_down_exile(object, self.viewer);
+        }
+        // Keep the first record for each live appearance (CR 400.7, 406.3).
+        let index = self.face_down.get_or_init(|| {
+            let mut index = vec![None; state.objects.len()];
+            for record in records {
+                if state.live(record.object).is_some() {
+                    index[record.object.slot()].get_or_insert(record);
+                }
+            }
+            index
+        });
+        index[object.slot()].is_some_and(|record| {
+            record.object == object && record.hidden_from(self.game, self.viewer)
+        })
+    }
+
     pub(crate) fn public(&self) -> &[ObjectId] {
         self.public
             .get_or_init(|| self.game.pending_public_objects())
@@ -704,6 +733,13 @@ impl Game {
             .objects
             .card_id(object)
             .expect("sampled physical card");
+        // CR 113.6b: the destination zone decides which face the row shows.
+        let zone = self
+            .state
+            .zones
+            .zone_of(object)
+            .unwrap_or(ZoneType::Library);
+        let row = row.face_in(zone).map_or(row, std::sync::Arc::new);
         self.state
             .entry_object_mut(object)
             .assign_hidden_printing(id, row);
@@ -717,32 +753,58 @@ impl Game {
         what: &ObjectSelector,
         frame: &EffectFrame,
     ) -> Vec<ObjectBinding> {
-        self.select(what, frame)
+        let objects = self.select(what, frame);
+        let viewers = [PlayerId(0), PlayerId(1)].map(|viewer| self.visible_objects(viewer));
+        let remembered = (objects.len() > 1 && frame.remembered.len() > 16).then(|| {
+            let mut index = BTreeMap::new();
+            for binding in &frame.remembered {
+                index.entry(binding.object).or_insert(binding);
+            }
+            index
+        });
+        let selected = (objects.len() > 1
+            && frame.selected_from.is_some()
+            && frame.selected.len() > 16)
+            .then(|| {
+                frame
+                    .selected
+                    .iter()
+                    .copied()
+                    .collect::<std::collections::BTreeSet<_>>()
+            });
+        objects
             .into_iter()
             .map(|object| {
-                if let Some(binding) = frame
-                    .remembered
-                    .iter()
-                    .find(|binding| binding.object == object)
-                {
+                let known = viewers
+                    .each_ref()
+                    .map(|visible| visible.sees_printing(object));
+                let existing = match &remembered {
+                    Some(index) => index.get(&object).copied(),
+                    None => frame
+                        .remembered
+                        .iter()
+                        .find(|binding| binding.object == object),
+                };
+                if let Some(binding) = existing {
                     let mut binding = binding.clone();
-                    for viewer in [PlayerId(0), PlayerId(1)] {
-                        binding.known_to[viewer.0] |= self.sees_printing(object, viewer);
+                    for (previous, now) in binding.known_to.iter_mut().zip(known) {
+                        *previous |= now;
                     }
                     return binding;
                 }
+                let source = frame.selected_from.as_ref().filter(|_| match &selected {
+                    Some(index) => index.contains(&object),
+                    None => frame.selected.contains(&object),
+                });
                 let zone = self.state.zones.zone_of(object);
                 let selection = zone
                     .filter(|zone| matches!(zone, ZoneType::Hand | ZoneType::Library))
                     .map(|zone| ZoneSelection {
                         owner: self.state[object].owner,
                         zone,
-                        predicate: frame
-                            .selected_from
-                            .as_ref()
+                        predicate: source
                             .filter(|source| {
-                                frame.selected.contains(&object)
-                                    && source.zone == zone
+                                source.zone == zone
                                     && self.object_matches_predicate(
                                         object,
                                         &source.predicate,
@@ -756,11 +818,9 @@ impl Game {
                     object,
                     selection,
                     known_to: [PlayerId(0), PlayerId(1)].map(|viewer| {
-                        self.sees_printing(object, viewer)
-                            || frame.selected_from.as_ref().is_some_and(|source| {
-                                self.shares_information(viewer, source.owner)
-                                    && frame.selected.contains(&object)
-                            })
+                        known[viewer.0]
+                            || source
+                                .is_some_and(|source| self.shares_information(viewer, source.owner))
                     }),
                 }
             })
@@ -861,6 +921,8 @@ impl Game {
         VisibleObjects {
             game: self,
             viewer,
+            checked_exile: Cell::new(false),
+            face_down: OnceCell::new(),
             public: OnceCell::new(),
             opponent_hand: OnceCell::new(),
             libraries: Default::default(),

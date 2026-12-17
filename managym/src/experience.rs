@@ -705,9 +705,18 @@ pub struct LegacyPlayerView {
     /// The enduring story designation (CR 702.195a).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub enduring_story: bool,
+    /// The city's blessing designation (CR 702.131b).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub citys_blessing: bool,
     /// Speed (CR 702.179); `0` is no speed.
     #[serde(default, skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
+    /// CR 309.7: (dungeon ordinal, room index) of the venture marker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub venture_marker: Option<(u8, u8)>,
+    /// CR 309.7: bit per dungeon ordinal this player has completed.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub completed_dungeons: u8,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hexproof: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

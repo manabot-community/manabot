@@ -314,6 +314,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     permanents_returned_to_hand: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
+    creatures_left: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -703,7 +704,12 @@ class LegacyPlayerView(ProtocolModel):
         default=False, exclude_if=lambda value: not value
     )
     enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
+    citys_blessing: bool = Field(default=False, exclude_if=lambda value: not value)
     speed: UInt8 = Field(default=0, exclude_if=lambda value: not value)
+    venture_marker: tuple[UInt8, UInt8] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    completed_dungeons: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     combat_mana: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -772,7 +778,12 @@ class LegacyPlayerView(ProtocolModel):
         default=False, exclude_if=lambda value: not value
     )
     enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
+    citys_blessing: bool = Field(default=False, exclude_if=lambda value: not value)
     speed: UInt8 = Field(default=0, exclude_if=lambda value: not value)
+    venture_marker: tuple[UInt8, UInt8] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    completed_dungeons: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     effects: list[ContinuousEffectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )

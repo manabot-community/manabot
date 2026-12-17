@@ -97,6 +97,21 @@
     "text_box": "Whenever a creature dies, target opponent loses 1 life and you gain 1 life."
   },
   {
+    "key": "emblem.jace_telepath_unbound",
+    "label": "Emblem — Jace, Telepath Unbound",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "program": [
+            {"effect": "MillCards", "player": {"Target": {"players": "Opponent"}}, "count": 5}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell, target opponent mills five cards."
+  },
+  {
     "key": "emblem.kaito_cunning_infiltrator",
     "label": "Emblem — Kaito, Cunning Infiltrator",
     "abilities": [
@@ -108,6 +123,35 @@
       }
     ],
     "text_box": "Whenever a player casts a spell, you create a 2/1 blue Ninja creature token."
+  },
+  {
+    "key": "emblem.tamiyo_seasoned_scholar",
+    "label": "Emblem — Tamiyo, Seasoned Scholar",
+    "statics": [{"static": "PlayerHas", "modification": {"MaxHandSize": "Unlimited"}}],
+    "text_box": "You have no maximum hand size."
+  },
+  {
+    "key": "emblem.teferi_hero_of_dominaria",
+    "label": "Emblem — Teferi, Hero of Dominaria",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you draw a card, exile target permanent an opponent controls."
   },
   {
     "key": "emblem.vivien_reid",
@@ -249,5 +293,50 @@
       }
     ],
     "text_box": "At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it's not a creature, it becomes a 0/0 Robot artifact creature."
+  },
+  {
+    "key": "emblem.wrenn_and_six",
+    "label": "Emblem — Wrenn and Six",
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "keyword": "Retrace",
+        "terms": {
+          "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+          "additional_costs": [{"cost": "DiscardMatching", "card_type": "Land"}]
+        }
+      }
+    ],
+    "text_box": "Instant and sorcery cards in your graveyard have retrace. (You may cast an instant or sorcery card from your graveyard by discarding a land card in addition to paying its other costs.)"
+  },
+  {
+    "key": "emblem.kaito_bane_of_nightmares",
+    "label": "Emblem — Kaito, Bane of Nightmares",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Ninja"}}
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Ninjas you control get +1/+1."
+  },
+  {
+    "key": "emblem.nissa_who_shakes_the_world",
+    "label": "Emblem — Nissa, Who Shakes the World",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+        },
+        "modifications": [{"AddKeywords": ["indestructible"]}]
+      }
+    ],
+    "text_box": "Lands you control have indestructible."
   }
 ]

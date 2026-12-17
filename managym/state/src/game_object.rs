@@ -429,6 +429,10 @@ pub struct PermanentLki {
     /// It had been dealt damage this turn.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dealt_damage_this_turn: bool,
+    /// It was saddled as it left (CR 702.171b), read by triggers that
+    /// resolve after it has gone (CR 608.2h).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub saddled: bool,
     /// Its power as it last existed ("that creature's power").
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub power: i32,
@@ -1149,6 +1153,18 @@ impl Object {
         // CR 111.12, 608.3f: the resolving copy's successor is a token.
         if to == ZoneType::Battlefield && self.kind == ObjectKind::Copy {
             self.kind = ObjectKind::Token;
+        }
+        self.show_zone_face(to);
+    }
+
+    /// CR 113.6b: a card whose printed face is its battlefield face shows
+    /// its other-zone characteristics everywhere else. A copy form keeps the
+    /// copied values (CR 707.2).
+    pub fn show_zone_face(&mut self, zone: ZoneType) {
+        if self.is_card() && self.form.is_none() {
+            if let Some(face) = self.definition.face_in(zone) {
+                self.definition = Arc::new(face);
+            }
         }
     }
 

@@ -389,6 +389,52 @@
     "text_box": "Whenever a player sacrifices a permanent, this creature deals 1 damage to any target."
   },
   {
+    "key": "war.narset_parter_of_veils",
+    "scryfall_id": "8c39f9b4-02b9-4d44-b8d6-4fd02ebbb0c5",
+    "name": "Narset, Parter of Veils",
+    "mana_cost": "{1}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Narset"],
+    "loyalty": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 4},
+            "predicate": {"none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]},
+            "max": 1,
+            "may": true,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ],
+            "if_declined": [
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {"static": "PlayerHas", "who": "Opponent", "modification": {"CantDrawMoreThan": 1}}
+    ],
+    "text_box": "Each opponent can't draw more than one card each turn.\n−2: Look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."
+  },
+  {
     "key": "war.narset_s_reversal",
     "scryfall_id": "63754036-d51e-47bb-925b-564d9dc922ff",
     "name": "Narset's Reversal",
@@ -404,6 +450,90 @@
       {"effect": "ChangeTarget", "what": "CreatedThisWay", "may_keep": true}
     ],
     "text_box": "Copy target instant or sorcery spell, then return it to its owner's hand. You may choose new targets for the copy."
+  },
+  {
+    "key": "war.nissa_who_shakes_the_world",
+    "scryfall_id": "f857bbe4-5619-4733-a0c7-69700f2ef4f3",
+    "name": "Nissa, Who Shakes the World",
+    "mana_cost": "{3}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Nissa"],
+    "loyalty": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "none_of": [{"card_type": "Creature"}],
+                "card_type": "Land"
+              },
+              "max": 1
+            },
+            "effects": [
+              {"effect": "Untap", "what": "Target"},
+              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 3},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": "BecomeCreature",
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddSubtypes": ["Elemental"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["haste", "vigilance"]},
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -8}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "CreateEmblem", "key": "emblem.nissa_who_shakes_the_world"},
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Forest"},
+            "max": 100,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "triggered_mana_abilities": [
+      {
+        "who": "You",
+        "predicate": {"card_type": "Land", "subtype": "Forest"},
+        "output": {"Fixed": "{G}"}
+      }
+    ],
+    "text_box": "Whenever you tap a Forest for mana, add an additional {G}.\n+1: Put three +1/+1 counters on up to one target noncreature land you control. Untap it. It becomes a 0/0 Elemental creature with vigilance and haste that's still a land.\n−8: You get an emblem with \"Lands you control have indestructible.\" Search your library for any number of Forest cards, put them onto the battlefield tapped, then shuffle."
   },
   {
     "key": "war.paradise_druid",
@@ -441,5 +571,182 @@
       }
     ],
     "text_box": "This creature has hexproof as long as it's untapped. (It can't be the target of spells or abilities your opponents control.)\n{T}: Add one mana of any color."
+  },
+  {
+    "key": "war.saheeli_sublime_artificer",
+    "scryfall_id": "5a10b543-d5d4-42a8-9ee8-dada59a2ad7e",
+    "name": "Saheeli, Sublime Artificer",
+    "mana_cost": "{1}{U/R}{U/R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Saheeli"],
+    "loyalty": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.servo_1_1_c", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Artifact"
+              },
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "BecomeCopy",
+                "what": {"ClauseTarget": 0},
+                "of": {"ClauseTarget": 1},
+                "exceptions": [{"AddTypes": ["Artifact"]}],
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast a noncreature spell, create a 1/1 colorless Servo artifact creature token.\n−2: Target artifact you control becomes a copy of another target artifact or creature you control until end of turn, except it's an artifact in addition to its other types."
+  },
+  {
+    "key": "war.tamiyo_collector_of_tales",
+    "scryfall_id": "76776b24-a2e1-4590-88e7-8a421baf2fc4",
+    "name": "Tamiyo, Collector of Tales",
+    "mana_cost": "{2}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Tamiyo"],
+    "loyalty": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseValue",
+            "kind": {"CardName": {"filter": "Nonland"}},
+            "effects": [
+              {"effect": "Reveal", "what": {"LibraryTop": 4}},
+              {
+                "effect": "Move",
+                "what": {
+                  "select": "Matching",
+                  "of": "CardsThisWay",
+                  "predicate": {"source_relation": "ChosenName"}
+                },
+                "to": "Hand"
+              },
+              {
+                "effect": "Move",
+                "what": {
+                  "select": "Matching",
+                  "of": "CardsThisWay",
+                  "predicate": {"none_of": [{"source_relation": "ChosenName"}]}
+                },
+                "to": "Graveyard"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Graveyard"], "whose": {"owned_by": "You"}},
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {"static": "PlayerHas", "modification": "OpponentEffectsCantCauseDiscard"},
+      {"static": "PlayerHas", "modification": "OpponentEffectsCantCauseSacrifice"}
+    ],
+    "text_box": "Spells and abilities your opponents control can't cause you to discard cards or sacrifice permanents.\n+1: Choose a nonland card name, then reveal the top four cards of your library. Put all cards with the chosen name from among them into your hand and the rest into your graveyard.\n−3: Return target card from your graveyard to your hand."
+  },
+  {
+    "key": "war.teferi_time_raveler",
+    "scryfall_id": "5cb76266-ae50-4bbc-8f96-d98f309b02d3",
+    "name": "Teferi, Time Raveler",
+    "mana_cost": "{1}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Teferi"],
+    "loyalty": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": {
+              "GrantStatic": {
+                "static": "CastSpellsAsThoughFlash",
+                "predicate": {"card_type": "Sorcery"}
+              }
+            },
+            "duration": "UntilYourNextTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "any_of": [
+                  {"card_type": "Artifact"},
+                  {"card_type": "Creature"},
+                  {"card_type": "Enchantment"}
+                ]
+              },
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          },
+          {"effect": "DrawCards", "count": 1}
+        ]
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "who": "Opponent", "modification": "CastOnlyAsSorcery"}],
+    "text_box": "Each opponent can cast spells only any time they could cast a sorcery.\n+1: Until your next turn, you may cast sorcery spells as though they had flash.\n−3: Return up to one target artifact, creature, or enchantment to its owner's hand. Draw a card."
   }
 ]

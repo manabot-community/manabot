@@ -199,6 +199,14 @@ pub enum Modification<N = i32> {
     /// protection's damage prevention don't apply while it lasts; other
     /// replacement effects on damage still do.
     DamageCantBePrevented(DamageKind),
+    /// Damage of `kind` dealt by `sources` can't be prevented, for the
+    /// controller of the static ("combat damage that would be dealt by
+    /// creatures you control can't be prevented", CR 615.12). Other damage
+    /// stays preventable.
+    SourcesDamageCantBePrevented {
+        kind: DamageKind,
+        sources: Box<crate::card::DamageSource>,
+    },
     /// Rules effect on the game: spells and abilities can't be countered
     /// (CR 101.2, 701.6). They stay legal targets and the countering object's
     /// other effects still happen.
@@ -313,12 +321,26 @@ pub enum Modification<N = i32> {
     SpendAnyManaToCast(Box<crate::predicate::CardPredicate>),
     /// The affected player can't draw cards (CR 101.2, 121.3).
     CantDraw,
+    /// The affected player can't draw more than this many cards each turn
+    /// (CR 121.2b, 121.3).
+    CantDrawMoreThan(u8),
+    /// Spells and abilities the affected player's opponents control can't
+    /// cause them to discard cards (CR 101.2, 701.9).
+    OpponentEffectsCantCauseDiscard,
+    /// Spells and abilities the affected player's opponents control can't
+    /// cause them to sacrifice permanents (CR 101.2, 701.21).
+    OpponentEffectsCantCauseSacrifice,
     /// CR 116.2c, 605.3a and 119.4: pay 1 life to add {C} at mana ability timing.
     PayLifeToAddMana,
     /// Layer 6 replaces the enchant ability with one tied to this return (CR 702.5a).
     SetEnchant(Box<EnchantCreature>),
     /// CR 106.1b: mana of any color cannot substitute for {C}.
     SpendAnyColorToCast(Box<crate::predicate::CardPredicate>),
+    /// CR 106.1b: "You may spend mana as though it were mana of any color to
+    /// activate abilities of [matching permanents you control]": the
+    /// predicate reads the ability's source, and {C} still takes only
+    /// colorless mana.
+    SpendAnyColorToActivate(Box<crate::predicate::CardPredicate>),
 }
 
 impl<N> Modification<N> {
@@ -373,6 +395,7 @@ impl<N> Modification<N> {
             | Self::KeepUnspentMana(_)
             | Self::MaxHandSize(_)
             | Self::DamageCantBePrevented(_)
+            | Self::SourcesDamageCantBePrevented { .. }
             | Self::NothingCanBeCountered
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::AdditionalLandPlay
@@ -409,7 +432,11 @@ impl<N> Modification<N> {
             | Self::PayLifeForMana(_)
             | Self::SpendAnyManaToCast(_)
             | Self::SpendAnyColorToCast(_)
+            | Self::SpendAnyColorToActivate(_)
             | Self::CantDraw
+            | Self::CantDrawMoreThan(_)
+            | Self::OpponentEffectsCantCauseDiscard
+            | Self::OpponentEffectsCantCauseSacrifice
             | Self::PayLifeToAddMana
             | Self::SetEnchant(_) => AbilityRating::Listed,
         }
@@ -465,6 +492,7 @@ impl<N> Modification<N> {
             | Self::KeepUnspentMana(_)
             | Self::MaxHandSize(_)
             | Self::DamageCantBePrevented(_)
+            | Self::SourcesDamageCantBePrevented { .. }
             | Self::NothingCanBeCountered
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::AdditionalLandPlay
@@ -487,6 +515,9 @@ impl<N> Modification<N> {
             | Self::AllCreatureTypes
             | Self::CantGainLife
             | Self::CantDraw
+            | Self::CantDrawMoreThan(_)
+            | Self::OpponentEffectsCantCauseDiscard
+            | Self::OpponentEffectsCantCauseSacrifice
             | Self::CastOnlyFromHand
             | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
@@ -501,6 +532,7 @@ impl<N> Modification<N> {
             | Self::PayLifeForMana(_)
             | Self::SpendAnyManaToCast(_)
             | Self::SpendAnyColorToCast(_)
+            | Self::SpendAnyColorToActivate(_)
             | Self::SetChosenColor
             | Self::AddChosenColor
             | Self::AddChosenCreatureType
@@ -606,6 +638,12 @@ impl<N> Modification<N> {
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented(kind) => Modification::DamageCantBePrevented(*kind),
+            Self::SourcesDamageCantBePrevented { kind, sources } => {
+                Modification::SourcesDamageCantBePrevented {
+                    kind: *kind,
+                    sources: sources.clone(),
+                }
+            }
             Self::NothingCanBeCountered => Modification::NothingCanBeCountered,
             Self::EachCreatureAttacksAndAvoidsController => {
                 Modification::EachCreatureAttacksAndAvoidsController
@@ -627,6 +665,11 @@ impl<N> Modification<N> {
             },
             Self::CantGainLife => Modification::CantGainLife,
             Self::CantDraw => Modification::CantDraw,
+            Self::CantDrawMoreThan(limit) => Modification::CantDrawMoreThan(*limit),
+            Self::OpponentEffectsCantCauseDiscard => Modification::OpponentEffectsCantCauseDiscard,
+            Self::OpponentEffectsCantCauseSacrifice => {
+                Modification::OpponentEffectsCantCauseSacrifice
+            }
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
             Self::CastOnlyAsSorcery => Modification::CastOnlyAsSorcery,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
@@ -643,6 +686,9 @@ impl<N> Modification<N> {
             Self::PayLifeForMana(color) => Modification::PayLifeForMana(*color),
             Self::SpendAnyManaToCast(spells) => Modification::SpendAnyManaToCast(spells.clone()),
             Self::SpendAnyColorToCast(spells) => Modification::SpendAnyColorToCast(spells.clone()),
+            Self::SpendAnyColorToActivate(sources) => {
+                Modification::SpendAnyColorToActivate(sources.clone())
+            }
             Self::Hexproof => Modification::Hexproof,
             Self::Control => Modification::Control,
             Self::HasAbilitiesOfSource => Modification::HasAbilitiesOfSource,
@@ -1141,6 +1187,10 @@ pub enum EffectDuration {
     /// "Until you lose control of [it]" (CR 702.62a): ends once someone other
     /// than the record controller controls the affected permanent.
     WhileYouControlAffected,
+    /// "While [this] is attached" (CR 702.151b): ends once the affected
+    /// attachment is unattached or leaves the battlefield (CR 611.2b), even if
+    /// the ability that started it is gone.
+    WhileAttached,
 }
 
 impl EffectDuration {
@@ -1152,6 +1202,7 @@ impl EffectDuration {
             | Self::WhileSourceTapped
             | Self::UntilSourceCastFromExile => read == super::ability::ContextRead::SourceObject,
             Self::WhileYouControlAffected
+            | Self::WhileAttached
             | Self::EndOfTurn
             | Self::EndOfCombat
             | Self::Indefinite

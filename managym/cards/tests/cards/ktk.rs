@@ -1186,3 +1186,34 @@ fn crackling_doom_sacrifices_even_when_its_damage_is_prevented() {
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
     s.assert_life(1, 20);
 }
+
+/// Treasure Cruise: delve pays its generic {7} from the graveyard, then the
+/// spell draws three.
+#[test]
+fn treasure_cruise_delves_seven_cards_and_draws_three() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{hand, now},
+        play::{cast_card, resolve_top, select_card},
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Treasure Cruise", "Hill Giant", "Forest"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "U");
+    let cruise = force_new_card_in_hand(&mut s, 0, "Treasure Cruise");
+    let graveyard: Vec<_> = (0..7)
+        .map(|i| {
+            let card =
+                plant_in_graveyard(&mut s, 0, if i % 2 == 0 { "Hill Giant" } else { "Forest" });
+            now(&s, card)
+        })
+        .collect();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, cruise);
+    for card in &graveyard {
+        select_card(&mut s, *card);
+    }
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), 3);
+    s.assert_zone_size(0, ZoneType::Exile, 7);
+}

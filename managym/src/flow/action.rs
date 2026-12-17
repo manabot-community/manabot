@@ -7,8 +7,9 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 use crate::agent::ability_description::{
     activated_ability_description, capitalized, cost_description, counter_description,
     effects_description, effects_description_for, flash_surcharge_description,
-    mana_choices_description, mana_description, payment_description, printed_cost_description,
-    program_description, token_creation_description, zone_phrase, zone_word, TriggerDescriptions,
+    mana_choices_description, mana_description, payment_description, predicate_description,
+    printed_cost_description, program_description, token_creation_description,
+    with_indefinite_article, zone_phrase, zone_word, TriggerDescriptions,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -76,6 +77,7 @@ impl Game {
             action,
             self.action_trigger(action),
             &mut TriggerDescriptions::default(),
+            None,
         )
     }
 
@@ -96,6 +98,7 @@ impl Game {
         action: &Action,
         trigger: Option<&'a PendingTrigger>,
         descriptions: &mut TriggerDescriptions<'a>,
+        taps: Option<&super::payment::HelpTapChoices<'_>>,
     ) -> Option<String> {
         if let Some(opening) = self.state.opening() {
             return opening.action_description(self, action);
@@ -155,12 +158,24 @@ impl Game {
             Action::DeclareAttacker {
                 permanent,
                 attack: Some(super::combat::AttackTarget::Permanent(object)),
+                exert,
                 ..
             } => Some(format!(
-                "Attack {} (object {}) with {}",
+                "Attack {} (object {}) with {}{}",
                 self.observed_object_name(*object),
                 self.object_event_ref(*object)?.entity.0,
-                self.observed_object_name(self.permanent_object(*permanent)?)
+                self.observed_object_name(self.permanent_object(*permanent)?),
+                if *exert { " (exert)" } else { "" }
+            )),
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(super::combat::AttackTarget::Player(seat)),
+                exert: true,
+                ..
+            } => Some(format!(
+                "Attack Seat {} with {} (exert)",
+                seat.0 + 1,
+                self.observed_object_name(self.permanent_object(*permanent)?),
             )),
             Action::CastSpell {
                 object,
@@ -475,12 +490,18 @@ impl Game {
                 let (_, payment, _) = self
                     .paying()
                     .filter(|_| self.state.suspended_decision.is_none())?;
-                let options = self.help_tap_options(*player, payment, *permanent);
+                let single;
+                let options = if let Some(taps) = taps {
+                    taps.get(*permanent)?
+                } else {
+                    single = self.help_tap_options(*player, payment, *permanent);
+                    &single
+                };
                 if options.iter().all(|paid| paid.toward == Toward::Waterbend) {
                     return None;
                 }
                 let name = self.observed_object_name(self.permanent_object(*permanent)?);
-                Some(format!("Tap {name} to pay {}", tap_payments_text(&options)))
+                Some(format!("Tap {name} to pay {}", tap_payments_text(options)))
             }
             // A fixed source tapped while an announced or resolution mana cost is paid.
             Action::TapForMana { player, permanent }
@@ -567,7 +588,17 @@ impl Game {
                             "Sneak {}: return an unblocked attacker you control",
                             cost_description(cost)
                         ),
-                        AlternativeCost::Cleave(_) | AlternativeCost::Overload(_) => return None,
+                        AlternativeCost::Emerge { cost, from } => format!(
+                            "Emerge {}: sacrifice {}",
+                            cost_description(cost),
+                            with_indefinite_article(&predicate_description(from, "permanent"))
+                        ),
+                        AlternativeCost::Impending(cost) => {
+                            format!("Impending {}", cost_description(cost))
+                        }
+                        AlternativeCost::Cleave(_)
+                        | AlternativeCost::Overload(_)
+                        | AlternativeCost::Bestow(_) => return None,
                     }),
                     CastCostPrompt::Casualty(_, instance) => Some(format!(
                         "Casualty {}: sacrifice a creature with power {} or greater (from {} #{})",
@@ -617,7 +648,8 @@ impl Game {
                         }
                         .into(),
                     ),
-                    CostComponent::ExileFromGraveyardSymbols { .. } => {
+                    CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some("Finish exiling cards".into())
                     }
                     _ => None,
@@ -632,9 +664,18 @@ impl Game {
                     self.pending_choice,
                     Some(PendingChoice::HarmonizeTap { .. })
                 ) {
+                    let reduction = self.harmonize_reduction(*object_id);
                     return Some(format!(
-                        "Tap {name} for harmonize (reduce by {{{}}})",
-                        self.harmonize_reduction(*object_id)
+                        "Tap {name} for harmonize (reduce by {{{reduction}}})"
+                    ));
+                }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::EmergeSacrifice { .. })
+                ) {
+                    let reduction = self.object_mana_value(*object_id);
+                    return Some(format!(
+                        "Sacrifice {name} to emerge (reduce by {{{reduction}}})"
                     ));
                 }
                 if matches!(
@@ -698,7 +739,8 @@ impl Game {
                     }
                     CostComponent::ReturnToHand(..) => Some(leaving("Return", " to hand")),
                     CostComponent::ExileFromGraveyard { .. }
-                    | CostComponent::ExileFromGraveyardSymbols { .. } => {
+                    | CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Forage { .. } => {
@@ -759,7 +801,8 @@ impl Game {
                         Some(
                             CostComponent::Exile { .. }
                             | CostComponent::ExileFromGraveyard { .. }
-                            | CostComponent::ExileFromGraveyardSymbols { .. },
+                            | CostComponent::ExileFromGraveyardSymbols { .. }
+                            | CostComponent::ExileFromGraveyardCardTypes { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold { exile, .. }) => {
                             Some(self.behold_label(*object_id, *exile))
@@ -957,6 +1000,17 @@ impl Game {
 
     fn mode_description(&self, mode: usize) -> Option<String> {
         if let Some(suspended) = self.state.suspended_decision.as_ref() {
+            if let Decision::ChoosePaymentX {
+                unit: Some(unit), ..
+            } = &suspended.decision
+            {
+                let cost = super::decision::payment_x_cost(Some(unit), mode)?;
+                let suffix = if mode == 1 { "" } else { "s" };
+                return Some(format!(
+                    "Pay {} ({mode} time{suffix})",
+                    cost_description(&cost)
+                ));
+            }
             if let Decision::Payment(payment) | Decision::Behold(payment) = &suspended.decision {
                 if let Some(CostComponent::RemoveCounters {
                     choosing_from: Some(object),
@@ -1042,6 +1096,34 @@ impl Game {
                 ))
             }
             _ if self.announces_x() => Some(format!("X = {mode}")),
+            Some(Decision::PartitionPiles {
+                looked,
+                next,
+                outcome: super::decision::PileOutcome::SacrificeChosen,
+                ..
+            }) => {
+                let pile = ["1", "2"].get(mode)?;
+                Some(format!(
+                    "Put {} in pile {pile}",
+                    self.observed_object_name(looked[*next])
+                ))
+            }
+            Some(Decision::ChoosePile {
+                looked,
+                face_up,
+                outcome: super::decision::PileOutcome::SacrificeChosen,
+                ..
+            }) => {
+                let pile = ["1", "2"].get(mode)?;
+                let names = super::decision::pile_members(looked, face_up, mode)
+                    .map(|object| self.observed_object_name(object))
+                    .collect::<Vec<_>>();
+                Some(if names.is_empty() {
+                    format!("Sacrifice empty pile {pile}")
+                } else {
+                    format!("Sacrifice pile {pile} ({})", names.join(", "))
+                })
+            }
             Some(Decision::PartitionPiles {
                 looked,
                 next,
@@ -1142,6 +1224,12 @@ impl Game {
                     (ValueChoiceKind::Color, NameOption::Name(row)) => {
                         format!("Choose {:?}", Color::COLORS[row])
                     }
+                    (ValueChoiceKind::ColorOrColorless, NameOption::Name(row)) => {
+                        format!("Choose {:?}", Color::COLORS_OR_COLORLESS[row])
+                    }
+                    (ValueChoiceKind::PlayerCountersToPay(kind), NameOption::Name(row)) => {
+                        format!("Pay {row} {} counters", kind.name())
+                    }
                     (ValueChoiceKind::CreatureType, NameOption::Name(row)) => {
                         format!("Choose {}", creature_type_names()[row])
                     }
@@ -1180,6 +1268,14 @@ impl Game {
                     }
                     (ValueChoiceKind::AnchorWord(words), NameOption::Name(row)) => {
                         format!("Choose {}", words[row])
+                    }
+                    (ValueChoiceKind::PlayerCountersToPay(kind), NameOption::Group(group)) => {
+                        format!(
+                            "Pay {} through {} {} counters",
+                            group.start,
+                            group.end - 1,
+                            kind.name()
+                        )
                     }
                     (ValueChoiceKind::LifeToPay, NameOption::Group(group)) => {
                         format!("Pay {} through {} life", group.start, group.end - 1)
@@ -1240,7 +1336,14 @@ impl Game {
             }
             Some(Decision::ChooseOption { options, .. }) => match options.get(mode)?.as_slice() {
                 [] => Some("Decline".into()),
-                [Effect::AddMana { mana, .. }] => Some(format!("Add {}", mana_description(mana))),
+                [Effect::AddMana { mana, .. }] => {
+                    let unit = mana_description(mana);
+                    let frame = &self.state.suspended_decision.as_ref()?.frame;
+                    Some(match &frame.mana_split {
+                        Some(split) => format!("Choose {unit} ({})", split.progress()),
+                        None => format!("Add {unit}"),
+                    })
+                }
                 // "Put N +1/+1 counters on [it]" names the exact object (endure).
                 [Effect::PutCounters {
                     on: crate::state::ability::ObjectSelector::Remembered,
@@ -2247,6 +2350,23 @@ impl Game {
                     .collect(),
                 focus: vec![self.state[object].id],
             }),
+            PendingChoice::EmergeSacrifice {
+                player,
+                object,
+                cast,
+            } => Some(ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::PayOrNot,
+                actions: self
+                    .emerge_options(*player, *object, cast)
+                    .into_iter()
+                    .map(|object| Action::SelectCard {
+                        player: *player,
+                        object,
+                    })
+                    .collect(),
+                focus: vec![self.state[object].id],
+            }),
             PendingChoice::HarmonizeTap {
                 player,
                 object,
@@ -2421,13 +2541,10 @@ impl Game {
                 select(self.graveyard_exile_objects(player, payment)),
                 Vec::new(),
             ),
-            CostComponent::ExileFromGraveyardSymbols {
-                min_symbols,
-                symbols,
-                ..
-            } => {
+            component @ (CostComponent::ExileFromGraveyardSymbols { .. }
+            | CostComponent::ExileFromGraveyardCardTypes { .. }) => {
                 let mut actions = select(self.graveyard_exile_objects(player, payment));
-                if *symbols >= *min_symbols {
+                if component.check_graveyard_threshold().is_ok() {
                     actions.push(Action::PayCost { player });
                 }
                 (ActionSpaceKind::LookAndSelect, actions, Vec::new())
@@ -2644,8 +2761,11 @@ impl Game {
                 Ok(())
             }
             Action::DeclareAttacker {
-                permanent, attack, ..
-            } => self.declare_attacker(*permanent, *attack),
+                permanent,
+                attack,
+                exert,
+                ..
+            } => self.declare_attacker(*permanent, *attack, *exert),
             Action::DeclareBlocker {
                 blocker, attacker, ..
             } => self.declare_blocker(*blocker, *attacker),
@@ -2762,6 +2882,14 @@ impl Game {
                 ) =>
             {
                 self.harmonize_tap_action(*player, Some(*object))
+            }
+            Action::SelectCard { player, object }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::EmergeSacrifice { .. })
+                ) =>
+            {
+                self.emerge_sacrifice_action(*player, *object)
             }
             Action::SelectCard { player, object }
                 if self.state.suspended_decision.is_none() && self.paying().is_some() =>

@@ -27,8 +27,8 @@ use crate::{
     },
     flow::{
         decision::{
-            pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef,
-            RetainedDeparture, SpendCompletion,
+            pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, PileOutcome,
+            ResolutionRef, RetainedDeparture, SpendCompletion,
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, HarmonizeTap, PendingChoice},
@@ -93,6 +93,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "amassed",
     "can proliferate",
     "cards drawn this way",
+    "payments made this way",
     "chosen resolution value",
     "chosen to proliferate",
     "counters removed this way",
@@ -208,6 +209,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "first pile",
     "second pile",
     "revealed library cards",
+    "unassigned permanents",
     "face-down pile size",
     "if declined",
     "discard cost",
@@ -224,6 +226,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "last known in combat",
     "last known land",
     "last known tapped",
+    "last known saddled",
     "last known entered this turn",
     "last known attachment",
     "last known definition",
@@ -365,6 +368,7 @@ fn characteristic_values(lki: &PermanentLki) -> impl Serialize + '_ {
         meld_partner: _, // Physical components have their own viewer references on arrival.
         abilities_lost,
         dealt_damage_this_turn,
+        saddled: _,
         power,
         toughness,
         counters,
@@ -988,11 +992,15 @@ impl<'a> Projection<'a> {
                     }
                     unpaid => unpaid,
                 };
+                if let Some(permanent) = cast.emerge {
+                    self.object("emerge sacrifice", permanent);
+                }
                 self.field(
                     "cast choices",
                     &CastChoices {
                         route: None,
                         harmonize,
+                        emerge: None,
                         x: spell.x,
                         announced_costs: cast.announced_costs.without_grants(),
                         ..cast.clone()
@@ -1219,6 +1227,9 @@ impl<'a> Projection<'a> {
         }
         if lki.battlefield.tapped {
             self.field("last known tapped", &true);
+        }
+        if lki.saddled {
+            self.field("last known saddled", &true);
         }
         if lki
             .battlefield
@@ -1865,9 +1876,16 @@ pub(crate) fn contribution_phrase(
         Toward::BeamMeUp => " to be beamed up",
         Toward::Ninjutsu => " to ninjutsu",
         Toward::Harmonize => " to harmonize",
+        Toward::Emerge => " to emerge",
     };
     let game = visible.game;
-    let object = Projection::label(visible.reference(paid.object));
+    let object = if paid.how == How::Exiled {
+        game.paid_appearance(paid.object, paid.how)
+            .unwrap_or(paid.object)
+    } else {
+        paid.object
+    };
+    let object = Projection::label(visible.reference(object));
     let pending = game.state.live(paid.object).is_some();
     if matches!(paid.how, How::Sacrificed | How::Returned) && pending {
         let how = if paid.how == How::Returned {
@@ -2370,6 +2388,14 @@ fn project_frame(
     if effect.damaged_players.iter().any(|&damaged| damaged) {
         out.field("damaged player", &effect.damaged_players);
     }
+    if let Some(split) = &effect.mana_split {
+        out.field_with_note("chosen so far", &(split.selected, split.remaining), || {
+            split.progress()
+        });
+    }
+    if effect.times_paid != 0 {
+        out.field("payments made this way", &effect.times_paid);
+    }
     if effect.cards_drawn != 0 {
         out.field("cards drawn this way", &effect.cards_drawn);
     }
@@ -2806,7 +2832,19 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             next,
             face_up,
             public,
+            outcome,
+            ..
         } => {
+            if *outcome == PileOutcome::SacrificeChosen {
+                // Battlefield permanents are public.
+                out.object_ids("unassigned permanents", &looked[*next..]);
+                out.object_ids("first pile", face_up);
+                out.object_ids(
+                    "second pile",
+                    &pile_members(&looked[..*next], face_up, 1).collect::<Vec<_>>(),
+                );
+                return Ok(());
+            }
             if *public {
                 out.object_ids("revealed library cards", &looked[*next..]);
                 out.object_ids("first pile", face_up);
@@ -3335,6 +3373,49 @@ mod tests {
             assert_eq!(
                 out.text.unwrap().summary,
                 [format!("Paid with: {expected}.")]
+            );
+        }
+    }
+
+    #[test]
+    fn graveyard_exile_contributions_report_pending_and_committed_text() {
+        for (toward, suffix) in [
+            (Toward::Delve, " to delve"),
+            (Toward::Forage, " to forage"),
+            (Toward::GraveyardExile, " from your graveyard"),
+        ] {
+            let mut game = mountain_game(7);
+            let player = PlayerId(0);
+            let object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+            let graveyard_id = game.move_object(object, ZoneType::Graveyard);
+            let mut receipt = PaymentReceipt::default();
+            receipt.contribute(graveyard_id, How::Exiled, toward);
+
+            let pending = {
+                let visible = game.visible_objects(player);
+                let mut out = Projection::new(&visible, true);
+                out.receipt(&receipt, None, true, || false);
+                out.text.unwrap().summary
+            };
+            assert_eq!(
+                pending,
+                [format!("Paid with: Mountain, chosen for exile{suffix}.")],
+                "{toward:?}"
+            );
+
+            // Commit the exile; the receipt keeps the graveyard ObjectId and
+            // contribution_phrase resolves the exiled appearance (CR 400.7j).
+            let _exiled = game.move_object(graveyard_id, ZoneType::Exile);
+            let committed = {
+                let visible = game.visible_objects(player);
+                let mut out = Projection::new(&visible, true);
+                out.receipt(&receipt, None, false, || false);
+                out.text.unwrap().summary
+            };
+            assert_eq!(
+                committed,
+                [format!("Paid with: exiled Mountain{suffix}.")],
+                "{toward:?}"
             );
         }
     }

@@ -236,8 +236,9 @@ are in the [README](../README.md#contracts-the-code-enforces).
    provides `CardPool`, `Limited` and `LimitedBuild`, `constructed.rs` provides
    `Constructed`, and `collation.rs` provides `BoosterCollation`
 6. **`src/pitfight/`**: Isolated internal (`#[doc(hidden)]`) headless 1v1
-   Pitfight setup and result reader over `Env`, backed by the pinned
-   250-card Crucible pool (`examples/pitfight.rs`; see
+   Pitfight setup and result reader over `Env`, defaulting to the pinned
+   250-card Crucible pool and closed decklists with optional custom catalog
+   pools and open build visibility (`examples/pitfight.rs`; see
    [the Pitfight guide](src/pitfight/README.md))
 7. **`src/infra/`**: Logging and profiler infrastructure
 8. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
@@ -1263,22 +1264,21 @@ affordability check prices the spell on a fork after the same move.
 For casts and activations, `Payment` holds the announced operation, its
 ordered list of costs still owed and one receipt. Mana abilities happen
 before cost payment (CR 601.2g–h). They add mana to the pool without spending
-it, so later abilities can read those unspent units. A sacrifice or discard
-chosen in advance stays available until it moves. Once mana abilities finish,
-the payer can delve a card that such a cost puts into their graveyard. Printed
-graveyard exiles are chosen after spending mana, so they can include a card
-sacrificed for mana. The receipt records each chosen object, its contribution,
+it, so later abilities can read those unspent units. Once mana abilities
+finish, the payer can delve a card that a chosen sacrifice or discard puts
+into their graveyard. Printed graveyard exiles are chosen after spending
+mana, so they can include a card sacrificed for mana. All reserved graveyard
+exiles (delve, forage and printed costs) commit in [one batch](../docs/engine.md#delve-exile-batching)
+when payment completes. The receipt records each paying object, its contribution,
 mana spent with its origin and rider, and life paid. The spell, its resolution
 and the entering permanent's triggers share that receipt. An activated
 ability keeps its own as `paid`.
 
-Waterbend, convoke, improvise and delve pay part of a mana cost with something
-other than mana, so they are the `Help` of the `Mana` component and no step of
-their own: while it is owed the payer may tap a creature or artifact, or exile
-a card from their graveyard, each paying {1} and adding a contribution, or pay
-the rest with mana. One rule (`Game::help_taps`) says what a direct tap may
-pay: by convoke an owed pip of the creature's color or {1}, by improvise {1},
-and {1} of the announced waterbend part by any artifact or creature. Each
+Waterbend, convoke, improvise and delve belong to the `Mana` component's
+`Help` permissions. Delve reserves a graveyard card for {1}. Direct taps
+commit immediately. `Game::help_taps` determines what each tap can pay.
+Convoke pays a pip of the creature's color or {1}. Improvise pays {1}.
+Waterbend taps an artifact or creature for {1} of the waterbend cost. Each
 payment that leaves the rest payable is offered, and the payer chooses
 (`CostComponent::TapPays`) when a tap has more than one: a white creature may
 convoke {W} or {1}, and under Hama's waterbend a creature may convoke or
@@ -1288,9 +1288,9 @@ the payment, the same in every decision (`TapPayment::mode`): 0-4 one
 {1} of the waterbend part. Only payable modes are offered, so they are sparse,
 and the choice focuses the permanent just tapped. The pure solver splits a
 cost's generic mana into what those taps may pay (`help_obligations`).
-Coupled payments keep the whole remaining cost and recalculate legal taps
-and Delve exiles after each step. A direct tap or delve closes the
-mana-ability window. On a coupled board, a waterbend payment therefore offers
+Coupled payments keep the whole remaining cost and recalculate legal taps and
+delve choices after each step. A direct tap or delve closes the mana-ability
+window. On a coupled board, a waterbend payment therefore offers
 legal fixed-source `TapForMana` steps so mana production can finish ahead of
 waterbend taps; uncoupled boards keep waterbend spaces without extra fixed-land
 taps. A creature can still tap toward a cost before being
@@ -1504,12 +1504,12 @@ including temporary bonuses.
 
 Resolving optional costs use `Effect::OptionalPayment` and `PaymentProgress`.
 Their [ownership and authoring contract](../docs/engine.md#resolution-contracts)
-covers both ordinary mana and waterbend without a card-specific decision.
-`OptionalManaPaymentX` first chooses an affordable X, then uses the same payment
-progress. Its `WhenYouDo` branch creates a distinct occurrence retaining X;
-`TargetRequirement.total_mana_value_at_most` bounds the whole chosen clause,
-including retargeting. Named searches retain native permission to inspect the searched
-zones only during the instruction; semantic capture uses that permission too.
+covers mana, life and waterbend. For [repeatable mana costs and X](#manual-mana-sources),
+the payer chooses an affordable count or declines. A `WhenYouDo` trigger
+retains `TimesPaid` or X. `TargetRequirement.total_mana_value_at_most` bounds
+the whole chosen clause, including retargeting. Named searches retain native
+permission to inspect the searched zones only during the instruction. Semantic
+capture uses that permission too.
 
 Mana offers and waterbend affordability ask whether payment can finish.
 Automatic production uses an executable witness from `flow/mana.rs`.
@@ -1664,25 +1664,19 @@ The cache stays outside hashes and observations.
 
 A cached board profile identifies when a payment step can change a later
 cost, what mana an ability produces, or whether it can activate. In those
-cases, `PaymentModel` tries activations, taps, Delve exiles and choices on
+cases, `PaymentModel` tries activations, taps, delve reservations and choices on
 game forks. Once the player has chosen the objects for an activation, the
 fork tries to pay its fee from its own mana pool before scanning sources.
 The fork can finish with the pure solver once its remaining sources suffice.
 The search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Each branch tests
-one representative of interchangeable sources or graveyard cards. The
-graveyard and exile reads determine which card characteristics matter. Each
-legal Delve card is still available in the payment decision. Ordinary boards
-use the pure solver and its shared `PaymentCache`. Delve uses the graveyard
-count directly when no payment rule reads the moved cards or their zones.
-Granting Delve sets the spell's payment permissions during announcement.
+one representative of interchangeable sources or graveyard cards.
 
-For Feed the Cycle under Teval, a sacrificed Food can pay one generic mana
-with delve if its card reaches the caster's graveyard. On a board with fixed
-mana sources and an unconditional delve grant, the engine checks the remaining
-cost once for the graveyard cards and offers each legal exile in order. When a
-mana source depends on which card leaves, the engine checks each exile on its
-own fork.
+Delve alone uses the pure solver and its shared `PaymentCache` with the
+unreserved graveyard count. In coupled search, the solver tries one delve
+candidate per group. Only a pending graveyard shortfall splits the candidates
+into groups, according to whether each card matches the printed exile cost.
+The decision still offers every legal card.
 
 Kessig Wolfrider can activate with two cards in the graveyard, two Swamps
 and a ready Clone copying a Sculpture Treasure. The Clone supplies the red
@@ -2270,8 +2264,8 @@ The `fixed_mana_tap_can_open_a_bonus_choice` regression gives a Mountain
 Spring opens the blue/red bonus choice before production finishes. The
 automatic payer also completes through that choice. In an ordinary Academy
 game, Mountain makes `{R}`, and Heartbeat adds `{R}` without asking.
-A Delve exile that would weaken a needed mana source becomes available after
-the source produces its mana or another source can cover the cost.
+Delve is available only when the remaining cost can be paid without
+activating more mana abilities. Commuting fixed taps can still supply mana.
 
 The check carries signed life through production, self-damage, life gain and
 their replacements. Paying zero life is always legal. Positive
@@ -2281,9 +2275,34 @@ the way can fund it. State-based loss for zero or less life is
 checked after the payment completes. An empty non-terminal choice returns a
 step error under either skipping setting.
 
-While a resolution payment such as ward can still be declined, the payer may
-float mana before declining. Paying still requires enough life for the full
-cost when the player commits to it.
+While a single-cost resolution payment such as ward can still be declined, the
+payer may float mana before declining. Paying still requires enough life for the
+full cost when the player commits to it.
+
+For repeatable mana costs, choose how many times to pay before selecting
+sources. With Ancient Tomb and two Plains untapped at 20 life, Intrepid
+Adversary offers these choices when its enters trigger resolves.
+
+```text
+0  ChooseMode  Pay {1}{W} (1 time)
+1  ChooseMode  Pay {2}{W}{W} (2 times)
+2  Decline
+```
+
+Choosing action 1 commits `{2}{W}{W}`. With `mana_payment="auto"`, the engine
+taps Ancient Tomb (2 damage) and both Plains. Choosing action 0 costs only
+`{1}{W}`, so the engine taps both Plains and leaves Ancient Tomb untapped.
+With `mana_payment="manual"`, you can activate sources that keep the full cost
+payable. With trivial skipping disabled, even a lone `PayCost` appears.
+You can decline only at the count prompt.
+
+The reflexive trigger adds one valor counter per payment after players have a
+chance to respond. With Ancient Tomb alone, only `Decline` is available and
+there is no reflexive trigger.
+
+`OptionalManaPaymentX` works the same way. With Ancient Tomb and a Forest,
+Wildborn Preserver offers X from zero through three. Paying zero still creates
+the reflexive trigger.
 
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
@@ -2434,7 +2453,11 @@ completes" or "Gray Ogre, returned to its owner's hand when the payment
 completes". A reserved counter removal names its counter kind the same way:
 "H.M.S. Bounty, Unlikely Timeship, charge counter removed when the payment
 completes" while pending, and "removed a charge counter from H.M.S. Bounty,
-Unlikely Timeship" once committed. When a permanent contributes more than one
+Unlikely Timeship" once committed. A card reserved for delve stays in the
+graveyard until payment completes, rendering as "Opt, chosen for exile to delve"
+while pending and "exiled Opt to delve" on the stack. The receipt keeps the
+graveyard appearance. Text follows its immediate successor in exile
+(CR 400.7j). When a permanent contributes more than one
 entry, Academy's board card joins its phrases with `"; "` while the rail lists
 each entry in order. A waterbend paid as an effect resolves lists its taps the
 same way. A cost with Phyrexian pips, `PayLifeForMana` substitution, convoke, improvise

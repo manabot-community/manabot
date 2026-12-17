@@ -215,6 +215,37 @@
     "toughness": 3
   },
   {
+    "key": "znr.luminarch_aspirant",
+    "scryfall_id": "fe964e7e-e2c5-4263-889d-0a531eb51442",
+    "name": "Luminarch Aspirant",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, put a +1/+1 counter on target creature you control."
+  },
+  {
     "key": "znr.marauding_blight_priest",
     "scryfall_id": "730ddbcd-0814-4e22-85e9-78b0878324b6",
     "name": "Marauding Blight-Priest",
@@ -265,6 +296,69 @@
       }
     ],
     "text_box": "Kicker {3}{B} (You may pay an additional {3}{B} as you cast this spell.)\nLifelink\nMenace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, if it was kicked, return target creature card from your graveyard to the battlefield."
+  },
+  {
+    "key": "znr.omnath_locus_of_creation",
+    "scryfall_id": "4e4fb50c-a81f-44d3-93c5-fa9a0b37f617",
+    "name": "Omnath, Locus of Creation",
+    "mana_cost": "{W}{U}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 1,
+              "then": {"effect": "GainLife", "amount": 4}
+            },
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 2,
+              "then": {"effect": "AddMana", "mana": "{W}{U}{R}{G}"}
+            },
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 3,
+              "then": {
+                "effect": "DealDamage",
+                "amount": 4,
+                "what": {
+                  "Union": [
+                    {"Players": "EachOpponent"},
+                    {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_type": "Planeswalker"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Omnath enters, draw a card.\nLandfall — Whenever a land you control enters, you gain 4 life if this is the first time this ability has resolved this turn. If it's the second time, add {R}{G}{W}{U}. If it's the third time, Omnath deals 4 damage to each opponent and each planeswalker you don't control."
   },
   {
     "key": "znr.sea_gate_stormcaller",
@@ -325,6 +419,63 @@
       }
     ],
     "text_box": "Kicker {4}{U}\nWhen this creature enters, copy the next instant or sorcery spell with mana value 2 or less you cast this turn when you cast it. If this creature was kicked, copy that spell twice instead. You may choose new targets for the copies."
+  },
+  {
+    "key": "znr.skyclave_apparition",
+    "scryfall_id": "b83cfbaa-7890-4f6f-878b-4edb45677371",
+    "name": "Skyclave Apparition",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kor", "Spirit"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}, {"token": true}],
+                  "max_mana_value": 4
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": {"OwnerOf": "ExiledWithSource"},
+              "effects": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.illusion_x_x_u",
+                  "count": 1,
+                  "base_pt": [
+                    {"value": "Property", "of": "ExiledWithSource", "property": "ManaValue"},
+                    {"value": "Property", "of": "ExiledWithSource", "property": "ManaValue"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, exile up to one target nonland, nontoken permanent you don't control with mana value 4 or less.\nWhen this creature leaves the battlefield, the exiled card's owner creates an X/X blue Illusion creature token, where X is the mana value of the exiled card."
   },
   {
     "key": "znr.spitfire_lagac",

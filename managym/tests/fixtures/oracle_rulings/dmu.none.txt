@@ -4,3 +4,4 @@ dmu.pilfer
 dmu.plaza_of_heroes
 dmu.resolute_reinforcements
 dmu.take_up_the_shield
+dmu.serra_paragon

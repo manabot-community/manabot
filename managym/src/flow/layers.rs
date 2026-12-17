@@ -33,7 +33,7 @@ use crate::{
         },
         mana::{Color, Colors, Mana, ManaCost, SpendingContext, SpendingObject},
         permanent::{CounterKind, Counters, Permanent, ValueChoice},
-        predicate::{CardPredicate, GraveyardArrival, PredicateSource, SourceRelation},
+        predicate::{CardPredicate, PredicateSource, SourceRelation},
         subtype::{is_creature_type, subtype_category, subtype_corresponds_to, CreatureTypes},
         zone::ZoneType,
     },
@@ -252,11 +252,9 @@ struct LayerObject {
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct GraveyardReads {
-    /// Delve removes a card from a graveyard and adds one to exile.
+    /// A layer reads graveyard or exile state.
     pub any: bool,
     fields: u16,
-    mana_value: bool,
-    arrival: bool,
 }
 
 impl GraveyardReads {
@@ -270,84 +268,7 @@ impl GraveyardReads {
     pub(super) fn merge(&mut self, other: Self) {
         self.any |= other.any;
         self.fields |= other.fields;
-        self.mana_value |= other.mana_value;
-        self.arrival |= other.arrival;
     }
-
-    /// A power read of a graveyard or exile card can also read the rules of
-    /// its characteristic-defining ability, such as a count of card types.
-    fn with_card_power_reads(mut self, game: &Game) -> Self {
-        if self.fields & POWER != 0 {
-            for zone in [ZoneType::Graveyard, ZoneType::Exile] {
-                for owner in [PlayerId(0), PlayerId(1)] {
-                    for &object in game.state.zones.zone_objects(zone, owner).iter() {
-                        if let Some((power, toughness)) = game.state[object].pt_cda() {
-                            let mut reads = ReadSet::default();
-                            for value in power.into_iter().chain(toughness) {
-                                reads.value(value);
-                            }
-                            self.merge(reads.state.graveyard);
-                        }
-                    }
-                }
-            }
-        }
-        self
-    }
-
-    pub(super) fn payment_keys<'a>(
-        self,
-        game: &'a Game,
-        candidates: &'a [ObjectId],
-    ) -> impl Iterator<Item = (ObjectId, GraveyardCardKey<'a>)> + 'a {
-        let reads = self.with_card_power_reads(game);
-        game.object_references(candidates)
-            .map(move |(object, referenced)| (object, reads.card_key(game, object, referenced)))
-    }
-
-    fn card_key(self, game: &Game, object: ObjectId, referenced: bool) -> GraveyardCardKey<'_> {
-        let card = &game.state[object];
-        let reads = |field| self.fields & field != 0;
-        // A form can change on exile, and a CDA's power can change after
-        // subsequent payments. Keep those cards as individual choices.
-        if referenced || card.form.is_some() || reads(POWER) && card.pt_cda().is_some() {
-            return GraveyardCardKey::Object(object);
-        }
-        GraveyardCardKey::Characteristics {
-            name: reads(NAME).then_some(card.name.as_str()),
-            types: reads(CARD_TYPES).then_some(&card.types.types),
-            subtypes: reads(SUBTYPES).then(|| (&card.subtypes[..], card.has_all_creature_types())),
-            supertypes: reads(SUPERTYPES).then_some(&card.supertypes),
-            colors: reads(COLORS).then(|| card.color_bits()),
-            keywords: reads(KEYWORDS).then_some(card.keywords),
-            abilities: reads(ABILITIES).then(|| card.has_abilities()),
-            pt: reads(POWER).then(|| game.object_pt(object)),
-            kind: reads(OBJECT_KIND).then_some(card.kind()),
-            mana_value: self.mana_value.then(|| game.object_mana_value(object)),
-            arrival: game.graveyard_arrival(object, self.arrival),
-        }
-    }
-}
-
-/// What payment can distinguish about a card moved from graveyard to exile.
-/// Candidates share an owner's graveyard. Off-battlefield counters can only
-/// distinguish individually referenced objects, which have their own keys.
-#[derive(PartialEq, Eq, Hash)]
-pub(super) enum GraveyardCardKey<'a> {
-    Object(ObjectId),
-    Characteristics {
-        name: Option<&'a str>,
-        types: Option<&'a crate::state::card::CardTypeSet>,
-        subtypes: Option<(&'a [String], bool)>,
-        supertypes: Option<&'a [String]>,
-        colors: Option<u8>,
-        keywords: Option<Keywords>,
-        abilities: Option<bool>,
-        pt: Option<(i32, i32)>,
-        kind: Option<ObjectKind>,
-        mana_value: Option<u8>,
-        arrival: Option<GraveyardArrival>,
-    },
 }
 
 /// Non-characteristic state slices a layer board depends on. Changes to a
@@ -360,6 +281,7 @@ pub(super) struct StateReads {
     pub tapped: bool,
     pub life: bool,
     pub combat: bool,
+    /// Speed and venture progress (`dungeon_mut` shares its revision).
     pub speed: bool,
     pub counters: bool,
     /// The current phase and step, which move without any other write.
@@ -1101,8 +1023,6 @@ impl ReadSet {
             if p.token {
                 self.state.graveyard.fields |= OBJECT_KIND;
             }
-            self.state.graveyard.arrival |= p.reads_graveyard_arrival();
-            self.state.graveyard.mana_value |= p.reads_mana_value();
         }
         for child in p.any_of.iter().chain(&p.none_of) {
             self.selector_predicate(child, changes_on_delve);
@@ -1130,6 +1050,7 @@ impl ReadSet {
                 predicate,
                 in_zone,
                 owned_by: _,
+                controlled_by: _,
             } => {
                 let changes_on_delve =
                     self.selector(of) | in_zone.is_some_and(|zone| self.zone(zone));
@@ -1243,7 +1164,8 @@ impl ReadSet {
                     self.zone(*zone);
                 }
             }
-            EffectValue::SharedCardTypesWithExiledWithSource => {
+            EffectValue::SharedCardTypesWithExiledWithSource
+            | EffectValue::CardTypesAmongExiledWithSource => {
                 self.zone(ZoneType::Exile);
             }
             EffectValue::GraveyardsAtLeast { .. } => {
@@ -1313,7 +1235,6 @@ impl ReadSet {
         self.fields |= fields;
         if changes_on_delve {
             self.state.graveyard.fields |= fields | OBJECT_KIND;
-            self.state.graveyard.mana_value |= property == ObjectProperty::ManaValue;
         }
     }
 
@@ -1402,7 +1323,7 @@ impl ReadSet {
                 self.condition_history(condition);
             }
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
-            Condition::HasMaxSpeed => self.state.speed = true,
+            Condition::HasMaxSpeed | Condition::CompletedDungeon => self.state.speed = true,
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
             Condition::ObjectsShareColor { of } | Condition::ObjectsShareCardType { of } => {
                 let field = if matches!(condition, Condition::ObjectsShareColor { .. }) {
@@ -1427,6 +1348,7 @@ impl ReadSet {
             | Condition::OwnsMeldPair { .. }
             | Condition::Always { .. }
             | Condition::HasEnduringStory { .. }
+            | Condition::HasCitysBlessing
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
             | Condition::GiftPromised
@@ -3160,6 +3082,10 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     game.object_owner(object)
                         .is_some_and(|object_owner| owner.includes(self.controller, object_owner))
                 },
+                &|controller| {
+                    game.source_controller(object)
+                        .is_some_and(|actual| controller.includes(self.controller, actual))
+                },
             ) {
                 visit(object, id);
             }
@@ -3484,6 +3410,11 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         match value {
             EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast => {
                 Some(self.game().source_spent_to_cast(self.source?.object, value))
+            }
+            EffectValue::CardTypesAmongExiledWithSource => {
+                let game = self.game();
+                let linked = game.linked_to_printed(self.source?.object);
+                Some(game.linked_exiled_card_types(linked).types.len() as i32)
             }
             _ => None,
         }
@@ -5057,6 +4988,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         StaticAbility::ActivateAbilitiesAsThoughHaste(_)
         | StaticAbility::HasChosenCreatureType
         | StaticAbility::HasChosenBasicLandType
+        | StaticAbility::OffBattlefieldCharacteristics { .. }
         | StaticAbility::BeginOnBattlefield
         | StaticAbility::BeginOnBattlefieldWith { .. }
         | StaticAbility::Companion(_)
@@ -5085,6 +5017,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Suspend { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
+        | StaticAbility::Reconfigure
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::RevealLibraryTop
         | StaticAbility::Restriction(_)
@@ -5099,6 +5032,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::MayNotUntap
+        | StaticAbility::MayExertAsAttacks { .. }
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }
         | StaticAbility::SpellsHaveConspire { .. }
@@ -5244,8 +5178,12 @@ fn build_source_plan(
                 Modification::GrantActivated(Box::new(tap_for_mana(Effect::any_color_mana()))),
             );
         }
-        StaticAbility::HasActivatedAbilitiesOf { source, predicate } => {
-            plan.scope = StaticScope::This;
+        StaticAbility::HasActivatedAbilitiesOf {
+            source,
+            predicate,
+            scope,
+        } => {
+            plan.scope = scope.clone();
             plan.parts.push((
                 Layer::Ability,
                 Operation::InheritedActivated {

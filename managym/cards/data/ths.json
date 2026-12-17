@@ -239,6 +239,36 @@
     "text_box": "Indestructible\nAs long as your devotion to red is less than five, Purphoros isn't a creature.\nWhenever another creature you control enters, Purphoros deals 2 damage to each opponent.\n{2}{R}: Creatures you control get +1/+0 until end of turn."
   },
   {
+    "key": "ths.sylvan_caryatid",
+    "scryfall_id": "d40b65c1-b24d-492d-81b9-d8474ebdc08c",
+    "name": "Sylvan Caryatid",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant"],
+    "power": 0,
+    "toughness": 3,
+    "keywords": ["defender", "hexproof"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Defender, hexproof\n{T}: Add one mana of any color."
+  },
+  {
     "key": "ths.temple_of_abandon",
     "scryfall_id": "46febc5d-1625-4e48-bb3f-31ee06fc13dd",
     "name": "Temple of Abandon",

@@ -460,3 +460,142 @@ fn platinum_angel_blocks_instructed_loss_and_opposing_wins() {
     s.game_mut().win_game(PlayerId(0));
     s.assert_winner(0);
 }
+
+/// Myr Retriever returns *another* artifact card, so it never offers itself
+/// when it dies alone (CR 400.7: its graveyard card is a new object).
+#[test]
+fn myr_retriever_returns_another_artifact_card() {
+    use crate::support::game::five_color_setup;
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now, offered_targets, zone_of},
+        play::settle,
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Myr Retriever", "Sol Ring", "Gray Ogre"]);
+    let retriever = s.force_permanent_on_battlefield(0, "Myr Retriever");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let retriever = card_of(&s, retriever);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, retriever, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    let offered = offered_targets(&s);
+    assert_eq!(offered, vec![Target::GraveyardCard(now(&s, ring))]);
+    assert!(s.choose_target(offered[0]));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, retriever), Some(ZoneType::Graveyard));
+}
+
+/// Myr Retriever dying at the same time as another artifact you own can
+/// target that artifact card, which is already in the graveyard when the
+/// trigger is put on the stack (CR 603.3, CR 700.4).
+#[test]
+fn myr_retriever_dying_with_another_artifact_can_target_it() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, now, offered_targets, zone_of},
+        play::{cast, pass_until, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Day of Judgment", "Myr Retriever", "Wurmcoil Engine"]);
+    let retriever = s.force_permanent_on_battlefield(0, "Myr Retriever");
+    let wurmcoil = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+    let (retriever, wurmcoil) = (card_of(&s, retriever), card_of(&s, wurmcoil));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::GraveyardCard(now(&s, wurmcoil))));
+    assert!(!offered.contains(&Target::GraveyardCard(now(&s, retriever))));
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, wurmcoil))));
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, wurmcoil), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, retriever), Some(ZoneType::Graveyard));
+}
+
+/// Talisman of Dominance: {C} costs nothing, {U} or {B} deals 1 damage to you.
+#[test]
+fn talisman_of_dominance_pings_only_for_colored_mana() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode},
+    };
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Talisman of Dominance"]);
+    s.allow_priority_floats();
+    let talisman = s.force_permanent_on_battlefield(0, "Talisman of Dominance");
+    activate(&mut s, talisman, 0);
+    choose_mode(&mut s, 1);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("B"));
+    assert_eq!(s.life(0), 19);
+}
+
+mod spellbombs {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{hand, zone_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    /// Aether Spellbomb: the bounce mode needs a target and {U}; the draw
+    /// mode needs only {1}. Both sacrifice the artifact as a cost.
+    #[test]
+    fn aether_spellbomb_bounces_or_draws() {
+        let mut s = five_color_unfunded_setup(&["Aether Spellbomb", "Gray Ogre"]);
+        let bomb = s.force_permanent_on_battlefield(0, "Aether Spellbomb");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        s.set_player_mana_pool(0, "U");
+        activate(&mut s, bomb, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s
+            .battlefield_permanents_named(0, "Aether Spellbomb")
+            .is_empty());
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+
+        let mut s = five_color_unfunded_setup(&["Aether Spellbomb"]);
+        let bomb = s.force_permanent_on_battlefield(0, "Aether Spellbomb");
+        let cards = hand(&s, 0).len();
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, bomb, 1);
+        resolve_top(&mut s);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+    }
+
+    /// Pyrite Spellbomb: 2 damage to any target for {R}, or draw for {1}.
+    #[test]
+    fn pyrite_spellbomb_burns_or_draws() {
+        let mut s = five_color_unfunded_setup(&["Pyrite Spellbomb"]);
+        let bomb = s.force_permanent_on_battlefield(0, "Pyrite Spellbomb");
+        s.set_player_mana_pool(0, "R");
+        activate(&mut s, bomb, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 18);
+
+        let mut s = five_color_unfunded_setup(&["Pyrite Spellbomb"]);
+        let bomb = s.force_permanent_on_battlefield(0, "Pyrite Spellbomb");
+        let cards = hand(&s, 0).len();
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, bomb, 1);
+        resolve_top(&mut s);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+    }
+}

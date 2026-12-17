@@ -39,7 +39,7 @@ use crate::{
     },
     state::{
         ability::{
-            Actor, Condition, Effect, LibraryEnd, LinkedAbilitySource, ObjectClause,
+            Actor, Condition, Effect, Except, LibraryEnd, LinkedAbilitySource, ObjectClause,
             ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue,
         },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
@@ -62,6 +62,9 @@ pub struct ManaUpfrontActivation {
     pub(crate) mana_cost: ManaCost,
     pub(crate) tap_cost: Option<TapCost>,
     pub(crate) tap_source: bool,
+    /// CR 701.43a: the announced cost exerts its source.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) exert_source: bool,
     pub(crate) remove_counters: Option<(CounterKind, u16)>,
     pub(crate) add_counters: Option<(CounterKind, u16)>,
     #[serde(flatten)]
@@ -91,6 +94,7 @@ impl ManaUpfrontActivation {
             mana_cost,
             tap_cost: raw.tap_cost().cloned(),
             tap_source: raw.taps_source(),
+            exert_source: raw.exerts_source(),
             remove_counters: raw.remove_counters(),
             add_counters: raw.add_counters(),
             life: raw.life_cost().into(),
@@ -167,9 +171,8 @@ pub enum FrameCompletion {
     },
     /// After stack exile, finish state-based actions before starting cleanup.
     EndTurn,
-    /// Resume the announced payment once its chosen discards, sacrifices
-    /// and graveyard exiles have happened (CR 601.2h), delving `delve`'s
-    /// card from where they put it.
+    /// Reserve the selected discard or sacrifice for exile once it reaches
+    /// the graveyard, then resume payment (CR 601.2h).
     CostStep {
         payment: Box<Payment>,
         #[serde(
@@ -364,6 +367,8 @@ pub struct EffectFrame {
     /// An iteration owns its remaining subjects while one child scope runs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub iteration: Option<TargetIteration>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) mana_split: Option<Box<super::resolution::ManaSplit>>,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remembered: Vec<ObjectBinding>,
@@ -400,6 +405,9 @@ pub struct EffectFrame {
     pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// The resolving spell's or ability's announced X; 0 without one.
     pub x: i32,
+    /// Payments made by the resolving repeatable `OptionalPayment` (CR 118.12).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub times_paid: i32,
     /// What was paid to cast the resolving spell, to cast the permanent whose
     /// entering triggered the resolving ability, or to activate the
     /// resolving ability; empty otherwise.
@@ -597,8 +605,13 @@ impl EffectFrame {
     pub fn source_ref(&self) -> Option<ObjectId> {
         self.source_identity.and_then(|source| source.reference())
     }
+    /// The spell or ability retains its controller inside ForPlayer.
+    pub(crate) fn effect_controller(&self) -> PlayerId {
+        self.resolving_controller.unwrap_or(self.controller)
+    }
+
     pub(crate) fn resolve_for(&mut self, player: PlayerId) {
-        let controller = self.resolving_controller.unwrap_or(self.controller);
+        let controller = self.effect_controller();
         self.controller = player;
         self.resolving_controller = (player != controller).then_some(controller);
     }
@@ -649,6 +662,7 @@ impl EffectFrame {
             copiable_ability: None,
             batch: None,
             iteration: None,
+            mana_split: None,
             remembered: Vec::new(),
             inherited_from: None,
             source_transforms: 0,
@@ -661,6 +675,7 @@ impl EffectFrame {
             triggering_modes: 0,
             announced_costs: Default::default(),
             x: 0,
+            times_paid: 0,
             spent: Default::default(),
             excess_damage: 0,
             life_lost: 0,
@@ -904,6 +919,20 @@ fn queue_reads(queue: &VecDeque<Effect>, matches: fn(&dyn std::any::Any) -> bool
         effect.walk(&mut reads);
     }
     reads.1
+}
+
+/// Drawn duplicates remain interchangeable unless a later instruction
+/// refers to the cards drawn this way.
+fn reads_moved(queue: &VecDeque<Effect>) -> bool {
+    queue_reads(queue, |node| {
+        matches!(
+            node.downcast_ref::<ObjectSelector>(),
+            Some(ObjectSelector::Moved)
+        ) || matches!(
+            node.downcast_ref::<Condition>(),
+            Some(Condition::Moved | Condition::MovedMatching { .. })
+        ) || matches!(node.downcast_ref::<Except>(), Some(Except::Moved))
+    })
 }
 
 /// "A player dealt damage this way".
@@ -1261,6 +1290,23 @@ pub(crate) fn pile_members<'a>(
         .filter(move |object| first.contains(object) == (mode == 0))
 }
 
+/// What the chosen pile does (CR 700.3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum PileOutcome {
+    /// The top of a library: the chosen pile goes to its owner's hand, the
+    /// other to their graveyard.
+    #[default]
+    HandOrGraveyard,
+    /// Permanents on the battlefield: the chooser sacrifices the chosen pile.
+    SacrificeChosen,
+}
+
+impl PileOutcome {
+    pub(crate) fn is_default(&self) -> bool {
+        *self == Self::HandOrGraveyard
+    }
+}
+
 /// Progress of a repeated life-payment bid: players pay in turn until each
 /// passes in a row, then each creates one `token` per life paid.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1353,13 +1399,18 @@ pub enum Decision {
         names: std::sync::Arc<crate::cards::names::NameVocabulary>,
         scope: crate::cards::names::NameScope,
     },
-    /// Select the generic X of an optional resolution payment, or decline.
+    /// Select X or a repetition count for an optional resolution payment, or decline.
     ChoosePaymentX {
         player: PlayerId,
         /// The smallest X offered.
         min: u8,
         /// The largest X offered.
         max: Option<u8>,
+        /// A repeated cost sets TimesPaid. Otherwise pay generic X and set X.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        unit: Option<ManaCost>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        if_declined: Vec<Effect>,
         if_paid: Vec<Effect>,
     },
     /// Search for a named identity, with an optional bound. Public matches
@@ -1539,11 +1590,15 @@ pub enum Decision {
     /// piles, and the owner's opponent splits public piles.
     PartitionPiles {
         player: PlayerId,
+        /// Who then chooses a pile.
+        chooser: PlayerId,
         looked: Vec<ObjectId>,
         next: usize,
         face_up: Vec<ObjectId>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         public: bool,
+        #[serde(skip_serializing_if = "PileOutcome::is_default")]
+        outcome: PileOutcome,
     },
     /// The owner knows the whole prefix; a private-pile chooser sees face_up.
     ChoosePile {
@@ -1553,6 +1608,8 @@ pub enum Decision {
         face_up: Vec<ObjectId>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         public: bool,
+        #[serde(skip_serializing_if = "PileOutcome::is_default")]
+        outcome: PileOutcome,
     },
     /// An opponent chooses `remaining` more of `owner`'s `revealed` cards
     /// (library or outside the game) not yet `chosen`. Then `effects` run
@@ -1672,6 +1729,9 @@ impl Decision {
                     (Declined, &progress.if_declined)
                 }
                 (Self::ChoosePaymentX { if_paid, .. }, 0) => (Paid, if_paid),
+                (Self::ChoosePaymentX { if_declined, .. }, 1) if !if_declined.is_empty() => {
+                    (Declined, if_declined)
+                }
                 (Self::ManaSpend { completion, .. }, 0) => match completion.as_ref() {
                     SpendCompletion::Resolution(progress) => (Paid, &progress.if_paid),
                     _ => return None,
@@ -1741,11 +1801,13 @@ impl Decision {
             Self::PartitionPiles {
                 looked,
                 public: true,
+                outcome: PileOutcome::HandOrGraveyard,
                 ..
             }
             | Self::ChoosePile {
                 looked,
                 public: true,
+                outcome: PileOutcome::HandOrGraveyard,
                 ..
             } => looked,
             _ => &[],
@@ -1756,6 +1818,14 @@ impl Decision {
     /// offers over an entire zone have a different membership authority.
     pub(crate) fn library_inspection(&self) -> Option<(PlayerId, &[ObjectId])> {
         match self {
+            Self::PartitionPiles {
+                outcome: PileOutcome::SacrificeChosen,
+                ..
+            }
+            | Self::ChoosePile {
+                outcome: PileOutcome::SacrificeChosen,
+                ..
+            } => None,
             Self::PartitionPiles {
                 player,
                 looked,
@@ -1827,6 +1897,15 @@ impl Decision {
     /// viewer's projection and both samplers read this one classification.
     pub fn publicly_revealed(&self) -> &[ObjectId] {
         match self {
+            // Battlefield permanents are already public.
+            Self::ChoosePile {
+                outcome: PileOutcome::SacrificeChosen,
+                ..
+            }
+            | Self::PartitionPiles {
+                outcome: PileOutcome::SacrificeChosen,
+                ..
+            } => &[],
             Self::ChoosePile {
                 looked,
                 public: true,
@@ -2049,6 +2128,28 @@ impl SuspendedResolution {
     }
 }
 
+pub(crate) fn payment_x_cost(unit: Option<&ManaCost>, count: impl TryInto<u8>) -> Option<ManaCost> {
+    let count = count.try_into().ok()?;
+    let Some(unit) = unit else {
+        return Some(ManaCost::default().with_generic(count));
+    };
+    let mut cost = unit.clone();
+    cost.mana_value = unit.mana_value.checked_mul(count)?;
+    for pip in cost.cost.iter_mut().chain(&mut cost.phyrexian).chain([
+        &mut cost.x,
+        &mut cost.any_mana,
+        &mut cost.phyrexian_any,
+    ]) {
+        *pip = pip.checked_mul(count)?;
+    }
+    cost.hybrid = unit.hybrid.repeat(count.into());
+    cost.monocolored_hybrid = unit
+        .monocolored_hybrid
+        .as_ref()
+        .map(|pips| pips.repeat(count.into()).into());
+    Some(cost)
+}
+
 impl Game {
     /// Outermost first, including the caller saved while a nested spell is cast.
     pub(crate) fn resolution_continuation(&self) -> Vec<ResolutionRef<'_>> {
@@ -2080,6 +2181,20 @@ impl Game {
 
     pub(crate) fn once_each_turn_spent(&self, key: crate::state::ability::AbilityKey) -> bool {
         self.state.turn.ability_uses_this_turn.contains_key(&key)
+    }
+
+    /// The exact source's ability has triggered `max` times this turn.
+    pub(crate) fn once_each_turn_reached(
+        &self,
+        key: crate::state::ability::AbilityKey,
+        max: u8,
+    ) -> bool {
+        self.state
+            .turn
+            .ability_uses_this_turn
+            .get(&key)
+            .unwrap_or(0)
+            >= u32::from(max)
     }
 
     /// Record that the exact source took its ability's once-each-turn option.
@@ -2620,6 +2735,11 @@ impl Game {
                             parent.moved = frame.moved;
                             parent.moved_from = frame.moved_from;
                         }
+                        for binding in frame.remembered {
+                            if !parent.remembered.iter().any(|b| b.object == binding.object) {
+                                parent.remembered.push(binding);
+                            }
+                        }
                         if parent.iterating_colors {
                             parent.counters_put = frame.counters_put;
                             parent.counters_put_on = frame.counters_put_on;
@@ -3150,6 +3270,11 @@ impl Game {
                 start,
                 applied,
             } => {
+                if reads_moved(&frame.queue)
+                    || matches!(frame.completion, FrameCompletion::Selection(_))
+                {
+                    frame.moved.extend(moved);
+                }
                 let drawn = self.cards_drawn_by_seat();
                 frame.cards_drawn = (0..2)
                     .map(|seat| drawn[seat].saturating_sub(start[seat]))
@@ -3363,22 +3488,31 @@ impl Game {
                 focus: entry_focus(*object_id),
             },
             Decision::ChoosePaymentX {
-                player, min, max, ..
-            } => ActionSpace {
-                player: Some(*player),
-                kind: ActionSpaceKind::Modal,
-                actions: (*min..=max.unwrap_or(u8::MAX))
-                    .take_while(|x| {
-                        self.can_pay_mana_cost(*player, &ManaCost::default().with_generic(*x))
-                    })
-                    .map(|x| Action::ChooseMode {
-                        player: *player,
-                        mode: usize::from(x),
-                    })
-                    .chain([Action::Decline { player: *player }])
-                    .collect(),
-                focus: source_focus(),
-            },
+                player,
+                min,
+                max,
+                unit,
+                ..
+            } => {
+                let payable = self.mana_affordability(*player, None);
+                ActionSpace {
+                    player: Some(*player),
+                    kind: ActionSpaceKind::Modal,
+                    actions: (*min..=max.unwrap_or(u8::MAX))
+                        .take_while(|x| {
+                            payment_x_cost(unit.as_ref(), *x)
+                                .as_ref()
+                                .is_some_and(&payable)
+                        })
+                        .map(|x| Action::ChooseMode {
+                            player: *player,
+                            mode: usize::from(x),
+                        })
+                        .chain([Action::Decline { player: *player }])
+                        .collect(),
+                    focus: source_focus(),
+                }
+            }
             Decision::SearchNamed {
                 player,
                 owner,
@@ -4415,6 +4549,27 @@ impl Game {
                         }
                         let value = match &question.kind {
                             ValueChoiceKind::Color => ValueChoice::Color(Color::COLORS[row]),
+                            ValueChoiceKind::ColorOrColorless => {
+                                ValueChoice::Color(Color::COLORS_OR_COLORLESS[row])
+                            }
+                            &ValueChoiceKind::PlayerCountersToPay(kind) => {
+                                let count = row as u32;
+                                if count as i32 > self.state.players[player.0].counters.get(kind) {
+                                    *self.state.suspended_decision_mut() = Some(suspended);
+                                    return Err(AgentError("unpayable counters".into()));
+                                }
+                                if count > 0 {
+                                    self.apply_immediate_event(
+                                        ProposedEvent::PlayerCounterChange {
+                                            player: *player,
+                                            kind,
+                                            delta: -(count as i32),
+                                            by: None,
+                                        },
+                                    );
+                                }
+                                ValueChoice::Number(count)
+                            }
                             ValueChoiceKind::Opponent => {
                                 ValueChoice::Opponent(self.next_player(*player))
                             }
@@ -4488,30 +4643,40 @@ impl Game {
                     player,
                     min,
                     max,
+                    unit,
                     if_paid,
+                    ..
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
-                let x = u8::try_from(*mode).ok();
-                let Some(x) = x.filter(|x| {
-                    *x >= *min
-                        && max.is_none_or(|max| *x <= max)
-                        && self.can_pay_mana_cost(*player, &ManaCost::default().with_generic(*x))
-                }) else {
+                let Some((x, cost)) = u8::try_from(*mode)
+                    .ok()
+                    .filter(|x| (*min..=max.unwrap_or(u8::MAX)).contains(x))
+                    .and_then(|x| Some((x, payment_x_cost(unit.as_ref(), x)?)))
+                    .filter(|(_, cost)| self.can_pay_with_mana_abilities(*player, cost, None))
+                else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("unpayable X".into()));
                 };
-                suspended.frame.x = i32::from(x);
-                let payment = PaymentProgress::new(
+                let mut payment = PaymentProgress::new(
                     *player,
-                    vec![CostComponent::mana(ManaCost::default().with_generic(x))],
+                    vec![CostComponent::mana(cost)],
                     std::mem::take(if_paid),
                     Vec::new(),
                 );
+                payment.committed = true;
+                if unit.is_some() {
+                    payment.times_paid = x;
+                } else {
+                    suspended.frame.x = i32::from(x);
+                }
                 self.continue_resolution(suspended.frame, Some(Decision::Payment(payment)));
                 Ok(())
             }
-            (Decision::ChoosePaymentX { .. }, Action::Decline { .. }) => {
+            (Decision::ChoosePaymentX { if_declined, .. }, Action::Decline { .. }) => {
+                suspended
+                    .frame
+                    .prepend_effects(std::mem::take(if_declined).into_iter());
                 self.run_frame(suspended.frame);
                 Ok(())
             }
@@ -4884,7 +5049,11 @@ impl Game {
                     Some(Target::StackSpell(object_id)) => {
                         let batch =
                             self.counter_spells([object_id], suspended.frame.source(), |_| {
-                                payment.exiles_countered
+                                if payment.exiles_countered {
+                                    crate::flow::resolution::CounterFate::Exile
+                                } else {
+                                    crate::flow::resolution::CounterFate::Graveyard
+                                }
                             });
                         suspended.frame.batch = Some(batch);
                     }
@@ -5374,7 +5543,7 @@ impl Game {
                 }
                 offer.record_play(*object_id);
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
-                self.commit_land_play(player, *object_id, *profile, false);
+                self.commit_land_play(player, *object_id, *profile, false, Vec::new());
                 Ok(())
             }
             (Decision::CastDuringResolution { .. }, Action::Decline { .. }) => {
@@ -5392,10 +5561,12 @@ impl Game {
             (
                 Decision::PartitionPiles {
                     player,
+                    chooser,
                     looked,
                     next,
                     face_up,
                     public,
+                    outcome,
                 },
                 Action::ChooseMode { mode, .. },
             ) if *mode < 2 => {
@@ -5404,22 +5575,46 @@ impl Game {
                 }
                 *next += 1;
                 if *next == looked.len() {
-                    let chooser = self.next_player(*player);
+                    let chooser = *chooser;
                     let owner = if *public { chooser } else { *player };
-                    // A private split reveals membership without revealing library order.
-                    face_up.sort_unstable_by_key(|id| (self.state[*id].definition_id, *id));
-                    if !*public {
-                        self.reveal_cards(face_up);
+                    if *outcome == PileOutcome::HandOrGraveyard {
+                        // A private split reveals membership without revealing library order.
+                        face_up.sort_unstable_by_key(|id| (self.state[*id].definition_id, *id));
+                        if !*public {
+                            self.reveal_cards(face_up);
+                        }
                     }
                     suspended.decision = Decision::ChoosePile {
                         player: chooser,
                         owner,
                         public: *public,
+                        outcome: *outcome,
                         looked: std::mem::take(looked),
                         face_up: std::mem::take(face_up),
                     };
                 }
                 *self.state.suspended_decision_mut() = Some(suspended);
+                Ok(())
+            }
+            (
+                Decision::ChoosePile {
+                    looked,
+                    face_up,
+                    outcome: PileOutcome::SacrificeChosen,
+                    ..
+                },
+                Action::ChooseMode { mode, .. },
+            ) if *mode < 2 => {
+                let take_face_up = *mode == 0;
+                let events = looked
+                    .iter()
+                    .filter(|object| face_up.contains(object) == take_face_up)
+                    .filter_map(|&object| {
+                        let id = self.lookup_current_permanent(object).ok()?;
+                        self.effect_sacrifice(&suspended.frame, self.state.permanents[id].as_ref()?)
+                    });
+                suspended.frame.batch = Some(self.event_batch(EventBinding::OwnSacrifices, events));
+                self.run_frame(suspended.frame);
                 Ok(())
             }
             (
@@ -5595,6 +5790,16 @@ impl Game {
                     let err = AgentError("modal mode out of range".to_string());
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(err);
+                }
+                if let Some(mut split) = suspended.frame.mana_split.take() {
+                    if split.pick(*mode).is_none() {
+                        suspended.frame.mana_split = Some(split);
+                        *self.state.suspended_decision_mut() = Some(suspended);
+                        return Err(AgentError("mana color out of range".into()));
+                    }
+                    let next = split.advance(&mut suspended.frame);
+                    self.continue_resolution(suspended.frame, next);
+                    return Ok(());
                 }
                 let effects = std::mem::take(&mut options[*mode]);
                 if effects.is_empty() {
@@ -7527,6 +7732,7 @@ mod payment_tests {
             vec![
                 Effect::OptionalPayment {
                     cost: Box::new(cost),
+                    repeat: false,
                     if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                     if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },
@@ -7535,6 +7741,28 @@ mod payment_tests {
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         game
+    }
+
+    #[test]
+    fn unaffordable_repetition_offers_only_the_declined_branch() {
+        let player = PlayerId(0);
+        let config = || PlayerConfig::new("player", BTreeMap::from([("Island".into(), 40)]));
+        let mut game = Game::new(vec![config(), config()], 165, false);
+        game.keep_opening_hands();
+        let before = game.state.zones.size(ZoneType::Hand, player);
+        game.run_frame(EffectFrame::new(
+            player,
+            vec![Effect::OptionalPayment {
+                cost: Box::new(PaymentCost::Mana(ManaCost::parse("1W"))),
+                repeat: true,
+                if_paid: vec![],
+                if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            }],
+        ));
+        let space = game.suspended_decision_action_space().unwrap();
+        assert!(matches!(space.actions.as_slice(), [Action::Decline { .. }]));
+        game.execute_decision_action(&space.actions[0]).unwrap();
+        assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 1);
     }
 
     #[test]

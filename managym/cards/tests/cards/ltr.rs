@@ -45,6 +45,34 @@ fn lotho_pays_off_on_the_second_spell_of_the_turn() {
     s.assert_life(0, life - 1);
 }
 
+/// Stern Scolding counters a creature spell with power or toughness 2 or
+/// less: a 0/8 qualifies by power, a 3/3 by neither.
+#[test]
+fn stern_scolding_checks_power_or_toughness_of_creature_spells() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{can_cast, offered_targets, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Stern Scolding", "Hill Giant"]);
+    s.set_player_mana_pool(0, "3R");
+    cast(&mut s, "Hill Giant");
+    s.set_player_mana_pool(0, "U");
+    let scolding = force_new_card_in_hand(&mut s, 0, "Stern Scolding");
+    assert!(!can_cast(&s, scolding));
+
+    let mut s = five_color_unfunded_setup(&["Stern Scolding", "Wall of Stone"]);
+    s.set_player_mana_pool(0, "1RR");
+    let wall = cast(&mut s, "Wall of Stone");
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Stern Scolding");
+    assert_eq!(offered_targets(&s), vec![Target::StackSpell(wall)]);
+    assert!(s.choose_target(Target::StackSpell(wall)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, wall), Some(ZoneType::Graveyard));
+}
+
 mod the_bath_song {
     use crate::support::{
         game::{five_color_setup, plant_in_graveyard},
@@ -134,4 +162,1031 @@ mod the_bath_song {
         assert!(!s.game().state.stack_objects.is_empty());
         assert!(s.game().state.players[0].mana_pool.mana().total() == 0);
     }
+}
+
+/// Bill the Pony: sacrificing a Food makes the target assign combat damage by
+/// toughness, even when toughness is lower than power (CR 510.1a).
+#[test]
+fn bill_the_pony_assigns_toughness_even_when_lower_than_power() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate_named, attack_with, enter_and_settle},
+    };
+    use managym::flow::turn::StepKind;
+    for (name, expected) in [("Savannah Lions", 1), ("Bill the Pony", 4)] {
+        let mut s = five_color_setup(&["Bill the Pony", "Savannah Lions"]);
+        enter_and_settle(&mut s, "Bill the Pony");
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+        let target = if name == "Bill the Pony" {
+            crate::support::inspect::permanent_named(&s, "Bill the Pony")
+        } else {
+            lions
+        };
+        activate_named(&mut s, "Bill the Pony", 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        clear_summoning_sickness(&mut s, target);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, target);
+        s.advance_to_active_step(0, StepKind::End);
+        s.assert_life(1, 20 - expected);
+    }
+}
+
+/// Gandalf the White: a legendary permanent entering makes a triggered
+/// ability of a permanent you control trigger an additional time, including
+/// the entering permanent's own (CR 603.2d).
+#[test]
+fn gandalf_doubles_a_legendary_permanents_own_enter_trigger() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Gandalf the White", "Bill the Pony"]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    enter_and_settle(&mut s, "Bill the Pony");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 4);
+}
+
+/// Gandalf the White: a legendary creature leaving the battlefield doubles a
+/// "whenever a creature you control dies" trigger, a nonlegendary, nonartifact
+/// one does not (CR 603.2d, 603.10a).
+#[test]
+fn gandalf_doubles_departure_triggers_only_for_legendary_or_artifact() {
+    for (creature, opponent_life, own_life) in [
+        ("Yargle, Glutton of Urborg", 18, 22),
+        ("Savannah Lions", 19, 21),
+    ] {
+        let mut s = five_color_setup(&[
+            "Gandalf the White",
+            "Bastion of Remembrance",
+            creature,
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Gandalf the White");
+        s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+        let target = s.force_permanent_on_battlefield(0, creature);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(s.life(1), opponent_life, "{creature}");
+        assert_eq!(s.life(0), own_life, "{creature}");
+    }
+}
+
+/// Gandalf the White: only the trigger's source must be yours; an opponent's
+/// legendary creature dying still doubles it (CR 603.2d).
+#[test]
+fn gandalf_doubles_a_trigger_for_an_opponents_legendary_creature_leaving() {
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Sephiroth, Fabled SOLDIER",
+        "Yargle, Glutton of Urborg",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let target = s.force_permanent_on_battlefield(1, "Yargle, Glutton of Urborg");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
+    assert_eq!(s.life(0), 22);
+}
+
+/// Gandalf the White: a watcher that leaves in the same batch as Gandalf and
+/// the creature it watches still sees Gandalf's doubling, read from the board
+/// before the batch (CR 603.2d, 603.10a).
+#[test]
+fn gandalf_doubles_a_departing_watchers_trigger_when_gandalf_leaves_with_it() {
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Sephiroth, Fabled SOLDIER",
+        "Yargle, Glutton of Urborg",
+        "Crux of Fate",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    s.force_permanent_on_battlefield(1, "Yargle, Glutton of Urborg");
+    crate::support::play::cast_owned(&mut s, "Crux of Fate");
+    crate::support::play::choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Gandalf the White")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Sephiroth, Fabled SOLDIER")
+        .is_empty());
+    // Gandalf and Yargle die, each drained twice.
+    assert_eq!(s.life(1), 16);
+    assert_eq!(s.life(0), 24);
+}
+
+/// Gandalf the White: when Gandalf dies together with a nonlegendary,
+/// nonartifact creature, only Gandalf's own death is doubled; the other
+/// creature's death triggers the watcher once (CR 603.2d, 603.10a).
+#[test]
+fn gandalf_simultaneous_death_does_not_double_a_plain_creature() {
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Bastion of Remembrance",
+        "Savannah Lions",
+        "Crux of Fate",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    crate::support::play::cast_owned(&mut s, "Crux of Fate");
+    crate::support::play::choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Savannah Lions")
+        .is_empty());
+    // Gandalf's death drains twice, Savannah Lions' once.
+    assert_eq!(s.life(1), 17);
+    assert_eq!(s.life(0), 23);
+}
+
+/// Gandalf the White: the doubled trigger is two separate instances, each
+/// choosing its own target as it is put on the stack (CR 603.3d).
+#[test]
+fn gandalf_doubled_triggers_choose_their_targets_separately() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now},
+        play::pass_until,
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Scrap Trawler",
+        "Gilded Lotus",
+        "Sol Ring",
+        "Mox Opal",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let lotus = s.force_permanent_on_battlefield(0, "Gilded Lotus");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let opal = plant_in_graveyard(&mut s, 0, "Mox Opal");
+    let lotus = card_of(&s, lotus);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, lotus, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ring))));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, opal))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, opal), Some(ZoneType::Hand));
+}
+
+/// Plants Scrap Trawler under Gandalf, three cheap artifacts in the graveyard,
+/// and moves `leaving` to the graveyard; returns how many graveyard artifacts
+/// went back to hand.
+fn trawler_returns_after_leaving(
+    leaving: &str,
+    controller: usize,
+    departing_triggers: bool,
+) -> usize {
+    let trawler_owner = 0;
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now},
+        play::pass_until,
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Scrap Trawler",
+        leaving,
+        "Sol Ring",
+        "Mox Opal",
+        "Chrome Mox",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    let trawler = s.force_permanent_on_battlefield(trawler_owner, "Scrap Trawler");
+    let departing = if leaving == "Scrap Trawler" {
+        trawler
+    } else {
+        s.force_permanent_on_battlefield(controller, leaving)
+    };
+    let yard: Vec<_> = ["Sol Ring", "Mox Opal", "Chrome Mox"]
+        .into_iter()
+        .map(|n| plant_in_graveyard(&mut s, 0, n))
+        .collect();
+    let departing = card_of(&s, departing);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, departing, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if departing_triggers {
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    }
+    let mut chosen = 0;
+    for _ in 0..12 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                let next = yard[chosen % yard.len()];
+                chosen += 1;
+                assert!(s.choose_target(Target::GraveyardCard(now(&s, next))));
+            }
+            ActionSpaceKind::OrderTriggers => {
+                s.step_action(0);
+            }
+            _ if s.game().state.stack_objects.is_empty() => break,
+            _ => s.pass_priority(),
+        }
+    }
+    settle(&mut s);
+    yard.iter()
+        .filter(|c| zone_of(&s, **c) == Some(ZoneType::Hand))
+        .count()
+}
+
+/// Gandalf the White: a legendary artifact leaving is one event that doubles
+/// once, so Scrap Trawler triggers twice rather than three times (CR 603.2d).
+#[test]
+fn gandalf_doubles_a_legendary_artifact_leaving_exactly_once() {
+    assert_eq!(
+        trawler_returns_after_leaving("Sting, Bilbo's Sword", 0, true),
+        2
+    );
+}
+
+/// Gandalf the White: Scrap Trawler dying is an artifact leaving, so its own
+/// trigger is doubled (CR 603.2d, 603.10a).
+#[test]
+fn gandalf_doubles_scrap_trawlers_own_death() {
+    // Trawler has mana value 3, so all three cheap artifacts qualify.
+    assert_eq!(trawler_returns_after_leaving("Scrap Trawler", 0, true), 2);
+}
+
+/// Gandalf the White: an opponent's artifact leaving causes no Scrap Trawler
+/// trigger, so Gandalf has nothing to double.
+#[test]
+fn gandalf_adds_nothing_when_an_opponents_artifact_leaves() {
+    assert_eq!(trawler_returns_after_leaving("Sol Ring", 1, false), 0);
+}
+
+/// Gandalf the White: each Gandalf adds its own additional trigger, so two of
+/// them (legend rule switched off by Sakashima) trigger an ability three times
+/// (ruling 2023-06-16, CR 603.2d).
+#[test]
+fn two_gandalfs_trigger_an_ability_three_times() {
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Sakashima of a Thousand Faces",
+        "Sephiroth, Fabled SOLDIER",
+        "Yargle, Glutton of Urborg",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
+    s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let target = s.force_permanent_on_battlefield(1, "Yargle, Glutton of Urborg");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gandalf the White").len(),
+        2
+    );
+    assert_eq!(s.life(1), 17);
+    assert_eq!(s.life(0), 23);
+}
+
+/// Gandalf the White: a replacement effect such as "enters with a +1/+1
+/// counter" is not a triggered ability, so no extra counter is added (CR 614.1c).
+#[test]
+fn gandalf_does_not_double_enters_with_counters() {
+    use crate::support::{inspect::counters_of, play::enter_and_settle};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Gandalf the White", "Zack Fair"]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    enter_and_settle(&mut s, "Zack Fair");
+    let zack = s.battlefield_permanents_named(0, "Zack Fair")[0];
+    assert_eq!(counters_of(&s, zack, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Gandalf the White: "as this permanent enters" choices are not triggered
+/// abilities, so an artifact entering asks for its color once (CR 614.12).
+#[test]
+fn gandalf_does_not_double_an_as_enters_choice() {
+    use crate::support::play::{choose_entry_value, resolve_top};
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Gandalf the White", "Heraldic Banner", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Heraldic Banner");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+}
+
+/// Gandalf the White: its flash permission covers casting only; an
+/// "only as a sorcery" activation (equip) stays sorcery-speed (CR 702.6a).
+#[test]
+fn gandalf_flash_does_not_open_sorcery_speed_activations() {
+    use crate::support::{
+        game::force_new_card_in_hand, inspect::can_activate, play::castable_with_pool,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Gandalf the White", "Colossus Hammer", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    s.set_player_mana_pool(0, "8");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, hammer));
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "8");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, hammer));
+    let spare = force_new_card_in_hand(&mut s, 0, "Colossus Hammer");
+    assert!(castable_with_pool(&mut s, "8", spare));
+}
+
+/// X counts instants and sorceries in the graveyard (not the resolving
+/// Sanction); excess beyond lethal goes to the creature's controller.
+#[test]
+fn gandalfs_sanction_sends_excess_damage_to_the_controller() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    use crate::support::play::cast_card;
+    let mut s = five_color_setup(&[
+        "Gandalf's Sanction",
+        "Gray Ogre",
+        "Lightning Strike",
+        "Consider",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for name in [
+        "Lightning Strike",
+        "Consider",
+        "Lightning Strike",
+        "Gray Ogre",
+    ] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    let life = s.life(1);
+    let card = force_new_card_in_hand(&mut s, 0, "Gandalf's Sanction");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    // X = 3 (the creature card does not count): 2 lethal to the Ogre, 1 excess.
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(s.life(1), life - 1);
+}
+
+/// If the target is gone when Gandalf's Sanction resolves the whole spell
+/// fizzles, so no damage reaches the creature's controller (CR 608.2b).
+#[test]
+fn gandalfs_sanction_fizzles_without_damaging_the_controller() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    use crate::support::play::{cast_card, resolve_top};
+    let mut s = five_color_setup(&[
+        "Gandalf's Sanction",
+        "Gray Ogre",
+        "Lightning Strike",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for _ in 0..4 {
+        plant_in_graveyard(&mut s, 0, "Lightning Strike");
+    }
+    let life = s.life(1);
+    let card = force_new_card_in_hand(&mut s, 0, "Gandalf's Sanction");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    // Sanction's own X choice comes first.
+    s.step_action(0);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(
+        s.life(1),
+        life,
+        "the fizzled Sanction deals no excess damage"
+    );
+}
+
+/// Bill the Pony's ability changes only the combat damage a creature assigns;
+/// a fight still deals damage equal to its real power (CR 701.14a, 510.1a).
+#[test]
+fn bill_the_pony_does_not_change_fight_damage() {
+    use crate::support::play::{activate_named, enter_and_settle, resolve_top};
+    let mut s = five_color_setup(&[
+        "Bill the Pony",
+        "Savannah Lions",
+        "Gray Ogre",
+        "The Last Agni Kai",
+    ]);
+    enter_and_settle(&mut s, "Bill the Pony");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate_named(&mut s, "Bill the Pony", 0);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "The Last Agni Kai");
+    assert!(s.choose_target(Target::Permanent(lions)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Oliphaunt: attacking pumps another creature, and Mountaincycling {1}
+/// fetches a Mountain.
+mod oliphaunt {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::{keywords, zone_of},
+        play::{activate_card, attack_with, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{card::Keyword, game_object::Target, zone::ZoneType},
+    };
+
+    #[test]
+    fn attacking_gives_another_creature_plus_two_and_trample_until_end_of_turn() {
+        let mut s = five_color_setup(&["Oliphaunt", "Gray Ogre"]);
+        let oliphaunt = s.force_permanent_on_battlefield(0, "Oliphaunt");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, oliphaunt);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, oliphaunt);
+        // "Another" excludes the attacker itself.
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+        assert_eq!(s.game().characteristics(oliphaunt).pt(), (6, 4));
+    }
+
+    #[test]
+    fn typecycling_is_cycling_that_searches() {
+        crate::support::cards::typecycling_is_cycling("Oliphaunt", "Mountain");
+    }
+
+    #[test]
+    fn mountaincycling_fetches_a_mountain() {
+        let mut s = five_color_setup(&["Oliphaunt"]);
+        let cycler = force_new_card_in_hand(&mut s, 0, "Oliphaunt");
+        s.set_player_mana_pool(0, "1");
+        activate_card(&mut s, cycler, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
+        assert!(crate::support::inspect::hand(&s, 0)
+            .iter()
+            .any(|c| s.game().state[*c].name == "Mountain"));
+    }
+}
+
+/// Troll of Khazad-dûm: can't be blocked except by three or more creatures,
+/// and Swampcycling {1} fetches a Swamp.
+mod troll_of_khazad_dum {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{activate_card, attack_with, choose, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+
+    fn blockers_offered(blockers: usize) -> bool {
+        let mut s = five_color_setup(&["Troll of Khazad-dûm", "Gray Ogre"]);
+        let troll = s.force_permanent_on_battlefield(0, "Troll of Khazad-dûm");
+        clear_summoning_sickness(&mut s, troll);
+        for _ in 0..blockers {
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, troll);
+        for _ in 0..4 {
+            if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                break;
+            }
+            s.pass_priority();
+        }
+        s.action_space().kind == ActionSpaceKind::DeclareBlocker
+            && s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::DeclareBlocker { attacker: Some(attacker), .. } if *attacker == troll)
+            })
+    }
+
+    #[test]
+    fn needs_three_blockers() {
+        assert!(!blockers_offered(1));
+        assert!(!blockers_offered(2));
+        assert!(blockers_offered(3));
+    }
+
+    #[test]
+    fn typecycling_is_cycling_that_searches() {
+        crate::support::cards::typecycling_is_cycling("Troll of Khazad-dûm", "Swamp");
+    }
+
+    #[test]
+    fn swampcycling_fetches_a_swamp() {
+        let mut s = five_color_setup(&["Troll of Khazad-dûm"]);
+        let cycler = force_new_card_in_hand(&mut s, 0, "Troll of Khazad-dûm");
+        s.set_player_mana_pool(0, "1");
+        activate_card(&mut s, cycler, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
+        assert!(crate::support::inspect::hand(&s, 0)
+            .iter()
+            .any(|c| s.game().state[*c].name == "Swamp"));
+    }
+}
+
+mod palantir_of_orthanc {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::counters_of,
+        play::enter_and_settle,
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    /// Run player 0's end step trigger: keep both scried cards on top and give
+    /// the opponent's choice (`mode` 0 draws, 1 mills and drains) to the
+    /// opponent. Returns the Palantír's influence counters.
+    fn end_step(
+        s: &mut crate::support::game::Scenario,
+        palantir: managym::state::game_object::ObjectId,
+        mode: usize,
+    ) -> i32 {
+        s.advance_to_active_step(0, StepKind::End);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        loop {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => break,
+                ActionSpaceKind::Priority => s.pass_priority(),
+                ActionSpaceKind::Modal => {
+                    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+                    s.step_action(mode);
+                }
+                _ => s.step_action(0),
+            }
+        }
+        let _ = palantir;
+        let palantir = crate::support::inspect::permanent_named(s, "Palantír of Orthanc");
+        counters_of(s, palantir, CounterKind::Influence)
+    }
+
+    /// The opponent may have the controller draw: nothing is milled and no
+    /// life is lost.
+    #[test]
+    fn opponent_lets_you_draw_instead_of_milling() {
+        let mut s = five_color_setup(&["Palantír of Orthanc", "Hill Giant"]);
+        let palantir = enter_and_settle(&mut s, "Palantír of Orthanc");
+        pin_library_top(&mut s, 0, &["Hill Giant", "Hill Giant"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        let life = s.life(1);
+        assert_eq!(end_step(&mut s, palantir, 0), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard);
+        assert_eq!(s.life(1), life);
+    }
+
+    /// Declining: mill X (the influence counters) and the opponent loses life
+    /// equal to the milled cards' total mana value.
+    #[test]
+    fn declining_mills_one_card_and_drains_its_mana_value() {
+        let mut s = five_color_setup(&["Palantír of Orthanc", "Hill Giant"]);
+        let palantir = enter_and_settle(&mut s, "Palantír of Orthanc");
+        pin_library_top(&mut s, 0, &["Hill Giant", "Hill Giant"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        let life = s.life(1);
+        assert_eq!(end_step(&mut s, palantir, 1), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+        assert_eq!(s.life(1), life - 4);
+    }
+}
+
+/// Eagles of the North pumps only the creatures on the battlefield as the
+/// trigger resolves; a later arrival is untouched.
+#[test]
+fn eagles_of_the_north_pumps_creatures_present_at_resolution_only() {
+    use crate::support::{
+        inspect::{keywords, observed},
+        play::enter_and_settle,
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Eagles of the North", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Eagles of the North");
+    assert_eq!(observed(&s, ogre).power, 3);
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    enter_and_settle(&mut s, "Gray Ogre");
+    let [_, late] = s.battlefield_permanents_named(0, "Gray Ogre")[..] else {
+        panic!("two ogres");
+    };
+    assert_eq!(observed(&s, late).power, 2);
+    assert!(!keywords(&s, late).has(Keyword::FirstStrike));
+}
+
+/// Plainscycling and Forestcycling are cycling: they discard the card for a
+/// land search of that type.
+#[test]
+fn eagles_and_generous_ent_typecycle_for_their_land_types() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, now, zone_of},
+        play::{activate_card, choose, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    for (card, land) in [
+        ("Eagles of the North", "Plains"),
+        ("Generous Ent", "Forest"),
+    ] {
+        let mut s = five_color_setup(&[card]);
+        let cycler = force_new_card_in_hand(&mut s, 0, card);
+        s.set_player_mana_pool(0, "1");
+        activate_card(&mut s, cycler, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, cycler)), Some(ZoneType::Graveyard));
+        assert!(hand(&s, 0).iter().any(|c| s.game().state[*c].name == land));
+    }
+}
+
+/// Generous Ent makes a Food token when it enters.
+#[test]
+fn generous_ent_creates_a_food() {
+    let mut s = five_color_setup(&["Generous Ent"]);
+    crate::support::play::enter_and_settle(&mut s, "Generous Ent");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
+
+/// Ruling 2024-11-08: Food is an artifact type, never a creature type, even on
+/// a creature like Generous Ent; the token is an artifact, not a creature.
+#[test]
+fn food_is_an_artifact_subtype_and_never_a_creature_type() {
+    let mut s = five_color_setup(&["Generous Ent"]);
+    crate::support::play::enter_and_settle(&mut s, "Generous Ent");
+    let [food] = s.battlefield_permanents_named(0, "Food Token")[..] else {
+        panic!("no Food");
+    };
+    let types = &s.game().characteristics(food).types;
+    assert!(types.is_artifact() && !types.is_creature());
+    assert!(!managym::state::subtype::is_creature_type("Food"));
+}
+
+/// Ruling 2023-06-16: Palantír's target is chosen as the trigger goes on the
+/// stack; if the opponent stops being a legal target, the whole ability is
+/// removed: no counter, no scry, no draw or mill.
+#[test]
+fn palantir_of_orthanc_does_nothing_when_its_target_becomes_illegal() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{counters_of, hand, library},
+        play::resolve_everything,
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Palantír of Orthanc", "Crystal Barricade", "Gray Ogre"]);
+    let palantir = s.force_permanent_on_battlefield(0, "Palantír of Orthanc");
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "trigger is on the stack"
+    );
+    let (cards_in_hand, cards_in_library) = (hand(&s, 0).len(), library(&s, 0).len());
+    s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, palantir, CounterKind::Influence), 0);
+    assert_eq!(
+        (hand(&s, 0).len(), library(&s, 0).len()),
+        (cards_in_hand, cards_in_library)
+    );
+}
+
+/// Delighted Halfling's colored mana pays only for a legendary spell, which
+/// then can't be countered; a nonlegendary spell cannot spend it.
+#[test]
+fn delighted_halfling_mana_makes_a_legendary_spell_uncounterable() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{activate, cast_card, castable, choose_mode, pay_rest},
+    };
+    use managym::state::mana::SpendEffect;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Delighted Halfling",
+        "Ragavan, Nimble Pilferer",
+        "Lightning Bolt",
+    ]);
+    s.allow_priority_floats();
+    let halfling = s.force_permanent_on_battlefield(0, "Delighted Halfling");
+    crate::support::game::clear_summoning_sickness(&mut s, halfling);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let ragavan = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !castable(&mut s, bolt),
+        "colorless or legendary-only mana cannot pay for a nonlegendary {{R}} spell"
+    );
+    activate(&mut s, halfling, 0);
+    choose_mode(&mut s, 3);
+    cast_card(&mut s, ragavan);
+    pay_rest(&mut s);
+    let spell = top_spell(&s);
+    assert!(spell
+        .spent
+        .mana()
+        .iter()
+        .any(|unit| matches!(unit.effect, Some(SpendEffect::SpellCantBeCountered))));
+}
+
+/// Delighted Halfling's plain `{T}: Add {C}` pays generic costs of
+/// nonlegendary spells.
+#[test]
+fn delighted_halfling_taps_for_colorless_to_cast_a_nonlegendary_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+    let mut s = five_color_unfunded_setup(&["Delighted Halfling", "Sol Ring"]);
+    s.allow_priority_floats();
+    let halfling = s.force_permanent_on_battlefield(0, "Delighted Halfling");
+    crate::support::game::clear_summoning_sickness(&mut s, halfling);
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, ring));
+}
+
+/// Arwen enters with an indestructible counter; removing it as a cost makes
+/// another creature indestructible and puts a +1/+1 and a lifelink counter on
+/// both creatures.
+#[test]
+fn arwen_trades_her_indestructible_counter_for_counters_on_two_creatures() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{counters_of, keywords},
+        play::{activate, enter_and_settle, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Arwen, Mortal Queen", "Gray Ogre"]);
+    let arwen = enter_and_settle(&mut s, "Arwen, Mortal Queen");
+    let arwen = crate::support::inspect::permanent_of(&s, arwen).unwrap();
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(counters_of(&s, arwen, CounterKind::Indestructible), 1);
+    assert!(keywords(&s, arwen).has(Keyword::Indestructible));
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, arwen, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, arwen, CounterKind::Indestructible), 0);
+    for creature in [arwen, ogre] {
+        assert_eq!(counters_of(&s, creature, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, creature, CounterKind::Lifelink), 1);
+    }
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// The counter comes off as a cost, so lethal damage marked on Arwen kills
+/// her before the ability can resolve (CR 704.5g).
+#[test]
+fn arwen_dies_to_marked_damage_when_removing_indestructible_counter() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{counters_of, keywords},
+        play::{activate, bolt, enter_and_settle, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Arwen, Mortal Queen", "Gray Ogre", "Lightning Bolt"]);
+    let arwen = enter_and_settle(&mut s, "Arwen, Mortal Queen");
+    let arwen = crate::support::inspect::permanent_of(&s, arwen).unwrap();
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    bolt(&mut s, arwen);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Arwen, Mortal Queen")
+            .len(),
+        1
+    );
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, arwen, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s
+        .battlefield_permanents_named(0, "Arwen, Mortal Queen")
+        .is_empty());
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, ogre, CounterKind::Lifelink), 1);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// With her only target gone, the ability fizzles and Arwen gets no counters.
+#[test]
+fn arwen_fizzled_ability_gives_no_counters() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        inspect::{card_of, counters_of},
+        play::{activate, enter_and_settle, resolve_top},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Arwen, Mortal Queen", "Gray Ogre"]);
+    let arwen = enter_and_settle(&mut s, "Arwen, Mortal Queen");
+    let arwen = crate::support::inspect::permanent_of(&s, arwen).unwrap();
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, arwen, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let card = card_of(&s, ogre);
+    move_card(&mut s, card, ZoneType::Hand);
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, arwen, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, arwen, CounterKind::Lifelink), 0);
+}
+
+/// Islandcycling finds any Island card (a nonbasic dual included), never
+/// draws, and discards the card as the cost.
+#[test]
+fn lorien_revealed_islandcycling_searches_without_drawing() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{hand, offered_cards, zone_of},
+        play::{activate_card, pass_until, select_card},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s =
+        five_color_unfunded_setup(&["Lórien Revealed", "Watery Grave", "Azorius Guildgate"]);
+    let lorien = move_to_hand(&mut s, "Lórien Revealed");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let index = s.game().state[lorien]
+        .activated_abilities
+        .iter()
+        .position(|a| a.discards_source())
+        .unwrap();
+    activate_card(&mut s, lorien, index);
+    assert_eq!(zone_of(&s, lorien), Some(ZoneType::Graveyard));
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let names: Vec<String> = offered_cards(&s)
+        .iter()
+        .map(|c| s.game().state[*c].name.clone())
+        .collect();
+    assert!(names.iter().any(|n| n == "Watery Grave"), "{names:?}");
+    assert!(
+        names.iter().all(|n| n == "Island" || n == "Watery Grave"),
+        "{names:?}"
+    );
+    let island = offered_cards(&s)[0];
+    select_card(&mut s, island);
+    assert_eq!(hand(&s, 0).len(), 1, "one searched card, no draw");
+}
+
+/// Lórien Revealed draws three cards when cast.
+#[test]
+fn lorien_revealed_draws_three_cards() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::hand,
+        play::{cast, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Lórien Revealed"]);
+    s.set_player_mana_pool(0, "3UU");
+    cast(&mut s, "Lórien Revealed");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 3);
+}
+
+/// Ruling 2023-06-16: Typecycling is cycling, so cycle triggers fire for it.
+#[test]
+fn lorien_revealed_typecycling_is_cycling() {
+    crate::support::cards::typecycling_is_cycling("Lórien Revealed", "Island");
+}
+
+/// Ruling 2023-06-16: only the original spell was paid with the Halfling's
+/// mana; its copy (Flamehold Grappler) can still be countered.
+#[test]
+fn delighted_halfling_copy_of_the_spell_can_be_countered() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{activate, cast_card, choose_mode, pay_rest, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Delighted Halfling",
+        "Flamehold Grappler",
+        "Ragavan, Nimble Pilferer",
+        "Counterspell",
+    ]);
+    s.allow_priority_floats();
+    let halfling = s.force_permanent_on_battlefield(0, "Delighted Halfling");
+    clear_summoning_sickness(&mut s, halfling);
+    s.set_player_mana_pool(0, "WUR");
+    let grappler = force_new_card_in_hand(&mut s, 0, "Flamehold Grappler");
+    cast_card(&mut s, grappler);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let ragavan = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, halfling, 0);
+    choose_mode(&mut s, 3);
+    cast_card(&mut s, ragavan);
+    pay_rest(&mut s);
+    let copy = top_spell(&s).object;
+    assert_ne!(copy, ragavan, "the copy sits above the original");
+    s.set_player_mana_pool(1, "UU");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(copy)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Ragavan, Nimble Pilferer")
+            .len(),
+        1,
+        "the original resolved; its copy was countered"
+    );
+}
+
+/// Ruling 2023-06-16: mana spent on an alternative cost (Dash) still protects
+/// the spell, and a one-mana nonlegendary spell cannot spend the
+/// legendary-only mana at all.
+#[test]
+fn delighted_halfling_mana_spent_on_dash_prevents_counters() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{activate, cast_card, castable, choose, choose_mode, pay_rest, settle},
+    };
+    use managym::{agent::action::Action, state::game_object::Target};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Delighted Halfling",
+        "Ragavan, Nimble Pilferer",
+        "Lightning Bolt",
+        "Counterspell",
+    ]);
+    s.allow_priority_floats();
+    let halfling = s.force_permanent_on_battlefield(0, "Delighted Halfling");
+    clear_summoning_sickness(&mut s, halfling);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let ragavan = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, halfling, 0);
+    choose_mode(&mut s, 3);
+    assert!(
+        !castable(&mut s, bolt),
+        "legendary-only mana can't pay Bolt"
+    );
+    cast_card(&mut s, ragavan);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    let spell = top_spell(&s).object;
+    s.set_player_mana_pool(1, "UU");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Ragavan, Nimble Pilferer")
+            .len(),
+        1,
+        "the dashed spell was paid with protected mana"
+    );
 }

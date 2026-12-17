@@ -1203,6 +1203,7 @@ fn partition_piles_full_mid_group_threshold_refusal_and_choose_pile_transition()
         vec![Effect::SeparatePiles {
             look: 5,
             public: false,
+            permanents_of: None,
         }],
         true,
     );

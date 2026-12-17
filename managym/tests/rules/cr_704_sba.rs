@@ -505,6 +505,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             unrevealed: false,
             face_down: false,
             library_end: None,
+            library_depth: None,
             what: ObjectSelector::This,
             to: ZoneType::Battlefield,
             tapped: true,

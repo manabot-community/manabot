@@ -1682,3 +1682,193 @@ fn devastating_summons_zero_lands_creates_two_tokens_that_die() {
         assert_eq!(s.life(1), 16);
     }
 }
+
+/// Inquisition of Kozilek offers only nonland cards with mana value 3 or less.
+#[test]
+fn inquisition_of_kozilek_offers_only_cheap_nonland_cards() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand},
+        inspect::{offered_cards, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Inquisition of Kozilek", "Gray Ogre", "Serra Angel"]);
+    clear_hand(&mut s, 1);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let angel = force_new_card_in_hand(&mut s, 1, "Serra Angel");
+    force_new_card_in_hand(&mut s, 1, "Forest");
+    cast(&mut s, "Inquisition of Kozilek");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(offered_cards(&s), vec![ogre]);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, angel), Some(ZoneType::Hand));
+    s.assert_life(0, 20);
+}
+
+/// Oust puts the creature second from the top of its owner's library (CR
+/// 401.5) and its controller, not its owner, gains 3 life.
+#[test]
+fn oust_puts_a_creature_second_from_the_top_and_its_controller_gains_life() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, library, now},
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Oust", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    let before = library(&s, 1).len();
+    cast(&mut s, "Oust");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let cards = library(&s, 1);
+    assert_eq!(cards.len(), before + 1);
+    assert_eq!(cards[cards.len() - 2], now(&s, card));
+    s.assert_life(1, 23);
+    s.assert_life(0, 20);
+}
+
+/// An illegal target on resolution means Oust does not resolve: no one gains life.
+#[test]
+fn oust_with_an_illegal_target_gains_no_life() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Oust", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "RW");
+    cast(&mut s, "Oust");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.assert_life(1, 20);
+}
+
+/// Oust on a creature whose owner has an empty library puts it there as the
+/// only card (CR 401.5 with an empty library).
+#[test]
+fn oust_into_an_empty_library_makes_the_creature_the_only_card() {
+    use crate::support::{
+        game::{five_color_setup, shorten_library},
+        inspect::{card_of, library, now},
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Oust", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    shorten_library(&mut s, 1, 0);
+    cast(&mut s, "Oust");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(library(&s, 1), vec![now(&s, card)]);
+    s.assert_life(1, 23);
+}
+
+/// A token put into a library ceases to exist (CR 111.7): Oust leaves the
+/// library unchanged and its controller still gains 3 life.
+#[test]
+fn oust_on_a_token_leaves_the_library_unchanged() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{library, permanent_named},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Pest Infestation", "Oust", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "4G");
+    cast(&mut s, "Pest Infestation");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    let pest = permanent_named(&s, "Pest Token");
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Oust");
+    let before = library(&s, 0);
+    assert!(s.choose_target(Target::Permanent(pest)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Pest Token").len(), 3);
+    assert_eq!(library(&s, 0), before);
+}
+
+/// Inquisition of Kozilek may target its own controller, who then discards
+/// from their own hand.
+#[test]
+fn inquisition_of_kozilek_may_target_yourself() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand},
+        inspect::{offered_cards, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Inquisition of Kozilek", "Gray Ogre", "Serra Angel"]);
+    clear_hand(&mut s, 0);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    cast(&mut s, "Inquisition of Kozilek");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(offered_cards(&s), vec![ogre]);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Flame Slash: four damage to target creature (CR 120.3).
+mod flame_slash {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn four_damage_kills_a_four_toughness_creature() {
+        let mut s = five_color_setup(&["Flame Slash", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "Flame Slash");
+        s.choose_target_named("Hill Giant");
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+    }
+
+    #[test]
+    fn a_player_is_not_a_legal_target() {
+        use crate::support::inspect::offered_targets;
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Flame Slash", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Flame Slash");
+        assert!(!offered_targets(&s)
+            .iter()
+            .any(|t| matches!(t, Target::Player(_))));
+    }
+}

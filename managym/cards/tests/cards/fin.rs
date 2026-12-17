@@ -5929,6 +5929,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                                 )),
                                 effects: vec![Effect::OptionalPayment {
                                     cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
+                                    repeat: false,
                                     if_paid: vec![Effect::put_counters(
                                         ObjectSelector::target(TargetSpec::creature()),
                                         plus_one,
@@ -11259,6 +11260,7 @@ fn shiva_retriggers_and_stays_until_every_pending_chapter_leaves_the_stack() {
                 |on| Effect::Counter {
                     what: on,
                     exile_if: None,
+                    to: None,
                 },
             );
             assert_eq!(zone_of(&countered, object), Some(ZoneType::Battlefield));

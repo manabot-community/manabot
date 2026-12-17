@@ -324,6 +324,11 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub permanents_returned_to_hand: u16,
+    /// Creatures that left the battlefield under this player's control, to
+    /// any zone (CR 400.7).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub creatures_left: u16,
 }
 
 impl PlayerTurnHistory {
@@ -353,6 +358,7 @@ impl PlayerTurnHistory {
             TurnCount::TokensCreated => u32::from(self.tokens_created),
             TurnCount::DilemmasFaced => u32::from(self.dilemmas_faced),
             TurnCount::PermanentsReturnedToHand => u32::from(self.permanents_returned_to_hand),
+            TurnCount::CreaturesLeft => u32::from(self.creatures_left),
         })
     }
 
@@ -772,6 +778,16 @@ impl TurnState {
     /// Own turns begun, including the current turn, with both seats at zero during opening.
     pub fn own_turn_round(&self, seat: usize) -> u32 {
         self.turns_completed[seat] + u32::from(self.turn_number > 0 && self.active_player.0 == seat)
+    }
+
+    /// The turn a delayed watcher counts in: the game's own turn number with
+    /// `any_player`, else `controller`'s own-turn round.
+    pub fn delayed_turn(&self, controller: PlayerId, any_player: bool) -> u32 {
+        if any_player {
+            self.turn_number
+        } else {
+            self.own_turn_round(controller.0)
+        }
     }
 
     /// Players this exact source appearance dealt combat damage to this

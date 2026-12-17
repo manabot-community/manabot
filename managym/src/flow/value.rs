@@ -139,10 +139,15 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                 .map(|player| env.devotion(player, colors))
                 .sum(),
         ),
-        EffectValue::Player { who, quantity } => Some(
-            env.players(who)?
-                .map(|player| env.player_quantity(player, *quantity))
-                .sum(),
+        EffectValue::Player {
+            who,
+            quantity,
+            aggregate,
+        } => Some(
+            aggregate.evaluate(
+                env.players(who)?
+                    .map(|player| env.player_quantity(player, *quantity)),
+            ),
         ),
         EffectValue::TurnHistory {
             who,
@@ -305,15 +310,20 @@ pub(super) fn matches_selection(
     mut selector: &ObjectSelector,
     matches: &impl Fn(&CardPredicate) -> bool,
     owned_by: &impl Fn(Actor) -> bool,
+    controlled_by: &impl Fn(Actor) -> bool,
 ) -> bool {
     while let ObjectSelector::Matching {
         of,
         predicate,
         owned_by: owner,
+        controlled_by: controller,
         ..
     } = selector
     {
-        if (!owner.is_any() && !owned_by(*owner)) || !matches(predicate) {
+        if (!owner.is_any() && !owned_by(*owner))
+            || (!controller.is_any() && !controlled_by(*controller))
+            || !matches(predicate)
+        {
             return false;
         }
         selector = of;

@@ -1153,3 +1153,436 @@ fn fang_pumps_another_legendary_on_attack_and_returns_once_as_a_spirit() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
 }
+
+/// Mentor (CR 702.134a) puts a counter only on an attacking creature with
+/// lesser power than Iroh; an attacker of equal power is not offered.
+#[test]
+fn tle_baseline_iroh_dragon_of_the_west_mentors_a_lesser_attacker() {
+    let mut s = five_color_setup(&["Iroh, Dragon of the West", "Gray Ogre"]);
+    let iroh = s.force_permanent_on_battlefield(0, "Iroh, Dragon of the West");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, iroh);
+    clear_summoning_sickness(&mut s, ogre);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with_group(&mut s, &[iroh, ogre]);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+    assert_eq!(
+        counters(&s, iroh),
+        0,
+        "Iroh's power is not less than its own"
+    );
+}
+
+/// An attacker whose power equals Iroh's is not a Mentor target (CR 702.134a),
+/// so only the lesser attacker receives the counter.
+#[test]
+fn tle_iroh_dragon_of_the_west_excludes_an_equal_power_attacker() {
+    let mut s = five_color_setup(&["Iroh, Dragon of the West", "Highborn Vampire", "Gray Ogre"]);
+    let iroh = s.force_permanent_on_battlefield(0, "Iroh, Dragon of the West");
+    let equal = s.force_permanent_on_battlefield(0, "Highborn Vampire");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [iroh, equal, ogre] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with_group(&mut s, &[iroh, equal, ogre]);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+    assert_eq!(counters(&s, equal), 0);
+    assert_eq!(counters(&s, iroh), 0);
+}
+
+/// The Mentor target is checked again on resolution (CR 608.2b): pumping it to
+/// Iroh's power in response makes it illegal, so no counter is put on it.
+#[test]
+fn tle_iroh_dragon_of_the_west_fizzles_when_the_target_is_pumped_to_equal_power() {
+    let mut s = five_color_setup(&["Iroh, Dragon of the West", "Gray Ogre", "Giant Growth"]);
+    let iroh = s.force_permanent_on_battlefield(0, "Iroh, Dragon of the West");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, iroh);
+    clear_summoning_sickness(&mut s, ogre);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with_group(&mut s, &[iroh, ogre]);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    s.set_player_mana_pool(0, "G");
+    cast_owned(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, ogre), 0, "Giant Growth made it 5/5");
+}
+
+/// At the beginning of combat on your turn, creatures with counters gain
+/// firebending 2: attacking with one adds {R}{R} until end of combat.
+#[test]
+fn tle_baseline_iroh_dragon_of_the_west_grants_firebending_to_creatures_with_counters() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Iroh, Dragon of the West", "Gray Ogre"]);
+    let iroh = s.force_permanent_on_battlefield(0, "Iroh, Dragon of the West");
+    let marked = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [iroh, marked] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    crate::support::game::set_counters(&mut s, marked, CounterKind::PlusOnePlusOne, 1);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with_group(&mut s, &[marked]);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        Mana::parse("RR").with_expiry(managym::state::mana::ManaExpiry::EndOfCombat)
+    );
+}
+
+/// Cast That's Rough Buddy on `target` and resolve it; returns the net cards
+/// drawn by the spell itself.
+fn cast_rough_buddy(s: &mut Scenario, target: PermanentId) -> usize {
+    cast_owned(s, "That's Rough Buddy");
+    spend_colorless(s);
+    for _ in 0..4 {
+        if !offered_targets(s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(s.choose_target(Target::Permanent(target)));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(s);
+    s.zone_size(0, ZoneType::Hand) - hand
+}
+
+/// A creature leaving under your control this turn, even by dying, doubles
+/// the counters; the draw is independent.
+#[test]
+fn tle_baseline_thats_rough_buddy_puts_two_counters_after_your_creature_died() {
+    let mut s = five_color_setup(&["That's Rough Buddy", "Gray Ogre", "Lightning Bolt"]);
+    let doomed = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let kept = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::bolt(&mut s, doomed);
+    s.set_player_mana_pool(0, "1W");
+    assert_eq!(cast_rough_buddy(&mut s, kept), 1);
+    assert_eq!(counters(&s, kept), 2);
+}
+
+#[test]
+fn tle_baseline_thats_rough_buddy_puts_one_counter_when_no_creature_left() {
+    let mut s = five_color_setup(&["That's Rough Buddy", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "1W");
+    assert_eq!(cast_rough_buddy(&mut s, ogre), 1);
+    assert_eq!(counters(&s, ogre), 1);
+}
+
+/// Only a creature that left under *your* control counts.
+#[test]
+fn tle_baseline_thats_rough_buddy_ignores_an_opponents_creature_leaving() {
+    let mut s = five_color_setup(&["That's Rough Buddy", "Gray Ogre", "Lightning Bolt"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::bolt(&mut s, theirs);
+    s.set_player_mana_pool(0, "1W");
+    assert_eq!(cast_rough_buddy(&mut s, mine), 1);
+    assert_eq!(counters(&s, mine), 1);
+}
+
+/// Leaving by bounce counts, and a non-creature permanent leaving does not.
+#[test]
+fn tle_baseline_thats_rough_buddy_counts_a_bounced_creature_but_not_a_land() {
+    for (leaver, doubled) in [("Gray Ogre", true), ("Forest", false)] {
+        let mut s = five_color_setup(&["That's Rough Buddy", "Gray Ogre"]);
+        let kept = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let gone = s.force_permanent_on_battlefield(0, leaver);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let card = card_of(&s, gone);
+        move_card(&mut s, card, ZoneType::Hand);
+        s.set_player_mana_pool(0, "1W");
+        assert_eq!(cast_rough_buddy(&mut s, kept), 1);
+        assert_eq!(counters(&s, kept), if doubled { 2 } else { 1 }, "{leaver}");
+    }
+}
+
+/// Cast Wan Shi Tong and pay for it; stops at its enter trigger's target
+/// choice.
+fn cast_wan_shi_tong(s: &mut Scenario) {
+    s.set_player_mana_pool(0, "3UU");
+    cast_owned(s, "Wan Shi Tong, All-Knowing");
+    spend_colorless(s);
+    for _ in 0..4 {
+        if !offered_targets(s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+}
+
+fn spirit_tokens(s: &Scenario) -> usize {
+    s.battlefield_permanents_named(0, "Spirit Token").len()
+}
+
+/// The owner picks second from the top or the bottom; the card entering a
+/// library triggers Wan Shi Tong once, for two Spirits. Lands can't be
+/// targeted.
+#[test]
+fn tle_baseline_wan_shi_tong_makes_two_spirits_when_its_enter_trigger_tucks_a_card() {
+    for (mode, from_top) in [(0usize, true), (1, false)] {
+        let mut s = five_color_setup(&["Wan Shi Tong, All-Knowing", "Gray Ogre"]);
+        let land = s.force_permanent_on_battlefield(1, "Forest");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_wan_shi_tong(&mut s);
+        let targets = offered_targets(&s);
+        assert!(!targets.contains(&Target::Permanent(land)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        let top = crate::support::inspect::library_top(&s, 1);
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        let library = crate::support::inspect::library(&s, 1);
+        let placed = crate::support::inspect::now(&s, card);
+        if from_top {
+            assert_eq!(library[library.len() - 2], placed);
+            assert_eq!(library[library.len() - 1], top);
+        } else {
+            assert_eq!(library[0], placed);
+        }
+        assert_eq!(spirit_tokens(&s), 2);
+    }
+}
+
+/// Wan Shi Tong can tuck itself; it looks back to the battlefield it saw
+/// (CR 603.10a), so the Spirits still arrive.
+#[test]
+fn tle_baseline_wan_shi_tong_triggers_when_it_tucks_itself() {
+    let mut s = five_color_setup(&["Wan Shi Tong, All-Knowing"]);
+    cast_wan_shi_tong(&mut s);
+    let itself = s.battlefield_permanents_named(0, "Wan Shi Tong, All-Knowing")[0];
+    assert!(s.choose_target(Target::Permanent(itself)));
+    crate::support::play::resolve_top(&mut s);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Wan Shi Tong, All-Knowing")
+        .is_empty());
+    assert_eq!(spirit_tokens(&s), 2);
+}
+
+/// A token put into a library ceases to exist and is not a card (CR 111.7):
+/// a second Wan Shi Tong (the legend rule keeps one) tucking one of the first
+/// one's Spirits makes none.
+#[test]
+fn tle_wan_shi_tong_ignores_tokens_put_into_a_library() {
+    let mut s = crate::support::game::five_color_setup_counts(&[
+        ("Wan Shi Tong, All-Knowing", 2),
+        ("Gray Ogre", 1),
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_wan_shi_tong(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::resolve_top(&mut s);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(spirit_tokens(&s), 2);
+    move_to_hand(&mut s, "Wan Shi Tong, All-Knowing");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "3UU");
+    cast_owned(&mut s, "Wan Shi Tong, All-Knowing");
+    spend_colorless(&mut s);
+    for _ in 0..6 {
+        match s.action_space().kind {
+            ActionSpaceKind::LegendRule => s.step_action(0),
+            ActionSpaceKind::ChooseTarget => break,
+            _ => s.pass_priority(),
+        }
+    }
+    let spirit = s.battlefield_permanents_named(0, "Spirit Token")[0];
+    assert!(s.choose_target(Target::Permanent(spirit)));
+    crate::support::play::resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        spirit_tokens(&s),
+        1,
+        "the tucked token left and made no more"
+    );
+}
+
+/// Jet bottoms the unchosen cards from the library into the library: nothing
+/// is put into a library from somewhere else, so Wan Shi Tong stays quiet.
+#[test]
+fn tle_wan_shi_tong_ignores_jet_reordering_the_library() {
+    let mut s = five_color_setup(&[
+        "Wan Shi Tong, All-Knowing",
+        "Jet, Rebel Leader",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Wan Shi Tong, All-Knowing");
+    let jet = s.force_permanent_on_battlefield(0, "Jet, Rebel Leader");
+    clear_summoning_sickness(&mut s, jet);
+    let ogre = crate::support::game::pin_library_top(&mut s, 0, &["Gray Ogre"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, jet);
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(spirit_tokens(&s), 0);
+}
+
+/// Several cards put into a library at once are one event: one trigger, two
+/// Spirits.
+#[test]
+fn tle_wan_shi_tong_triggers_once_for_a_simultaneous_batch() {
+    let mut s = five_color_setup(&["Wan Shi Tong, All-Knowing", "Feldon's Cane", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Wan Shi Tong, All-Knowing");
+    let cane = s.force_permanent_on_battlefield(0, "Feldon's Cane");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Feldon's Cane");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, cane, 0);
+    resolve_everything(&mut s);
+    assert_eq!(spirit_tokens(&s), 2);
+}
+
+/// Chakra Meditation returns up to one instant or sorcery on entering, and its
+/// cast trigger discards unless three Lessons are in the graveyard.
+#[test]
+fn tle_chakra_meditation_returns_a_spell_on_entering() {
+    let mut s = five_color_setup(&["Chakra Meditation", "Lightning Strike"]);
+    let strike = plant_in_graveyard(&mut s, 0, "Lightning Strike");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Chakra Meditation");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(strike)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, strike)), Some(ZoneType::Hand));
+}
+
+#[test]
+fn tle_chakra_meditation_skips_the_discard_with_three_lessons() {
+    for lessons in [2usize, 3] {
+        let mut s = five_color_setup(&[
+            "Chakra Meditation",
+            "Consider",
+            "Airbending Lesson",
+            "Firebending Lesson",
+            "Waterbending Lesson",
+        ]);
+        s.force_permanent_on_battlefield(0, "Chakra Meditation");
+        for name in [
+            "Airbending Lesson",
+            "Firebending Lesson",
+            "Waterbending Lesson",
+        ]
+        .iter()
+        .take(lessons)
+        {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_owned(&mut s, "Consider");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        settle(&mut s);
+        // Consider draws one; Chakra draws one and discards unless 3 Lessons.
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + if lessons == 3 { 2 } else { 1 },
+            "{lessons}"
+        );
+    }
+}
+
+/// Bumi's Feast Lecture counts Foods after making one: with a Food already out
+/// the land earthbends for four.
+#[test]
+fn tle_bumis_feast_lecture_earthbends_twice_the_foods_after_creating_one() {
+    let mut s = five_color_setup(&["Bumi's Feast Lecture", "Forest", "Unlucky Cabbage Merchant"]);
+    let land = s.force_permanent_on_battlefield(0, "Forest");
+    crate::support::play::enter_and_settle(&mut s, "Unlucky Cabbage Merchant");
+    cast_owned(&mut s, "Bumi's Feast Lecture");
+    assert!(s.choose_target(Target::Permanent(land)));
+    settle(&mut s);
+    let view = s.game().characteristics(land);
+    assert_eq!((view.power, view.toughness), (4, 4));
+}
+
+/// Jet puts a cheap creature from the top five onto the battlefield tapped and
+/// attacking; the other four go to the bottom.
+#[test]
+fn tle_jet_rebel_leader_puts_a_cheap_creature_into_combat() {
+    let mut s = five_color_setup(&["Jet, Rebel Leader", "Gray Ogre", "Craw Wurm"]);
+    let jet = s.force_permanent_on_battlefield(0, "Jet, Rebel Leader");
+    clear_summoning_sickness(&mut s, jet);
+    let bears = crate::support::game::pin_library_top(&mut s, 0, &["Gray Ogre", "Craw Wurm"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, jet);
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, bears);
+    settle(&mut s);
+    let p = permanent_of(&s, now(&s, bears)).expect("Bears entered");
+    let p = s.game().state.permanents[p].as_ref().unwrap();
+    assert!(p.tapped && p.attacking);
+}
+
+/// Chakra Meditation's cast trigger resolves before the Lesson that caused it,
+/// so that Lesson is not yet in the graveyard to count toward three.
+#[test]
+fn tle_chakra_meditation_does_not_count_the_lesson_being_cast() {
+    let mut s = five_color_setup(&[
+        "Chakra Meditation",
+        "Airbending Lesson",
+        "Firebending Lesson",
+        "Waterbending Lesson",
+    ]);
+    s.force_permanent_on_battlefield(0, "Chakra Meditation");
+    plant_in_graveyard(&mut s, 0, "Firebending Lesson");
+    plant_in_graveyard(&mut s, 0, "Waterbending Lesson");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Airbending Lesson");
+    spend_colorless(&mut s);
+    // The trigger resolves first and sees only two Lessons, so it discards.
+    let mut kinds = vec![];
+    for _ in 0..8 {
+        let kind = s.action_space().kind;
+        kinds.push(kind);
+        match kind {
+            ActionSpaceKind::Discard => return,
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => s.step_action(0),
+        }
+    }
+    panic!("two Lessons in the graveyard still require a discard: {kinds:?}");
+}
+
+/// Wan Shi Tong's library trigger ignores cards that were already in the
+/// library, such as scrying one to the bottom.
+#[test]
+fn tle_wan_shi_tong_ignores_scry() {
+    let mut s = five_color_setup(&["Wan Shi Tong, All-Knowing", "Opt"]);
+    s.force_permanent_on_battlefield(0, "Wan Shi Tong, All-Knowing");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "U");
+    cast_owned(&mut s, "Opt");
+    for _ in 0..8 {
+        match s.action_space().kind {
+            ActionSpaceKind::Scry => s.step_action(1),
+            _ => s.pass_priority(),
+        }
+        if spirit_tokens(&s) > 0 {
+            break;
+        }
+    }
+    assert_eq!(spirit_tokens(&s), 0);
+}

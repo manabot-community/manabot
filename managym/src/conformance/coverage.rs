@@ -1192,6 +1192,7 @@ fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Op
         EffectValue::Player {
             who: PlayerSelector::You,
             quantity: PlayerQuantity::LifeTotal,
+            ..
         } => {
             // The first upkeep can follow an opposing combat.
             let life = if minimum > 20 && *op != CompareOp::Eq {
@@ -1644,7 +1645,9 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                             subject: TriggerSubject::This
                         } | TriggerCondition::LeavesTheBattlefield {
                             subject: TriggerSubject::This,
-                            to: None
+                            to: None,
+                            except_to: None,
+                            per: crate::state::ability::Per::Object
                         }
                     ),
                 Need::SacrificeSource,

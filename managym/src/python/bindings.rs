@@ -1029,7 +1029,15 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub enduring_story: bool,
     #[pyo3(get, set)]
+    pub citys_blessing: bool,
+    #[pyo3(get, set)]
     pub speed: u8,
+    /// (dungeon ordinal, room index) of the venture marker (CR 309.7).
+    #[pyo3(get, set)]
+    pub venture_marker: Option<(u8, u8)>,
+    /// Bit per dungeon ordinal this player has completed (CR 309.7).
+    #[pyo3(get, set)]
+    pub completed_dungeons: u8,
     #[pyo3(get, set)]
     pub hexproof: bool,
     #[pyo3(get, set)]
@@ -1310,7 +1318,10 @@ impl From<PlayerData> for PyPlayer {
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
+            citys_blessing: value.citys_blessing,
             speed: value.speed,
+            venture_marker: value.venture_marker,
+            completed_dungeons: value.completed_dungeons,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1366,7 +1377,10 @@ impl From<PyPlayer> for PlayerData {
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
+            citys_blessing: value.citys_blessing,
             speed: value.speed,
+            venture_marker: value.venture_marker,
+            completed_dungeons: value.completed_dungeons,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -5431,6 +5445,7 @@ fn pool_rows<'py>(
                 DefinitionKind::BackFace => "back_face",
                 DefinitionKind::MeldResult => "meld_result",
                 DefinitionKind::Token => "token",
+                DefinitionKind::TokenBackFace => "token_back_face",
                 DefinitionKind::Emblem => "emblem",
             },
         )?;
@@ -5739,6 +5754,10 @@ pub(crate) fn game_setup(value: &Bound<'_, PyAny>) -> PyResult<crate::state::pla
         decklists,
         mana_floats: seat_modes(value, "mana_floats", ManaFloats::from_name)?,
         mana_payment: seat_modes(value, "mana_payment", ManaPayment::from_name)?,
+        minimum_deck_size: match value.getattr("minimum_deck_size") {
+            Ok(size) => size.extract()?,
+            Err(_) => GameSetup::from(Vec::new()).minimum_deck_size,
+        },
     })
 }
 

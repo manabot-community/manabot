@@ -172,7 +172,7 @@ impl DeckEvidence {
             let visible = match zone {
                 ZoneType::Library => exposed_library.binary_search(&object).is_ok(),
                 ZoneType::Hand => exposed_hand.contains(&object),
-                _ => game.sees_printing(object, viewer),
+                _ => visible_objects.sees_printing(object),
             };
             if !visible && !captures.contains(&object) && !revealed.contains(&object) {
                 continue;
@@ -436,7 +436,12 @@ impl KnownDecklist {
                 .expect("admitted definition")
         };
         let accepts = |condition: &crate::state::card::CompanionCondition| {
-            condition.accepts(deck.main.keys().map(|name| card(name).printed.as_ref()))
+            condition.accepts(
+                deck.main.iter().flat_map(|(name, &count)| {
+                    std::iter::repeat_n(card(name).printed.as_ref(), count)
+                }),
+                usize::from(source.state.minimum_deck_size),
+            )
         };
         if let Some(companion) = source.state.players[self.opponent.0].companion {
             if !content

@@ -613,7 +613,8 @@ impl Projection<'_> {
                     PendingChoice::Pay { player, .. }
                     | PendingChoice::FreeCastChoice { player, .. }
                     | PendingChoice::CastCostChoice { player, .. }
-                    | PendingChoice::HarmonizeTap { player, .. },
+                    | PendingChoice::HarmonizeTap { player, .. }
+                    | PendingChoice::EmergeSacrifice { player, .. },
                 ) => Some(*player),
                 _ => None,
             },
@@ -1561,6 +1562,17 @@ fn project_view(
     view.turn = view.node(NodeData::Turn(turn), None, day_night);
     if let Some((space, _)) = decision {
         view.decision(space.kind, actions)?;
+    }
+    // Split progress is public even when this viewer has no offered actions.
+    if let Some(split) = game
+        .state
+        .suspended_decision
+        .as_ref()
+        .and_then(|suspended| suspended.frame.mana_split.as_deref())
+    {
+        view.ask_term = Some(AskTerm::AddMana);
+        view.ask_text = program(&split.chosen_mana())?;
+        view.remaining = Some(i32::from(split.remaining));
     }
     let holder = view.holder.unwrap_or(view.turn);
     view.link_resolving_ability(holder);

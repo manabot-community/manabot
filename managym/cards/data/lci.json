@@ -19,6 +19,51 @@
     "text_box": "As an additional cost to cast this spell, discard a card or pay 3 life.\nDestroy target creature or planeswalker."
   },
   {
+    "key": "lci.deep_cavern_bat",
+    "scryfall_id": "444190a9-5ad7-4132-aae4-247ad3d9ea01",
+    "name": "Deep-Cavern Bat",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Bat"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "LookAt",
+                  "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+                },
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+                  "predicate": {"none_of": [{"card_type": "Land"}]},
+                  "max": 1,
+                  "effects": [
+                    {
+                      "effect": "Move",
+                      "what": "Selected",
+                      "to": "Exile",
+                      "linked": "UntilSourceLeaves"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, lifelink\nWhen this creature enters, look at target opponent's hand. You may exile a nonland card from it until this creature leaves the battlefield."
+  },
+  {
     "key": "lci.eaten_by_piranhas",
     "scryfall_id": "b0c504ef-2382-4174-9b1d-5f38e12a28fc",
     "notes": ["One effect across layers 4, 5, 6 and 7b; the name is unchanged."],
@@ -88,6 +133,134 @@
     "text_box": "Return target creature card with mana value 3 or less from your graveyard to the battlefield tapped."
   },
   {
+    "key": "lci.inti_seneschal_of_the_sun",
+    "scryfall_id": "fa7a55aa-ae61-4933-b7a4-dcc55dac6fcd",
+    "name": "Inti, Seneschal of the Sun",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": "Discard",
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Battlefield"],
+                          "attacking": true,
+                          "card_type": "Creature"
+                        },
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [
+                        {
+                          "effect": "PutCounters",
+                          "on": "Target",
+                          "kind": "plus_one_plus_one",
+                          "amount": 1
+                        },
+                        {
+                          "effect": "ApplyContinuous",
+                          "affected": "Target",
+                          "modification": {"AddKeywords": ["trample"]},
+                          "duration": "EndOfTurn"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Discards", "who": "You", "per": "Batch", "card": {"Matching": {}}},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "UntilYourNextEndStep",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you attack, you may discard a card. When you do, put a +1/+1 counter on target attacking creature. It gains trample until end of turn.\nWhenever you discard one or more cards, exile the top card of your library. You may play that card until your next end step."
+  },
+  {
+    "key": "lci.malcolm_alluring_scoundrel",
+    "scryfall_id": "19d6834d-afa3-4747-a62d-0654f4d9729f",
+    "name": "Malcolm, Alluring Scoundrel",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Siren", "Pirate"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "chorus", "amount": 1},
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "Discard"},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "chorus"}},
+                "op": "Ge",
+                "right": 4
+              },
+              "then": [
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "CardsThisWay"},
+                  "cost": "WithoutPayingManaCost"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhenever Malcolm deals combat damage to a player, put a chorus counter on it. Draw a card, then discard a card. If there are four or more chorus counters on Malcolm, you may cast the discarded card without paying its mana cost."
+  },
+  {
     "key": "lci.mischievous_pup",
     "scryfall_id": "7c219861-f808-456f-b551-37512764062d",
     "name": "Mischievous Pup",
@@ -116,6 +289,81 @@
       }
     ],
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, return up to one other target permanent you control to its owner's hand."
+  },
+  {
+    "key": "lci.preacher_of_the_schism",
+    "scryfall_id": "89345f55-2b32-4356-945a-d56dded39909",
+    "name": "Preacher of the Schism",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Cleric"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {
+                "value": "Player",
+                "who": "EachOpponent",
+                "quantity": "LifeTotal",
+                "aggregate": "Max"
+              },
+              "op": "Ge",
+              "right": {
+                "value": "Player",
+                "who": "EachPlayer",
+                "quantity": "LifeTotal",
+                "aggregate": "Max"
+              }
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any",
+              "attacked_kind": "Player"
+            }
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.vampire_1_1_w_lifelink", "count": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+              "op": "Ge",
+              "right": {
+                "value": "Player",
+                "who": "EachPlayer",
+                "quantity": "LifeTotal",
+                "aggregate": "Max"
+              }
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "LoseLife", "player": "You", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever this creature attacks the player with the most life or tied for most life, create a 1/1 white Vampire creature token with lifelink.\nWhenever this creature attacks while you have the most life or are tied for most life, you draw a card and you lose 1 life."
   },
   {
     "key": "lci.pugnacious_hammerskull",
@@ -256,6 +504,32 @@
       }
     ],
     "text_box": "Create a token that's a copy of target creature you control.\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "lci.sentinel_of_the_nameless_city",
+    "scryfall_id": "eeeffc0b-dc92-458e-ad58-86ff6077a508",
+    "name": "Sentinel of the Nameless City",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Warrior", "Scout"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.map", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "CreateToken", "token": "token.map", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhenever this creature enters or attacks, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
   },
   {
     "key": "lci.sunken_citadel",

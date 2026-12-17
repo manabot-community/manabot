@@ -183,6 +183,52 @@
     "text_box": "{T}: Add one mana of any color. If that mana is spent to cast a non-Human creature spell, that creature enters with an additional +1/+1 counter on it."
   },
   {
+    "key": "tle.bumis_feast_lecture",
+    "scryfall_id": "f29ba4cb-112a-4065-883b-94d1e154b83f",
+    "name": "Bumi's Feast Lecture",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Land"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "CreateToken", "token": "token.food", "count": 1},
+          {
+            "effect": "Earthbend",
+            "count": {
+              "value": "Arithmetic",
+              "op": "Mul",
+              "left": 2,
+              "right": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Food"
+                  }
+                }
+              }
+            },
+            "what": "Target"
+          }
+        ]
+      }
+    ],
+    "text_box": "Create a Food token. Then earthbend X, where X is twice the number of Foods you control. (A Food token is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\" To earthbend X, target land you control becomes a 0/0 creature with haste that's still a land. Put X +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)"
+  },
+  {
     "key": "tle.capital_guard",
     "scryfall_id": "91cbed11-3b5c-4e7a-9b13-125c1fe5f22f",
     "name": "Capital Guard",
@@ -191,6 +237,67 @@
     "subtypes": ["Human", "Soldier"],
     "power": 2,
     "toughness": 2
+  },
+  {
+    "key": "tle.chakra_meditation",
+    "scryfall_id": "98392aac-2c1c-4cff-ad14-0e2f51439012",
+    "name": "Chakra Meditation",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "any_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"any_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]}
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Graveyard"],
+                      "whose": {"owned_by": "You"},
+                      "subtype": "Lesson"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 3
+              },
+              "otherwise": [{"effect": "Discard"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, return up to one target instant or sorcery card from your graveyard to your hand.\nWhenever you cast an instant or sorcery spell, draw a card. Then discard a card unless there are three or more Lesson cards in your graveyard."
   },
   {
     "key": "tle.deer_dog",
@@ -449,6 +556,61 @@
     "text_box": "Trample (This creature can deal excess combat damage to the player it's attacking.)"
   },
   {
+    "key": "tle.iroh_dragon_of_the_west",
+    "scryfall_id": "aa261709-8966-4dee-b16b-f9e2a32ad84b",
+    "name": "Iroh, Dragon of the West",
+    "mana_cost": "{2}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Noble", "Ally"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "source_relation": "PowerLessThanSource",
+                "attacking": true,
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "counters": "Present",
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"Firebending": 2},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nMentor (Whenever this creature attacks, put a +1/+1 counter on target attacking creature with lesser power.)\nAt the beginning of combat on your turn, each creature you control with a counter on it gains firebending 2 until end of turn. (Whenever it attacks, add {R}{R}. This mana lasts until end of combat.)"
+  },
+  {
     "key": "tle.iroh_firebending_instructor",
     "scryfall_id": "1ee4bc92-1101-4652-be27-65450abebf00",
     "name": "Iroh, Firebending Instructor",
@@ -477,6 +639,56 @@
       }
     ],
     "text_box": "Whenever Iroh attacks, attacking creatures get +1/+1 until end of turn."
+  },
+  {
+    "key": "tle.jet_rebel_leader",
+    "scryfall_id": "79d4b68c-36b9-4597-83f8-a869c5cf4b93",
+    "name": "Jet, Rebel Leader",
+    "mana_cost": "{3}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rebel", "Ally"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 5},
+              "predicate": {"card_type": "Creature", "max_mana_value": 3},
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Selected",
+                  "to": "Battlefield",
+                  "tapped": true,
+                  "attacking": true
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever Jet attacks, look at the top five cards of your library. You may put a creature card with mana value 3 or less from among them onto the battlefield tapped and attacking. Put the rest on the bottom of your library in a random order."
   },
   {
     "key": "tle.katara_heroic_healer",
@@ -623,6 +835,38 @@
     "toughness": 3,
     "keywords": ["vigilance"],
     "text_box": "Vigilance (Attacking doesn't cause this creature to tap.)"
+  },
+  {
+    "key": "tle.that_s_rough_buddy",
+    "scryfall_id": "d08fbd18-faee-4f87-b4d4-1f43b2d73e56",
+    "name": "That's Rough Buddy",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "CreaturesLeft"},
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 2
+          }
+        ],
+        "otherwise": [
+          {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Put a +1/+1 counter on target creature. Put two +1/+1 counters on that creature instead if a creature left the battlefield under your control this turn.\nDraw a card."
   },
   {
     "key": "tle.the_cabbage_merchant",
@@ -828,6 +1072,38 @@
       {"effect": "Move", "what": "This", "to": "Exile"}
     ],
     "text_box": "Converge — Return up to X permanent cards from your graveyard to your hand, where X is the number of colors of mana spent to cast this spell.\nExile Uncle's Musings."
+  },
+  {
+    "key": "tle.wan_shi_tong_all_knowing",
+    "scryfall_id": "777fcc21-2856-4181-8ecd-c272f9769e36",
+    "name": "Wan Shi Tong, All-Knowing",
+    "mana_cost": "{3}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Spirit"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OwnerPutsIntoLibrary",
+              "target": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": "PutIntoLibrary",
+          "program": [{"effect": "CreateToken", "token": "token.spirit", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen Wan Shi Tong enters, target nonland permanent's owner puts it into their library second from the top or on the bottom.\nWhenever one or more cards are put into a library from anywhere, create two 1/1 colorless Spirit creature tokens with \"This token can't block or be blocked by non-Spirit creatures.\""
   },
   {
     "key": "tle.warship_scout",

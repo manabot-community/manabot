@@ -25,7 +25,7 @@ pub(in crate::flow) struct BoardArithmeticProfile {
     untracked_abilities: bool,
     damage_replacements: bool,
     life_replacements: bool,
-    counter_or_zone_replacements: bool,
+    pub(super) counter_or_zone_replacements: bool,
     /// A functioning printed skip replacement may exist (CR 614.10). Not a
     /// payment fact: this walk already sees every printed replacement, so step
     /// transitions need no battlefield scan of their own.
@@ -245,6 +245,7 @@ impl BoardArithmeticProfile {
             | Suspend { .. }
             | Ward(_)
             | Vanishing(_)
+            | Reconfigure
             | LookAtLibraryTop
             | RevealLibraryTop
             | Restriction(_)
@@ -255,9 +256,11 @@ impl BoardArithmeticProfile {
             | SuppressWardTriggers(_)
             | KeepMarkedDamage
             | TriggersAdditionalTime(_)
+            | OffBattlefieldCharacteristics { .. }
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
             | MayNotUntap
+            | MayExertAsAttacks { .. }
             | SpellsHaveAssist { .. }
             | SpellsHaveCasualty { .. }
             | SpellsHaveConspire { .. }
@@ -329,8 +332,14 @@ impl BoardArithmeticProfile {
             | ExtraPowerUpActivation
             | PayLifeForMana(_)
             | CantCastOrActivate => self.writes_non_pt = true,
-            CantActivatePowerUp | CantDraw => {}
-            DamageCantBePrevented(_) => self.damage_replacements = true,
+            CantActivatePowerUp
+            | CantDraw
+            | CantDrawMoreThan(_)
+            | OpponentEffectsCantCauseDiscard
+            | OpponentEffectsCantCauseSacrifice => {}
+            DamageCantBePrevented(_) | SourcesDamageCantBePrevented { .. } => {
+                self.damage_replacements = true
+            }
             // Protection prevents damage (CR 702.16e).
             GrantStatic(ability) if matches!(**ability, StaticAbility::Protection(_)) => {
                 self.damage_replacements = true;
@@ -408,6 +417,7 @@ impl BoardArithmeticProfile {
             | SearchedCardsExiled
             | SpendAnyManaToCast(_)
             | SpendAnyColorToCast(_)
+            | SpendAnyColorToActivate(_)
             | CantLoseAndOpponentsCantWin
             | DamageLifeFloor
             | PayLifeToAddMana
@@ -543,10 +553,6 @@ impl BoardArithmeticProfile {
             && !self.untracked_abilities
             && !self.stateful_triggers
             && !self.counter_or_zone_replacements
-    }
-
-    pub(in crate::flow) fn stateful_delve(self) -> bool {
-        self.reads().graveyard.any
     }
 
     /// The profile covers every layered mana ability before output and cost finalization.

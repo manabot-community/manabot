@@ -1166,3 +1166,44 @@ fn spellstutter_sprite_cannot_target_a_larger_spell() {
         1
     );
 }
+
+/// Thoughtseize takes a chosen nonland card and costs 2 life (CR 701.9a),
+/// including when there is nothing in the revealed hand to take.
+#[test]
+fn thoughtseize_takes_a_nonland_card_and_loses_two_life_regardless() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand},
+        inspect::{offered_cards, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Thoughtseize", "Gray Ogre"]);
+    clear_hand(&mut s, 1);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+    cast(&mut s, "Thoughtseize");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(offered_cards(&s), vec![ogre]);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
+    s.assert_life(0, 18);
+
+    let mut s = five_color_setup(&["Thoughtseize"]);
+    clear_hand(&mut s, 1);
+    force_new_card_in_hand(&mut s, 1, "Forest");
+    cast(&mut s, "Thoughtseize");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 18);
+}

@@ -3,6 +3,7 @@
 
 use crate::{
     ability::{Actor, Condition, ContextRead, EffectValue, PaymentCost},
+    effect::Modification,
     mana::{ManaCost, ManaSpending},
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -66,6 +67,10 @@ pub struct PlayTerms {
     /// This permission opens only during the caster’s main phase with an empty stack (CR 702.170d).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sorcery_only: bool,
+    /// What the permanent played or cast this way gains as it enters and
+    /// keeps for as long as it remains (CR 611.2a, 400.7a).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub entry_modifications: Vec<Modification<EffectValue>>,
 }
 
 impl PlayTerms {
@@ -89,6 +94,7 @@ impl PlayTerms {
             lands_enter_tapped: _,
             warped: _,
             sorcery_only: _,
+            entry_modifications,
         } = self;
         max_mana_value
             .as_ref()
@@ -97,6 +103,11 @@ impl PlayTerms {
                 .as_ref()
                 .is_some_and(|condition| condition.reads(read))
             || additional_costs.iter().any(|cost| cost.reads(read))
+            || entry_modifications.iter().any(|modification| {
+                modification
+                    .find_amount(|v| v.reads(read).then_some(()))
+                    .is_some()
+            })
     }
 
     pub fn flashback(cost: PlayCost) -> Self {
@@ -287,6 +298,14 @@ pub enum PlayKeyword {
     /// Dash (CR 702.109a): the spell was cast for its dash cost, so a
     /// creature has haste and returns to its owner's hand at the next end step.
     Dash,
+    /// Bestow (CR 702.103a): the spell was cast for its bestow cost, so it is
+    /// an Aura spell and, while attached, an Aura permanent.
+    Bestow,
+    /// Impending (CR 702.176a): the spell was cast for its impending cost, so
+    /// the permanent enters with time counters and is no creature while it has one.
+    Impending,
+    /// Emerge (CR 702.119a): the spell was cast by sacrificing a permanent.
+    Emerge,
     /// Harmonize (CR 702.180a): cast from the graveyard, optionally tapping a
     /// creature to reduce the generic cost by its power.
     Harmonize,
@@ -302,10 +321,13 @@ pub enum PlayKeyword {
     Plot,
     /// Surge (CR 702.117a): the spell was cast for its surge cost.
     Surge,
+    /// Retrace (CR 702.81a): cast from the graveyard, discarding a land card
+    /// as an additional cost.
+    Retrace,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 21] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -317,12 +339,16 @@ impl PlayKeyword {
         Self::Warp,
         Self::Evoke,
         Self::Dash,
+        Self::Bestow,
+        Self::Impending,
+        Self::Emerge,
         Self::Harmonize,
         Self::BeamMeUp,
         Self::Suspend,
         Self::Aftermath,
         Self::Plot,
         Self::Surge,
+        Self::Retrace,
     ];
 }
 

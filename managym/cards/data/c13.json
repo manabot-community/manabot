@@ -48,6 +48,31 @@
     "text_box": "If one or more tokens would be created, twice that many of those tokens are created instead.\nIf one or more +1/+1 counters would be put on a creature, twice that many +1/+1 counters are put on that creature instead."
   },
   {
+    "key": "c13.toxic_deluge",
+    "scryfall_id": "564caf57-4ba5-4993-a35e-945699c94eb7",
+    "name": "Toxic Deluge",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"LifeValue": "X"}}],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+        },
+        "modification": {
+          "ModifyPt": {
+            "power": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"},
+            "toughness": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"}
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, pay X life.\nAll creatures get -X/-X until end of turn."
+  },
+  {
     "key": "c13.true_name_nemesis",
     "scryfall_id": "e8c81cf6-e204-4fea-aaa1-4277366b31c7",
     "name": "True-Name Nemesis",
@@ -59,5 +84,21 @@
     "statics": [{"Protection": "ChosenPlayer"}],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Player"}],
     "text_box": "As this creature enters, choose a player.\nThis creature has protection from the chosen player."
+  },
+  {
+    "key": "c13.unexpectedly_absent",
+    "scryfall_id": "6dff437b-ef68-48f7-afd3-3b72d3c56187",
+    "name": "Unexpectedly Absent",
+    "mana_cost": "{X}{W}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "library_depth": "X",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "to": "Library"
+      }
+    ],
+    "text_box": "Put target nonland permanent into its owner's library just beneath the top X cards of that library."
   }
 ]

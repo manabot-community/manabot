@@ -590,3 +590,282 @@ fn ecstatic_awakener_sacrifices_another_creature_to_draw_and_transform() {
     assert_eq!(s.game().state[card].name, "Awoken Demon");
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Jadar creates a decayed Zombie at the beginning of its controller's end step
+/// only while that player controls no creature with decayed (CR 702.147a).
+#[test]
+fn jadar_makes_one_decayed_zombie_per_end_step_until_it_is_gone() {
+    use crate::support::play::enter_and_settle;
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+    let mut s = five_color_setup(&["Jadar, Ghoulcaller of Nephalia"]);
+    enter_and_settle(&mut s, "Jadar, Ghoulcaller of Nephalia");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let zombies = s.battlefield_permanents_named(0, "Zombie Token");
+    assert_eq!(zombies.len(), 1);
+    assert!(s
+        .game()
+        .characteristics(zombies[0])
+        .keywords
+        .has(Keyword::Decayed));
+    // The next end step finds the first Zombie still there and makes none.
+    s.advance_to_active_step(1, StepKind::End);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+}
+
+/// A decayed creature may attack but need not, and one that attacks is
+/// sacrificed at end of combat (CR 702.147a).
+#[test]
+fn decayed_zombie_is_sacrificed_only_if_it_attacks() {
+    use crate::support::play::{attack_with, enter_and_settle};
+    use managym::flow::turn::StepKind;
+    for attacks in [false, true] {
+        let mut s = five_color_setup(&["Jadar, Ghoulcaller of Nephalia"]);
+        enter_and_settle(&mut s, "Jadar, Ghoulcaller of Nephalia");
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let zombie = s.battlefield_permanents_named(0, "Zombie Token")[0];
+        s.advance_to_active_step(1, StepKind::End);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        if attacks {
+            attack_with(&mut s, zombie);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let still_there = s
+            .battlefield_permanents_named(0, "Zombie Token")
+            .contains(&zombie);
+        assert_eq!(still_there, !attacks, "attacks: {attacks}");
+    }
+}
+
+/// Decayed means "can't block" plus a sacrifice trigger on attacking (CR 702.147a).
+#[test]
+fn decayed_zombie_cannot_block() {
+    use crate::support::play::{attack_with, enter_and_settle};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Jadar, Ghoulcaller of Nephalia", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Jadar, Ghoulcaller of Nephalia");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let zombie = s.battlefield_permanents_named(0, "Zombie Token")[0];
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    let life = s.life(0);
+    s.advance_to_active_step(1, StepKind::End);
+    assert!(s.life(0) < life, "the Zombie could not block the Ogre");
+    assert!(s
+        .battlefield_permanents_named(0, "Zombie Token")
+        .contains(&zombie));
+}
+
+/// Ruling: decayed grants no haste, so a Zombie made at Jadar's end step
+/// cannot attack that turn but can on its controller's next turn (CR 302.6).
+#[test]
+fn decayed_zombie_made_at_end_step_attacks_only_on_the_next_turn() {
+    use crate::support::play::enter_and_settle;
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    let mut s = five_color_setup(&["Jadar, Ghoulcaller of Nephalia"]);
+    enter_and_settle(&mut s, "Jadar, Ghoulcaller of Nephalia");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let zombie = s.battlefield_permanents_named(0, "Zombie Token")[0];
+    assert!(
+        s.game().state.permanents[zombie]
+            .as_ref()
+            .unwrap()
+            .without_continuous_control
+    );
+    s.advance_to_active_step(1, StepKind::End);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(s.action_space().actions.iter().any(|a| {
+        matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == zombie)
+    }));
+}
+
+mod intrepid_adversary {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_card, Scenario},
+        inspect::{counters_of, has_action, library_card, tapped},
+        play::{choose, choose_mode, pass_until, pay_committed, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{permanent::CounterKind, player::ManaPayment, zone::ZoneType},
+    };
+
+    fn enter(s: &mut Scenario) {
+        let id = library_card(s, 0, "Intrepid Adversary");
+        move_card(s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(s, ActionSpaceKind::Modal);
+    }
+
+    fn enter_paying(pool: &str, times: usize) -> Scenario {
+        let mut s = five_color_setup(&["Intrepid Adversary"]);
+        s.set_player_mana_pool(0, pool);
+        enter(&mut s);
+        if times == 0 {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        } else {
+            choose_mode(&mut s, times);
+            pay_committed(&mut s);
+        }
+        s
+    }
+
+    fn valor(s: &Scenario) -> i32 {
+        let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];
+        counters_of(s, adversary, CounterKind::Valor)
+    }
+
+    /// CR 118.12: paying zero times creates no reflexive trigger.
+    #[test]
+    fn declining_pays_nothing_and_adds_no_counters() {
+        let mut s = enter_paying("WWWW", 0);
+        assert!(s.game().state.stack_objects.is_empty());
+        settle(&mut s);
+        assert_eq!(valor(&s), 0);
+        let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];
+        let view = s.game().characteristics(adversary);
+        assert_eq!((view.power, view.toughness), (3, 1));
+    }
+
+    /// Ruling: paying more than once still makes one reflexive trigger, which
+    /// counts every payment and gives each creature you control +1/+1 apiece.
+    #[test]
+    fn two_payments_make_one_trigger_for_two_valor_counters() {
+        let mut s = enter_paying("WWWW", 2);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        settle(&mut s);
+        assert_eq!(valor(&s), 2);
+        let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];
+        let view = s.game().characteristics(adversary);
+        assert_eq!((view.power, view.toughness), (5, 3));
+    }
+
+    /// Ruling: after the payments a second ability triggers and players may
+    /// respond to it; the valor counters arrive only as it resolves.
+    #[test]
+    fn valor_counters_wait_for_the_reflexive_trigger_to_resolve() {
+        let mut s = enter_paying("WWWW", 1);
+        assert_eq!(s.game().state.stack_objects.len(), 1, "the trigger waits");
+        assert_eq!(valor(&s), 0, "no counters while it can be responded to");
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(valor(&s), 1);
+    }
+
+    /// Ancient Tomb's `{C}{C}` floating beside a Plains' `{W}` pays `{1}{W}`
+    /// once; the leftover `{C}` stays floating and cannot pay a second `{W}`.
+    #[test]
+    fn floating_multi_mana_pays_once_and_keeps_the_remainder() {
+        let mut s = enter_paying("CCW", 1);
+        settle(&mut s);
+        assert_eq!(valor(&s), 1);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    }
+
+    fn count_choice(payment: ManaPayment, sources: &[&str]) -> Scenario {
+        let mut s = five_color_unfunded_setup(&[
+            "Intrepid Adversary",
+            "Plains",
+            "Ancient Tomb",
+            "Sol Ring",
+        ]);
+        s.game_mut().mana_payment[0] = payment;
+        for source in sources {
+            s.force_permanent_on_battlefield(0, source);
+        }
+        enter(&mut s);
+        s
+    }
+
+    fn pay_with_sources(payment: ManaPayment, sources: &[&str], count: usize, life: i32) {
+        let mut s = count_choice(payment, sources);
+        s.assert_exact_restore(|s| choose_mode(s, count));
+        if payment == ManaPayment::Manual {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
+            s.assert_exact_restore(pay_rest);
+        } else {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        }
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        settle(&mut s);
+        assert_eq!(valor(&s), count as i32);
+        assert_eq!(s.life(0), life);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    #[test]
+    fn untapped_lands_pay_the_resolution_payment() {
+        for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+            pay_with_sources(payment, &["Plains", "Plains"], 1, 20);
+            pay_with_sources(payment, &["Sol Ring", "Plains", "Plains"], 2, 20);
+        }
+    }
+
+    #[test]
+    fn ancient_tomb_and_plains_pay_the_resolution_payment_twice() {
+        for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+            pay_with_sources(payment, &["Ancient Tomb", "Plains", "Plains"], 2, 18);
+        }
+    }
+
+    #[test]
+    fn one_payment_spares_ancient_tomb() {
+        let mut s = count_choice(ManaPayment::Auto, &["Ancient Tomb", "Plains", "Plains"]);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(valor(&s), 1);
+        assert_eq!(s.life(0), 20);
+        let tomb = s.battlefield_permanents_named(0, "Ancient Tomb")[0];
+        assert!(!tapped(&s, tomb));
+    }
+
+    #[test]
+    fn insufficient_sources_create_no_trigger() {
+        for source in ["Ancient Tomb", "Plains"] {
+            let mut s = count_choice(ManaPayment::Auto, &[source]);
+            assert!(matches!(
+                s.action_space().actions.as_slice(),
+                [Action::Decline { .. }]
+            ));
+            s.step_action(0);
+            assert!(s.game().state.stack_objects.is_empty());
+            assert_eq!(valor(&s), 0);
+            assert_eq!(s.life(0), 20);
+            let land = s.battlefield_permanents_named(0, source)[0];
+            assert!(!tapped(&s, land));
+        }
+    }
+
+    /// Creatures you control are only buffed while Intrepid Adversary is on
+    /// the battlefield; removing it takes the +1/+1 per valor counter away.
+    #[test]
+    fn removing_the_adversary_removes_the_buff_from_other_creatures() {
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Intrepid Adversary", "Gray Ogre", "Swords to Plowshares"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "WWWW");
+        enter(&mut s);
+        choose_mode(&mut s, 2);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+        let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];
+        s.set_player_mana_pool(0, "W");
+        crate::support::play::cast(&mut s, "Swords to Plowshares");
+        assert!(s.choose_target(Target::Permanent(adversary)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Intrepid Adversary")
+            .is_empty());
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    }
+}

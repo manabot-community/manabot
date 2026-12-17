@@ -1175,3 +1175,33 @@ fn elsewhere_flask_keeps_each_land_name() {
     assert_eq!(s.battlefield_permanents_named(0, "Island"), vec![island]);
     assert!(!s.game().characteristics(island).name_set);
 }
+
+mod woodfall_primus {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, permanent_of},
+        play::{bolt, enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    /// The ETB destroys a noncreature permanent only (creatures are not
+    /// offered), and persist returns Primus once with a -1/-1 counter.
+    #[test]
+    fn destroys_a_noncreature_permanent_and_persists_once() {
+        let mut s = five_color_setup(&["Woodfall Primus", "Gray Ogre", "Forest", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let land = s.force_permanent_on_battlefield(1, "Forest");
+        let primus = enter_until_target(&mut s, "Woodfall Primus");
+        assert!(!s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(land)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+        let id = s.battlefield_permanents_named(0, "Woodfall Primus")[0];
+        bolt(&mut s, id);
+        settle(&mut s);
+        bolt(&mut s, id);
+        settle(&mut s);
+        let back = permanent_of(&s, crate::support::inspect::now(&s, primus)).expect("persisted");
+        assert_eq!(counters_of(&s, back, CounterKind::MinusOneMinusOne), 1);
+    }
+}

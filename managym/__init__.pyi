@@ -931,7 +931,10 @@ class Player:
     hexproof: bool
     no_maximum_hand_size: bool
     enduring_story: bool
+    citys_blessing: bool
     speed: int
+    venture_marker: Optional[tuple[int, int]]
+    completed_dungeons: int
     # What this player has done this turn.
     turn_history: PlayerTurnHistory
     noncombat_damage_taken_last_turn: int
@@ -978,6 +981,7 @@ class PlayerTurnHistory:
     mana_spent_casting: int
     life_gained: int
     creatures_died: int
+    creatures_left: int
     nontoken_creatures_died: int
     permanents_left: int
     nonland_permanents_left: int
@@ -1547,6 +1551,8 @@ class GameSetup(Sequence[PlayerConfig]):
     def mana_payment(self) -> tuple[ManaPayment, ManaPayment]: ...
     @property
     def mana_floats(self) -> tuple[ManaFloats, ManaFloats]: ...
+    @property
+    def minimum_deck_size(self) -> int: ...
     def __init__(
         self,
         players: Sequence[PlayerConfig],
@@ -1554,6 +1560,7 @@ class GameSetup(Sequence[PlayerConfig]):
         decklists: DecklistSampling | None = None,
         mana_floats: tuple[ManaFloats, ManaFloats] | None = None,
         mana_payment: tuple[ManaPayment, ManaPayment] | None = None,
+        minimum_deck_size: int | None = None,
     ) -> None: ...
     def __len__(self) -> int: ...
     @overload

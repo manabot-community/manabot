@@ -15,7 +15,7 @@ use crate::{
             SuspendedResolution,
         },
         game::{ActivationSource, Game, PendingChoice},
-        mana::{preview::PaymentPreviewState, Obligation},
+        mana::{preview::PaymentPreviewState, Obligation, SupplyIndex},
         payment::{CostComponent, Operation, Payment, PaymentProgress},
         turn::StepKind,
     },
@@ -453,6 +453,50 @@ fn rallier_counts_each_waterbend_or_mana_tap_once_at_priority() {
     ));
     assert!(game.live_permanent(rallier).tapped && game.live_permanent(elves).tapped);
     assert_eq!(game.pooled_mana(player), Mana::default());
+}
+
+#[test]
+fn counted_sacrifices_keep_every_remaining_treasure_in_order() {
+    let player = PlayerId(0);
+    let name = "Magda, Brazen Outlaw";
+    let mut game = payment_game(343, [(name, 4), ("Forest", 36)]);
+    game.keep_opening_hands();
+    let magda = game.scenario_force_battlefield(player, name, true).unwrap();
+    let mut choices = Vec::new();
+    for _ in 0..6 {
+        let id = game.create_token("token.treasure", player).unwrap();
+        if choices.len() < 5 {
+            assert!(game.tap_permanent(id, false));
+        }
+        choices.push(game.live_permanent(id).object);
+    }
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: magda,
+        ability_index: 0,
+    };
+
+    // Only the last Treasure can pay an additional {1}.
+    let mut priced = game.clone();
+    let source = priced.live_permanent(magda).object;
+    priced.state[source].activated_abilities[0].mana_cost = ManaCost::parse("1");
+    priced.tick().unwrap();
+    step_action(&mut priced, activate.clone()).unwrap();
+    let eligible = |game: &Game| {
+        let (_, payment, component) = game.paying().unwrap();
+        game.announced_cost_objects(player, payment, component)
+    };
+    assert_eq!(eligible(&priced), choices[..5]);
+
+    game.tick().unwrap();
+    step_action(&mut game, activate).unwrap();
+    let select = |object| Action::SelectCard { player, object };
+    for _ in 0..5 {
+        assert_eq!(eligible(&game), choices);
+        let object = choices.remove(0);
+        step_action(&mut game, select(object)).unwrap();
+    }
+    assert_eq!(game.state.stack_objects.len(), 1);
 }
 
 #[test]
@@ -2690,6 +2734,40 @@ fn fixed_sources_survive_step_and_opponent_tap_in_a_fork() {
 }
 
 #[test]
+fn taps_update_shared_supply_until_class_order_changes_or_a_source_untaps() {
+    let player = PlayerId(0);
+    let mut game = payment_game(493, [("Forest", 32), ("Mountain", 8)]);
+    game.keep_opening_hands();
+    let [first, second, mountain, last] = ["Forest", "Forest", "Mountain", "Forest"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    let parent = game.shared_payment_sources(player);
+    parent
+        .supply
+        .get_or_init(|| SupplyIndex::all(&parent.sources));
+    let mut fork = game.fork_unobserved();
+    assert!(fork.state.tap(first));
+    let scan = fork.state.payment_sources[player.0].get().unwrap();
+    assert_eq!(scan.supply.get(), Some(&SupplyIndex::all(&scan.sources)));
+    assert_eq!(scan.fixed_total, Mana::parse("GGR"));
+    let address = Arc::as_ptr(scan);
+
+    assert!(fork.state.tap(second));
+    let scan = fork.state.payment_sources[player.0].get().unwrap();
+    assert_eq!(address, Arc::as_ptr(scan));
+    assert!(scan.supply.get().is_none());
+    scan.supply.get_or_init(|| SupplyIndex::all(&scan.sources));
+    assert!(fork.state.tap(mountain));
+    let scan = fork.shared_payment_sources(player);
+    assert_eq!(scan.supply.get(), Some(&SupplyIndex::all(&scan.sources)));
+    assert_eq!(scan.fixed_total, Mana::parse("G"));
+    assert_eq!(parent.fixed_total, Mana::parse("GGGR"));
+    assert!(fork.state.tap(last));
+    assert_eq!(fork.shared_payment_sources(player).tap_ceiling, Some(0));
+    assert!(fork.state.untap(first));
+    assert!(fork.state.payment_sources[player.0].get().is_none());
+}
+
+#[test]
 fn fixed_sources_follow_layer_reads_across_zone_moves() {
     let player = PlayerId(0);
     let mut game = payment_game(
@@ -2712,6 +2790,51 @@ fn fixed_sources_follow_layer_reads_across_zone_moves() {
     assert!(std::ptr::eq(scan, fork.shared_payment_sources(player)));
     fork.move_object(drawn, ZoneType::Graveyard);
     assert!(!std::ptr::eq(scan, fork.shared_payment_sources(player)));
+}
+
+#[test]
+fn static_mana_choices_share_sources_until_a_tap_or_rule_change() {
+    use crate::state::ability::AbilitySet;
+
+    let player = PlayerId(0);
+    for name in ["Birds of Paradise", "Delighted Halfling", "Arena of Glory"] {
+        let mut game = payment_game(492, [("Forest", 36), (name, 4)]);
+        game.keep_opening_hands();
+        let id = game.scenario_force_battlefield(player, name, true).unwrap();
+        let scan = game.shared_payment_sources(player);
+        let mut fork = game.fork_unobserved();
+        let card = fork.state.zones.zone_objects(ZoneType::Library, player)[0];
+        let drawn = fork.move_object(card, ZoneType::Hand);
+        *fork.state.mana_pool_mut(player) = Mana::parse("R").into();
+        assert!(
+            std::ptr::eq(scan, fork.shared_payment_sources(player)),
+            "{name}"
+        );
+
+        assert!(fork.state.tap(id));
+        assert!(!std::ptr::eq(scan, fork.shared_payment_sources(player)));
+        let mut untapped = fork.fork_unobserved();
+        assert!(untapped.state.untap(id));
+        assert_eq!(
+            *scan.sources,
+            *untapped.shared_payment_sources(player).sources
+        );
+
+        let exiled = untapped.move_object(drawn, ZoneType::Exile);
+        let object = untapped.permanent_object(id).unwrap();
+        let set = AbilitySet::Printed(untapped.state[object].definition_id);
+        let unlinked = untapped.shared_payment_sources(player);
+        let mut linked = untapped.fork_unobserved();
+        linked.state.link_exile(object, set, exiled, None);
+        let with_link = linked.shared_payment_sources(player);
+        assert!(!std::ptr::eq(unlinked, with_link));
+        let mut next = linked.fork_unobserved();
+        next.state.advance_step_from(0, &mut Default::default());
+        assert!(!std::ptr::eq(
+            with_link,
+            next.shared_payment_sources(player)
+        ));
+    }
 }
 
 #[test]
@@ -2880,6 +3003,38 @@ fn summoning_sick_sources_can_waterbend_or_pay_a_nontap_mana_cost() {
     assert_eq!(game.waterbend_candidates(player), [ramen]);
     assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None));
     assert!(game.can_pay_with_mana_abilities(player, &ManaCost::parse("R"), None));
+}
+
+#[test]
+fn improvise_offers_each_drum_only_if_another_can_pay_the_rest() {
+    use crate::flow::payment::{CostPermissionContext, Help, TapPayment};
+    use crate::state::payment::Toward;
+
+    let player = PlayerId(0);
+    let mut game = payment_game(343, [("Island", 38), ("Springleaf Drum", 2)]);
+    let drums = [(); 2].map(|_| {
+        game.scenario_force_battlefield(player, "Springleaf Drum", true)
+            .unwrap()
+    });
+    let permissions = CostPermissionContext::from_help(Help {
+        improvise: true,
+        ..Help::default()
+    });
+    *game.state.mana_pool_mut(player) = Mana::parse("3U").into();
+    let cost = ManaCost::parse("5U");
+    let candidates = [drums[1], drums[0]];
+    #[cfg(feature = "benchmark")]
+    crate::benchmark_payments::reset();
+    let offers = game.help_taps(player, &cost, permissions, &candidates);
+    let improvise = TapPayment::fixed(Toward::Improvise, Color::Generic);
+    assert_eq!(offers, candidates.map(|id| (id, vec![improvise])));
+    #[cfg(feature = "benchmark")]
+    assert_eq!(crate::benchmark_payments::snapshot().supply_indexes, 1);
+
+    let reserved = permissions.with_reserved_tap(Some(drums[0]));
+    assert!(game
+        .help_taps(player, &cost, reserved, &drums[1..])
+        .is_empty());
 }
 
 #[test]

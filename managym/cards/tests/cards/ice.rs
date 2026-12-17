@@ -169,3 +169,155 @@ fn brainstorm_draws_three_then_puts_two_back_in_chosen_order() {
         assert_eq!(hand(&branch, 0), [cards[2]]);
     }
 }
+
+/// Urza's Bauble (CR 402.3): looking at one random card of the opponent's
+/// hand teaches exactly that definition and nothing about the looker's own
+/// hand; the draw waits for the next upkeep.
+#[test]
+fn urzas_bauble_looks_at_one_random_card_and_draws_at_the_next_upkeep() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::activate_first;
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Urza's Bauble", "Gray Ogre", "Wall of Stone"]);
+    let bauble = s.force_permanent_on_battlefield(0, "Urza's Bauble");
+    s.advance_to_active_step(0, StepKind::Main);
+    let before = hand(&s, 0).len();
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Wall of Stone");
+    activate_first(&mut s, bauble);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    s.pass_priority();
+    settle(&mut s);
+    let known: u32 = s.game().state.players[1].known_hand.values().sum();
+    assert_eq!(known, 1);
+    assert!(s.game().state.players[0].known_hand.is_empty());
+    assert_eq!(hand(&s, 0).len(), before, "no draw yet");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "drawn at the next upkeep");
+}
+
+/// Looking at a random card of your own hand reveals nothing to anyone, and an
+/// empty target hand still schedules the draw (CR 701.20, 608.2c).
+#[test]
+fn urzas_bauble_leaks_nothing_for_own_or_empty_hands_but_still_draws() {
+    use crate::support::play::activate_first;
+    use managym::state::game_object::{PlayerId, Target};
+
+    for target in [0, 1] {
+        let mut s = five_color_setup(&["Urza's Bauble", "Gray Ogre"]);
+        let bauble = s.force_permanent_on_battlefield(0, "Urza's Bauble");
+        s.advance_to_active_step(0, StepKind::Main);
+        let before = hand(&s, 0).len();
+        activate_first(&mut s, bauble);
+        assert!(s.choose_target(Target::Player(PlayerId(target))));
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert!(
+            s.game().state.players[0].known_hand.is_empty(),
+            "target {target}"
+        );
+        assert!(
+            s.game().state.players[1].known_hand.is_empty(),
+            "target {target}"
+        );
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "target {target}");
+    }
+}
+
+/// Fire Covenant: pay X life as an additional cost, then deal X damage
+/// divided among any number of target creatures.
+#[test]
+fn fire_covenant_pays_x_life_and_divides_x_damage() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Fire Covenant", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1BR");
+    cast(&mut s, "Fire Covenant");
+    choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+    choose_mode(&mut s, 2);
+    s.assert_life(0, 16);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Cast Fire Covenant for X = 4 at two Ogres, assigning `first` to the first.
+fn fire_covenant_dividing(
+    first: usize,
+) -> (
+    crate::support::game::Scenario,
+    [managym::state::game_object::PermanentId; 2],
+) {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, choose_mode},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Fire Covenant", "Gray Ogre"]);
+    let ogres = [
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ];
+    s.set_player_mana_pool(0, "1BR");
+    cast(&mut s, "Fire Covenant");
+    choose_mode(&mut s, 4);
+    for ogre in ogres {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    let offered: Vec<usize> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            managym::agent::action::Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered, [1, 2, 3], "each target takes at least 1 of the 4");
+    choose_mode(&mut s, first);
+    (s, ogres)
+}
+
+/// The division is fixed as the spell is cast: when one target goes illegal
+/// the other keeps its assigned share and nothing is redistributed.
+#[test]
+fn fire_covenant_does_not_redistribute_damage_when_a_target_becomes_illegal() {
+    use crate::support::{game::move_card, inspect::card_of, play::settle};
+    use managym::state::zone::ZoneType;
+    let (mut s, ogres) = fire_covenant_dividing(1);
+    let gone = card_of(&s, ogres[1]);
+    move_card(&mut s, gone, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// With X = 0 the spell has no targets and no life is paid.
+#[test]
+fn fire_covenant_with_x_zero_takes_no_targets() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&["Fire Covenant", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1BR");
+    cast(&mut s, "Fire Covenant");
+    choose_mode(&mut s, 0);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}

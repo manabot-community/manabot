@@ -254,3 +254,65 @@ fn horn_of_greed_draws_for_the_player_who_plays_a_land() {
     enter_and_settle(&mut s, "Forest");
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
+
+/// Mana Leak: counter unless its controller pays {3} (CR 118.12a).
+mod mana_leak {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, Scenario},
+        inspect::top_spell,
+        play::{cast_card, pay_rest, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        state::game_object::Target,
+    };
+
+    /// Player 0's Gray Ogre is on the stack, answered by Mana Leak; player 0
+    /// keeps `spare` mana and faces the payment decision.
+    fn leak(spare: &str) -> Scenario {
+        let mut s = five_color_unfunded_setup(&["Gray Ogre", "Mana Leak"]);
+        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(1, "1U");
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        let answer = force_new_card_in_hand(&mut s, 1, "Mana Leak");
+        cast_card(&mut s, ogre);
+        pay_rest(&mut s);
+        let target = top_spell(&s).object;
+        s.pass_priority();
+        cast_card(&mut s, answer);
+        assert!(s.choose_target(Target::StackSpell(target)));
+        pay_rest(&mut s);
+        s.set_player_mana_pool(0, spare);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        s
+    }
+
+    #[test]
+    fn declining_the_payment_counters_the_spell() {
+        let mut s = leak("3");
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn paying_three_lets_the_spell_resolve() {
+        let mut s = leak("3");
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    #[test]
+    fn two_mana_is_not_enough() {
+        let s = leak("2");
+        assert_eq!(s.action_space().actions.len(), 1);
+        assert_eq!(
+            s.action_space().actions[0].action_type(),
+            ActionType::DeclineChoice
+        );
+    }
+}

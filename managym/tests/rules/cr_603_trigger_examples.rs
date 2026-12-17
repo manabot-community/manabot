@@ -305,6 +305,8 @@ fn cr_603_7a_delayed_leave_cannot_see_departure_before_creation() {
         DelayedEvent::Whenever(Box::new(TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
             to: None,
+            except_to: None,
+            per: managym::state::ability::Per::Object,
         })),
         vec![Effect::gain_life(1)],
     );
@@ -502,6 +504,7 @@ fn cr_603_3b_entry_occurrences_keep_source_and_ability_order() {
         hunter,
         Ability::Triggered {
             condition: TriggerCondition::OnceEachTurn {
+                max: 1,
                 condition: Box::new(TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::any(CardPredicate::creature()),
                     per: Per::Object,
@@ -610,6 +613,8 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
         TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
             to: None,
+            except_to: None,
+            per: managym::state::ability::Per::Object,
         },
     );
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -622,6 +627,7 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
             another: false,
             attached_to_source: false,
         })),
+        repeat: false,
         if_paid: vec![Effect::destroy(ObjectSelector::target(
             TargetSpec::creature(),
         ))],
@@ -805,6 +811,7 @@ fn cr_603_10a_two_departing_doublers_triple_but_once_each_turn_stays_once() {
         &mut s,
         watcher,
         TriggerCondition::OnceEachTurn {
+            max: 1,
             condition: Box::new(dies()),
         },
         10,

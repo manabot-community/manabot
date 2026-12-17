@@ -62,6 +62,7 @@ class GameSetup(Sequence[_managym.PlayerConfig]):
     decklists: DecklistSampling
     mana_floats: tuple[ManaFloats, ManaFloats]
     mana_payment: tuple[ManaPayment, ManaPayment]
+    minimum_deck_size: int
 
     def __init__(
         self,
@@ -70,7 +71,15 @@ class GameSetup(Sequence[_managym.PlayerConfig]):
         decklists: DecklistSampling | None = None,
         mana_floats: tuple[ManaFloats, ManaFloats] | None = None,
         mana_payment: tuple[ManaPayment, ManaPayment] | None = None,
+        minimum_deck_size: int | None = None,
     ) -> None:
+        if minimum_deck_size is None:
+            minimum_deck_size = (
+                players.minimum_deck_size if isinstance(players, GameSetup) else 60
+            )
+        if not 1 <= minimum_deck_size <= 0xFFFF:
+            raise ValueError("minimum_deck_size must fit in 1..=65535")
+        object.__setattr__(self, "minimum_deck_size", minimum_deck_size)
         if decklists is None:
             decklists = players.decklists if isinstance(players, GameSetup) else "open"
         if decklists not in ("open", "closed", "mixed"):
@@ -106,5 +115,6 @@ class GameSetup(Sequence[_managym.PlayerConfig]):
                 decklists=self.decklists,
                 mana_payment=(payments + ("manual", "manual"))[:2],
                 mana_floats=(seats + ("off", "off"))[:2],
+                minimum_deck_size=self.minimum_deck_size,
             )
         return self.players[index]
