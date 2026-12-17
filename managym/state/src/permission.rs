@@ -2,8 +2,8 @@
 //! supplies a scope and usage limit, while a resolving effect binds exact objects.
 
 use crate::{
-    effect::Modification,
     ability::{Actor, Condition, ContextRead, EffectValue, PaymentCost},
+    effect::Modification,
     mana::{ManaCost, ManaSpending},
     permanent::CounterKind,
     predicate::CardPredicate,

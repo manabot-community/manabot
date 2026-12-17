@@ -1398,9 +1398,7 @@ fn the_raven_man_triggers_once_when_both_players_discard() {
 
 mod serra_paragon {
     use crate::support::{
-        game::{
-            move_from_library, response_priority_setup, Scenario,
-        },
+        game::{move_from_library, response_priority_setup, Scenario},
         inspect::{can_cast, permanent_of, zone_of},
         play::{bolt, cast_card, choose, settle},
     };

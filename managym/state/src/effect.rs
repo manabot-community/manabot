@@ -313,6 +313,9 @@ pub enum Modification<N = i32> {
     SpendAnyManaToCast(Box<crate::predicate::CardPredicate>),
     /// The affected player can't draw cards (CR 101.2, 121.3).
     CantDraw,
+    /// The affected player can't draw more than this many cards each turn
+    /// (CR 121.2b, 121.3).
+    CantDrawMoreThan(u8),
     /// CR 116.2c, 605.3a and 119.4: pay 1 life to add {C} at mana ability timing.
     PayLifeToAddMana,
     /// Layer 6 replaces the enchant ability with one tied to this return (CR 702.5a).
@@ -416,6 +419,7 @@ impl<N> Modification<N> {
             | Self::SpendAnyColorToCast(_)
             | Self::SpendAnyColorToActivate(_)
             | Self::CantDraw
+            | Self::CantDrawMoreThan(_)
             | Self::PayLifeToAddMana
             | Self::SetEnchant(_) => AbilityRating::Listed,
         }
@@ -493,6 +497,7 @@ impl<N> Modification<N> {
             | Self::AllCreatureTypes
             | Self::CantGainLife
             | Self::CantDraw
+            | Self::CantDrawMoreThan(_)
             | Self::CastOnlyFromHand
             | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
@@ -634,6 +639,7 @@ impl<N> Modification<N> {
             },
             Self::CantGainLife => Modification::CantGainLife,
             Self::CantDraw => Modification::CantDraw,
+            Self::CantDrawMoreThan(limit) => Modification::CantDrawMoreThan(*limit),
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
             Self::CastOnlyAsSorcery => Modification::CastOnlyAsSorcery,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,

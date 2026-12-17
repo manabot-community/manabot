@@ -5685,6 +5685,9 @@ fn modification_sentence(
         }
         Modification::CantGainLife => format!("{subject} can't gain life{until}"),
         Modification::CantDraw => format!("{subject} can't draw cards{until}"),
+        Modification::CantDrawMoreThan(limit) => {
+            format!("{subject} can't draw more than {limit} cards each turn{until}")
+        }
         Modification::CastOnlyFromHand => {
             format!("{subject} can cast spells only from their hand{until}")
         }

@@ -2605,6 +2605,15 @@ impl Game {
                     .choice_candidates(&decision, Asker::Frame(frame))
                     .is_empty();
         }
+        // CR 121.2b, 608.2d: a player can't choose to draw more cards than
+        // their draw allowance leaves.
+        if let Effect::DrawCards { count, who } = first {
+            let count = self.effect_value(count, frame).max(0) as u32;
+            return self.selected_players(who, frame).all(|player| {
+                self.remaining_draws_this_turn(player)
+                    .is_none_or(|remaining| remaining >= count)
+            });
+        }
         // CR 701.17b: a player can't choose to mill more cards than their library holds.
         let Effect::MillCards { count, player } = first else {
             return true;

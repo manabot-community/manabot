@@ -377,6 +377,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::PayLifeToAddMana),
         (true, Modification::CantGainLife),
         (true, Modification::CantDraw),
+        (true, Modification::CantDrawMoreThan(1)),
         (true, Modification::CastOnlyFromHand),
         (true, Modification::CastOnlyAsSorcery),
         permanent(Modification::RemoveTypes(vec![CardType::Creature])),

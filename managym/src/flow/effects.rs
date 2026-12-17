@@ -716,6 +716,24 @@ impl Game {
             || self.static_player_rules(player, modification) > 0
     }
 
+    /// The functioning statics' values for `player` that `read` extracts from
+    /// a modification.
+    pub(super) fn static_player_cap(
+        &self,
+        player: PlayerId,
+        read: impl Fn(&Modification) -> Option<u32>,
+    ) -> Vec<u32> {
+        if self.with_layer_board(|board| board.player_modifications[player.0].is_empty()) {
+            return Vec::new();
+        }
+        let board = self.layer_board();
+        board.player_modifications[player.0]
+            .iter()
+            .filter(|rule| rule.applies(self))
+            .filter_map(|rule| read(&rule.modification))
+            .collect()
+    }
+
     /// How many functioning statics give `player` this rule now: each
     /// unconditional one, and each conditional one whose source's condition
     /// holds for its controller.

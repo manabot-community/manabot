@@ -2,7 +2,15 @@
 
 use crate::support::{
     game::five_color_setup,
-    play::{cast_owned, choose_mode, settle, spend_colorless},
+    inspect::{hand, library},
+    play::{cast, cast_owned, choose_mode, settle, spend_colorless},
+};
+use managym::{
+    agent::action::{Action, ActionSpaceKind},
+    state::{
+        ability::Effect,
+        game_object::{PlayerId, Target},
+    },
 };
 
 fn tremors(x: usize) -> crate::support::game::Scenario {
@@ -43,4 +51,155 @@ fn subterranean_tremors_spares_fliers_and_only_four_or_more_destroys_artifacts()
 fn subterranean_tremors_with_eight_makes_a_lizard() {
     let s = tremors(8);
     assert_eq!(s.battlefield_permanents_named(0, "Lizard Token").len(), 1);
+}
+
+const LEOVOLD: &str = "Leovold, Emissary of Trest";
+
+fn leovold_setup() -> crate::support::game::Scenario {
+    five_color_setup(&[LEOVOLD, "Ancestral Recall", "Lightning Bolt", "Gray Ogre"])
+}
+
+/// Player 0 casts Ancestral Recall at `target` and resolves it, returning how
+/// many cards the player 0 hand gained net of the spell leaving it.
+fn recall(s: &mut crate::support::game::Scenario, target: usize) -> usize {
+    cast(s, "Ancestral Recall");
+    assert!(s.choose_target(Target::Player(PlayerId(target))));
+    let before = hand(s, target).len();
+    settle(s);
+    hand(s, target).len() - before
+}
+
+/// Resolve everything, taking each "you may" with the first offered action
+/// that is not a decline.
+fn settle_accepting(s: &mut crate::support::game::Scenario) {
+    for _ in 0..100 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            if s.game().state.stack_objects.is_empty()
+                && s.game().state.suspended_decision.is_none()
+            {
+                return;
+            }
+            s.pass_priority();
+            continue;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| !matches!(a, Action::Decline { .. } | Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    panic!("resolution did not settle")
+}
+
+/// CR 121.2b, 121.3: a mandatory three-card draw by an opponent stops at one
+/// card; without Leovold the same spell draws all three.
+#[test]
+fn leovold_limits_each_opponent_to_one_draw() {
+    let mut capped = leovold_setup();
+    capped.force_permanent_on_battlefield(1, LEOVOLD);
+    capped.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(recall(&mut capped, 0), 1);
+
+    let mut without = leovold_setup();
+    assert_eq!(recall(&mut without, 0), 3);
+}
+
+/// Leovold counts the cards drawn before it entered and leaves them be.
+#[test]
+fn leovold_sees_cards_already_drawn_this_turn() {
+    let mut s = leovold_setup();
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(recall(&mut s, 0), 3);
+    let held = hand(&s, 0).len();
+    s.force_permanent_on_battlefield(1, LEOVOLD);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(recall(&mut s, 0), 0);
+    assert_eq!(hand(&s, 0).len(), held, "the three drawn cards stay");
+}
+
+/// The cap draws what the rule allows and does not touch the empty library.
+#[test]
+fn leovold_blocked_draws_do_not_lose_the_game_from_an_empty_library() {
+    let mut s = leovold_setup();
+    s.force_permanent_on_battlefield(1, LEOVOLD);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Ancestral Recall");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    for card in library(&s, 0).into_iter().skip(1) {
+        crate::support::game::move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(library(&s, 0).len(), 1);
+    let before = hand(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert!(library(&s, 0).is_empty());
+    assert!(
+        !s.game().is_game_over(),
+        "the blocked draws never reach an empty library"
+    );
+}
+
+/// Make Ancestral Recall's draw "you may draw `count` cards" for its target.
+fn optional_recall(
+    s: &mut crate::support::game::Scenario,
+    count: i32,
+) -> managym::state::game_object::ObjectId {
+    let recall = crate::support::game::force_new_card_in_hand(s, 0, "Ancestral Recall");
+    for effect in s.game_mut().state[recall]
+        .spell_effects
+        .effects_mut()
+        .unwrap()
+    {
+        if let Effect::DrawCards { who, .. } = effect {
+            *effect = Effect::May {
+                effects: vec![Effect::DrawCards {
+                    who: who.clone(),
+                    count: count.into(),
+                }],
+            };
+        }
+    }
+    recall
+}
+
+/// CR 121.2b, 608.2d: with one draw left, an opponent may choose a one-card
+/// draw but not a two-card draw, even though one card could be drawn.
+#[test]
+fn leovold_forbids_choosing_a_draw_larger_than_the_allowance() {
+    for (count, drawn) in [(1, 1), (2, 0)] {
+        let mut s = leovold_setup();
+        s.force_permanent_on_battlefield(1, LEOVOLD);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let recall = optional_recall(&mut s, count);
+        crate::support::play::cast_card(&mut s, recall);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        let before = hand(&s, 0).len();
+        settle_accepting(&mut s);
+        assert_eq!(hand(&s, 0).len() - before, drawn, "may draw {count}");
+    }
+}
+
+/// Targeting Leovold's controller or their permanent lets them draw; their
+/// own spell does not.
+#[test]
+fn leovold_draws_when_an_opponent_targets_its_controller_or_their_permanent() {
+    let mut s = leovold_setup();
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, LEOVOLD);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for target in [Target::Player(PlayerId(1)), Target::Permanent(ogre)] {
+        let before = hand(&s, 1).len();
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(target));
+        settle_accepting(&mut s);
+        assert_eq!(hand(&s, 1).len(), before + 1, "{target:?}");
+    }
+    let before = hand(&s, 0).len();
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle_accepting(&mut s);
+    assert_eq!(hand(&s, 0).len(), before, "no trigger for its own Bolt");
 }
