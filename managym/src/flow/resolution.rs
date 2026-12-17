@@ -2864,7 +2864,7 @@ impl Game {
             PlayerSelector::ChosenPlayer => self.source_chosen_player(frame?.source_ref()?),
             PlayerSelector::ResolvingController => {
                 let frame = frame?;
-                Some(frame.resolving_controller.unwrap_or(frame.controller))
+                Some(frame.effect_controller())
             }
             PlayerSelector::SourceOwner => {
                 frame?.source().and_then(|source| self.object_owner(source))
@@ -3706,22 +3706,11 @@ impl Game {
                     .into_iter()
                     .filter_map(|id| {
                         let permanent = self.state.permanents[id].as_ref()?;
-                        // CR 101.2: an opponent's effect can't make them sacrifice.
-                        if self.opponent_effect_prohibits(
-                            permanent.controller,
-                            frame.resolving_controller.unwrap_or(frame.controller),
-                            &Modification::OpponentEffectsCantCauseSacrifice,
-                        ) {
+                        if !players.clone().any(|player| player == permanent.controller) {
                             return None;
                         }
-                        players
-                            .clone()
-                            .any(|player| player == permanent.controller)
-                            .then_some(ProposedEvent::Sacrifice {
-                                target: permanent.object,
-                            })
-                    })
-                    .collect::<Vec<_>>();
+                        self.effect_sacrifice(frame, permanent)
+                    });
                 // The exploit ability's source exploits only while it is
                 // still on the battlefield as the ability resolves.
                 let exploiter = frame
@@ -4623,7 +4612,7 @@ impl Game {
                 if count <= 0 {
                     return None;
                 }
-                let cause = frame.resolving_controller.unwrap_or(frame.controller);
+                let cause = frame.effect_controller();
                 let affected: Vec<PlayerId> = self
                     .selected_players(who, frame)
                     .filter(|&player| {
@@ -5245,7 +5234,7 @@ impl Game {
                 self.reveal_hand(owner);
                 if self.opponent_effect_prohibits(
                     owner,
-                    frame.resolving_controller.unwrap_or(frame.controller),
+                    frame.effect_controller(),
                     &Modification::OpponentEffectsCantCauseDiscard,
                 ) {
                     return None;

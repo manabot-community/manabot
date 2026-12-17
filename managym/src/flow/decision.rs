@@ -601,8 +601,13 @@ impl EffectFrame {
     pub fn source_ref(&self) -> Option<ObjectId> {
         self.source_identity.and_then(|source| source.reference())
     }
+    /// The spell or ability retains its controller inside ForPlayer.
+    pub(crate) fn effect_controller(&self) -> PlayerId {
+        self.resolving_controller.unwrap_or(self.controller)
+    }
+
     pub(crate) fn resolve_for(&mut self, player: PlayerId) {
-        let controller = self.resolving_controller.unwrap_or(self.controller);
+        let controller = self.effect_controller();
         self.controller = player;
         self.resolving_controller = (player != controller).then_some(controller);
     }
@@ -5601,28 +5606,10 @@ impl Game {
                     .iter()
                     .filter(|object| face_up.contains(object) == take_face_up)
                     .filter_map(|&object| {
-                        let permanent = self
-                            .state
-                            .permanents[self.lookup_current_permanent(object).ok()?]
-                            .as_ref()?;
-                        // CR 101.2: an opponent's effect can't make them sacrifice.
-                        if self.opponent_effect_prohibits(
-                            permanent.controller,
-                            suspended
-                                .frame
-                                .resolving_controller
-                                .unwrap_or(suspended.frame.controller),
-                            &crate::state::effect::Modification::OpponentEffectsCantCauseSacrifice,
-                        ) {
-                            return None;
-                        }
-                        Some(ProposedEvent::Sacrifice {
-                            target: permanent.object,
-                        })
-                    })
-                    .collect::<Vec<_>>();
-                suspended.frame.batch =
-                    Some(self.event_batch(EventBinding::OwnSacrifices, events));
+                        let id = self.lookup_current_permanent(object).ok()?;
+                        self.effect_sacrifice(&suspended.frame, self.state.permanents[id].as_ref()?)
+                    });
+                suspended.frame.batch = Some(self.event_batch(EventBinding::OwnSacrifices, events));
                 self.run_frame(suspended.frame);
                 Ok(())
             }

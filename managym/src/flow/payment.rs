@@ -1982,14 +1982,6 @@ impl Game {
     /// CR 101.2: an opponent's resolving spell or ability can't offer the
     /// discard or sacrifice an "unless" payment owes. Entry and cost
     /// payments are unaffected.
-    fn opponent_effect_bars_payment(
-        &self,
-        payment: &PaymentProgress,
-        resolving: &EffectFrame,
-    ) -> bool {
-        self.opponent_effect_bars_components(payment, resolving, &payment.owed)
-    }
-
     fn opponent_effect_bars_components(
         &self,
         payment: &PaymentProgress,
@@ -1999,7 +1991,7 @@ impl Game {
         if payment.entry.is_some() {
             return false;
         }
-        let cause = resolving.resolving_controller.unwrap_or(resolving.controller);
+        let cause = resolving.effect_controller();
         use crate::state::effect::Modification;
         components.iter().any(|component| {
             let rule = match component {
@@ -2023,7 +2015,7 @@ impl Game {
         payment: &PaymentProgress,
         resolving: &EffectFrame,
     ) -> bool {
-        if self.opponent_effect_bars_payment(payment, resolving) {
+        if self.opponent_effect_bars_components(payment, resolving, &payment.owed) {
             return false;
         }
         let source = payment.entry.or_else(|| resolving.source_ref());
