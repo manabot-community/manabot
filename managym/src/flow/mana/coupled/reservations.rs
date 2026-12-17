@@ -763,14 +763,7 @@ fn non_delve_coupled_plan_respects_forage_graveyard_reservations() {
         source: None,
         excluded: None,
     };
-    let root = game.payment_model_with_help(
-        PLAYER,
-        None,
-        Help::default(),
-        Some(need),
-        None,
-        false,
-    );
+    let root = game.payment_model_with_help(PLAYER, None, Help::default(), Some(need), None, false);
     let coupled = root.coupled.as_deref().unwrap();
     // Only one card is in the graveyard and it is already reserved for forage,
     // so the printed graveyard-exile cost cannot be met without another arrival.
