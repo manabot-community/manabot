@@ -46,5 +46,22 @@
       "scryfall": "*",
       "reason": "Creator-set X/X token (CR 111.3): Devastating Summons (roe #140) sets its base toughness over the unset 0/0 definition. troe #2 uses a star placeholder without characteristic-defining text."
     }
+  },
+  "69af2825-18c2-4463-b6ba-42eaa070ccc1": {
+    "type_line": {
+      "engine": "Legendary Creature Planeswalker — Insect Grist",
+      "scryfall": "Legendary Planeswalker — Grist",
+      "reason": "Grist, the Hunger Tide is a Creature card in every zone but the battlefield (CR 113.6b). The catalog stores that off-battlefield face as its printed characteristics and a battlefield-only RemoveTypes[Creature] static strips Creature, Insect and P/T on the battlefield (CR 205.3d), so every types/P/T reader sees the correct zone-specific face. Migrating to a printed-face OffBattlefieldCharacteristics static is deferred (plan.md deferred findings)."
+    },
+    "power": {
+      "engine": "1",
+      "scryfall": null,
+      "reason": "Grist, the Hunger Tide is a Creature card in every zone but the battlefield (CR 113.6b). The catalog stores that off-battlefield face as its printed characteristics and a battlefield-only RemoveTypes[Creature] static strips Creature, Insect and P/T on the battlefield (CR 205.3d), so every types/P/T reader sees the correct zone-specific face. Migrating to a printed-face OffBattlefieldCharacteristics static is deferred (plan.md deferred findings)."
+    },
+    "toughness": {
+      "engine": "1",
+      "scryfall": null,
+      "reason": "Grist, the Hunger Tide is a Creature card in every zone but the battlefield (CR 113.6b). The catalog stores that off-battlefield face as its printed characteristics and a battlefield-only RemoveTypes[Creature] static strips Creature, Insect and P/T on the battlefield (CR 205.3d), so every types/P/T reader sees the correct zone-specific face. Migrating to a printed-face OffBattlefieldCharacteristics static is deferred (plan.md deferred findings)."
+    }
   }
 }
