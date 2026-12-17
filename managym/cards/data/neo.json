@@ -36,6 +36,85 @@
     "text_box": "Flying, trample\nWhen Atsushi dies, choose one —\n• Exile the top two cards of your library. Until the end of your next turn, you may play those cards.\n• Create three Treasure tokens."
   },
   {
+    "key": "neo.boseiju_who_endures",
+    "scryfall_id": "2135ac5a-187b-4dc9-8f82-34e8d1603416",
+    "name": "Boseiju, Who Endures",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {
+                  "Generic": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "supertype": "legendary",
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "zone": "Hand",
+        "mana_cost": "{1}{G}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "any_of": [
+                {"card_type": "Artifact"},
+                {"card_type": "Enchantment"},
+                {"none_of": [{"supertype": "basic"}], "card_type": "Land"}
+              ]
+            }
+          },
+          {
+            "effect": "ForPlayer",
+            "player": "TargetController",
+            "effects": [
+              {
+                "effect": "May",
+                "effects": [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {
+                      "subtypes_any": ["Plains", "Island", "Swamp", "Mountain", "Forest"],
+                      "card_type": "Land"
+                    },
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "{T}: Add {G}.\nChannel — {1}{G}, Discard this card: Destroy target artifact, enchantment, or nonbasic land an opponent controls. That player may search their library for a land card with a basic land type, put it onto the battlefield, then shuffle. This ability costs {1} less to activate for each legendary creature you control."
+  },
+  {
     "key": "neo.colossal_skyturtle",
     "scryfall_id": "f40bd797-4d12-4098-a1a8-d7e5b7b82ac9",
     "name": "Colossal Skyturtle",
@@ -344,6 +423,56 @@
     ],
     "statics": [{"Ward": {"Mana": "{3}"}}],
     "text_box": "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)\nChannel — {2}{U}, Discard this card: Counter target spell or ability unless its controller pays {3}."
+  },
+  {
+    "key": "neo.otawara_soaring_city",
+    "scryfall_id": "486d7edc-d983-41f0-8b78-c99aecd72996",
+    "name": "Otawara, Soaring City",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {
+                  "Generic": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "supertype": "legendary",
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "zone": "Hand",
+        "mana_cost": "{3}{U}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Artifact", "Creature", "Enchantment", "Planeswalker"]
+            },
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{U}"}],
+    "text_box": "{T}: Add {U}.\nChannel — {3}{U}, Discard this card: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control."
   },
   {
     "key": "neo.secluded_courtyard",

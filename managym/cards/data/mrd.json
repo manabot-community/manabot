@@ -1,5 +1,31 @@
 [
   {
+    "key": "mrd.aether_spellbomb",
+    "scryfall_id": "f3792e8b-4ad7-4e2d-994c-c4eaac0fa55f",
+    "name": "Aether Spellbomb",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{U}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "to": "Hand"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{U}, Sacrifice this artifact: Return target creature to its owner's hand.\n{1}, Sacrifice this artifact: Draw a card."
+  },
+  {
     "key": "mrd.chrome_mox",
     "scryfall_id": "6a058e68-70af-4a64-859c-c881e5578368",
     "notes": [
@@ -155,6 +181,37 @@
     "keywords": ["flying"],
     "statics": [{"static": "PlayerHas", "modification": "CantLoseAndOpponentsCantWin"}],
     "text_box": "Flying\nYou can't lose the game and your opponents can't win the game."
+  },
+  {
+    "key": "mrd.pyrite_spellbomb",
+    "scryfall_id": "97b9bab9-12ee-4da5-9d53-d0b82d9279cd",
+    "name": "Pyrite Spellbomb",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{R}, Sacrifice this artifact: It deals 2 damage to any target.\n{1}, Sacrifice this artifact: Draw a card."
   },
   {
     "key": "mrd.seething_song",

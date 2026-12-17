@@ -4022,6 +4022,114 @@ fn reserved_counter_removals_project_permanent_and_kind() {
     }
 }
 
+/// Pause halfway through a two-creature tap cost so the announced exert
+/// (CR 701.43a) must survive projection, restore and both search forks.
+#[test]
+fn exerting_mana_upfront_survives_projection_restore_and_forks() {
+    use crate::{
+        flow::decision::Decision,
+        search_state::witness,
+        state::{
+            ability::PaymentCost,
+            card::{ActivatedAbilityDefinition, TapCost},
+            payment::Toward,
+            predicate::CardPredicate,
+        },
+        Env,
+    };
+    let player = PlayerId(0);
+    let mut env = Env::new(353, false, false);
+    env.reset(vec![
+        PlayerConfig::new(
+            "payer",
+            [("Mountain".into(), 34), ("Gray Ogre".into(), 6)].into(),
+        ),
+        PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
+    ])
+    .unwrap();
+    let game = env.fixture_game_mut();
+    game.keep_opening_hands();
+    while !game.can_cast_sorceries(player) {
+        step_offer(game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    game.scenario_clear_hand(player);
+    game.mana_floats[player.0] = crate::state::player::ManaFloats::All;
+    let source = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let helpers = [(); 2].map(|_| {
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap()
+    });
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let source_object = game.permanent_object(source).unwrap();
+    game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{R}"),
+        costs: vec![
+            PaymentCost::source(How::Exerted),
+            PaymentCost::Tap(
+                TapCost {
+                    predicate: CardPredicate::creature(),
+                    count: 2,
+                    another: false,
+                },
+                Toward::Printed,
+            ),
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("RRR"))].into(),
+        ..Default::default()
+    }];
+    hand_card(game, player, "Gray Ogre");
+    game.refresh_priority_actions(player);
+    step_offer(game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(
+        game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == source),
+    );
+    let tapped = game.permanent_object(helpers[0]).unwrap();
+    step_offer(
+        game,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == tapped),
+    );
+    let context = |game: &Game| {
+        assert!(matches!(
+            game.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::ManaUpfront { tap_remaining: 1, ref activation, .. } if activation.exert_source
+        ));
+        serde_json::to_value(game.decision_context(player).unwrap()).unwrap()
+    };
+    let live = context(game);
+    let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    let cold = restored.fixture_game_mut();
+    assert_eq!(context(cold), live);
+
+    let game = env.fixture_game_mut();
+    let exerted = program(&PaymentCost::source(How::Exerted)).unwrap();
+    check_views(game, |input| {
+        if input.viewer == player {
+            assert!(
+                input.nodes.iter().any(|node| {
+                    matches!(node.data, NodeData::Effect(_))
+                        && node
+                            .programs
+                            .iter()
+                            .any(|p| p.windows(exerted.len()).any(|w| w == exerted))
+                }),
+                "the announced ability shows the exert cost"
+            );
+        }
+    });
+    let mut observed = game.fork_observed();
+    let mut unobserved = game.fork_unobserved();
+    let slot = step_offer(game, |a| matches!(a, Action::SelectCard { .. }));
+    let expected = witness(game).legal_surface.hash;
+    for branch in [cold, &mut observed, &mut unobserved] {
+        branch.step(slot).unwrap();
+        assert_eq!(witness(branch).legal_surface.hash, expected);
+    }
+}
+
 #[test]
 fn brynhildr_input_carries_put_lore_counter_on_source() {
     use crate::state::{

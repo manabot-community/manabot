@@ -15,7 +15,7 @@ use crate::{
             SuspendedResolution,
         },
         game::{ActivationSource, Game, PendingChoice},
-        mana::{preview::PaymentPreviewState, Obligation},
+        mana::{preview::PaymentPreviewState, Obligation, SupplyIndex},
         payment::{CostComponent, Operation, Payment, PaymentProgress},
         turn::StepKind,
     },
@@ -2734,6 +2734,40 @@ fn fixed_sources_survive_step_and_opponent_tap_in_a_fork() {
 }
 
 #[test]
+fn taps_update_shared_supply_until_class_order_changes_or_a_source_untaps() {
+    let player = PlayerId(0);
+    let mut game = payment_game(493, [("Forest", 32), ("Mountain", 8)]);
+    game.keep_opening_hands();
+    let [first, second, mountain, last] = ["Forest", "Forest", "Mountain", "Forest"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    let parent = game.shared_payment_sources(player);
+    parent
+        .supply
+        .get_or_init(|| SupplyIndex::all(&parent.sources));
+    let mut fork = game.fork_unobserved();
+    assert!(fork.state.tap(first));
+    let scan = fork.state.payment_sources[player.0].get().unwrap();
+    assert_eq!(scan.supply.get(), Some(&SupplyIndex::all(&scan.sources)));
+    assert_eq!(scan.fixed_total, Mana::parse("GGR"));
+    let address = Arc::as_ptr(scan);
+
+    assert!(fork.state.tap(second));
+    let scan = fork.state.payment_sources[player.0].get().unwrap();
+    assert_eq!(address, Arc::as_ptr(scan));
+    assert!(scan.supply.get().is_none());
+    scan.supply.get_or_init(|| SupplyIndex::all(&scan.sources));
+    assert!(fork.state.tap(mountain));
+    let scan = fork.shared_payment_sources(player);
+    assert_eq!(scan.supply.get(), Some(&SupplyIndex::all(&scan.sources)));
+    assert_eq!(scan.fixed_total, Mana::parse("G"));
+    assert_eq!(parent.fixed_total, Mana::parse("GGGR"));
+    assert!(fork.state.tap(last));
+    assert_eq!(fork.shared_payment_sources(player).tap_ceiling, Some(0));
+    assert!(fork.state.untap(first));
+    assert!(fork.state.payment_sources[player.0].get().is_none());
+}
+
+#[test]
 fn fixed_sources_follow_layer_reads_across_zone_moves() {
     let player = PlayerId(0);
     let mut game = payment_game(
@@ -2756,6 +2790,51 @@ fn fixed_sources_follow_layer_reads_across_zone_moves() {
     assert!(std::ptr::eq(scan, fork.shared_payment_sources(player)));
     fork.move_object(drawn, ZoneType::Graveyard);
     assert!(!std::ptr::eq(scan, fork.shared_payment_sources(player)));
+}
+
+#[test]
+fn static_mana_choices_share_sources_until_a_tap_or_rule_change() {
+    use crate::state::ability::AbilitySet;
+
+    let player = PlayerId(0);
+    for name in ["Birds of Paradise", "Delighted Halfling", "Arena of Glory"] {
+        let mut game = payment_game(492, [("Forest", 36), (name, 4)]);
+        game.keep_opening_hands();
+        let id = game.scenario_force_battlefield(player, name, true).unwrap();
+        let scan = game.shared_payment_sources(player);
+        let mut fork = game.fork_unobserved();
+        let card = fork.state.zones.zone_objects(ZoneType::Library, player)[0];
+        let drawn = fork.move_object(card, ZoneType::Hand);
+        *fork.state.mana_pool_mut(player) = Mana::parse("R").into();
+        assert!(
+            std::ptr::eq(scan, fork.shared_payment_sources(player)),
+            "{name}"
+        );
+
+        assert!(fork.state.tap(id));
+        assert!(!std::ptr::eq(scan, fork.shared_payment_sources(player)));
+        let mut untapped = fork.fork_unobserved();
+        assert!(untapped.state.untap(id));
+        assert_eq!(
+            *scan.sources,
+            *untapped.shared_payment_sources(player).sources
+        );
+
+        let exiled = untapped.move_object(drawn, ZoneType::Exile);
+        let object = untapped.permanent_object(id).unwrap();
+        let set = AbilitySet::Printed(untapped.state[object].definition_id);
+        let unlinked = untapped.shared_payment_sources(player);
+        let mut linked = untapped.fork_unobserved();
+        linked.state.link_exile(object, set, exiled, None);
+        let with_link = linked.shared_payment_sources(player);
+        assert!(!std::ptr::eq(unlinked, with_link));
+        let mut next = linked.fork_unobserved();
+        next.state.advance_step_from(0, &mut Default::default());
+        assert!(!std::ptr::eq(
+            with_link,
+            next.shared_payment_sources(player)
+        ));
+    }
 }
 
 #[test]

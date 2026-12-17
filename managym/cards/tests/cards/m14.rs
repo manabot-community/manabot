@@ -472,3 +472,29 @@ fn savage_summoning_and_the_creature_survive_a_counterspell_that_draws() {
         }
     }
 }
+
+/// Elvish Mystic taps for {G}, but not the turn it arrives (CR 302.6).
+#[test]
+fn elvish_mystic_taps_for_green_once_it_has_been_under_control_since_the_turn_began() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::can_activate,
+        play::tap_for_mana,
+    };
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Elvish Mystic"]);
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "G");
+    let card = enter_and_settle(&mut s, "Elvish Mystic");
+    let mystic = permanent_of(&s, card).unwrap();
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, mystic));
+    clear_summoning_sickness(&mut s, mystic);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, mystic);
+    assert_eq!(
+        *s.game().state.players[0].mana_pool.mana(),
+        Mana::parse("G")
+    );
+}

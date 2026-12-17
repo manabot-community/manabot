@@ -1,5 +1,49 @@
 [
   {
+    "key": "ltr.arwen_mortal_queen",
+    "scryfall_id": "547f92d4-cd1d-4ca7-a6e2-6473b4d3c832",
+    "name": "Arwen, Mortal Queen",
+    "mana_cost": "{1}{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Noble"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "indestructible", "count": 1}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["indestructible"]},
+                "duration": "EndOfTurn"
+              },
+              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+              {"effect": "PutCounters", "on": "Target", "kind": "lifelink", "amount": 1}
+            ]
+          },
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+          {"effect": "PutCounters", "on": "This", "kind": "lifelink", "amount": 1}
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "indestructible", "count": 1}
+    ],
+    "text_box": "Arwen enters with an indestructible counter on her.\n{1}, Remove an indestructible counter from Arwen: Another target creature gains indestructible until end of turn. Put a +1/+1 counter and a lifelink counter on that creature and a +1/+1 counter and a lifelink counter on Arwen."
+  },
+  {
     "key": "ltr.bill_the_pony",
     "scryfall_id": "9ac68519-ed7f-4f38-9549-c02975f88eed",
     "name": "Bill the Pony",
@@ -46,6 +90,32 @@
       }
     ],
     "text_box": "When Bill the Pony enters, create two Food tokens. (They're artifacts with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nSacrifice a Food: Until end of turn, target creature you control assigns combat damage equal to its toughness rather than its power."
+  },
+  {
+    "key": "ltr.delighted_halfling",
+    "scryfall_id": "71384418-173a-4f77-adab-56e52fa23692",
+    "name": "Delighted Halfling",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Halfling", "Citizen"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": 1,
+            "restriction": {"Only": [{"Spell": {"supertype": "legendary"}}]},
+            "spend_effect": "SpellCantBeCountered"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a legendary spell, and that spell can't be countered."
   },
   {
     "key": "ltr.eagles_of_the_north",
@@ -205,6 +275,33 @@
       }
     ],
     "text_box": "Reach\nWhen this creature enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nForestcycling {1} ({1}, Discard this card: Search your library for a Forest card, reveal it, put it into your hand, then shuffle.)"
+  },
+  {
+    "key": "ltr.lorien_revealed",
+    "scryfall_id": "0ce44270-a684-4489-9077-521456e6dfaa",
+    "name": "Lórien Revealed",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 3}],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Island"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Draw three cards.\nIslandcycling {1} ({1}, Discard this card: Search your library for an Island card, reveal it, put it into your hand, then shuffle.)"
   },
   {
     "key": "ltr.lotho_corrupt_shirriff",

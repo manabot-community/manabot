@@ -930,6 +930,9 @@ impl<'game> Projection<'game> {
         if activation.tap_source {
             costs.push(PaymentCost::source(How::Tapped));
         }
+        if activation.exert_source {
+            costs.push(PaymentCost::source(How::Exerted));
+        }
         if let Some((kind, count)) = activation.remove_counters {
             costs.push(PaymentCost::RemoveCounters {
                 from: ObjectSelector::This,

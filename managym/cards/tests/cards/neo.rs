@@ -1269,3 +1269,238 @@ fn touch_the_spirit_realm_channel_targets_tokens_and_double_faced_cards() {
     let back = crate::support::inspect::permanent_of(&s, delver_card).expect("returned");
     assert_eq!(s.game().characteristics(back).name, "Delver of Secrets");
 }
+
+/// Boseiju's Channel discards the land as a cost and needs a legal target (an
+/// artifact, enchantment or nonbasic land an opponent controls); it costs {1}
+/// less per legendary creature, never reducing {G}.
+#[test]
+fn boseiju_channel_discards_as_cost_and_needs_an_opposing_nonbasic_target() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{has_action, now, offered_targets, zone_of},
+        play::{activate_card, settle},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Boseiju, Who Endures",
+        "Azorius Guildgate",
+        "Sol Ring",
+        "Ragavan, Nimble Pilferer",
+    ]);
+    let boseiju = move_to_hand(&mut s, "Boseiju, Who Endures");
+    s.set_player_mana_pool(0, "1G");
+    s.force_permanent_on_battlefield(0, "Azorius Guildgate");
+    s.force_permanent_on_battlefield(1, "Plains");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let channel =
+        |a: &Action| matches!(a, Action::ActivateCardAbility { object, .. } if *object == boseiju);
+    assert!(
+        !has_action(&s, channel),
+        "own nonbasic land and basics are not targets"
+    );
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let gate = s.force_permanent_on_battlefield(1, "Azorius Guildgate");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, boseiju, 0);
+    let offers = offered_targets(&s);
+    assert_eq!(offers.len(), 2);
+    assert!(offers.contains(&Target::Permanent(ring)));
+    assert!(offers.contains(&Target::Permanent(gate)));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    assert_eq!(zone_of(&s, now(&s, boseiju)), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+
+    // One legendary creature makes it cost {G}; {1}{G} is not needed.
+    let mut cheap = five_color_unfunded_setup(&[
+        "Boseiju, Who Endures",
+        "Sol Ring",
+        "Ragavan, Nimble Pilferer",
+    ]);
+    let boseiju = move_to_hand(&mut cheap, "Boseiju, Who Endures");
+    cheap.force_permanent_on_battlefield(0, "Ragavan, Nimble Pilferer");
+    cheap.force_permanent_on_battlefield(1, "Sol Ring");
+    cheap.set_player_mana_pool(0, "G");
+    cheap.game_mut().scenario_refresh_priority().unwrap();
+    assert!(has_action(&cheap, channel_for(boseiju)));
+    cheap.set_player_mana_pool(0, "1");
+    cheap.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !has_action(&cheap, channel_for(boseiju)),
+        "{{G}} is never reduced"
+    );
+}
+
+fn channel_for(object: ObjectId) -> impl Fn(&Action) -> bool {
+    move |a| matches!(a, Action::ActivateCardAbility { object: o, .. } if *o == object)
+}
+
+/// The target's controller may search for a land with a basic land type -
+/// including a nonbasic dual such as Watery Grave - but not for a Guildgate.
+#[test]
+fn boseiju_lets_the_target_controller_search_for_any_land_with_a_basic_type() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::offered_cards,
+        play::{activate_card, choose, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::PlayerId};
+    let mut s = five_color_unfunded_setup(&[
+        "Boseiju, Who Endures",
+        "Sol Ring",
+        "Watery Grave",
+        "Azorius Guildgate",
+    ]);
+    let boseiju = move_to_hand(&mut s, "Boseiju, Who Endures");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, boseiju, 0);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    let names: Vec<String> = offered_cards(&s)
+        .iter()
+        .map(|c| s.game().state[*c].name.clone())
+        .collect();
+    assert!(names.iter().any(|n| n == "Watery Grave"), "{names:?}");
+    assert!(names.iter().all(|n| n != "Azorius Guildgate"), "{names:?}");
+    let grave = offered_cards(&s)
+        .into_iter()
+        .find(|c| s.game().state[*c].name == "Watery Grave")
+        .unwrap();
+    select_card(&mut s, grave);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Watery Grave").len(), 1);
+}
+
+/// The target's controller may decline the search: the land stays in the
+/// library and the Channel still destroyed the target.
+#[test]
+fn boseiju_search_can_be_declined() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate_card, choose, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&["Boseiju, Who Endures", "Sol Ring", "Watery Grave"]);
+    let boseiju = move_to_hand(&mut s, "Boseiju, Who Endures");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, boseiju, 0);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Watery Grave").is_empty());
+}
+
+/// An indestructible target survives the Channel, but it is still the target
+/// of the ability, so its controller still gets the optional land search.
+#[test]
+fn boseiju_indestructible_target_survives_and_still_searches() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::offered_cards,
+        play::{activate_card, choose, pass_until, select_card, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&[
+        "Boseiju, Who Endures",
+        "Cascading Cataracts",
+        "Watery Grave",
+    ]);
+    let boseiju = move_to_hand(&mut s, "Boseiju, Who Endures");
+    let cataracts = s.force_permanent_on_battlefield(1, "Cascading Cataracts");
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, boseiju, 0);
+    assert!(s.choose_target(Target::Permanent(cataracts)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    let grave = offered_cards(&s)
+        .into_iter()
+        .find(|c| s.game().state[*c].name == "Watery Grave")
+        .expect("the target's controller may still search");
+    select_card(&mut s, grave);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Cascading Cataracts")
+            .len(),
+        1
+    );
+    assert_eq!(s.battlefield_permanents_named(1, "Watery Grave").len(), 1);
+}
+
+/// CR 608.2b: if the target is gone when the Channel resolves (its controller
+/// sacrificed it in response), the ability fizzles and nobody searches.
+#[test]
+fn boseiju_fizzles_when_the_target_leaves_in_response_and_nobody_searches() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        inspect::{card_of, library},
+        play::{activate_card, resolve_top, settle},
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Boseiju, Who Endures", "Aether Spellbomb", "Watery Grave"]);
+    let boseiju = move_to_hand(&mut s, "Boseiju, Who Endures");
+    let bomb = s.force_permanent_on_battlefield(1, "Aether Spellbomb");
+    let bomb_card = card_of(&s, bomb);
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, boseiju, 0);
+    assert!(s.choose_target(Target::Permanent(bomb)));
+    let before = library(&s, 1);
+    move_card(&mut s, bomb_card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(library(&s, 1), before, "no search, no shuffle");
+    assert!(s.battlefield_permanents_named(1, "Watery Grave").is_empty());
+}
+
+/// Otawara's Channel returns any artifact, creature, enchantment or
+/// planeswalker (yours included) but never a land.
+#[test]
+fn otawara_channel_discards_as_cost_and_returns_a_nonland_permanent() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{has_action, now, offered_targets, zone_of},
+        play::{activate_card, settle},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Otawara, Soaring City",
+        "Gray Ogre",
+        "Ragavan, Nimble Pilferer",
+    ]);
+    let otawara = move_to_hand(&mut s, "Otawara, Soaring City");
+    s.set_player_mana_pool(0, "3U");
+    s.force_permanent_on_battlefield(1, "Plains");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !has_action(&s, channel_for(otawara)),
+        "a land is not a target"
+    );
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, mine);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, otawara, 0);
+    assert_eq!(offered_targets(&s), [Target::Permanent(mine)]);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert_eq!(zone_of(&s, now(&s, otawara)), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+
+    // A legendary creature trims the generic part only: {2}{U}, not {3}.
+    let mut cheap =
+        five_color_unfunded_setup(&["Otawara, Soaring City", "Ragavan, Nimble Pilferer"]);
+    let otawara = move_to_hand(&mut cheap, "Otawara, Soaring City");
+    cheap.force_permanent_on_battlefield(0, "Ragavan, Nimble Pilferer");
+    cheap.set_player_mana_pool(0, "2U");
+    cheap.game_mut().scenario_refresh_priority().unwrap();
+    assert!(has_action(&cheap, channel_for(otawara)));
+    cheap.set_player_mana_pool(0, "3");
+    cheap.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&cheap, channel_for(otawara)));
+}

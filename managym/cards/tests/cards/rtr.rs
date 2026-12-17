@@ -744,3 +744,127 @@ fn selesnya_charm_pumps_exiles_a_big_creature_or_makes_a_knight() {
     assert_eq!(knights.len(), 1);
     assert!(keywords(&s, knights[0]).has(Keyword::Vigilance));
 }
+
+mod deathrite_shaman {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, move_card, plant_in_graveyard,
+        },
+        inspect::{can_activate, zone_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, mana::Mana, zone::ZoneType};
+
+    fn deathrite(
+        extra: &[&str],
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut names = vec!["Deathrite Shaman"];
+        names.extend_from_slice(extra);
+        let mut s = five_color_unfunded_setup(&names);
+        let shaman = s.force_permanent_on_battlefield(0, "Deathrite Shaman");
+        clear_summoning_sickness(&mut s, shaman);
+        (s, shaman)
+    }
+
+    /// Ruling 2013-04-15: the land-exile ability targets, so it is not a mana
+    /// ability (CR 605.1a): it waits on the stack and can be responded to.
+    #[test]
+    fn first_ability_uses_stack_and_adds_mana_on_resolution() {
+        let (mut s, shaman) = deathrite(&["Forest"]);
+        let land = plant_in_graveyard(&mut s, 1, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, shaman, 0);
+        assert!(s.choose_target(Target::GraveyardCard(land)));
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        resolve_top(&mut s);
+        crate::support::play::choose_mode(&mut s, 3);
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
+        assert_eq!(
+            *s.game().state.players[0].mana_pool.mana(),
+            Mana::parse("R")
+        );
+    }
+
+    /// Ruling 2013-04-15: if the land card leaves the graveyard in response,
+    /// the ability is countered on resolution and produces no mana.
+    #[test]
+    fn first_ability_fizzles_without_mana_when_the_land_leaves() {
+        let (mut s, shaman) = deathrite(&["Forest"]);
+        let land = plant_in_graveyard(&mut s, 1, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, shaman, 0);
+        assert!(s.choose_target(Target::GraveyardCard(land)));
+        move_card(&mut s, land, ZoneType::Exile);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    /// Oracle: neither the drain nor the life-gain ability has a timing or
+    /// condition clause, so both work with no creature having died.
+    #[test]
+    fn drain_exiles_an_instant_or_sorcery_and_drains_with_no_deaths() {
+        let (mut s, shaman) = deathrite(&["Lightning Bolt"]);
+        let spell = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(0, "B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_activate(&s, shaman));
+        activate(&mut s, shaman, 1);
+        assert!(s.choose_target(Target::GraveyardCard(spell)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+        s.assert_life(1, 18);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn life_gain_exiles_a_creature_card_and_gains_two_with_no_deaths() {
+        let (mut s, shaman) = deathrite(&["Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        s.set_player_mana_pool(0, "G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, shaman, 2);
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        s.assert_life(0, 22);
+        s.assert_life(1, 20);
+    }
+
+    /// The drain targets only instant and sorcery cards; the life-gain only
+    /// creature cards.
+    #[test]
+    fn drain_and_life_gain_reject_other_card_types() {
+        let (mut s, shaman) = deathrite(&["Lightning Bolt", "Gray Ogre"]);
+        let spell = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        s.set_player_mana_pool(0, "BG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, shaman, 1);
+        assert!(!s.choose_target(Target::GraveyardCard(ogre)));
+        assert!(s.choose_target(Target::GraveyardCard(spell)));
+        resolve_top(&mut s);
+        s.assert_life(1, 18);
+    }
+
+    /// If the targeted card leaves the graveyard in response, the ability
+    /// is countered on resolution and its life loss does not happen.
+    #[test]
+    fn drain_fizzles_when_its_target_leaves_the_graveyard() {
+        let (mut s, shaman) = deathrite(&["Lightning Bolt"]);
+        let spell = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(0, "B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, shaman, 1);
+        assert!(s.choose_target(Target::GraveyardCard(spell)));
+        move_card(&mut s, spell, ZoneType::Exile);
+        resolve_top(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 20);
+    }
+}

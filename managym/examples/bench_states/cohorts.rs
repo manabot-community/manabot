@@ -52,4 +52,5 @@ cohorts! {
     elemental_combat => "elemental_combat.rs",
     cube_creatures => "cube_creatures.rs",
     cube_forms => "cube_forms.rs",
+    cube_payments => "cube_payments.rs",
 }

@@ -2632,3 +2632,35 @@ mod demonic_tutor {
             .any(|c| c.zone == ZoneType::Hand && c.characteristics.name == "Serra Angel"));
     }
 }
+
+/// Birds of Paradise taps for any one of the five colors and, as a new
+/// creature, cannot tap the turn it arrives (CR 302.6).
+#[test]
+fn birds_of_paradise_taps_for_each_color() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::can_activate,
+        play::{activate, choose_mode, enter_and_settle},
+    };
+    use managym::state::mana::Mana;
+    for (mode, color) in "WUBRG".chars().enumerate() {
+        let mut s = five_color_unfunded_setup(&["Birds of Paradise"]);
+        s.allow_priority_floats();
+        let birds = s.force_permanent_on_battlefield(0, "Birds of Paradise");
+        clear_summoning_sickness(&mut s, birds);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, birds, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(
+            *s.game().state.players[0].mana_pool.mana(),
+            Mana::parse(&color.to_string())
+        );
+    }
+    let mut s = five_color_unfunded_setup(&["Birds of Paradise"]);
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "G");
+    let card = enter_and_settle(&mut s, "Birds of Paradise");
+    let birds = crate::support::inspect::permanent_of(&s, card).unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, birds));
+}
