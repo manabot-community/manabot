@@ -1310,3 +1310,64 @@ mod sentinel_and_map {
         assert!(!offers(&s), "a spell is on the stack");
     }
 }
+
+mod deep_cavern_bat {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::zone_of,
+        play::{enter_until_target, select_card, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    /// Exiles a nonland card from the opponent's hand until the Bat leaves.
+    #[test]
+    fn exiles_a_nonland_card_from_hand_until_it_leaves() {
+        let mut s = five_color_setup(&["Deep-Cavern Bat", "Gray Ogre", "Forest"]);
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 1, "Forest");
+        let bat = enter_until_target(&mut s, "Deep-Cavern Bat");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle_until_select(&mut s, ogre);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        let cur = crate::support::inspect::now(&s, bat);
+        move_card(&mut s, cur, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, ogre)),
+            Some(ZoneType::Hand)
+        );
+    }
+
+    /// Ruling 2023-11-10: if the Bat leaves before the ability resolves, no
+    /// card is exiled from the hand.
+    #[test]
+    fn exiles_nothing_when_it_left_before_the_ability_resolved() {
+        let mut s = five_color_setup(&["Deep-Cavern Bat", "Gray Ogre"]);
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let bat = enter_until_target(&mut s, "Deep-Cavern Bat");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let cur = crate::support::inspect::now(&s, bat);
+        move_card(&mut s, cur, ZoneType::Graveyard);
+        s.pass_priority();
+        s.pass_priority();
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, ogre);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+
+    fn settle_until_select(
+        s: &mut crate::support::game::Scenario,
+        card: managym::state::game_object::ObjectId,
+    ) {
+        s.pass_priority();
+        s.pass_priority();
+        select_card(s, card);
+        settle(s);
+    }
+}

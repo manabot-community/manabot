@@ -4049,6 +4049,11 @@ pub enum StaticAbility {
     /// (none for bare vanishing, N = 0), and registration or a grant expands
     /// it into its upkeep and last-counter triggers.
     Vanishing(u8),
+    /// Reconfigure (CR 702.151a): marks a creature Equipment that may attach
+    /// to another creature. Attaching it to a creature makes it stop being a
+    /// creature while attached (CR 702.151b); the printed attach and unattach
+    /// abilities are authored beside it.
+    Reconfigure,
     /// Suspend N—[cost] (CR 702.62a): when the card's owner could begin to
     /// cast it from hand, they may pay `cost` and exile it with `time` time
     /// counters. Registration expands it into its upkeep and last-counter
@@ -4114,6 +4119,16 @@ pub enum StaticAbility {
     /// control" (`YouControl`) or "equipped creature" (`Attached`). Each
     /// such ability adds one occurrence.
     TriggersAdditionalTime(AdditionalTriggers),
+    /// "[Name] is a [types] card in every zone but the battlefield" (CR 113.6b):
+    /// the printed face is the battlefield face, and in any other zone the
+    /// card also has these types, subtypes and power/toughness. The catalog
+    /// face never already holds them.
+    OffBattlefieldCharacteristics {
+        types: Vec<CardType>,
+        subtypes: Vec<String>,
+        power: i32,
+        toughness: i32,
+    },
     /// A triggered ability this card grants while on the battlefield
     /// ("Other Allies you control have prowess").
     TriggeredGrant(StaticTriggeredGrant),
@@ -4369,6 +4384,7 @@ impl StaticAbility {
             | Self::SpellsHaveConspire { .. }
             | Self::Ward(_)
             | Self::Vanishing(_)
+            | Self::Reconfigure
             | Self::TriggeredGrant(_) => AbilityRating::Resolution,
             Self::ActivateAbilitiesAsThoughHaste(_)
             | Self::HasChosenCreatureType
@@ -4412,6 +4428,7 @@ impl StaticAbility {
             | Self::Morph(_)
             | Self::FlashWithCleanupSacrifice
             | Self::Plot(_)
+            | Self::OffBattlefieldCharacteristics { .. }
             | Self::Companion(_) => AbilityRating::Listed,
         }
     }
@@ -5085,6 +5102,48 @@ impl InsetSpell {
     }
 }
 
+impl PrintedCharacteristics {
+    /// The face this card shows in `zone` (CR 113.6b): its battlefield face on
+    /// the battlefield, otherwise with any `OffBattlefieldCharacteristics`
+    /// added. `None` when `self` already is that face.
+    pub fn face_in(&self, zone: crate::zone::ZoneType) -> Option<PrintedCharacteristics> {
+        let on_battlefield = zone == crate::zone::ZoneType::Battlefield;
+        let mut face = None::<PrintedCharacteristics>;
+        for ability in &self.statics {
+            let StaticAbility::OffBattlefieldCharacteristics {
+                types,
+                subtypes,
+                power,
+                toughness,
+            } = ability
+            else {
+                continue;
+            };
+            let face = face.get_or_insert_with(|| self.clone());
+            if on_battlefield {
+                for ty in types {
+                    face.types.types.remove(ty);
+                }
+                face.subtypes.retain(|subtype| !subtypes.contains(subtype));
+                face.power = None;
+                face.toughness = None;
+            } else {
+                for ty in types {
+                    face.types.types.insert(*ty);
+                }
+                for subtype in subtypes {
+                    if !face.subtypes.contains(subtype) {
+                        face.subtypes.insert(0, subtype.clone());
+                    }
+                }
+                face.power = Some(*power);
+                face.toughness = Some(*toughness);
+            }
+        }
+        face.filter(|face| face != self)
+    }
+}
+
 /// An object as printed (CR 108.4, 111.3): what cards and tokens share,
 /// before any continuous effect. It is the input to the layer system;
 /// `Game::characteristics(id)` is the layered view computed from it. Identity
@@ -5178,6 +5237,9 @@ pub struct TokenDefinition {
     /// What every token created from this definition starts with.
     #[author(flatten)]
     pub printed: PrintedCharacteristics,
+    /// The back face of a transforming token (CR 111.10i, 712.1), registered
+    /// by the content pack as its own row right after the front.
+    pub back_face: Option<Box<PrintedCharacteristics>>,
 }
 
 /// The name of a token whose creating effect gives it none: its subtypes
@@ -5286,7 +5348,15 @@ impl ObjectDefinition {
             scryfall_id: token.scryfall_id,
             printed: Arc::new(token.printed.clone()),
             kind: crate::game_object::ObjectKind::Token,
-            back_face: None,
+            back_face: token.back_face.as_ref().map(|face| face.name.clone()),
+        }
+    }
+
+    /// A row with no identity of its own: a transforming token's back face.
+    pub fn token_face(printed: PrintedCharacteristics) -> Self {
+        Self {
+            kind: crate::game_object::ObjectKind::Token,
+            ..Self::face(printed)
         }
     }
 }

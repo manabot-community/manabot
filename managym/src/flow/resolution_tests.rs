@@ -10836,12 +10836,14 @@ fn effect_value_counts_sacrificed_tokens_with_their_departure_characteristics() 
         predicate: Box::new(CardPredicate::creature()),
         in_zone: None,
         owned_by: Actor::You,
+        controlled_by: Actor::AnyPlayer,
     };
     let opponent_creatures = ObjectSelector::Matching {
         of: Box::new(ObjectSelector::Moved),
         predicate: Box::new(CardPredicate::creature()),
         in_zone: None,
         owned_by: Actor::Opponent,
+        controlled_by: Actor::AnyPlayer,
     };
     game.run_frame(super::EffectFrame::new(
         controller,
@@ -10876,6 +10878,7 @@ fn effect_value_reads_an_attachment_in_static_amounts() {
         predicate: Box::new(CardPredicate::creature()),
         in_zone: None,
         owned_by: Actor::AnyPlayer,
+        controlled_by: Actor::AnyPlayer,
     }
     .property(ObjectProperty::Power, Aggregate::Sum)
     .non_negative();
@@ -10980,6 +10983,7 @@ fn effect_value_comparison_depends_on_earlier_type_changes() {
         predicate: Box::new(CardPredicate::card_type(CardType::Artifact)),
         in_zone: None,
         owned_by: Actor::AnyPlayer,
+        controlled_by: Actor::AnyPlayer,
     }
     .count()
     .non_negative();

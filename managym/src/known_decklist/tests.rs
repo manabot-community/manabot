@@ -1457,3 +1457,18 @@ fn companion_admission_uses_the_games_minimum_deck_size() {
         if reason.contains("companion"))
     );
 }
+
+/// CR 113.6b + CR 205.1b: a sampled printing assigned to a library slot shows
+/// Grist's off-battlefield face (a 1/1 Insect creature), not its battlefield one.
+#[test]
+fn sampled_grist_in_library_shows_its_off_battlefield_face() {
+    let mut game = game(&[("Forest", 30)], &[]);
+    let content = default_content_pack();
+    let id = content.definition_id("Grist, the Hunger Tide").unwrap();
+    let slot = game.state.zones.zone_objects(ZoneType::Library, OWNER)[0];
+    game.assign_sampled_printing(slot, id, content.definition(id).unwrap().printed.clone());
+    let card = &game.state[slot];
+    assert!(card.types.types.contains(&CardType::Creature));
+    assert_eq!((card.power, card.toughness), (Some(1), Some(1)));
+    assert!(card.subtypes.iter().any(|t| t == "Insect"));
+}

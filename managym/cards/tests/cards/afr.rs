@@ -1326,3 +1326,72 @@ mod nadaar {
         assert_eq!(s.game().state.players[0].life, life + 1);
     }
 }
+
+mod portable_hole {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::zone_of,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Only a nonland permanent with mana value 2 or less is offered, and it
+    /// returns when the Hole leaves (CR 610.3).
+    #[test]
+    fn exiles_a_cheap_permanent_until_the_hole_leaves() {
+        let mut s = five_color_setup(&["Portable Hole", "Llanowar Elves", "Gray Ogre", "Forest"]);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let land = s.force_permanent_on_battlefield(1, "Forest");
+        let hole = enter_until_target(&mut s, "Portable Hole");
+        assert!(!s.choose_target(Target::Permanent(ogre)));
+        assert!(!s.choose_target(Target::Permanent(land)));
+        assert!(s.choose_target(Target::Permanent(elves)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(1, "Llanowar Elves")
+            .is_empty());
+        let cur = crate::support::inspect::now(&s, hole);
+        move_card(&mut s, cur, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Llanowar Elves").len(), 1);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, hole)),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
+    /// Ruling 2021-07-23: if the Hole leaves before its ability resolves, the
+    /// target is not exiled (CR 610.3b).
+    #[test]
+    fn leaving_before_the_ability_resolves_exiles_nothing() {
+        let mut s = five_color_setup(&["Portable Hole", "Llanowar Elves"]);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        let hole = enter_until_target(&mut s, "Portable Hole");
+        assert!(s.choose_target(Target::Permanent(elves)));
+        let cur = crate::support::inspect::now(&s, hole);
+        move_card(&mut s, cur, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Llanowar Elves").len(), 1);
+    }
+
+    /// Counters on the exiled permanent cease to exist; the returning card is a
+    /// new object (CR 400.7, 610.3).
+    #[test]
+    fn returning_permanent_has_no_counters() {
+        use crate::support::{game::set_counters, inspect::counters_of};
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Portable Hole", "Llanowar Elves"]);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        set_counters(&mut s, elves, CounterKind::PlusOnePlusOne, 2);
+        let hole = enter_until_target(&mut s, "Portable Hole");
+        assert!(s.choose_target(Target::Permanent(elves)));
+        settle(&mut s);
+        let cur = crate::support::inspect::now(&s, hole);
+        move_card(&mut s, cur, ZoneType::Graveyard);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(1, "Llanowar Elves");
+        assert_eq!(back.len(), 1);
+        assert_eq!(counters_of(&s, back[0], CounterKind::PlusOnePlusOne), 0);
+    }
+}

@@ -321,10 +321,13 @@ pub enum PlayKeyword {
     Plot,
     /// Surge (CR 702.117a): the spell was cast for its surge cost.
     Surge,
+    /// Retrace (CR 702.81a): cast from the graveyard, discarding a land card
+    /// as an additional cost.
+    Retrace,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -345,6 +348,7 @@ impl PlayKeyword {
         Self::Aftermath,
         Self::Plot,
         Self::Surge,
+        Self::Retrace,
     ];
 }
 

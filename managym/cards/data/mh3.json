@@ -843,6 +843,74 @@
     "text_box": "First strike, lifelink\nAscend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nAt the beginning of your end step, if you gained life this turn, create a 1/1 white Cat creature token. Then if you have the city's blessing, for each token you control that entered this turn, create a token that's a copy of it."
   },
   {
+    "key": "mh3.phelia_exuberant_shepherd",
+    "scryfall_id": "55707746-da6e-46e5-a5ca-7ac843fdc38e",
+    "name": "Phelia, Exuberant Shepherd",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dog"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [
+                    {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"},
+                    {
+                      "effect": "If",
+                      "condition": {
+                        "if": "Compare",
+                        "left": {
+                          "value": "Objects",
+                          "of": {
+                            "select": "Matching",
+                            "of": "Moved",
+                            "in_zone": "Battlefield",
+                            "controlled_by": "You"
+                          }
+                        },
+                        "op": "Gt",
+                        "right": 0
+                      },
+                      "then": [
+                        {
+                          "effect": "PutCounters",
+                          "on": "This",
+                          "kind": "plus_one_plus_one",
+                          "amount": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhenever Phelia attacks, exile up to one other target nonland permanent. At the beginning of the next end step, return that card to the battlefield under its owner's control. If it entered under your control, put a +1/+1 counter on Phelia."
+  },
+  {
     "key": "mh3.phlage_titan_of_fires_fury",
     "scryfall_id": "e419cd0b-2449-4cc5-9ead-b9e45e271700",
     "name": "Phlage, Titan of Fire's Fury",
@@ -1238,6 +1306,130 @@
       }
     },
     "text_box": "Bestow {1}{G} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached to a creature.)\nEnchanted creature gets +1/+1.\nLandfall — Whenever a land you control enters, you may pay {1}{G} if this permanent is attached to a creature you control. If you do, create a token that's a copy of that creature. If you didn't create a token this way, create a 1/1 green Insect creature token."
+  },
+  {
+    "key": "mh3.tamiyo_inquisitive_student",
+    "scryfall_id": "2a717b98-cdac-416d-bf6c-f6b6638e65d1",
+    "name": "Tamiyo, Inquisitive Student",
+    "mana_cost": "{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Moonfolk", "Wizard"],
+    "power": 0,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "You", "nth": 3},
+          "program": [
+            {"effect": "Move", "what": "This", "to": "Exile"},
+            {
+              "effect": "Move",
+              "what": "Moved",
+              "to": "Battlefield",
+              "transformed": true,
+              "under": "Owner"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever Tamiyo attacks, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhen you draw your third card in a turn, exile Tamiyo, then return her to the battlefield transformed under her owner's control.",
+    "back_face": {
+      "name": "Tamiyo, Seasoned Scholar",
+      "color_override": ["Blue", "Green"],
+      "supertypes": ["Legendary"],
+      "types": ["Planeswalker"],
+      "subtypes": ["Tamiyo"],
+      "loyalty": 2,
+      "activated_abilities": [
+        {
+          "costs": [{"Loyalty": {"Fixed": 2}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {
+                "Whenever": {
+                  "when": "Attacks",
+                  "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
+                  "per": "Object",
+                  "attackers": "Any",
+                  "attacked": "You",
+                  "attacked_kind": "PlayerOrPlaneswalker"
+                }
+              },
+              "frequency": "EachMatch",
+              "expiry": "UntilYourNextTurn",
+              "program": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Triggering",
+                  "modification": {"ModifyPt": {"power": -1, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -3}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              },
+              "to": "Hand"
+            },
+            {
+              "effect": "If",
+              "condition": {"if": "TargetMatches", "predicate": {"colors_any": ["Green"]}},
+              "then": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [{"effect": "AddMana", "mana": "{W}"}],
+                    [{"effect": "AddMana", "mana": "{U}"}],
+                    [{"effect": "AddMana", "mana": "{B}"}],
+                    [{"effect": "AddMana", "mana": "{R}"}],
+                    [{"effect": "AddMana", "mana": "{G}"}]
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -7}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "DrawCards",
+              "count": {
+                "value": "Arithmetic",
+                "op": "DivUp",
+                "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+                "right": 2
+              }
+            },
+            {"effect": "CreateEmblem", "key": "emblem.tamiyo_seasoned_scholar"}
+          ]
+        }
+      ],
+      "text_box": "+2: Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -1/-0 until end of turn.\n−3: Return target instant or sorcery card from your graveyard to your hand. If it's a green card, add one mana of any color.\n−7: Draw cards equal to half the number of cards in your library, rounded up. You get an emblem with \"You have no maximum hand size.\""
+    }
   },
   {
     "key": "mh3.warren_soultrader",

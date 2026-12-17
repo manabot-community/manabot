@@ -660,6 +660,18 @@ impl Game {
         Some(limit.saturating_sub(self.state.turn.history[player.0].cards_drawn))
     }
 
+    /// CR 101.2: an effect controlled by `cause` can't make `victim` do what
+    /// `rule` forbids when `cause` is their opponent. Costs, cleanup and
+    /// state-based actions never ask.
+    pub(crate) fn opponent_effect_prohibits(
+        &self,
+        victim: PlayerId,
+        cause: PlayerId,
+        rule: &Modification,
+    ) -> bool {
+        victim != cause && self.player_has(victim, rule)
+    }
+
     /// An instruction for each player to draw some number of cards, replaced
     /// as a whole before its first draw is proposed (CR 121.2a).
     pub(super) fn draw_instruction(

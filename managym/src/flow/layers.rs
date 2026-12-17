@@ -1050,6 +1050,7 @@ impl ReadSet {
                 predicate,
                 in_zone,
                 owned_by: _,
+                controlled_by: _,
             } => {
                 let changes_on_delve =
                     self.selector(of) | in_zone.is_some_and(|zone| self.zone(zone));
@@ -1163,7 +1164,8 @@ impl ReadSet {
                     self.zone(*zone);
                 }
             }
-            EffectValue::SharedCardTypesWithExiledWithSource => {
+            EffectValue::SharedCardTypesWithExiledWithSource
+            | EffectValue::CardTypesAmongExiledWithSource => {
                 self.zone(ZoneType::Exile);
             }
             EffectValue::GraveyardsAtLeast { .. } => {
@@ -3080,6 +3082,10 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     game.object_owner(object)
                         .is_some_and(|object_owner| owner.includes(self.controller, object_owner))
                 },
+                &|controller| {
+                    game.source_controller(object)
+                        .is_some_and(|actual| controller.includes(self.controller, actual))
+                },
             ) {
                 visit(object, id);
             }
@@ -3404,6 +3410,11 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         match value {
             EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast => {
                 Some(self.game().source_spent_to_cast(self.source?.object, value))
+            }
+            EffectValue::CardTypesAmongExiledWithSource => {
+                let game = self.game();
+                let linked = game.linked_to_printed(self.source?.object);
+                Some(game.linked_exiled_card_types(linked).types.len() as i32)
             }
             _ => None,
         }
@@ -4977,6 +4988,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         StaticAbility::ActivateAbilitiesAsThoughHaste(_)
         | StaticAbility::HasChosenCreatureType
         | StaticAbility::HasChosenBasicLandType
+        | StaticAbility::OffBattlefieldCharacteristics { .. }
         | StaticAbility::BeginOnBattlefield
         | StaticAbility::BeginOnBattlefieldWith { .. }
         | StaticAbility::Companion(_)
@@ -5005,6 +5017,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Suspend { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
+        | StaticAbility::Reconfigure
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::RevealLibraryTop
         | StaticAbility::Restriction(_)

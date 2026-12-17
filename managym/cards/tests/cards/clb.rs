@@ -520,3 +520,38 @@ mod gut_true_soul_zealot {
         assert_eq!(s.battlefield_permanents_named(0, "Skeleton Token").len(), 1);
     }
 }
+
+mod displacer_kitten {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose, settle},
+    };
+    use managym::{agent::action::Action, state::game_object::Target};
+
+    /// Casting a noncreature spell blinks a nonland permanent you control:
+    /// the Etali-style ETB of a flickered Portable Hole style creature
+    /// triggers again.
+    #[test]
+    fn noncreature_spell_blinks_a_nonland_permanent() {
+        let mut s =
+            five_color_setup(&["Displacer Kitten", "Lightning Bolt", "Gray Ogre", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Displacer Kitten");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().damage = 0;
+        let old_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ogre),
+        );
+        settle(&mut s);
+        let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert_eq!(ogres.len(), 1);
+        assert_ne!(
+            s.game().state.permanents[ogres[0]].as_ref().unwrap().object,
+            old_object
+        );
+    }
+}

@@ -2247,10 +2247,12 @@ impl<'a> ReferenceCensus<'a> {
             } => self.mark_opt_object(*source),
             Decision::PartitionPiles {
                 player: _,
+                chooser: _,
                 looked,
                 next: _,
                 face_up,
                 public: _,
+                outcome: _,
             } => {
                 for &object in looked.iter().chain(face_up) {
                     self.mark_object(object);
@@ -2262,6 +2264,7 @@ impl<'a> ReferenceCensus<'a> {
                 looked,
                 face_up,
                 public: _,
+                outcome: _,
             } => {
                 for &object in looked.iter().chain(face_up) {
                     self.mark_object(object);

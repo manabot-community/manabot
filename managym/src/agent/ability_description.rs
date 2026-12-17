@@ -1162,6 +1162,15 @@ fn attack_with_defender(
     match (attacked, attacked_kind) {
         (Actor::AnyPlayer, AttackedKind::Any) => attack,
         (who, AttackedKind::Player) => format!("{attack} {}", actor_noun(who)),
+        (Actor::You, AttackedKind::PlayerOrPlaneswalker) => {
+            format!("{attack} you or a planeswalker you control")
+        }
+        (Actor::Opponent, AttackedKind::PlayerOrPlaneswalker) => {
+            format!("{attack} an opponent or a planeswalker they control")
+        }
+        (Actor::AnyPlayer, AttackedKind::PlayerOrPlaneswalker) => {
+            format!("{attack} a player or a planeswalker")
+        }
         (Actor::You, AttackedKind::Any) => {
             format!("{attack} you or a planeswalker you control")
         }
@@ -2731,6 +2740,7 @@ fn describe_selector(
             predicate,
             in_zone,
             owned_by,
+            ..
         } => format!(
             "{}{}{} among {}{}",
             if collection { "" } else { "all " },
@@ -3017,6 +3027,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
     match value {
         EffectValue::SharedCardTypesWithExiledWithSource => {
             "the number of card types it shares with cards exiled with this".into()
+        }
+        EffectValue::CardTypesAmongExiledWithSource => {
+            "the number of card types among cards exiled with this".into()
         }
         EffectValue::MostPermanentsSharingName(predicate) => format!(
             "the greatest number of {} you control with the same name",
@@ -4583,6 +4596,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 .collect::<Vec<_>>()
                 .join("; or ")
         ),
+        Incubate { count, .. } => format!("Incubate {}", value_description(triggering, count)),
         Fabricate { count, .. } => format!("Fabricate {}", value_description(triggering, count)),
         Endure { what, count, .. } => format!("{} endures {}", selector_description(triggering, what), value_description(triggering, count)),
         Amass { subtype, count: EffectValue::Fixed(count), .. } => format!("Amass {subtype}s {count}"),
@@ -4874,8 +4888,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         }
         Scry { count } => format!("Scry {}", value_description(triggering.targeting_only(), count)),
         ManifestDread => "Manifest dread".into(),
-        SeparatePiles { look, public: true } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
-        SeparatePiles { look, public: false } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
+        SeparatePiles { permanents_of: Some(player), .. } => {
+            let player = player_description(triggering, player);
+            format!("Separate all permanents {player} controls into two piles. That player sacrifices all permanents in the pile of their choice.")
+        }
+        SeparatePiles { look, public: true, .. } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
+        SeparatePiles { look, public: false, .. } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
         Investigate { .. } => "Investigate".into(),
         Proliferate => "Proliferate".into(),
         RememberChoice { on } => format!(
@@ -5039,6 +5057,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
     match duration {
         EffectDuration::EndOfTurn => " until end of turn",
         EffectDuration::Indefinite => "",
+        EffectDuration::WhileAttached => " while attached",
         EffectDuration::WhileYouControlSource => " for as long as you control this",
         EffectDuration::UntilYourNextTurn => " until your next turn",
         EffectDuration::UntilEndOfYourNextTurn => " until the end of your next turn",
@@ -5702,6 +5721,12 @@ fn modification_sentence(
         }
         Modification::CantGainLife => format!("{subject} can't gain life{until}"),
         Modification::CantDraw => format!("{subject} can't draw cards{until}"),
+        Modification::OpponentEffectsCantCauseDiscard => format!(
+            "spells and abilities your opponents control can't cause {subject} to discard cards{until}"
+        ),
+        Modification::OpponentEffectsCantCauseSacrifice => format!(
+            "spells and abilities your opponents control can't cause {subject} to sacrifice permanents{until}"
+        ),
         Modification::CantDrawMoreThan(limit) => {
             let cards = if *limit == 1 { "card" } else { "cards" };
             format!("{subject} can't draw more than {limit} {cards} each turn{until}")
@@ -6078,6 +6103,7 @@ pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
         PlayKeyword::Emerge => "emerge",
         PlayKeyword::Suspend => "suspend",
         PlayKeyword::Surge => "surge",
+        PlayKeyword::Retrace => "retrace",
         PlayKeyword::Aftermath => "aftermath",
         PlayKeyword::Plot => "plot",
         PlayKeyword::Harmonize => "harmonize",

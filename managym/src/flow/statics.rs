@@ -3323,9 +3323,16 @@ impl Game {
                     // A card in a graveyard or exile has no controller; `whose`
                     // reads its owner.
                     Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                        // The card may have moved since targeting; ownership
+                        // survives the zone change.
+                        let owner = self
+                            .state
+                            .objects
+                            .provenance(object)
+                            .map(|(_, owner, _)| owner);
                         (!another || source != Some(object))
-                            && whose.matches(controller, self.state[object].owner, || {
-                                Some(self.state[object].owner)
+                            && owner.is_some_and(|owner| {
+                                whose.matches(controller, owner, || Some(owner))
                             })
                             && (predicate.is_default()
                                 || self.recorded_object_matches_predicate(object, predicate, asker))

@@ -443,6 +443,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             },
         ),
         (true, Modification::NothingCanBeCountered),
+        (true, Modification::OpponentEffectsCantCauseDiscard),
+        (true, Modification::OpponentEffectsCantCauseSacrifice),
         (true, Modification::EachCreatureAttacksAndAvoidsController),
         permanent(Modification::replacement(
             ReplacementEffect::EntersWithCounters {
@@ -554,6 +556,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
             predicate: Box::new(CardPredicate::creature()),
             in_zone: None,
             owned_by: Actor::AnyPlayer,
+            controlled_by: Actor::AnyPlayer,
         },
         ObjectSelector::Zone(ZoneType::Hand),
         ObjectSelector::OutsideGame,
@@ -1014,6 +1017,7 @@ effect_variants! {
     Endure,
     Investigate,
     Fabricate,
+    Incubate,
     PutCounters,
     AddSpellEntryCounters,
     PutCountersFrom,
@@ -1196,6 +1200,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Investigate {
             token: "token.clue".into(),
         },
+        Effect::Incubate {
+            count: EffectValue::X,
+            token: "token.incubator".into(),
+        },
         Effect::Fabricate {
             count: EffectValue::X,
             token: "token.servo_1_1_c".into(),
@@ -1365,6 +1373,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::SeparatePiles {
             look: 5,
             public: false,
+            permanents_of: None,
         },
         Effect::surveil(1),
         Effect::Proliferate,
@@ -2337,12 +2346,26 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::HasChosenCreatureType => witnessed("StaticAbility::HasChosenCreatureType", Seen::Via("effective subtype and entry choice fact"), "Adaptive Automaton", "m12", "entry_choice_adaptive_automaton"),
         StaticAbility::HasChosenBasicLandType => witnessed("StaticAbility::HasChosenBasicLandType", Seen::Via("effective subtype and entry choice fact"), "Multiversal Passage", "spm", "multiversal_passage_is_the_chosen_type_and_asks_before_the_life_payment"),
+        StaticAbility::OffBattlefieldCharacteristics { .. } => witnessed(
+            "StaticAbility::OffBattlefieldCharacteristics",
+            Seen::Via("effective card types, subtypes and power/toughness by zone"),
+            "Grist, the Hunger Tide",
+            "mh2",
+            "cr_113_6b_grist_is_an_insect_creature_everywhere_but_the_battlefield",
+        ),
         StaticAbility::OpeningHandReveal { .. } => witnessed(
             "StaticAbility::OpeningHandReveal",
             Seen::Actions("revealing a retained opening card creates a public delayed trigger"),
             "Chancellor of the Dross",
             "nph",
             "opening_hand_actions_follow_mulligans_and_starting_player_order",
+        ),
+        StaticAbility::Reconfigure => witnessed(
+            "StaticAbility::Reconfigure",
+            Seen::Via("the authored attach and unattach activations in the action space"),
+            "Lion Sash",
+            "neo",
+            "cr_702_151_reconfigure_does_not_count_as_equip_activation",
         ),
         StaticAbility::BeginOnBattlefield => witnessed("StaticAbility::BeginOnBattlefield", Seen::Actions("retained opening card can enter"), "Leyline Axe", "fdn", "leyline_axe_moves_its_grants_when_equipped_again"),
         StaticAbility::BeginOnBattlefieldWith { .. } => witnessed("StaticAbility::BeginOnBattlefieldWith", Seen::Actions("retained opening card can enter, then the exile it owes"), "Gemstone Caverns", "tsp", "beginning_with_caverns_puts_a_luck_counter_on_it_and_exiles_a_card"),
@@ -2855,6 +2878,12 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Companion(managym::state::card::CompanionCondition::NoRepeatedManaSymbols),
         StaticAbility::HasChosenCreatureType,
         StaticAbility::HasChosenBasicLandType,
+        StaticAbility::OffBattlefieldCharacteristics {
+            types: vec![CardType::Creature],
+            subtypes: vec!["Insect".to_string()],
+            power: 1,
+            toughness: 1,
+        },
         StaticAbility::BeginOnBattlefield,
         StaticAbility::OpeningHandReveal {
             when: Box::new(TriggerCondition::beginning_of(

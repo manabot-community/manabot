@@ -1584,6 +1584,8 @@ impl DayNight {
 #[author(default)]
 pub enum AttackedKind {
     Player,
+    /// A player or a planeswalker (CR 506.3a), not a battle.
+    PlayerOrPlaneswalker,
     #[default]
     Any,
 }
@@ -3227,6 +3229,9 @@ pub enum EffectValue {
     /// The number of card types the spell being cast shares with cards
     /// exiled with the cost reduction's source (CR 607.2a, 205.2a).
     SharedCardTypesWithExiledWithSource,
+    /// The number of distinct card types among cards still exiled with the
+    /// source's linked ability (CR 607.2a, 205.2a).
+    CardTypesAmongExiledWithSource,
     /// Excess damage (CR 120.4a) the resolution's latest damage instruction
     /// dealt to its permanent; 0 outside a resolution.
     ExcessDamage,
@@ -4037,6 +4042,11 @@ pub enum ObjectSelector {
         /// way", CR 108.3), read where `you` is the resolving player.
         #[serde(skip_serializing_if = "Actor::is_any")]
         owned_by: Actor,
+        /// Only permanents this player now controls (CR 108.4), read where
+        /// `you` is the resolving player: a delayed return that checks the
+        /// moved permanent is still under your control.
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
+        controlled_by: Actor,
     },
     /// Cards the resolving player owns in a zone. Hidden selection retains
     /// the zone provenance across sampled worlds.
@@ -4184,6 +4194,7 @@ impl ObjectSelector {
             predicate: Box::new(predicate),
             in_zone: None,
             owned_by: Actor::AnyPlayer,
+            controlled_by: Actor::AnyPlayer,
         }
     }
 
@@ -5583,6 +5594,14 @@ pub enum Effect {
         #[serde(rename = "token_name")]
         token: String,
     },
+    /// "Incubate N" (CR 701.53a): create an Incubator token (CR 111.10i)
+    /// that enters with N +1/+1 counters, N read once as the instruction
+    /// resolves. Incubate 0 creates it with no counters.
+    Incubate {
+        count: EffectValue,
+        #[serde(rename = "token_name")]
+        token: String,
+    },
     /// "Amass [subtype] N" (CR 701.47): if the resolving player controls no
     /// Army creature, they create the `token` Army first; they then choose an
     /// Army creature they control, put N +1/+1 counters on it, and it becomes
@@ -5719,10 +5738,16 @@ pub enum Effect {
     /// The controller privately splits their library prefix, or reveals it
     /// for an opponent to split. The other player chooses a pile for the
     /// controller's hand. The rest go to the controller's graveyard.
+    ///
+    /// With `permanents_of`, the controller instead separates all permanents
+    /// that player controls into two piles and that player sacrifices every
+    /// permanent in the pile of their choice (CR 700.3).
     SeparatePiles {
         look: usize,
         #[serde(default, skip_serializing_if = "crate::is_zero")]
         public: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        permanents_of: Option<PlayerSelector>,
     },
     /// Surveil `count` (CR 701.25): look at the top cards and put any
     /// number of them into the graveyard, then order the kept cards on top.
@@ -7499,6 +7524,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
@@ -7609,6 +7635,7 @@ impl Effect {
             | Self::MillCards { count: amount, .. }
             | Self::Earthbend { count: amount, .. }
             | Self::Amass { count: amount, .. }
+            | Self::Incubate { count: amount, .. }
             | Self::Endure { count: amount, .. }
             | Self::Fabricate { count: amount, .. }
             | Self::Scry { count: amount }
@@ -7870,6 +7897,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Endure { .. }
             | Self::Fabricate { .. }
             | Self::Attach { .. }
@@ -8051,6 +8079,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Fabricate { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ForPlayer { .. }
@@ -8207,6 +8236,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Endure { .. }
             | Self::Fabricate { .. }
             | Self::Attach { .. }
@@ -8509,6 +8539,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Endure { .. }
             | Self::Fabricate { .. }
             | Self::Attach { .. }
@@ -9425,7 +9456,9 @@ impl EffectValue {
             Self::X => read == ContextRead::AnnouncedX,
             Self::TimesKicked => read == ContextRead::SourceCastPayment,
             Self::TimesPaid => false,
-            Self::SharedCardTypesWithExiledWithSource => read == ContextRead::SourceRecordedState,
+            Self::SharedCardTypesWithExiledWithSource | Self::CardTypesAmongExiledWithSource => {
+                read == ContextRead::SourceRecordedState
+            }
             Self::StationAmount => read == ContextRead::PaidCost,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
                 read == ContextRead::SourceCastPayment
@@ -9485,6 +9518,7 @@ impl EffectValue {
                 Needs::FRAME.union(Needs::TRIGGERING)
             }
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
+            Self::CardTypesAmongExiledWithSource => Needs::SOURCE,
             Self::X
             | Self::TimesKicked
             | Self::TimesPaid

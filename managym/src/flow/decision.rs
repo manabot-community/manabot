@@ -605,8 +605,13 @@ impl EffectFrame {
     pub fn source_ref(&self) -> Option<ObjectId> {
         self.source_identity.and_then(|source| source.reference())
     }
+    /// The spell or ability retains its controller inside ForPlayer.
+    pub(crate) fn effect_controller(&self) -> PlayerId {
+        self.resolving_controller.unwrap_or(self.controller)
+    }
+
     pub(crate) fn resolve_for(&mut self, player: PlayerId) {
-        let controller = self.resolving_controller.unwrap_or(self.controller);
+        let controller = self.effect_controller();
         self.controller = player;
         self.resolving_controller = (player != controller).then_some(controller);
     }
@@ -1285,6 +1290,23 @@ pub(crate) fn pile_members<'a>(
         .filter(move |object| first.contains(object) == (mode == 0))
 }
 
+/// What the chosen pile does (CR 700.3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum PileOutcome {
+    /// The top of a library: the chosen pile goes to its owner's hand, the
+    /// other to their graveyard.
+    #[default]
+    HandOrGraveyard,
+    /// Permanents on the battlefield: the chooser sacrifices the chosen pile.
+    SacrificeChosen,
+}
+
+impl PileOutcome {
+    pub(crate) fn is_default(&self) -> bool {
+        *self == Self::HandOrGraveyard
+    }
+}
+
 /// Progress of a repeated life-payment bid: players pay in turn until each
 /// passes in a row, then each creates one `token` per life paid.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1568,11 +1590,15 @@ pub enum Decision {
     /// piles, and the owner's opponent splits public piles.
     PartitionPiles {
         player: PlayerId,
+        /// Who then chooses a pile.
+        chooser: PlayerId,
         looked: Vec<ObjectId>,
         next: usize,
         face_up: Vec<ObjectId>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         public: bool,
+        #[serde(skip_serializing_if = "PileOutcome::is_default")]
+        outcome: PileOutcome,
     },
     /// The owner knows the whole prefix; a private-pile chooser sees face_up.
     ChoosePile {
@@ -1582,6 +1608,8 @@ pub enum Decision {
         face_up: Vec<ObjectId>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         public: bool,
+        #[serde(skip_serializing_if = "PileOutcome::is_default")]
+        outcome: PileOutcome,
     },
     /// An opponent chooses `remaining` more of `owner`'s `revealed` cards
     /// (library or outside the game) not yet `chosen`. Then `effects` run
@@ -1773,11 +1801,13 @@ impl Decision {
             Self::PartitionPiles {
                 looked,
                 public: true,
+                outcome: PileOutcome::HandOrGraveyard,
                 ..
             }
             | Self::ChoosePile {
                 looked,
                 public: true,
+                outcome: PileOutcome::HandOrGraveyard,
                 ..
             } => looked,
             _ => &[],
@@ -1788,6 +1818,14 @@ impl Decision {
     /// offers over an entire zone have a different membership authority.
     pub(crate) fn library_inspection(&self) -> Option<(PlayerId, &[ObjectId])> {
         match self {
+            Self::PartitionPiles {
+                outcome: PileOutcome::SacrificeChosen,
+                ..
+            }
+            | Self::ChoosePile {
+                outcome: PileOutcome::SacrificeChosen,
+                ..
+            } => None,
             Self::PartitionPiles {
                 player,
                 looked,
@@ -1859,6 +1897,15 @@ impl Decision {
     /// viewer's projection and both samplers read this one classification.
     pub fn publicly_revealed(&self) -> &[ObjectId] {
         match self {
+            // Battlefield permanents are already public.
+            Self::ChoosePile {
+                outcome: PileOutcome::SacrificeChosen,
+                ..
+            }
+            | Self::PartitionPiles {
+                outcome: PileOutcome::SacrificeChosen,
+                ..
+            } => &[],
             Self::ChoosePile {
                 looked,
                 public: true,
@@ -5514,10 +5561,12 @@ impl Game {
             (
                 Decision::PartitionPiles {
                     player,
+                    chooser,
                     looked,
                     next,
                     face_up,
                     public,
+                    outcome,
                 },
                 Action::ChooseMode { mode, .. },
             ) if *mode < 2 => {
@@ -5526,22 +5575,46 @@ impl Game {
                 }
                 *next += 1;
                 if *next == looked.len() {
-                    let chooser = self.next_player(*player);
+                    let chooser = *chooser;
                     let owner = if *public { chooser } else { *player };
-                    // A private split reveals membership without revealing library order.
-                    face_up.sort_unstable_by_key(|id| (self.state[*id].definition_id, *id));
-                    if !*public {
-                        self.reveal_cards(face_up);
+                    if *outcome == PileOutcome::HandOrGraveyard {
+                        // A private split reveals membership without revealing library order.
+                        face_up.sort_unstable_by_key(|id| (self.state[*id].definition_id, *id));
+                        if !*public {
+                            self.reveal_cards(face_up);
+                        }
                     }
                     suspended.decision = Decision::ChoosePile {
                         player: chooser,
                         owner,
                         public: *public,
+                        outcome: *outcome,
                         looked: std::mem::take(looked),
                         face_up: std::mem::take(face_up),
                     };
                 }
                 *self.state.suspended_decision_mut() = Some(suspended);
+                Ok(())
+            }
+            (
+                Decision::ChoosePile {
+                    looked,
+                    face_up,
+                    outcome: PileOutcome::SacrificeChosen,
+                    ..
+                },
+                Action::ChooseMode { mode, .. },
+            ) if *mode < 2 => {
+                let take_face_up = *mode == 0;
+                let events = looked
+                    .iter()
+                    .filter(|object| face_up.contains(object) == take_face_up)
+                    .filter_map(|&object| {
+                        let id = self.lookup_current_permanent(object).ok()?;
+                        self.effect_sacrifice(&suspended.frame, self.state.permanents[id].as_ref()?)
+                    });
+                suspended.frame.batch = Some(self.event_batch(EventBinding::OwnSacrifices, events));
+                self.run_frame(suspended.frame);
                 Ok(())
             }
             (

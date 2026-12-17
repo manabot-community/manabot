@@ -506,3 +506,387 @@ fn faerie_mastermind_counts_a_first_draw_made_before_it_arrived() {
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, mine + 1);
 }
+
+/// Sunfall: "Exile all creatures. Incubate X, where X is the number of
+/// creatures exiled this way" (CR 701.53a, 111.10i). The Incubator token
+/// enters with X +1/+1 counters; `{2}: Transform` turns it into a 0/0
+/// Phyrexian artifact creature that keeps them and has no transform ability
+/// (XMage `IncubateTest.test_Transform_Normal`,
+/// `test_Abilities_BackFaceOfIncubatorTokenMustNotHaveTransform`).
+#[test]
+fn cr_701_53a_sunfall_incubates_for_each_exiled_creature() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        inspect::{can_activate, counters},
+        play::{activate, cast, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4)]);
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+    assert_eq!(counters(&s, token), 3);
+    assert!(!s.game().characteristics(token).types.is_creature());
+    assert!(can_activate(&s, token));
+
+    activate(&mut s, token, 0);
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Phyrexian Token")[0];
+    let chars = s.game().characteristics(back);
+    assert!(chars.types.is_creature());
+    assert_eq!(
+        (chars.power, chars.toughness),
+        (3, 3),
+        "0/0 plus three counters"
+    );
+    assert!(
+        !can_activate(&s, back),
+        "the back face has no transform ability"
+    );
+}
+
+/// Sunfall ruling 2023-04-14: with no creatures exiled, Incubate 0 still
+/// makes an Incubator with no counters, and transforming it leaves a 0/0
+/// Phyrexian that dies to state-based actions (CR 704.5f).
+#[test]
+fn cr_701_53a_incubate_zero_makes_an_incubator_that_dies_when_transformed() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        inspect::counters,
+        play::{activate, cast, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2)]);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+    assert_eq!(counters(&s, token), 0);
+    activate(&mut s, token, 0);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Phyrexian Token")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Incubator Token")
+        .is_empty());
+}
+
+/// CR 712.9 / XMage `test_Transform_CopiedByPermanent_FrontSide`: a
+/// single-faced permanent copying an Incubator token has only its front face,
+/// so activating `{2}` does not transform it.
+#[test]
+fn cr_712_9_a_single_faced_copy_of_an_incubator_token_does_not_transform() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        inspect::{can_activate, permanent_of},
+        play::{activate, cast, pay_rest, resolve_top, settle, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Phyrexian Metamorph", 2)]);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+
+    s.set_player_mana_pool(0, "UUUU");
+    let card = cast(&mut s, "Phyrexian Metamorph");
+    spend_colorless(&mut s);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+
+    let copy = permanent_of(&s, card).expect("the Metamorph entered as a copy");
+    s.set_player_mana_pool(0, "UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_activate(&s, copy),
+        "the copy keeps the transform ability"
+    );
+    activate(&mut s, copy, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent_of(&s, card), Some(copy), "the copy stays put");
+    assert_eq!(
+        s.game().characteristics(copy).name,
+        "Incubator Token",
+        "a single-faced copy never shows the back face"
+    );
+}
+
+/// CR 707.8a / XMage `IncubateTest`: a token copy of an Incubator token is
+/// double-faced, so `{2}` transforms it into a Phyrexian artifact creature
+/// that, with no counters, dies as a 0/0 (CR 704.5f).
+#[test]
+fn cr_707_8a_a_token_copy_of_an_incubator_token_transforms() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        play::{activate, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Relm's Sketching", 2)]);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+
+    s.set_player_mana_pool(0, "CCUU");
+    cast(&mut s, "Relm's Sketching");
+    assert!(s.choose_target(Target::Permanent(token)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let [copy] = s
+        .battlefield_permanents_named(0, "Incubator Token")
+        .into_iter()
+        .filter(|&id| id != token)
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("one token copy of the Incubator");
+    };
+
+    s.set_player_mana_pool(0, "UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, copy, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Incubator Token"),
+        vec![token],
+        "the copy transformed"
+    );
+    assert!(s
+        .battlefield_permanents_named(0, "Phyrexian Token")
+        .is_empty());
+}
+
+/// Doubling Season doubles Sunfall's Incubator token and, because the counters
+/// are part of the same entry, the +1/+1 counters it enters with
+/// (CR 614.1c, 701.53a; Phase `incubate.rs`).
+#[test]
+fn cr_701_53a_doubling_season_doubles_incubator_tokens_and_entry_counters() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        inspect::counters,
+        play::{cast, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s =
+        five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4), ("Doubling Season", 1)]);
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    put_onto_battlefield(&mut s, 0, "Doubling Season");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+
+    let tokens = s.battlefield_permanents_named(0, "Incubator Token");
+    assert_eq!(tokens.len(), 2);
+    for token in tokens {
+        assert_eq!(counters(&s, token), 4, "two exiled creatures, doubled");
+    }
+}
+
+/// An external transform flips Incubator and Phyrexian back and forth and
+/// keeps the counters (CR 701.28, 712.1; XMage
+/// `IncubateTest.test_Transform_IncubatorToken`).
+#[test]
+fn cr_712_1_external_transform_flips_incubator_token_and_keeps_counters() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        inspect::counters,
+        play::{cast, settle},
+    };
+    use managym::flow::{turn::StepKind, zones::TransformCause};
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4)]);
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+    for expect_back in [true, false, true] {
+        s.game_mut()
+            .transform_permanent(token, TransformCause::Instruction);
+        let name = if expect_back {
+            "Phyrexian Token"
+        } else {
+            "Incubator Token"
+        };
+        assert_eq!(s.battlefield_permanents_named(0, name), vec![token]);
+        assert_eq!(counters(&s, token), 1);
+    }
+}
+
+/// A Clone copies a transformed Phyrexian token's copiable values only: the
+/// copy has neither the counters nor the Incubator face, so as a 0/0 it dies
+/// while the original stays (CR 707.2, 707.8a; XMage
+/// `test_Transform_CopiedByPermanent_BackSide`).
+#[test]
+fn cr_707_8a_clone_of_phyrexian_token_copies_neither_counters_nor_the_other_face() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        inspect::counters,
+        play::{cast, cast_clone_as, settle},
+    };
+    use managym::flow::{turn::StepKind, zones::TransformCause};
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4), ("Clone", 2)]);
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+    s.game_mut()
+        .transform_permanent(token, TransformCause::Instruction);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Token"),
+        vec![token]
+    );
+    s.set_player_mana_pool(0, "UUUU");
+    cast_clone_as(&mut s, token);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Token"),
+        vec![token]
+    );
+    assert_eq!(counters(&s, token), 1);
+    assert!(s.battlefield_permanents_named(0, "Clone").is_empty());
+}
+
+mod etali_primal_conqueror {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_library_top, Scenario},
+        inspect::zone_of,
+        play::{activate, attack_with, cast, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        flow::turn::StepKind,
+        state::{game_object::ObjectId, player::ManaPayment, zone::ZoneType},
+    };
+
+    const ETALI: &str = "Etali, Primal Conqueror";
+    const SICKNESS: &str = "Etali, Primal Sickness";
+
+    /// Both libraries start with a land over a nonland card; returns Etali's
+    /// ETB offer with `[my_land, my_nonland, their_land, their_nonland]`.
+    fn etali_trigger() -> (Scenario, [ObjectId; 4]) {
+        let mut s = five_color_setup(&[ETALI, "Forest", "Gray Ogre", "Llanowar Elves"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let mine = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre"]);
+        let theirs = pin_library_top(&mut s, 1, &["Forest", "Llanowar Elves"]);
+        cast(&mut s, ETALI);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        (s, [mine[0], mine[1], theirs[0], theirs[1]])
+    }
+
+    /// CR 701.13a: each player exiles until their own nonland card; the
+    /// lands stay exiled and both nonland hits are offered together.
+    #[test]
+    fn enter_exiles_each_players_library_until_a_nonland_card() {
+        let (s, exiled) = etali_trigger();
+        for card in exiled {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    }
+
+    /// Any number of the exiled nonland cards (from every player) are cast
+    /// free in the order chosen during resolution; the lands are never cast.
+    #[test]
+    fn both_players_nonland_cards_may_be_cast_for_free() {
+        let (mut s, [land, ogre, their_land, elves]) = etali_trigger();
+        select_card(&mut s, elves);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
+        for card in [land, their_land] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+
+    /// Declining casts nothing; uncast cards stay in exile.
+    #[test]
+    fn declined_cards_stay_exiled() {
+        let (mut s, exiled) = etali_trigger();
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        for card in exiled {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+
+    /// Ruling 2023-04-14: uncast cards, lands included, stay exiled and cannot
+    /// be cast on later turns.
+    #[test]
+    fn uncast_cards_cannot_be_cast_on_a_later_turn() {
+        use crate::support::play::{castable, next_precombat_main_of};
+        let (mut s, [_, ogre, _, _]) = etali_trigger();
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        next_precombat_main_of(&mut s, 0);
+        s.set_player_mana_pool(0, "5");
+        assert!(!castable(&mut s, ogre));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    }
+
+    /// Ruling 2023-04-14: losing to ten poison counters is a rule of the game,
+    /// so Etali need not be on the battlefield when the tenth arrives.
+    #[test]
+    fn ten_poison_counters_lose_the_game_without_etali_on_the_battlefield() {
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&[ETALI]);
+        s.game_mut().state.players[1]
+            .counters
+            .change(CounterKind::Poison, 10);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        assert!(s.game().is_game_over());
+        assert_eq!(s.game().state.loss(1).unwrap().reason(), Some("poison"));
+    }
+
+    /// {9}{G/P}: transform at sorcery speed; the back face is an 11/11 whose
+    /// combat damage to a player gives that many poison counters (CR 704.5c).
+    #[test]
+    fn transformed_etali_poisons_the_player_it_damages() {
+        let mut s = five_color_setup(&[ETALI]);
+        let etali = s.force_permanent_on_battlefield(0, ETALI);
+        clear_summoning_sickness(&mut s, etali);
+        s.set_player_mana_pool(0, "9G");
+        activate(&mut s, etali, 0);
+        settle(&mut s);
+        let back = crate::support::inspect::permanent_named(&s, SICKNESS);
+        assert_eq!(s.game().characteristics(back).pt(), (11, 11));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, back);
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            s.decline_block();
+        }
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert!(s.game().is_game_over());
+        assert_eq!(s.game().state.loss(1).unwrap().reason(), Some("poison"));
+    }
+}

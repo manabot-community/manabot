@@ -324,6 +324,12 @@ pub enum Modification<N = i32> {
     /// The affected player can't draw more than this many cards each turn
     /// (CR 121.2b, 121.3).
     CantDrawMoreThan(u8),
+    /// Spells and abilities the affected player's opponents control can't
+    /// cause them to discard cards (CR 101.2, 701.9).
+    OpponentEffectsCantCauseDiscard,
+    /// Spells and abilities the affected player's opponents control can't
+    /// cause them to sacrifice permanents (CR 101.2, 701.21).
+    OpponentEffectsCantCauseSacrifice,
     /// CR 116.2c, 605.3a and 119.4: pay 1 life to add {C} at mana ability timing.
     PayLifeToAddMana,
     /// Layer 6 replaces the enchant ability with one tied to this return (CR 702.5a).
@@ -429,6 +435,8 @@ impl<N> Modification<N> {
             | Self::SpendAnyColorToActivate(_)
             | Self::CantDraw
             | Self::CantDrawMoreThan(_)
+            | Self::OpponentEffectsCantCauseDiscard
+            | Self::OpponentEffectsCantCauseSacrifice
             | Self::PayLifeToAddMana
             | Self::SetEnchant(_) => AbilityRating::Listed,
         }
@@ -508,6 +516,8 @@ impl<N> Modification<N> {
             | Self::CantGainLife
             | Self::CantDraw
             | Self::CantDrawMoreThan(_)
+            | Self::OpponentEffectsCantCauseDiscard
+            | Self::OpponentEffectsCantCauseSacrifice
             | Self::CastOnlyFromHand
             | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
@@ -656,6 +666,10 @@ impl<N> Modification<N> {
             Self::CantGainLife => Modification::CantGainLife,
             Self::CantDraw => Modification::CantDraw,
             Self::CantDrawMoreThan(limit) => Modification::CantDrawMoreThan(*limit),
+            Self::OpponentEffectsCantCauseDiscard => Modification::OpponentEffectsCantCauseDiscard,
+            Self::OpponentEffectsCantCauseSacrifice => {
+                Modification::OpponentEffectsCantCauseSacrifice
+            }
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
             Self::CastOnlyAsSorcery => Modification::CastOnlyAsSorcery,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
@@ -1173,6 +1187,10 @@ pub enum EffectDuration {
     /// "Until you lose control of [it]" (CR 702.62a): ends once someone other
     /// than the record controller controls the affected permanent.
     WhileYouControlAffected,
+    /// "While [this] is attached" (CR 702.151b): ends once the affected
+    /// attachment is unattached or leaves the battlefield (CR 611.2b), even if
+    /// the ability that started it is gone.
+    WhileAttached,
 }
 
 impl EffectDuration {
@@ -1184,6 +1202,7 @@ impl EffectDuration {
             | Self::WhileSourceTapped
             | Self::UntilSourceCastFromExile => read == super::ability::ContextRead::SourceObject,
             Self::WhileYouControlAffected
+            | Self::WhileAttached
             | Self::EndOfTurn
             | Self::EndOfCombat
             | Self::Indefinite

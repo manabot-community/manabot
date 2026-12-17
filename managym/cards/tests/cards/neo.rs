@@ -510,6 +510,576 @@ fn kyodai_grants_indestructible_only_while_you_control_it() {
         .has(Keyword::Indestructible));
 }
 
+const LION_SASH: &str = "Lion Sash";
+
+fn sash_scenario() -> (Scenario, managym::state::game_object::PermanentId) {
+    use crate::support::game::{five_color_setup_counts, put_onto_battlefield};
+    let mut s = five_color_setup_counts(&[
+        (LION_SASH, 2),
+        ("Gray Ogre", 2),
+        ("Bear Cub", 2),
+        ("Unsummon", 2),
+        ("Rancor", 2),
+    ]);
+    let sash = put_onto_battlefield(&mut s, 0, LION_SASH);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, sash)
+}
+
+/// CR 702.151a-b, Lion Sash rulings 2022-02-18: reconfigure attaches Lion
+/// Sash to another creature, it stops being a creature (and a Cat) while
+/// attached, and unattaching makes it a creature again. Phase
+/// `reconfigure_equipment_loses_creature_type_while_attached`, Forge
+/// `lion_sash.txt`.
+#[test]
+fn cr_702_151_lion_sash_is_not_a_creature_while_attached() {
+    use crate::support::{
+        game::{put_onto_battlefield, set_counters},
+        play::{activate, offers_ability, settle},
+    };
+
+    let (mut s, sash) = sash_scenario();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    set_counters(&mut s, sash, CounterKind::PlusOnePlusOne, 2);
+    assert!(s.game().characteristics(sash).types.is_creature());
+    assert_eq!(s.game().characteristics(sash).power, 3);
+    assert!(!offers_ability(&mut s, sash, 2), "nothing to unattach");
+
+    activate(&mut s, sash, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let attached = s.game().characteristics(sash);
+    assert!(!attached.types.is_creature());
+    assert!(!attached.subtypes.iter().any(|t| &**t == "Cat"));
+    assert_eq!(s.game().characteristics(ogre).power, 2 + 2);
+
+    assert!(offers_ability(&mut s, sash, 2));
+    activate(&mut s, sash, 2);
+    settle(&mut s);
+    assert!(s.game().characteristics(sash).types.is_creature());
+    assert_eq!(s.game().characteristics(sash).power, 3);
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+}
+
+/// CR 702.151a: reconfigure is not an equip ability, so activating it does
+/// not count as an equip activation (Phase `reconfigure_is_not_equip`).
+#[test]
+fn cr_702_151_reconfigure_does_not_count_as_equip_activation() {
+    use crate::support::{
+        game::put_onto_battlefield,
+        play::{activate, settle},
+    };
+
+    let (mut s, sash) = sash_scenario();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    activate(&mut s, sash, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!s.game().characteristics(sash).types.is_creature());
+    assert_eq!(s.game().state.turn.history[0].equip_abilities_activated, 0);
+}
+
+/// Lion Sash ruling 2022-02-18: an Aura that can enchant only creatures falls
+/// off once reconfigure makes Lion Sash a non-creature (CR 704.5m).
+#[test]
+fn cr_702_151_creature_aura_falls_off_sash_that_reconfigures() {
+    use crate::support::{
+        game::put_onto_battlefield,
+        play::{activate, cast, settle},
+    };
+
+    let (mut s, sash) = sash_scenario();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Rancor");
+    assert!(s.choose_target(Target::Permanent(sash)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(sash).power,
+        1 + 2,
+        "Rancor gives +2/+0"
+    );
+    activate(&mut s, sash, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!s.game().characteristics(sash).types.is_creature());
+    assert_eq!(
+        s.game().characteristics(sash).power,
+        1,
+        "Rancor no longer applies"
+    );
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+}
+
+/// Lion Sash ruling 2022-02-18: a later Layer-4 effect that makes the attached
+/// Lion Sash a creature again unattaches it as a state-based action
+/// (CR 704.5n); the WhileAttached effect then ends.
+#[test]
+fn cr_702_151_later_animation_unattaches_attached_sash() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        play::{activate, cast, settle},
+    };
+
+    let mut s =
+        five_color_setup_counts(&[(LION_SASH, 2), ("Gray Ogre", 2), ("Ensoul Artifact", 2)]);
+    let sash = put_onto_battlefield(&mut s, 0, LION_SASH);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    activate(&mut s, sash, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!s.game().characteristics(sash).types.is_creature());
+    assert!(s.game().state.permanents[sash]
+        .as_ref()
+        .unwrap()
+        .attached_to
+        .is_some());
+
+    cast(&mut s, "Ensoul Artifact");
+    assert!(s.choose_target(Target::Permanent(sash)));
+    settle(&mut s);
+    assert!(s.game().characteristics(sash).types.is_creature());
+    assert!(
+        s.game().state.permanents[sash]
+            .as_ref()
+            .unwrap()
+            .attached_to
+            .is_none(),
+        "CR 704.5n"
+    );
+}
+
+/// Lion Sash ruling 2022-02-18: an effect other than reconfigure can attach
+/// it, and it stops being a creature just the same.
+#[test]
+fn cr_702_151_another_effect_attaches_lion_sash_and_it_stops_being_a_creature() {
+    use crate::support::{
+        game::{move_to_hand, put_onto_battlefield},
+        inspect::permanent,
+        play::{cast_card, settle},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector},
+        predicate::CardPredicate,
+    };
+    let (mut s, sash) = sash_scenario();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    let spell = move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::Attach {
+        attachment: ObjectSelector::each_you_control(CardPredicate {
+            named: Some(LION_SASH.into()),
+            ..Default::default()
+        }),
+        what: ObjectSelector::each_you_control(CardPredicate {
+            named: Some("Gray Ogre".into()),
+            ..Default::default()
+        }),
+        optional: false,
+    }]
+    .into();
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(permanent(&s, sash).attached_to.is_some(), true);
+    assert!(!s.game().characteristics(sash).types.is_creature());
+    let _ = ogre;
+}
+
+/// Lion Sash ruling 2022-02-18: the not-a-creature effect lasts while attached
+/// even if the Equipment loses its abilities.
+#[test]
+fn cr_702_151_attached_sash_stays_a_non_creature_after_losing_abilities() {
+    use crate::support::{
+        game::{put_onto_battlefield, until_end_of_turn},
+        play::{activate, settle},
+    };
+    use managym::state::effect::Modification;
+    let (mut s, sash) = sash_scenario();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    activate(&mut s, sash, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    until_end_of_turn(&mut s, sash, Modification::LoseAllAbilities);
+    assert!(!s.game().characteristics(sash).types.is_creature());
+}
+
+/// Lion Sash rulings 2022-02-18: the Equipment does not tap with the creature
+/// it is attached to; a tapped Equipment can still reconfigure, and becoming
+/// attached does not untap it.
+#[test]
+fn cr_702_151_attachment_does_not_share_tapped_status() {
+    use crate::support::{
+        game::{clear_summoning_sickness, put_onto_battlefield},
+        inspect::tapped,
+        play::{activate, attack_with, settle},
+    };
+    let (mut s, sash) = sash_scenario();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.game_mut().state.permanents[sash].as_mut().unwrap().tapped = true;
+    activate(&mut s, sash, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!s.game().characteristics(sash).types.is_creature());
+    assert!(tapped(&s, sash), "attaching does not untap it");
+    s.game_mut().state.permanents[sash].as_mut().unwrap().tapped = false;
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    assert!(tapped(&s, ogre));
+    assert!(!tapped(&s, sash), "the Equipment stays untapped");
+}
+
+/// Lion Sash ruling 2022-02-18: reconfigure is two abilities, each at sorcery
+/// speed: attach to another creature you control, and unattach only while
+/// attached.
+#[test]
+fn cr_702_151_reconfigure_abilities_are_sorcery_speed_and_need_an_attachment_to_unattach() {
+    use crate::support::{
+        game::put_onto_battlefield,
+        play::{activate, offers_ability, settle},
+    };
+    let (mut s, sash) = sash_scenario();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    assert!(offers_ability(&mut s, sash, 1));
+    assert!(!offers_ability(&mut s, sash, 2), "nothing to unattach");
+    activate(&mut s, sash, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(offers_ability(&mut s, sash, 2));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!offers_ability(&mut s, sash, 2), "not during combat");
+    assert!(!offers_ability(&mut s, sash, 1), "not during combat");
+}
+
+/// Lion Sash can never be attached to itself (ruling 2022-02-18): it is not a
+/// legal reconfigure target.
+#[test]
+fn cr_702_151_lion_sash_cannot_reconfigure_onto_itself() {
+    use crate::support::play::offers_ability;
+
+    let (mut s, sash) = sash_scenario();
+    assert!(
+        !offers_ability(&mut s, sash, 1),
+        "no other creature to attach to"
+    );
+}
+
+/// The exile ability counts only permanent cards (Oracle text).
+#[test]
+fn lion_sash_grows_only_from_exiled_permanent_cards() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::counters_of,
+        play::{activate, settle},
+    };
+
+    let (mut s, sash) = sash_scenario();
+    let spell = plant_in_graveyard(&mut s, 1, "Unsummon");
+    let creature = plant_in_graveyard(&mut s, 1, "Bear Cub");
+    for (card, counters) in [(spell, 0), (creature, 1)] {
+        activate(&mut s, sash, 0);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, sash, CounterKind::PlusOnePlusOne), counters);
+    }
+}
+
+mod fable_of_the_mirror_breaker {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::{counters_of, hand, permanent_named},
+        play::{activate, attack_with, cast, resolve_top, select_card, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+
+    const FABLE: &str = "Fable of the Mirror-Breaker";
+    const REFLECTION: &str = "Reflection of Kiki-Jiki";
+
+    fn fable_after_chapter(lore: i32) -> crate::support::game::Scenario {
+        fable_with(&[], lore)
+    }
+
+    fn fable_with(extra: &[&str], lore: i32) -> crate::support::game::Scenario {
+        let mut names = vec![FABLE, "Gray Ogre", "Forest", "Mountain"];
+        names.extend_from_slice(extra);
+        let mut s = five_color_setup(&names);
+        s.force_permanent_on_battlefield(0, FABLE);
+        let saga = permanent_named(&s, FABLE);
+        set_counters(&mut s, saga, CounterKind::Lore, lore);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        s
+    }
+
+    /// Chapter I makes the 2/2 Goblin Shaman whose attack makes a Treasure.
+    #[test]
+    fn chapter_one_makes_a_goblin_shaman_that_makes_treasure_when_it_attacks() {
+        let mut s = five_color_setup(&[FABLE]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        cast(&mut s, FABLE);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, permanent_named(&s, FABLE), CounterKind::Lore),
+            1
+        );
+        let shaman = permanent_named(&s, "Goblin Shaman Token");
+        assert_eq!(s.game().characteristics(shaman).pt(), (2, 2));
+        clear_summoning_sickness(&mut s, shaman);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, shaman);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    }
+
+    /// Chapter II discards up to two cards and draws that many.
+    #[test]
+    fn chapter_two_discards_up_to_two_and_draws_that_many() {
+        let mut s = five_color_setup(&[FABLE, "Gray Ogre", "Forest", "Mountain"]);
+        s.force_permanent_on_battlefield(0, FABLE);
+        let saga = permanent_named(&s, FABLE);
+        set_counters(&mut s, saga, CounterKind::Lore, 1);
+        crate::support::game::force_new_card_in_hand(&mut s, 0, "Forest");
+        crate::support::game::force_new_card_in_hand(&mut s, 0, "Mountain");
+        let before = hand(&s, 0).len();
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        resolve_top(&mut s);
+        let discarded = hand(&s, 0)[0];
+        select_card(&mut s, discarded);
+        s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice);
+        settle(&mut s);
+        assert!(!hand(&s, 0).contains(&discarded));
+        assert!(
+            hand(&s, 0).len() >= before,
+            "one discarded, one drawn (plus the turn's draw)"
+        );
+    }
+
+    /// Chapter III exiles the Saga and returns it as Reflection of Kiki-Jiki.
+    #[test]
+    fn chapter_three_returns_the_saga_transformed() {
+        let s = fable_after_chapter(2);
+        assert!(s.battlefield_permanents_named(0, FABLE).is_empty());
+        let reflection = permanent_named(&s, REFLECTION);
+        assert_eq!(s.game().characteristics(reflection).pt(), (2, 2));
+    }
+
+    /// The back face is a Creature Enchantment (Scryfall: "Enchantment Creature").
+    #[test]
+    fn reflection_is_a_creature_and_an_enchantment() {
+        let s = fable_after_chapter(2);
+        let reflection = permanent_named(&s, REFLECTION);
+        let types = s.game().characteristics(reflection).types;
+        assert!(types.is_creature());
+        assert!(types
+            .types
+            .contains(&managym::state::card::CardType::Enchantment));
+    }
+
+    /// Chapter III returns the Saga "under your control": a stolen Fable
+    /// comes back under its controller, not its owner.
+    #[test]
+    fn chapter_three_returns_the_reflection_under_the_sagas_controller() {
+        let mut s = five_color_setup(&[FABLE]);
+        s.force_permanent_on_battlefield(0, FABLE);
+        let saga = permanent_named(&s, FABLE);
+        set_counters(&mut s, saga, CounterKind::Lore, 2);
+        s.game_mut().state.permanents[saga]
+            .as_mut()
+            .unwrap()
+            .controller = managym::state::game_object::PlayerId(1);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(1, StepKind::Main);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, REFLECTION).is_empty());
+        assert_eq!(s.battlefield_permanents_named(1, REFLECTION).len(), 1);
+    }
+
+    /// {1},{T}: a hasty copy of another nonlegendary creature, sacrificed at
+    /// the next end step; the Reflection itself is not a legal target.
+    #[test]
+    fn reflection_copies_another_nonlegendary_creature_with_haste_and_sacrifices_it() {
+        let mut s = fable_after_chapter(2);
+        let reflection = permanent_named(&s, REFLECTION);
+        clear_summoning_sickness(&mut s, reflection);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, reflection, 0);
+        assert!(!s.choose_target(Target::Permanent(reflection)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    fn copy_with_reflection(
+        s: &mut crate::support::game::Scenario,
+        target: managym::state::game_object::PermanentId,
+    ) {
+        let reflection = permanent_named(s, REFLECTION);
+        clear_summoning_sickness(s, reflection);
+        s.set_player_mana_pool(0, "1");
+        activate(s, reflection, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+    }
+
+    /// Rulings 2022-02-18: the token copies only printed values (CR 707.2) -
+    /// not counters or damage - and has haste.
+    #[test]
+    fn reflection_copies_printed_values_not_counters() {
+        use managym::state::card::Keyword;
+        let mut s = fable_after_chapter(2);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+        copy_with_reflection(&mut s, ogre);
+        let copies = s.battlefield_permanents_named(0, "Gray Ogre");
+        let token = *copies.iter().find(|p| **p != ogre).expect("token copy");
+        assert_eq!(s.game().characteristics(token).pt(), (2, 2));
+        assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+        assert!(crate::support::inspect::keywords(&s, token).has(Keyword::Haste));
+    }
+
+    /// Rulings 2022-02-18: copying a creature that is itself a copy uses the
+    /// copiable values, i.e. what it is copying.
+    #[test]
+    fn reflection_copying_a_clone_copies_what_the_clone_copies() {
+        let mut s = fable_with(&["Clone"], 2);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "UUUU");
+        let clone_card = crate::support::play::cast_clone_as(&mut s, ogre);
+        let clone = crate::support::inspect::permanent_of(&s, clone_card).expect("Clone entered");
+        copy_with_reflection(&mut s, clone);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
+        assert!(s.battlefield_permanents_named(0, "Clone").is_empty());
+    }
+
+    /// Rulings 2022-02-18: a creature that copies the token gets the copied
+    /// creature's values plus haste (an \"except\" clause is copiable, CR 707.9b)
+    /// and is not sacrificed.
+    #[test]
+    fn a_clone_of_the_token_has_haste_but_is_not_sacrificed() {
+        use managym::state::card::Keyword;
+        let mut s = fable_with(&["Clone"], 2);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        copy_with_reflection(&mut s, ogre);
+        let token = *s
+            .battlefield_permanents_named(0, "Gray Ogre")
+            .iter()
+            .find(|p| **p != ogre)
+            .expect("token copy");
+        s.set_player_mana_pool(0, "UUUU");
+        let clone_card = crate::support::play::cast_clone_as(&mut s, token);
+        let clone = crate::support::inspect::permanent_of(&s, clone_card).expect("Clone entered");
+        assert!(crate::support::inspect::keywords(&s, clone).has(Keyword::Haste));
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let left = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert_eq!(left.len(), 2, "only the token is sacrificed");
+        assert!(left.contains(&clone));
+    }
+
+    /// Rulings 2022-02-18: the token's enters-the-battlefield abilities
+    /// trigger.
+    #[test]
+    fn the_token_copy_triggers_enters_abilities() {
+        let mut s = fable_with(&["Wall of Omens"], 2);
+        let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+        let before = hand(&s, 0).len();
+        copy_with_reflection(&mut s, wall);
+        assert_eq!(s.battlefield_permanents_named(0, "Wall of Omens").len(), 2);
+        assert_eq!(hand(&s, 0).len(), before + 1, "the token's draw trigger");
+    }
+
+    /// Rulings 2022-02-18: X in the copied creature's mana cost is 0
+    /// (CR 707.2), so a copied Walking Ballista enters with no counters.
+    #[test]
+    fn the_token_copy_of_walking_ballista_has_x_zero() {
+        let mut s = fable_with(&["Walking Ballista"], 2);
+        let ballista = s.force_permanent_on_battlefield(0, "Walking Ballista");
+        set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 2);
+        copy_with_reflection(&mut s, ballista);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Walking Ballista").len(),
+            1
+        );
+    }
+
+    /// Rulings 2022-02-18: copying a token that copies nothing uses the
+    /// characteristics its creating effect gave it (CR 707.2).
+    #[test]
+    fn reflection_copies_a_token_as_its_creating_effect_defined_it() {
+        let mut s = fable_with(&[FABLE], 2);
+        s.force_permanent_on_battlefield(0, FABLE);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        let shaman = permanent_named(&s, "Goblin Shaman Token");
+        copy_with_reflection(&mut s, shaman);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Goblin Shaman Token")
+                .len(),
+            2
+        );
+    }
+
+    /// Rulings 2022-02-18: with Doubling Season each token is sacrificed.
+    #[test]
+    fn every_doubled_token_is_sacrificed() {
+        let mut s =
+            five_color_setup(&[FABLE, "Gray Ogre", "Doubling Season", "Forest", "Mountain"]);
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.force_permanent_on_battlefield(0, FABLE);
+        let saga = permanent_named(&s, FABLE);
+        set_counters(&mut s, saga, CounterKind::Lore, 1);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice);
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        copy_with_reflection(&mut s, ogre);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// Rulings 2022-02-18 (CR 712.8a, 712.11): off the battlefield only the
+    /// front face counts; on it the back face is red by color indicator and
+    /// is no longer a Saga.
+    #[test]
+    fn each_face_has_its_own_characteristics() {
+        use managym::state::mana::Color;
+        let mut s = five_color_setup(&[FABLE]);
+        let card = crate::support::game::plant_in_graveyard(&mut s, 0, FABLE);
+        let object = crate::support::inspect::now(&s, card);
+        assert_eq!(s.game().state[object].name, FABLE);
+        assert_eq!(s.game().state[object].mana_value_with_x(0), 3);
+        let mut s = fable_after_chapter(2);
+        let reflection = permanent_named(&s, REFLECTION);
+        let object = crate::support::inspect::card_of(&s, reflection);
+        assert!(s.game().state[object].colors().contains(&Color::Red));
+        assert_eq!(s.game().state[object].mana_value_with_x(0), 3);
+        s.set_player_mana_pool(0, "");
+    }
+}
+
 /// Touch the Spirit Realm exiles an artifact or creature until it leaves;
 /// the exiled card comes back when the enchantment does.
 #[test]

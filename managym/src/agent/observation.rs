@@ -845,7 +845,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 111] = [
+pub const MODIFICATION_NAMES: [&str; 113] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -957,6 +957,8 @@ pub const MODIFICATION_NAMES: [&str; 111] = [
     "SpendAnyColorToActivate",
     "CantDrawMoreThan",
     "SourcesDamageCantBePrevented",
+    "OpponentEffectsCantCauseDiscard",
+    "OpponentEffectsCantCauseSacrifice",
 ];
 
 impl ContinuousEffectData {
@@ -1192,6 +1194,8 @@ impl ContinuousEffectData {
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CantDraw
+            | Modification::OpponentEffectsCantCauseDiscard
+            | Modification::OpponentEffectsCantCauseSacrifice
             | Modification::CastOnlyFromHand
             | Modification::CastOnlyAsSorcery
             | Modification::CantCastOrActivateNonmana
@@ -4658,7 +4662,13 @@ pub(crate) fn visit_visible_cards(
             continue;
         };
         for decision in suspended.decisions() {
-            if let Decision::ChoosePile { owner, looked, .. } = decision {
+            if let Decision::ChoosePile {
+                owner,
+                looked,
+                outcome: crate::flow::decision::PileOutcome::HandOrGraveyard,
+                ..
+            } = decision
+            {
                 if *owner == perspective {
                     for object in looked {
                         add_object(*object, ZoneType::Library);

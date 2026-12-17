@@ -245,6 +245,7 @@ impl BoardArithmeticProfile {
             | Suspend { .. }
             | Ward(_)
             | Vanishing(_)
+            | Reconfigure
             | LookAtLibraryTop
             | RevealLibraryTop
             | Restriction(_)
@@ -255,6 +256,7 @@ impl BoardArithmeticProfile {
             | SuppressWardTriggers(_)
             | KeepMarkedDamage
             | TriggersAdditionalTime(_)
+            | OffBattlefieldCharacteristics { .. }
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
             | MayNotUntap
@@ -330,7 +332,11 @@ impl BoardArithmeticProfile {
             | ExtraPowerUpActivation
             | PayLifeForMana(_)
             | CantCastOrActivate => self.writes_non_pt = true,
-            CantActivatePowerUp | CantDraw | CantDrawMoreThan(_) => {}
+            CantActivatePowerUp
+            | CantDraw
+            | CantDrawMoreThan(_)
+            | OpponentEffectsCantCauseDiscard
+            | OpponentEffectsCantCauseSacrifice => {}
             DamageCantBePrevented(_) | SourcesDamageCantBePrevented { .. } => {
                 self.damage_replacements = true
             }

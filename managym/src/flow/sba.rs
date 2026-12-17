@@ -518,9 +518,7 @@ impl Game {
         };
         let performed = !detached.is_empty();
         for permanent_id in detached {
-            if let Some(permanent) = self.state.permanents[permanent_id].as_mut() {
-                permanent.attached_to = None;
-            }
+            self.detach_permanent(permanent_id);
         }
         performed
     }

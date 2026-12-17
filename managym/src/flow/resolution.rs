@@ -18,8 +18,8 @@ use crate::{
         cast_permission::{FaceDownViewer, PlayGrant},
         decision::{
             reads_power_or_toughness, CastOffer, Decision, DepartedPt, EffectFrame,
-            FrameCompletion, Leftover, OfferedCards, ResolutionTarget, SelectionDomain,
-            SelectionOrigin, SelectionWalk, TargetIteration,
+            FrameCompletion, Leftover, OfferedCards, PileOutcome, ResolutionTarget,
+            SelectionDomain, SelectionOrigin, SelectionWalk, TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -392,6 +392,7 @@ impl<'a> GameValueEnv<'a> {
                 )
             },
             &|owner| owner.is_any(),
+            &|controller| controller.is_any(),
         )
     }
 
@@ -400,6 +401,11 @@ impl<'a> GameValueEnv<'a> {
             of,
             &|predicate| self.matches(object, predicate),
             &|owner| self.owned_by(object, owner),
+            &|controller| {
+                self.game
+                    .source_controller(object)
+                    .is_some_and(|actual| controller.includes(self.controller, actual))
+            },
         )
     }
 
@@ -441,6 +447,7 @@ impl<'a> GameValueEnv<'a> {
                 of,
                 &|predicate| self.game.lki_matches_predicate(lki, predicate, self.asker),
                 &|owner| owner.includes(self.controller, lki.owner),
+                &|controller| controller.includes(self.controller, lki.controller),
             ) {
                 visit(lki.object, Some(lki));
             }
@@ -957,6 +964,15 @@ impl ValueEnv for GameValueEnv<'_> {
             let linked = self.game.linked_to_printed(self.source?);
             let exiled = self.game.linked_exiled_card_types(linked);
             return Some(spell.types.types.intersection(&exiled.types).count() as i32);
+        }
+        if matches!(value, EffectValue::CardTypesAmongExiledWithSource) {
+            let linked = match self.frame {
+                Some(frame) => self.game.linked_ability_source(frame),
+                None => Some(self.game.linked_to_printed(self.source?)),
+            };
+            return Some(linked.map_or(0, |linked| {
+                self.game.linked_exiled_card_types(linked).types.len() as i32
+            }));
         }
         if let EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast = value {
             return Some(match self.frame {
@@ -2850,7 +2866,7 @@ impl Game {
             PlayerSelector::ChosenPlayer => self.source_chosen_player(frame?.source_ref()?),
             PlayerSelector::ResolvingController => {
                 let frame = frame?;
-                Some(frame.resolving_controller.unwrap_or(frame.controller))
+                Some(frame.effect_controller())
             }
             PlayerSelector::SourceOwner => {
                 frame?.source().and_then(|source| self.object_owner(source))
@@ -3692,14 +3708,11 @@ impl Game {
                     .into_iter()
                     .filter_map(|id| {
                         let permanent = self.state.permanents[id].as_ref()?;
-                        players
-                            .clone()
-                            .any(|player| player == permanent.controller)
-                            .then_some(ProposedEvent::Sacrifice {
-                                target: permanent.object,
-                            })
-                    })
-                    .collect::<Vec<_>>();
+                        if !players.clone().any(|player| player == permanent.controller) {
+                            return None;
+                        }
+                        self.effect_sacrifice(frame, permanent)
+                    });
                 // The exploit ability's source exploits only while it is
                 // still on the battlefield as the ability resolves.
                 let exploiter = frame
@@ -3893,6 +3906,12 @@ impl Game {
                             ..ZoneEntry::default()
                         }
                     };
+                    if entry
+                        .discard
+                        .is_some_and(|cause| self.discard_prohibited(object, cause))
+                    {
+                        continue;
+                    }
                     events.push(self.zone_move_proposal(object, *to, entry));
                 }
                 let order =
@@ -3969,9 +3988,7 @@ impl Game {
             }
             Effect::Unattach { what } => {
                 for id in self.selected_permanents(what, frame) {
-                    if let Some(permanent) = self.state.permanents[id].as_mut() {
-                        permanent.attached_to = None;
-                    }
+                    self.detach_permanent(id);
                 }
                 None
             }
@@ -4597,7 +4614,17 @@ impl Game {
                 if count <= 0 {
                     return None;
                 }
-                let affected: Vec<PlayerId> = self.selected_players(who, frame).collect();
+                let cause = frame.effect_controller();
+                let affected: Vec<PlayerId> = self
+                    .selected_players(who, frame)
+                    .filter(|&player| {
+                        !self.opponent_effect_prohibits(
+                            player,
+                            cause,
+                            &Modification::OpponentEffectsCantCauseDiscard,
+                        )
+                    })
+                    .collect();
                 let mut waiting = [self.active_player(), self.non_active_player()]
                     .into_iter()
                     .filter(|&player| affected.contains(&player) && self.hand_size(player) > 0);
@@ -5161,7 +5188,7 @@ impl Game {
                     .as_deref()
                     .map(|value| self.effect_value(value, frame));
                 let players: Vec<_> = self.selected_players(player, frame).collect();
-                let (mut found, mut exiled) = (None, Vec::new());
+                let (mut found, mut exiled, mut passed) = (Vec::new(), Vec::new(), Vec::new());
                 for player in players {
                     let mut total = 0;
                     let (cards, hit) = self.exile_until(player, |game, top| match &**until {
@@ -5175,8 +5202,10 @@ impl Game {
                             total >= *at_least
                         }
                     });
+                    let before_hit = cards.len() - usize::from(hit.is_some());
+                    passed.extend_from_slice(&cards[..before_hit]);
                     exiled.extend(cards);
-                    found = hit;
+                    found.extend(hit);
                 }
                 let link_source = linked.then(|| self.linked_ability_source(frame)).flatten();
                 if let Some(source) = link_source {
@@ -5186,12 +5215,7 @@ impl Game {
                     }
                 }
                 let (selected, rest) = match &**until {
-                    ExileStop::Card(_) => {
-                        if found.is_some() {
-                            exiled.pop();
-                        }
-                        (found.into_iter().collect(), exiled)
-                    }
+                    ExileStop::Card(_) => (found, passed),
                     ExileStop::TotalManaValue(_) => (exiled, Vec::new()),
                 };
                 frame.select_scope(selected, rest, None, effects.clone());
@@ -5210,6 +5234,13 @@ impl Game {
                 frame.moved_from = Default::default();
                 let owner = self.selected_player(player, frame)?;
                 self.reveal_hand(owner);
+                if self.opponent_effect_prohibits(
+                    owner,
+                    frame.effect_controller(),
+                    &Modification::OpponentEffectsCantCauseDiscard,
+                ) {
+                    return None;
+                }
                 let decision = Decision::DiscardFromRevealedHand {
                     player: frame.controller,
                     owner,
@@ -6056,6 +6087,31 @@ impl Game {
                 // CR 113.8: the triggered ability's controller makes the choice.
                 self.resolve_counters_or_tokens(frame, object, amount, servos)
             }
+            Effect::Incubate { count, token } => {
+                // CR 701.53a: one Incubator token entering with N +1/+1
+                // counters, so a token doubler doubles the tokens and the
+                // counters on each (CR 614.1c).
+                let amount = self.effect_value(count, frame).max(0);
+                let mut counters = Counters::default();
+                counters.change(CounterKind::PlusOnePlusOne, amount);
+                frame.batch = Some(self.event_batch(
+                    EventBinding::Created { attacking: false },
+                    [ProposedEvent::CreateTokens {
+                        definition: Box::new(TokenSource::Registered {
+                            key: token.clone(),
+                            base_pt: None,
+                        }),
+                        controller: frame.controller,
+                        count: 1,
+                        added: None,
+                        entry: ZoneEntry {
+                            counters,
+                            ..Default::default()
+                        },
+                    }],
+                ));
+                None
+            }
             Effect::Amass {
                 subtype,
                 token,
@@ -6663,7 +6719,32 @@ impl Game {
                     _ => Some(Decision::ManifestDread { player, looked }),
                 }
             }
-            Effect::SeparatePiles { look, public } => {
+            Effect::SeparatePiles {
+                permanents_of: Some(who),
+                ..
+            } => {
+                // CR 700.3: the controller separates; that player chooses.
+                let splitter = frame.controller;
+                let chooser = self.selected_players(who, frame).next().unwrap_or(splitter);
+                let looked: Vec<_> = self
+                    .iter_battlefield_permanents(chooser)
+                    .filter_map(|id| Some(self.state.permanents[id].as_ref()?.object))
+                    .collect();
+                (!looked.is_empty()).then_some(Decision::PartitionPiles {
+                    player: splitter,
+                    chooser,
+                    looked,
+                    next: 0,
+                    face_up: Vec::new(),
+                    public: true,
+                    outcome: PileOutcome::SacrificeChosen,
+                })
+            }
+            Effect::SeparatePiles {
+                look,
+                public,
+                permanents_of: None,
+            } => {
                 let owner = frame.controller;
                 let looked = self.library_top_objects(owner, *look);
                 let opponent = self.next_player(owner);
@@ -6680,14 +6761,17 @@ impl Game {
                         looked,
                         face_up: Vec::new(),
                         public: *public,
+                        outcome: PileOutcome::HandOrGraveyard,
                     }
                 } else {
                     Decision::PartitionPiles {
                         player: if *public { opponent } else { owner },
+                        chooser: if *public { owner } else { opponent },
                         looked,
                         next: 0,
                         face_up: Vec::new(),
                         public: *public,
+                        outcome: PileOutcome::HandOrGraveyard,
                     }
                 })
             }
@@ -7425,6 +7509,7 @@ impl Game {
                 predicate,
                 in_zone,
                 owned_by,
+                controlled_by,
             } => self
                 .select(of, frame)
                 .into_iter()
@@ -7434,6 +7519,10 @@ impl Game {
                             || self
                                 .object_owner(*object)
                                 .is_some_and(|owner| owned_by.includes(frame.controller, owner)))
+                        && (controlled_by.is_any()
+                            || self.source_controller(*object).is_some_and(|controller| {
+                                controlled_by.includes(frame.controller, controller)
+                            }))
                         && self.object_matches_predicate(*object, predicate, Asker::Frame(frame))
                 })
                 .collect(),
@@ -7762,9 +7851,31 @@ impl Game {
                 self.aura_can_enchant(attachment, AttachmentTarget::Permanent(object), &view)
             });
         }
+        // CR 702.151a: reconfigure lets a creature Equipment attach to another creature.
         (!view.has_subtype("Equipment")
-            || (!view.is_creature() && self.layer_view(host).is_creature()))
+            || ((!view.is_creature() || self.has_reconfigure(attachment))
+                && self.layer_view(host).is_creature()))
             && !self.protected_from_permanent(host, attachment)
+    }
+
+    fn has_reconfigure(&self, permanent: PermanentId) -> bool {
+        self.permanent_object(permanent).is_some_and(|object| {
+            self.functioning_object_statics(object)
+                .any(|ability| matches!(ability, StaticAbility::Reconfigure))
+        })
+    }
+
+    /// Unattach `permanent`; reconfigure's noncreature state ends with the
+    /// attachment (CR 702.151b).
+    pub(crate) fn detach_permanent(&mut self, permanent: PermanentId) {
+        let Some(state) = self.state.permanents[permanent].as_mut() else {
+            return;
+        };
+        state.attached_to = None;
+        let object = state.object;
+        self.end_effects(|effect| {
+            effect.duration == EffectDuration::WhileAttached && effect.affects_object(object)
+        });
     }
 
     /// Returns true when the attachment changes hosts. An attachment already
@@ -7807,9 +7918,26 @@ impl Game {
     }
 
     fn attach(&mut self, attachment: PermanentId, host: AttachmentTarget) {
+        // CR 702.151b: a reconfigure permanent attached to a creature stops
+        // being a creature for as long as it stays attached.
+        let reconfigured =
+            matches!(host, AttachmentTarget::Permanent(_)) && self.has_reconfigure(attachment);
+        if reconfigured {
+            self.detach_permanent(attachment);
+        }
         if let Some(permanent) = self.state.permanents[attachment].as_mut() {
             permanent.attached_to = Some(host);
+            let (object, controller) = (permanent.object, permanent.controller);
             self.renew_permanent_timestamp(attachment);
+            if reconfigured {
+                self.apply_continuous(
+                    Some(object),
+                    controller,
+                    [Affected::Object(object)],
+                    Modification::RemoveTypes(vec![CardType::Creature]),
+                    EffectDuration::WhileAttached,
+                );
+            }
         }
     }
 

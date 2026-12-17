@@ -851,3 +851,64 @@ mod luminarch_aspirant {
         assert_eq!(counters_of(&s, aspirant, CounterKind::PlusOnePlusOne), 1);
     }
 }
+
+mod skyclave_apparition {
+    use crate::support::{
+        game::five_color_setup,
+        play::{bolt, enter_until_target, settle},
+    };
+    use managym::state::game_object::Target;
+
+    /// Exiles a cheap nontoken permanent; when the Apparition leaves, its
+    /// owner gets an X/X Illusion with X the exiled card's mana value, and the
+    /// card stays exiled.
+    #[test]
+    fn leaving_gives_the_owner_an_illusion_of_the_exiled_cards_value() {
+        let mut s = five_color_setup(&[
+            "Skyclave Apparition",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Lightning Bolt",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        enter_until_target(&mut s, "Skyclave Apparition");
+        assert!(!s.choose_target(Target::Permanent(wurm)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        let app = s.battlefield_permanents_named(0, "Skyclave Apparition")[0];
+        bolt(&mut s, app);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        let illusions = s.battlefield_permanents_named(1, "Illusion Token");
+        assert_eq!(illusions.len(), 1);
+        let (p, t) = s.game().characteristics(illusions[0]).pt();
+        assert_eq!((p, t), (3, 3));
+    }
+
+    /// Ruling 2020-09-25: if the Apparition leaves before its first ability
+    /// resolves, that ability still exiles its target and, with nothing yet
+    /// exiled when it left, nobody gets an Illusion.
+    #[test]
+    fn leaving_before_the_exile_resolves_still_exiles_and_makes_no_illusion() {
+        let mut s = five_color_setup(&["Skyclave Apparition", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_until_target(&mut s, "Skyclave Apparition");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let app = s.battlefield_permanents_named(0, "Skyclave Apparition")[0];
+        let card = crate::support::inspect::card_of(&s, app);
+        crate::support::game::move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Skyclave Apparition")
+            .is_empty());
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert!(s
+            .battlefield_permanents_named(1, "Illusion Token")
+            .is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Illusion Token")
+            .is_empty());
+    }
+}

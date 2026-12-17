@@ -19,6 +19,51 @@
     "text_box": "As an additional cost to cast this spell, discard a card or pay 3 life.\nDestroy target creature or planeswalker."
   },
   {
+    "key": "lci.deep_cavern_bat",
+    "scryfall_id": "444190a9-5ad7-4132-aae4-247ad3d9ea01",
+    "name": "Deep-Cavern Bat",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Bat"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "LookAt",
+                  "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+                },
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+                  "predicate": {"none_of": [{"card_type": "Land"}]},
+                  "max": 1,
+                  "effects": [
+                    {
+                      "effect": "Move",
+                      "what": "Selected",
+                      "to": "Exile",
+                      "linked": "UntilSourceLeaves"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, lifelink\nWhen this creature enters, look at target opponent's hand. You may exile a nonland card from it until this creature leaves the battlefield."
+  },
+  {
     "key": "lci.eaten_by_piranhas",
     "scryfall_id": "b0c504ef-2382-4174-9b1d-5f38e12a28fc",
     "notes": ["One effect across layers 4, 5, 6 and 7b; the name is unchanged."],

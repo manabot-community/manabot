@@ -541,6 +541,7 @@ impl Game {
                 if let Decision::ChoosePile {
                     owner: pile_owner,
                     face_up,
+                    outcome: crate::flow::decision::PileOutcome::HandOrGraveyard,
                     ..
                 } = decision
                 {

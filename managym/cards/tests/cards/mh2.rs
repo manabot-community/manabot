@@ -2352,6 +2352,294 @@ mod delirium {
     }
 }
 
+const GRIST: &str = "Grist, the Hunger Tide";
+
+/// CR 113.6b + 205.1b: off the battlefield Grist is a 1/1 Insect creature in
+/// addition to its other types; its static stops functioning on the
+/// battlefield, where it is only a planeswalker (Gatherer ruling 2021-06-18;
+/// XMage `GristTheHungerTideTest.testGristInHandBattlefieldGraveLibrary`).
+#[test]
+fn cr_113_6b_grist_is_an_insect_creature_everywhere_but_the_battlefield() {
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard, put_onto_battlefield},
+        inspect::observed,
+    };
+    use managym::state::card::CardType;
+
+    let mut s = crate::support::game::five_color_setup_counts(&[("Grist, the Hunger Tide", 3)]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, GRIST);
+    let in_graveyard = plant_in_graveyard(&mut s, 0, GRIST);
+    for object in [in_hand, in_graveyard] {
+        let card = &s.game().state[object];
+        assert!(card.types.types.contains(&CardType::Creature), "{object:?}");
+        assert!(card.types.types.contains(&CardType::Planeswalker));
+        assert_eq!((card.power, card.toughness), (Some(1), Some(1)));
+        assert!(card.subtypes.iter().any(|t| t == "Insect"));
+    }
+
+    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    let now = s.game().characteristics(walker);
+    assert!(!now.is_creature(), "a planeswalker only on the battlefield");
+    assert!(now.types.types.contains(&CardType::Planeswalker));
+    assert!(
+        !now.has_subtype("Insect"),
+        "CR 205.3d: Insect left with Creature"
+    );
+    assert!(now.has_subtype("Grist"));
+    let row = observed(&s, walker);
+    assert!(!row.characteristics.card_types.is_creature);
+    assert!(row.characteristics.card_types.is_planeswalker);
+}
+
+/// Gatherer ruling 2021-06-18 via CR 113.6b: a Grist spell is a creature
+/// spell, so Essence Scatter counters it and a noncreature-only Negate can't
+/// be cast against it; a Grist in the library is a creature card for a tutor.
+#[test]
+fn cr_113_6b_grist_is_a_creature_spell_and_a_creature_card_in_the_library() {
+    use crate::support::{
+        game::{five_color_setup_counts, force_from_library},
+        inspect::{offered_targets, top_spell, zone_of},
+        play::{cast, castable, settle},
+    };
+    use managym::state::{player::ManaPayment, target::Target, zone::ZoneType};
+
+    let mut s = five_color_setup_counts(&[(GRIST, 3), ("Essence Scatter", 1), ("Negate", 1)]);
+    let in_library = force_from_library(&mut s, 0, GRIST);
+    assert!(
+        s.game().state[in_library].types.is_creature(),
+        "a tutor for a creature card finds Grist in the library"
+    );
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let grist = cast(&mut s, GRIST);
+    let spell = Target::StackSpell(top_spell(&s).object);
+    let negate = crate::support::game::move_to_hand(&mut s, "Negate");
+    assert!(
+        !castable(&mut s, negate),
+        "Negate needs a noncreature spell"
+    );
+    let scatter = cast(&mut s, "Essence Scatter");
+    assert!(offered_targets(&s).contains(&spell));
+    assert!(s.choose_target(spell));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, scatter), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, grist), Some(ZoneType::Graveyard));
+}
+
+/// CR 113.6b: Eladamri's Call (a real creature tutor) offers the library
+/// Grist, because off the battlefield it is a creature card.
+#[test]
+fn cr_113_6b_a_creature_tutor_finds_grist_in_the_library() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        inspect::{library_card, offered_cards, zone_of},
+        play::{cast_owned, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup_counts(&[(GRIST, 1), ("Eladamri's Call", 1), ("Sol Ring", 1)]);
+    let grist = library_card(&s, 0, GRIST);
+    let ring = library_card(&s, 0, "Sol Ring");
+    cast_owned(&mut s, "Eladamri's Call");
+    for _ in 0..4 {
+        if offered_cards(&s).contains(&grist) {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(!offered_cards(&s).contains(&ring));
+    select_card(&mut s, grist);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, grist), Some(ZoneType::Hand));
+}
+
+/// CR 701.40b + 113.6b: a manifested Grist is a face-down 2/2 creature; it
+/// cannot be turned face up, because the card is not a creature card on the
+/// battlefield.
+#[test]
+fn cr_701_40b_a_manifested_grist_cannot_be_turned_face_up() {
+    use crate::support::{
+        game::{five_color_setup_counts, force_from_library},
+        play::settle,
+    };
+    use managym::{agent::action::Action, state::game_object::PlayerId};
+
+    let mut s = five_color_setup_counts(&[(GRIST, 2)]);
+    let card = force_from_library(&mut s, 0, GRIST);
+    let object = s.game_mut().manifest(card, PlayerId(0));
+    let permanent = s.game().lookup_current_permanent(object).unwrap();
+    assert!(s.game().characteristics(permanent).is_creature());
+    s.set_player_mana_pool(0, "1BG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::TurnFaceUp { .. })));
+}
+
+/// CR 205.1b: Grist's printed face is a planeswalker, so an effect that
+/// animates it (a Layer 4 type change) makes it a creature planeswalker
+/// whatever its timestamp; no static of its own strips Creature back off.
+#[test]
+fn cr_113_6b_an_animated_grist_is_a_creature_planeswalker() {
+    use crate::support::game::{animate, put_onto_battlefield};
+    use managym::state::card::CardType;
+
+    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 3)]);
+    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    animate(&mut s, walker);
+    let now = s.game().characteristics(walker);
+    assert!(now.is_creature());
+    assert!(now.types.types.contains(&CardType::Planeswalker));
+}
+
+/// CR 707.2: a copy of Grist on the battlefield takes the battlefield face,
+/// a noncreature planeswalker (CR 113.6b, Clever Impersonator).
+#[test]
+fn cr_707_2_a_copy_of_grist_is_a_noncreature_planeswalker() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        inspect::permanent_of,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{permanent::CounterKind, target::Target};
+
+    let mut s = five_color_setup_counts(&[(GRIST, 3), ("Clever Impersonator", 1)]);
+    let grist = s.force_permanent_on_battlefield(1, GRIST);
+    crate::support::game::set_counters(&mut s, grist, CounterKind::Loyalty, 3);
+    s.set_player_mana_pool(0, "2UU");
+    let spell = cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(grist)));
+    settle(&mut s);
+    let copy = permanent_of(&s, spell).unwrap();
+    let now = s.game().characteristics(copy);
+    assert_eq!(now.name, GRIST);
+    assert!(!now.is_creature());
+    assert!(!now.has_subtype("Insect"));
+    assert!(now.has_subtype("Grist"));
+    assert_eq!(
+        crate::support::inspect::permanent(&s, copy)
+            .counters
+            .get(CounterKind::Loyalty),
+        3
+    );
+}
+
+/// Grist's +1 mills after making an Insect token and repeats while the milled
+/// card is an Insect card, Grist itself included (Gatherer ruling 2021-06-18).
+#[test]
+fn cr_608_2c_grist_plus_one_repeats_while_it_mills_an_insect_card() {
+    use crate::support::{
+        game::{pin_top, put_onto_battlefield, set_counters},
+        inspect::counters_of,
+        play::{activate, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 3), ("Bear Cub", 3)]);
+    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+    pin_top(&mut s, &[GRIST, "Bear Cub"]);
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 3 + 1 + 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 2);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+}
+
+/// Ruling 2021-06-18: if Grist is gone as the +1 resolves, the Insect and the
+/// mill still happen, no counter is added, and an Insect card still repeats it.
+#[test]
+fn cr_608_2c_grist_plus_one_resolves_in_full_after_grist_has_left() {
+    use crate::support::{
+        game::{move_card, pin_top, put_onto_battlefield, set_counters},
+        inspect::card_of,
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 3), ("Bear Cub", 3)]);
+    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+    pin_top(&mut s, &[GRIST, "Bear Cub"]);
+    activate(&mut s, walker, 0);
+    let card = card_of(&s, walker);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 2);
+    assert!(s.battlefield_permanents_named(0, GRIST).is_empty());
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        3,
+        "Grist herself plus the two milled cards"
+    );
+}
+
+/// Grist's -5 counts every creature card in your graveyard, and Grist in the
+/// graveyard is one: at 5 loyalty the cost kills her, so she counts herself
+/// when the ability resolves (Gatherer ruling 2021-06-18).
+#[test]
+fn cr_205_1b_grist_minus_five_counts_grist_in_the_graveyard() {
+    use crate::support::{
+        game::{plant_in_graveyard, put_onto_battlefield, set_counters},
+        play::{activate, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 3), ("Bear Cub", 3)]);
+    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 5);
+    plant_in_graveyard(&mut s, 0, GRIST);
+    plant_in_graveyard(&mut s, 0, "Bear Cub");
+    let before = s.life(1);
+    activate(&mut s, walker, 2);
+    settle(&mut s);
+    assert_eq!(
+        s.life(1),
+        before - 3,
+        "Bear Cub, the planted Grist, and Grist"
+    );
+}
+
+/// Grist's -2: the sacrifice is optional and only the reflexive trigger
+/// destroys a target, chosen after the sacrifice (Gatherer ruling 2021-06-18).
+#[test]
+fn cr_603_12_grist_minus_two_destroys_only_after_a_sacrifice() {
+    use crate::support::{
+        game::{put_onto_battlefield, set_counters},
+        play::{activate, choose, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 1), ("Bear Cub", 3)]);
+    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+    let fodder = put_onto_battlefield(&mut s, 0, "Bear Cub");
+    let victim = put_onto_battlefield(&mut s, 1, "Bear Cub");
+    let mut declined = s.clone();
+    activate(&mut declined, walker, 1);
+    resolve_top(&mut declined);
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert!(declined.game().state.permanents[victim].is_some());
+    assert!(declined.game().state.permanents[fodder].is_some());
+
+    activate(&mut s, walker, 1);
+    resolve_top(&mut s);
+    choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[fodder].is_none(), "sacrificed");
+    assert!(s.game().state.permanents[victim].is_none(), "destroyed");
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+}
+
 /// Nettlecyst's living weapon attaches its Germ before state-based actions,
 /// and the bonus counts every artifact and enchantment, itself included.
 #[test]

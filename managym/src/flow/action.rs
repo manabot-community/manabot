@@ -1099,6 +1099,34 @@ impl Game {
             Some(Decision::PartitionPiles {
                 looked,
                 next,
+                outcome: super::decision::PileOutcome::SacrificeChosen,
+                ..
+            }) => {
+                let pile = ["1", "2"].get(mode)?;
+                Some(format!(
+                    "Put {} in pile {pile}",
+                    self.observed_object_name(looked[*next])
+                ))
+            }
+            Some(Decision::ChoosePile {
+                looked,
+                face_up,
+                outcome: super::decision::PileOutcome::SacrificeChosen,
+                ..
+            }) => {
+                let pile = ["1", "2"].get(mode)?;
+                let names = super::decision::pile_members(looked, face_up, mode)
+                    .map(|object| self.observed_object_name(object))
+                    .collect::<Vec<_>>();
+                Some(if names.is_empty() {
+                    format!("Sacrifice empty pile {pile}")
+                } else {
+                    format!("Sacrifice pile {pile} ({})", names.join(", "))
+                })
+            }
+            Some(Decision::PartitionPiles {
+                looked,
+                next,
                 public,
                 ..
             }) => {

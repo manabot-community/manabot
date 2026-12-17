@@ -160,6 +160,8 @@ pub enum CounterKind {
     Valor,
     /// No rules meaning of its own; Palantír of Orthanc counts it.
     Influence,
+    /// No rules meaning of its own; Karn, Scion of Urza counts it.
+    Silver,
 }
 
 impl CounterKind {
@@ -235,6 +237,7 @@ impl CounterKind {
             CounterKind::Story => "story",
             CounterKind::Valor => "valor",
             CounterKind::Influence => "influence",
+            CounterKind::Silver => "silver",
         }
     }
 
@@ -273,7 +276,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 69] = [
+    pub const ALL: [CounterKind; 70] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -343,6 +346,7 @@ impl CounterKind {
         CounterKind::Story,
         CounterKind::Valor,
         CounterKind::Influence,
+        CounterKind::Silver,
     ];
 }
 

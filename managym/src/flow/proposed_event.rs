@@ -40,7 +40,7 @@ use crate::{
             PermanentLki, PlayerId, Target, Timestamp,
         },
         payment::How,
-        permanent::{CounterKind, Counters, SpellEntry},
+        permanent::{CounterKind, Counters, Permanent, SpellEntry},
         predicate::{CardPredicate, PredicateSource},
         zone::ZoneType,
     },
@@ -70,7 +70,7 @@ impl DiscardCause {
 
     pub(crate) fn effect(frame: &super::decision::EffectFrame) -> Self {
         Self::Effect {
-            controller: frame.resolving_controller.unwrap_or(frame.controller),
+            controller: frame.effect_controller(),
             source: frame.source_ref(),
         }
     }
@@ -2077,6 +2077,36 @@ impl Game {
         )
     }
 
+    /// CR 101.2 applies to sacrifices caused by effects, including pile choices.
+    pub(super) fn effect_sacrifice(
+        &self,
+        frame: &EffectFrame,
+        permanent: &Permanent,
+    ) -> Option<ProposedEvent> {
+        if self.opponent_effect_prohibits(
+            permanent.controller,
+            frame.effect_controller(),
+            &Modification::OpponentEffectsCantCauseSacrifice,
+        ) {
+            return None;
+        }
+        Some(ProposedEvent::Sacrifice {
+            target: permanent.object,
+        })
+    }
+
+    /// CR 701.9, 101.2: an opponent's spell or ability can't discard this card.
+    pub(crate) fn discard_prohibited(&self, object: ObjectId, cause: DiscardCause) -> bool {
+        let DiscardCause::Effect { controller, .. } = cause else {
+            return false;
+        };
+        self.opponent_effect_prohibits(
+            self.state[object].owner,
+            controller,
+            &Modification::OpponentEffectsCantCauseDiscard,
+        )
+    }
+
     pub(crate) fn discard_batch(
         &self,
         binding: EventBinding,
@@ -2087,6 +2117,7 @@ impl Game {
             binding,
             objects
                 .into_iter()
+                .filter(|&object| !self.discard_prohibited(object, cause))
                 .map(|object| self.discard_proposal(object, cause)),
         )
     }

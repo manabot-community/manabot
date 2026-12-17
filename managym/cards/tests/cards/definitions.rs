@@ -1207,6 +1207,7 @@ impl TargetAudit {
                 | Effect::Endure { .. }
                 | Effect::Investigate { .. }
                 | Effect::Fabricate { .. }
+                | Effect::Incubate { .. }
                 | Effect::LoseLife { .. }
                 | Effect::CreateEmblem { .. }
                 | Effect::CreateToken { .. }
@@ -2891,8 +2892,10 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Nine-Lives Familiar",
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
+            "Phelia, Exuberant Shepherd",
             "Push the Limit",
             "Random Encounter",
+            "Reflection of Kiki-Jiki",
             "Reigning Victor",
             "Roll-Roll-Roll-Roll",
             "Roll-Roll-Roll-Roll",
@@ -2906,6 +2909,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Stadium Headliner",
             "Systems Override",
             "Tasha Yar, Out of Time",
+            "Teferi, Hero of Dominaria",
             "Test of Priorities",
             "The Fire Crystal",
             "Touch the Spirit Realm",
@@ -3001,6 +3005,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Stolen Uniform",
             "Summon: Leviathan",
             "Summon: Leviathan",
+            "Tamiyo, Seasoned Scholar",
             "The Clone Saga",
             "The Inner Light",
             "The Last Ronin",

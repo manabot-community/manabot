@@ -7,6 +7,7 @@
 // `Game::cost_components` and its arms here.
 
 use super::history_reads::PlayerHistoryFact;
+use smallvec::SmallVec;
 use std::{
     borrow::{Borrow, Cow},
     collections::BTreeMap,
@@ -1671,7 +1672,7 @@ impl Game {
         parts: impl IntoIterator<Item = impl Borrow<CostComponent>>,
         reserved: Option<ObjectId>,
     ) -> bool {
-        let parts: smallvec::SmallVec<[_; 4]> = parts
+        let parts: SmallVec<[_; 4]> = parts
             .into_iter()
             .filter(|part| {
                 let part = part.borrow();
@@ -1979,6 +1980,35 @@ impl Game {
         }
     }
 
+    /// CR 101.2: an opponent's resolving spell or ability can't offer the
+    /// discard or sacrifice an "unless" payment owes. Entry and cost
+    /// payments are unaffected.
+    fn opponent_effect_bars_components(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &EffectFrame,
+        components: &[CostComponent],
+    ) -> bool {
+        if payment.entry.is_some() {
+            return false;
+        }
+        let cause = resolving.effect_controller();
+        use crate::state::effect::Modification;
+        components.iter().any(|component| {
+            let rule = match component {
+                CostComponent::Discard
+                | CostComponent::DiscardMatching(_)
+                | CostComponent::DiscardAtRandom
+                | CostComponent::DiscardHand => Modification::OpponentEffectsCantCauseDiscard,
+                CostComponent::Sacrifice(..) | CostComponent::SacrificePower { .. } => {
+                    Modification::OpponentEffectsCantCauseSacrifice
+                }
+                _ => return false,
+            };
+            self.opponent_effect_prohibits(payment.player, cause, &rule)
+        })
+    }
+
     /// Whether `payment.player` can pay every remaining component after the
     /// front one (e.g. a composite ward's life component after its mana).
     pub(crate) fn can_pay_remaining_tail(
@@ -1986,6 +2016,9 @@ impl Game {
         payment: &PaymentProgress,
         resolving: &EffectFrame,
     ) -> bool {
+        if self.opponent_effect_bars_components(payment, resolving, &payment.owed) {
+            return false;
+        }
         let source = payment.entry.or_else(|| resolving.source_ref());
         let mut discards = 0usize;
         for component in payment.owed.get(1..).unwrap_or(&[]) {
@@ -2091,6 +2124,7 @@ impl Game {
     ) -> bool {
         let (source, frame) = self.resolution_payment_frame(payment, resolving);
         self.can_pay_remaining_tail(payment, resolving)
+            && !self.opponent_effect_bars_components(payment, resolving, branch)
             && branch.iter().all(|part| {
                 self.can_pay_component(payment.player, source, &frame, part, &payment.receipt)
             })
@@ -2391,12 +2425,20 @@ impl Game {
     /// Graveyard cards to choose from, in definition order so
     /// interchangeable copies sit together; nothing unless `remaining` of
     /// them are there.
-    fn graveyard_choices(&self, mut cards: Vec<ObjectId>, remaining: u8) -> Vec<ObjectId> {
+    fn graveyard_choices(
+        &self,
+        cards: impl IntoIterator<Item = ObjectId>,
+        remaining: u8,
+    ) -> Vec<ObjectId> {
+        let mut cards: SmallVec<[_; 32]> = cards
+            .into_iter()
+            .map(|id| (self.state[id].definition_id, id))
+            .collect();
         if cards.len() < usize::from(remaining) {
             return Vec::new();
         }
-        cards.sort_unstable_by_key(|&id| (self.state[id].definition_id, id));
-        cards
+        cards.sort_unstable();
+        cards.into_iter().map(|(_, id)| id).collect()
     }
 
     /// A card source committed to moving for its own cost cannot also pay
@@ -2408,20 +2450,36 @@ impl Game {
         excluded: Option<ObjectId>,
         predicate: &'a CardPredicate,
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        let asker = Asker::if_present(source);
-        self.state
-            .zone_cards(ZoneType::Graveyard, player)
-            .map(|card| self.state.object_of(card))
-            .filter(move |object| Some(*object) != excluded)
-            .filter(move |object| self.object_matches_predicate(*object, predicate, asker))
+        self.graveyard_objects(player)
+            .filter(self.graveyard_exile_filter(source, excluded, predicate))
     }
 
-    fn graveyard_exile_cost<A: Borrow<EffectiveActivation>>(
+    fn graveyard_objects(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+        self.state
+            .zones
+            .zone_objects(ZoneType::Graveyard, player)
+            .card_objects(&self.state.objects)
+            .map(|(object, _)| object)
+    }
+
+    fn graveyard_exile_filter<'a>(
+        &'a self,
+        source: Option<ObjectId>,
+        excluded: Option<ObjectId>,
+        predicate: &'a CardPredicate,
+    ) -> impl Fn(&ObjectId) -> bool + 'a {
+        let asker = Asker::if_present(source);
+        let unconstrained = predicate.is_default();
+        move |&object| {
+            Some(object) != excluded
+                && (unconstrained || self.object_matches_predicate(object, predicate, asker))
+        }
+    }
+
+    fn graveyard_exile_source<A: Borrow<EffectiveActivation>>(
         &self,
         operation: &Operation<A>,
-        predicate: &CardPredicate,
-        count: u8,
-    ) -> GraveyardExile {
+    ) -> (Option<ObjectId>, Option<ObjectId>) {
         let source = self.payment_source_object(operation);
         // A spell on the stack cannot pay its own exile cost (CR 601.2a).
         // A card activating in its graveyard can, unless another cost moves it.
@@ -2433,12 +2491,7 @@ impl Game {
             }
             _ => source,
         };
-        GraveyardExile {
-            count,
-            predicate: Box::new(predicate.clone()),
-            source,
-            excluded,
-        }
+        (source, excluded)
     }
 
     /// The exile cost when mana abilities must supply more matching cards
@@ -2471,7 +2524,13 @@ impl Game {
         // Each card a chosen discard or sacrifice is about to put there is
         // one more the cost may exile (CR 601.2h).
         let count = count.saturating_sub(u8::try_from(arrivals).unwrap_or(u8::MAX));
-        let cost = self.graveyard_exile_cost(operation, predicate, count);
+        let (source, excluded) = self.graveyard_exile_source(operation);
+        let cost = GraveyardExile {
+            count,
+            predicate: Box::new(predicate.clone()),
+            source,
+            excluded,
+        };
         (!self.graveyard_holds(player, &cost)).then_some(cost)
     }
 
@@ -2541,22 +2600,41 @@ impl Game {
             | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => (predicate, 0),
             _ => return Vec::new(),
         };
-        let cost = self.graveyard_exile_cost(&payment.operation, predicate, remaining);
-        let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
-        // CR 601.2h: a card a chosen discard or sacrifice is about to put in
-        // the graveyard is one more the cost may exile.
-        let asker = Asker::if_present(cost.source);
-        let arriving = self
-            .graveyard_arrivals(player, payment)
-            .into_iter()
-            .filter(|object| Some(*object) != cost.excluded)
-            .filter(|object| self.object_matches_predicate(*object, &cost.predicate, asker));
-        let matches = self
-            .graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
-            .filter(|card| !reserved.contains(card))
+        self.graveyard_choices(
+            self.pending_graveyard_matches(player, payment, predicate),
+            remaining,
+        )
+    }
+
+    fn pending_graveyard_matches<'a>(
+        &'a self,
+        player: PlayerId,
+        payment: &'a Payment,
+        predicate: &'a CardPredicate,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        let (source, excluded) = self.graveyard_exile_source(&payment.operation);
+        let reserved: SmallVec<[_; 8]> = reserved_graveyard_exiles(&payment.receipt).collect();
+        let present = self
+            .graveyard_objects(player)
+            .filter(move |card| !reserved.contains(card));
+        // CR 601.2h: a chosen discard or sacrifice can supply another card.
+        let arriving = std::iter::once_with(move || {
+            if payment.stage != CostStage::ChosenCostsMade
+                && payment
+                    .receipt
+                    .contributions()
+                    .iter()
+                    .any(|paid| matches!(paid.how, How::Sacrificed | How::Discarded))
+            {
+                self.graveyard_arrivals(player, payment)
+            } else {
+                Vec::new()
+            }
+        })
+        .flatten();
+        present
             .chain(arriving)
-            .collect();
-        self.graveyard_choices(matches, remaining)
+            .filter(self.graveyard_exile_filter(source, excluded, predicate))
     }
 
     /// Cards available for delve or forage, in graveyard order (CR 111.8).
@@ -2710,7 +2788,7 @@ impl Game {
         receipt: &PaymentReceipt,
         picked: Option<(ObjectId, CounterKind)>,
     ) -> bool {
-        let demands: smallvec::SmallVec<[_; 2]> = parts
+        let demands: SmallVec<[_; 2]> = parts
             .iter()
             .filter_map(|part| match part.borrow() {
                 CostComponent::RemoveCounters {
@@ -3410,7 +3488,32 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
     ) -> Result<(), AgentError> {
-        let mut payment = self.pending_payment(player)?.clone();
+        let payment = self.pending_payment(player)?;
+        if let CostComponent::ExileFromGraveyard {
+            predicate,
+            remaining,
+        } = &payment.owed[0]
+        {
+            // Execution needs membership and enough matches to finish, in any order.
+            let mut found = false;
+            let valid = self
+                .pending_graveyard_matches(player, payment, predicate)
+                .enumerate()
+                .any(|(i, candidate)| {
+                    found |= candidate == object;
+                    found && i + 1 >= usize::from(*remaining)
+                });
+            if !valid {
+                return Err(AgentError(
+                    "not a graveyard card this cost can exile".into(),
+                ));
+            }
+            let Some(PendingChoice::Pay { payment, .. }) = self.pending_choice.take() else {
+                return Err(AgentError("no cost payment is pending".into()));
+            };
+            return self.choose_graveyard_exile(player, *payment, object);
+        }
+        let mut payment = payment.clone();
         let permanent = self.state.permanent_of(object);
         let reserve_exile = |payment: &mut Payment| {
             if !self
@@ -3609,17 +3712,7 @@ impl Game {
                     }
                 }
             }
-            CostComponent::ExileFromGraveyard { .. } => {
-                if !self
-                    .graveyard_exile_objects(player, &payment)
-                    .contains(&object)
-                {
-                    return Err(AgentError(
-                        "not a graveyard card this cost can exile".into(),
-                    ));
-                }
-                return self.choose_graveyard_exile(player, payment, object);
-            }
+            CostComponent::ExileFromGraveyard { .. } => unreachable!("handled before cloning"),
             CostComponent::ExileFromGraveyardSymbols {
                 predicate,
                 color,
@@ -4098,9 +4191,7 @@ impl Game {
         self.commit_announced_taps(&payment)?;
         for object in payment.receipt.paid_as(How::Unattached).collect::<Vec<_>>() {
             if let Some(id) = self.state.permanent_of(object) {
-                if let Some(permanent) = self.state.permanents[id].as_mut() {
-                    permanent.attached_to = None;
-                }
+                self.detach_permanent(id);
             }
         }
         let life = payment.life();

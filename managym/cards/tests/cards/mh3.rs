@@ -2882,6 +2882,265 @@ fn ocelot_pride_token_copies_trigger_their_enters_abilities() {
     );
 }
 
+const PHELIA: &str = "Phelia, Exuberant Shepherd";
+
+/// Attacks: exile another target nonland permanent; it returns at the next end
+/// step under its owner's control, and Phelia grows only when that is you.
+fn phelia_flickers(victim_side: usize) -> (Scenario, PermanentId, ObjectId) {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, settle},
+    };
+    let mut s = five_color_setup(&[PHELIA, "Gray Ogre"]);
+    let phelia = s.force_permanent_on_battlefield(0, PHELIA);
+    clear_summoning_sickness(&mut s, phelia);
+    let victim = s.force_permanent_on_battlefield(victim_side, "Gray Ogre");
+    let card = card_of(&s, victim);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, phelia);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    (s, phelia, card)
+}
+
+#[test]
+fn phelia_returns_your_permanent_and_grows() {
+    let (s, phelia, card) = phelia_flickers(0);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(s.game().characteristics(phelia).pt(), (3, 3));
+}
+
+#[test]
+fn phelia_returns_an_opponents_permanent_without_growing() {
+    let (s, phelia, card) = phelia_flickers(1);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(s.game().characteristics(phelia).pt(), (2, 2));
+}
+
+/// Ruling 2024-06-07: the exiled card returns at the end step even if Phelia
+/// has left the battlefield.
+#[test]
+fn phelia_leaving_still_returns_the_exiled_card_at_the_end_step() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        play::{attack_with, settle},
+    };
+    let mut s = five_color_setup(&[PHELIA, "Gray Ogre"]);
+    let phelia = s.force_permanent_on_battlefield(0, PHELIA);
+    clear_summoning_sickness(&mut s, phelia);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, victim);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, phelia);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let phelia_card = card_of(&s, phelia);
+    move_card(&mut s, phelia_card, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}
+
+const TAMIYO_STUDENT: &str = "Tamiyo, Inquisitive Student";
+const TAMIYO_SCHOLAR: &str = "Tamiyo, Seasoned Scholar";
+
+/// Drawing a third card in a turn exiles Tamiyo and returns her as a
+/// planeswalker with her printed loyalty (CR 712.14).
+#[test]
+fn tamiyo_inquisitive_student_transforms_on_the_third_draw_of_a_turn() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest"]);
+    s.force_permanent_on_battlefield(0, TAMIYO_STUDENT);
+    s.game_mut().draw_cards(PlayerId(0), 2);
+    assert!(s.battlefield_permanents_named(0, TAMIYO_STUDENT).len() == 1);
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    settle(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, TAMIYO_STUDENT).is_empty());
+    let walker = permanent_named(&s, TAMIYO_SCHOLAR);
+    assert_eq!(
+        s.game().state.permanents[walker]
+            .as_ref()
+            .unwrap()
+            .counters
+            .get(CounterKind::Loyalty),
+        2
+    );
+}
+
+/// −7 draws half the library rounded up and gives no maximum hand size.
+#[test]
+fn tamiyo_seasoned_scholar_minus_seven_draws_half_the_library_and_lifts_the_hand_limit() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest"]);
+    s.force_permanent_on_battlefield(0, TAMIYO_STUDENT);
+    s.game_mut().draw_cards(PlayerId(0), 3);
+    settle(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, TAMIYO_SCHOLAR);
+    crate::support::game::set_counters(&mut s, walker, CounterKind::Loyalty, 7);
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    let library_before = s.zone_size(0, ZoneType::Library);
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, walker, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let drawn = (library_before + 1) / 2;
+    s.assert_zone_size(0, ZoneType::Hand, hand_before + drawn);
+    s.assert_zone_size(0, ZoneType::Library, library_before - drawn);
+}
+
+/// Tamiyo, Seasoned Scholar on the battlefield with 7 loyalty during player 0's
+/// precombat main phase.
+fn scholar_at_seven(s: &mut Scenario) -> PermanentId {
+    use managym::state::permanent::CounterKind;
+    s.force_permanent_on_battlefield(0, TAMIYO_STUDENT);
+    s.game_mut().draw_cards(PlayerId(0), 3);
+    settle(s);
+    resolve_top(s);
+    settle(s);
+    let walker = permanent_named(s, TAMIYO_SCHOLAR);
+    crate::support::game::set_counters(s, walker, CounterKind::Loyalty, 7);
+    crate::support::play::next_precombat_main_of(s, 0);
+    walker
+}
+
+/// Ruling [2024-06-07]: the returned planeswalker may use a loyalty ability
+/// the turn she enters, but only at sorcery timing.
+#[test]
+fn tamiyo_seasoned_scholar_activates_the_turn_she_enters_only_at_sorcery_timing() {
+    use crate::support::inspect::can_activate;
+    let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest"]);
+    s.force_permanent_on_battlefield(0, TAMIYO_STUDENT);
+    s.game_mut().draw_cards(PlayerId(0), 3);
+    settle(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, TAMIYO_SCHOLAR);
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    assert!(can_activate(&s, walker), "main phase, empty stack");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, walker), "not during combat");
+}
+
+/// Ruling [2024-06-07]: a transform effect on the front-face creature makes a
+/// planeswalker with no loyalty counters, which goes to the graveyard.
+#[test]
+fn tamiyo_inquisitive_student_transformed_by_a_spell_dies_without_loyalty() {
+    use managym::state::ability::{Effect, ObjectSelector, TargetSpec};
+    let mut s = five_color_setup(&[TAMIYO_STUDENT, "Unsummon"]);
+    let student = s.force_permanent_on_battlefield(0, TAMIYO_STUDENT);
+    let card = card_of(&s, student);
+    let spell = crate::support::game::move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::Transform {
+        what: ObjectSelector::target(TargetSpec::creature()),
+        may: false,
+    }]
+    .into();
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(student)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, TAMIYO_SCHOLAR).is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Ruling [2024-06-07]: the emblem's "no maximum hand size" and Necrodominance's
+/// "maximum hand size is five" apply in timestamp order.
+#[test]
+fn tamiyo_seasoned_scholar_emblem_and_necrodominance_apply_in_timestamp_order() {
+    for emblem_first in [true, false] {
+        let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest", "Necrodominance"]);
+        let walker = scholar_at_seven(&mut s);
+        if emblem_first {
+            activate(&mut s, walker, 2);
+            resolve_top(&mut s);
+            settle(&mut s);
+            s.force_permanent_on_battlefield(0, "Necrodominance");
+        } else {
+            s.force_permanent_on_battlefield(0, "Necrodominance");
+            activate(&mut s, walker, 2);
+            resolve_top(&mut s);
+            settle(&mut s);
+        }
+        let expected = if emblem_first { Some(5) } else { None };
+        assert_eq!(
+            s.game().maximum_hand_size(PlayerId(0)),
+            expected,
+            "emblem_first={emblem_first}"
+        );
+    }
+}
+
+/// Ruling [2024-06-07]: the back face's color indicator makes Tamiyo green and blue.
+#[test]
+fn tamiyo_seasoned_scholar_is_green_and_blue() {
+    use managym::state::mana::Color;
+    let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest"]);
+    let walker = scholar_at_seven(&mut s);
+    let colors = s.game().characteristics(walker).colors.clone();
+    assert_eq!(colors, [Color::Blue, Color::Green].into_iter().collect());
+}
+
+/// +2: a creature attacking its controller's opponent gets -1/-0; the trigger
+/// is not limited to the turn it was activated.
+#[test]
+fn tamiyo_seasoned_scholar_plus_two_shrinks_creatures_attacking_you() {
+    use crate::support::{game::clear_summoning_sickness, inspect::counters_of, play::choose};
+    use managym::{flow::combat::AttackTarget, state::permanent::CounterKind};
+    let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest", "Gray Ogre"]);
+    let walker = scholar_at_seven(&mut s);
+    let at_player = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let at_walker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, at_player);
+    clear_summoning_sickness(&mut s, at_walker);
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let loyalty = counters_of(&s, walker, CounterKind::Loyalty);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let tamiyo = s.game().permanent_object(walker).unwrap();
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack, .. }
+                if (*permanent == at_player && *attack == Some(AttackTarget::Player(PlayerId(0))))
+                    || (*permanent == at_walker && *attack == Some(AttackTarget::Permanent(tamiyo))))
+        });
+    }
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    s.assert_life(0, 19);
+    assert_eq!(
+        counters_of(&s, walker, CounterKind::Loyalty),
+        loyalty - 1,
+        "a creature attacking the planeswalker is shrunk too"
+    );
+}
+
+/// -3: a green card returned this way adds one mana of any color, not five.
+#[test]
+fn tamiyo_seasoned_scholar_minus_three_adds_one_mana_for_a_green_card_only() {
+    use crate::support::game::plant_in_graveyard;
+    for (card, mana) in [("Giant Growth", 1), ("Lightning Bolt", 0)] {
+        let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest", card]);
+        let walker = scholar_at_seven(&mut s);
+        let spell = plant_in_graveyard(&mut s, 0, card);
+        activate(&mut s, walker, 1);
+        assert!(s.choose_target(Target::GraveyardCard(spell)));
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand), "{card}");
+        assert_eq!(s.game().state.players[0].mana_pool.total(), mana, "{card}");
+    }
+}
+
 mod nethergoyf {
     use super::*;
     use crate::support::{

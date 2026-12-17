@@ -1098,7 +1098,12 @@ mod tests {
                                 ..
                             },
                             None
-                            | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak | PlayKeyword::Escape),
+                            | Some(
+                                PlayKeyword::Mayhem
+                                | PlayKeyword::Sneak
+                                | PlayKeyword::Escape
+                                | PlayKeyword::Retrace,
+                            ),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (

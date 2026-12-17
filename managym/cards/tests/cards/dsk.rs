@@ -1678,3 +1678,545 @@ mod fear_of_missing_out {
         );
     }
 }
+
+const KAITO: &str = "Kaito, Bane of Nightmares";
+
+fn kaito_with(
+    s: &mut crate::support::game::Scenario,
+    player: usize,
+) -> managym::state::game_object::PermanentId {
+    let walker = s.force_permanent_on_battlefield(player, KAITO);
+    crate::support::game::set_counters(s, walker, CounterKind::Loyalty, 4);
+    walker
+}
+
+/// During your turn, with a loyalty counter, Kaito is a 3/4 Ninja creature
+/// with hexproof and no longer a planeswalker (CR 205.1a); on the opponent's turn he is
+/// neither a creature nor hexproof.
+#[test]
+fn kaito_bane_of_nightmares_is_a_hexproof_ninja_only_on_your_turn() {
+    use crate::support::play::next_precombat_main_of;
+    let mut s = five_color_setup(&[KAITO]);
+    let walker = kaito_with(&mut s, 0);
+    {
+        let view = s.game().characteristics(walker);
+        assert!(view.is_creature() && view.has_subtype("Ninja"));
+        assert!(!view.types.is_planeswalker() && !view.has_subtype("Kaito"));
+        assert_eq!(view.pt(), (3, 4));
+        assert!(view.keywords.has(managym::state::card::Keyword::Hexproof));
+    }
+    next_precombat_main_of(&mut s, 1);
+    let view = s.game().characteristics(walker);
+    assert!(!view.is_creature());
+    assert!(!view.keywords.has(managym::state::card::Keyword::Hexproof));
+}
+
+/// −2: tap target creature and put two stun counters on it.
+#[test]
+fn kaito_bane_of_nightmares_minus_two_taps_and_stuns() {
+    use crate::support::{
+        inspect::tapped,
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[KAITO, "Gray Ogre"]);
+    let walker = kaito_with(&mut s, 0);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, walker, 3);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 2);
+}
+
+/// +1 emblem: Ninjas you control get +1/+1 (CR 114.2), including Kaito himself
+/// while he is a Ninja creature on your turn.
+#[test]
+fn kaito_bane_of_nightmares_emblem_gives_ninjas_plus_one() {
+    use crate::support::play::{activate, resolve_top, settle};
+    let mut s = five_color_setup(&[KAITO]);
+    let walker = kaito_with(&mut s, 0);
+    activate(&mut s, walker, 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(walker).pt(), (4, 5));
+}
+
+/// CR 702.49a: Kaito, a planeswalker card, ninjutsus in tapped and attacking
+/// the returned attacker's defender, without an attack trigger.
+#[test]
+fn kaito_bane_of_nightmares_ninjutsus_in_attacking() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+        inspect::tapped,
+        play::{activate_card, attack_with, choose, settle},
+    };
+    use managym::agent::action::Action;
+    let mut s = combat_priority_setup(&[KAITO, "Serra Angel"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let defender = s.game().state.combat.as_ref().unwrap().defender(angel);
+    let kaito = force_new_card_in_hand(&mut s, 0, KAITO);
+    s.set_player_mana_pool(0, "1UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, kaito, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let on_field = s.battlefield_permanents_named(0, KAITO);
+    assert_eq!(on_field.len(), 1);
+    assert!(tapped(&s, on_field[0]));
+    assert_eq!(
+        s.game()
+            .state
+            .combat
+            .as_ref()
+            .unwrap()
+            .defender(on_field[0]),
+        defender
+    );
+    assert!(counters_of(&s, on_field[0], CounterKind::Loyalty) > 0);
+}
+
+/// Kaito's 0 ability asks whether each opponent lost life this turn, not what
+/// their life total did: gaining 2 and losing 1 still draws.
+#[test]
+fn kaito_bane_of_nightmares_zero_counts_life_lost_even_after_a_net_gain() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::hand,
+        play::{activate, cast_card, resolve_top, settle},
+    };
+    use managym::state::ability::{Effect, PlayerSelector};
+    let mut s = five_color_setup(&[KAITO, "Unsummon"]);
+    let walker = kaito_with(&mut s, 0);
+    let spell = move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::GainLife {
+            who: PlayerSelector::EachOpponent,
+            amount: 2.into(),
+        },
+        Effect::LoseLife {
+            player: PlayerSelector::EachOpponent,
+            amount: 1.into(),
+        },
+    ]
+    .into();
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 21);
+    let before = hand(&s, 0).len();
+    activate(&mut s, walker, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// While Kaito is a creature, damage is marked on him and removes no loyalty
+/// counters, and his loyalty abilities can still be activated.
+#[test]
+fn kaito_bane_of_nightmares_creature_damage_leaves_loyalty_and_abilities() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::can_activate,
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::ability::{Effect, ObjectSelector, TargetSpec};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[KAITO, "Unsummon"]);
+    let walker = kaito_with(&mut s, 0);
+    let spell = move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::deal_damage(
+        2,
+        ObjectSelector::target(TargetSpec::creature()),
+    )]
+    .into();
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(walker)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[walker].as_ref().unwrap().damage,
+        2
+    );
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 4);
+    assert!(s.game().characteristics(walker).is_creature());
+    assert!(can_activate(&s, walker));
+}
+
+/// Ruling: the Ninja enters attacking without ever being declared as an
+/// attacker, so "whenever a creature you control attacks" does not see it.
+#[test]
+fn kaito_bane_of_nightmares_ninjutsu_does_not_trigger_attack_abilities() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+        play::{activate_card, attack_with, settle},
+    };
+    let mut s = combat_priority_setup(&[KAITO, "Serra Angel", "Beastmaster Ascension"]);
+    let ascension = s.force_permanent_on_battlefield(0, "Beastmaster Ascension");
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let quest = counters_of(&s, ascension, CounterKind::Quest);
+    assert_eq!(quest, 1, "the declared attacker triggered the Ascension");
+    let kaito = force_new_card_in_hand(&mut s, 0, KAITO);
+    s.set_player_mana_pool(0, "1UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, kaito, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, KAITO).len(), 1);
+    assert_eq!(counters_of(&s, ascension, CounterKind::Quest), quest);
+}
+
+mod slice_7 {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_library_top},
+        inspect::{permanent_of, zone_of},
+        play::{bolt, cast, enter_and_settle, resolve_top, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    /// CR 614.1c: dying as a creature returns Curiosity as a noncreature
+    /// enchantment, and a creature's combat damage no longer needs it alive.
+    #[test]
+    fn enduring_curiosity_returns_as_an_enchantment() {
+        let mut s = five_color_setup(&["Enduring Curiosity", "Lightning Bolt"]);
+        let id = s.force_permanent_on_battlefield(0, "Enduring Curiosity");
+        bolt(&mut s, id);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Enduring Curiosity");
+        assert_eq!(back.len(), 1);
+        let chars = s.game().characteristics(back[0]);
+        assert!(!chars.is_creature());
+    }
+
+    /// Rulings: the returned Enduring is only an Enchantment, with none of its
+    /// creature types (CR 205.3d, 614.1c).
+    #[test]
+    fn enduring_curiosity_and_innocence_return_without_creature_types() {
+        for (name, types) in [
+            ("Enduring Curiosity", ["Cat", "Glimmer"]),
+            ("Enduring Innocence", ["Sheep", "Glimmer"]),
+        ] {
+            let mut s = five_color_setup(&[name, "Lightning Bolt"]);
+            let id = s.force_permanent_on_battlefield(0, name);
+            bolt(&mut s, id);
+            settle(&mut s);
+            let back = s.battlefield_permanents_named(0, name);
+            assert_eq!(back.len(), 1, "{name} returned");
+            let c = s.game().characteristics(back[0]);
+            assert!(c.types.is_enchantment() && !c.types.is_creature());
+            for t in types {
+                assert!(!c.has_subtype(t), "{name} lost {t}");
+            }
+        }
+    }
+
+    /// Ruling: a token copy of an Enduring creature does not return.
+    #[test]
+    fn enduring_curiosity_and_innocence_token_copies_do_not_return() {
+        for name in ["Enduring Curiosity", "Enduring Innocence"] {
+            let mut s = five_color_setup(&[name, "Electroduplicate", "Lightning Bolt"]);
+            let original = s.force_permanent_on_battlefield(0, name);
+            cast(&mut s, "Electroduplicate");
+            assert!(s.choose_target(Target::Permanent(original)));
+            settle(&mut s);
+            let copies: Vec<_> = s
+                .battlefield_permanents_named(0, name)
+                .into_iter()
+                .filter(|&p| p != original)
+                .collect();
+            assert_eq!(copies.len(), 1, "{name} token copy entered");
+            bolt(&mut s, copies[0]);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, name), vec![original]);
+        }
+    }
+
+    #[test]
+    fn enduring_innocence_returns_as_an_enchantment() {
+        let mut s = five_color_setup(&["Enduring Innocence", "Lightning Bolt"]);
+        let id = s.force_permanent_on_battlefield(0, "Enduring Innocence");
+        bolt(&mut s, id);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Enduring Innocence");
+        assert_eq!(back.len(), 1);
+        assert!(!s.game().characteristics(back[0]).is_creature());
+    }
+
+    /// Innocence draws once for a small creature entering, not for a big one.
+    #[test]
+    fn enduring_innocence_draws_for_small_creatures_once_a_turn() {
+        let mut s = five_color_setup(&[
+            "Enduring Innocence",
+            "Craw Wurm",
+            "Gray Ogre",
+            "Runeclaw Bear",
+        ]);
+        s.force_permanent_on_battlefield(0, "Enduring Innocence");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Craw Wurm");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        enter_and_settle(&mut s, "Runeclaw Bear");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// Ruling 2024-09-20: the power is checked as the creature enters, counters
+    /// included; a later pump while the draw is on the stack does not matter.
+    #[test]
+    fn enduring_innocence_reads_power_on_entering_including_counters() {
+        use crate::support::{game::until_end_of_turn, inspect::library_card, play::resolve_top};
+        use managym::state::effect::Modification;
+        let mut s = five_color_setup(&["Enduring Innocence", "Graft Surgeon", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Enduring Innocence");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Graft Surgeon");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand,
+            "2 power plus its entering counter is 3"
+        );
+        let ogre = library_card(&s, 0, "Gray Ogre");
+        crate::support::game::move_card(&mut s, ogre, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let ogre = permanent_of(&s, ogre).expect("Gray Ogre entered");
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::ModifyPt {
+                power: 3,
+                toughness: 3,
+            },
+        );
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// "Any other target": the Nemesis is never offered as its own redirect target.
+    #[test]
+    fn screaming_nemesis_cannot_target_itself() {
+        let mut s = five_color_setup(&["Screaming Nemesis", "Lightning Bolt"]);
+        let nemesis = s.force_permanent_on_battlefield(0, "Screaming Nemesis");
+        bolt(&mut s, nemesis);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                managym::agent::action::Action::ChooseTarget { target, .. } => Some(*target),
+                _ => None,
+            })
+            .collect();
+        assert!(!offered.contains(&Target::Permanent(nemesis)));
+        assert!(offered.contains(&Target::Player(PlayerId(1))));
+    }
+
+    /// Damage dealt to the Nemesis is dealt to another target, and a damaged
+    /// player can't gain life afterward.
+    #[test]
+    fn screaming_nemesis_redirects_damage_and_stops_lifegain() {
+        let mut s = five_color_setup(&["Screaming Nemesis", "Lightning Bolt"]);
+        let nemesis = s.force_permanent_on_battlefield(0, "Screaming Nemesis");
+        let life = s.life(1);
+        bolt(&mut s, nemesis);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.life(1), life - 3);
+        let _ = (
+            clear_summoning_sickness,
+            pin_library_top,
+            permanent_of,
+            zone_of,
+            cast,
+            resolve_top,
+            ZoneType::Exile,
+        );
+    }
+
+    /// Opponent (player 1) is dealt 3 by a Screaming Nemesis redirect and the
+    /// Nemesis is gone; the scenario is ready to cast a custom player-0 spell.
+    fn cursed_opponent() -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Screaming Nemesis", "Lightning Bolt", "Unsummon"]);
+        let nemesis = s.force_permanent_on_battlefield(0, "Screaming Nemesis");
+        bolt(&mut s, nemesis);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.life(1), 17);
+        assert!(s
+            .battlefield_permanents_named(0, "Screaming Nemesis")
+            .is_empty());
+        s
+    }
+
+    fn cast_effects(
+        s: &mut crate::support::game::Scenario,
+        effects: Vec<managym::state::ability::Effect>,
+    ) {
+        use crate::support::{game::move_to_hand, play::cast_card};
+        let spell = move_to_hand(s, "Unsummon");
+        s.game_mut().state[spell].spell_effects = effects.into();
+        s.set_player_mana_pool(0, "U");
+        cast_card(s, spell);
+        resolve_top(s);
+        settle(s);
+    }
+
+    /// The player stays unable to gain life after the Nemesis has left the
+    /// battlefield; the rest of a life-gain spell still happens.
+    #[test]
+    fn screaming_nemesis_curse_outlasts_it_and_spares_the_rest_of_the_spell() {
+        use managym::state::ability::{Effect, PlayerSelector};
+        let mut s = cursed_opponent();
+        cast_effects(
+            &mut s,
+            vec![
+                Effect::GainLife {
+                    who: PlayerSelector::EachOpponent,
+                    amount: 5.into(),
+                },
+                Effect::LoseLife {
+                    player: PlayerSelector::EachOpponent,
+                    amount: 1.into(),
+                },
+            ],
+        );
+        assert_eq!(
+            s.life(1),
+            16,
+            "no life gained, the life loss still resolved"
+        );
+    }
+
+    /// Setting a life total higher than the current one is a life gain.
+    #[test]
+    fn screaming_nemesis_curse_blocks_raising_a_life_total() {
+        use managym::state::ability::{Effect, PlayerSelector};
+        let mut s = cursed_opponent();
+        cast_effects(
+            &mut s,
+            vec![Effect::SetLifeTotal {
+                who: PlayerSelector::EachOpponent,
+                amount: 40.into(),
+            }],
+        );
+        assert_eq!(s.life(1), 17);
+        cast_effects(
+            &mut s,
+            vec![Effect::SetLifeTotal {
+                who: PlayerSelector::EachOpponent,
+                amount: 5.into(),
+            }],
+        );
+        assert_eq!(s.life(1), 5, "lowering the total is unaffected");
+    }
+
+    /// Damage from two blockers at once is one trigger with one target taking
+    /// the combined amount.
+    #[test]
+    fn screaming_nemesis_double_block_triggers_once_for_the_total() {
+        use crate::support::{
+            game::combat_priority_setup,
+            play::{attack_with, choose},
+        };
+        use managym::{
+            agent::action::{Action, ActionSpaceKind},
+            flow::turn::StepKind,
+        };
+        let mut s = combat_priority_setup(&["Screaming Nemesis", "Gray Ogre", "Gray Ogre"]);
+        let nemesis = s.force_permanent_on_battlefield(0, "Screaming Nemesis");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, nemesis);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        for _ in 0..2 {
+            choose(&mut s, |a| {
+                matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        attacker: Some(_),
+                        ..
+                    }
+                )
+            });
+        }
+        while s.action_space().kind != ActionSpaceKind::ChooseTarget {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority => s.pass_priority(),
+                ActionSpaceKind::Modal => crate::support::play::choose_mode(&mut s, 0),
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_ne!(
+            s.action_space().kind,
+            ActionSpaceKind::ChooseTarget,
+            "one trigger"
+        );
+        assert_eq!(s.life(1), 16, "two Ogres dealt 4 in a single trigger");
+    }
+
+    /// The additional cost needs six cards in your graveyard (CR 601.2b).
+    #[test]
+    fn abhorrent_oculus_needs_six_graveyard_cards_to_cast() {
+        use crate::support::{game::plant_in_graveyard, play::castable};
+        let mut s = five_color_setup(&["Abhorrent Oculus", "Forest", "Island"]);
+        let oculus = crate::support::game::force_new_card_in_hand(&mut s, 0, "Abhorrent Oculus");
+        for land in ["Forest", "Forest", "Forest", "Island", "Island"] {
+            plant_in_graveyard(&mut s, 0, land);
+        }
+        assert!(!castable(&mut s, oculus));
+        plant_in_graveyard(&mut s, 0, "Island");
+        assert!(castable(&mut s, oculus));
+    }
+}
+
+/// CR 701.40 / 712.11 / 702.37e: a manifested double-faced card is a
+/// face-down 2/2 that can be turned up by its front face's mana cost.
+#[test]
+fn a_manifested_double_faced_card_turns_up_as_its_front_face() {
+    use crate::support::{
+        inspect::{now, permanent_named},
+        play::{cast, choose, resolve_top, select_card},
+    };
+    use managym::{agent::action::Action, state::player::ManaPayment};
+
+    let mut s = five_color_setup(&["Manifest Dread", "Jace, Vryn's Prodigy"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Manifest Dread");
+    let [jace, _] = pin_top(&mut s, &["Jace, Vryn's Prodigy", "Forest"])
+        .try_into()
+        .unwrap();
+    resolve_top(&mut s);
+    select_card(&mut s, jace);
+    let object = now(&s, jace);
+    let id = s.game().lookup_current_permanent(object).unwrap();
+    assert!(s.game().state[object].is_face_down());
+    let face_down = s.game().characteristics(id);
+    assert_eq!((face_down.power, face_down.toughness), (2, 2));
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |action| matches!(action, Action::TurnFaceUp { object: chosen, .. } if *chosen == object),
+    );
+    assert!(!s.game().state[object].is_face_down());
+    assert_eq!(s.game().state[object].name, "Jace, Vryn's Prodigy");
+    let _ = permanent_named(&s, "Jace, Vryn's Prodigy");
+}
