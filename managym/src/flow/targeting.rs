@@ -331,10 +331,7 @@ impl Game {
             Some((object, cast)) => {
                 self.face_targeting_source(player, cast.spell(&self.state[object]))
             }
-            None => match identity {
-                Some(identity) => self.targeting_source(player, identity.object()),
-                None => crate::flow::resolution::TargetingSource::dungeon_room(player),
-            },
+            None => self.ability_targeting_source(player, identity),
         };
         let linked_set = match context.producer {
             TargetProducer::Activation { ability, .. } => ability.linked_set,
