@@ -2919,6 +2919,7 @@ fn decompose_foldable_action(action: &Action) -> Option<(ActionShell, FoldSubjec
 
 impl Game {
     /// Pair each candidate with whether live rules state names it individually.
+    #[cfg(test)]
     pub(super) fn object_references<'a>(
         &'a self,
         objects: &'a [ObjectId],

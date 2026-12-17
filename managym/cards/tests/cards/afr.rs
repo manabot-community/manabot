@@ -258,6 +258,7 @@ fn deadly_dispute_additional_sacrifice_uses_delve_from_teval() {
         spell
             .spent
             .contributed(How::Exiled, Toward::Delve)
+            .map(|paid| s.game().state.zones.successor(paid).unwrap())
             .collect::<Vec<_>>(),
         [now(&s, giant)]
     );
@@ -296,6 +297,7 @@ fn deadly_dispute_delves_the_creature_it_sacrifices() {
         spell
             .spent
             .contributed(How::Exiled, Toward::Delve)
+            .map(|paid| s.game().state.zones.successor(paid).unwrap())
             .collect::<Vec<_>>(),
         [now(&s, ogre)]
     );
