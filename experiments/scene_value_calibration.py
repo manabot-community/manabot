@@ -570,12 +570,18 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 def report() -> Report:
     return Report(
         title="Scene V(s) calibration screen: filter_scope=actor, WDL (3-bin), and HL-Gauss",
+        verdict="rejected",
         summary=(
-            "Pre-run design for a 5-arm, 3.0-active-hour Colab G4 screen on "
-            "standing Scene w256l12-p6 testing whether removing critic advantage "
-            "censoring (filter_scope=actor) and replacing the scalar MSE value "
-            "head with 3-bin WDL or 21-bin HL-Gauss improves Real-Game Value Lens "
-            "calibration (gap_mse, RMSE, Brier, ECE) and held-out TLA play."
+            "Keep standing Scene defaults (filter_scope=actor_critic, linear scalar MSE). "
+            "At 3.0 active hours on shared Colab G4 (~$3.62 total, $0 M4 Max MLX scoring), "
+            "control led held-out TLA play vs native-v4 (65.62% [60.55, 70.70]), beat all "
+            "four challengers in direct paired H2H (56.6%-57.8% across 64 deals/pairing), "
+            "and achieved the lowest Real-Game Value Lens gap_mse (0.0295 overall, 0.0197 "
+            "contested). Unscaled 21-bin HL-Gauss CE inflated pre-clip gradient norms "
+            "6.3x-8.3x inside Scene's shared 0.267 clip, starving actor steps (-6.64 pp "
+            "at 1.0x speed), while filter_scope=actor quadrupled AdamW steps/update "
+            "(64 vs 16), halving 3h experience (11.4-11.7M vs 25.8M transitions) despite "
+            "+2.3 to +3.1 pp equal-decision H2H and 4.0 pp overall ECE for critic-wdl."
         ),
         tier="experiment",
         tags=(
@@ -587,8 +593,8 @@ def report() -> Report:
             "credit-assignment",
         ),
         revisit=(
-            "Update after the 5 Colab G4 runs, local M4 Max MLX held-out play, "
-            "and 128-root Real-Game Value Lens scoring complete.",
+            "test 3-bin WDL under filter_scope=actor_critic (1.0x control speed; WDL kept pre-clip gnorm below control and hit 4.0 pp self-rollout ECE)",
+            "re-test 21-bin HL-Gauss only with critic loss down-weighting (value_coef ~ 0.1-0.2) or separate critic gradient clipping so pre-clip gnorm stays near control (~1.0), and match optimizer steps/update if revisiting filter_scope=actor",
         ),
         body=markdown_file("reports/scene_value_calibration.md"),
         clock="training_seconds",

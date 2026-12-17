@@ -285,6 +285,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "mana_taps",
         "native_heuristic_v5",
         "post_plateau_exit",
+        "scene_value_calibration",
         "search_auto_mana",
         "search_beta_and_heuristic",
         "search_exit",
