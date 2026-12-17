@@ -6842,10 +6842,21 @@ impl Game {
         cost: &ManaCost,
         sacrifice: Option<PermanentId>,
     ) -> bool {
+        self.mana_affordability(player, sacrifice)(cost)
+    }
+
+    pub(super) fn mana_affordability(
+        &self,
+        player: PlayerId,
+        sacrifice: Option<PermanentId>,
+    ) -> impl Fn(&ManaCost) -> bool + '_ {
         let life = self.payment_life_owed(player);
-        let obligations = Obligation::mana_and_life(cost, life);
-        self.payment_model(player, sacrifice)
-            .payable(PaymentQuery::new(&self.pooled_mana(player), &obligations))
+        let pool = self.pooled_mana(player);
+        let model = self.payment_model(player, sacrifice);
+        move |cost| {
+            let obligations = Obligation::mana_and_life(cost, life);
+            model.payable(PaymentQuery::new(&pool, &obligations))
+        }
     }
 
     /// Whether `count` distinct `candidates` can be sacrificed with the rest

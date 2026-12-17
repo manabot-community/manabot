@@ -5742,6 +5742,19 @@ impl Game {
                 if_paid,
                 if_declined,
             } => {
+                // CR 608.2d, 608.2g: announce the count before selecting mana sources.
+                if let (true, PaymentCost::Mana(unit)) = (*repeat, cost.as_ref()) {
+                    if unit.mana_value > 0 {
+                        return Some(Decision::ChoosePaymentX {
+                            player: frame.controller,
+                            min: 1,
+                            max: None,
+                            unit: Some(unit.clone()),
+                            if_paid: if_paid.clone(),
+                            if_declined: if_declined.clone(),
+                        });
+                    }
+                }
                 let owed = CostComponent::resolving(&self.bind_resolution_cost(cost, frame));
                 if !*repeat {
                     return Some(
@@ -5770,7 +5783,7 @@ impl Game {
                         otherwise: if_declined.clone(),
                     }],
                 );
-                payment.repeats = true;
+                payment.times_paid = 1;
                 Some(payment.decision())
             }
             Effect::WhenYouDo {
@@ -6382,6 +6395,8 @@ impl Game {
                 player: frame.controller,
                 min: *min,
                 max: *max,
+                unit: None,
+                if_declined: Vec::new(),
                 if_paid: if_paid.clone(),
             }),
             Effect::EachPlayerMay { effects } => Some(Decision::EachPlayerMay {

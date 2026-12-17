@@ -1390,13 +1390,18 @@ pub enum Decision {
         names: std::sync::Arc<crate::cards::names::NameVocabulary>,
         scope: crate::cards::names::NameScope,
     },
-    /// Select the generic X of an optional resolution payment, or decline.
+    /// Select X or a repetition count for an optional resolution payment, or decline.
     ChoosePaymentX {
         player: PlayerId,
         /// The smallest X offered.
         min: u8,
         /// The largest X offered.
         max: Option<u8>,
+        /// A repeated cost sets TimesPaid. Otherwise pay generic X and set X.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        unit: Option<ManaCost>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        if_declined: Vec<Effect>,
         if_paid: Vec<Effect>,
     },
     /// Search for a named identity, with an optional bound. Public matches
@@ -1715,6 +1720,9 @@ impl Decision {
                     (Declined, &progress.if_declined)
                 }
                 (Self::ChoosePaymentX { if_paid, .. }, 0) => (Paid, if_paid),
+                (Self::ChoosePaymentX { if_declined, .. }, 1) if !if_declined.is_empty() => {
+                    (Declined, if_declined)
+                }
                 (Self::ManaSpend { completion, .. }, 0) => match completion.as_ref() {
                     SpendCompletion::Resolution(progress) => (Paid, &progress.if_paid),
                     _ => return None,
@@ -2109,6 +2117,28 @@ impl SuspendedResolution {
                 ResolutionRef::Frame(_) => None,
             })
     }
+}
+
+pub(crate) fn payment_x_cost(unit: Option<&ManaCost>, count: impl TryInto<u8>) -> Option<ManaCost> {
+    let count = count.try_into().ok()?;
+    let Some(unit) = unit else {
+        return Some(ManaCost::default().with_generic(count));
+    };
+    let mut cost = unit.clone();
+    cost.mana_value = unit.mana_value.checked_mul(count)?;
+    for pip in cost.cost.iter_mut().chain(&mut cost.phyrexian).chain([
+        &mut cost.x,
+        &mut cost.any_mana,
+        &mut cost.phyrexian_any,
+    ]) {
+        *pip = pip.checked_mul(count)?;
+    }
+    cost.hybrid = unit.hybrid.repeat(count.into());
+    cost.monocolored_hybrid = unit
+        .monocolored_hybrid
+        .as_ref()
+        .map(|pips| pips.repeat(count.into()).into());
+    Some(cost)
 }
 
 impl Game {
@@ -3449,22 +3479,31 @@ impl Game {
                 focus: entry_focus(*object_id),
             },
             Decision::ChoosePaymentX {
-                player, min, max, ..
-            } => ActionSpace {
-                player: Some(*player),
-                kind: ActionSpaceKind::Modal,
-                actions: (*min..=max.unwrap_or(u8::MAX))
-                    .take_while(|x| {
-                        self.can_pay_mana_cost(*player, &ManaCost::default().with_generic(*x))
-                    })
-                    .map(|x| Action::ChooseMode {
-                        player: *player,
-                        mode: usize::from(x),
-                    })
-                    .chain([Action::Decline { player: *player }])
-                    .collect(),
-                focus: source_focus(),
-            },
+                player,
+                min,
+                max,
+                unit,
+                ..
+            } => {
+                let payable = self.mana_affordability(*player, None);
+                ActionSpace {
+                    player: Some(*player),
+                    kind: ActionSpaceKind::Modal,
+                    actions: (*min..=max.unwrap_or(u8::MAX))
+                        .take_while(|x| {
+                            payment_x_cost(unit.as_ref(), *x)
+                                .as_ref()
+                                .is_some_and(&payable)
+                        })
+                        .map(|x| Action::ChooseMode {
+                            player: *player,
+                            mode: usize::from(x),
+                        })
+                        .chain([Action::Decline { player: *player }])
+                        .collect(),
+                    focus: source_focus(),
+                }
+            }
             Decision::SearchNamed {
                 player,
                 owner,
@@ -4595,30 +4634,40 @@ impl Game {
                     player,
                     min,
                     max,
+                    unit,
                     if_paid,
+                    ..
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
-                let x = u8::try_from(*mode).ok();
-                let Some(x) = x.filter(|x| {
-                    *x >= *min
-                        && max.is_none_or(|max| *x <= max)
-                        && self.can_pay_mana_cost(*player, &ManaCost::default().with_generic(*x))
-                }) else {
+                let Some((x, cost)) = u8::try_from(*mode)
+                    .ok()
+                    .filter(|x| (*min..=max.unwrap_or(u8::MAX)).contains(x))
+                    .and_then(|x| Some((x, payment_x_cost(unit.as_ref(), x)?)))
+                    .filter(|(_, cost)| self.can_pay_with_mana_abilities(*player, cost, None))
+                else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("unpayable X".into()));
                 };
-                suspended.frame.x = i32::from(x);
-                let payment = PaymentProgress::new(
+                let mut payment = PaymentProgress::new(
                     *player,
-                    vec![CostComponent::mana(ManaCost::default().with_generic(x))],
+                    vec![CostComponent::mana(cost)],
                     std::mem::take(if_paid),
                     Vec::new(),
                 );
+                payment.committed = true;
+                if unit.is_some() {
+                    payment.times_paid = x;
+                } else {
+                    suspended.frame.x = i32::from(x);
+                }
                 self.continue_resolution(suspended.frame, Some(Decision::Payment(payment)));
                 Ok(())
             }
-            (Decision::ChoosePaymentX { .. }, Action::Decline { .. }) => {
+            (Decision::ChoosePaymentX { if_declined, .. }, Action::Decline { .. }) => {
+                suspended
+                    .frame
+                    .prepend_effects(std::mem::take(if_declined).into_iter());
                 self.run_frame(suspended.frame);
                 Ok(())
             }
@@ -7701,6 +7750,28 @@ mod payment_tests {
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         game
+    }
+
+    #[test]
+    fn unaffordable_repetition_offers_only_the_declined_branch() {
+        let player = PlayerId(0);
+        let config = || PlayerConfig::new("player", BTreeMap::from([("Island".into(), 40)]));
+        let mut game = Game::new(vec![config(), config()], 165, false);
+        game.keep_opening_hands();
+        let before = game.state.zones.size(ZoneType::Hand, player);
+        game.run_frame(EffectFrame::new(
+            player,
+            vec![Effect::OptionalPayment {
+                cost: Box::new(PaymentCost::Mana(ManaCost::parse("1W"))),
+                repeat: true,
+                if_paid: vec![],
+                if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            }],
+        ));
+        let space = game.suspended_decision_action_space().unwrap();
+        assert!(matches!(space.actions.as_slice(), [Action::Decline { .. }]));
+        game.execute_decision_action(&space.actions[0]).unwrap();
+        assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 1);
     }
 
     #[test]

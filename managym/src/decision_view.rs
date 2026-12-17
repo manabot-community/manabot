@@ -676,9 +676,13 @@ impl Game {
             mana_outputs: Vec::new(),
         };
         match decision {
-            Decision::ChoosePaymentX { .. }
-            | Decision::Proliferate { .. }
-            | Decision::EachPlayerMay { .. } => suspended.can_decline = true,
+            Decision::ChoosePaymentX { unit, .. } => {
+                suspended.cost = unit.clone();
+                suspended.can_decline = true;
+            }
+            Decision::Proliferate { .. } | Decision::EachPlayerMay { .. } => {
+                suspended.can_decline = true
+            }
             Decision::SearchNamed {
                 owner,
                 name,
