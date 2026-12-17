@@ -3009,3 +3009,110 @@ fn robber_of_the_rich_does_nothing_when_the_hand_shrinks_before_resolution() {
     }
     assert_ne!(zone_of(&s, top[0]), Some(ZoneType::Exile));
 }
+
+/// Ruling 2019-10-04: Questing Beast stops only prevention effects, so a
+/// damage replacement (Gratuitous Violence doubling) still applies to its
+/// combat damage, CR 615.12 vs 614.1.
+#[test]
+fn questing_beast_combat_damage_is_still_doubled_by_a_replacement_effect() {
+    let (mut s, beast) = questing_beast_cohort(&["Gratuitous Violence"]);
+    s.force_permanent_on_battlefield(0, "Gratuitous Violence");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    questing_beast_attack(&mut s, beast);
+    s.advance_to_step(StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 12);
+}
+
+/// Scope: another creature its controller controls also deals combat damage
+/// that can't be prevented, CR 615.12.
+#[test]
+fn questing_beast_makes_other_creatures_you_control_unpreventable() {
+    let (mut s, _) = questing_beast_cohort(&["Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    crate::support::game::clear_summoning_sickness(&mut s, mine);
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::game::set_counters(&mut s, theirs, CounterKind::Shield, 1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, mine);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 0);
+}
+
+/// Negative scope: it protects only creatures its controller controls; an
+/// opponent's creature's combat damage can still be prevented.
+#[test]
+fn questing_beast_does_not_stop_prevention_of_an_opponents_combat_damage() {
+    let (mut s, _) = questing_beast_cohort(&["Hill Giant"]);
+    let blocker = s.force_permanent_on_battlefield(0, "Hill Giant");
+    crate::support::game::clear_summoning_sickness(&mut s, blocker);
+    crate::support::game::set_counters(&mut s, blocker, CounterKind::Shield, 1);
+    let attacker = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::game::clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(counters_of(&s, blocker, CounterKind::Shield), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+}
+
+/// Ruling 2019-10-04: the card Robber of the Rich exiles is exiled face up,
+/// so both seats see it by name in exile.
+#[test]
+fn robber_of_the_rich_exiles_the_card_face_up_for_both_seats() {
+    use crate::support::game::{
+        clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand, pin_library_top,
+    };
+    use crate::support::play::attack_with;
+    use managym::agent::observation::Observation;
+
+    let mut s = combat_priority_setup(&["Robber of the Rich", "Gray Ogre", "Giant Spider"]);
+    let robber = s.force_permanent_on_battlefield(0, "Robber of the Rich");
+    clear_summoning_sickness(&mut s, robber);
+    for _ in 0..2 {
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    }
+    pin_library_top(&mut s, 1, &["Giant Spider", "Gray Ogre"]);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, robber);
+    for _ in 0..6 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let obs = Observation::for_player(s.game(), viewer);
+        let cards = if viewer == PlayerId(1) {
+            &obs.agent_cards
+        } else {
+            &obs.opponent_cards
+        };
+        let exiled: Vec<_> = cards
+            .iter()
+            .filter(|c| c.zone == ZoneType::Exile && c.characteristics.name == "Giant Spider")
+            .collect();
+        assert_eq!(exiled.len(), 1, "viewer {viewer:?} sees the exiled card");
+        assert!(!exiled[0].face_down, "viewer {viewer:?}");
+    }
+}
