@@ -5189,6 +5189,7 @@ pub struct CardSets {
     pub emblems: fn() -> &'static [EmblemDefinition],
     /// The combined back-face definitions of meld pairs (CR 713.5c).
     pub meld_results: fn() -> Vec<MeldResultDefinition>,
+    pub oracle_id_by_key: fn(&str) -> Option<&'static str>,
     pub key_by_oracle_id: fn(&str) -> Option<&'static str>,
     pub cards_printed_in: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
     pub cards_in_booster: fn(&str) -> Option<&'static BTreeSet<&'static str>>,

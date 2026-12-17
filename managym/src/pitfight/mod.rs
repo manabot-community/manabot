@@ -1,9 +1,10 @@
-//! One closed-decklist Pitfight game. The host supplies seats in play order.
+//! One Pitfight game. The host supplies seats in play order.
 mod pool;
 mod presets;
 mod slots;
 
-pub use pool::{names as pool_names, pool, PoolCard};
+pub use crate::state::player::DecklistDisclosure;
+pub use pool::{catalog_card, names as pool_names, pool, CardPool, PoolCard};
 pub use presets::{preset, PRESETS};
 pub use slots::{submitted_slots, Section, Slot};
 
@@ -14,7 +15,7 @@ use crate::{
     state::{
         game_object::{ObjectKind, PlayerId},
         permanent::{CounterKind, ValueChoice},
-        player::{DecklistMode, FormatRules, GameSetup, SeatStart, StartingCommandCard},
+        player::{FormatRules, GameSetup, SeatStart, StartingCommandCard},
     },
     Env, PlayerConfig,
 };
@@ -116,11 +117,20 @@ impl SeatBuild {
     /// Check one build alone for a stage. Errors name no seat, so a host can
     /// validate a person's own build without the other one.
     pub fn admit(&self, stage: u8) -> Result<(), AgentError> {
-        check_stage(stage)?;
-        self.start("Pitfight", stage).map(drop)
+        self.admit_with(stage, &CardPool::crucible())
     }
 
-    fn start(&self, name: &str, stage: u8) -> Result<(PlayerConfig, SeatStart), AgentError> {
+    pub fn admit_with(&self, stage: u8, pool: &CardPool) -> Result<(), AgentError> {
+        check_stage(stage)?;
+        self.start("Pitfight", stage, pool).map(drop)
+    }
+
+    fn start(
+        &self,
+        name: &str,
+        stage: u8,
+        pool: &CardPool,
+    ) -> Result<(PlayerConfig, SeatStart), AgentError> {
         if self.hand.len() != usize::from(stage) {
             return Err(AgentError(format!("needs {stage} cards in hand")));
         }
@@ -132,7 +142,9 @@ impl SeatBuild {
             entries
                 .iter()
                 .map(|entry| {
-                    let name = pool::resolve(entry)
+                    let name = pool
+                        .resolve(entry)
+                        .map(|card| card.name)
                         .ok_or_else(|| AgentError(format!("unknown Pitfight card: {entry}")))?;
                     if !seen.insert(name) {
                         return Err(AgentError(format!("duplicate card: {name}")));
@@ -153,7 +165,7 @@ impl SeatBuild {
         }
         let mut command = Vec::new();
         for upgrade in &self.upgrades {
-            if !pool::is_face_name(&upgrade.chosen_name) {
+            if !pool.is_face_name(&upgrade.chosen_name) {
                 return Err(AgentError(format!(
                     "invalid upgrade name: {}",
                     upgrade.chosen_name
@@ -180,18 +192,83 @@ impl SeatBuild {
     }
 }
 
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildListEntry {
+    pub oracle_id: &'static str,
+    pub name: &'static str,
+    pub count: usize,
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct BuildList {
+    pub main: Vec<BuildListEntry>,
+    pub sideboard: Vec<BuildListEntry>,
+}
+
+/// Submitted card counts only. Command cards and physical slots stay private.
+pub fn build_list(env: &Env, owner: usize, viewer: usize) -> Option<BuildList> {
+    use crate::{cards::content_pack::default_content_pack, state::game_object::CardId};
+    let game = env.game.as_ref()?;
+    game.state.format.as_ref()?;
+    if viewer >= 2 || owner >= 2 || !game.decklist_known(PlayerId(owner), PlayerId(viewer)) {
+        return None;
+    }
+    let player = game.state.players.get(owner)?;
+    let pack = default_content_pack();
+    let section = |cards: &[CardId]| {
+        let mut entries = BTreeMap::new();
+        for &id in cards {
+            let definition = pack.definition(game.state.cards[id].definition)?;
+            let card = catalog_card(&definition.name)?;
+            entries
+                .entry(card.name)
+                .or_insert(BuildListEntry {
+                    oracle_id: card.oracle_id,
+                    name: card.name,
+                    count: 0,
+                })
+                .count += 1;
+        }
+        Some(entries.into_values().collect())
+    };
+    Some(BuildList {
+        main: section(&player.deck)?,
+        sideboard: section(&player.sideboard)?,
+    })
+}
+
+#[derive(Clone, Debug)]
+pub struct FightOptions {
+    pub pool: CardPool,
+    pub decklists: DecklistDisclosure,
+}
+
+impl Default for FightOptions {
+    fn default() -> Self {
+        Self {
+            pool: CardPool::crucible(),
+            decklists: DecklistDisclosure::Closed,
+        }
+    }
+}
+
 impl Fight {
     pub fn setup(&self) -> Result<GameSetup, AgentError> {
+        self.setup_with(&FightOptions::default())
+    }
+
+    pub fn setup_with(&self, options: &FightOptions) -> Result<GameSetup, AgentError> {
         check_stage(self.stage)?;
         let seat = |seat: usize| {
             self.builds[seat]
-                .start(&format!("Seat {seat}"), self.stage)
+                .start(&format!("Seat {seat}"), self.stage, &options.pool)
                 .map_err(|AgentError(error)| AgentError(format!("seat {seat}: {error}")))
         };
         let (first, a) = seat(0)?;
         let (second, b) = seat(1)?;
         Ok(GameSetup {
-            decklists: DecklistMode::Closed,
+            decklists: options.decklists.into(),
             format: Some(
                 FormatRules {
                     starting_life: 10,
@@ -282,7 +359,18 @@ impl FightResult {
 
 #[test]
 fn hidden_agenda_scene_stays_private_through_terminal() {
+    for decklists in [DecklistDisclosure::Closed, DecklistDisclosure::Open] {
+        check_hidden_agenda(decklists);
+    }
+}
+
+#[cfg(test)]
+fn check_hidden_agenda(decklists: DecklistDisclosure) {
     use crate::{agent::heuristic::Heuristic, policy_input::project_for_player};
+    let options = FightOptions {
+        decklists,
+        ..Default::default()
+    };
     let start = |change: Option<usize>| {
         let build = SeatBuild {
             // The replacement sorts across both Lightning Bolt (later cast)
@@ -310,13 +398,15 @@ fn hidden_agenda_scene_stays_private_through_terminal() {
         if let Some(owner) = change {
             let build = &mut fight.builds[owner];
             // Neither creature can be cast with the starting Mountains.
-            build.hand[2] = "Platinum Angel".into();
-            build.sideboard[0] = "Cunning Wish".into();
+            if !decklists.is_open() {
+                build.hand[2] = "Platinum Angel".into();
+                build.sideboard[0] = "Cunning Wish".into();
+            }
             build.upgrades[0].kind = UpgradeKind::BragosFavor;
             build.upgrades[0].chosen_name = "Oblivion".into();
         }
         let mut env = Env::new(7, true, false);
-        env.reset(fight.setup().unwrap()).unwrap();
+        env.reset(fight.setup_with(&options).unwrap()).unwrap();
         env
     };
     let mut first = start(None);
@@ -324,6 +414,11 @@ fn hidden_agenda_scene_stays_private_through_terminal() {
     let mut bots = [Heuristic::default(), Heuristic::default()];
     for step in 0..128 {
         for (seat, other) in variants.iter().enumerate() {
+            assert_eq!(
+                build_list(&first, 1 - seat, seat),
+                build_list(other, 1 - seat, seat)
+            );
+            assert_eq!(submitted_slots(&first, seat), submitted_slots(other, seat));
             let json = |env: &Env| {
                 env.observation_for_player(seat)
                     .unwrap()
