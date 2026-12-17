@@ -1200,6 +1200,10 @@ pub struct PaymentProgress {
     pub entry: Option<ObjectId>,
     pub if_paid: Vec<Effect>,
     pub if_declined: Vec<Effect>,
+    /// A repeatable payment (CR 118.12): finishing it counts one payment
+    /// into the frame's `times_paid`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub repeats: bool,
     /// The once-each-turn ability key paying
     /// spends ("Do this only once each turn").
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1243,6 +1247,7 @@ impl PaymentProgress {
             entry: None,
             if_paid,
             if_declined,
+            repeats: false,
             spends: None,
             counters_on_decline: None,
             exiles_countered: false,
@@ -2118,6 +2123,9 @@ impl Game {
             for paid in named.filter(|paid| paid.toward == Toward::Printed) {
                 frame.spent.contribute(paid.object, paid.how, paid.toward);
             }
+        }
+        if payment.repeats {
+            frame.times_paid += 1;
         }
         frame.prepend_effects(payment.if_paid.into_iter());
         if cost_events.is_empty() {

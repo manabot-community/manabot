@@ -193,6 +193,69 @@
     "text_box": "Trample\nWhenever this creature attacks, another target creature you control gets +2/+0 and gains trample until end of turn.\nMountaincycling {1} ({1}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)"
   },
   {
+    "key": "ltr.palantir_of_orthanc",
+    "scryfall_id": "4c27c6ac-889f-4591-8789-4a6f1a264d98",
+    "name": "Palantír of Orthanc",
+    "mana_cost": "{3}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "influence", "amount": 1},
+            {"effect": "Scry", "count": 2},
+            {
+              "effect": "ForPlayer",
+              "player": {"Target": {"players": "Opponent"}},
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [
+                      {
+                        "effect": "ForPlayer",
+                        "player": "ResolvingController",
+                        "effects": [{"effect": "DrawCards", "count": 1}]
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "ForPlayer",
+                        "player": "ResolvingController",
+                        "effects": [
+                          {
+                            "effect": "MillCards",
+                            "count": {
+                              "value": "Property",
+                              "of": "This",
+                              "property": {"Counters": "influence"}
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "effect": "LoseLife",
+                        "player": "You",
+                        "amount": {
+                          "value": "Property",
+                          "of": "CardsThisWay",
+                          "property": "ManaValue"
+                        }
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, put an influence counter on this artifact and scry 2. Then target opponent may have you draw a card. If that player doesn't, you mill X cards, where X is the number of influence counters on this artifact, and that player loses life equal to the total mana value of those cards."
+  },
+  {
     "key": "ltr.reprieve",
     "scryfall_id": "1bd3fa8a-6c50-4f7f-9ae3-0810eec5e3db",
     "name": "Reprieve",

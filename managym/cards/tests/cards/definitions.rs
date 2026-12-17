@@ -1066,6 +1066,7 @@ impl TargetAudit {
                     cost,
                     if_paid,
                     if_declined,
+                    ..
                 } => {
                     children("if_paid", if_paid);
                     children("if_declined", if_declined);

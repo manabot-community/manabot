@@ -2589,6 +2589,7 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
         PlayerSelector::EnchantedPlayer => "enchanted player".into(),
         PlayerSelector::ChosenPlayer => "the chosen player".into(),
         PlayerSelector::SourceOwner => "this object's owner".into(),
+        PlayerSelector::ResolvingController => "the controller of this ability".into(),
         PlayerSelector::OwnerOf(what) => {
             format!(
                 "{} owner",
@@ -3035,6 +3036,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             predicate_description(predicate, "creatures"),
         ),
         EffectValue::TimesKicked => "the number of times it was kicked".into(),
+        EffectValue::TimesPaid => "the number of times it was paid".into(),
         EffectValue::ChosenNumber => "the chosen number".into(),
         EffectValue::GraveyardsAtLeast { cards } => {
             format!("the number of graveyards with {cards} or more cards in them")
@@ -4340,8 +4342,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ),
         RemoveCounters { chosen: Some(kind), from, .. } => format!("Remove a {} counter from {}", counter_description(*kind), selector_description(triggering, from)),
         ApplyContinuous { affected, modification, duration } => continuous_description_in(triggering, affected, modification, *duration),
-        OptionalPayment { cost, if_paid, if_declined } => {
+        OptionalPayment { cost, repeat, if_paid, if_declined } => {
             let cost = payment_description(cost);
+            let cost = if *repeat { format!("{cost} any number of times") } else { cost };
             format!("You may pay {cost}. If paid: {}. Otherwise: {}", effects_description_in(triggering, if_paid), effects_description_in(triggering, if_declined))
         },
         ExchangeLifeTotals { with } => format!("Exchange life totals with {}",player_description(triggering, with)),
@@ -7193,6 +7196,7 @@ mod tests {
             },
             Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::parse("1W"))),
+                repeat: false,
                 if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 if_declined: vec![Effect::deal_damage(1, ObjectSelector::you())],
             },

@@ -717,3 +717,78 @@ mod troll_of_khazad_dum {
             .any(|c| s.game().state[*c].name == "Swamp"));
     }
 }
+
+mod palantir_of_orthanc {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::counters_of,
+        play::enter_and_settle,
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    /// Run player 0's end step trigger: keep both scried cards on top and give
+    /// the opponent's choice (`mode` 0 draws, 1 mills and drains) to the
+    /// opponent. Returns the Palantír's influence counters.
+    fn end_step(
+        s: &mut crate::support::game::Scenario,
+        palantir: managym::state::game_object::ObjectId,
+        mode: usize,
+    ) -> i32 {
+        s.advance_to_active_step(0, StepKind::End);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        loop {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => break,
+                ActionSpaceKind::Priority => s.pass_priority(),
+                ActionSpaceKind::Modal => {
+                    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+                    s.step_action(mode);
+                }
+                _ => s.step_action(0),
+            }
+        }
+        let _ = palantir;
+        let palantir = crate::support::inspect::permanent_named(s, "Palantír of Orthanc");
+        counters_of(s, palantir, CounterKind::Influence)
+    }
+
+    /// The opponent may have the controller draw: nothing is milled and no
+    /// life is lost.
+    #[test]
+    fn opponent_lets_you_draw_instead_of_milling() {
+        let mut s = five_color_setup(&["Palantír of Orthanc", "Hill Giant"]);
+        let palantir = enter_and_settle(&mut s, "Palantír of Orthanc");
+        pin_library_top(&mut s, 0, &["Hill Giant", "Hill Giant"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        let life = s.life(1);
+        assert_eq!(end_step(&mut s, palantir, 0), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard);
+        assert_eq!(s.life(1), life);
+    }
+
+    /// Declining: mill X (the influence counters) and the opponent loses life
+    /// equal to the milled cards' total mana value.
+    #[test]
+    fn declining_mills_one_card_and_drains_its_mana_value() {
+        let mut s = five_color_setup(&["Palantír of Orthanc", "Hill Giant"]);
+        let palantir = enter_and_settle(&mut s, "Palantír of Orthanc");
+        pin_library_top(&mut s, 0, &["Hill Giant", "Hill Giant"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        let life = s.life(1);
+        assert_eq!(end_step(&mut s, palantir, 1), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+        assert_eq!(s.life(1), life - 4);
+    }
+}

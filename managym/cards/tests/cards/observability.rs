@@ -1205,6 +1205,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::OptionalPayment {
             cost: Box::new(PaymentCost::waterbend(2)),
+            repeat: false,
             if_paid: draw(),
             if_declined: vec![Effect::discard()],
         },

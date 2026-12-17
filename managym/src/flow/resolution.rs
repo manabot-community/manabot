@@ -968,6 +968,7 @@ impl ValueEnv for GameValueEnv<'_> {
         Some(match value {
             EffectValue::X => frame.x,
             EffectValue::TimesKicked => i32::from(frame.announced_costs.kicker_count()),
+            EffectValue::TimesPaid => frame.times_paid,
             EffectValue::ChosenNumber => match frame.chosen_value.as_deref().or(match self.asker {
                 Asker::Entering(_, chosen) => Some(chosen),
                 _ => None,
@@ -2750,6 +2751,10 @@ impl Game {
             }
             PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
             PlayerSelector::ChosenPlayer => self.source_chosen_player(frame?.source_ref()?),
+            PlayerSelector::ResolvingController => {
+                let frame = frame?;
+                Some(frame.resolving_controller.unwrap_or(frame.controller))
+            }
             PlayerSelector::SourceOwner => {
                 frame?.source().and_then(|source| self.object_owner(source))
             }
@@ -5596,17 +5601,41 @@ impl Game {
             }
             Effect::OptionalPayment {
                 cost,
+                repeat,
                 if_paid,
                 if_declined,
-            } => Some(
-                PaymentProgress::new(
+            } => {
+                let owed = CostComponent::resolving(&self.bind_resolution_cost(cost, frame));
+                if !*repeat {
+                    return Some(
+                        PaymentProgress::new(
+                            frame.controller,
+                            owed,
+                            if_paid.clone(),
+                            if_declined.clone(),
+                        )
+                        .decision(),
+                    );
+                }
+                // CR 118.12: each pass is one payment; paying re-asks, and
+                // stopping runs the original branches once.
+                let mut payment = PaymentProgress::new(
                     frame.controller,
-                    CostComponent::resolving(&self.bind_resolution_cost(cost, frame)),
-                    if_paid.clone(),
-                    if_declined.clone(),
-                )
-                .decision(),
-            ),
+                    owed,
+                    vec![effect.clone()],
+                    vec![Effect::If {
+                        condition: Box::new(crate::state::ability::Condition::compare(
+                            EffectValue::TimesPaid,
+                            crate::state::ability::CompareOp::Gt,
+                            EffectValue::Fixed(0),
+                        )),
+                        then: if_paid.clone(),
+                        otherwise: if_declined.clone(),
+                    }],
+                );
+                payment.repeats = true;
+                Some(payment.decision())
+            }
             Effect::WhenYouDo {
                 per_created_token,
                 intervening_if,
@@ -5727,6 +5756,7 @@ impl Game {
                                 cost: Box::new(crate::state::ability::PaymentCost::Mana(
                                     Default::default(),
                                 )),
+                                repeat: false,
                                 if_paid: vec![effect.clone()],
                                 if_declined: Vec::new(),
                             }

@@ -156,6 +156,10 @@ pub enum CounterKind {
     Chorus,
     /// No rules meaning of its own; Staff of the Storyteller counts it.
     Story,
+    /// No rules meaning of its own; Intrepid Adversary's static counts it.
+    Valor,
+    /// No rules meaning of its own; Palantír of Orthanc counts it.
+    Influence,
 }
 
 impl CounterKind {
@@ -229,6 +233,8 @@ impl CounterKind {
             CounterKind::Energy => "energy",
             CounterKind::Chorus => "chorus",
             CounterKind::Story => "story",
+            CounterKind::Valor => "valor",
+            CounterKind::Influence => "influence",
         }
     }
 
@@ -267,7 +273,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 67] = [
+    pub const ALL: [CounterKind; 69] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -335,6 +341,8 @@ impl CounterKind {
         CounterKind::Energy,
         CounterKind::Chorus,
         CounterKind::Story,
+        CounterKind::Valor,
+        CounterKind::Influence,
     ];
 }
 

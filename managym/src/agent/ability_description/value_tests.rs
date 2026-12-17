@@ -68,6 +68,7 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
             "the number of card types it shares with cards exiled with this";
         Fixed(..) => Fixed(7), "7";
         TimesKicked => TimesKicked, "the number of times it was kicked";
+        TimesPaid => TimesPaid, "the number of times it was paid";
         X => X, "the announced value of X";
         TargetDivision => TargetDivision, "the divided amount";
         ExcessDamage => ExcessDamage, "the excess damage dealt this way";

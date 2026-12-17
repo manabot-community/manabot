@@ -400,6 +400,9 @@ pub struct EffectFrame {
     pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// The resolving spell's or ability's announced X; 0 without one.
     pub x: i32,
+    /// Payments made by the resolving repeatable `OptionalPayment` (CR 118.12).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub times_paid: i32,
     /// What was paid to cast the resolving spell, to cast the permanent whose
     /// entering triggered the resolving ability, or to activate the
     /// resolving ability; empty otherwise.
@@ -661,6 +664,7 @@ impl EffectFrame {
             triggering_modes: 0,
             announced_costs: Default::default(),
             x: 0,
+            times_paid: 0,
             spent: Default::default(),
             excess_damage: 0,
             life_lost: 0,
@@ -7592,6 +7596,7 @@ mod payment_tests {
             vec![
                 Effect::OptionalPayment {
                     cost: Box::new(cost),
+                    repeat: false,
                     if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                     if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },

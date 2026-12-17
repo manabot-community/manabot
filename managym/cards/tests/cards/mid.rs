@@ -686,3 +686,73 @@ fn decayed_zombie_made_at_end_step_attacks_only_on_the_next_turn() {
         matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == zombie)
     }));
 }
+
+mod intrepid_adversary {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{counters_of, library_card},
+        play::{choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    /// Enter Intrepid Adversary with `pool` floating, pay `{1}{W}` `times`
+    /// times, then stop; the reflexive trigger is left on the stack.
+    fn enter_paying(pool: &str, times: usize) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Intrepid Adversary"]);
+        let id = library_card(&mut s, 0, "Intrepid Adversary");
+        s.set_player_mana_pool(0, pool);
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        for _ in 0..times {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        s
+    }
+
+    fn valor(s: &crate::support::game::Scenario) -> i32 {
+        let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];
+        counters_of(s, adversary, CounterKind::Valor)
+    }
+
+    /// CR 118.12: paying zero times creates no reflexive trigger.
+    #[test]
+    fn declining_pays_nothing_and_adds_no_counters() {
+        let mut s = enter_paying("WWWW", 0);
+        assert!(s.game().state.stack_objects.is_empty());
+        settle(&mut s);
+        assert_eq!(valor(&s), 0);
+        let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];
+        let view = s.game().characteristics(adversary);
+        assert_eq!((view.power, view.toughness), (3, 1));
+    }
+
+    /// Ruling: paying more than once still makes one reflexive trigger, which
+    /// counts every payment and gives each creature you control +1/+1 apiece.
+    #[test]
+    fn two_payments_make_one_trigger_for_two_valor_counters() {
+        let mut s = enter_paying("WWWW", 2);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        settle(&mut s);
+        assert_eq!(valor(&s), 2);
+        let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];
+        let view = s.game().characteristics(adversary);
+        assert_eq!((view.power, view.toughness), (5, 3));
+    }
+
+    /// The offer ends when the pool can no longer pay `{1}{W}`.
+    #[test]
+    fn payment_stops_when_mana_runs_out() {
+        let mut s = enter_paying("WWW", 1);
+        settle(&mut s);
+        assert_eq!(valor(&s), 1);
+    }
+}
