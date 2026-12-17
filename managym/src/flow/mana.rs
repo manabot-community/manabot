@@ -3425,6 +3425,11 @@ impl PaymentModel<'_> {
     /// Whether the proposed first step and all remaining costs are payable.
     /// The matcher answers independent queries without a concrete sequence.
     fn payable(&self, query: PaymentQuery<'_>) -> bool {
+        self.payable_with_supply(query, &OnceLock::new())
+    }
+
+    /// A batch may share local supply while the model and source policy stay fixed.
+    fn payable_with_supply(&self, query: PaymentQuery<'_>, local: &OnceLock<SupplyIndex>) -> bool {
         if let Some(answer) = self.fixed_payable(&query) {
             let obligations = query.obligations;
             return self.resolve_payability(query, obligations, None, Some(answer));
@@ -3487,9 +3492,12 @@ impl PaymentModel<'_> {
                     let pinned = activated
                         .filter(|(_, _, ability)| ability.tap_source)
                         .map(|(_, source, _)| source.permanent);
-                    self.with_supply(query.policy, |index| {
-                        index.payable(query.pool, &demand, [first, second, pinned], query.counted)
-                    })
+                    self.supply(query.policy, local).payable(
+                        query.pool,
+                        &demand,
+                        [first, second, pinned],
+                        query.counted,
+                    )
                 },
             )
         } else {
@@ -3776,8 +3784,21 @@ impl PaymentModel<'_> {
     }
 
     fn with_supply<T>(&self, policy: SourcePolicy, use_index: impl FnOnce(&SupplyIndex) -> T) -> T {
+        use_index(self.supply(policy, &OnceLock::new()))
+    }
+
+    fn supply<'a>(
+        &'a self,
+        policy: SourcePolicy,
+        local: &'a OnceLock<SupplyIndex>,
+    ) -> &'a SupplyIndex {
         let fixed = !policy.allows_activations();
-        let build = || {
+        let supply = match self.unmodified_scan() {
+            Some(base) if fixed => &base.fixed_supply,
+            Some(base) => &base.supply,
+            None => local,
+        };
+        supply.get_or_init(|| {
             if fixed {
                 SupplyIndex::projected(
                     self.sources
@@ -3787,16 +3808,7 @@ impl PaymentModel<'_> {
             } else {
                 SupplyIndex::all(&self.sources)
             }
-        };
-        if let Some(base) = self.unmodified_scan() {
-            let supply = if fixed {
-                &base.fixed_supply
-            } else {
-                &base.supply
-            };
-            return use_index(supply.get_or_init(build));
-        }
-        use_index(&build())
+        })
     }
 
     /// Direct-class obligation shape, independent of whether `self.sources`

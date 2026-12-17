@@ -2883,6 +2883,41 @@ fn summoning_sick_sources_can_waterbend_or_pay_a_nontap_mana_cost() {
 }
 
 #[test]
+fn improvise_offers_each_drum_only_if_another_can_pay_the_rest() {
+    use crate::flow::payment::{CostPermissionContext, Help};
+
+    let player = PlayerId(0);
+    let mut game = payment_game(343, [("Island", 38), ("Springleaf Drum", 2)]);
+    let drums = [(); 2].map(|_| {
+        game.scenario_force_battlefield(player, "Springleaf Drum", true)
+            .unwrap()
+    });
+    let permissions = CostPermissionContext::from_help(Help {
+        improvise: true,
+        ..Help::default()
+    });
+    *game.state.mana_pool_mut(player) = Mana::parse("3U").into();
+    let cost = ManaCost::parse("5U");
+    let candidates = [drums[1], drums[0]];
+    #[cfg(feature = "benchmark")]
+    crate::benchmark_payments::reset();
+    let offers = game.help_taps(player, &cost, permissions, &candidates);
+    assert_eq!(offers.len(), 2);
+    for ((id, modes), expected) in offers.iter().zip(candidates) {
+        assert_eq!(*id, expected);
+        assert_eq!(modes.len(), 1);
+        assert_eq!(modes[0].mode(), 6);
+    }
+    #[cfg(feature = "benchmark")]
+    assert_eq!(crate::benchmark_payments::snapshot().supply_indexes, 1);
+
+    let reserved = permissions.with_reserved_tap(Some(drums[0]));
+    assert!(game
+        .help_taps(player, &cost, reserved, &drums[1..])
+        .is_empty());
+}
+
+#[test]
 fn colored_cost_with_improvise_and_reserved_tap_reuses_scan_supply() {
     use crate::flow::payment::{CostPermissionContext, Help};
 

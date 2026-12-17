@@ -499,6 +499,8 @@ impl Game {
             .coupled
             .as_ref()
             .map(|_| self.cost_obligations(player, cost, permissions, life, true));
+        // The closed sources stay fixed. Only the remaining cost and reserved tap vary.
+        let supply = OnceLock::new();
         candidates
             .iter()
             .filter_map(|&tapped| {
@@ -519,7 +521,10 @@ impl Game {
                             permissions.after_tap(payment),
                             life,
                         );
-                        model.payable(PaymentQuery::new(&pool, &obligations).reserving_tap(tapped))
+                        model.payable_with_supply(
+                            PaymentQuery::new(&pool, &obligations).reserving_tap(tapped),
+                            &supply,
+                        )
                     })
                     .collect();
                 (!options.is_empty()).then_some((tapped, options))
