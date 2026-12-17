@@ -5670,7 +5670,10 @@ impl Game {
                 DamageTransform::PreventNext { then } => {
                     // Damage already reduced to zero is not dealt, so it
                     // does not use the shield up (CR 615.1a).
-                    if *amount > 0 && !*cant_be_prevented && self.damage_can_be_prevented(*dealer, *combat) {
+                    if *amount > 0
+                        && !*cant_be_prevented
+                        && self.damage_can_be_prevented(*dealer, *combat)
+                    {
                         let source = candidate.identity.source;
                         if let Some(controller) = candidate.effect_controller {
                             pending.reflexive = Some(Box::new(ReflexiveTrigger {
@@ -5706,12 +5709,13 @@ impl Game {
                         *amount > 0,
                         self.prevention_counter_target(*recipient, source, *target),
                     ) {
-                        let prevented =
-                            if !*cant_be_prevented && self.damage_can_be_prevented(*dealer, *combat) {
-                                std::mem::take(amount)
-                            } else {
-                                0
-                            };
+                        let prevented = if !*cant_be_prevented
+                            && self.damage_can_be_prevented(*dealer, *combat)
+                        {
+                            std::mem::take(amount)
+                        } else {
+                            0
+                        };
                         let delta = match quantity {
                             PreventionCounterAmount::Fixed(n) => (*n).min(i32::MAX as u32) as i32,
                             PreventionCounterAmount::PreventedDamage => prevented,
@@ -5728,7 +5732,10 @@ impl Game {
                     }
                 }
                 DamageTransform::PreventAndRetaliate => {
-                    if *amount > 0 && !*cant_be_prevented && self.damage_can_be_prevented(*dealer, *combat) {
+                    if *amount > 0
+                        && !*cant_be_prevented
+                        && self.damage_can_be_prevented(*dealer, *combat)
+                    {
                         let source = candidate.identity.source;
                         let prevented = std::mem::take(amount);
                         pending.retaliate_damage = dealer

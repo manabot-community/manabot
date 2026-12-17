@@ -1974,3 +1974,76 @@ mod seasoned_pyromancer {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
 }
+
+/// Fallen Shinobi's combat damage exiles two cards from the damaged player's
+/// library, which its controller may then cast without paying their costs.
+#[test]
+fn fallen_shinobi_exiles_two_and_lets_you_cast_them_free() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup, pin_library_top};
+    use crate::support::inspect::{can_cast, zone_of};
+    use crate::support::play::{attack_with, pass_until};
+
+    let mut s = combat_priority_setup(&["Fallen Shinobi", "Gray Ogre", "Lightning Bolt"]);
+    let shinobi = s.force_permanent_on_battlefield(0, "Fallen Shinobi");
+    clear_summoning_sickness(&mut s, shinobi);
+    let top = pin_library_top(
+        &mut s,
+        1,
+        &["Lightning Bolt", "Lightning Bolt", "Gray Ogre"],
+    );
+    s.set_player_mana_pool(0, "");
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, shinobi);
+    for _ in 0..30 {
+        if zone_of(&s, top[0]) == Some(ZoneType::Exile) {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        } else {
+            break;
+        }
+    }
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, now(&s, top[0])) || can_cast(&s, now(&s, top[1])));
+}
+
+/// CR 702.49a: Fallen Shinobi's ninjutsu costs {2}{U}{B} and enters tapped
+/// and attacking in place of an unblocked attacker.
+#[test]
+fn fallen_shinobi_ninjutsu_replaces_an_unblocked_attacker() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup};
+    use crate::support::inspect::tapped;
+    use crate::support::play::{activate_card, attack_with};
+
+    let mut s = combat_priority_setup(&["Fallen Shinobi", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let shinobi = force_new_card_in_hand(&mut s, 0, "Fallen Shinobi");
+    s.set_player_mana_pool(0, "UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == shinobi)),
+        "{{2}}{{U}}{{B}} is not affordable with UB"
+    );
+    s.set_player_mana_pool(0, "2UB");
+    s.set_player_mana_pool(0, "UUBB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, shinobi, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let [on_field] = s.battlefield_permanents_named(0, "Fallen Shinobi")[..] else {
+        panic!("Shinobi did not enter");
+    };
+    assert!(tapped(&s, on_field));
+    assert!(s.game().state.permanents[ogre].is_none(), "Ogre returned");
+}

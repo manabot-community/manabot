@@ -2706,7 +2706,15 @@ fn questing_beast_combat_damage_ignores_shield_counters() {
     crate::support::game::set_counters(&mut s, giant, CounterKind::Shield, 1);
     questing_beast_attack(&mut s, beast);
     pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
-    choose(&mut s, |a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }));
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
     s.advance_to_step(StepKind::EndOfCombat);
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 0);
 }
@@ -2735,4 +2743,40 @@ fn questing_beast_is_not_blocked_by_small_creatures_and_hits_the_player() {
     s.advance_to_step(StepKind::EndOfCombat);
     settle(&mut s);
     assert_eq!(s.game().state.players[1].life, 16);
+}
+
+/// Robber of the Rich exiles the defender's top card only when they hold more
+/// cards in hand, and the card is castable in any turn a Rogue attacked.
+#[test]
+fn robber_of_the_rich_exiles_only_when_defender_has_more_cards() {
+    use crate::support::game::{
+        clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand, pin_library_top,
+    };
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{attack_with, pass_until};
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::zone::ZoneType;
+
+    for (extra, exiled) in [(0, false), (2, true)] {
+        let mut s = combat_priority_setup(&["Robber of the Rich", "Gray Ogre"]);
+        let robber = s.force_permanent_on_battlefield(0, "Robber of the Rich");
+        clear_summoning_sickness(&mut s, robber);
+        for _ in 0..extra {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        let top = pin_library_top(&mut s, 1, &["Gray Ogre", "Gray Ogre"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, robber);
+        for _ in 0..6 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(
+            zone_of(&s, top[0]) == Some(ZoneType::Exile),
+            exiled,
+            "extra cards in hand = {extra}"
+        );
+    }
 }

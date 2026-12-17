@@ -2907,6 +2907,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Tasha Yar, Out of Time",
             "Test of Priorities",
             "The Fire Crystal",
+            "Touch the Spirit Realm",
             "Twining Twins",
             "Unexpected Request",
             "Venerated Stormsinger",

@@ -531,7 +531,9 @@ impl Game {
         }) || (!self.with_layer_board(|board| board.player_modifications[player.0].is_empty())
             && self.layer_board().player_modifications[player.0]
                 .iter()
-                .any(|rule| covers(&rule.modification, rule.controller, rule.source) && rule.applies(self)))
+                .any(|rule| {
+                    covers(&rule.modification, rule.controller, rule.source) && rule.applies(self)
+                }))
     }
 
     /// Whether spells and abilities can be countered: no effect says they

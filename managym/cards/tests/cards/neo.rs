@@ -509,3 +509,57 @@ fn kyodai_grants_indestructible_only_while_you_control_it() {
         .keywords
         .has(Keyword::Indestructible));
 }
+
+/// Touch the Spirit Realm exiles an artifact or creature until it leaves;
+/// the exiled card comes back when the enchantment does.
+#[test]
+fn touch_the_spirit_realm_exiles_until_it_leaves() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, move_card};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{cast_card, pay_rest, settle};
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Touch the Spirit Realm", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let touch = force_new_card_in_hand(&mut s, 0, "Touch the Spirit Realm");
+    cast_card(&mut s, touch);
+    pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    let [touch_perm] = s.battlefield_permanents_named(0, "Touch the Spirit Realm")[..] else {
+        panic!("Touch did not resolve");
+    };
+    let touch_card = card_of(&s, touch_perm);
+    move_card(&mut s, touch_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
+
+/// Channel exiles the target and returns it at the next end step.
+#[test]
+fn touch_the_spirit_realm_channel_returns_the_target_at_end_of_turn() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{activate_card, settle};
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Touch the Spirit Realm", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let touch = force_new_card_in_hand(&mut s, 0, "Touch the Spirit Realm");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, touch, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, touch), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
