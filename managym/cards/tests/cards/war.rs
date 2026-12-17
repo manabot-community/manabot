@@ -1578,5 +1578,8 @@ fn teferi_time_raveler_minus_three_bounces_a_permanent_and_draws() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     assert!(s.zone_size(1, managym::state::zone::ZoneType::Hand) > 0);
-    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), before + 1);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        before + 1
+    );
 }

@@ -699,7 +699,13 @@ mod fable_of_the_mirror_breaker {
     const REFLECTION: &str = "Reflection of Kiki-Jiki";
 
     fn fable_after_chapter(lore: i32) -> crate::support::game::Scenario {
-        let mut s = five_color_setup(&[FABLE, "Gray Ogre", "Forest", "Mountain"]);
+        fable_with(&[], lore)
+    }
+
+    fn fable_with(extra: &[&str], lore: i32) -> crate::support::game::Scenario {
+        let mut names = vec![FABLE, "Gray Ogre", "Forest", "Mountain"];
+        names.extend_from_slice(extra);
+        let mut s = five_color_setup(&names);
         s.force_permanent_on_battlefield(0, FABLE);
         let saga = permanent_named(&s, FABLE);
         set_counters(&mut s, saga, CounterKind::Lore, lore);
@@ -781,6 +787,162 @@ mod fable_of_the_mirror_breaker {
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    fn copy_with_reflection(
+        s: &mut crate::support::game::Scenario,
+        target: managym::state::game_object::PermanentId,
+    ) {
+        let reflection = permanent_named(s, REFLECTION);
+        clear_summoning_sickness(s, reflection);
+        s.set_player_mana_pool(0, "1");
+        activate(s, reflection, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+    }
+
+    /// Rulings 2022-02-18: the token copies only printed values (CR 707.2) -
+    /// not counters or damage - and has haste.
+    #[test]
+    fn reflection_copies_printed_values_not_counters() {
+        use managym::state::card::Keyword;
+        let mut s = fable_after_chapter(2);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+        copy_with_reflection(&mut s, ogre);
+        let copies = s.battlefield_permanents_named(0, "Gray Ogre");
+        let token = *copies.iter().find(|p| **p != ogre).expect("token copy");
+        assert_eq!(s.game().characteristics(token).pt(), (2, 2));
+        assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+        assert!(crate::support::inspect::keywords(&s, token).has(Keyword::Haste));
+    }
+
+    /// Rulings 2022-02-18: copying a creature that is itself a copy uses the
+    /// copiable values, i.e. what it is copying.
+    #[test]
+    fn reflection_copying_a_clone_copies_what_the_clone_copies() {
+        let mut s = fable_with(&["Clone"], 2);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "UUUU");
+        let clone_card = crate::support::play::cast_clone_as(&mut s, ogre);
+        let clone = crate::support::inspect::permanent_of(&s, clone_card).expect("Clone entered");
+        copy_with_reflection(&mut s, clone);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
+        assert!(s.battlefield_permanents_named(0, "Clone").is_empty());
+    }
+
+    /// Rulings 2022-02-18: a creature that copies the token gets the copied
+    /// creature's values plus haste (an \"except\" clause is copiable, CR 707.9b)
+    /// and is not sacrificed.
+    #[test]
+    fn a_clone_of_the_token_has_haste_but_is_not_sacrificed() {
+        use managym::state::card::Keyword;
+        let mut s = fable_with(&["Clone"], 2);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        copy_with_reflection(&mut s, ogre);
+        let token = *s
+            .battlefield_permanents_named(0, "Gray Ogre")
+            .iter()
+            .find(|p| **p != ogre)
+            .expect("token copy");
+        s.set_player_mana_pool(0, "UUUU");
+        let clone_card = crate::support::play::cast_clone_as(&mut s, token);
+        let clone = crate::support::inspect::permanent_of(&s, clone_card).expect("Clone entered");
+        assert!(crate::support::inspect::keywords(&s, clone).has(Keyword::Haste));
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let left = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert_eq!(left.len(), 2, "only the token is sacrificed");
+        assert!(left.contains(&clone));
+    }
+
+    /// Rulings 2022-02-18: the token's enters-the-battlefield abilities
+    /// trigger.
+    #[test]
+    fn the_token_copy_triggers_enters_abilities() {
+        let mut s = fable_with(&["Wall of Omens"], 2);
+        let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+        let before = hand(&s, 0).len();
+        copy_with_reflection(&mut s, wall);
+        assert_eq!(s.battlefield_permanents_named(0, "Wall of Omens").len(), 2);
+        assert_eq!(hand(&s, 0).len(), before + 1, "the token's draw trigger");
+    }
+
+    /// Rulings 2022-02-18: X in the copied creature's mana cost is 0
+    /// (CR 707.2), so a copied Walking Ballista enters with no counters.
+    #[test]
+    fn the_token_copy_of_walking_ballista_has_x_zero() {
+        let mut s = fable_with(&["Walking Ballista"], 2);
+        let ballista = s.force_permanent_on_battlefield(0, "Walking Ballista");
+        set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 2);
+        copy_with_reflection(&mut s, ballista);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Walking Ballista").len(),
+            1
+        );
+    }
+
+    /// Rulings 2022-02-18: copying a token that copies nothing uses the
+    /// characteristics its creating effect gave it (CR 707.2).
+    #[test]
+    fn reflection_copies_a_token_as_its_creating_effect_defined_it() {
+        let mut s = fable_with(&[FABLE], 2);
+        s.force_permanent_on_battlefield(0, FABLE);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        let shaman = permanent_named(&s, "Goblin Shaman Token");
+        copy_with_reflection(&mut s, shaman);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Goblin Shaman Token")
+                .len(),
+            2
+        );
+    }
+
+    /// Rulings 2022-02-18: with Doubling Season each token is sacrificed.
+    #[test]
+    fn every_doubled_token_is_sacrificed() {
+        let mut s =
+            five_color_setup(&[FABLE, "Gray Ogre", "Doubling Season", "Forest", "Mountain"]);
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.force_permanent_on_battlefield(0, FABLE);
+        let saga = permanent_named(&s, FABLE);
+        set_counters(&mut s, saga, CounterKind::Lore, 1);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice);
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        copy_with_reflection(&mut s, ogre);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// Rulings 2022-02-18 (CR 712.8a, 712.11): off the battlefield only the
+    /// front face counts; on it the back face is red by color indicator and
+    /// is no longer a Saga.
+    #[test]
+    fn each_face_has_its_own_characteristics() {
+        use managym::state::mana::Color;
+        let mut s = five_color_setup(&[FABLE]);
+        let card = crate::support::game::plant_in_graveyard(&mut s, 0, FABLE);
+        let object = crate::support::inspect::now(&s, card);
+        assert_eq!(s.game().state[object].name, FABLE);
+        assert_eq!(s.game().state[object].mana_value_with_x(0), 3);
+        let mut s = fable_after_chapter(2);
+        let reflection = permanent_named(&s, REFLECTION);
+        let object = crate::support::inspect::card_of(&s, reflection);
+        assert!(s.game().state[object].colors().contains(&Color::Red));
+        assert_eq!(s.game().state[object].mana_value_with_x(0), 3);
+        s.set_player_mana_pool(0, "");
     }
 }
 

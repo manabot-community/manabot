@@ -1280,7 +1280,10 @@ fn jace_with_graveyard(cards: usize) -> Scenario {
 /// looted one transform Jace (CR 712.14); three plus the discard do not.
 #[test]
 fn jace_vryns_prodigy_transforms_only_with_five_cards_after_the_discard() {
-    use crate::support::{inspect::permanent_named, play::{activate, resolve_top}};
+    use crate::support::{
+        inspect::permanent_named,
+        play::{activate, resolve_top},
+    };
     let mut s = jace_with_graveyard(4);
     let jace = permanent_named(&s, JACE_PRODIGY);
     activate(&mut s, jace, 0);
