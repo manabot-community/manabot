@@ -3,7 +3,10 @@
 use managym::{
     agent::{heuristic::Heuristic, GameSnapshot},
     decision::Command,
-    pitfight::{preset, submitted_slots, FightResult, Outcome},
+    pitfight::{
+        build_list, preset, submitted_slots, CardPool, DecklistDisclosure, FightOptions,
+        FightResult, Outcome,
+    },
     Env,
 };
 use serde_json::{json, Value};
@@ -12,7 +15,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let scenario = std::env::args().nth(1).ok_or("missing scenario")?;
     let seed = std::env::args().nth(2).ok_or("missing seed")?.parse()?;
     let mut env = Env::new(seed, true, false);
-    env.reset(preset(&scenario).ok_or("unknown preset")?.setup()?)?;
+    let setup = if scenario == "custom" {
+        let mut fight = preset("carryover").unwrap();
+        fight.builds[1].sideboard = vec!["Delver of Secrets".into()];
+        fight.builds[1].upgrades[0].chosen_name = "Insectile Aberration".into();
+        let pool = CardPool::new(
+            fight
+                .builds
+                .iter()
+                .flat_map(|b| b.hand.iter().chain(&b.sideboard)),
+        )?;
+        fight.setup_with(&FightOptions {
+            pool,
+            decklists: DecklistDisclosure::Open,
+        })?
+    } else {
+        preset(&scenario).ok_or("unknown preset")?.setup()?
+    };
+    env.reset(setup)?;
     let mut bots = [Heuristic::default(), Heuristic::default()];
     for step in 0..=512 {
         let mut views = Vec::new();
@@ -26,8 +46,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     slot.index
                 ]);
             }
-            views.push(json!({"board":obs.viewer_state,"decision":obs.decision,
-                "revision":obs.identity.revision,"currentChooser":env.current_agent_index(),"slots":slots}));
+            let mut view = json!({"board":obs.viewer_state,"decision":obs.decision,
+                "revision":obs.identity.revision,"currentChooser":env.current_agent_index(),"slots":slots});
+            if scenario == "custom" {
+                view["buildLists"] = json!({"agent":build_list(&env,seat,seat).unwrap(),
+                    "opponent":build_list(&env,1-seat,seat).unwrap()});
+            }
+            views.push(view);
         }
         let mut record = json!({"views":views,"digest":env.state_digest()?});
         if let Some(result) = FightResult::read(&env) {

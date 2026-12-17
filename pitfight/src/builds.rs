@@ -1,5 +1,8 @@
 use crate::printings::{resolve, Card, PrintingMap};
-use managym::pitfight::{Fight, PoolCard, SeatBuild, Section, Slot, Upgrade};
+use managym::pitfight::{
+    CardPool, DecklistDisclosure, Fight, FightOptions, PoolCard, SeatBuild, Section, Slot, Upgrade,
+};
+use managym::state::player::GameSetup;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -11,9 +14,22 @@ type Check<T> = Result<T, &'static str>;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Submission {
     stage: u8,
+    #[serde(default, deserialize_with = "explicit_pool")]
+    card_pool: Option<Value>,
+    #[serde(default = "closed")]
+    build_visibility: DecklistDisclosure,
     builds: [Build; 2],
     #[serde(default)]
     printing_map: PrintingMap,
+}
+
+// Only an omitted pool selects Crucible. Explicit null is invalid.
+fn explicit_pool<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(d).map(Some)
+}
+
+fn closed() -> DecklistDisclosure {
+    DecklistDisclosure::Closed
 }
 
 #[derive(Deserialize)]
@@ -73,27 +89,56 @@ impl Labels {
     }
 }
 
-fn pool_card(id: &str, map: &PrintingMap) -> Check<PoolCard> {
-    match resolve(id, map)?.1 {
-        Card::Pool(c) => Ok(c),
-        _ => Err(INVALID),
+impl Submission {
+    pub fn admit(self) -> Check<(GameSetup, [Labels; 2])> {
+        let pool = match self.card_pool {
+            None => CardPool::crucible(),
+            Some(entries) => CardPool::new(
+                serde_json::from_value::<Vec<String>>(entries).map_err(|_| "invalid_pool")?,
+            )
+            .map_err(|_| "invalid_pool")?,
+        };
+        let options = FightOptions {
+            pool,
+            decklists: self.build_visibility,
+        };
+        admit(self.stage, self.builds, &self.printing_map, options)
+    }
+
+    pub fn replay(
+        stage: u8,
+        builds: &str,
+        map: &str,
+        build_visibility: DecklistDisclosure,
+    ) -> Check<(GameSetup, [Labels; 2])> {
+        let options = FightOptions {
+            pool: CardPool::catalog(),
+            decklists: build_visibility,
+        };
+        admit(
+            stage,
+            serde_json::from_str(builds).map_err(|_| INVALID)?,
+            &serde_json::from_str(map).map_err(|_| INVALID)?,
+            options,
+        )
     }
 }
 
-impl Submission {
-    pub fn admit(self) -> Check<(Fight, [Labels; 2])> {
-        let mut seen = BTreeSet::new();
-        let [first, second] = self.builds;
-        let (a, x) = first.admit(0, &self.printing_map, &mut seen)?;
-        let (b, y) = second.admit(1, &self.printing_map, &mut seen)?;
-        Ok((
-            Fight {
-                stage: self.stage,
-                builds: [a, b],
-            },
-            [x, y],
-        ))
-    }
+fn admit(
+    stage: u8,
+    [first, second]: [Build; 2],
+    map: &PrintingMap,
+    options: FightOptions,
+) -> Check<(GameSetup, [Labels; 2])> {
+    let mut seen = BTreeSet::new();
+    let (a, labels_a) = first.admit(0, map, &options.pool, &mut seen)?;
+    let (b, labels_b) = second.admit(1, map, &options.pool, &mut seen)?;
+    let fight = Fight {
+        stage,
+        builds: [a, b],
+    };
+    let setup = fight.setup_with(&options).map_err(|_| INVALID)?;
+    Ok((setup, [labels_a, labels_b]))
 }
 
 impl Build {
@@ -101,8 +146,13 @@ impl Build {
         self,
         seat: usize,
         map: &PrintingMap,
+        pool: &CardPool,
         seen: &mut BTreeSet<String>,
     ) -> Check<(SeatBuild, Labels)> {
+        let pool_card = |id: &str| -> Check<PoolCard> {
+            let (oracle, _) = resolve(id, map)?;
+            pool.resolve(&oracle).ok_or(INVALID)
+        };
         let mut label = |id: String, printing: Option<String>, section: &str, index: usize| {
             if id.trim().is_empty() || !seen.insert(id.clone()) {
                 return Err("duplicate_instance_id");
@@ -115,7 +165,7 @@ impl Build {
             |entries: Vec<Printing>, section: &str| -> Check<(Vec<String>, Vec<Value>)> {
                 let mut rows = Vec::new();
                 for (index, p) in entries.into_iter().enumerate() {
-                    let card = pool_card(&p.scryfall_id, map)?;
+                    let card = pool_card(&p.scryfall_id)?;
                     rows.push((
                         card,
                         label(p.instance_id, Some(p.scryfall_id), section, index)?,
@@ -162,7 +212,7 @@ impl Build {
                 (None, Some(key)) => key.parse().map_err(|_| INVALID)?,
                 _ => return Err(INVALID),
             };
-            let chosen_name = pool_card(&a.target_scryfall_id, map)?
+            let chosen_name = pool_card(&a.target_scryfall_id)?
                 .faces()
                 .nth(a.target_face_index)
                 .ok_or(INVALID)?

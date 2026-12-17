@@ -41,11 +41,9 @@ function compareView(view, native, builds) {
 
 async function play(page, scenario, seed, samples) {
   const rows = trace(scenario, seed);
-  const { builds } = samples[scenario];
-  const { createMs, privateView } = await page.evaluate(async ({ scenario, seed }) => {
+  const { builds, buildVisibility } = samples[scenario];
+  const { createMs, privateView } = await page.evaluate(async config => {
     const { PitfightMatch, PitfightError } = await import("/dist/index.js");
-    const { samples } = await import("/example/builds.mjs");
-    const config = { ...samples[scenario], seed };
     function rejects(code, fn) {
       try { fn(); }
       catch (error) {
@@ -58,7 +56,8 @@ async function play(page, scenario, seed, samples) {
     const game = PitfightMatch.create(config);
     const createMs = performance.now() - start;
     window.game = game;
-    window.builds = config.builds;
+    window.config = config;
+    rejects("invalid_pool", () => PitfightMatch.create({ ...config, cardPool: [] }));
     rejects("invalid_seed", () => PitfightMatch.create({ ...config, seed: 2 ** 53 }));
     for (const scryfallId of ["Lightning Bolt", "00000000-0000-0000-0000-000000000001"]) {
       const bad = structuredClone(config);
@@ -83,8 +82,13 @@ async function play(page, scenario, seed, samples) {
       if (game.stateDigest() !== digest || game.revision() !== view.revision) throw Error(code + " mutated match");
     }
     return { createMs, privateView: JSON.stringify(view) };
-  }, { scenario, seed });
-  assert.doesNotMatch(privateView, /s1-h|s1-sb|s1-u|Great Sable Stag|Mantis Rider/);
+  }, { ...samples[scenario], seed });
+  assert.doesNotMatch(privateView, /s1-h|s1-sb|s1-u|Insectile Aberration/);
+  if (buildVisibility === "open") {
+    assert.match(privateView, /Delver of Secrets/);
+  } else {
+    assert.doesNotMatch(privateView, /Great Sable Stag|Mantis Rider|buildLists/);
+  }
   const timings = [];
   const zones = [new Set(), new Set()];
   for (const row of rows) {
@@ -102,7 +106,7 @@ async function play(page, scenario, seed, samples) {
       const elapsed = performance.now() - start;
       const replay = game.exportReplayJson();
       const { PitfightMatch } = await import("/dist/index.js");
-      const restored = PitfightMatch.fromReplayJson(replay, window.builds);
+      const restored = PitfightMatch.fromReplayJson(replay, window.config.builds, window.config.printingMap);
       for (const seat of [0, 1]) {
         if (JSON.stringify(restored.viewerState(seat)) !== JSON.stringify(game.viewerState(seat))) {
           throw Error("Restored projection diverged for seat " + seat);
@@ -157,7 +161,17 @@ async function smoke(page, origin, samples) {
     return performance.now() - start;
   });
   console.log({ initMs });
-  for (const [scenario, seed] of [["round1", "7"], ["carryover", "7"],
+  const custom = structuredClone(samples.carryover);
+  const delver = "11bf83bb-c95b-4b4f-9a56-ce7a1816307a";
+  custom.builds[1].sideboard[0].scryfallId = delver;
+  Object.assign(custom.builds[1].upgrades[0], { targetScryfallId: delver, targetFaceIndex: 1 });
+  custom.printingMap = { [delver]: "edd531b9-f615-4399-8c8c-1c5e18c4acbf" };
+  custom.cardPool = ["Bonecrusher Giant", "Lightning Bolt", "Captain Lannery Storm", "Boros Charm",
+    "Goldspan Dragon", "Great Sable Stag", "Kitchen Finks", "Pugnacious Hammerskull",
+    "Prosperous Innkeeper", "Delver of Secrets"];
+  custom.buildVisibility = "open";
+  samples = { ...samples, custom };
+  for (const [scenario, seed] of [["round1", "7"], ["carryover", "7"], ["custom", "7"],
     ["round1", "9007199254740993"], ["carryover", "18446744073709551615"]]) {
     await play(page, scenario, seed, samples);
   }
