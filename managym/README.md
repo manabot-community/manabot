@@ -236,8 +236,9 @@ are in the [README](../README.md#contracts-the-code-enforces).
    provides `CardPool`, `Limited` and `LimitedBuild`, `constructed.rs` provides
    `Constructed`, and `collation.rs` provides `BoosterCollation`
 6. **`src/pitfight/`**: Isolated internal (`#[doc(hidden)]`) headless 1v1
-   Pitfight setup and result reader over `Env`, backed by the pinned
-   250-card Crucible pool (`examples/pitfight.rs`; see
+   Pitfight setup and result reader over `Env`, defaulting to the pinned
+   250-card Crucible pool and closed decklists with optional custom catalog
+   pools and open build visibility (`examples/pitfight.rs`; see
    [the Pitfight guide](src/pitfight/README.md))
 7. **`src/infra/`**: Logging and profiler infrastructure
 8. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
