@@ -220,3 +220,32 @@ fn leovold_triggers_once_for_each_of_its_controllers_targets_of_one_spell() {
     settle_accepting(&mut s);
     assert_eq!(hand(&s, 1).len(), before + 2);
 }
+
+/// Ruling 2018-12-07: a replacement draw (Laboratory Maniac's win) cannot
+/// replace a draw Leovold disallows, CR 121.2b. The first draw is allowed and
+/// replaced; the second is not drawn at all, so nothing wins or loses.
+#[test]
+fn leovold_disallowed_draw_cannot_be_replaced_by_laboratory_maniac() {
+    use crate::support::game::shorten_library;
+    for (leovold, winner) in [(false, true), (true, false)] {
+        let mut s = five_color_setup(&[LEOVOLD, "Laboratory Maniac"]);
+        s.force_permanent_on_battlefield(0, "Laboratory Maniac");
+        if leovold {
+            s.force_permanent_on_battlefield(1, LEOVOLD);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        shorten_library(&mut s, 0, 2);
+        s.game_mut().draw_cards(PlayerId(0), 1);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), 1);
+        shorten_library(&mut s, 0, 0);
+        s.game_mut().draw_cards(PlayerId(0), 1);
+        settle(&mut s);
+        assert_eq!(s.game().is_game_over(), winner, "leovold = {leovold}");
+        if winner {
+            s.assert_winner(0);
+        } else {
+            assert_eq!(s.game().winner_index(), None);
+        }
+    }
+}
