@@ -87,4 +87,58 @@ mod currency_converter {
         assert_eq!(zone_of(&s, now(&s, fodder)), Some(ZoneType::Graveyard));
         assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     }
+
+    /// Nonland cards come back as a 2/2 black Rogue, not a Treasure.
+    #[test]
+    fn converts_a_nonland_to_a_rogue() {
+        let mut s =
+            five_color_unfunded_setup(&["Currency Converter", "Thrill of Possibility", "Gray Ogre"]);
+        force_lands(&mut s, 0, "Mountain", 2);
+        let conv = s.force_permanent_on_battlefield(0, "Currency Converter");
+        clear_summoning_sickness(&mut s, conv);
+        clear_hand(&mut s, 0);
+        let spell = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+        let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, spell);
+        select_card(&mut s, fodder);
+        resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, fodder)), Some(ZoneType::Exile));
+        activate(&mut s, conv, 1);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, fodder)), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(0, "Rogue Token").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    }
+
+    /// The trigger says "from your graveyard": a card Rest in Peace already
+    /// exiled never reached the graveyard, so it is not linked to the Converter.
+    #[test]
+    fn ignores_a_discard_exiled_by_rest_in_peace() {
+        let mut s = five_color_unfunded_setup(&[
+            "Currency Converter",
+            "Thrill of Possibility",
+            "Gray Ogre",
+            "Rest in Peace",
+        ]);
+        force_lands(&mut s, 0, "Mountain", 2);
+        let conv = s.force_permanent_on_battlefield(0, "Currency Converter");
+        clear_summoning_sickness(&mut s, conv);
+        s.force_permanent_on_battlefield(0, "Rest in Peace");
+        clear_hand(&mut s, 0);
+        let spell = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+        let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, spell);
+        select_card(&mut s, fodder);
+        resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, fodder)), Some(ZoneType::Exile));
+        activate(&mut s, conv, 1);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, fodder)), Some(ZoneType::Exile));
+        assert!(s.battlefield_permanents_named(0, "Rogue Token").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    }
 }
