@@ -3157,6 +3157,92 @@ fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_a
     }
 }
 
+/// CR 701.43a: an exerting mana fee is kept on the pending `ManaUpfront`
+/// decision, and it survives snapshot/restore with an identical context.
+#[test]
+fn exerting_mana_upfront_decision_keeps_exert_across_snapshot() {
+    use crate::state::card::TapCost;
+    use crate::state::payment::Toward;
+
+    let player = PlayerId(0);
+    let mut env = Env::new(353, false, false);
+    env.reset(vec![
+        PlayerConfig::new(
+            "payer",
+            [("Mountain".into(), 34), ("Gray Ogre".into(), 6)].into(),
+        ),
+        PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
+    ])
+    .unwrap();
+    let game = env.fixture_game_mut();
+    game.keep_opening_hands();
+    game.mana_floats[player.0] = ManaFloats::All;
+    let source = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let helpers = [(); 2].map(|_| {
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap()
+    });
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let source_object = game.permanent_object(source).unwrap();
+    game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{R}"),
+        costs: vec![
+            PaymentCost::source(How::Exerted),
+            PaymentCost::Tap(
+                TapCost {
+                    predicate: CardPredicate {
+                        card_type: Some(CardType::Creature),
+                        ..Default::default()
+                    },
+                    count: 2,
+                    another: false,
+                },
+                Toward::Printed,
+            ),
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("RRR"))].into(),
+        ..Default::default()
+    }];
+    cast_only_card(game, player, "Gray Ogre");
+    step_action(
+        game,
+        Action::ActivateAbility {
+            player,
+            permanent: source,
+            ability_index: 0,
+        },
+    )
+    .unwrap();
+    let tapped = game.permanent_object(helpers[0]).unwrap();
+    step_action(
+        game,
+        Action::SelectCard {
+            player,
+            object: tapped,
+        },
+    )
+    .unwrap();
+    let exerts = |game: &Game| {
+        matches!(
+            game.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::ManaUpfront {
+                tap_remaining: 1,
+                ref activation,
+                ..
+            } if activation.exert_source
+        )
+    };
+    assert!(exerts(env.fixture_game_mut()));
+    let context = |game: &Game| serde_json::to_string(&game.decision_context(player).unwrap()).unwrap();
+    let live = context(env.fixture_game_mut());
+    let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    assert!(exerts(restored.fixture_game_mut()));
+    assert_eq!(context(restored.fixture_game_mut()), live);
+}
+
 #[test]
 fn opposing_equip_alternative_leaves_life_paying_sources_on_the_pure_solver() {
     let (payer, kili_owner) = (PlayerId(0), PlayerId(1));
