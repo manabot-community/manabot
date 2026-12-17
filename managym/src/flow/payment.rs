@@ -2449,12 +2449,10 @@ impl Game {
             .filter(move |object| self.object_matches_predicate(*object, predicate, asker))
     }
 
-    fn graveyard_exile_cost<A: Borrow<EffectiveActivation>>(
+    fn graveyard_exile_source<A: Borrow<EffectiveActivation>>(
         &self,
         operation: &Operation<A>,
-        predicate: &CardPredicate,
-        count: u8,
-    ) -> GraveyardExile {
+    ) -> (Option<ObjectId>, Option<ObjectId>) {
         let source = self.payment_source_object(operation);
         // A spell on the stack cannot pay its own exile cost (CR 601.2a).
         // A card activating in its graveyard can, unless another cost moves it.
@@ -2466,12 +2464,7 @@ impl Game {
             }
             _ => source,
         };
-        GraveyardExile {
-            count,
-            predicate: Box::new(predicate.clone()),
-            source,
-            excluded,
-        }
+        (source, excluded)
     }
 
     /// The exile cost when mana abilities must supply more matching cards
@@ -2504,7 +2497,13 @@ impl Game {
         // Each card a chosen discard or sacrifice is about to put there is
         // one more the cost may exile (CR 601.2h).
         let count = count.saturating_sub(u8::try_from(arrivals).unwrap_or(u8::MAX));
-        let cost = self.graveyard_exile_cost(operation, predicate, count);
+        let (source, excluded) = self.graveyard_exile_source(operation);
+        let cost = GraveyardExile {
+            count,
+            predicate: Box::new(predicate.clone()),
+            source,
+            excluded,
+        };
         (!self.graveyard_holds(player, &cost)).then_some(cost)
     }
 
@@ -2574,22 +2573,28 @@ impl Game {
             | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => (predicate, 0),
             _ => return Vec::new(),
         };
-        let cost = self.graveyard_exile_cost(&payment.operation, predicate, remaining);
-        let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
-        // CR 601.2h: a card a chosen discard or sacrifice is about to put in
-        // the graveyard is one more the cost may exile.
-        let asker = Asker::if_present(cost.source);
-        let arriving = self
-            .graveyard_arrivals(player, payment)
-            .into_iter()
-            .filter(|object| Some(*object) != cost.excluded)
-            .filter(|object| self.object_matches_predicate(*object, &cost.predicate, asker));
-        let matches = self
-            .graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
-            .filter(|card| !reserved.contains(card))
-            .chain(arriving)
-            .collect();
-        self.graveyard_choices(matches, remaining)
+        let matches = self.pending_graveyard_matches(player, payment, predicate);
+        self.graveyard_choices(matches.collect(), remaining)
+    }
+
+    fn pending_graveyard_matches<'a>(
+        &'a self,
+        player: PlayerId,
+        payment: &'a Payment,
+        predicate: &'a CardPredicate,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        let (source, excluded) = self.graveyard_exile_source(&payment.operation);
+        let present = self
+            .graveyard_exile_matches(player, source, excluded, predicate)
+            .filter(move |card| !reserved_graveyard_exiles(&payment.receipt).any(|id| id == *card));
+        // CR 601.2h: a chosen discard or sacrifice can supply another card.
+        let arriving = std::iter::once_with(move || self.graveyard_arrivals(player, payment))
+            .flatten()
+            .filter(move |object| Some(*object) != excluded)
+            .filter(move |object| {
+                self.object_matches_predicate(*object, predicate, Asker::if_present(source))
+            });
+        present.chain(arriving)
     }
 
     /// Cards available for delve or forage, in graveyard order (CR 111.8).
@@ -3642,11 +3647,20 @@ impl Game {
                     }
                 }
             }
-            CostComponent::ExileFromGraveyard { .. } => {
-                if !self
-                    .graveyard_exile_objects(player, &payment)
-                    .contains(&object)
-                {
+            CostComponent::ExileFromGraveyard {
+                predicate,
+                remaining,
+            } => {
+                // Execution needs membership and enough matches to finish, in any order.
+                let mut found = false;
+                let valid = self
+                    .pending_graveyard_matches(player, &payment, &predicate)
+                    .enumerate()
+                    .any(|(i, candidate)| {
+                        found |= candidate == object;
+                        found && i + 1 >= usize::from(remaining)
+                    });
+                if !valid {
                     return Err(AgentError(
                         "not a graveyard card this cost can exile".into(),
                     ));

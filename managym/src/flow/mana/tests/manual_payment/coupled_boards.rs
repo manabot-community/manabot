@@ -3438,3 +3438,127 @@ fn spending_the_last_mana_can_remove_the_only_tapped_return() {
         assert_eq!(offer(&game, &activate(id, 0)), legal, "{pool}");
     }
 }
+
+#[test]
+fn oculus_exile_picks_match_ordered_choices_through_payment() {
+    for count in [6, 7] {
+        let mut game = payment_game(
+            365,
+            [
+                ("Abhorrent Oculus", 5),
+                ("Forest", 5),
+                ("Mountain", 5),
+                ("Island", 5),
+                ("Swamp", 5),
+                ("Plains", 5),
+                ("Gray Ogre", 5),
+                ("Sol Ring", 5),
+            ],
+        );
+        game.keep_opening_hands();
+        let spell = only_card_in_main(&mut game, PAYER, "Abhorrent Oculus");
+        game.state
+            .mana_pool_mut(PAYER)
+            .add(&Mana::parse("2U"), None);
+        let mut cards = vec![];
+        for name in [
+            "Mountain",
+            "Island",
+            "Gray Ogre",
+            "Forest",
+            "Sol Ring",
+            "Plains",
+            "Swamp",
+        ]
+        .into_iter()
+        .take(count)
+        {
+            cards.push(put_in_graveyard(&mut game, name));
+            if cards.len() == 5 {
+                game.scenario_refresh_priority().unwrap();
+                assert!(cast_offer(&game, spell).is_none());
+            }
+        }
+        let other = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(1))[0];
+        let foreign = game.move_object(other, ZoneType::Graveyard);
+        game.scenario_refresh_priority().unwrap();
+        game.step(cast_offer(&game, spell).unwrap()).unwrap();
+        cards.sort_by_key(|&id| (game.state[id].definition_id, id));
+        let mut short = game.fork_unobserved();
+        for &id in &cards[5..] {
+            short.move_object(id, ZoneType::Exile);
+        }
+        assert!(short.pay_with_object(PAYER, cards[0]).is_err());
+        assert!(short.pay_with_object(PAYER, cards[5]).is_err());
+        // Only an exact clone retains the observation events included in the hash.
+        let mut replay = game.clone();
+        let mut search = game.fork_unobserved();
+        for _ in 0..6 {
+            let payment = game.pending_payment(PAYER).unwrap();
+            assert_eq!(game.graveyard_exile_objects(PAYER, payment), cards);
+            assert!(game.pay_with_object(PAYER, foreign).is_err());
+            let object = cards.pop().unwrap();
+            let action = Action::SelectCard {
+                player: PAYER,
+                object,
+            };
+            step_action(&mut game, action.clone()).unwrap();
+            step_action(&mut search, action.clone()).unwrap();
+            step_action(&mut replay, action).unwrap();
+            assert_eq!(game.pending_receipt(), search.pending_receipt());
+            assert_eq!(
+                game.state.deterministic_hash(),
+                replay.state.deterministic_hash()
+            );
+            if cards.len() > count - 6 {
+                assert!(game.pay_with_object(PAYER, object).is_err());
+            }
+        }
+        assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 6);
+    }
+}
+
+#[test]
+fn filtered_exile_can_use_a_chosen_discard_or_sacrifice() {
+    let mut game = payment_game(365, [("Forest", 20), ("Gray Ogre", 20)]);
+    game.keep_opening_hands();
+    let discard = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    let permanent = put(&mut game, "Gray Ogre");
+    let sacrifice = game.permanent_object(permanent).unwrap();
+    let land = put_in_graveyard(&mut game, "Forest");
+    let creature = put_in_graveyard(&mut game, "Gray Ogre");
+    let source = put(&mut game, "Gray Ogre");
+    let card = game.permanent_object(source).unwrap();
+    game.state[card].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::ExileFromGraveyard {
+            predicate: CardPredicate::creature(),
+            count: 2,
+        }],
+        ..Default::default()
+    }];
+    super::announce_activation(&mut game, PAYER, source);
+    let Some(super::PendingChoice::Pay { payment, .. }) = &mut game.pending_choice else {
+        unreachable!()
+    };
+    // Advance past the zero-mana component to the graveyard choice.
+    assert!(matches!(payment.owed.remove(0), CostComponent::Mana { .. }));
+    payment
+        .receipt
+        .contribute(discard, How::Discarded, Toward::Printed);
+    payment
+        .receipt
+        .contribute(sacrifice, How::Sacrificed, Toward::Printed);
+    assert_eq!(
+        game.graveyard_exile_objects(PAYER, game.pending_payment(PAYER).unwrap())
+            .len(),
+        3
+    );
+    assert!(game.pay_with_object(PAYER, land).is_err());
+    for object in [discard, sacrifice, creature] {
+        let mut branch = game.fork_unobserved();
+        branch.pay_with_object(PAYER, object).unwrap();
+    }
+}
