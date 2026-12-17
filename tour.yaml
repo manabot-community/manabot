@@ -1,0 +1,14 @@
+at: a2f0cffc07bf79ba1be611f2524dbd61e8ed4c8b
+first:
+  - path: experiments/reports/scene_value_calibration.md
+    why: results and conclusions
+  - path: manabot/policy/value_head.py
+    why: WDL and HL-Gauss heads
+  - path: manabot/backends/torch/policy.py
+  - path: manabot/training/updates/objective.py
+  - path: experiments/scene_value_calibration.py
+    why: the experiment
+  - path: tests/model/test_value_head.py
+hide:
+  - path: experiments/ledger.tsv
+    why: ledger rows
