@@ -58,7 +58,11 @@
                   "if": "Compare",
                   "left": {
                     "value": "Objects",
-                    "of": {"select": "Matching", "of": "Selected", "predicate": {"card_type": "Land"}}
+                    "of": {
+                      "select": "Matching",
+                      "of": "Selected",
+                      "predicate": {"card_type": "Land"}
+                    }
                   },
                   "op": "Ge",
                   "right": 1

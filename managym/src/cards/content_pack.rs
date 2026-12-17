@@ -238,7 +238,9 @@ impl ContentPack {
                     // Retain fixture back faces to preserve recorded name-choice indices.
                     DefinitionKind::BackFace => true,
                     DefinitionKind::Card | DefinitionKind::MeldResult => !row.fixture,
-                    DefinitionKind::Token | DefinitionKind::TokenBackFace | DefinitionKind::Emblem => false,
+                    DefinitionKind::Token
+                    | DefinitionKind::TokenBackFace
+                    | DefinitionKind::Emblem => false,
                 };
                 // Preserve name indices. CR 315.3 keeps conspiracies out of
                 // every zone where the chosen name can match.

@@ -2346,6 +2346,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::HasChosenCreatureType => witnessed("StaticAbility::HasChosenCreatureType", Seen::Via("effective subtype and entry choice fact"), "Adaptive Automaton", "m12", "entry_choice_adaptive_automaton"),
         StaticAbility::HasChosenBasicLandType => witnessed("StaticAbility::HasChosenBasicLandType", Seen::Via("effective subtype and entry choice fact"), "Multiversal Passage", "spm", "multiversal_passage_is_the_chosen_type_and_asks_before_the_life_payment"),
+        StaticAbility::OffBattlefieldCharacteristics { .. } => witnessed(
+            "StaticAbility::OffBattlefieldCharacteristics",
+            Seen::Via("effective card types, subtypes and power/toughness by zone"),
+            "Grist, the Hunger Tide",
+            "mh2",
+            "cr_113_6b_grist_is_an_insect_creature_everywhere_but_the_battlefield",
+        ),
         StaticAbility::OpeningHandReveal { .. } => witnessed(
             "StaticAbility::OpeningHandReveal",
             Seen::Actions("revealing a retained opening card creates a public delayed trigger"),
@@ -2871,6 +2878,12 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Companion(managym::state::card::CompanionCondition::NoRepeatedManaSymbols),
         StaticAbility::HasChosenCreatureType,
         StaticAbility::HasChosenBasicLandType,
+        StaticAbility::OffBattlefieldCharacteristics {
+            types: vec![CardType::Creature],
+            subtypes: vec!["Insect".to_string()],
+            power: 1,
+            toughness: 1,
+        },
         StaticAbility::BeginOnBattlefield,
         StaticAbility::OpeningHandReveal {
             when: Box::new(TriggerCondition::beginning_of(

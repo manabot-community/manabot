@@ -2366,7 +2366,7 @@ fn cr_113_6b_grist_is_an_insect_creature_everywhere_but_the_battlefield() {
     };
     use managym::state::card::CardType;
 
-    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 3)]);
+    let mut s = crate::support::game::five_color_setup_counts(&[("Grist, the Hunger Tide", 3)]);
     let in_hand = force_new_card_in_hand(&mut s, 0, GRIST);
     let in_graveyard = plant_in_graveyard(&mut s, 0, GRIST);
     for object in [in_hand, in_graveyard] {
@@ -2389,6 +2389,89 @@ fn cr_113_6b_grist_is_an_insect_creature_everywhere_but_the_battlefield() {
     let row = observed(&s, walker);
     assert!(!row.characteristics.card_types.is_creature);
     assert!(row.characteristics.card_types.is_planeswalker);
+}
+
+/// Gatherer ruling 2021-06-18 via CR 113.6b: a Grist spell is a creature
+/// spell, so Essence Scatter counters it and a noncreature-only Negate can't
+/// be cast against it; a Grist in the library is a creature card for a tutor.
+#[test]
+fn cr_113_6b_grist_is_a_creature_spell_and_a_creature_card_in_the_library() {
+    use crate::support::{
+        game::{five_color_setup_counts, force_from_library},
+        inspect::{offered_targets, top_spell, zone_of},
+        play::{cast, castable, settle},
+    };
+    use managym::state::{player::ManaPayment, target::Target, zone::ZoneType};
+
+    let mut s = five_color_setup_counts(&[(GRIST, 3), ("Essence Scatter", 1), ("Negate", 1)]);
+    let in_library = force_from_library(&mut s, 0, GRIST);
+    assert!(
+        s.game().state[in_library].types.is_creature(),
+        "a tutor for a creature card finds Grist in the library"
+    );
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let grist = cast(&mut s, GRIST);
+    let spell = Target::StackSpell(top_spell(&s).object);
+    let negate = crate::support::game::move_to_hand(&mut s, "Negate");
+    assert!(
+        !castable(&mut s, negate),
+        "Negate needs a noncreature spell"
+    );
+    let scatter = cast(&mut s, "Essence Scatter");
+    assert!(offered_targets(&s).contains(&spell));
+    assert!(s.choose_target(spell));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, scatter), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, grist), Some(ZoneType::Graveyard));
+}
+
+/// CR 205.1b: Grist's printed face is a planeswalker, so an effect that
+/// animates it (a Layer 4 type change) makes it a creature planeswalker
+/// whatever its timestamp; no static of its own strips Creature back off.
+#[test]
+fn cr_113_6b_an_animated_grist_is_a_creature_planeswalker() {
+    use crate::support::game::{animate, put_onto_battlefield};
+    use managym::state::card::CardType;
+
+    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 3)]);
+    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    animate(&mut s, walker);
+    let now = s.game().characteristics(walker);
+    assert!(now.is_creature());
+    assert!(now.types.types.contains(&CardType::Planeswalker));
+}
+
+/// CR 707.2: a copy of Grist on the battlefield takes the battlefield face,
+/// a noncreature planeswalker (CR 113.6b, Clever Impersonator).
+#[test]
+fn cr_707_2_a_copy_of_grist_is_a_noncreature_planeswalker() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        inspect::permanent_of,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{permanent::CounterKind, target::Target};
+
+    let mut s = five_color_setup_counts(&[(GRIST, 3), ("Clever Impersonator", 1)]);
+    let grist = s.force_permanent_on_battlefield(1, GRIST);
+    crate::support::game::set_counters(&mut s, grist, CounterKind::Loyalty, 3);
+    s.set_player_mana_pool(0, "2UU");
+    let spell = cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(grist)));
+    settle(&mut s);
+    let copy = permanent_of(&s, spell).unwrap();
+    let now = s.game().characteristics(copy);
+    assert_eq!(now.name, GRIST);
+    assert!(!now.is_creature());
+    assert!(!now.has_subtype("Insect"));
+    assert!(now.has_subtype("Grist"));
+    assert_eq!(
+        crate::support::inspect::permanent(&s, copy)
+            .counters
+            .get(CounterKind::Loyalty),
+        3
+    );
 }
 
 /// Grist's +1 mills after making an Insect token and repeats while the milled

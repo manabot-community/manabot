@@ -292,6 +292,7 @@ impl GameState {
             self.library_order_pins[self.objects[object.slot()].owner.0].remove(&object);
         }
         self.zones.place(&self.objects, object, holder, zone);
+        self.objects[object.slot()].show_zone_face(zone);
         if zone == ZoneType::Library {
             self.library_order_pins[holder.0].insert(object);
         }
