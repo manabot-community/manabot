@@ -2394,6 +2394,28 @@ fn territorial_kavu_counts_distinct_basic_land_types() {
     );
 }
 
+/// Ruling 2021-06-18: the Germ enters as a 0/0 before Nettlecyst attaches, so
+/// a "power 4 or greater enters" ability (Vaultborn Tyrant) does not trigger
+/// even though the Germ is 4/4 once equipped.
+#[test]
+fn nettlecyst_germ_enters_as_a_zero_zero_for_power_checking_triggers() {
+    use crate::support::game::five_color_setup;
+    use crate::support::{inspect::observed, play::enter_and_settle};
+    let mut s = five_color_setup(&["Nettlecyst", "Sol Ring", "Vaultborn Tyrant"]);
+    s.force_permanent_on_battlefield(0, "Vaultborn Tyrant");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let life = s.game().state.players[0].life;
+    enter_and_settle(&mut s, "Nettlecyst");
+    let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ");
+    };
+    assert_eq!(observed(&s, germ).power, 4, "equipped Germ is 4/4");
+    assert_eq!(s.game().state.players[0].life, life, "no entry trigger");
+}
+
 fn nettlecyst_germs(
     s: &crate::support::game::Scenario,
 ) -> Vec<managym::state::game_object::PermanentId> {

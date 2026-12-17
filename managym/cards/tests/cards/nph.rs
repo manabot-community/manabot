@@ -596,3 +596,48 @@ fn phyrexian_metamorph_copy_triggers_the_copied_enters_ability() {
     metamorph_copying(&mut s, Some(Target::Permanent(ent)));
     assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
 }
+
+/// Ruling 2011-06-01 (XMage `testShowAndTell`): Metamorph cannot copy a
+/// permanent that enters at the same time, CR 614.12 — only permanents already
+/// on the battlefield are choices. With none, it stays a 0/0 and dies.
+#[test]
+fn phyrexian_metamorph_cannot_copy_a_permanent_entering_with_it_from_show_and_tell() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, resolve_top, select_card, spend_colorless};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Show and Tell", "Phyrexian Metamorph", "Gray Ogre"]);
+    let metamorph = force_new_card_in_hand(&mut s, 0, "Phyrexian Metamorph");
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Show and Tell");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, metamorph);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    assert_eq!(
+        zone_of(&s, metamorph),
+        Some(ZoneType::Graveyard),
+        "no copy choice for the simultaneous Ogre, so the 0/0 dies"
+    );
+}
+
+/// Phyrexian mana: {U/P} may be paid with 2 life instead of {U}, CR 107.4f, so
+/// {3} alone casts Phyrexian Metamorph and costs 2 life.
+#[test]
+fn phyrexian_metamorph_pays_its_phyrexian_blue_with_two_life() {
+    use crate::support::game::move_to_hand;
+    use crate::support::play::{cast_card, castable_with_pool};
+    let mut s = five_color_setup(&["Phyrexian Metamorph", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let metamorph = move_to_hand(&mut s, "Phyrexian Metamorph");
+    assert!(!castable_with_pool(&mut s, "2", metamorph), "{{3}} needed");
+    assert!(castable_with_pool(&mut s, "3", metamorph));
+    s.set_player_mana_pool(0, "3");
+    cast_card(&mut s, metamorph);
+    spend_colorless(&mut s);
+    crate::support::play::pay_rest(&mut s);
+    assert_eq!(s.life(0), 18);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
