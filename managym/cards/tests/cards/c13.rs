@@ -364,5 +364,8 @@ fn toxic_deluge_under_life_total_cant_change_allows_only_x_zero() {
     }
     s.assert_life(0, 20);
     settle(&mut s);
-    assert!(s.game().state.permanents[ogre].is_some(), "-0/-0 kills nothing");
+    assert!(
+        s.game().state.permanents[ogre].is_some(),
+        "-0/-0 kills nothing"
+    );
 }

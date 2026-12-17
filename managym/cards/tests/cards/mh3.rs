@@ -3580,9 +3580,17 @@ fn arena_of_glory_granted_haste_expires_at_end_of_turn() {
     pay_rest(&mut s);
     settle(&mut s);
     let mauler = permanent_named(&s, "Dwarven Mauler");
-    assert!(s.game().characteristics(mauler).keywords.has(Keyword::Haste));
+    assert!(s
+        .game()
+        .characteristics(mauler)
+        .keywords
+        .has(Keyword::Haste));
     s.advance_to_active_step(1, StepKind::Upkeep);
-    assert!(!s.game().characteristics(mauler).keywords.has(Keyword::Haste));
+    assert!(!s
+        .game()
+        .characteristics(mauler)
+        .keywords
+        .has(Keyword::Haste));
 }
 
 /// CR 602.5b: once Shifting Woodland's ability is on the stack, losing
