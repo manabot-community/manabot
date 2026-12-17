@@ -766,7 +766,7 @@ impl<'game> Projection<'game> {
                 min_types: *min_types,
                 types: Default::default(),
             })?;
-            self.remaining = Some(i32::from(*min_types) - types.len() as i32);
+            self.remaining = Some(i32::from(min_types.saturating_sub(types.len() as u8)));
         } else if matches!(component, CostComponent::ExileFromHand(_)) {
             self.ask_term = Some(AskTerm::ExileFromHand);
         } else if matches!(component, CostComponent::Unattach(_)) {
