@@ -2006,6 +2006,25 @@ mod slice_7 {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     }
 
+    /// "Any other target": the Nemesis is never offered as its own redirect target.
+    #[test]
+    fn screaming_nemesis_cannot_target_itself() {
+        let mut s = five_color_setup(&["Screaming Nemesis", "Lightning Bolt"]);
+        let nemesis = s.force_permanent_on_battlefield(0, "Screaming Nemesis");
+        bolt(&mut s, nemesis);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                managym::agent::action::Action::ChooseTarget { target, .. } => Some(*target),
+                _ => None,
+            })
+            .collect();
+        assert!(!offered.contains(&Target::Permanent(nemesis)));
+        assert!(offered.contains(&Target::Player(PlayerId(1))));
+    }
+
     /// Damage dealt to the Nemesis is dealt to another target, and a damaged
     /// player can't gain life afterward.
     #[test]
