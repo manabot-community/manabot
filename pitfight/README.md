@@ -3,20 +3,20 @@
 Standalone WebAssembly and TypeScript bindings for 1v1 Pitfight (`managym::pitfight`), with no Python, Academy, training stack, or backend server dependencies.
 
 - Runs the exact same Rust rules engine, default 250-card Crucible pool (or a host-supplied pool from Managym's supported catalog), `"closed"` or `"open"` build visibility, hidden-information privacy, and `managym-snapshot-v1` replay format as native `managym`.
-- Ships as one self-contained npm-compatible archive (`managym-pitfight-wasm-0.4.0.tgz`) that works in Vite/TypeScript apps, plain static HTTP pages (`package/example/index.html`), and Node.js / Worker hosts.
+- Ships as one self-contained npm-compatible archive (`managym-pitfight-wasm-0.4.1.tgz`) that works in Vite/TypeScript apps, plain static HTTP pages (`package/example/index.html`), and Node.js / Worker hosts.
 
 ## Quick start
 
-Download and unzip the **pitfight-wasm-package** artifact from the Pitfight WASM workflow run. Verify the [checksum](#obtaining-and-verifying-the-archive) before installing in a TypeScript project.
+Download the archive and its checksum from [Manabot v0.4.1](https://github.com/manabot-community/manabot/releases/tag/v0.4.1). Verify the [checksum](#obtaining-and-verifying-the-archive) before installing in a TypeScript project.
 
 ```bash
-npm install ./managym-pitfight-wasm-0.4.0.tgz
+npm install ./managym-pitfight-wasm-0.4.1.tgz
 ```
 
 Or unpack it directly for static HTTP hosting (no bundler or Rust required):
 
 ```bash
-tar -xzf managym-pitfight-wasm-0.4.0.tgz
+tar -xzf managym-pitfight-wasm-0.4.1.tgz
 # Open http://127.0.0.1:8000/example/index.html and choose an offer.
 uv run --no-project python -m http.server 8000 --bind 127.0.0.1 --directory package
 ```
@@ -384,8 +384,8 @@ Known engine details (inherited from `managym/src/pitfight/README.md`):
 
 ### Obtaining and verifying the archive
 
-- **Archive filename:** `managym-pitfight-wasm-0.4.0.tgz` (version tracks `managym/Cargo.toml`).
-- **PR CI artifact:** `.github/workflows/pitfight-wasm.yml` uploads `pitfight-wasm-package`, containing `managym-pitfight-wasm-0.4.0.tgz` and `SHA256SUMS.txt`. PR artifacts may expire or require GitHub authentication; for handoff, share `managym-pitfight-wasm-0.4.0.tgz` and `SHA256SUMS.txt` directly.
+- **Archive filename:** `managym-pitfight-wasm-0.4.1.tgz` (version tracks `managym/Cargo.toml`).
+- **PR CI artifact:** `.github/workflows/pitfight-wasm.yml` uploads `pitfight-wasm-package`, containing `managym-pitfight-wasm-0.4.1.tgz` and `SHA256SUMS.txt`. PR artifacts may expire or require GitHub authentication; for handoff, share `managym-pitfight-wasm-0.4.1.tgz` and `SHA256SUMS.txt` directly.
 - **Verify integrity before consuming:**
 
   ```bash
@@ -421,7 +421,7 @@ npm ci --prefix pitfight
 # Run Rust unit tests for the binding and printing map
 cargo test --locked --manifest-path pitfight/Cargo.toml --lib
 
-# Build pitfight/dist/managym-pitfight-wasm-0.4.0.tgz (prints SHA-256, raw/gzip/brotli sizes, and manifest)
+# Build pitfight/dist/managym-pitfight-wasm-0.4.1.tgz (prints SHA-256, raw/gzip/brotli sizes, and manifest)
 node pitfight/scripts/build.mjs
 
 # Verify the exact unpacked archive outside the repo in headless Chromium and Node
