@@ -785,6 +785,7 @@ impl<'a> ReferenceCensus<'a> {
             meld_partner,
             abilities_lost: _,
             dealt_damage_this_turn: _,
+            saddled: _,
             power: _,
             toughness: _,
             counters: _,

@@ -365,6 +365,7 @@ fn characteristic_values(lki: &PermanentLki) -> impl Serialize + '_ {
         meld_partner: _, // Physical components have their own viewer references on arrival.
         abilities_lost,
         dealt_damage_this_turn,
+        saddled: _,
         power,
         toughness,
         counters,

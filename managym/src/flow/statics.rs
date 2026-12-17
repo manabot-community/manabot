@@ -3369,9 +3369,15 @@ impl Game {
                 matches!(p.chosen.as_deref(),
                     Some(crate::state::permanent::ValueChoice::AnchorWord(chosen)) if chosen == word)
             }),
-            Condition::SourceSaddled => source_id().is_some_and(|id| {
-                self.permanent_has_modification(id, &crate::state::effect::Modification::Saddled)
-            }),
+            Condition::SourceSaddled => match source_id() {
+                Some(id) => {
+                    self.permanent_has_modification(id, &crate::state::effect::Modification::Saddled)
+                }
+                // CR 608.2h: the Mount left before the ability resolved.
+                None => source
+                    .and_then(|object| self.object_lki(object))
+                    .is_some_and(|lki| lki.saddled),
+            },
             Condition::TriggeringHadCounters => {
                 matches!(triggering_target, Some(Target::Permanent(id))
                 if self.with_permanent_or_lki(

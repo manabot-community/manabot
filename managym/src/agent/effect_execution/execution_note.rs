@@ -872,6 +872,7 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
         meld_partner: _,
         abilities_lost,
         dealt_damage_this_turn,
+        saddled: _,
         power,
         toughness,
         counters,
