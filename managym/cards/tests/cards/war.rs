@@ -1324,7 +1324,7 @@ fn tamiyo_collector_of_tales_does_not_stop_your_own_discards() {
 fn tamiyo_collector_of_tales_stops_an_opponents_edict() {
     use crate::support::{
         inspect::zone_of,
-        play::{cast, pay_rest, settle, target_opponent},
+        play::{cast, pay_rest, resolve_top, settle, target_opponent},
     };
     use managym::state::zone::ZoneType;
     for tamiyo in [false, true] {
@@ -1413,7 +1413,7 @@ fn tamiyo_collector_of_tales_does_not_stop_state_based_deaths_or_the_legend_rule
 fn tamiyo_collector_of_tales_refuses_the_sacrifice_option_and_the_forced_sacrifice() {
     use crate::support::{
         inspect::zone_of,
-        play::{cast, pay_rest, settle, target_opponent},
+        play::{cast, pay_rest, resolve_top, settle, target_opponent},
     };
     use managym::{flow::turn::StepKind, state::zone::ZoneType};
     let mut s = five_color_setup(&[
@@ -1434,6 +1434,14 @@ fn tamiyo_collector_of_tales_refuses_the_sacrifice_option_and_the_forced_sacrifi
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
     s.advance_to_active_step(1, StepKind::Upkeep);
+    resolve_top(&mut s);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|action| matches!(action, managym::agent::action::Action::SelectCard { .. })),
+        "Tamiyo bars offering the sacrifice, not just declining it"
+    );
     settle(&mut s);
     assert_eq!(s.life(1), 18, "Mogis dealt its 2 damage");
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));

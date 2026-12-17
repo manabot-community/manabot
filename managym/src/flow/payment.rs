@@ -1979,6 +1979,34 @@ impl Game {
         }
     }
 
+    /// CR 101.2: an opponent's resolving spell or ability can't offer the
+    /// discard or sacrifice an "unless" payment owes. Entry and cost
+    /// payments are unaffected.
+    fn opponent_effect_bars_payment(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &EffectFrame,
+    ) -> bool {
+        if payment.entry.is_some() {
+            return false;
+        }
+        let cause = resolving.resolving_controller.unwrap_or(resolving.controller);
+        use crate::state::effect::Modification;
+        payment.owed.iter().any(|component| {
+            let rule = match component {
+                CostComponent::Discard
+                | CostComponent::DiscardMatching(_)
+                | CostComponent::DiscardAtRandom
+                | CostComponent::DiscardHand => Modification::OpponentEffectsCantCauseDiscard,
+                CostComponent::Sacrifice(..) | CostComponent::SacrificePower { .. } => {
+                    Modification::OpponentEffectsCantCauseSacrifice
+                }
+                _ => return false,
+            };
+            self.opponent_effect_prohibits(payment.player, cause, &rule)
+        })
+    }
+
     /// Whether `payment.player` can pay every remaining component after the
     /// front one (e.g. a composite ward's life component after its mana).
     pub(crate) fn can_pay_remaining_tail(
@@ -1986,6 +2014,9 @@ impl Game {
         payment: &PaymentProgress,
         resolving: &EffectFrame,
     ) -> bool {
+        if self.opponent_effect_bars_payment(payment, resolving) {
+            return false;
+        }
         let source = payment.entry.or_else(|| resolving.source_ref());
         let mut discards = 0usize;
         for component in payment.owed.get(1..).unwrap_or(&[]) {
