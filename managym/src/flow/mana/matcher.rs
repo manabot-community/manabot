@@ -108,7 +108,7 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
     remaining
 }
 
-#[derive(Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct Units {
     ordinary: ManaTypeSet,
     restricted: Vec<Unit>,
@@ -141,7 +141,7 @@ impl Units {
     }
 }
 
-#[derive(Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct TapSupply {
     free: Units,
     graveyard: Units,
@@ -279,14 +279,14 @@ fn counted_unit_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
     .then_some(cost)
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct CountedMana {
     capacity: u32,
     units: Units,
 }
 
-/// Immutable totals and identity-to-class lookup for one source projection.
-#[derive(Debug)]
+/// Totals and identity-to-class lookup for one source projection.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct SupplyIndex {
     classes: Vec<(TapSupply, u32)>,
     has_graveyard_supply: bool,
@@ -526,6 +526,41 @@ impl SupplyIndex {
             },
             untapped,
         }
+    }
+
+    /// Remove one independent tap. Rebuild lazily if removing the first
+    /// representative moves its class behind the next class in source order.
+    pub(super) fn without_tap(&mut self, sources: &[ManaSource], permanent: PermanentId) -> bool {
+        debug_assert_eq!(self.counted_mana.capacity, 0);
+        let Ok(slot) = self
+            .untapped
+            .binary_search_by_key(&permanent, |&(id, _)| id)
+        else {
+            return false;
+        };
+        let (_, class) = self.untapped.remove(slot);
+        self.classes[class].1 -= 1;
+        if self.classes[class].1 == 0 {
+            self.classes.remove(class);
+            for (_, other) in &mut self.untapped {
+                if *other > class {
+                    *other -= 1;
+                }
+            }
+            self.has_graveyard_supply = self
+                .classes
+                .iter()
+                .any(|(s, _)| s.graveyard != Units::default());
+        } else if class + 1 < self.classes.len() {
+            for source in sources.iter().filter(|s| s.untapped) {
+                match self.class_of(source.permanent) {
+                    Some(i) if i == class => return true,
+                    Some(i) if i == class + 1 => return false,
+                    _ => {}
+                }
+            }
+        }
+        true
     }
 
     fn class_of(&self, id: PermanentId) -> Option<usize> {

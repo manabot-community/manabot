@@ -2070,7 +2070,7 @@ impl DirectTap<'_> {
 }
 
 /// Unreserved sources and their lazily built supply indices for one player.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct ScannedSources {
     /// Extra dependencies beyond battlefield, controller's tap status and rules.
     /// None means dynamic activation terms require eviction on every rules write.
@@ -2105,9 +2105,50 @@ impl ScannedSources {
     }
 
     fn new(sources: Vec<ManaSource>, reads: Option<StateReads>) -> Self {
+        let mut scan = Self {
+            reads,
+            sources: Arc::new(sources),
+            tap_ceiling: None,
+            fixed_total: Mana::default(),
+            has_abilities: false,
+            activation_facts: ActivationFacts::default(),
+            supply: OnceLock::new(),
+            fixed_supply: OnceLock::new(),
+        };
+        scan.refresh_totals();
+        // A non-tapping activation may remain usable after its source taps.
+        if let Some(reads) = &mut scan.reads {
+            reads.tapped |= scan.tap_ceiling.is_none();
+        }
+        scan
+    }
+
+    /// Called after evicting scans whose rules depend on tap status.
+    pub(super) fn without_tap(&mut self, permanent: PermanentId) {
+        debug_assert!(self.tap_ceiling.is_some());
+        let Some(index) = self.sources.iter().position(|s| s.permanent == permanent) else {
+            return;
+        };
+        let source = &mut Arc::make_mut(&mut self.sources)[index];
+        source.untapped = false;
+        source.waterbend = false;
+        source.fixed = None;
+        source.abilities.clear();
+        self.refresh_totals();
+        self.fixed_supply.take();
+        if let Some(supply) = self.supply.get_mut() {
+            if !supply.without_tap(&self.sources, permanent) {
+                self.supply.take();
+            } else {
+                debug_assert_eq!(*supply, SupplyIndex::all(&self.sources));
+            }
+        }
+    }
+
+    fn refresh_totals(&mut self) {
         // A permanent can contribute its best mana output or one help tap.
         // A non-tapping activation can produce more, even on a tapped source.
-        let tap_ceiling = sources.iter().try_fold(0, |total, source| {
+        self.tap_ceiling = self.sources.iter().try_fold(0, |total, source| {
             let mut units = u64::from(source.waterbend);
             if let Some(output) = &source.fixed {
                 units = units.max(u64::from(output.total()));
@@ -2123,7 +2164,7 @@ impl ScannedSources {
         let mut fixed_total = Mana::default();
         let mut has_abilities = false;
         let mut activation_facts = ActivationFacts::default();
-        for source in &sources {
+        for source in self.sources.iter() {
             if let Some(output) = source.fixed.as_ref().filter(|_| source.untapped) {
                 fixed_total.add(output);
             }
@@ -2132,16 +2173,9 @@ impl ScannedSources {
                 activation_facts = activation_facts.union(ability.facts);
             }
         }
-        Self {
-            fixed_total,
-            has_abilities,
-            activation_facts,
-            reads,
-            sources: Arc::new(sources),
-            tap_ceiling,
-            supply: OnceLock::new(),
-            fixed_supply: OnceLock::new(),
-        }
+        self.fixed_total = fixed_total;
+        self.has_abilities = has_abilities;
+        self.activation_facts = activation_facts;
     }
 }
 

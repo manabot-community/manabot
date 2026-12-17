@@ -15,7 +15,7 @@ use crate::{
             SuspendedResolution,
         },
         game::{ActivationSource, Game, PendingChoice},
-        mana::{preview::PaymentPreviewState, Obligation},
+        mana::{preview::PaymentPreviewState, Obligation, SupplyIndex},
         payment::{CostComponent, Operation, Payment, PaymentProgress},
         turn::StepKind,
     },
@@ -2687,6 +2687,40 @@ fn fixed_sources_survive_step_and_opponent_tap_in_a_fork() {
     assert!(red(&game));
     assert!(fork.state.untap(mountain));
     assert!(red(&fork));
+}
+
+#[test]
+fn taps_update_shared_supply_until_class_order_changes_or_a_source_untaps() {
+    let player = PlayerId(0);
+    let mut game = payment_game(493, [("Forest", 32), ("Mountain", 8)]);
+    game.keep_opening_hands();
+    let [first, second, mountain, last] = ["Forest", "Forest", "Mountain", "Forest"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    let parent = game.shared_payment_sources(player);
+    parent
+        .supply
+        .get_or_init(|| SupplyIndex::all(&parent.sources));
+    let mut fork = game.fork_unobserved();
+    assert!(fork.state.tap(first));
+    let scan = fork.state.payment_sources[player.0].get().unwrap();
+    assert_eq!(scan.supply.get(), Some(&SupplyIndex::all(&scan.sources)));
+    assert_eq!(scan.fixed_total, Mana::parse("GGR"));
+    let address = Arc::as_ptr(scan);
+
+    assert!(fork.state.tap(second));
+    let scan = fork.state.payment_sources[player.0].get().unwrap();
+    assert_eq!(address, Arc::as_ptr(scan));
+    assert!(scan.supply.get().is_none());
+    scan.supply.get_or_init(|| SupplyIndex::all(&scan.sources));
+    assert!(fork.state.tap(mountain));
+    let scan = fork.shared_payment_sources(player);
+    assert_eq!(scan.supply.get(), Some(&SupplyIndex::all(&scan.sources)));
+    assert_eq!(scan.fixed_total, Mana::parse("G"));
+    assert_eq!(parent.fixed_total, Mana::parse("GGGR"));
+    assert!(fork.state.tap(last));
+    assert_eq!(fork.shared_payment_sources(player).tap_ceiling, Some(0));
+    assert!(fork.state.untap(first));
+    assert!(fork.state.payment_sources[player.0].get().is_none());
 }
 
 #[test]
