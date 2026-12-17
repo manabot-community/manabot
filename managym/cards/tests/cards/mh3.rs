@@ -3094,18 +3094,38 @@ fn tamiyo_seasoned_scholar_is_green_and_blue() {
 /// is not limited to the turn it was activated.
 #[test]
 fn tamiyo_seasoned_scholar_plus_two_shrinks_creatures_attacking_you() {
-    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::counters_of,
+        play::choose,
+    };
+    use managym::{flow::combat::AttackTarget, state::permanent::CounterKind};
     let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest", "Gray Ogre"]);
     let walker = scholar_at_seven(&mut s);
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    clear_summoning_sickness(&mut s, ogre);
+    let at_player = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let at_walker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, at_player);
+    clear_summoning_sickness(&mut s, at_walker);
     activate(&mut s, walker, 0);
     resolve_top(&mut s);
     settle(&mut s);
+    let loyalty = counters_of(&s, walker, CounterKind::Loyalty);
     s.advance_to_active_step(1, StepKind::DeclareAttackers);
-    attack_with(&mut s, ogre);
+    let tamiyo = s.game().permanent_object(walker).unwrap();
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack, .. }
+                if (*permanent == at_player && *attack == Some(AttackTarget::Player(PlayerId(0))))
+                    || (*permanent == at_walker && *attack == Some(AttackTarget::Permanent(tamiyo))))
+        });
+    }
     s.advance_to_active_step(1, StepKind::PostcombatMain);
     s.assert_life(0, 19);
+    assert_eq!(
+        counters_of(&s, walker, CounterKind::Loyalty),
+        loyalty - 1,
+        "a creature attacking the planeswalker is shrunk too"
+    );
 }
 
 /// -3: a green card returned this way adds one mana of any color, not five.

@@ -2425,6 +2425,59 @@ fn cr_113_6b_grist_is_a_creature_spell_and_a_creature_card_in_the_library() {
     assert_eq!(zone_of(&s, grist), Some(ZoneType::Graveyard));
 }
 
+/// CR 113.6b: Eladamri's Call (a real creature tutor) offers the library
+/// Grist, because off the battlefield it is a creature card.
+#[test]
+fn cr_113_6b_a_creature_tutor_finds_grist_in_the_library() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        inspect::{library_card, offered_cards, zone_of},
+        play::{cast_owned, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup_counts(&[(GRIST, 1), ("Eladamri's Call", 1), ("Sol Ring", 1)]);
+    let grist = library_card(&s, 0, GRIST);
+    let ring = library_card(&s, 0, "Sol Ring");
+    cast_owned(&mut s, "Eladamri's Call");
+    for _ in 0..4 {
+        if offered_cards(&s).contains(&grist) {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(!offered_cards(&s).contains(&ring));
+    select_card(&mut s, grist);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, grist), Some(ZoneType::Hand));
+}
+
+/// CR 701.40b + 113.6b: a manifested Grist is a face-down 2/2 creature; it
+/// cannot be turned face up, because the card is not a creature card on the
+/// battlefield.
+#[test]
+fn cr_701_40b_a_manifested_grist_cannot_be_turned_face_up() {
+    use crate::support::{
+        game::{five_color_setup_counts, force_from_library},
+        play::settle,
+    };
+    use managym::{agent::action::Action, state::game_object::PlayerId};
+
+    let mut s = five_color_setup_counts(&[(GRIST, 2)]);
+    let card = force_from_library(&mut s, 0, GRIST);
+    let object = s.game_mut().manifest(card, PlayerId(0));
+    let permanent = s.game().lookup_current_permanent(object).unwrap();
+    assert!(s.game().characteristics(permanent).is_creature());
+    s.set_player_mana_pool(0, "1BG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::TurnFaceUp { .. })));
+}
+
 /// CR 205.1b: Grist's printed face is a planeswalker, so an effect that
 /// animates it (a Layer 4 type change) makes it a creature planeswalker
 /// whatever its timestamp; no static of its own strips Creature back off.

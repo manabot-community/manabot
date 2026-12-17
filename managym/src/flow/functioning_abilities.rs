@@ -46,6 +46,8 @@ pub(crate) enum FunctionZones {
     /// CR 113.6 default + CR 114.4: battlefield permanents (while phased in)
     /// and emblems and face-up conspiracies in the command zone.
     Default,
+    /// CR 113.6b: characteristics a card has everywhere except the battlefield.
+    NotBattlefield,
     /// CR 113.6: an ability restricted to a single zone, such as foretell
     /// in hand or flashback in the graveyard.
     InZone(ZoneType),
@@ -94,6 +96,7 @@ impl AbilitySourceContext {
                 _ => false,
             },
             FunctionZones::OutsideGame => zone.is_none() && kind == ObjectKind::Card,
+            FunctionZones::NotBattlefield => zone.is_some_and(|zone| zone != ZoneType::Battlefield),
             FunctionZones::InZone(expected) => zone == Some(expected),
             FunctionZones::InZones(zones) => zone.is_some_and(|zone| zones.contains(zone)),
             FunctionZones::Casting => matches!(
@@ -135,6 +138,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::CantBeCountered | StaticAbility::CantBeCopied => {
             FunctionZones::InZone(ZoneType::Stack)
         }
+        StaticAbility::OffBattlefieldCharacteristics { .. } => FunctionZones::NotBattlefield,
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::Companion(_) => FunctionZones::OutsideGame,
         StaticAbility::BeginOnBattlefield
@@ -188,7 +192,6 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::KeepMarkedDamage
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
-        | StaticAbility::OffBattlefieldCharacteristics { .. }
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::MayNotUntap

@@ -1324,7 +1324,7 @@ fn tamiyo_collector_of_tales_does_not_stop_your_own_discards() {
 fn tamiyo_collector_of_tales_stops_an_opponents_edict() {
     use crate::support::{
         inspect::zone_of,
-        play::{cast, pay_rest, resolve_top, settle, target_opponent},
+        play::{cast, pay_rest, settle, target_opponent},
     };
     use managym::state::zone::ZoneType;
     for tamiyo in [false, true] {

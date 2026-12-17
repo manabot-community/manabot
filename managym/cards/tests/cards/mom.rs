@@ -583,11 +583,11 @@ fn cr_701_53a_incubate_zero_makes_an_incubator_that_dies_when_transformed() {
         .is_empty());
 }
 
-/// CR 707.8a / XMage `IncubateTest`: a copy of an Incubator token has both
-/// faces, so it can still transform into a Phyrexian artifact creature.
+/// CR 712.9 / XMage `test_Transform_CopiedByPermanent_FrontSide`: a
+/// single-faced permanent copying an Incubator token has only its front face,
+/// so activating `{2}` does not transform it.
 #[test]
-#[ignore = "e9cc54: a Metamorph copy of an Incubator token does not transform when {2} resolves"]
-fn cr_707_8a_a_copy_of_an_incubator_token_transforms() {
+fn cr_712_9_a_single_faced_copy_of_an_incubator_token_does_not_transform() {
     use crate::support::{
         game::five_color_setup_counts,
         inspect::{can_activate, permanent_of},
@@ -621,13 +621,60 @@ fn cr_707_8a_a_copy_of_an_incubator_token_transforms() {
     activate(&mut s, copy, 0);
     resolve_top(&mut s);
     settle(&mut s);
-    // The copy has no counters: transformed to the 0/0 Phyrexian face it dies
-    // (CR 704.5f), while the original Incubator is untouched.
-    assert!(permanent_of(&s, card).is_none());
+    assert_eq!(permanent_of(&s, card), Some(copy), "the copy stays put");
+    assert_eq!(
+        s.game().characteristics(copy).name,
+        "Incubator Token",
+        "a single-faced copy never shows the back face"
+    );
+}
+
+/// CR 707.8a / XMage `IncubateTest`: a token copy of an Incubator token is
+/// double-faced, so `{2}` transforms it into a Phyrexian artifact creature
+/// that, with no counters, dies as a 0/0 (CR 704.5f).
+#[test]
+fn cr_707_8a_a_token_copy_of_an_incubator_token_transforms() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        play::{activate, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Relm's Sketching", 2)]);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+
+    s.set_player_mana_pool(0, "CCUU");
+    cast(&mut s, "Relm's Sketching");
+    assert!(s.choose_target(Target::Permanent(token)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let [copy] = s
+        .battlefield_permanents_named(0, "Incubator Token")
+        .into_iter()
+        .filter(|&id| id != token)
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("one token copy of the Incubator");
+    };
+
+    s.set_player_mana_pool(0, "UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, copy, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
     assert_eq!(
         s.battlefield_permanents_named(0, "Incubator Token"),
-        vec![token]
+        vec![token],
+        "the copy transformed"
     );
+    assert!(s
+        .battlefield_permanents_named(0, "Phyrexian Token")
+        .is_empty());
 }
 
 /// Doubling Season doubles Sunfall's Incubator token and, because the counters
