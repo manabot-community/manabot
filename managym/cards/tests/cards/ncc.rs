@@ -132,7 +132,6 @@ mod currency_converter {
         cast_card(&mut s, spell);
         select_card(&mut s, fodder);
         resolve_top(&mut s);
-        choose_mode(&mut s, 0);
         settle(&mut s);
         assert_eq!(zone_of(&s, now(&s, fodder)), Some(ZoneType::Exile));
         activate(&mut s, conv, 1);
@@ -140,5 +139,35 @@ mod currency_converter {
         assert_eq!(zone_of(&s, now(&s, fodder)), Some(ZoneType::Exile));
         assert!(s.battlefield_permanents_named(0, "Rogue Token").is_empty());
         assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    }
+
+    /// A land linked before Rest in Peace arrived is still a land card when the
+    /// graveyard move is replaced into exile: the Treasure still comes.
+    #[test]
+    fn a_land_replaced_into_exile_by_rest_in_peace_still_makes_a_treasure() {
+        let mut s = five_color_unfunded_setup(&[
+            "Currency Converter",
+            "Thrill of Possibility",
+            "Forest",
+            "Rest in Peace",
+        ]);
+        force_lands(&mut s, 0, "Mountain", 2);
+        let conv = s.force_permanent_on_battlefield(0, "Currency Converter");
+        clear_summoning_sickness(&mut s, conv);
+        clear_hand(&mut s, 0);
+        let spell = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+        let fodder = force_new_card_in_hand(&mut s, 0, "Forest");
+        cast_card(&mut s, spell);
+        select_card(&mut s, fodder);
+        resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, fodder)), Some(ZoneType::Exile));
+        s.force_permanent_on_battlefield(0, "Rest in Peace");
+        activate(&mut s, conv, 1);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, fodder)), Some(ZoneType::Exile));
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Rogue Token").is_empty());
     }
 }
