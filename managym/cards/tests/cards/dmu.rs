@@ -1499,7 +1499,9 @@ mod serra_paragon {
         s.set_player_mana_pool(0, FLUSH);
         cast_card(&mut s, wipe);
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Serra Paragon").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Serra Paragon")
+            .is_empty());
         assert_eq!(zone_of(&s, sentinel), Some(ZoneType::Exile));
         assert_eq!(s.life(0), life + 2);
     }
@@ -1508,7 +1510,10 @@ mod serra_paragon {
     /// dies trigger and the granted exile trigger.
     #[test]
     fn a_sacrificed_permanent_fires_its_own_trigger_and_the_granted_one() {
-        use crate::support::{inspect::{card_of, hand}, play::{activate, select_card}};
+        use crate::support::{
+            inspect::{card_of, hand},
+            play::{activate, select_card},
+        };
         let mut s = paragon_setup(&["Summit Sentinel", "Goblin Bombardment"]);
         let sentinel = cast_from_graveyard(&mut s, "Summit Sentinel");
         let sentinel_card = card_of(&s, permanent_of(&s, sentinel).unwrap());

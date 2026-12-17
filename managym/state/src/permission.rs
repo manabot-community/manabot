@@ -103,9 +103,11 @@ impl PlayTerms {
                 .as_ref()
                 .is_some_and(|condition| condition.reads(read))
             || additional_costs.iter().any(|cost| cost.reads(read))
-            || entry_modifications
-                .iter()
-                .any(|modification| modification.find_amount(|v| v.reads(read).then_some(())).is_some())
+            || entry_modifications.iter().any(|modification| {
+                modification
+                    .find_amount(|v| v.reads(read).then_some(()))
+                    .is_some()
+            })
     }
 
     pub fn flashback(cost: PlayCost) -> Self {

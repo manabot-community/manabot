@@ -768,4 +768,66 @@ mod intrepid_adversary {
         settle(&mut s);
         assert_eq!(valor(&s), 1);
     }
+
+    /// Ancient Tomb's `{C}{C}` floating beside a Plains' `{W}` pays `{1}{W}`
+    /// once; the leftover `{C}` stays floating and cannot pay a second `{W}`.
+    #[test]
+    fn floating_multi_mana_pays_once_and_keeps_the_remainder() {
+        let mut s = enter_paying("CCW", 1);
+        settle(&mut s);
+        assert_eq!(valor(&s), 1);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    }
+
+    /// Untapped lands pay Intrepid Adversary's `{1}{W}` through the
+    /// resolution payment, as they do for Wildborn Preserver.
+    #[test]
+    #[ignore = "80c075: PayOrNot offers only Decline when untapped lands could pay"]
+    fn untapped_lands_can_pay_the_resolution_payment() {
+        use crate::support::game::five_color_unfunded_setup;
+        let mut s = five_color_unfunded_setup(&["Intrepid Adversary", "Plains"]);
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.force_permanent_on_battlefield(0, "Plains");
+        let id = library_card(&mut s, 0, "Intrepid Adversary");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. })));
+    }
+
+    /// Creatures you control are only buffed while Intrepid Adversary is on
+    /// the battlefield; removing it takes the +1/+1 per valor counter away.
+    #[test]
+    fn removing_the_adversary_removes_the_buff_from_other_creatures() {
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Intrepid Adversary", "Gray Ogre", "Swords to Plowshares"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let id = library_card(&mut s, 0, "Intrepid Adversary");
+        s.set_player_mana_pool(0, "WWWW");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        for _ in 0..2 {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+        let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];
+        s.set_player_mana_pool(0, "W");
+        crate::support::play::cast(&mut s, "Swords to Plowshares");
+        assert!(s.choose_target(Target::Permanent(adversary)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Intrepid Adversary")
+            .is_empty());
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    }
 }
