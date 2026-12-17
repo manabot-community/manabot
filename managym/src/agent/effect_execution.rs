@@ -27,8 +27,8 @@ use crate::{
     },
     flow::{
         decision::{
-            pile_members, Decision, PileOutcome, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef,
-            RetainedDeparture, SpendCompletion,
+            pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, PileOutcome,
+            ResolutionRef, RetainedDeparture, SpendCompletion,
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, HarmonizeTap, PendingChoice},
@@ -209,6 +209,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "first pile",
     "second pile",
     "revealed library cards",
+    "unassigned permanents",
     "face-down pile size",
     "if declined",
     "discard cost",

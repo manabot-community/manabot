@@ -8773,3 +8773,133 @@ fn bound_continuous_durations_are_admitted_in_both_frame_layouts() {
         admitted_input(&game, card_frames);
     }
 }
+
+/// CR 700.3: Liliana of the Veil's `-6` permanent-pile decisions (`PartitionPiles`
+/// and `ChoosePile` with `PileOutcome::SacrificeChosen`) admit cleanly in both
+/// frame layouts — including the `"unassigned permanents"` execution field.
+#[test]
+fn liliana_permanent_piles_admit_in_both_frame_layouts() {
+    use crate::flow::decision::{Decision, PileOutcome};
+    use crate::state::ability::PlayerSelector;
+    let mut game = priority_fixture(&["Liliana of the Veil", "Island", "Swamp"]);
+    let _p1 = game
+        .scenario_force_battlefield(PlayerId(1), "Island", false)
+        .unwrap();
+    let _p2 = game
+        .scenario_force_battlefield(PlayerId(1), "Swamp", false)
+        .unwrap();
+    let frame = crate::flow::decision::EffectFrame::new(
+        PlayerId(0),
+        vec![Effect::SeparatePiles {
+            look: 0,
+            public: true,
+            permanents_of: Some(PlayerSelector::EachOpponent),
+        }],
+    );
+    game.run_frame(frame);
+    if let Some(space) = game.suspended_decision_action_space() {
+        game.publish_action_space(space);
+    }
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        Some(Decision::PartitionPiles {
+            outcome: PileOutcome::SacrificeChosen,
+            ..
+        })
+    ));
+    for card_frames in [false, true] {
+        admitted_input(&game, card_frames);
+    }
+    // Assign the two permanents to pile 1 and pile 2, then verify ChoosePile.
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 0, .. })
+    });
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        Some(Decision::ChoosePile {
+            outcome: PileOutcome::SacrificeChosen,
+            ..
+        })
+    ));
+    for card_frames in [false, true] {
+        admitted_input(&game, card_frames);
+    }
+}
+
+/// CR 111.10i + CR 701.53a: a transformed Incubator token (`Phyrexian Token`,
+/// `DefinitionKind::TokenBackFace`) reports `is_token: true` in its public
+/// definition and admits cleanly across both policy-input frame layouts.
+#[test]
+fn incubator_back_face_projects_as_token_in_both_frame_layouts() {
+    let mut game = priority_fixture(&["Sunfall"]);
+    let frame = crate::flow::decision::EffectFrame::new(
+        PlayerId(0),
+        vec![Effect::Incubate {
+            count: crate::state::ability::EffectValue::Fixed(2),
+            token: "token.incubator".to_owned(),
+        }],
+    );
+    game.run_frame(frame);
+    let incubator = game
+        .iter_battlefield_permanents(PlayerId(0))
+        .find(|&id| {
+            let object = game.state.permanents[id].as_ref().unwrap().object;
+            game.state[object].name == "Incubator Token"
+        })
+        .expect("Incubator token on battlefield");
+    // Transform the Incubator token to its Phyrexian Token back face.
+    let object = game.state.permanents[incubator].as_ref().unwrap().object;
+    game.transform_permanent(incubator, crate::flow::zones::TransformCause::Instruction);
+    game.scenario_refresh_priority().unwrap();
+    let back_def_id = game.state[object].definition_id;
+    let pub_def = default_content_pack()
+        .public_definition(back_def_id)
+        .expect("public definition for Phyrexian Token");
+    assert_eq!(pub_def["name"], serde_json::json!("Phyrexian Token"));
+    assert_eq!(pub_def["is_token"], serde_json::json!(true));
+    let view = Observation::for_player(&game, PlayerId(0));
+    let perm = view
+        .agent_permanents
+        .iter()
+        .find(|p| p.back_face_up == Some(true))
+        .expect("observed Phyrexian Token");
+    assert!(perm.is_token);
+    for card_frames in [false, true] {
+        admitted_input(&game, card_frames);
+    }
+}
+
+/// CR 702.81a: Wrenn and Six's emblem grants Retrace to instants and sorceries
+/// in the graveyard and admits cleanly in both policy-input frame layouts.
+#[test]
+fn wrenn_and_six_emblem_retrace_admits_in_both_frame_layouts() {
+    let mut game = priority_fixture(&["Wrenn and Six", "Lightning Bolt", "Mountain"]);
+    let frame = crate::flow::decision::EffectFrame::new(
+        PlayerId(0),
+        vec![Effect::CreateEmblem {
+            key: "emblem.wrenn_and_six".to_owned(),
+        }],
+    );
+    game.run_frame(frame);
+    let bolt = hand_card(&mut game, PlayerId(0), "Lightning Bolt");
+    let _bolt = game.move_object(bolt, ZoneType::Graveyard);
+    let _land = hand_card(&mut game, PlayerId(0), "Mountain");
+    game.state
+        .mana_pool_mut(PlayerId(0))
+        .add(&Mana::parse("R"), None);
+    game.scenario_refresh_priority().unwrap();
+    assert!(
+        game.action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::CastSpell { .. })),
+        "Retrace should offer casting Lightning Bolt from the graveyard"
+    );
+    for card_frames in [false, true] {
+        admitted_input(&game, card_frames);
+    }
+}

@@ -3094,11 +3094,7 @@ fn tamiyo_seasoned_scholar_is_green_and_blue() {
 /// is not limited to the turn it was activated.
 #[test]
 fn tamiyo_seasoned_scholar_plus_two_shrinks_creatures_attacking_you() {
-    use crate::support::{
-        game::clear_summoning_sickness,
-        inspect::counters_of,
-        play::choose,
-    };
+    use crate::support::{game::clear_summoning_sickness, inspect::counters_of, play::choose};
     use managym::{flow::combat::AttackTarget, state::permanent::CounterKind};
     let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest", "Gray Ogre"]);
     let walker = scholar_at_seven(&mut s);

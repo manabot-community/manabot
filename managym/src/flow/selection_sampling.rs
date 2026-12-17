@@ -734,7 +734,11 @@ impl Game {
             .card_id(object)
             .expect("sampled physical card");
         // CR 113.6b: the destination zone decides which face the row shows.
-        let zone = self.state.zones.zone_of(object).unwrap_or(ZoneType::Library);
+        let zone = self
+            .state
+            .zones
+            .zone_of(object)
+            .unwrap_or(ZoneType::Library);
         let row = row.face_in(zone).map_or(row, std::sync::Arc::new);
         self.state
             .entry_object_mut(object)
