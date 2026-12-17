@@ -516,6 +516,43 @@ impl PyVectorEnv {
             .map_err(map_agent_err)
     }
 
+    #[pyo3(signature = (decks, distinct=true, *, group_sizes=None, group_weights=None, same_group_prob=0.0, group_families=None, same_family_prob=0.0, weight_profiles=None, slot_profiles=None, swap_odd_slots=false))]
+    #[allow(clippy::too_many_arguments)]
+    fn _set_training_decks_with_profiles(
+        &mut self,
+        decks: Vec<PlayerConfig>,
+        distinct: bool,
+        group_sizes: Option<Vec<usize>>,
+        group_weights: Option<Vec<f64>>,
+        same_group_prob: f64,
+        group_families: Option<Vec<usize>>,
+        same_family_prob: f64,
+        weight_profiles: Option<Vec<Vec<f64>>>,
+        slot_profiles: Option<Vec<(usize, usize)>>,
+        swap_odd_slots: bool,
+    ) -> PyResult<()> {
+        self.inner
+            .set_training_decks_with_profiles(
+                decks,
+                distinct,
+                group_sizes.as_deref().unwrap_or_default(),
+                group_weights.as_deref().unwrap_or_default(),
+                same_group_prob,
+                group_families.as_deref().unwrap_or_default(),
+                same_family_prob,
+                weight_profiles.as_deref().unwrap_or_default(),
+                slot_profiles.as_deref().unwrap_or_default(),
+                swap_odd_slots,
+            )
+            .map_err(map_agent_err)
+    }
+
+    fn _set_slot_weight_profiles(&mut self, slot_profiles: Vec<(usize, usize)>) -> PyResult<()> {
+        self.inner
+            .set_slot_weight_profiles(&slot_profiles)
+            .map_err(map_agent_err)
+    }
+
     fn current_player_configs(&self, py: Python<'_>) -> PyResult<Vec<PyObject>> {
         self.inner
             .current_player_configs()

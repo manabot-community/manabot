@@ -53,6 +53,11 @@ struct RootRoster {
     groups: Vec<std::ops::Range<usize>>,
     group_weights: Vec<f64>,
     same_group_prob: f64,
+    group_families: Vec<usize>,
+    same_family_prob: f64,
+    weight_profiles: Vec<Vec<f64>>,
+    slot_profiles: Vec<(usize, usize)>,
+    swap_odd_slots: bool,
     elemental: bool,
 }
 
@@ -82,8 +87,43 @@ impl RootRoster {
     }
 
     fn pair(&self, seed: u64) -> (usize, usize) {
+        self.pair_for_slot(seed, 0)
+    }
+
+    fn pair_for_slot(&self, seed: u64, slot: usize) -> (usize, usize) {
         if !self.groups.is_empty() {
             let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0x67726f7570706169);
+            if !self.slot_profiles.is_empty() {
+                let (primary_idx, secondary_idx) =
+                    self.slot_profiles[slot % self.slot_profiles.len()];
+                let primary_weights = &self.weight_profiles[primary_idx];
+                let secondary_weights = &self.weight_profiles[secondary_idx];
+                let first = Self::draw_from_weights(primary_weights, &mut rng);
+                let second = if self.same_group_prob == 1.0
+                    || (self.same_group_prob > 0.0 && rng.gen::<f64>() < self.same_group_prob)
+                {
+                    first
+                } else if !self.group_families.is_empty()
+                    && (self.same_family_prob == 1.0
+                        || (self.same_family_prob > 0.0
+                            && rng.gen::<f64>() < self.same_family_prob))
+                {
+                    self.draw_from_weights_in_family(
+                        secondary_weights,
+                        self.group_families[first],
+                        &mut rng,
+                    )
+                } else {
+                    Self::draw_from_weights(secondary_weights, &mut rng)
+                };
+                let deck_a = rng.gen_range(self.groups[first].clone());
+                let deck_b = rng.gen_range(self.groups[second].clone());
+                return if self.swap_odd_slots && (slot % 2 == 1) {
+                    (deck_b, deck_a)
+                } else {
+                    (deck_a, deck_b)
+                };
+            }
             if self.group_weights.is_empty() {
                 let mut seat = || {
                     let group = rng.gen_range(0..self.groups.len());
@@ -91,13 +131,22 @@ impl RootRoster {
                 };
                 return (seat(), seat());
             }
-            let first = self.draw_group(&mut rng);
+            let first = Self::draw_from_weights(&self.group_weights, &mut rng);
             let second = if self.same_group_prob == 1.0
                 || (self.same_group_prob > 0.0 && rng.gen::<f64>() < self.same_group_prob)
             {
                 first
+            } else if !self.group_families.is_empty()
+                && (self.same_family_prob == 1.0
+                    || (self.same_family_prob > 0.0 && rng.gen::<f64>() < self.same_family_prob))
+            {
+                self.draw_from_weights_in_family(
+                    &self.group_weights,
+                    self.group_families[first],
+                    &mut rng,
+                )
             } else {
-                self.draw_group(&mut rng)
+                Self::draw_from_weights(&self.group_weights, &mut rng)
             };
             return (
                 rng.gen_range(self.groups[first].clone()),
@@ -115,10 +164,10 @@ impl RootRoster {
         (first, second + usize::from(second >= first))
     }
 
-    fn draw_group(&self, rng: &mut ChaCha8Rng) -> usize {
+    fn draw_from_weights(weights: &[f64], rng: &mut ChaCha8Rng) -> usize {
         let mut draw = rng.gen::<f64>();
         let mut last_positive = 0;
-        for (group, &weight) in self.group_weights.iter().enumerate() {
+        for (group, &weight) in weights.iter().enumerate() {
             if weight > 0.0 {
                 if draw < weight {
                     return group;
@@ -128,6 +177,32 @@ impl RootRoster {
             }
         }
         // Rounded probabilities can leave a sliver at the end, never for a zero-weight group.
+        last_positive
+    }
+
+    fn draw_from_weights_in_family(
+        &self,
+        weights: &[f64],
+        family: usize,
+        rng: &mut ChaCha8Rng,
+    ) -> usize {
+        let total: f64 = weights
+            .iter()
+            .enumerate()
+            .filter(|&(group, _)| self.group_families[group] == family)
+            .map(|(_, &weight)| weight)
+            .sum();
+        let mut draw = rng.gen::<f64>() * total;
+        let mut last_positive = 0;
+        for (group, &weight) in weights.iter().enumerate() {
+            if self.group_families[group] == family && weight > 0.0 {
+                if draw < weight {
+                    return group;
+                }
+                draw -= weight;
+                last_positive = group;
+            }
+        }
         last_positive
     }
 }
@@ -520,6 +595,34 @@ impl VectorEnv {
         group_weights: &[f64],
         same_group_prob: f64,
     ) -> Result<(), AgentError> {
+        self.set_training_decks_with_profiles(
+            decks,
+            distinct_pairs,
+            group_sizes,
+            group_weights,
+            same_group_prob,
+            &[],
+            0.0,
+            &[],
+            &[],
+            false,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_training_decks_with_profiles(
+        &mut self,
+        decks: Vec<PlayerConfig>,
+        distinct_pairs: bool,
+        group_sizes: &[usize],
+        group_weights: &[f64],
+        same_group_prob: f64,
+        group_families: &[usize],
+        same_family_prob: f64,
+        weight_profiles: &[Vec<f64>],
+        slot_profiles: &[(usize, usize)],
+        swap_odd_slots: bool,
+    ) -> Result<(), AgentError> {
         let mut groups = Vec::with_capacity(group_sizes.len());
         let mut start = 0;
         for &size in group_sizes {
@@ -537,12 +640,79 @@ impl VectorEnv {
                 "same_group_prob must be finite and between 0 and 1".into(),
             ));
         }
-        if groups.is_empty() && (!group_weights.is_empty() || same_group_prob > 0.0) {
+        if !(0.0..=1.0).contains(&same_family_prob) {
+            return Err(AgentError(
+                "same_family_prob must be finite and between 0 and 1".into(),
+            ));
+        }
+        if groups.is_empty()
+            && (!group_weights.is_empty()
+                || same_group_prob > 0.0
+                || !group_families.is_empty()
+                || same_family_prob > 0.0
+                || !weight_profiles.is_empty()
+                || !slot_profiles.is_empty())
+        {
             return Err(AgentError("group sampling requires deck groups".into()));
+        }
+        if !group_families.is_empty() && group_families.len() != groups.len() {
+            return Err(AgentError("expected one family per deck group".into()));
+        }
+        if group_families.is_empty() && same_family_prob > 0.0 {
+            return Err(AgentError(
+                "same_family_prob requires group_families".into(),
+            ));
+        }
+        if !slot_profiles.is_empty() && weight_profiles.is_empty() {
+            return Err(AgentError(
+                "slot_profiles requires non-empty weight_profiles".into(),
+            ));
+        }
+        if !weight_profiles.is_empty() && slot_profiles.is_empty() {
+            return Err(AgentError(
+                "weight_profiles requires non-empty slot_profiles".into(),
+            ));
+        }
+        if !slot_profiles.is_empty() && slot_profiles.len() != self.envs.len() {
+            return Err(AgentError(format!(
+                "slot_profiles length {} must match num_envs {}",
+                slot_profiles.len(),
+                self.envs.len()
+            )));
+        }
+        let normalized_profiles: Vec<Vec<f64>> = weight_profiles
+            .iter()
+            .map(|profile| normalize_group_weights(profile, groups.len()))
+            .collect::<Result<_, _>>()?;
+        for &(primary, secondary) in slot_profiles {
+            if primary >= normalized_profiles.len() || secondary >= normalized_profiles.len() {
+                return Err(AgentError("slot profile index out of range".into()));
+            }
+            if same_family_prob > 0.0 {
+                // Every family reachable by primary must have positive weight in secondary.
+                let primary_w = &normalized_profiles[primary];
+                let secondary_w = &normalized_profiles[secondary];
+                for (group, &w) in primary_w.iter().enumerate() {
+                    if w > 0.0 {
+                        let fam = group_families[group];
+                        let sec_sum: f64 = secondary_w
+                            .iter()
+                            .enumerate()
+                            .filter(|&(g, _)| group_families[g] == fam)
+                            .map(|(_, &sw)| sw)
+                            .sum();
+                        if sec_sum <= 0.0 {
+                            return Err(AgentError(format!(
+                                "secondary profile {secondary} has zero weight in family {fam}"
+                            )));
+                        }
+                    }
+                }
+            }
         }
         let group_weights = if !group_weights.is_empty() {
             normalize_group_weights(group_weights, groups.len())?
-        } else if same_group_prob > 0.0 {
+        } else if same_group_prob > 0.0 || same_family_prob > 0.0 {
             vec![1.0 / groups.len() as f64; groups.len()]
         } else {
             Vec::new()
@@ -582,8 +752,61 @@ impl VectorEnv {
             groups,
             group_weights,
             same_group_prob,
+            group_families: group_families.to_vec(),
+            same_family_prob,
+            weight_profiles: normalized_profiles,
+            slot_profiles: slot_profiles.to_vec(),
+            swap_odd_slots,
             elemental: false,
         };
+        Ok(())
+    }
+
+    /// Replace per-slot `(primary_profile, secondary_profile)` assignments for subsequent deals.
+    pub fn set_slot_weight_profiles(
+        &mut self,
+        slot_profiles: &[(usize, usize)],
+    ) -> Result<(), AgentError> {
+        let roster = &mut self.uniform_roster;
+        if roster.weight_profiles.is_empty() {
+            return Err(AgentError(
+                "set_slot_weight_profiles requires configured weight_profiles".into(),
+            ));
+        }
+        if slot_profiles.len() != self.envs.len() {
+            return Err(AgentError(format!(
+                "slot_profiles length {} must match num_envs {}",
+                slot_profiles.len(),
+                self.envs.len()
+            )));
+        }
+        for &(primary, secondary) in slot_profiles {
+            if primary >= roster.weight_profiles.len() || secondary >= roster.weight_profiles.len()
+            {
+                return Err(AgentError("slot profile index out of range".into()));
+            }
+            if roster.same_family_prob > 0.0 {
+                let primary_w = &roster.weight_profiles[primary];
+                let secondary_w = &roster.weight_profiles[secondary];
+                for (group, &w) in primary_w.iter().enumerate() {
+                    if w > 0.0 {
+                        let fam = roster.group_families[group];
+                        let sec_sum: f64 = secondary_w
+                            .iter()
+                            .enumerate()
+                            .filter(|&(g, _)| roster.group_families[g] == fam)
+                            .map(|(_, &sw)| sw)
+                            .sum();
+                        if sec_sum <= 0.0 {
+                            return Err(AgentError(format!(
+                                "secondary profile {secondary} has zero weight in family {fam}"
+                            )));
+                        }
+                    }
+                }
+            }
+        }
+        roster.slot_profiles = slot_profiles.to_vec();
         Ok(())
     }
 
@@ -1108,6 +1331,7 @@ impl VectorEnv {
                     }
                     let (obs, info) = Self::deal_fresh_game(
                         roster,
+                        slot,
                         env,
                         next_seed,
                         seed_stride,
@@ -1337,6 +1561,7 @@ impl VectorEnv {
 
     fn deal_fresh_game(
         roster: &RootRoster,
+        slot: usize,
         env: &mut Env,
         next_seed: &mut u64,
         seed_stride: u64,
@@ -1350,7 +1575,7 @@ impl VectorEnv {
         let configs = if roster.is_empty() {
             player_configs.clone()
         } else {
-            let (a, b) = roster.pair(seed);
+            let (a, b) = roster.pair_for_slot(seed, slot);
             GameSetup {
                 players: vec![roster.players[a].clone(), roster.players[b].clone()],
                 format: player_configs.format.clone(),
@@ -2200,6 +2425,84 @@ mod tests {
             assert!((425..600).contains(&middle));
             assert!(cross_bounds.contains(&cross), "prob={prob}, cross={cross}");
         }
+    }
+
+    #[test]
+    fn slot_weight_profiles_keep_family_and_swap_odd_slots() {
+        let deck =
+            PlayerConfig::new("trophy", BTreeMap::from([("Plains".into(), 12)])).submit_to_world();
+        let mut vector = VectorEnv::new(4, 21301, true, [PlayerPolicy::Agent; 2]);
+        // Two families: fam 0 = groups [0, 1], fam 1 = groups [2, 3].
+        // Profile 0 (natural): [1, 1, 1, 1] -> 50/50 within each family.
+        // Profile 1 (specialist): [4, 1, 4, 1] -> 80% even group, 20% odd group within each family.
+        let profiles = vec![vec![1.0, 1.0, 1.0, 1.0], vec![4.0, 1.0, 4.0, 1.0]];
+        vector
+            .set_training_decks_with_profiles(
+                vec![deck.clone(); 4],
+                false,
+                &[1, 1, 1, 1],
+                &[],
+                0.0,
+                &[0, 0, 1, 1],
+                1.0,
+                &profiles,
+                &[(1, 0), (1, 0), (0, 1), (0, 1)],
+                true,
+            )
+            .unwrap();
+        // On slots 0 (even) and 1 (odd), learner seat (slot % 2) has profile 1 (80% even group)
+        // and opponent seat (1 - slot % 2) has profile 0 (50/50 within same family).
+        for slot in [0usize, 1] {
+            let mut learner_target = 0usize;
+            let mut opp_target = 0usize;
+            for seed in 0..4096u64 {
+                let (a, b) = vector.uniform_roster.pair_for_slot(seed, slot);
+                assert_eq!(a / 2, b / 2, "cross-family pair ({a}, {b}) on slot {slot}");
+                let (learner_deck, opp_deck) = if slot % 2 == 0 { (a, b) } else { (b, a) };
+                learner_target += usize::from(learner_deck % 2 == 0);
+                opp_target += usize::from(opp_deck % 2 == 0);
+            }
+            assert!(
+                (3100..3450).contains(&learner_target),
+                "slot={slot} learner_target={learner_target}"
+            );
+            assert!(
+                (1900..2200).contains(&opp_target),
+                "slot={slot} opp_target={opp_target}"
+            );
+        }
+        // Dynamic update flips slots 0,1 to (0, 1) (natural learner vs specialist opponent).
+        vector
+            .set_slot_weight_profiles(&[(0, 1), (0, 1), (0, 1), (0, 1)])
+            .unwrap();
+        let mut opp_target = 0usize;
+        for seed in 0..4096u64 {
+            let (a, b) = vector.uniform_roster.pair_for_slot(seed, 1);
+            assert_eq!(a / 2, b / 2);
+            // Slot 1 is odd: seat 1 is learner (profile 0), seat 0 is opponent (profile 1).
+            opp_target += usize::from(a % 2 == 0);
+        }
+        assert!(
+            (3100..3450).contains(&opp_target),
+            "opp_target={opp_target}"
+        );
+
+        // Reject zero-weight family in secondary profile and mismatched slot count.
+        assert!(vector.set_slot_weight_profiles(&[(0, 1)]).is_err());
+        assert!(vector
+            .set_training_decks_with_profiles(
+                vec![deck; 4],
+                false,
+                &[1, 1, 1, 1],
+                &[],
+                0.0,
+                &[0, 0, 1, 1],
+                1.0,
+                &[vec![1.0, 1.0, 1.0, 1.0], vec![1.0, 1.0, 0.0, 0.0]],
+                &[(0, 1), (0, 1), (0, 1), (0, 1)],
+                false,
+            )
+            .is_err());
     }
 
     fn sample_player_configs() -> Vec<PlayerConfig> {

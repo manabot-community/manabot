@@ -1778,6 +1778,65 @@ class RecordedVectorEnv(_Capture):
         self._deck_source = source
         self.identities["deck_source"] = source
 
+    def _set_training_decks_with_profiles(
+        self,
+        decks: list[managym.PlayerConfig],
+        digest: str,
+        sampling: Literal[
+            "uniform-distinct-v1", "uniform-independent-v1"
+        ] = "uniform-distinct-v1",
+        group_sizes: tuple[int, ...] = (),
+        *,
+        group_weights: Sequence[float] | None = None,
+        same_group_prob: float = 0.0,
+        group_families: Sequence[int] | None = None,
+        same_family_prob: float = 0.0,
+        weight_profiles: Sequence[Sequence[float]] | None = None,
+        slot_profiles: Sequence[tuple[int, int]] | None = None,
+        swap_odd_slots: bool = False,
+    ) -> None:
+        """Internal per-slot family-constrained profile pairing for specialist/league runs."""
+        weights = [] if group_weights is None else list(map(float, group_weights))
+        families = None if group_families is None else list(map(int, group_families))
+        profiles = (
+            None
+            if weight_profiles is None
+            else [list(map(float, p)) for p in weight_profiles]
+        )
+        slots = (
+            None
+            if slot_profiles is None
+            else [(int(a), int(b)) for a, b in slot_profiles]
+        )
+        self.native._set_training_decks_with_profiles(
+            decks,
+            distinct=sampling == "uniform-distinct-v1",
+            group_sizes=group_sizes,
+            group_weights=weights,
+            same_group_prob=float(same_group_prob),
+            group_families=families,
+            same_family_prob=float(same_family_prob),
+            weight_profiles=profiles,
+            slot_profiles=slots,
+            swap_odd_slots=bool(swap_odd_slots),
+        )
+        self._sampled_roots = True
+        source: dict[str, Any] = {
+            "digest": digest,
+            "sampling_policy": sampling,
+            **({"group_sizes": list(group_sizes)} if group_sizes else {}),
+            "deck_ids": [player.name for player in decks],
+        }
+        self._deck_source = source
+        self.identities["deck_source"] = source
+
+    def _set_slot_weight_profiles(
+        self, slot_profiles: Sequence[tuple[int, int]]
+    ) -> None:
+        self.native._set_slot_weight_profiles(
+            [(int(a), int(b)) for a, b in slot_profiles]
+        )
+
     def reset_all_into_buffers(self, players: managym.GameSetup) -> None:
         self.reset_each_into_buffers([players for _ in self.games])
 

@@ -266,6 +266,7 @@ def experiment_files(directory: Path) -> list[Path]:
 def test_current_experiment_files_match_inventory() -> None:
     found = {path.stem for path in experiment_files(EXPERIMENTS)}
     assert found - NOT_YET_RUNNABLE == {
+        "archetype_league",
         "batched_baseline",
         "belief",
         "big_scene_9set_geometric_expansion",
