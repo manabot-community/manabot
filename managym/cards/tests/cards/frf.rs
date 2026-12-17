@@ -272,3 +272,50 @@ fn monastery_mentor_makes_a_monk_and_prowesses_on_noncreature_spells() {
     assert_eq!(s.battlefield_permanents_named(0, "Monk Token").len(), 1);
     assert_eq!(observed(&s, mentor).power, 3);
 }
+
+fn monastery_mentor_cast_with_target(
+    spell: &str,
+    target_name: &str,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{cast, enter_and_settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Monastery Mentor", spell, target_name]);
+    let mentor = enter_and_settle(&mut s, "Monastery Mentor");
+    let mentor = permanent_of(&s, mentor).expect("mentor");
+    let target = s.force_permanent_on_battlefield(1, target_name);
+    cast(&mut s, spell);
+    spend_colorless(&mut s);
+    assert!(s.choose_target(Target::Permanent(target)));
+    (s, mentor)
+}
+
+/// Oracle ruling: prowess triggers once for a spell with several card types.
+#[test]
+fn monastery_mentor_prowess_triggers_once_for_a_multi_type_spell() {
+    use crate::support::{inspect::observed, play::settle};
+    let (mut s, mentor) = monastery_mentor_cast_with_target("Nameless Inversion", "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Monk Token").len(), 1);
+    assert_eq!(observed(&s, mentor).power, 3);
+}
+
+/// Oracle rulings: both triggers can be ordered, and the Monk created by the
+/// spell's trigger does not itself prowess for that spell.
+#[test]
+fn monastery_mentor_orders_both_triggers_and_the_new_monk_misses_the_spell() {
+    use crate::support::{inspect::observed, play::settle};
+    use managym::agent::action::ActionSpaceKind;
+    let (mut s, mentor) = monastery_mentor_cast_with_target("Lightning Bolt", "Gray Ogre");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    settle(&mut s);
+    let monk = s.battlefield_permanents_named(0, "Monk Token");
+    assert_eq!(monk.len(), 1);
+    assert_eq!(observed(&s, monk[0]).power, 1);
+    assert_eq!(observed(&s, mentor).power, 3);
+}

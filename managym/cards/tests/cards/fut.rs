@@ -1141,3 +1141,81 @@ fn coalition_relic_converts_all_charge_counters_into_chosen_colors() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
     let _ = (choose_mode, Mana::parse("W"));
 }
+
+/// Oracle ruling: only the first main phase is a precombat main phase, even
+/// when Relentless Assault adds a combat phase and a main phase.
+#[test]
+fn coalition_relic_ignores_additional_main_phases() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{cast, settle},
+    };
+    use managym::{
+        flow::turn::{PhaseKind, StepKind},
+        state::permanent::CounterKind,
+    };
+    let mut s = five_color_setup(&["Coalition Relic", "Relentless Assault"]);
+    s.allow_priority_floats();
+    let relic = s.force_permanent_on_battlefield(0, "Coalition Relic");
+    set_counters(&mut s, relic, CounterKind::Charge, 2);
+    s.advance_to_phase(PhaseKind::PrecombatMain);
+    cast(&mut s, "Relentless Assault");
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    let mains = std::cell::Cell::new((0, None));
+    s.advance_until(
+        |s| {
+            let (count, last) = mains.get();
+            let phase = s.current_phase();
+            if last != Some(phase) {
+                mains.set((count + usize::from(phase == PhaseKind::PostcombatMain), Some(phase)));
+            }
+            s.current_step() == StepKind::End
+        },
+        "the turn never reached its end step".into(),
+    );
+    assert_eq!(mains.get().0, 2, "Relentless Assault adds a second post-combat main phase");
+    assert_eq!(counters_of(&s, relic, CounterKind::Charge), 2);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// Oracle ruling: each removed charge counter adds its own chosen color.
+#[test]
+fn coalition_relic_adds_a_different_color_for_each_counter() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_counters},
+        play::{choose_mode, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::PhaseKind,
+        state::{mana::Mana, permanent::CounterKind},
+    };
+    let mut s = five_color_unfunded_setup(&["Coalition Relic"]);
+    s.allow_priority_floats();
+    let relic = s.force_permanent_on_battlefield(0, "Coalition Relic");
+    set_counters(&mut s, relic, CounterKind::Charge, 2);
+    let turn = s.game().state.turn.turn_number;
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    s.advance_until(
+        |s| {
+            s.action_space().kind == ActionSpaceKind::Modal
+                || (s.game().state.turn.turn_number > turn
+                    && s.active_player() == 0
+                    && s.current_phase() == PhaseKind::PrecombatMain)
+        },
+        "Coalition Relic never asked for a color".into(),
+    );
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let colors = s.game().state.players[0].mana_pool.mana().clone();
+    assert_ne!(colors, Mana::parse("WW"));
+    assert_eq!(colors.clone(), Mana::parse("WU"));
+}
