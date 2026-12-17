@@ -3540,3 +3540,75 @@ fn shifting_woodland_copies_the_printed_card_not_the_dead_creature() {
         "no counter came with the card"
     );
 }
+
+/// CR 701.43b: an exerted permanent can be exerted again; after it untaps
+/// (here by force) a second exert skips the following untap step too.
+#[test]
+fn arena_of_glory_can_be_exerted_again_after_it_untaps() {
+    let mut s = five_color_setup(&["Arena of Glory"]);
+    s.allow_priority_floats();
+    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, arena, 0);
+    choose_mode(&mut s, 0);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, arena));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, arena));
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, arena, 0);
+    choose_mode(&mut s, 0);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, arena), "the second exert skips the next untap");
+}
+
+/// XMage `ArenaOfGloryTest.test_TwoCreatureHaste`: the granted haste lasts
+/// only until end of turn.
+#[test]
+fn arena_of_glory_granted_haste_expires_at_end_of_turn() {
+    let mut s = five_color_unfunded_setup(&["Arena of Glory", "Dwarven Mauler"]);
+    s.allow_priority_floats();
+    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, arena, 0);
+    choose_mode(&mut s, 0);
+    let mauler = force_new_card_in_hand(&mut s, 0, "Dwarven Mauler");
+    cast_card(&mut s, mauler);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let mauler = permanent_named(&s, "Dwarven Mauler");
+    assert!(s.game().characteristics(mauler).keywords.has(Keyword::Haste));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!s.game().characteristics(mauler).keywords.has(Keyword::Haste));
+}
+
+/// CR 602.5b: once Shifting Woodland's ability is on the stack, losing
+/// delirium in response doesn't stop it from resolving.
+#[test]
+fn shifting_woodland_still_resolves_after_delirium_is_lost_in_response() {
+    let mut s = five_color_setup(&[
+        "Shifting Woodland",
+        "Gray Ogre",
+        "Sol Ring",
+        "Lightning Bolt",
+        "Mountain",
+    ]);
+    s.allow_priority_floats();
+    let woodland = s.force_permanent_on_battlefield(0, "Shifting Woodland");
+    let ogre = crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let fillers: Vec<_> = ["Sol Ring", "Lightning Bolt", "Mountain"]
+        .into_iter()
+        .map(|c| crate::support::game::plant_in_graveyard(&mut s, 0, c))
+        .collect();
+    s.set_player_mana_pool(0, "CCGG");
+    activate(&mut s, woodland, 0);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    for id in fillers {
+        move_card(&mut s, id, ZoneType::Exile);
+    }
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(woodland).pt(), (2, 2));
+}
