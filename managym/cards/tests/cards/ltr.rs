@@ -910,15 +910,18 @@ fn delighted_halfling_mana_makes_a_legendary_spell_uncounterable() {
     let mut s = five_color_unfunded_setup(&[
         "Delighted Halfling",
         "Ragavan, Nimble Pilferer",
-        "Gray Ogre",
+        "Lightning Bolt",
     ]);
     s.allow_priority_floats();
     let halfling = s.force_permanent_on_battlefield(0, "Delighted Halfling");
     crate::support::game::clear_summoning_sickness(&mut s, halfling);
-    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     let ragavan = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!castable(&mut s, ogre), "one mana cannot pay for the Ogre");
+    assert!(
+        !castable(&mut s, bolt),
+        "colorless or legendary-only mana cannot pay for a nonlegendary {{R}} spell"
+    );
     activate(&mut s, halfling, 0);
     choose_mode(&mut s, 3);
     cast_card(&mut s, ragavan);
@@ -929,6 +932,23 @@ fn delighted_halfling_mana_makes_a_legendary_spell_uncounterable() {
         .mana()
         .iter()
         .any(|unit| matches!(unit.effect, Some(SpendEffect::SpellCantBeCountered))));
+}
+
+/// Delighted Halfling's plain `{T}: Add {C}` pays generic costs of
+/// nonlegendary spells.
+#[test]
+fn delighted_halfling_taps_for_colorless_to_cast_a_nonlegendary_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+    let mut s = five_color_unfunded_setup(&["Delighted Halfling", "Sol Ring"]);
+    s.allow_priority_floats();
+    let halfling = s.force_permanent_on_battlefield(0, "Delighted Halfling");
+    crate::support::game::clear_summoning_sickness(&mut s, halfling);
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, ring));
 }
 
 /// Arwen enters with an indestructible counter; removing it as a cost makes
@@ -966,9 +986,10 @@ fn arwen_trades_her_indestructible_counter_for_counters_on_two_creatures() {
 fn arwen_dies_to_marked_damage_when_removing_indestructible_counter() {
     use crate::support::{
         game::five_color_unfunded_setup,
+        inspect::{counters_of, keywords},
         play::{activate, bolt, enter_and_settle, settle},
     };
-    use managym::state::game_object::Target;
+    use managym::state::{card::Keyword, game_object::Target, permanent::CounterKind};
     let mut s = five_color_unfunded_setup(&["Arwen, Mortal Queen", "Gray Ogre", "Lightning Bolt"]);
     let arwen = enter_and_settle(&mut s, "Arwen, Mortal Queen");
     let arwen = crate::support::inspect::permanent_of(&s, arwen).unwrap();
@@ -986,6 +1007,9 @@ fn arwen_dies_to_marked_damage_when_removing_indestructible_counter() {
         .battlefield_permanents_named(0, "Arwen, Mortal Queen")
         .is_empty());
     settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, ogre, CounterKind::Lifelink), 1);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
 }
 
 /// With her only target gone, the ability fizzles and Arwen gets no counters.
