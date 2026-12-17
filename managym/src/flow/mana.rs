@@ -5013,6 +5013,8 @@ impl Game {
             || restricted
             || multipliers.is_some()
             || delayed
+            // Releasing a link can change supplies_payment_rules without a board write.
+            || !self.state.exile_links.is_empty()
             || (may_trigger && board.static_kinds.trigger_doubler)
         {
             None
@@ -5078,17 +5080,30 @@ impl Game {
                 let Some((output, suffix)) = ability.mana_parts() else {
                     continue;
                 };
-                if source.tapped && ability.plain_mana_tap().is_some() {
+                let tap_source = ability.taps_source();
+                if tap_source && !*can_tap {
                     continue;
                 }
-                // Even an unavailable activation can become legal on a step,
-                // stack or history change without changing the layer board.
-                reads = None;
-                let tap_source = ability.taps_source();
-                if (tap_source && !*can_tap)
-                    || self
-                        .check_unlocked_activation_terms(player, source.object, ability)
-                        .is_err()
+                // Tap and layer changes already invalidate the scan. Other costs,
+                // timing and suffixes can read state beyond the board, even when
+                // the activation is currently unavailable.
+                let remove_counters = ability.remove_counters();
+                let source_departure = ability.source_departure();
+                if reads.is_some()
+                    && (!ability.restrictions.is_none()
+                        || ability.ninjutsu
+                        || source_departure.is_some()
+                        || remove_counters.is_some()
+                        || ability.tap_cost().is_some()
+                        || ability.mana_exile().is_some()
+                        || ability.sacrifice().is_some()
+                        || !is_payment_inert_mana_suffix(suffix))
+                {
+                    reads = None;
+                }
+                if self
+                    .check_unlocked_activation_terms(player, source.object, ability)
+                    .is_err()
                     || self.activation_used(source, ability, *limits)
                     || !source.can_pay_counters(ability, 0)
                 {
@@ -5135,8 +5150,6 @@ impl Game {
                     scale_mana_choices(&mut outputs, *multiplier);
                     outputs = production_alternatives(outputs, bonuses);
                 }
-                let remove_counters = ability.remove_counters();
-                let source_departure = ability.source_departure();
                 let life_cost = ability.life_cost();
                 let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
                 // A departing permanent takes the rules it supplies.

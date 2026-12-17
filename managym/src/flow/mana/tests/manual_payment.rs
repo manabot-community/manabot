@@ -2715,6 +2715,51 @@ fn fixed_sources_follow_layer_reads_across_zone_moves() {
 }
 
 #[test]
+fn static_mana_choices_share_sources_until_a_tap_or_rule_change() {
+    use crate::state::ability::AbilitySet;
+
+    let player = PlayerId(0);
+    for name in ["Birds of Paradise", "Delighted Halfling", "Arena of Glory"] {
+        let mut game = payment_game(492, [("Forest", 36), (name, 4)]);
+        game.keep_opening_hands();
+        let id = game.scenario_force_battlefield(player, name, true).unwrap();
+        let scan = game.shared_payment_sources(player);
+        let mut fork = game.fork_unobserved();
+        let card = fork.state.zones.zone_objects(ZoneType::Library, player)[0];
+        let drawn = fork.move_object(card, ZoneType::Hand);
+        *fork.state.mana_pool_mut(player) = Mana::parse("R").into();
+        assert!(
+            std::ptr::eq(scan, fork.shared_payment_sources(player)),
+            "{name}"
+        );
+
+        assert!(fork.state.tap(id));
+        assert!(!std::ptr::eq(scan, fork.shared_payment_sources(player)));
+        let mut untapped = fork.fork_unobserved();
+        assert!(untapped.state.untap(id));
+        assert_eq!(
+            *scan.sources,
+            *untapped.shared_payment_sources(player).sources
+        );
+
+        let exiled = untapped.move_object(drawn, ZoneType::Exile);
+        let object = untapped.permanent_object(id).unwrap();
+        let set = AbilitySet::Printed(untapped.state[object].definition_id);
+        let unlinked = untapped.shared_payment_sources(player);
+        let mut linked = untapped.fork_unobserved();
+        linked.state.link_exile(object, set, exiled, None);
+        let with_link = linked.shared_payment_sources(player);
+        assert!(!std::ptr::eq(unlinked, with_link));
+        let mut next = linked.fork_unobserved();
+        next.state.advance_step_from(0, &mut Default::default());
+        assert!(!std::ptr::eq(
+            with_link,
+            next.shared_payment_sources(player)
+        ));
+    }
+}
+
+#[test]
 fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     use crate::flow::turn::PhaseKind;
 
