@@ -333,3 +333,36 @@ fn toxic_deluge_cast_for_free_still_chooses_x_and_pays_life() {
     settle(&mut s);
     assert!(s.game().state.permanents[ogre].is_none());
 }
+
+/// CR 119.8: while a player's life total can't change they can't pay life, so
+/// Toxic Deluge is castable with X = 0 only (CR 118.3).
+#[test]
+fn toxic_deluge_under_life_total_cant_change_allows_only_x_zero() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::mode_labels,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{
+        effect::{Affected, EffectDuration, Modification},
+        game_object::PlayerId,
+    };
+    let mut s = five_color_unfunded_setup(&["Toxic Deluge", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Player(PlayerId(0))],
+        Modification::LifeTotalCantChange,
+        EffectDuration::EndOfTurn,
+    );
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Toxic Deluge");
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+        assert_eq!(mode_labels(&s).len(), 1, "only X = 0 is payable");
+        choose_mode(&mut s, 0);
+    }
+    s.assert_life(0, 20);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some(), "-0/-0 kills nothing");
+}

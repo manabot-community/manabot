@@ -3221,6 +3221,51 @@ mod psychic_frog {
         s.assert_life(1, 19);
         assert_eq!(hand(&s, 0).len(), 1);
     }
+
+    /// "Whenever this creature deals combat damage to a player or planeswalker":
+    /// a planeswalker draws too (the 1/2 Frog removes one loyalty).
+    #[test]
+    fn combat_damage_to_a_planeswalker_draws_a_card() {
+        use crate::support::{game::set_counters, play::pass_until};
+        use managym::{
+            agent::action::{Action, ActionSpaceKind},
+            flow::combat::AttackTarget,
+        };
+        let mut s = five_color_unfunded_setup(&["Psychic Frog", "Jace, the Mind Sculptor"]);
+        let frog = s.force_permanent_on_battlefield(0, "Psychic Frog");
+        clear_summoning_sickness(&mut s, frog);
+        let jace = s.force_permanent_on_battlefield(1, "Jace, the Mind Sculptor");
+        set_counters(&mut s, jace, CounterKind::Loyalty, 5);
+        crate::support::game::clear_hand(&mut s, 0);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(_)), .. }
+                if *permanent == frog)
+        });
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 4);
+        assert_eq!(hand(&s, 0).len(), 1);
+        s.assert_life(1, 20);
+    }
+
+    /// Damage dealt to a blocking creature is not damage to a player or
+    /// planeswalker, so nothing is drawn.
+    #[test]
+    fn combat_damage_to_a_blocker_draws_nothing() {
+        let (mut s, frog) = frog();
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        crate::support::game::clear_hand(&mut s, 0);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, frog);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        s.declare_block();
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        settle(&mut s);
+        s.assert_life(1, 20);
+        assert!(hand(&s, 0).is_empty());
+    }
 }
 
 /// Fill player 0's pool with Arena of Glory's exerted {R}{R}.
