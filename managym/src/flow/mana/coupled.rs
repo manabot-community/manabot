@@ -20,7 +20,7 @@ pub(super) struct CoupledPayment<'a> {
     help: Help,
     /// Graveyard cards the cost exiles after its mana that the mana
     /// abilities must put there first (CR 601.2g-h).
-    graveyard: Option<GraveyardExile>,
+    pub(super) graveyard: Option<GraveyardExile>,
     tapped_return: Option<TappedReturn>,
 }
 
@@ -238,12 +238,7 @@ impl<'a> CoupledPayment<'a> {
                             .any(|decision| upfront_mutates(game, profile, help, decision))
                 });
         let coupled = Self::activations_coupled(game, player, profile, help, scan);
-        if !(ordered_taps
-            || graveyard.is_some()
-            || tapped_return.is_some()
-            || help.delve.is_some() && profile.stateful_delve()
-            || coupled)
-        {
+        if !(ordered_taps || graveyard.is_some() || tapped_return.is_some() || coupled) {
             return None;
         }
         Some(Box::new(Self {
@@ -282,7 +277,6 @@ impl<'a> CoupledPayment<'a> {
     fn needs_coupled_mana(&self, sources: &[ManaSource], profile: BoardArithmeticProfile) -> bool {
         self.ordered_taps
             || self.graveyard.is_some()
-            || self.help.delve.is_some() && profile.stateful_delve()
             || self.game.life_to_mana_permission(self.player).is_some()
             || any_activation_mutates(sources, profile, self.help)
     }
@@ -497,7 +491,10 @@ impl<'a> CoupledPayment<'a> {
             self.game.payment_cache.borrow_mut().coupled.searches += 1;
         }
         let mut fork = fork_for_payment(self.game);
-        fork.pending_choice = None;
+        // Delve counts unreserved cards from the announced payment's receipt.
+        if self.help.delve.is_none() {
+            fork.pending_choice = None;
+        }
         let native = self.game.native_mana_obligations(self.player);
         if obligations.starts_with(&native) {
             obligations.drain(..native.len());
@@ -818,7 +815,12 @@ impl CoupledSearch<'_, '_> {
                 if helped.cost.generic_requirement() == 0 {
                     return None;
                 }
-                game.move_object(object, ZoneType::Exile);
+                let Some(PendingChoice::Pay { payment, .. }) = &mut game.pending_choice else {
+                    return None;
+                };
+                payment
+                    .receipt
+                    .contribute(object, How::Exiled, Toward::Delve);
                 helped.permissions = helped.permissions.after_cost_paid();
                 helped.pay_pip(Color::Generic);
             }
@@ -1218,9 +1220,7 @@ impl CoupledSearch<'_, '_> {
             })
             .collect();
         if !funding && !profile.reads().mana && !awaiting_return {
-            if let Some(path) =
-                self.pure_finish(game, &model, profile, &roles, pool.clone(), obligations)
-            {
+            if let Some(path) = self.pure_finish(game, &model, &roles, pool.clone(), obligations) {
                 return Some(path);
             }
         }
@@ -1251,13 +1251,10 @@ impl CoupledSearch<'_, '_> {
             })
             || obligations.iter().any(|obligation| match obligation {
                 Obligation::Helped(helped) => {
-                    profile.stateful_delve()
-                        && helped.permissions.help.delve.is_some()
-                        && helped.cost.generic_requirement() > 0
-                        || (profile.stateful_tap() || awaiting_return)
-                            && (helped.permissions.help.convoke
-                                || helped.permissions.help.improvise
-                                || helped.permissions.waterbend > 0)
+                    (profile.stateful_tap() || awaiting_return)
+                        && (helped.permissions.help.convoke
+                            || helped.permissions.help.improvise
+                            || helped.permissions.waterbend > 0)
                         || helped.life.amount > 0 && life_mutates
                 }
                 Obligation::PayLife(cost) => cost.amount > 0 && life_mutates,
@@ -1428,9 +1425,7 @@ impl CoupledSearch<'_, '_> {
 
         let (first, tail) = obligations.split_first()?;
         match first {
-            Obligation::Helped(helped) => {
-                self.pay_helped(game, &model, profile, helped, obligations)
-            }
+            Obligation::Helped(helped) => self.pay_helped(game, &model, helped, obligations),
             Obligation::Pay {
                 cost,
                 taps: Taps::None,
@@ -1498,13 +1493,11 @@ impl CoupledSearch<'_, '_> {
         modes.find_map(|mode| output(fork_for_payment(game), mode))
     }
 
-    /// Try paying from the current board without another mutating step. Delve
-    /// stays on the fork when exiling a card could change the remaining sources.
+    /// Try paying from the current board without another mutating step.
     fn pure_finish(
         &self,
         game: &Game,
         model: &PaymentModel,
-        profile: BoardArithmeticProfile,
         roles: &[(PaymentCoupling, Vec<PaymentCoupling>)],
         pool: Mana,
         obligations: &[Obligation],
@@ -1516,14 +1509,10 @@ impl CoupledSearch<'_, '_> {
         let mut concrete = Vec::new();
         for obligation in obligations {
             if let Obligation::Helped(helped) = obligation {
-                let mut permissions = helped.permissions;
-                if profile.stateful_delve() {
-                    permissions.help.delve = None;
-                }
                 concrete.extend(game.help_obligations(
                     self.payment.player,
                     &helped.cost,
-                    permissions,
+                    helped.permissions,
                     helped.life,
                 ));
             } else {
@@ -1604,34 +1593,11 @@ impl CoupledSearch<'_, '_> {
         &mut self,
         game: &Game,
         model: &PaymentModel<'_>,
-        profile: BoardArithmeticProfile,
         helped: &HelpedCost,
         obligations: &[Obligation],
     ) -> Option<Vec<PaymentStep>> {
         let player = self.payment.player;
-        if profile.stateful_delve() && helped.cost.generic_requirement() > 0 {
-            if let Some(spell) = helped.permissions.help.delve {
-                let cards = game.graveyard_payers(player, spell);
-                let mut tried = FastHashSet::default();
-                for (object, key) in profile.reads().graveyard.payment_keys(game, &cards) {
-                    if !tried.insert(key) {
-                        continue;
-                    }
-                    if let Some(path) = self.after(
-                        fork_for_payment(game),
-                        obligations,
-                        PaymentCandidate::DelveExile(object),
-                    ) {
-                        return Some(prepend(PaymentStep::DelveExile(object), path));
-                    }
-                }
-            }
-        }
-        let cost = if profile.stateful_delve() {
-            Cow::Borrowed(&helped.cost)
-        } else {
-            game.cost_after_delve(player, &helped.cost, helped.permissions.help)
-        };
+        let cost = game.cost_after_delve(player, &helped.cost, helped.permissions.help);
         if game.state.players[player.0].mana_pool.mana().can_pay(&cost) {
             let mut after_spend: Vec<_> = Obligation::life(helped.life).into_iter().collect();
             after_spend.extend_from_slice(&obligations[1..]);

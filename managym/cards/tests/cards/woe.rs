@@ -301,6 +301,7 @@ fn archons_glory_bargain_uses_delve_from_teval() {
             assert_eq!(
                 spent
                     .contributed(How::Exiled, Toward::Delve)
+                    .map(|paid| s.game().state.zones.successor(paid).unwrap())
                     .collect::<Vec<_>>(),
                 [now(&s, delved)]
             );
@@ -378,6 +379,7 @@ fn archons_glory_can_delve_the_bargained_card_after_floating_white() {
         top_spell(&s)
             .spent
             .contributed(How::Exiled, Toward::Delve)
+            .map(|paid| s.game().state.zones.successor(paid).unwrap())
             .collect::<Vec<_>>(),
         [now(&s, bond)]
     );

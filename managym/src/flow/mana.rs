@@ -1172,7 +1172,6 @@ enum PaymentStep {
     Convoke(PermanentId),
     /// Select a permanent a cost taps or sacrifices.
     Choose(ObjectId),
-    DelveExile(ObjectId),
     PayLife(LifePayment),
     PayLifeToAddMana,
 }
@@ -1190,7 +1189,7 @@ impl PaymentStep {
                 permanent: *permanent,
                 ability_index: *ability_index,
             }),
-            Self::Choose(object) | Self::DelveExile(object) => Some(Action::SelectCard {
+            Self::Choose(object) => Some(Action::SelectCard {
                 player,
                 object: *object,
             }),

@@ -1878,7 +1878,13 @@ pub(crate) fn contribution_phrase(
         Toward::Emerge => " to emerge",
     };
     let game = visible.game;
-    let object = Projection::label(visible.reference(paid.object));
+    let object = if paid.how == How::Exiled {
+        game.paid_appearance(paid.object, paid.how)
+            .unwrap_or(paid.object)
+    } else {
+        paid.object
+    };
+    let object = Projection::label(visible.reference(object));
     let pending = game.state.live(paid.object).is_some();
     if matches!(paid.how, How::Sacrificed | How::Returned) && pending {
         let how = if paid.how == How::Returned {

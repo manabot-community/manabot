@@ -132,14 +132,14 @@ fn teval_grants_delve_and_takes_life_equal_to_mana_value() {
             .spent
             .contributed(How::Exiled, Toward::Delve)
             .collect();
-        assert_eq!(exiled.len(), 2, "auto={auto}");
+        assert_eq!(exiled, [graveyard[0], graveyard[2]], "auto={auto}");
         assert_eq!(spell.spent.contributions().len(), 2);
         for object in &exiled {
             assert!(s
                 .game()
                 .state
                 .zones
-                .contains(*object, ZoneType::Exile, PlayerId(0)));
+                .contains(now(&s, *object), ZoneType::Exile, PlayerId(0)));
         }
         s.assert_zone_size(0, ZoneType::Graveyard, 1);
         let context = s.game().decision_context(PlayerId(0)).unwrap();
@@ -287,6 +287,7 @@ fn teval_thrill_discards_hill_giant_then_delves_it() {
         spell
             .spent
             .contributed(How::Exiled, Toward::Delve)
+            .map(|paid| s.game().state.zones.successor(paid).unwrap())
             .collect::<Vec<_>>(),
         [now(&s, giant)]
     );

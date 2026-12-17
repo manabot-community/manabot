@@ -314,6 +314,7 @@ fn feed_the_cycle_forages_a_food_token_and_delves_another_card() {
         spell
             .spent
             .contributed(How::Exiled, Toward::Delve)
+            .map(|paid| s.game().state.zones.successor(paid).unwrap())
             .collect::<Vec<_>>(),
         [now(&s, giant)]
     );
@@ -400,6 +401,7 @@ fn feed_the_cycle_delves_its_food_only_if_it_reaches_the_payers_graveyard() {
         assert_eq!(
             receipt
                 .contributed(How::Exiled, Toward::Delve)
+                .map(|paid| s.game().state.zones.successor(paid).unwrap())
                 .collect::<Vec<_>>(),
             [now(&s, chosen)]
         );
