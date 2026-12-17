@@ -167,9 +167,8 @@ pub enum FrameCompletion {
     },
     /// After stack exile, finish state-based actions before starting cleanup.
     EndTurn,
-    /// Resume the announced payment once its chosen discards, sacrifices
-    /// and graveyard exiles have happened (CR 601.2h), delving `delve`'s
-    /// card from where they put it.
+    /// Reserve the selected discard or sacrifice for exile once it reaches
+    /// the graveyard, then resume payment (CR 601.2h).
     CostStep {
         payment: Box<Payment>,
         #[serde(

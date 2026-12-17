@@ -146,6 +146,22 @@ impl Game {
         }
     }
 
+    pub(super) fn cost_after_delve_excluding<'a>(
+        &self,
+        player: PlayerId,
+        cost: &'a ManaCost,
+        help: Help,
+        reserved: &[ObjectId],
+    ) -> Cow<'a, ManaCost> {
+        let Some(spell) = help.delve else {
+            return Cow::Borrowed(cost);
+        };
+        let cards = self
+            .graveyard_payers_excluding(player, spell, reserved)
+            .count();
+        Cow::Owned(cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8))
+    }
+
     pub(super) fn cost_after_delve<'a>(
         &self,
         player: PlayerId,
@@ -155,7 +171,7 @@ impl Game {
         let Some(spell) = help.delve else {
             return Cow::Borrowed(cost);
         };
-        let cards = self.graveyard_payers(player, spell).len();
+        let cards = self.graveyard_payers_count(player, spell);
         Cow::Owned(cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8))
     }
 
@@ -180,13 +196,33 @@ impl Game {
         life: LifeCost,
     ) -> Vec<Obligation> {
         let cost = self.cost_after_delve(player, cost, permissions.help);
+        Self::help_obligations_for(&cost, permissions, life)
+    }
+
+    pub(super) fn help_obligations_excluding(
+        &self,
+        player: PlayerId,
+        cost: &ManaCost,
+        permissions: CostPermissionContext,
+        life: LifeCost,
+        reserved: &[ObjectId],
+    ) -> Vec<Obligation> {
+        let cost = self.cost_after_delve_excluding(player, cost, permissions.help, reserved);
+        Self::help_obligations_for(&cost, permissions, life)
+    }
+
+    fn help_obligations_for(
+        cost: &ManaCost,
+        permissions: CostPermissionContext,
+        life: LifeCost,
+    ) -> Vec<Obligation> {
         let waterbend = permissions.waterbend.min(cost.generic_requirement());
         let keyword = if permissions.help.convoke || permissions.help.improvise {
             cost.generic_requirement() - waterbend
         } else {
             0
         };
-        let mut obligations = tap_obligations(&cost, keyword, waterbend, permissions.help.convoke);
+        let mut obligations = tap_obligations(cost, keyword, waterbend, permissions.help.convoke);
         obligations.extend(Obligation::life(life));
         obligations
     }
@@ -330,14 +366,20 @@ impl Game {
                         )
                         .is_some()
                 };
-                let reads = self.with_layer_board(|board| board.arithmetic.reads().graveyard);
-                let mut answers = FastHashMap::default();
-                candidates = reads
-                    .payment_keys(self, &candidates)
-                    .filter_map(|(object, key)| {
-                        (*answers.entry(key).or_insert_with(|| payable(object))).then_some(object)
-                    })
-                    .collect();
+                // Reserving a card changes only how many matching cards
+                // remain for a separate graveyard exile cost.
+                let mut answers = [None; 2];
+                candidates.retain(|&object| {
+                    let matches = coupled.graveyard.as_ref().is_some_and(|need| {
+                        Some(object) != need.excluded
+                            && self.object_matches_predicate(
+                                object,
+                                &need.predicate,
+                                Asker::if_present(need.source),
+                            )
+                    });
+                    *answers[usize::from(matches)].get_or_insert_with(|| payable(object))
+                });
             } else if payment.stage.mana_abilities_open() {
                 // Uncoupled, the graveyard's cards pay alike: ask once.
                 self.close_mana_abilities(&mut model, player, Some(payment));

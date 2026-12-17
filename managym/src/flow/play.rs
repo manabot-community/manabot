@@ -1986,7 +1986,7 @@ impl Game {
         // CR 601.2a, f: the creature's power is read with the card on the
         // stack, which a power that counts graveyard cards observes.
         if cast.origin.is_none()
-            && (self.with_layer_board(|board| board.arithmetic.stateful_delve())
+            && (self.with_layer_board(|board| board.arithmetic.reads().graveyard.any)
                 || self.spell_cost_reads_cast_move(player, object) == Some(true))
         {
             return self.payable_announced_cost(player, object, cast, targets);

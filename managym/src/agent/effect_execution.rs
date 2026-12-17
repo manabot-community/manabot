@@ -1878,7 +1878,13 @@ pub(crate) fn contribution_phrase(
         Toward::Emerge => " to emerge",
     };
     let game = visible.game;
-    let object = Projection::label(visible.reference(paid.object));
+    let object = if paid.how == How::Exiled {
+        game.paid_appearance(paid.object, paid.how)
+            .unwrap_or(paid.object)
+    } else {
+        paid.object
+    };
+    let object = Projection::label(visible.reference(object));
     let pending = game.state.live(paid.object).is_some();
     if matches!(paid.how, How::Sacrificed | How::Returned) && pending {
         let how = if paid.how == How::Returned {
@@ -3354,6 +3360,49 @@ mod tests {
             assert_eq!(
                 out.text.unwrap().summary,
                 [format!("Paid with: {expected}.")]
+            );
+        }
+    }
+
+    #[test]
+    fn graveyard_exile_contributions_report_pending_and_committed_text() {
+        for (toward, suffix) in [
+            (Toward::Delve, " to delve"),
+            (Toward::Forage, " to forage"),
+            (Toward::GraveyardExile, " from your graveyard"),
+        ] {
+            let mut game = mountain_game(7);
+            let player = PlayerId(0);
+            let object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+            let graveyard_id = game.move_object(object, ZoneType::Graveyard);
+            let mut receipt = PaymentReceipt::default();
+            receipt.contribute(graveyard_id, How::Exiled, toward);
+
+            let pending = {
+                let visible = game.visible_objects(player);
+                let mut out = Projection::new(&visible, true);
+                out.receipt(&receipt, None, true, || false);
+                out.text.unwrap().summary
+            };
+            assert_eq!(
+                pending,
+                [format!("Paid with: Mountain, chosen for exile{suffix}.")],
+                "{toward:?}"
+            );
+
+            // Commit the exile; the receipt keeps the graveyard ObjectId and
+            // contribution_phrase resolves the exiled appearance (CR 400.7j).
+            let _exiled = game.move_object(graveyard_id, ZoneType::Exile);
+            let committed = {
+                let visible = game.visible_objects(player);
+                let mut out = Projection::new(&visible, true);
+                out.receipt(&receipt, None, false, || false);
+                out.text.unwrap().summary
+            };
+            assert_eq!(
+                committed,
+                [format!("Paid with: exiled Mountain{suffix}.")],
+                "{toward:?}"
             );
         }
     }
