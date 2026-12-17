@@ -62,6 +62,9 @@ pub struct ManaUpfrontActivation {
     pub(crate) mana_cost: ManaCost,
     pub(crate) tap_cost: Option<TapCost>,
     pub(crate) tap_source: bool,
+    /// CR 701.43a: the announced cost exerts its source.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) exert_source: bool,
     pub(crate) remove_counters: Option<(CounterKind, u16)>,
     pub(crate) add_counters: Option<(CounterKind, u16)>,
     #[serde(flatten)]
@@ -91,6 +94,7 @@ impl ManaUpfrontActivation {
             mana_cost,
             tap_cost: raw.tap_cost().cloned(),
             tap_source: raw.taps_source(),
+            exert_source: raw.exerts_source(),
             remove_counters: raw.remove_counters(),
             add_counters: raw.add_counters(),
             life: raw.life_cost().into(),

@@ -394,3 +394,43 @@ mod wishes {
             .is_empty());
     }
 }
+
+/// Sylvan Safekeeper's shroud stops even its controller's targeting
+/// (CR 702.18a), and a spell already targeting the creature is countered on
+/// resolution (CR 608.2b).
+#[test]
+fn sylvan_safekeeper_shroud_stops_all_targeting() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{keywords, zone_of},
+        play::{activate, cast_card, resolve_top, select_cost_cards, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Sylvan Safekeeper", "Lightning Bolt", "Gray Ogre"]);
+    let keeper = s.force_permanent_on_battlefield(0, "Sylvan Safekeeper");
+    clear_summoning_sickness(&mut s, keeper);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    activate(&mut s, keeper, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    select_cost_cards(&mut s);
+    resolve_top(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Shroud));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    let again = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, again);
+    assert!(
+        !s.choose_target(Target::Permanent(ogre)),
+        "own spells cannot target it either"
+    );
+}

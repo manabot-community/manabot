@@ -155,6 +155,65 @@
     }
   },
   {
+    "key": "mh3.arena_of_glory",
+    "scryfall_id": "dd148edc-9e43-41aa-bb50-f912115d3e72",
+    "name": "Arena of Glory",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Exerted"}
+        ],
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [
+                  {
+                    "effect": {
+                      "spend": "SpellGainsKeyword",
+                      "spell": {"card_type": "Creature"},
+                      "keyword": "haste"
+                    }
+                  },
+                  "{R}{R}"
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{R}"}],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Mountain"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control a Mountain.\n{T}: Add {R}.\n{R}, {T}, Exert this land: Add {R}{R}. If any of that mana is spent on a creature spell, it gains haste until end of turn. (An exerted permanent won't untap during your next untap step.)"
+  },
+  {
     "key": "mh3.consign_to_memory",
     "scryfall_id": "bc95af55-d1dd-4fe6-adb0-3ad6db20d986",
     "name": "Consign to Memory",
@@ -861,6 +920,122 @@
       }
     ],
     "text_box": "When Phlage enters, sacrifice it unless it escaped.\nWhenever Phlage enters or attacks, it deals 3 damage to any target and you gain 3 life.\nEscape—{R}{R}{W}{W}, Exile five other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
+  },
+  {
+    "key": "mh3.psychic_frog",
+    "scryfall_id": "68924203-c3d9-41ce-8ca8-c6dd491eb3ca",
+    "name": "Psychic Frog",
+    "mana_cost": "{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Frog"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "kind": "Combat",
+            "source": "This",
+            "to": {"PlayerOrPlaneswalker": "AnyPlayer"}
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": ["Discard"],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      },
+      {
+        "costs": [{"cost": "ExileFromGraveyard", "count": 3}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["flying"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this creature deals combat damage to a player or planeswalker, draw a card.\nDiscard a card: Put a +1/+1 counter on this creature.\nExile three cards from your graveyard: This creature gains flying until end of turn."
+  },
+  {
+    "key": "mh3.shifting_woodland",
+    "scryfall_id": "059164e1-894d-4586-9800-e60d6fbd6eb6",
+    "name": "Shifting Woodland",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{G}{G}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+              },
+              "property": "CardTypes",
+              "aggregate": "Distinct"
+            },
+            "op": "Ge",
+            "right": 4
+          }
+        },
+        "effects": [
+          {
+            "effect": "BecomeCopy",
+            "what": "This",
+            "of": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "card_types_any": [
+                "Artifact",
+                "Battle",
+                "Creature",
+                "Enchantment",
+                "Land",
+                "Planeswalker"
+              ]
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{G}"}],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Forest"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control a Forest.\n{T}: Add {G}.\nDelirium — {2}{G}{G}: This land becomes a copy of target permanent card in your graveyard until end of turn. Activate only if there are four or more card types among cards in your graveyard."
   },
   {
     "key": "mh3.sink_into_stupor",

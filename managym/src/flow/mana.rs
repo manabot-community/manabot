@@ -2070,7 +2070,7 @@ impl DirectTap<'_> {
 }
 
 /// Unreserved sources and their lazily built supply indices for one player.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct ScannedSources {
     /// Extra dependencies beyond battlefield, controller's tap status and rules.
     /// None means dynamic activation terms require eviction on every rules write.
@@ -2105,9 +2105,50 @@ impl ScannedSources {
     }
 
     fn new(sources: Vec<ManaSource>, reads: Option<StateReads>) -> Self {
+        let mut scan = Self {
+            reads,
+            sources: Arc::new(sources),
+            tap_ceiling: None,
+            fixed_total: Mana::default(),
+            has_abilities: false,
+            activation_facts: ActivationFacts::default(),
+            supply: OnceLock::new(),
+            fixed_supply: OnceLock::new(),
+        };
+        scan.refresh_totals();
+        // A non-tapping activation may remain usable after its source taps.
+        if let Some(reads) = &mut scan.reads {
+            reads.tapped |= scan.tap_ceiling.is_none();
+        }
+        scan
+    }
+
+    /// Called after evicting scans whose rules depend on tap status.
+    pub(super) fn without_tap(&mut self, permanent: PermanentId) {
+        debug_assert!(self.tap_ceiling.is_some());
+        let Some(index) = self.sources.iter().position(|s| s.permanent == permanent) else {
+            return;
+        };
+        let source = &mut Arc::make_mut(&mut self.sources)[index];
+        source.untapped = false;
+        source.waterbend = false;
+        source.fixed = None;
+        source.abilities.clear();
+        self.refresh_totals();
+        self.fixed_supply.take();
+        if let Some(supply) = self.supply.get_mut() {
+            if !supply.without_tap(&self.sources, permanent) {
+                self.supply.take();
+            } else {
+                debug_assert_eq!(*supply, SupplyIndex::all(&self.sources));
+            }
+        }
+    }
+
+    fn refresh_totals(&mut self) {
         // A permanent can contribute its best mana output or one help tap.
         // A non-tapping activation can produce more, even on a tapped source.
-        let tap_ceiling = sources.iter().try_fold(0, |total, source| {
+        self.tap_ceiling = self.sources.iter().try_fold(0, |total, source| {
             let mut units = u64::from(source.waterbend);
             if let Some(output) = &source.fixed {
                 units = units.max(u64::from(output.total()));
@@ -2123,7 +2164,7 @@ impl ScannedSources {
         let mut fixed_total = Mana::default();
         let mut has_abilities = false;
         let mut activation_facts = ActivationFacts::default();
-        for source in &sources {
+        for source in self.sources.iter() {
             if let Some(output) = source.fixed.as_ref().filter(|_| source.untapped) {
                 fixed_total.add(output);
             }
@@ -2132,16 +2173,9 @@ impl ScannedSources {
                 activation_facts = activation_facts.union(ability.facts);
             }
         }
-        Self {
-            fixed_total,
-            has_abilities,
-            activation_facts,
-            reads,
-            sources: Arc::new(sources),
-            tap_ceiling,
-            supply: OnceLock::new(),
-            fixed_supply: OnceLock::new(),
-        }
+        self.fixed_total = fixed_total;
+        self.has_abilities = has_abilities;
+        self.activation_facts = activation_facts;
     }
 }
 
@@ -5013,6 +5047,8 @@ impl Game {
             || restricted
             || multipliers.is_some()
             || delayed
+            // Releasing a link can change supplies_payment_rules without a board write.
+            || !self.state.exile_links.is_empty()
             || (may_trigger && board.static_kinds.trigger_doubler)
         {
             None
@@ -5078,17 +5114,30 @@ impl Game {
                 let Some((output, suffix)) = ability.mana_parts() else {
                     continue;
                 };
-                if source.tapped && ability.plain_mana_tap().is_some() {
+                let tap_source = ability.taps_source();
+                if tap_source && !*can_tap {
                     continue;
                 }
-                // Even an unavailable activation can become legal on a step,
-                // stack or history change without changing the layer board.
-                reads = None;
-                let tap_source = ability.taps_source();
-                if (tap_source && !*can_tap)
-                    || self
-                        .check_unlocked_activation_terms(player, source.object, ability)
-                        .is_err()
+                // Tap and layer changes already invalidate the scan. Other costs,
+                // timing and suffixes can read state beyond the board, even when
+                // the activation is currently unavailable.
+                let remove_counters = ability.remove_counters();
+                let source_departure = ability.source_departure();
+                if reads.is_some()
+                    && (!ability.restrictions.is_none()
+                        || ability.ninjutsu
+                        || source_departure.is_some()
+                        || remove_counters.is_some()
+                        || ability.tap_cost().is_some()
+                        || ability.mana_exile().is_some()
+                        || ability.sacrifice().is_some()
+                        || !is_payment_inert_mana_suffix(suffix))
+                {
+                    reads = None;
+                }
+                if self
+                    .check_unlocked_activation_terms(player, source.object, ability)
+                    .is_err()
                     || self.activation_used(source, ability, *limits)
                     || !source.can_pay_counters(ability, 0)
                 {
@@ -5130,12 +5179,11 @@ impl Game {
                 let mut automatic = false;
                 if tap_source {
                     let bonuses = tap_bonuses();
-                    automatic = bonuses.is_empty() && !ability.mana_tap_needs_decision();
+                    automatic =
+                        bonuses.is_empty() && !ability.mana_tap_needs_decision_with_suffix(suffix);
                     scale_mana_choices(&mut outputs, *multiplier);
                     outputs = production_alternatives(outputs, bonuses);
                 }
-                let remove_counters = ability.remove_counters();
-                let source_departure = ability.source_departure();
                 let life_cost = ability.life_cost();
                 let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
                 // A departing permanent takes the rules it supplies.
@@ -8259,6 +8307,11 @@ impl Game {
         if activation.tap_source {
             self.tap_permanent(permanent, true);
             tapped = Some(self.tapped_for_mana(player, permanent));
+        }
+        if activation.exert_source {
+            if let Some(object) = self.permanent_object(permanent) {
+                self.exert_permanent(object, player);
+            }
         }
         if activation.life.amount > 0 {
             self.change_life(player, -(activation.life.amount as i32));

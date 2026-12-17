@@ -1825,11 +1825,15 @@ impl TrackedState {
 
     /// Returns whether the permanent was untapped.
     pub(crate) fn tap(&mut self, permanent_id: PermanentId) -> bool {
-        self.note_source_write(permanent_id);
+        self.note_turn_write(|reads| reads.tapped);
         self.revisions.tapped_and_combat += 1;
         match self.permanent_untracked(permanent_id) {
             Some(permanent) if !permanent.tapped => {
                 permanent.tap();
+                let controller = permanent.controller;
+                if let Some(scan) = self.payment_sources[controller.0].get_mut() {
+                    Arc::make_mut(scan).without_tap(permanent_id);
+                }
                 true
             }
             _ => false,

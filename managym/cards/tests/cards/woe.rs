@@ -2557,3 +2557,93 @@ mod agathas_soul_cauldron {
             .is_empty());
     }
 }
+
+/// Restless Vinestalk becomes a 5/5 green and blue Plant creature with trample
+/// until end of turn, and remains a land (CR 205.1b).
+#[test]
+fn restless_vinestalk_animates_into_a_five_five_trampling_plant() {
+    use crate::support::{game::five_color_setup, play::animate_land};
+    use managym::{flow::turn::StepKind, state::mana::Color};
+
+    let mut s = five_color_setup(&["Restless Vinestalk"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Vinestalk");
+    animate_land(&mut s, land, 0, "CCCUG");
+    let view = s.game().characteristics(land);
+    assert!(view.is_land() && view.is_creature());
+    assert_eq!(view.pt(), (5, 5));
+    assert!(view.has_subtype("Plant"));
+    assert_eq!(
+        view.colors,
+        [Color::Green, Color::Blue].into_iter().collect()
+    );
+    assert!(view.keywords.has(Keyword::Trample));
+    drop(view);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!s.game().characteristics(land).is_creature());
+}
+
+/// CR 302.6: animated on the turn it entered, it cannot attack.
+#[test]
+fn restless_vinestalk_animated_same_turn_has_summoning_sickness() {
+    crate::support::play::manland_summoning_sickness("Restless Vinestalk", 0, "CCCUG");
+}
+
+/// Whenever it attacks, up to one other target creature has base power and
+/// toughness 3/3 until end of turn; the land itself is not a legal target.
+#[test]
+fn restless_vinestalk_attack_sets_another_creatures_base_pt() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{animate_land, attack_with, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Restless Vinestalk", "Craw Wurm"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Vinestalk");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "CCCUG");
+    assert_eq!(s.game().characteristics(wurm).pt(), (6, 4));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(
+        !s.choose_target(Target::Permanent(land)),
+        "another creature"
+    );
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (3, 3));
+}
+
+/// Restless Vinestalk ruling 2023-09-01: if another effect (earthbend) makes it
+/// a creature, its attack trigger still fires.
+#[test]
+fn restless_vinestalk_attack_trigger_fires_when_another_effect_animates_it() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, cast, pass_until, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Restless Vinestalk", "Badgermole Cub", "Craw Wurm"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Vinestalk");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut s, land);
+    cast(&mut s, "Badgermole Cub");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(land)));
+    settle(&mut s);
+    assert!(s.game().characteristics(land).is_creature());
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (3, 3));
+}

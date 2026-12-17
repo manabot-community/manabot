@@ -2154,6 +2154,26 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
 }
 
 #[test]
+fn extra_costs_and_damage_each_require_a_mana_tap_decision() {
+    let output = Effect::add_mana(Mana::parse("R"));
+    let mut tap = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![output.clone()].into(),
+        ..Default::default()
+    };
+    assert!(tap.is_simple_mana_tap());
+
+    tap.costs.push(PaymentCost::source(How::Exerted));
+    assert!(tap.pays_inline());
+    assert!(!tap.is_simple_mana_tap());
+
+    tap.costs.pop();
+    tap.effects = vec![output, Effect::deal_damage(1, ObjectSelector::you())].into();
+    assert!(tap.pays_inline());
+    assert!(!tap.is_simple_mana_tap());
+}
+
+#[test]
 fn only_untargeted_player_damage_can_follow_mana_output() {
     let mana = Effect::add_mana(Mana::parse("R"));
     for (recipient, expected) in [
@@ -2911,11 +2931,17 @@ impl ActivatedAbilityDefinition {
     /// For a mana ability with {T}, an extra cost, limited use or side
     /// effect requires the player to choose the activation explicitly.
     pub fn mana_tap_needs_decision(&self) -> bool {
+        self.mana_tap_needs_decision_with_suffix(self.mana_suffix())
+    }
+
+    /// Reuse the suffix from [`Self::mana_parts`] when enumerating payment sources.
+    pub fn mana_tap_needs_decision_with_suffix(&self, suffix: &[Effect]) -> bool {
         self.mana_cost.mana_value != 0
             || self.mana_cost.x != 0
             || self.has_graveyard_exile_cost()
             || self.is_use_limited()
-            || self.mana_activation_has_side_effects()
+            || self.mana_cost_has_side_effects()
+            || !suffix.is_empty()
     }
 
     /// The total power of other creatures this ability taps as a cost, and
@@ -3064,6 +3090,11 @@ impl ActivatedAbilityDefinition {
         })
     }
 
+    /// "Exert this permanent" (CR 701.43a): it skips its controller's next untap step.
+    pub fn exerts_source(&self) -> bool {
+        self.pays_with(&ObjectSelector::This, How::Exerted)
+    }
+
     /// "Exile [the permanent granting this ability]".
     pub fn exiles_grantor(&self) -> bool {
         self.pays_with(&ObjectSelector::Grantor, How::Exiled)
@@ -3099,10 +3130,15 @@ impl ActivatedAbilityDefinition {
     /// For a known mana ability, does activation change anything besides
     /// paying mana, tapping its own source and producing its output?
     pub fn mana_activation_has_side_effects(&self) -> bool {
+        self.mana_cost_has_side_effects() || !self.mana_suffix().is_empty()
+    }
+
+    fn mana_cost_has_side_effects(&self) -> bool {
         self.life_cost() > 0
             || self.remove_counters().is_some()
             || self.add_counters().is_some()
             || self.source_leaves()
+            || self.exerts_source()
             || self.sacrifice().is_some()
             || self.mana_exile().is_some()
             || self.discards_source()
@@ -3110,7 +3146,6 @@ impl ActivatedAbilityDefinition {
             || self.chosen_tap().is_some()
             || self.tap_power().is_some()
             || self.has_grantor_cost()
-            || !self.mana_suffix().is_empty()
     }
 
     /// What a mana ability does besides adding mana ("You gain 2 life"),
