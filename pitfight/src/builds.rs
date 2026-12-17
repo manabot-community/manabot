@@ -90,15 +90,19 @@ impl Labels {
 }
 
 impl Submission {
-    pub fn admit(mut self) -> Check<(GameSetup, [Labels; 2])> {
-        let pool = match self.card_pool.take() {
+    pub fn admit(self) -> Check<(GameSetup, [Labels; 2])> {
+        let pool = match self.card_pool {
             None => CardPool::crucible(),
             Some(entries) => CardPool::new(
                 serde_json::from_value::<Vec<String>>(entries).map_err(|_| "invalid_pool")?,
             )
             .map_err(|_| "invalid_pool")?,
         };
-        self.admit_with(pool)
+        let options = FightOptions {
+            pool,
+            decklists: self.build_visibility,
+        };
+        admit(self.stage, self.builds, &self.printing_map, options)
     }
 
     pub fn replay(
@@ -107,34 +111,34 @@ impl Submission {
         map: &str,
         build_visibility: DecklistDisclosure,
     ) -> Check<(GameSetup, [Labels; 2])> {
-        Self {
+        let options = FightOptions {
+            pool: CardPool::catalog(),
+            decklists: build_visibility,
+        };
+        admit(
             stage,
-            build_visibility,
-            card_pool: None,
-            builds: serde_json::from_str(builds).map_err(|_| INVALID)?,
-            printing_map: serde_json::from_str(map).map_err(|_| INVALID)?,
-        }
-        .admit_with(CardPool::catalog())
+            serde_json::from_str(builds).map_err(|_| INVALID)?,
+            &serde_json::from_str(map).map_err(|_| INVALID)?,
+            options,
+        )
     }
+}
 
-    fn admit_with(self, pool: CardPool) -> Check<(GameSetup, [Labels; 2])> {
-        let mut seen = BTreeSet::new();
-        let [first, second] = self.builds;
-        let (a, x) = first.admit(0, &self.printing_map, &pool, &mut seen)?;
-        let (b, y) = second.admit(1, &self.printing_map, &pool, &mut seen)?;
-        Ok((
-            Fight {
-                stage: self.stage,
-                builds: [a, b],
-            }
-            .setup_with(&FightOptions {
-                pool,
-                decklists: self.build_visibility,
-            })
-            .map_err(|_| INVALID)?,
-            [x, y],
-        ))
-    }
+fn admit(
+    stage: u8,
+    [first, second]: [Build; 2],
+    map: &PrintingMap,
+    options: FightOptions,
+) -> Check<(GameSetup, [Labels; 2])> {
+    let mut seen = BTreeSet::new();
+    let (a, labels_a) = first.admit(0, map, &options.pool, &mut seen)?;
+    let (b, labels_b) = second.admit(1, map, &options.pool, &mut seen)?;
+    let fight = Fight {
+        stage,
+        builds: [a, b],
+    };
+    let setup = fight.setup_with(&options).map_err(|_| INVALID)?;
+    Ok((setup, [labels_a, labels_b]))
 }
 
 impl Build {

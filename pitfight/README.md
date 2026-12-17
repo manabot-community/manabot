@@ -216,14 +216,14 @@ import {
   initPitfight,
   PitfightMatch,
   resolvePitfightCard,
-  type PitfightCardInfo,
+  type BasicLand,
   type PrintingMap,
   type SeatBuild,
 } from "managym-pitfight-wasm";
 
 await initPitfight();
 
-// 1. Start from the host's cube rows ({ scryfallId, oracleId })
+// Start from the host's cube rows ({ scryfallId, oracleId })
 const cubeRows = [
   { scryfallId: "f9b2ff2a-6dfe-4635-8da2-22d525e82b94", oracleId: "a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d" }, // Shock
   { scryfallId: "d4f1cc9e-4f99-4c26-ac1b-8ef069fa8ceb", oracleId: "68954295-54e3-4303-a6bc-fc4547a4e3a3" }, // Llanowar Elves
@@ -240,59 +240,38 @@ const printingMap: PrintingMap = Object.fromEntries(
   cubeRows.map((row) => [row.scryfallId.toLowerCase(), row.oracleId]),
 );
 
-// Keep supported poolable cards (null = unsupported; basics are also accepted in cardPool if included)
-const cardPool = cubeRows
-  .map((row) => resolvePitfightCard(row.scryfallId, printingMap))
-  .filter((card): card is Extract<PitfightCardInfo, { kind: "pool" }> => card?.kind === "pool")
-  .map((card) => card.oracleId);
+// This cube excludes basics and Upgrades.
+const cardPool = cubeRows.flatMap(({ scryfallId }) => {
+  const card = resolvePitfightCard(scryfallId, printingMap);
+  return card?.kind === "pool" ? [card.oracleId] : [];
+});
 
-// 2. Submit builds using printings from the custom pool and an open build policy
-const builds: [SeatBuild, SeatBuild] = [
-  {
-    hand: [
-      { instanceId: "s0-h0", scryfallId: "f9b2ff2a-6dfe-4635-8da2-22d525e82b94" }, // Shock
-      { instanceId: "s0-h1", scryfallId: "d4f1cc9e-4f99-4c26-ac1b-8ef069fa8ceb" }, // Llanowar Elves
-      { instanceId: "s0-h2", scryfallId: "367dbefe-3366-408e-9fcf-7dc00f8cc201" }, // Giant Growth
-    ],
-    basics: [
-      { instanceId: "s0-b0", land: "Mountain" },
-      { instanceId: "s0-b1", land: "Forest" },
-      { instanceId: "s0-b2", land: "Forest" },
-    ],
-    sideboard: [
-      { instanceId: "s0-sb0", scryfallId: "f8ac5006-91bd-4803-93da-f87cf196dd2f" }, // Serra Angel
-    ],
+function seat(id: string, first: number, lands: BasicLand[]): SeatBuild {
+  const card = (index: number) => ({
+    instanceId: id + "-card-" + index,
+    scryfallId: cubeRows[first + index].scryfallId,
+  });
+  return {
+    hand: [card(0), card(1), card(2)],
+    sideboard: [card(3)],
+    basics: lands.map((land, i) => ({ instanceId: id + "-land-" + i, land })),
     treasures: 0,
     poison: 0,
     upgrades: [],
-  },
-  {
-    hand: [
-      { instanceId: "s1-h0", scryfallId: "11bf83bb-c95b-4b4f-9a56-ce7a1816307a" }, // Delver of Secrets
-      { instanceId: "s1-h1", scryfallId: "958262ec-8e52-40cf-a9fd-a60e42643e15" }, // Opt
-      { instanceId: "s1-h2", scryfallId: "8512f2c1-6361-4b79-843f-80b6bceeeb99" }, // Unsummon
-    ],
-    basics: [
-      { instanceId: "s1-b0", land: "Island" },
-      { instanceId: "s1-b1", land: "Island" },
-      { instanceId: "s1-b2", land: "Island" },
-    ],
-    sideboard: [
-      { instanceId: "s1-sb0", scryfallId: "2722d7e2-61c6-4934-9c21-875ee78fd06c" }, // Disenchant
-    ],
-    treasures: 0,
-    poison: 0,
-    upgrades: [
-      {
-        instanceId: "s1-u0",
-        kind: "immediate_action",
-        targetScryfallId: "11bf83bb-c95b-4b4f-9a56-ce7a1816307a",
-        targetFaceIndex: 1, // Insectile Aberration
-        revealed: false,
-      },
-    ],
-  },
+  };
+}
+
+const builds: [SeatBuild, SeatBuild] = [
+  seat("s0", 0, ["Mountain", "Forest", "Forest"]),
+  seat("s1", 4, ["Island", "Island", "Island"]),
 ];
+builds[1].upgrades.push({
+  instanceId: "s1-u0",
+  kind: "immediate_action",
+  targetScryfallId: builds[1].hand[0].scryfallId,
+  targetFaceIndex: 1, // Insectile Aberration
+  revealed: false,
+});
 
 const match = PitfightMatch.create({
   stage: 3,
@@ -308,7 +287,7 @@ try {
   console.log("opponent main:", seat0.buildLists?.opponent.main);
   console.log("opponent sideboard:", seat0.buildLists?.opponent.sideboard);
 
-  // 3. Restore from replay without passing cardPool or buildVisibility
+  // Restore from replay without passing cardPool or buildVisibility
   const replayJson = match.exportReplayJson();
   const restored = PitfightMatch.fromReplayJson(replayJson, builds, printingMap);
   try {
@@ -337,14 +316,11 @@ opponent sideboard: [
 digest matched: true
 ```
 
-Key rules for custom pools and open builds:
+Repeated pool entries count once per Oracle ID. Each seat may submit a card only once across hand and sideboard. Upgrade targets must belong to the pool. Starting basics and Upgrade cards are independent of it.
 
-- **Pool is a set; builds stay singleton:** repeated entries for the same card in `cardPool` are deduplicated by Oracle ID (so non-singleton cube lists are accepted as written), while each seat's `hand` + `sideboard` stays singleton under every pool (`invalid_build` on duplicate cards).
-- **What `cardPool` rejects (`invalid_pool`):** empty arrays, unknown or unsupported cards, Conspiracies (CR 315.3), back-face-only names (such as `"Stomp"` or `"Insectile Aberration"`), and Scryfall printing UUIDs.
-- **Pool vs. build errors:** a valid catalog card (or basic/Upgrade extra) submitted in `hand`, `sideboard`, or `upgrade.targetScryfallId` that is missing from the match's `cardPool` fails with `invalid_build`; an unmapped printing UUID or a `printingMap` entry pointing to an unsupported Oracle ID fails with `unmapped_scryfall_id`. `basics` and `upgrades` resolve independently of `cardPool`.
-- **What `"open"` exposes (`viewerState.buildLists`):** in `"open"` mode, `match.viewerState(seat)` attaches `buildLists: { agent, opponent }`, where each `BuildList` has `{ main, sideboard }` arrays of `{ oracleId, name, count }` sorted by canonical name (`buildLists` is omitted in `"closed"` mode). Because a Pitfight main deck is the seat's starting hand plus three basic lands, open build lists show the opponent's whole starting hand as a multiset (alongside the engine's `board.opponent.main_counts`, `unseen_counts`, `sideboard_counts`, and `remaining_sideboard_counts`).
-- **What stays private in `"open"` mode:** face-down Upgrades and their chosen names (such as seat 1's `s1-u0` above), unrevealed opponent hand and sideboard object identities (`visibleInstances`, `instanceId`, `scryfallId`, `board.opponent_cards`), `seed`, and `exportReplayJson()` remain private to their owner/host through game end.
-- **Restoring custom-pool and open replays:** `PitfightMatch.fromReplayJson(replayJson, builds, printingMap?)` keeps its three-argument signature — it does not take `cardPool` or `buildVisibility`. It reads `disclosure` from `replay.player_configs`, re-admits `builds` against Managym's supported catalog (using `printingMap` for any printings outside the bundled table), and checks that `format` and `player_configs` match the replay start. Changes to the admitted cards or a conflicting disclosure fail with `invalid_replay`. Keep the original instance labels and printing IDs alongside the replay. The snapshot cannot verify those labels or distinguish equivalent reprints.
+In open matches, `viewerState(seat).buildLists` contains `agent` and `opponent` lists sorted by canonical name. The main list includes the three starting basics, so players can infer the opponent’s entire starting hand. Closed matches omit `buildLists`.
+
+Both modes keep face-down Upgrades and their chosen names private through game end. Lists never include instance IDs, printings, or submission order.
 
 ## Trusted local / Puppet demo vs. competitive online multiplayer
 

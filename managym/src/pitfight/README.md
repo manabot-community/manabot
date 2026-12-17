@@ -122,35 +122,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-- `Fight::setup()` and `SeatBuild::admit(stage)` remain unchanged and delegate
-  to `FightOptions::default()` (`CardPool::crucible()` +
-  `DecklistDisclosure::Closed`).
-- `CardPool` is a **set** of cards: `CardPool::new` deduplicates repeated valid
-  entries by canonical `oracle_id` so non-singleton cube lists are accepted as
-  written, while each seat's build stays singleton across `hand` + `sideboard`.
-- `pitfight::catalog_card(entry)` looks up any supported non-Conspiracy catalog
-  card by Oracle ID, canonical printed name, or combined `"face0 // face1"`
-  name, returning `Option<PoolCard>`.
-- `pitfight::build_list(&env, owner, viewer)` returns `Option<pitfight::BuildList>`
-  (`{ main, sideboard }` of `BuildListEntry { oracle_id, name, count }` sorted
-  by canonical printed name). It mirrors `game.decklist_known(owner, viewer)`:
-  always `Some` for a seat's own list inside Pitfight, `Some` for the opponent
-  only in `DecklistDisclosure::Open`, and `None` for the opponent in `Closed`
-  mode, out-of-range seats, or outside Pitfight. It reads only immutable
-  submitted `deck` and `sideboard` counts — never `command`, hand submission
-  order, or object IDs.
+Use `..FightOptions::default()` to override just one setting.
+`Fight::setup()` and `SeatBuild::admit(stage)` use the default Crucible pool.
+
+`pitfight::build_list(&env, owner, viewer)` returns the submitted `main` and
+`sideboard` as `BuildListEntry { oracle_id, name, count }` rows sorted by name.
+Each seat can read its own list. The function returns `None` for a closed
+opponent list, an invalid seat, or a game outside Pitfight.
 
 ### Card and Upgrade identifiers
 
-- **`hand` and `sideboard`** entries identify cards in the active `CardPool`
-  (by default, the pinned 250-card Crucible pool in `pool.tsv`, byte-identical
-  to `.lf/wave/coverage/targets/crucible.tsv`; or any explicit `CardPool`
-  passed to `Fight::setup_with` / `SeatBuild::admit_with`). Each entry may be
-  the card's Scryfall Oracle ID, its `managym` catalog name
-  (`"Bonecrusher Giant"`, `"Consign // Oblivion"`, `"Delver of Secrets"`), or
-  its combined face name (`"Bonecrusher Giant // Stomp"`,
-  `"Delver of Secrets // Insectile Aberration"`). All three resolve to the same
-  Oracle identity for validation and duplicate detection.
+- **`CardPool::new`, `hand`, and `sideboard`** accept Oracle IDs, catalog names
+  (`"Bonecrusher Giant"`), and combined face names (`"Bonecrusher Giant // Stomp"`).
+  Repeated entries count once per Oracle ID in the pool. Each seat may submit
+  a card only once across hand and sideboard.
+- **`pitfight::catalog_card(entry)`** looks up a supported non-Conspiracy card.
+  Use `pool.resolve(entry)` to restrict the lookup to the active pool. Both
+  return `Option<PoolCard>`. Call `card.faces()` for names in printed order.
 - **`pitfight::SeatBuild.upgrades`** accepts a list of `pitfight::Upgrade` values.
   Set `kind` to `UpgradeKind::BragosFavor`, `ImmediateAction`,
   `MuzziosPreparations` or `UnexpectedPotential`. Set `revealed` to true for
@@ -177,13 +165,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     each face-up Upgrade at game end (previously revealed or revealed during this
     Fight), never exposing unrevealed Upgrades
   - `final_poison`: `[u32; 2]` — each seat's poison counter total at game end
-- **`pitfight::CardPool`**, **`pitfight::pool()`**, and **`pitfight::pool_names()`**:
-  `CardPool::crucible()` (and `Default`) returns the static 250-card Crucible
-  pool backed by `pool.tsv`; `pool()` and `pool_names()` read from that same
-  static table. `CardPool` exposes `cards()`, `resolve(&str)`,
-  `is_face_name(&str)`, `len()`, and `is_empty()`. `PoolCard` derives its face
-  names from `CardDefinition` (`Split`, `Adventure`, `Omen`, `Prepared`, and
-  two-faced `back_face`).
+- **`pitfight::pool()` and `pitfight::pool_names()`** always read the pinned
+  Crucible pool in `pool.tsv` (byte-identical to
+  `.lf/wave/coverage/targets/crucible.tsv`). Use `pool.cards()` for a custom pool.
 - **`pitfight::submitted_slots(&env, viewer)`** maps visible JSON object
   IDs (`card.id`, `permanent.id`, `stack_object.card.id`, or
   `sideboard_card.candidate_id`) to the corresponding
@@ -214,7 +198,8 @@ below say otherwise (Companion legality).
 
 Inside a Fight, `managym` enforces:
 
-- **Card pool:** defaults to the pinned 250-card Crucible pool (`CardPool::crucible()`); hosts may pass any non-empty `CardPool` from Managym's supported non-Conspiracy catalog (resolved via `CardSets::key_by_oracle_id` / `CardSets::oracle_id_by_key`).
+- **Card pool** defaults to the 250 Crucible cards. Hosts can supply any
+  nonempty subset of supported non-Conspiracy cards.
 - **Starting life:** `10` (CR 103.4 override).
 - **Starting battlefield:** each seat's 3 chosen basic lands (`Plains`, `Island`,
   `Swamp`, `Mountain`, `Forest`; repeats allowed) plus carried-over `treasures` as
@@ -241,7 +226,8 @@ Inside a Fight, `managym` enforces:
   (CR 315.7, 116.2j, 702.106c, 905.4a). Its ability takes effect immediately.
   Pitfight sets `FormatRules.reveal_command_at_end = false` so unrevealed
   Upgrades stay hidden after the Fight.
-- **Visibility and concession:** defaults to closed decklists (`DecklistDisclosure::Closed`); hosts may opt into open decklists (`DecklistDisclosure::Open`), which exposes each seat's submitted `main` (`hand` + 3 basics) and `sideboard` as card multisets while keeping face-down Upgrades and unrevealed object identities hidden. No concede action is offered.
+- **Decklists** are closed unless the host selects `DecklistDisclosure::Open`.
+  Neither mode offers a concede action.
 
 ### Resolved Primer vs pitfightmtg.com differences
 
@@ -295,18 +281,11 @@ default `admit` / `setup` methods) treat all inputs as untrusted and return
 
 **Viewer privacy:**
 
-- In **`DecklistDisclosure::Closed`** (default), every per-viewer surface
-  (`Observation`, `DecisionView`, text observation, `PolicyInput` for both
-  `card_frames=false` and `card_frames=true`, `submitted_slots`, and
-  `build_list`) hides the opponent's hand, sideboard, and face-down Upgrades
-  (including chosen names).
-- In **`DecklistDisclosure::Open`**, both viewers may inspect each seat's
-  submitted `main` (`hand` + 3 basic lands) and `sideboard` card multisets via
-  `pitfight::build_list` and standard `Observation` decklist counts
-  (`main_counts`, `unseen_counts`, `sideboard_counts`,
-  `remaining_sideboard_counts`). Because a Pitfight main deck is the starting
-  hand plus three basics, open mode reveals the opponent's whole starting hand
-  as a multiset.
+- **Closed** hides the opponent’s submitted hand and sideboard.
+- **Open** exposes submitted counts via `pitfight::build_list` and decklist
+  counts in `Observation` (`main_counts`, `unseen_counts`, `sideboard_counts`,
+  `remaining_sideboard_counts`). Subtracting the three starting basics from
+  `main` reveals the entire starting hand as a multiset.
 - **Private in both modes:** face-down Upgrades and their chosen names,
   unrevealed opponent hand/sideboard object identities, and hand submission
   order remain hidden across `Observation`, `DecisionView`, text observation,

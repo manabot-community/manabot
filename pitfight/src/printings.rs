@@ -53,25 +53,26 @@ fn extra(name: &str) -> Option<Card> {
         .ok()
 }
 
-fn printing_to_oracle(id: &str, map: &PrintingMap) -> Result<String, &'static str> {
+pub fn resolve(id: &str, map: &PrintingMap) -> Result<(String, Card), &'static str> {
     let error = "unmapped_scryfall_id";
     let key = uuid(id).ok_or(error)?;
-    map.get(&id.to_ascii_lowercase())
+    let oracle = map
+        .get(&id.to_ascii_lowercase())
         .cloned()
         .or_else(|| bundled(key))
-        .filter(|oracle| uuid(oracle).is_some())
-        .ok_or(error)
-}
-
-pub fn resolve(id: &str, map: &PrintingMap) -> Result<(String, Card), &'static str> {
-    let oracle = printing_to_oracle(id, map)?;
+        .ok_or(error)?;
     let card = EXTRAS
         .lines()
         .filter_map(|l| l.split_once('\t'))
         .find(|(o, _)| *o == oracle)
         .and_then(|(_, name)| extra(name))
-        .or_else(|| catalog_card(&oracle).map(Card::Pool))
-        .ok_or("unmapped_scryfall_id")?;
+        .or_else(|| {
+            // A printing map must supply an Oracle ID, even for a known name.
+            catalog_card(&oracle)
+                .filter(|card| card.oracle_id == oracle)
+                .map(Card::Pool)
+        })
+        .ok_or(error)?;
     Ok((oracle, card))
 }
 

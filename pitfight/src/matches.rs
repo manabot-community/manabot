@@ -58,7 +58,7 @@ impl Battle {
             disclosure,
         )
         .map_err(|_| REPLAY)?;
-        let battle = Self::start(seed, admitted).map_err(|_| REPLAY)?;
+        let mut battle = Self::start(seed, admitted).map_err(|_| REPLAY)?;
         // Snapshot v1 splits the start across format and player_configs (including sideboards).
         let initial: Value = serde_json::from_str(&battle.replay_json()?).map_err(|_| REPLAY)?;
         for key in ["format", "player_configs"] {
@@ -66,13 +66,10 @@ impl Battle {
                 return Err(REPLAY);
             }
         }
-        let env = GameSnapshot::from_replay_json(raw)
+        battle.env = GameSnapshot::from_replay_json(raw)
             .and_then(|s| s.restore(RestoreOptions::exact(None)))
             .map_err(|_| REPLAY)?;
-        Ok(Self {
-            env,
-            labels: battle.labels,
-        })
+        Ok(battle)
     }
 
     pub fn replay_json(&self) -> Check<String> {
@@ -278,13 +275,15 @@ mod tests {
         let mut data = custom();
         data["buildVisibility"] = json!("public");
         assert_eq!(error(&data), Some("invalid_build"));
-        let mut data = custom();
-        data["printingMap"][DELVER] = json!("00000000-0000-0000-0000-000000000000");
-        assert_eq!(error(&data), Some("unmapped_scryfall_id"));
-        assert_eq!(
-            crate::printings::resolve_json(DELVER, &data["printingMap"].to_string()),
-            "null"
-        );
+        for invalid in ["Delver of Secrets", "00000000-0000-0000-0000-000000000000"] {
+            let mut data = custom();
+            data["printingMap"][DELVER] = json!(invalid);
+            assert_eq!(error(&data), Some("unmapped_scryfall_id"));
+            assert_eq!(
+                crate::printings::resolve_json(DELVER, &data["printingMap"].to_string()),
+                "null"
+            );
+        }
     }
 
     #[test]
