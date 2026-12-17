@@ -804,6 +804,29 @@ fn boseiju_lets_the_target_controller_search_for_any_land_with_a_basic_type() {
     assert_eq!(s.battlefield_permanents_named(1, "Watery Grave").len(), 1);
 }
 
+/// The target's controller may decline the search: the land stays in the
+/// library and the Channel still destroyed the target.
+#[test]
+fn boseiju_search_can_be_declined() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate_card, choose, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&["Boseiju, Who Endures", "Sol Ring", "Watery Grave"]);
+    let boseiju = move_to_hand(&mut s, "Boseiju, Who Endures");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, boseiju, 0);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Watery Grave").is_empty());
+}
+
 /// Otawara's Channel returns any artifact, creature, enchantment or
 /// planeswalker (yours included) but never a land.
 #[test]
