@@ -1341,6 +1341,26 @@ mod deep_cavern_bat {
         );
     }
 
+    /// Ruling 2023-11-10: if the Bat leaves before the ability resolves, no
+    /// card is exiled from the hand.
+    #[test]
+    fn exiles_nothing_when_it_left_before_the_ability_resolved() {
+        let mut s = five_color_setup(&["Deep-Cavern Bat", "Gray Ogre"]);
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let bat = enter_until_target(&mut s, "Deep-Cavern Bat");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let cur = crate::support::inspect::now(&s, bat);
+        move_card(&mut s, cur, ZoneType::Graveyard);
+        s.pass_priority();
+        s.pass_priority();
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, ogre);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+
     fn settle_until_select(
         s: &mut crate::support::game::Scenario,
         card: managym::state::game_object::ObjectId,

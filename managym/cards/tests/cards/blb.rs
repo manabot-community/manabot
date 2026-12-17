@@ -2680,3 +2680,39 @@ fn keen_eyed_curator_grows_at_four_card_types_among_its_own_exiled_cards() {
     exile_from_graveyard(&mut s, "Crystal Barricade");
     assert_eq!(pt(&s), (7, 7, true));
 }
+
+/// Ruling 2024-07-26: supertypes (Legendary, basic) and subtypes (Human,
+/// Soldier, Forest) are not card types, so land, creature and instant make
+/// three types and the Curator stays 3/3 until an artifact arrives.
+#[test]
+fn keen_eyed_curator_counts_card_types_not_supertypes_or_subtypes() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&[
+        "Keen-Eyed Curator",
+        "Forest",
+        "Lightning Bolt",
+        "Thalia, Guardian of Thraben",
+        "Crystal Barricade",
+    ]);
+    let curator = s.force_permanent_on_battlefield(0, "Keen-Eyed Curator");
+    let exile_from_graveyard = |s: &mut Scenario, name: &str| {
+        let card = plant_in_graveyard(s, 0, name);
+        crate::support::play::activate(s, curator, 0);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        spend_colorless(s);
+        resolve_top(s);
+        assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+    };
+    let pt = |s: &Scenario| {
+        let c = s.game().characteristics(curator);
+        (c.power, c.toughness, c.keywords.has(Keyword::Trample))
+    };
+    for name in ["Forest", "Lightning Bolt", "Thalia, Guardian of Thraben"] {
+        exile_from_graveyard(&mut s, name);
+    }
+    assert_eq!(pt(&s), (3, 3, false));
+    exile_from_graveyard(&mut s, "Crystal Barricade");
+    assert_eq!(pt(&s), (7, 7, true));
+}

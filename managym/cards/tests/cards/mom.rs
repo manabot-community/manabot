@@ -745,6 +745,35 @@ mod etali_primal_conqueror {
         }
     }
 
+    /// Ruling 2023-04-14: uncast cards, lands included, stay exiled and cannot
+    /// be cast on later turns.
+    #[test]
+    fn uncast_cards_cannot_be_cast_on_a_later_turn() {
+        use crate::support::play::{castable, next_precombat_main_of};
+        let (mut s, [_, ogre, _, _]) = etali_trigger();
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        next_precombat_main_of(&mut s, 0);
+        s.set_player_mana_pool(0, "5");
+        assert!(!castable(&mut s, ogre));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    }
+
+    /// Ruling 2023-04-14: losing to ten poison counters is a rule of the game,
+    /// so Etali need not be on the battlefield when the tenth arrives.
+    #[test]
+    fn ten_poison_counters_lose_the_game_without_etali_on_the_battlefield() {
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&[ETALI]);
+        s.game_mut().state.players[1]
+            .counters
+            .change(CounterKind::Poison, 10);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        assert!(s.game().is_game_over());
+        assert_eq!(s.game().state.loss(1).unwrap().reason(), Some("poison"));
+    }
+
     /// {9}{G/P}: transform at sorcery speed; the back face is an 11/11 whose
     /// combat damage to a player gives that many poison counters (CR 704.5c).
     #[test]

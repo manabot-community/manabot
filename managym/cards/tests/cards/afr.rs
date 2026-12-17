@@ -1359,6 +1359,20 @@ mod portable_hole {
         );
     }
 
+    /// Ruling 2021-07-23: if the Hole leaves before its ability resolves, the
+    /// target is not exiled (CR 610.3b).
+    #[test]
+    fn leaving_before_the_ability_resolves_exiles_nothing() {
+        let mut s = five_color_setup(&["Portable Hole", "Llanowar Elves"]);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        let hole = enter_until_target(&mut s, "Portable Hole");
+        assert!(s.choose_target(Target::Permanent(elves)));
+        let cur = crate::support::inspect::now(&s, hole);
+        move_card(&mut s, cur, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Llanowar Elves").len(), 1);
+    }
+
     /// Counters on the exiled permanent cease to exist; the returning card is a
     /// new object (CR 400.7, 610.3).
     #[test]

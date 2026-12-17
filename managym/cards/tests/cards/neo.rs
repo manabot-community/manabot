@@ -651,6 +651,108 @@ fn cr_702_151_later_animation_unattaches_attached_sash() {
     );
 }
 
+/// Lion Sash ruling 2022-02-18: an effect other than reconfigure can attach
+/// it, and it stops being a creature just the same.
+#[test]
+fn cr_702_151_another_effect_attaches_lion_sash_and_it_stops_being_a_creature() {
+    use crate::support::{
+        game::{move_to_hand, put_onto_battlefield},
+        inspect::permanent,
+        play::{cast_card, settle},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector},
+        predicate::CardPredicate,
+    };
+    let (mut s, sash) = sash_scenario();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    let spell = move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::Attach {
+        attachment: ObjectSelector::each_you_control(CardPredicate {
+            named: Some(LION_SASH.into()),
+            ..Default::default()
+        }),
+        what: ObjectSelector::each_you_control(CardPredicate {
+            named: Some("Gray Ogre".into()),
+            ..Default::default()
+        }),
+        optional: false,
+    }]
+    .into();
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(permanent(&s, sash).attached_to.is_some(), true);
+    assert!(!s.game().characteristics(sash).types.is_creature());
+    let _ = ogre;
+}
+
+/// Lion Sash ruling 2022-02-18: the not-a-creature effect lasts while attached
+/// even if the Equipment loses its abilities.
+#[test]
+fn cr_702_151_attached_sash_stays_a_non_creature_after_losing_abilities() {
+    use crate::support::{
+        game::{put_onto_battlefield, until_end_of_turn},
+        play::{activate, settle},
+    };
+    use managym::state::effect::Modification;
+    let (mut s, sash) = sash_scenario();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    activate(&mut s, sash, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    until_end_of_turn(&mut s, sash, Modification::LoseAllAbilities);
+    assert!(!s.game().characteristics(sash).types.is_creature());
+}
+
+/// Lion Sash rulings 2022-02-18: the Equipment does not tap with the creature
+/// it is attached to; a tapped Equipment can still reconfigure, and becoming
+/// attached does not untap it.
+#[test]
+fn cr_702_151_attachment_does_not_share_tapped_status() {
+    use crate::support::{
+        game::{clear_summoning_sickness, put_onto_battlefield},
+        inspect::tapped,
+        play::{activate, attack_with, settle},
+    };
+    let (mut s, sash) = sash_scenario();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.game_mut().state.permanents[sash].as_mut().unwrap().tapped = true;
+    activate(&mut s, sash, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!s.game().characteristics(sash).types.is_creature());
+    assert!(tapped(&s, sash), "attaching does not untap it");
+    s.game_mut().state.permanents[sash].as_mut().unwrap().tapped = false;
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    assert!(tapped(&s, ogre));
+    assert!(!tapped(&s, sash), "the Equipment stays untapped");
+}
+
+/// Lion Sash ruling 2022-02-18: reconfigure is two abilities, each at sorcery
+/// speed: attach to another creature you control, and unattach only while
+/// attached.
+#[test]
+fn cr_702_151_reconfigure_abilities_are_sorcery_speed_and_need_an_attachment_to_unattach() {
+    use crate::support::{
+        game::put_onto_battlefield,
+        play::{activate, offers_ability, settle},
+    };
+    let (mut s, sash) = sash_scenario();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    assert!(offers_ability(&mut s, sash, 1));
+    assert!(!offers_ability(&mut s, sash, 2), "nothing to unattach");
+    activate(&mut s, sash, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(offers_ability(&mut s, sash, 2));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!offers_ability(&mut s, sash, 2), "not during combat");
+    assert!(!offers_ability(&mut s, sash, 1), "not during combat");
+}
+
 /// Lion Sash can never be attached to itself (ruling 2022-02-18): it is not a
 /// legal reconfigure target.
 #[test]

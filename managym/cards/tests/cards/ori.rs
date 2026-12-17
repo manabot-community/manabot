@@ -1386,6 +1386,46 @@ fn jace_telepath_unbound_minus_three_casts_from_the_graveyard_and_exiles() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
 
+/// Ruling 2015-06-22: the −3 permission follows the card's timing rules and
+/// full costs: a sorcery is castable in your main phase with an empty stack,
+/// not in combat, and only with its whole cost.
+#[test]
+fn jace_telepath_unbound_minus_three_keeps_sorcery_timing_and_full_cost() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, plant_in_graveyard},
+        inspect::{can_cast, now, permanent_named},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[JACE_PRODIGY, "Forest", "Divination"]);
+    s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    for _ in 0..4 {
+        let id = force_new_card_in_hand(&mut s, 0, "Forest");
+        move_card(&mut s, id, ZoneType::Graveyard);
+    }
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    let divination = plant_in_graveyard(&mut s, 0, "Divination");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, divination))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, divination), "{{2}}{{U}} is the full cost");
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, divination));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, divination), "sorcery timing");
+}
+
 /// "If you don't cast the card that turn, nothing happens": it stays in the
 /// graveyard, and the permission ends with the turn.
 #[test]

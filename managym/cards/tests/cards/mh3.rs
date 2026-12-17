@@ -2921,6 +2921,31 @@ fn phelia_returns_an_opponents_permanent_without_growing() {
     assert_eq!(s.game().characteristics(phelia).pt(), (2, 2));
 }
 
+/// Ruling 2024-06-07: the exiled card returns at the end step even if Phelia
+/// has left the battlefield.
+#[test]
+fn phelia_leaving_still_returns_the_exiled_card_at_the_end_step() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        play::{attack_with, settle},
+    };
+    let mut s = five_color_setup(&[PHELIA, "Gray Ogre"]);
+    let phelia = s.force_permanent_on_battlefield(0, PHELIA);
+    clear_summoning_sickness(&mut s, phelia);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, victim);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, phelia);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let phelia_card = card_of(&s, phelia);
+    move_card(&mut s, phelia_card, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}
+
 const TAMIYO_STUDENT: &str = "Tamiyo, Inquisitive Student";
 const TAMIYO_SCHOLAR: &str = "Tamiyo, Seasoned Scholar";
 
@@ -2970,6 +2995,89 @@ fn tamiyo_seasoned_scholar_minus_seven_draws_half_the_library_and_lifts_the_hand
     let drawn = (library_before + 1) / 2;
     s.assert_zone_size(0, ZoneType::Hand, hand_before + drawn);
     s.assert_zone_size(0, ZoneType::Library, library_before - drawn);
+}
+
+/// Tamiyo, Seasoned Scholar on the battlefield with 7 loyalty during player 0's
+/// precombat main phase.
+fn scholar_at_seven(s: &mut Scenario) -> PermanentId {
+    use managym::state::permanent::CounterKind;
+    s.force_permanent_on_battlefield(0, TAMIYO_STUDENT);
+    s.game_mut().draw_cards(PlayerId(0), 3);
+    settle(s);
+    resolve_top(s);
+    settle(s);
+    let walker = permanent_named(s, TAMIYO_SCHOLAR);
+    crate::support::game::set_counters(s, walker, CounterKind::Loyalty, 7);
+    crate::support::play::next_precombat_main_of(s, 0);
+    walker
+}
+
+/// Ruling [2024-06-07]: the returned planeswalker may use a loyalty ability
+/// the turn she enters, but only at sorcery timing.
+#[test]
+fn tamiyo_seasoned_scholar_activates_the_turn_she_enters_only_at_sorcery_timing() {
+    use crate::support::inspect::can_activate;
+    let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest"]);
+    s.force_permanent_on_battlefield(0, TAMIYO_STUDENT);
+    s.game_mut().draw_cards(PlayerId(0), 3);
+    settle(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, TAMIYO_SCHOLAR);
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    assert!(can_activate(&s, walker), "main phase, empty stack");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, walker), "not during combat");
+}
+
+/// Ruling [2024-06-07]: a transform effect on the front-face creature makes a
+/// planeswalker with no loyalty counters, which goes to the graveyard.
+#[test]
+fn tamiyo_inquisitive_student_transformed_by_a_spell_dies_without_loyalty() {
+    use managym::state::ability::{Effect, ObjectSelector, TargetSpec};
+    let mut s = five_color_setup(&[TAMIYO_STUDENT, "Unsummon"]);
+    let student = s.force_permanent_on_battlefield(0, TAMIYO_STUDENT);
+    let card = card_of(&s, student);
+    let spell = crate::support::game::move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::Transform {
+        what: ObjectSelector::target(TargetSpec::creature()),
+        may: false,
+    }]
+    .into();
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(student)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, TAMIYO_SCHOLAR).is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Ruling [2024-06-07]: the emblem's "no maximum hand size" and Necrodominance's
+/// "maximum hand size is five" apply in timestamp order.
+#[test]
+fn tamiyo_seasoned_scholar_emblem_and_necrodominance_apply_in_timestamp_order() {
+    for emblem_first in [true, false] {
+        let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest", "Necrodominance"]);
+        let walker = scholar_at_seven(&mut s);
+        if emblem_first {
+            activate(&mut s, walker, 2);
+            resolve_top(&mut s);
+            settle(&mut s);
+            s.force_permanent_on_battlefield(0, "Necrodominance");
+        } else {
+            s.force_permanent_on_battlefield(0, "Necrodominance");
+            activate(&mut s, walker, 2);
+            resolve_top(&mut s);
+            settle(&mut s);
+        }
+        let expected = if emblem_first { Some(5) } else { None };
+        assert_eq!(
+            s.game().maximum_hand_size(PlayerId(0)),
+            expected,
+            "emblem_first={emblem_first}"
+        );
+    }
 }
 
 mod nethergoyf {

@@ -1168,6 +1168,8 @@ fn karn_scion_of_urza_construct_counts_artifacts_including_itself() {
     settle(&mut s);
     let construct = permanent_named(&s, "Construct Token");
     assert_eq!(s.game().characteristics(construct).pt(), (1, 1));
+    let karn = s.game().characteristics(walker);
+    assert!(karn.colors.is_empty() && !karn.types.is_artifact());
 }
 
 const TEFERI_HERO: &str = "Teferi, Hero of Dominaria";
@@ -1254,7 +1256,13 @@ fn teferi_hero_of_dominaria_emblem_exiles_an_opponents_permanent_on_each_draw() 
     resolve_top(&mut s);
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").len() == 1);
+    let hand_before = s.zone_size(0, ZoneType::Hand);
     s.advance_to_active_step(0, StepKind::Draw);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand_before + 1,
+        "the target is chosen after the card is drawn"
+    );
     choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
     resolve_top(&mut s);
     settle(&mut s);

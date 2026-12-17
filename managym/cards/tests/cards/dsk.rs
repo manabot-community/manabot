@@ -1844,7 +1844,10 @@ fn kaito_bane_of_nightmares_creature_damage_leaves_loyalty_and_abilities() {
     assert!(s.choose_target(Target::Permanent(walker)));
     resolve_top(&mut s);
     settle(&mut s);
-    assert_eq!(s.game().state.permanents[walker].as_ref().unwrap().damage, 2);
+    assert_eq!(
+        s.game().state.permanents[walker].as_ref().unwrap().damage,
+        2
+    );
     assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 4);
     assert!(s.game().characteristics(walker).is_creature());
     assert!(can_activate(&s, walker));
@@ -1976,6 +1979,38 @@ mod slice_7 {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     }
 
+    /// Ruling 2024-09-20: the power is checked as the creature enters, counters
+    /// included; a later pump while the draw is on the stack does not matter.
+    #[test]
+    fn enduring_innocence_reads_power_on_entering_including_counters() {
+        use crate::support::{game::until_end_of_turn, inspect::library_card, play::resolve_top};
+        use managym::state::effect::Modification;
+        let mut s = five_color_setup(&["Enduring Innocence", "Graft Surgeon", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Enduring Innocence");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Graft Surgeon");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand,
+            "2 power plus its entering counter is 3"
+        );
+        let ogre = library_card(&s, 0, "Gray Ogre");
+        crate::support::game::move_card(&mut s, ogre, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let ogre = permanent_of(&s, ogre).expect("Gray Ogre entered");
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::ModifyPt {
+                power: 3,
+                toughness: 3,
+            },
+        );
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
     /// Damage dealt to the Nemesis is dealt to another target, and a damaged
     /// player can't gain life afterward.
     #[test]
@@ -2007,11 +2042,16 @@ mod slice_7 {
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         settle(&mut s);
         assert_eq!(s.life(1), 17);
-        assert!(s.battlefield_permanents_named(0, "Screaming Nemesis").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Screaming Nemesis")
+            .is_empty());
         s
     }
 
-    fn cast_effects(s: &mut crate::support::game::Scenario, effects: Vec<managym::state::ability::Effect>) {
+    fn cast_effects(
+        s: &mut crate::support::game::Scenario,
+        effects: Vec<managym::state::ability::Effect>,
+    ) {
         use crate::support::{game::move_to_hand, play::cast_card};
         let spell = move_to_hand(s, "Unsummon");
         s.game_mut().state[spell].spell_effects = effects.into();
@@ -2040,7 +2080,11 @@ mod slice_7 {
                 },
             ],
         );
-        assert_eq!(s.life(1), 16, "no life gained, the life loss still resolved");
+        assert_eq!(
+            s.life(1),
+            16,
+            "no life gained, the life loss still resolved"
+        );
     }
 
     /// Setting a life total higher than the current one is a life gain.
@@ -2087,7 +2131,13 @@ mod slice_7 {
         s.advance_to_active_step(0, StepKind::DeclareBlockers);
         for _ in 0..2 {
             choose(&mut s, |a| {
-                matches!(a, Action::DeclareBlocker { attacker: Some(_), .. })
+                matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        attacker: Some(_),
+                        ..
+                    }
+                )
             });
         }
         while s.action_space().kind != ActionSpaceKind::ChooseTarget {
@@ -2100,7 +2150,11 @@ mod slice_7 {
         assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         settle(&mut s);
-        assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget, "one trigger");
+        assert_ne!(
+            s.action_space().kind,
+            ActionSpaceKind::ChooseTarget,
+            "one trigger"
+        );
         assert_eq!(s.life(1), 16, "two Ogres dealt 4 in a single trigger");
     }
 

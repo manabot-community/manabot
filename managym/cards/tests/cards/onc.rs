@@ -55,4 +55,80 @@ mod glimmer_lens {
             Some(rebel_obj)
         );
     }
+
+    /// Ruling 2023-02-04: the Rebel enters as a 2/2 before the Equipment
+    /// attaches, so enters-the-battlefield observers see an unequipped 2/2.
+    #[test]
+    fn the_rebel_enters_as_a_two_two_before_the_lens_attaches() {
+        use crate::support::inspect::hand;
+        let mut s = five_color_setup(&["Glimmer Lens", "Enduring Innocence"]);
+        s.force_permanent_on_battlefield(0, "Enduring Innocence");
+        let before = hand(&s, 0).len();
+        s.set_player_mana_pool(0, "1W");
+        cast(&mut s, "Glimmer Lens");
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "a 2/2 entered");
+    }
+
+    /// Ruling 2023-02-04: with two Rebels created, the Lens attaches to only
+    /// one.
+    #[test]
+    fn two_rebels_leave_the_lens_attached_to_only_one() {
+        let mut s = five_color_setup(&["Glimmer Lens", "Doubling Season"]);
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.set_player_mana_pool(0, "1W");
+        cast(&mut s, "Glimmer Lens");
+        resolve_top(&mut s);
+        settle(&mut s);
+        let rebels = s.battlefield_permanents_named(0, "Rebel Token");
+        assert_eq!(rebels.len(), 2);
+        let lens = s.battlefield_permanents_named(0, "Glimmer Lens")[0];
+        let attached = s.game().state.permanents[lens]
+            .as_ref()
+            .unwrap()
+            .attached_object();
+        let hosts = rebels
+            .iter()
+            .filter(|r| Some(s.game().state.permanents[**r].as_ref().unwrap().object) == attached)
+            .count();
+        assert_eq!(hosts, 1);
+    }
+
+    /// Ruling 2023-02-04: if the Rebel dies the Equipment stays, and it can be
+    /// equipped to another creature.
+    #[test]
+    fn the_lens_stays_when_the_rebel_dies_and_can_move() {
+        use crate::support::play::{activate, bolt};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Glimmer Lens", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "1W");
+        cast(&mut s, "Glimmer Lens");
+        resolve_top(&mut s);
+        settle(&mut s);
+        let rebel = s.battlefield_permanents_named(0, "Rebel Token")[0];
+        bolt(&mut s, rebel);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Rebel Token").is_empty());
+        let lens = s.battlefield_permanents_named(0, "Glimmer Lens")[0];
+        assert!(s.game().state.permanents[lens]
+            .as_ref()
+            .unwrap()
+            .attached_object()
+            .is_none());
+        s.set_player_mana_pool(0, "1W");
+        activate(&mut s, lens, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        let ogre_obj = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        assert_eq!(
+            s.game().state.permanents[lens]
+                .as_ref()
+                .unwrap()
+                .attached_object(),
+            Some(ogre_obj)
+        );
+    }
 }

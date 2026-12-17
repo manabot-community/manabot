@@ -1349,6 +1349,118 @@ fn tamiyo_collector_of_tales_stops_an_opponents_edict() {
     }
 }
 
+/// Tamiyo ruling: her controller still discards to the cleanup step's hand
+/// size rule, which is a rule of the game and not an opponent's effect.
+#[test]
+fn tamiyo_collector_of_tales_does_not_stop_the_cleanup_discard() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        inspect::{hand, zone_of},
+        play::{pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = crate::support::game::five_color_setup_counts(&[("Gray Ogre", 12), (TAMIYO, 1)]);
+    tamiyo_for(&mut s, 0, 5);
+    clear_hand(&mut s, 0);
+    let cards: Vec<_> = (0..8)
+        .map(|_| force_new_card_in_hand(&mut s, 0, "Gray Ogre"))
+        .collect();
+    s.advance_to_active_step(0, StepKind::End);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    select_card(&mut s, cards[0]);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 7);
+    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
+}
+
+/// Tamiyo ruling: only sacrifices are stopped. Lethal damage and the legend
+/// rule still put her controller's permanents into the graveyard.
+#[test]
+fn tamiyo_collector_of_tales_does_not_stop_state_based_deaths_or_the_legend_rule() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::zone_of,
+        play::{bolt, cast, resolve_top},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&[
+        "Thalia, Guardian of Thraben",
+        "Gray Ogre",
+        "Lightning Bolt",
+        TAMIYO,
+    ]);
+    tamiyo_for(&mut s, 0, 5);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    bolt(&mut s, ogre);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Thalia, Guardian of Thraben");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    s.step_action(0);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Thalia, Guardian of Thraben")
+            .len(),
+        1
+    );
+}
+
+/// Tamiyo ruling: an opponent's "unless you sacrifice" gives no option to
+/// sacrifice (Mogis deals its damage), and a forced sacrifice does nothing.
+#[test]
+fn tamiyo_collector_of_tales_refuses_the_sacrifice_option_and_the_forced_sacrifice() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast, pay_rest, settle, target_opponent},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Mogis, God of Slaughter",
+        "Sudden Edict",
+        "Gray Ogre",
+        TAMIYO,
+    ]);
+    tamiyo_for(&mut s, 1, 5);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    s.force_permanent_on_battlefield(0, "Mogis, God of Slaughter");
+    cast(&mut s, "Sudden Edict");
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.life(1), 18, "Mogis dealt its 2 damage");
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
+
+/// Tamiyo ruling: at three loyalty her −3 cannot return her, since she is
+/// still on the battlefield when targets are chosen.
+#[test]
+fn tamiyo_collector_of_tales_minus_three_at_three_loyalty_cannot_return_herself() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{card_of, offered_targets, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&[TAMIYO, "Gray Ogre"]);
+    let walker = tamiyo_for(&mut s, 0, 3);
+    let tamiyo_card = card_of(&s, walker);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    activate(&mut s, walker, 1);
+    assert_eq!(offered_targets(&s), vec![Target::GraveyardCard(ogre)]);
+    let _ = s.choose_target(Target::GraveyardCard(ogre));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, tamiyo_card), Some(ZoneType::Graveyard));
+}
+
 /// +1: all cards with the chosen name go to hand, the rest to the graveyard.
 #[test]
 fn tamiyo_collector_of_tales_plus_one_takes_the_named_cards_and_mills_the_rest() {
@@ -1412,6 +1524,47 @@ fn narset_parter_of_veils_counts_draws_made_before_it_entered() {
     settle(&mut s);
     play_and_settle(&mut s, "Divination");
     assert_eq!(hand(&s, 0).len(), cards, "second Divination draws nothing");
+}
+
+/// Narset ruling 2019-05-03: a draw replaced by another effect never happened,
+/// so Narset does not count it; once a real draw has been made, Narset
+/// disallows the next draw and no replacement effect can replace it.
+#[test]
+fn narset_parter_of_veils_ignores_a_replaced_draw_and_blocks_replacing_a_disallowed_one() {
+    use crate::support::{
+        game::{move_card, set_counters},
+        inspect::{card_of, hand},
+        play::settle,
+    };
+    use managym::state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_setup(&["Narset, Parter of Veils", "Eruth, Tormented Prophet"]);
+    let narset = s.force_permanent_on_battlefield(0, "Narset, Parter of Veils");
+    set_counters(&mut s, narset, CounterKind::Loyalty, 5);
+    let eruth = s.force_permanent_on_battlefield(1, "Eruth, Tormented Prophet");
+    let hand_before = hand(&s, 1).len();
+    let exile_before = s.zone_size(1, ZoneType::Exile);
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), hand_before, "the draw was replaced");
+    assert_eq!(s.zone_size(1, ZoneType::Exile), exile_before + 2);
+    let eruth_card = card_of(&s, eruth);
+    move_card(&mut s, eruth_card, ZoneType::Graveyard);
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    assert_eq!(
+        hand(&s, 1).len(),
+        hand_before + 1,
+        "the replaced draw did not count"
+    );
+    s.force_permanent_on_battlefield(1, "Eruth, Tormented Prophet");
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), hand_before + 1, "Narset disallows it");
+    assert_eq!(
+        s.zone_size(1, ZoneType::Exile),
+        exile_before + 2,
+        "and Eruth cannot replace a draw that is not allowed"
+    );
 }
 
 const NISSA: &str = "Nissa, Who Shakes the World";
@@ -1519,6 +1672,198 @@ fn saheeli_sublime_artificer_minus_two_copies_a_creature_onto_an_artifact() {
     assert!(view.types.is_artifact());
 }
 
+mod saheeli_copy {
+    use super::{walker_with, SAHEELI};
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, until_end_of_turn},
+        inspect::{card_of, permanent_of, zone_of},
+        play::{activate, cast_clone_as, resolve_top, settle},
+    };
+    use managym::state::{
+        effect::Modification,
+        game_object::{PermanentId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    /// Saheeli's −2: `artifact` becomes a copy of `source` until end of turn.
+    fn copy_onto(
+        s: &mut crate::support::game::Scenario,
+        walker: PermanentId,
+        artifact: PermanentId,
+        source: PermanentId,
+    ) {
+        activate(s, walker, 0);
+        assert!(s.choose_target(Target::Permanent(artifact)));
+        assert!(s.choose_target(Target::Permanent(source)));
+        resolve_top(s);
+        settle(s);
+    }
+
+    /// Ruling: the copy takes printed values and copy effects only; counters
+    /// and power/toughness effects on the source are not copied, while an
+    /// effect that began before the copy keeps applying to the artifact.
+    #[test]
+    fn copies_printed_values_not_counters_or_pt_effects_and_keeps_earlier_effects() {
+        let mut s = five_color_setup(&[SAHEELI, "Gray Ogre", "Sol Ring"]);
+        let walker = walker_with(&mut s, SAHEELI, 5);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        crate::support::game::set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::ModifyPt {
+                power: 3,
+                toughness: 3,
+            },
+        );
+        assert_eq!(s.game().characteristics(ogre).pt(), (6, 6));
+        until_end_of_turn(
+            &mut s,
+            ring,
+            Modification::ModifyPt {
+                power: 2,
+                toughness: 2,
+            },
+        );
+        copy_onto(&mut s, walker, ring, ogre);
+        assert_eq!(
+            s.game().characteristics(ring).pt(),
+            (4, 4),
+            "the printed 2/2 plus the Ring's own earlier +2/+2"
+        );
+    }
+
+    /// Ruling: "except it's an artifact" is copiable, and copying a copy
+    /// yields what the target copies.
+    #[test]
+    fn a_later_copy_of_the_artifact_is_an_artifact_and_copying_a_copy_copies_the_original() {
+        let mut s = five_color_setup(&[SAHEELI, "Gray Ogre", "Sol Ring", "Clone"]);
+        let walker = walker_with(&mut s, SAHEELI, 5);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        copy_onto(&mut s, walker, ring, ogre);
+        s.set_player_mana_pool(0, "UUUU");
+        let clone = cast_clone_as(&mut s, ring);
+        let clone = permanent_of(&s, clone).expect("Clone entered");
+        let view = s.game().characteristics(clone);
+        assert!(view.types.is_artifact() && view.is_creature());
+        assert_eq!(view.name, "Gray Ogre");
+    }
+
+    /// Ruling: the artifact copies what the target is copying.
+    #[test]
+    fn copying_a_permanent_that_is_a_copy_becomes_what_it_copies() {
+        let mut s = five_color_setup(&[SAHEELI, "Gray Ogre", "Sol Ring", "Clone"]);
+        let walker = walker_with(&mut s, SAHEELI, 5);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        s.set_player_mana_pool(0, "UUUU");
+        let clone = cast_clone_as(&mut s, ogre);
+        let clone = permanent_of(&s, clone).expect("Clone entered");
+        copy_onto(&mut s, walker, ring, clone);
+        let view = s.game().characteristics(ring);
+        assert_eq!(view.name, "Gray Ogre");
+        assert_eq!(view.pt(), (2, 2));
+    }
+
+    /// Ruling: an artifact that turns into a creature the turn it entered is
+    /// summoning sick and can't attack.
+    #[test]
+    fn an_artifact_that_becomes_a_creature_the_turn_it_entered_cannot_attack() {
+        use crate::support::play::attack_with;
+        let mut s = five_color_setup(&[SAHEELI, "Gray Ogre", "Sol Ring"]);
+        let walker = walker_with(&mut s, SAHEELI, 5);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        copy_onto(&mut s, walker, ring, ogre);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        let attackers: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                managym::agent::action::Action::DeclareAttacker { permanent, .. } => {
+                    Some(*permanent)
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(attackers.contains(&ogre));
+        assert!(!attackers.contains(&ring), "summoning sick");
+        let _ = (attack_with, card_of, zone_of, ZoneType::Hand);
+    }
+
+    /// Ruling: an attached Equipment that becomes a non-Equipment unattaches;
+    /// copying another Equipment leaves it attached.
+    #[test]
+    fn an_attached_equipment_copying_a_non_equipment_unattaches() {
+        use crate::support::inspect::permanent;
+        use crate::support::play::equip_hammer;
+        for source_is_equipment in [false, true] {
+            let mut s =
+                five_color_setup(&[SAHEELI, "Gray Ogre", "Colossus Hammer", "Colossus Hammer"]);
+            let walker = walker_with(&mut s, SAHEELI, 5);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+            let other = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+            equip_hammer(&mut s, hammer, ogre);
+            assert!(permanent(&s, hammer).attached_to.is_some());
+            let source = if source_is_equipment { other } else { ogre };
+            copy_onto(&mut s, walker, hammer, source);
+            assert_eq!(
+                permanent(&s, hammer).attached_to.is_some(),
+                source_is_equipment,
+                "source_is_equipment={source_is_equipment}"
+            );
+        }
+    }
+
+    /// Ruling: a non-Equipment artifact that copied an Equipment is unattached
+    /// once it reverts.
+    #[test]
+    fn a_non_equipment_that_equipped_as_a_copy_unattaches_when_it_reverts() {
+        use crate::support::inspect::permanent;
+        use crate::support::play::equip_hammer;
+        let mut s = five_color_setup(&[SAHEELI, "Gray Ogre", "Colossus Hammer", "Sol Ring"]);
+        let walker = walker_with(&mut s, SAHEELI, 5);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        copy_onto(&mut s, walker, ring, hammer);
+        equip_hammer(&mut s, ring, ogre);
+        assert!(permanent(&s, ring).attached_to.is_some());
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        settle(&mut s);
+        assert!(s.game().state.permanents[ring].is_some());
+        assert!(permanent(&s, ring).attached_to.is_none());
+    }
+}
+
+/// Ruling: Saheeli's first ability resolves before the spell that caused it.
+#[test]
+fn saheeli_sublime_artificer_servo_resolves_before_the_spell() {
+    use crate::support::{
+        inspect::stack_spell_card,
+        play::{cast, pay_rest, resolve_top},
+    };
+    let mut s = five_color_setup(&[SAHEELI, "Divination"]);
+    walker_with(&mut s, SAHEELI, 5);
+    cast(&mut s, "Divination");
+    pay_rest(&mut s);
+    let spell = stack_spell_card(&s, "Divination");
+    // The trigger sits above the spell, so resolving the top object makes the
+    // Servo while the spell is still on the stack and can still be countered.
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Servo Token").len(), 1);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, spell),
+        Some(managym::state::zone::ZoneType::Stack)
+    );
+}
+
 const TEFERI_TIME_RAVELER: &str = "Teferi, Time Raveler";
 
 /// CR 307.5: each opponent casts instants only at sorcery timing; the
@@ -1581,5 +1926,79 @@ fn teferi_time_raveler_minus_three_bounces_a_permanent_and_draws() {
     assert_eq!(
         s.zone_size(0, managym::state::zone::ZoneType::Hand),
         before + 1
+    );
+}
+
+/// Teferi ruling 2024-01-12: his −3 may be activated with no target and then
+/// only draws; if the chosen target is illegal on resolution, nothing happens
+/// and no card is drawn.
+#[test]
+fn teferi_time_raveler_minus_three_without_a_target_draws_but_an_illegal_target_does_not() {
+    use crate::support::{
+        game::move_card,
+        inspect::card_of,
+        play::{activate, next_precombat_main_of, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&[TEFERI_TIME_RAVELER]);
+    let walker = walker_with(&mut s, TEFERI_TIME_RAVELER, 4);
+    next_precombat_main_of(&mut s, 0);
+    let before = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, walker, 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before + 1,
+        "no target, still draws"
+    );
+
+    let mut s = five_color_setup(&[TEFERI_TIME_RAVELER, "Gray Ogre"]);
+    let walker = walker_with(&mut s, TEFERI_TIME_RAVELER, 4);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    next_precombat_main_of(&mut s, 0);
+    let before = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let card = card_of(&s, ogre);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before,
+        "illegal target: no draw"
+    );
+}
+
+/// Teferi ruling 2024-01-12: his restriction takes precedence over an
+/// opponent's own Teferi +1 flash permission.
+#[test]
+fn teferi_time_raveler_restriction_beats_an_opponents_flash_grant() {
+    use crate::support::{
+        game::{force_lands, force_new_card_in_hand},
+        play::{activate, castable, resolve_top, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[TEFERI_TIME_RAVELER, "Divination"]);
+    walker_with(&mut s, TEFERI_TIME_RAVELER, 4);
+    let theirs = s.force_permanent_on_battlefield(1, TEFERI_TIME_RAVELER);
+    crate::support::game::set_counters(
+        &mut s,
+        theirs,
+        managym::state::permanent::CounterKind::Loyalty,
+        4,
+    );
+    force_lands(&mut s, 1, "Island", 3);
+    let divination = force_new_card_in_hand(&mut s, 1, "Divination");
+    s.advance_to_active_step(1, StepKind::Main);
+    activate(&mut s, theirs, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.pass_priority();
+    assert!(
+        !castable(&mut s, divination),
+        "the flash grant does not override the restriction"
     );
 }

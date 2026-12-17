@@ -2413,6 +2413,35 @@ fn cr_608_2c_grist_plus_one_repeats_while_it_mills_an_insect_card() {
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
 }
 
+/// Ruling 2021-06-18: if Grist is gone as the +1 resolves, the Insect and the
+/// mill still happen, no counter is added, and an Insect card still repeats it.
+#[test]
+fn cr_608_2c_grist_plus_one_resolves_in_full_after_grist_has_left() {
+    use crate::support::{
+        game::{move_card, pin_top, put_onto_battlefield, set_counters},
+        inspect::card_of,
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 3), ("Bear Cub", 3)]);
+    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+    pin_top(&mut s, &[GRIST, "Bear Cub"]);
+    activate(&mut s, walker, 0);
+    let card = card_of(&s, walker);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 2);
+    assert!(s.battlefield_permanents_named(0, GRIST).is_empty());
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        3,
+        "Grist herself plus the two milled cards"
+    );
+}
+
 /// Grist's -5 counts every creature card in your graveyard, and Grist in the
 /// graveyard is one: at 5 loyalty the cost kills her, so she counts herself
 /// when the ability resolves (Gatherer ruling 2021-06-18).

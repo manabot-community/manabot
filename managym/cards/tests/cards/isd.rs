@@ -1511,3 +1511,96 @@ fn liliana_of_the_veil_minus_two_makes_the_target_sacrifice_a_creature() {
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
 }
+
+/// Liliana ruling 2012-07-01: each permanent goes into one of the two piles
+/// separately, so a creature and the Aura enchanting it can be split.
+#[test]
+fn liliana_of_the_veil_minus_six_may_split_a_creature_from_its_aura() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, zone_of},
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&[LILIANA, "Gray Ogre", "Pacifism"]);
+    let walker = liliana_with_six(&mut s, 0);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let aura = force_new_card_in_hand(&mut s, 0, "Pacifism");
+    s.set_player_mana_pool(0, "1W");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Pacifism").len(), 1);
+    minus_six(&mut s, walker, 0);
+    let mut prompts = 0;
+    while partitioning(&s) {
+        s.step_action(prompts % 2);
+        prompts += 1;
+    }
+    assert_eq!(prompts, 2, "the creature and the Aura are separate choices");
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    s.step_action(0);
+    assert_eq!(s.battlefield_permanents_named(0, "Pacifism").len(), 0);
+    let _ = (ogre_card, zone_of);
+}
+
+/// Liliana ruling 2012-07-01: players choose a card to discard in turn order
+/// without revealing it, then all chosen cards are discarded at once.
+#[test]
+fn liliana_of_the_veil_plus_one_discards_the_chosen_cards_together() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{activate, select_card},
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&[LILIANA, "Gray Ogre", "Hill Giant"]);
+    let walker = s.force_permanent_on_battlefield(0, LILIANA);
+    crate::support::game::set_counters(
+        &mut s,
+        walker,
+        managym::state::permanent::CounterKind::Loyalty,
+        3,
+    );
+    clear_hand(&mut s, 0);
+    clear_hand(&mut s, 1);
+    let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)), "turn order");
+    select_card(&mut s, mine);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand), "not yet discarded");
+    select_card(&mut s, theirs);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+}
+
+/// Liliana ruling 2012-07-01: the +1 may be activated when no player can
+/// discard.
+#[test]
+fn liliana_of_the_veil_plus_one_works_when_nobody_can_discard() {
+    use crate::support::{game::clear_hand, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[LILIANA]);
+    let walker = s.force_permanent_on_battlefield(0, LILIANA);
+    crate::support::game::set_counters(
+        &mut s,
+        walker,
+        managym::state::permanent::CounterKind::Loyalty,
+        3,
+    );
+    clear_hand(&mut s, 0);
+    clear_hand(&mut s, 1);
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, walker, CounterKind::Loyalty),
+        4
+    );
+}
