@@ -3299,7 +3299,10 @@ its trigger active — including on stack copies.
   Battlefield statics grant assists with
   `StaticAbility::SpellsHaveAssist { predicate, assist }` (Teval granting
   `Delve`, Ironheart granting `Improvise`). Assists apply only after the
-  spell's total cost is locked (CR 601.2f → 601.2h, 702.51b).
+  spell's total cost is locked (CR 601.2f → 601.2h, 702.51b). Convoke and
+  improvise taps commit on selection, while delve reserves chosen graveyard
+  cards and exiles them together in one batch when payment completes
+  ([delve exile batching](#delve-exile-batching)).
 
 ### Cost modifications
 
@@ -4531,9 +4534,13 @@ move can retire the appearance before use. A suspended event batch
 retains ids and validates them at commit. Its result owns the same
 `Transition` a direct mover receives.
 
-`ObjectSelector::Paid` reads battlefield LKI when available. For an exile
-cost it can follow the paying appearance to its immediate successor in exile
-(CR 400.7j). Otherwise it uses the paying appearance while still in a zone.
+`ObjectSelector::Paid` reads battlefield LKI when available. For a graveyard
+exile cost (`Toward::Delve`, `Toward::Forage`, or `Toward::GraveyardExile`),
+`PaymentReceipt` keeps the paying graveyard appearance before and after commit;
+`ObjectSelector::Paid` and post-cast `"Paid with:"` text follow that paying
+appearance to its immediate successor in exile through `Game::paid_appearance`
+(CR 400.7j). Otherwise `ObjectSelector::Paid` uses the paying appearance while
+still in a zone.
 
 #### Names
 
@@ -5426,6 +5433,20 @@ payment is pending (announced or resolving), the graph links each reserved count
 from the payment subject to its permanent with `counter_removed` carrying the
 `CounterKind` token as the edge literal, and text and observation views report
 each reserved counter with its kind.
+
+<a id="delve-exile-batching"></a>
+
+Choosing a card for delve reserves it on the receipt and closes the
+mana-ability window. The card stays in the graveyard and cannot pay again.
+A discard or sacrifice can supply another card during payment. In either
+selection order, all reserved graveyard cards leave in one `EventBatch`
+when payment completes (CR 702.66a, 601.2h). Delving seven cards for
+Treasure Cruise therefore triggers Laelia, the Blade Reforged once
+(CR 603.2c).
+
+Convoke, improvise and waterbend taps see the graveyard before that batch.
+The engine cannot offer a sequence that needs a delve exile to change a
+creature's color before it convokes.
 
 For Countersculpt, the graph shows the choice of beholding a Jace or paying
 {1} before targeting. The behold prompt distinguishes choosing a Jace on

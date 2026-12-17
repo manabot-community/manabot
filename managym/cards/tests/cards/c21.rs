@@ -335,16 +335,16 @@ fn laelia_grows_once_when_a_graveyard_is_exiled_at_once_whoever_exiles_it() {
 }
 
 /// Delve exiles every card it pays with at once, so Laelia grows once
-/// (CR 702.66a, ruling 2024-06-07).
+/// (CR 702.66a, 603.2c, ruling 2024-06-07). Forge's CostAdjustment.adjust
+/// likewise reports the delved cards through one CardZoneTable.
 #[test]
-#[ignore = "3ac760: delve exiles its cards one at a time, one Laelia counter each"]
 fn laelia_grows_once_for_a_delve_that_exiles_seven_cards() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
-        inspect::{counters_of, now},
+        inspect::{counters_of, now, offered_cards_with_aliases},
         play::{cast_card, select_card},
     };
-    use managym::state::{permanent::CounterKind, player::ManaPayment};
+    use managym::state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment};
     let mut s = five_color_unfunded_setup(&[
         "Laelia, the Blade Reforged",
         "Treasure Cruise",
@@ -364,9 +364,22 @@ fn laelia_grows_once_for_a_delve_that_exiles_seven_cards() {
         .collect();
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, cruise);
-    for card in &graveyard {
-        select_card(&mut s, *card);
+    for (index, &card) in graveyard.iter().enumerate() {
+        let offered = offered_cards_with_aliases(&s);
+        assert_eq!(offered.len(), graveyard.len() - index);
+        assert!(graveyard[index..].iter().all(|id| offered.contains(id)));
+        s.assert_zone_size(0, ZoneType::Graveyard, 7);
+        assert_eq!(counters_of(&s, laelia, CounterKind::PlusOnePlusOne), 0);
+        if index == 1 {
+            let context = s.game().decision_context(PlayerId(0)).unwrap();
+            assert_eq!(
+                context.paid[0].phrase,
+                "Hill Giant, chosen for exile to delve"
+            );
+        }
+        select_card(&mut s, card);
     }
+    s.assert_zone_size(0, ZoneType::Exile, 7);
     settle(&mut s);
     assert_eq!(counters_of(&s, laelia, CounterKind::PlusOnePlusOne), 1);
 }
