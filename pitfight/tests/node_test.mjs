@@ -53,3 +53,52 @@ for (const seed of [7, "9007199254740993", 2n ** 64n - 1n]) {
   match.dispose();
   assert.throws(() => match.revision(), fails("disposed"));
 }
+
+// Follow the package guide from cube printings through replay restore.
+const cubeRows = [
+  { scryfallId: "f9b2ff2a-6dfe-4635-8da2-22d525e82b94", oracleId: "a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d" }, // Shock
+  { scryfallId: "d4f1cc9e-4f99-4c26-ac1b-8ef069fa8ceb", oracleId: "68954295-54e3-4303-a6bc-fc4547a4e3a3" }, // Llanowar Elves
+  { scryfallId: "367dbefe-3366-408e-9fcf-7dc00f8cc201", oracleId: "5748ebf1-24e3-499d-ab7c-c2cebd462a24" }, // Giant Growth
+  { scryfallId: "f8ac5006-91bd-4803-93da-f87cf196dd2f", oracleId: "4b7ac066-e5c7-43e6-9e7e-2739b24a905d" }, // Serra Angel
+  { scryfallId: "11bf83bb-c95b-4b4f-9a56-ce7a1816307a", oracleId: "edd531b9-f615-4399-8c8c-1c5e18c4acbf" }, // Delver of Secrets
+  { scryfallId: "958262ec-8e52-40cf-a9fd-a60e42643e15", oracleId: "713332c1-5bd8-400f-bfff-c1ca0697a043" }, // Opt
+  { scryfallId: "8512f2c1-6361-4b79-843f-80b6bceeeb99", oracleId: "837182db-1bf3-4a2c-bd01-1af9d9873561" }, // Unsummon
+  { scryfallId: "2722d7e2-61c6-4934-9c21-875ee78fd06c", oracleId: "a7e97fa9-4b72-4548-b854-5be5f18a6f1a" }, // Disenchant
+  { scryfallId: "00000000-0000-0000-0000-000000000001", oracleId: "00000000-0000-0000-0000-000000000002" }, // unsupported card
+];
+const printingMap = Object.fromEntries(cubeRows.map(row => [row.scryfallId, row.oracleId]));
+const cardPool = cubeRows.map(row => resolvePitfightCard(row.scryfallId, printingMap))
+  .filter(card => card?.kind === "pool").map(card => card.oracleId);
+assert.equal(cardPool.length, 8);
+const custom = structuredClone(samples.round1);
+for (const [seat, build] of custom.builds.entries()) {
+  [...build.hand, ...build.sideboard].forEach((card, i) => {
+    card.scryfallId = cubeRows[seat * 4 + i].scryfallId;
+  });
+  const lands = seat ? ["Island", "Island", "Island"] : ["Mountain", "Forest", "Forest"];
+  build.basics = build.basics.map(({ instanceId }, i) => ({ instanceId, land: lands[i] }));
+}
+custom.builds[1].upgrades.push({
+  instanceId: "s1-u0", kind: "immediate_action", targetScryfallId: cubeRows[4].scryfallId,
+  targetFaceIndex: 1, revealed: false,
+});
+const config = { ...custom, seed: 7n, cardPool, printingMap };
+assert.throws(() => PitfightMatch.create({ ...config, cardPool: [cubeRows[0].scryfallId] }), fails("invalid_pool"));
+assert.throws(() => PitfightMatch.create({ ...config, cardPool: cardPool.slice(0, -1) }), fails("invalid_build"));
+for (const buildVisibility of ["open", "closed"]) {
+  const game = PitfightMatch.create({ ...config, buildVisibility });
+  const view = game.viewerState(0);
+  assert.doesNotMatch(JSON.stringify(view), /s1-h|s1-sb|s1-u|Insectile Aberration/);
+  if (buildVisibility === "open") {
+    assert.deepEqual(view.buildLists.opponent.sideboard, [{ name: "Disenchant", oracleId: cardPool[7], count: 1 }]);
+    assert.deepEqual(view.buildLists.agent, game.viewerState(1).buildLists.opponent);
+  } else {
+    assert.equal("buildLists" in view, false);
+  }
+  const replay = game.exportReplayJson();
+  assert.throws(() => PitfightMatch.fromReplayJson(replay, custom.builds), fails("invalid_replay"));
+  const restored = PitfightMatch.fromReplayJson(replay, custom.builds, printingMap);
+  for (const seat of [0, 1]) assert.deepEqual(restored.viewerState(seat), game.viewerState(seat));
+  restored.dispose();
+  game.dispose();
+}

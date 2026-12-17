@@ -1,4 +1,4 @@
-use managym::pitfight::{pool, BasicLand, PoolCard, UpgradeKind};
+use managym::pitfight::{catalog_card, BasicLand, PoolCard, UpgradeKind};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
@@ -53,24 +53,25 @@ fn extra(name: &str) -> Option<Card> {
         .ok()
 }
 
-pub fn resolve(id: &str, map: &PrintingMap) -> Result<(String, Card), &'static str> {
+fn printing_to_oracle(id: &str, map: &PrintingMap) -> Result<String, &'static str> {
     let error = "unmapped_scryfall_id";
     let key = uuid(id).ok_or(error)?;
-    let oracle = map
-        .get(&id.to_ascii_lowercase())
+    map.get(&id.to_ascii_lowercase())
         .cloned()
         .or_else(|| bundled(key))
-        .ok_or(error)?;
-    let card = if let Some(card) = pool().find(|c| c.oracle_id == oracle) {
-        Card::Pool(card)
-    } else {
-        let (_, name) = EXTRAS
-            .lines()
-            .filter_map(|l| l.split_once('\t'))
-            .find(|(o, _)| *o == oracle)
-            .ok_or(error)?;
-        extra(name).ok_or(error)?
-    };
+        .filter(|oracle| uuid(oracle).is_some())
+        .ok_or(error)
+}
+
+pub fn resolve(id: &str, map: &PrintingMap) -> Result<(String, Card), &'static str> {
+    let oracle = printing_to_oracle(id, map)?;
+    let card = EXTRAS
+        .lines()
+        .filter_map(|l| l.split_once('\t'))
+        .find(|(o, _)| *o == oracle)
+        .and_then(|(_, name)| extra(name))
+        .or_else(|| catalog_card(&oracle).map(Card::Pool))
+        .ok_or("unmapped_scryfall_id")?;
     Ok((oracle, card))
 }
 
@@ -99,6 +100,7 @@ pub fn resolve_json(id: &str, map: &str) -> String {
 
 #[test]
 fn paper_printings_cover_catalog() {
+    use managym::pitfight::pool;
     use std::{collections::BTreeSet, fs};
     let rows: BTreeMap<_, _> = include_str!("../data/printings.tsv")
         .lines()

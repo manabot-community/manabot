@@ -2,7 +2,7 @@ use crate::builds::{Labels, Submission};
 use managym::{
     agent::{GameSnapshot, RestoreOptions},
     decision::{Command, Observation},
-    pitfight::{submitted_slots, FightResult, Outcome},
+    pitfight::{build_list, submitted_slots, DecklistDisclosure, FightResult, Outcome},
     Env,
 };
 use serde_json::{json, Value};
@@ -22,21 +22,43 @@ pub struct Battle {
 impl Battle {
     pub fn create(seed: u64, submission: &str) -> Check<Battle> {
         let data: Submission = serde_json::from_str(submission).map_err(|_| "invalid_build")?;
-        let (fight, labels) = data.admit()?;
+        Self::start(seed, data.admit()?)
+    }
+
+    fn start(
+        seed: u64,
+        (setup, labels): (managym::state::player::GameSetup, [Labels; 2]),
+    ) -> Check<Battle> {
         let mut env = Env::new(seed, true, false);
-        env.reset(fight.setup().map_err(|_| "invalid_build")?)
-            .map_err(|_| "invalid_build")?;
+        env.reset(setup).map_err(|_| "invalid_build")?;
         Ok(Self { env, labels })
     }
 
     pub fn restore(raw: &str, builds: &str, map: &str) -> Check<Battle> {
-        let replay: Value = serde_json::from_str(raw).map_err(|_| REPLAY)?;
+        let mut replay: Value = serde_json::from_str(raw).map_err(|_| REPLAY)?;
         let seed = replay["seed"].as_u64().ok_or(REPLAY)?;
         let stage = replay["format"]["max_hand_size"].as_u64().ok_or(REPLAY)?;
-        let builds: Value = serde_json::from_str(builds).map_err(|_| REPLAY)?;
-        let map: Value = serde_json::from_str(map).map_err(|_| REPLAY)?;
-        let submission = json!({"stage":stage,"builds":builds,"printingMap":map});
-        let mut battle = Self::create(seed, &submission.to_string()).map_err(|_| REPLAY)?;
+        // Canonical snapshots omit open disclosure. Normalize explicit open
+        // before comparing both seats against the admitted start.
+        let configs = replay["player_configs"].as_array_mut().ok_or(REPLAY)?;
+        for config in configs.iter_mut() {
+            if config["disclosure"] == "open" {
+                config.as_object_mut().ok_or(REPLAY)?.remove("disclosure");
+            }
+        }
+        let disclosure = match configs.first().ok_or(REPLAY)?.get("disclosure") {
+            None => DecklistDisclosure::Open,
+            Some(value) if value == "closed" => DecklistDisclosure::Closed,
+            _ => return Err(REPLAY),
+        };
+        let admitted = Submission::replay(
+            stage.try_into().map_err(|_| REPLAY)?,
+            builds,
+            map,
+            disclosure,
+        )
+        .map_err(|_| REPLAY)?;
+        let battle = Self::start(seed, admitted).map_err(|_| REPLAY)?;
         // Snapshot v1 splits the start across format and player_configs (including sideboards).
         let initial: Value = serde_json::from_str(&battle.replay_json()?).map_err(|_| REPLAY)?;
         for key in ["format", "player_configs"] {
@@ -44,10 +66,13 @@ impl Battle {
                 return Err(REPLAY);
             }
         }
-        battle.env = GameSnapshot::from_replay_json(raw)
+        let env = GameSnapshot::from_replay_json(raw)
             .and_then(|s| s.restore(RestoreOptions::exact(None)))
             .map_err(|_| REPLAY)?;
-        Ok(battle)
+        Ok(Self {
+            env,
+            labels: battle.labels,
+        })
     }
 
     pub fn replay_json(&self) -> Check<String> {
@@ -143,7 +168,12 @@ impl Battle {
         for (id, slot) in submitted_slots(&self.env, seat) {
             visible[id.to_string()] = self.labels[slot.seat].get(slot).clone();
         }
-        json!({"board":obs.viewer_state,"decision":obs.decision,"currentChooser":self.chooser(),"revision":obs.identity.revision,"visibleInstances":visible})
+        let mut view = json!({"board":obs.viewer_state,"decision":obs.decision,"currentChooser":self.chooser(),"revision":obs.identity.revision,"visibleInstances":visible});
+        if let Some(opponent) = build_list(&self.env, 1 - seat, seat) {
+            view["buildLists"] =
+                json!({"agent":build_list(&self.env, seat, seat),"opponent":opponent});
+        }
+        view
     }
 }
 
@@ -207,12 +237,127 @@ mod tests {
         assert_eq!(create(&data), Some("unmapped_scryfall_id"));
     }
 
+    const DELVER: &str = "11bf83bb-c95b-4b4f-9a56-ce7a1816307a";
+    const REGENT: &str = "00000000-0000-0000-0000-000000000003";
+
+    fn custom() -> Value {
+        let mut data = submission();
+        data["cardPool"] = json!([
+            "Bonecrusher Giant",
+            "Lightning Bolt",
+            "Captain Lannery Storm",
+            "Delver of Secrets // Insectile Aberration",
+            "da1e019c-2ffb-412d-90d7-f2e5e5c44c4b"
+        ]);
+        data["printingMap"] = json!({(DELVER):"edd531b9-f615-4399-8c8c-1c5e18c4acbf",
+            (REGENT):"da1e019c-2ffb-412d-90d7-f2e5e5c44c4b"});
+        data["builds"][1]["hand"][0]["scryfallId"] = json!(DELVER);
+        data["builds"][1]["sideboard"] = json!([{"instanceId":"private-side","scryfallId":REGENT}]);
+        data
+    }
+
+    #[test]
+    fn pool_and_printing_errors_are_distinct() {
+        let error = |data: &Value| Battle::create(7, &data.to_string()).err();
+        let mut data = custom();
+        for pool in [
+            Value::Null,
+            json!([]),
+            json!([42]),
+            json!([DELVER]),
+            json!(["Insectile Aberration"]),
+        ] {
+            data["cardPool"] = pool;
+            assert_eq!(error(&data), Some("invalid_pool"));
+        }
+        for i in [0, 3, 4] {
+            let mut data = custom();
+            data["cardPool"].as_array_mut().unwrap().remove(i);
+            assert_eq!(error(&data), Some("invalid_build"));
+        }
+        let mut data = custom();
+        data["buildVisibility"] = json!("public");
+        assert_eq!(error(&data), Some("invalid_build"));
+        let mut data = custom();
+        data["printingMap"][DELVER] = json!("00000000-0000-0000-0000-000000000000");
+        assert_eq!(error(&data), Some("unmapped_scryfall_id"));
+        assert_eq!(
+            crate::printings::resolve_json(DELVER, &data["printingMap"].to_string()),
+            "null"
+        );
+    }
+
+    #[test]
+    fn visibility_round_trips_without_resubmitting_pool() {
+        for (mut data, target, face) in [
+            (submission(), GIANT, "Stomp"),
+            (custom(), DELVER, "Insectile Aberration"),
+            (custom(), REGENT, "Claim Territory"),
+        ] {
+            // Keep the named face out of the viewer's own cast offers.
+            data["builds"][0]["hand"][0]["scryfallId"] =
+                json!("d4ddf9cc-40a7-4b4f-bb51-b08171453c9a");
+            if let Some(pool) = data.get_mut("cardPool") {
+                pool.as_array_mut().unwrap().push(json!("Boros Charm"));
+            }
+            data["builds"][1]["upgrades"] = json!([{"instanceId":"private-upgrade","kind":"immediate_action","targetScryfallId":target,"targetFaceIndex":1,"revealed":false}]);
+            let map = data
+                .get("printingMap")
+                .cloned()
+                .unwrap_or(json!({}))
+                .to_string();
+            let info: Value =
+                serde_json::from_str(&crate::printings::resolve_json(target, &map)).unwrap();
+            assert_eq!(info["faces"][1], face);
+            let builds = data["builds"].to_string();
+            for policy in ["closed", "open"] {
+                data["buildVisibility"] = json!(policy);
+                let game = Battle::create(7, &data.to_string()).unwrap();
+                let view = game.view_json(0).unwrap();
+                assert!(
+                    !view.contains("private-") && !view.contains("1-hand-") && !view.contains(face)
+                );
+                let v: Value = serde_json::from_str(&view).unwrap();
+                assert_eq!(v.get("buildLists").is_some(), policy == "open");
+                if policy == "open" && target != GIANT {
+                    assert_eq!(
+                        v["buildLists"]["opponent"]["sideboard"],
+                        json!([{"oracleId":"da1e019c-2ffb-412d-90d7-f2e5e5c44c4b","name":"Bloomvine Regent","count":1}])
+                    );
+                }
+                let raw = game.replay_json().unwrap();
+                assert!(raw.contains(face));
+                let restored = Battle::restore(&raw, &builds, &map).unwrap();
+                for seat in 0..2 {
+                    assert_eq!(
+                        game.view_json(seat).unwrap(),
+                        restored.view_json(seat).unwrap()
+                    );
+                }
+                let mut replay: Value = serde_json::from_str(&raw).unwrap();
+                for seat in 0..2 {
+                    let config = replay["player_configs"][seat].as_object_mut().unwrap();
+                    if policy == "closed" {
+                        config.remove("disclosure");
+                    } else {
+                        config.insert("disclosure".into(), json!("closed"));
+                    }
+                    assert_eq!(
+                        Battle::restore(&replay.to_string(), &builds, &map).err(),
+                        Some(REPLAY)
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn bound_command_and_replay() {
         let mut data = submission();
         data["builds"][1]["upgrades"] = json!([{"instanceId":"private","kind":"immediate_action","targetScryfallId":GIANT,"targetFaceIndex":1,"revealed":false}]);
         let mut game = Battle::create(u64::MAX, &data.to_string()).unwrap();
         let view = game.view_json(0).unwrap();
+        assert!(!view.contains("buildLists"));
         assert!(!view.contains("private") && !view.contains("1-hand-"));
         for i in 0..3 {
             assert!(view.contains(&format!("0-basic-{i}")));
