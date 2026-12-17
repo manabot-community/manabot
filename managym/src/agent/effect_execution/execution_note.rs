@@ -648,6 +648,16 @@ impl ExecutionNote for CostComponent {
                 color.note(),
                 predicate.note()
             ),
+            Self::ExileFromGraveyardCardTypes {
+                predicate,
+                min_types,
+                types,
+            } => format!(
+                "exile from your graveyard until {min_types} card types \
+                 ({} so far): {}",
+                types.len(),
+                predicate.note()
+            ),
             Self::Mana { cost, help } => {
                 let Help {
                     waterbend,

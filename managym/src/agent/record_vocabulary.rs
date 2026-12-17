@@ -799,6 +799,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             min_symbols: 15,
             symbols: 1,
         },
+        ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4, types: Default::default() },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
             from: this.clone(),
@@ -860,6 +861,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Loyalty(LoyaltyCost::MinusX),
         ExileFromGraveyard { predicate: creature(), count: 1 },
         ExileFromGraveyardSymbols { predicate: creature(), color: Color::Black, min_symbols: 15 },
+        ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
     );
     register_rules(
         out,

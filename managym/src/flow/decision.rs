@@ -3491,6 +3491,7 @@ impl Game {
                         | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
+                        | CostComponent::ExileFromGraveyardCardTypes { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..
@@ -4644,6 +4645,7 @@ impl Game {
                         | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
+                        | CostComponent::ExileFromGraveyardCardTypes { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..

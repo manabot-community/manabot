@@ -640,7 +640,8 @@ impl Game {
                         }
                         .into(),
                     ),
-                    CostComponent::ExileFromGraveyardSymbols { .. } => {
+                    CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some("Finish exiling cards".into())
                     }
                     _ => None,
@@ -730,7 +731,8 @@ impl Game {
                     }
                     CostComponent::ReturnToHand(..) => Some(leaving("Return", " to hand")),
                     CostComponent::ExileFromGraveyard { .. }
-                    | CostComponent::ExileFromGraveyardSymbols { .. } => {
+                    | CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Forage { .. } => {
@@ -791,7 +793,8 @@ impl Game {
                         Some(
                             CostComponent::Exile { .. }
                             | CostComponent::ExileFromGraveyard { .. }
-                            | CostComponent::ExileFromGraveyardSymbols { .. },
+                            | CostComponent::ExileFromGraveyardSymbols { .. }
+                            | CostComponent::ExileFromGraveyardCardTypes { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold { exile, .. }) => {
                             Some(self.behold_label(*object_id, *exile))
@@ -2491,6 +2494,15 @@ impl Game {
             } => {
                 let mut actions = select(self.graveyard_exile_objects(player, payment));
                 if *symbols >= *min_symbols {
+                    actions.push(Action::PayCost { player });
+                }
+                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
+            }
+            CostComponent::ExileFromGraveyardCardTypes {
+                min_types, types, ..
+            } => {
+                let mut actions = select(self.graveyard_exile_objects(player, payment));
+                if types.len() >= usize::from(*min_types) {
                     actions.push(Action::PayCost { player });
                 }
                 (ActionSpaceKind::LookAndSelect, actions, Vec::new())

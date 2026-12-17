@@ -2257,6 +2257,20 @@ impl Game {
         life: u32,
         extra: &[CostComponent],
     ) -> bool {
+        // CR 601.2a: the spell cannot exile itself, so the card types it
+        // needs come from the other cards in the graveyard.
+        if let Some((predicate, min_types)) = extra.iter().find_map(|component| match component {
+            CostComponent::ExileFromGraveyardCardTypes {
+                predicate,
+                min_types,
+                ..
+            } => Some((predicate, *min_types)),
+            _ => None,
+        }) {
+            if !self.graveyard_has_card_types(player, object, predicate, min_types) {
+                return false;
+            }
+        }
         let help = self.spell_help(player, object, cast, cost);
         let pool = self.pooled_mana(player);
         let tapped_return = TappedReturn::owed(extra, Some(object), |_, toward| {

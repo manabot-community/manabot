@@ -35,7 +35,8 @@ use crate::{
             PaymentCost, Program, PropertyValue,
         },
         card::{
-            ActivatedAbilityDefinition, EffectiveActivation, Restriction, SacrificeCost, TapCost,
+            ActivatedAbilityDefinition, CardType, CardTypeSet, EffectiveActivation, Restriction,
+            SacrificeCost, TapCost,
         },
         game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
         mana::{Color, ManaCost, SpendingContext},
@@ -213,6 +214,16 @@ pub enum CostComponent {
         min_symbols: u16,
         symbols: u16,
     },
+    /// Choose any number of `predicate` cards from the payer's graveyard,
+    /// one at a time, until the chosen cards hold `min_types` distinct card
+    /// types (`types` so far, CR 205.2a); then the payer may finish or add
+    /// more. Each choice is reserved on the receipt and all are exiled
+    /// together with the other chosen costs.
+    ExileFromGraveyardCardTypes {
+        predicate: CardPredicate,
+        min_types: u8,
+        types: CardTypeSet,
+    },
     /// The mana still owed, and how its payer may pay part of it without
     /// mana. Each such payment is a contribution and reduces `cost`.
     Mana {
@@ -319,6 +330,9 @@ impl CostComponent {
                 "Exile cards from your graveyard with {min_symbols} {} symbols",
                 crate::agent::ability_description::color_word(*color)
             ),
+            Self::ExileFromGraveyardCardTypes { min_types, .. } => {
+                format!("Exile cards from your graveyard with {min_types} card types")
+            }
             _ => "Pay cost".into(),
         }
     }
@@ -437,6 +451,14 @@ impl CostComponent {
                 color: *color,
                 min_symbols: *min_symbols,
                 symbols: 0,
+            }],
+            PaymentCost::ExileFromGraveyardCardTypes {
+                predicate,
+                min_types,
+            } => vec![Self::ExileFromGraveyardCardTypes {
+                predicate: predicate.clone(),
+                min_types: *min_types,
+                types: CardTypeSet::default(),
             }],
             PaymentCost::AnyOf(parts) => {
                 vec![Self::AnyOf(
@@ -1527,7 +1549,8 @@ impl Game {
                 .collect(),
             CostComponent::Exile { what } => self.select(what, frame),
             CostComponent::ExileFromGraveyard { predicate, .. }
-            | CostComponent::ExileFromGraveyardSymbols { predicate, .. } => self
+            | CostComponent::ExileFromGraveyardSymbols { predicate, .. }
+            | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => self
                 .graveyard_exile_matches(player, source, None, predicate)
                 .collect(),
             CostComponent::Behold { predicate, .. } => self
@@ -1888,6 +1911,15 @@ impl Game {
                     .map(|object| self.graveyard_symbols(object, *color))
                     .sum();
                 available + u32::from(*symbols) >= u32::from(*min_symbols)
+            }
+            CostComponent::ExileFromGraveyardCardTypes {
+                min_types, types, ..
+            } => {
+                let mut among = *types;
+                for object in self.cost_objects(player, source, frame, component, receipt) {
+                    among.extend(self.graveyard_card_types(object).iter());
+                }
+                among.len() >= usize::from(*min_types)
             }
             CostComponent::DiscardAtRandom => {
                 self.discard_candidates(player, None).next().is_some()
@@ -2430,7 +2462,8 @@ impl Game {
                 predicate,
                 remaining,
             } => (predicate, *remaining),
-            CostComponent::ExileFromGraveyardSymbols { predicate, .. } => (predicate, 0),
+            CostComponent::ExileFromGraveyardSymbols { predicate, .. }
+            | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => (predicate, 0),
             _ => return Vec::new(),
         };
         let cost = self.graveyard_exile_cost(&payment.operation, predicate, remaining);
@@ -2766,6 +2799,7 @@ impl Game {
                         | CostComponent::OpponentGainsLife(_)
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
+                        | CostComponent::ExileFromGraveyardCardTypes { .. }
                 ) || component.is_tapped_return()
             });
         owed.extend(chosen);
@@ -2845,6 +2879,7 @@ impl Game {
                         CostComponent::Mana { cost: extra, .. } => cost = cost.plus(&extra),
                         CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
+                        | CostComponent::ExileFromGraveyardCardTypes { .. }
                         | CostComponent::DiscardHand => after_mana.push(component),
                         component if component.is_tapped_return() => after_mana.push(component),
                         component => owed.push(component),
@@ -3017,6 +3052,7 @@ impl Game {
                     component,
                     CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
+                        | CostComponent::ExileFromGraveyardCardTypes { .. }
                 ) || component.is_tapped_return()
             })
         {
@@ -3507,6 +3543,29 @@ impl Game {
                     symbols: symbols.saturating_add(gained),
                 };
             }
+            CostComponent::ExileFromGraveyardCardTypes {
+                predicate,
+                min_types,
+                mut types,
+            } => {
+                if !self
+                    .graveyard_exile_objects(player, &payment)
+                    .contains(&object)
+                {
+                    return Err(AgentError(
+                        "not a graveyard card this cost can exile".into(),
+                    ));
+                }
+                payment
+                    .receipt
+                    .contribute(object, How::Exiled, Toward::GraveyardExile);
+                types.extend(self.graveyard_card_types(object).iter());
+                payment.owed[0] = CostComponent::ExileFromGraveyardCardTypes {
+                    predicate,
+                    min_types,
+                    types,
+                };
+            }
             component @ CostComponent::RemoveCounters {
                 choosing_from: None,
                 ..
@@ -3648,6 +3707,16 @@ impl Game {
                 payment.owed.remove(0);
                 self.advance_payment(player, payment)
             }
+            CostComponent::ExileFromGraveyardCardTypes {
+                min_types, types, ..
+            } => {
+                if types.len() < usize::from(*min_types) {
+                    return Err(AgentError("more card types are owed".into()));
+                }
+                let mut payment = payment.clone();
+                payment.owed.remove(0);
+                self.advance_payment(player, payment)
+            }
             _ => Err(AgentError("the current cost cannot be completed".into())),
         }
     }
@@ -3658,6 +3727,33 @@ impl Game {
         match self.card_property(object, ObjectProperty::ManaSymbols(color)) {
             Some(PropertyValue::Number(symbols)) => u32::try_from(symbols).unwrap_or(0),
             _ => 0,
+        }
+    }
+
+    /// Whether `min_types` distinct card types (CR 205.2a) lie among the
+    /// `predicate` cards of `player`'s graveyard other than `spell`.
+    pub(super) fn graveyard_has_card_types(
+        &self,
+        player: PlayerId,
+        spell: ObjectId,
+        predicate: &CardPredicate,
+        min_types: u8,
+    ) -> bool {
+        let mut among = CardTypeSet::default();
+        for object in self.graveyard_exile_matches(player, Some(spell), Some(spell), predicate) {
+            among.extend(self.graveyard_card_types(object).iter());
+        }
+        among.len() >= usize::from(min_types)
+    }
+
+    /// The card types of the graveyard card `object` (CR 205.2a).
+    fn graveyard_card_types(&self, object: ObjectId) -> CardTypeSet {
+        match self.card_property(object, ObjectProperty::CardTypes) {
+            Some(PropertyValue::Set(words)) => <CardType as strum::VariantArray>::VARIANTS
+                .iter()
+                .filter(|ty| words[0] >> **ty as u32 & 1 == 1)
+                .collect(),
+            _ => CardTypeSet::default(),
         }
     }
 

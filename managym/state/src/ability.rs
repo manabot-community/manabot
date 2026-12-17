@@ -3499,6 +3499,14 @@ pub enum PaymentCost {
         color: Color,
         min_symbols: u16,
     },
+    /// "Exile any number of [predicate] cards from your graveyard with
+    /// [N] or more card types among them" (CR 205.2a, 702.138a): cards are
+    /// chosen one at a time and the payer may stop once the chosen cards
+    /// hold `min_types` distinct card types; all are exiled together.
+    ExileFromGraveyardCardTypes {
+        predicate: CardPredicate,
+        min_types: u8,
+    },
     /// CR 608.2g, 202.1: pay the named object’s mana cost, reduced by
     /// up to this much generic mana. Read the cost during resolution.
     ObjectManaCost {
@@ -3551,7 +3559,8 @@ impl PaymentCost {
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardCardTypes { .. } => false,
         }
     }
 
@@ -3728,6 +3737,7 @@ impl PaymentCost {
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardCardTypes { .. }
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
             | Self::AnyOf(_)
@@ -7064,7 +7074,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
             | Self::SacrificePower { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardCardTypes { .. } => false,
         }
     }
 
@@ -7109,7 +7120,8 @@ impl PaymentCost {
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardCardTypes { .. } => false,
         }
     }
 }
