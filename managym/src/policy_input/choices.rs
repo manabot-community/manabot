@@ -20,8 +20,9 @@ use crate::{
         cast_permission::{PlayGrant, PlayRoute, FORETELL_ACTION_COST},
         combat::AttackTarget,
         decision::{
-            pile_members, CastOffer, Decision, Leftover, ManaProduction, ManaUpfrontActivation,
-            OfferedCards, SelectionDomain, SpendCompletion, SuspendedResolution,
+            payment_x_cost, pile_members, CastOffer, Decision, Leftover, ManaProduction,
+            ManaUpfrontActivation, OfferedCards, SelectionDomain, SpendCompletion,
+            SuspendedResolution,
         },
         game::{
             ActivatedTargeting, ActivationSource, CastChoiceStep, DivisionParent, PendingChoice,
@@ -1869,28 +1870,21 @@ impl<'game> Projection<'game> {
                         Action::ChooseMode { mode, .. } => {
                             let mut text = program(mode)?;
                             if let Some(unit) = unit {
-                                let cost = u8::try_from(*mode)
-                                    .ok()
-                                    .and_then(|n| {
-                                        crate::flow::decision::payment_x_cost(Some(unit), n)
-                                    })
+                                let cost = payment_x_cost(Some(unit), *mode)
                                     .ok_or_else(|| unsupported(action))?;
                                 append_term(&mut text, pips(&cost)?);
                             }
                             append_term(&mut text, paid.clone());
                             Ok((text, None))
                         }
-                        Action::Decline { .. } => Ok((
-                            literal(
-                                Some(TextTerm::Decline.word()),
-                                if if_declined.is_empty() {
-                                    Vec::new()
-                                } else {
-                                    effect_program(if_declined)?
-                                },
-                            ),
-                            None,
-                        )),
+                        Action::Decline { .. } => {
+                            let effects = if if_declined.is_empty() {
+                                Vec::new()
+                            } else {
+                                effect_program(if_declined)?
+                            };
+                            Ok((literal(Some(TextTerm::Decline.word()), effects), None))
+                        }
                         _ => Err(unsupported(action)),
                     });
                 }

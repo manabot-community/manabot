@@ -357,11 +357,7 @@ pub fn choose_mode(s: &mut Scenario, wanted: usize) {
 /// Scenarios with trivial skipping off expose even a lone PayCost.
 pub fn pay_committed(s: &mut Scenario) {
     assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-    assert!(!s
-        .action_space()
-        .actions
-        .iter()
-        .any(|a| matches!(a, Action::Decline { .. })));
+    assert!(!has_action(s, |a| matches!(a, Action::Decline { .. })));
     choose(s, |a| matches!(a, Action::PayCost { .. }));
 }
 

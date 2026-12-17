@@ -689,36 +689,36 @@ fn decayed_zombie_made_at_end_step_attacks_only_on_the_next_turn() {
 
 mod intrepid_adversary {
     use crate::support::{
-        game::{five_color_setup, move_card},
-        inspect::{counters_of, library_card},
-        play::{choose, choose_mode, pay_rest, settle},
+        game::{five_color_setup, five_color_unfunded_setup, move_card, Scenario},
+        inspect::{counters_of, has_action, library_card, tapped},
+        play::{choose, choose_mode, pass_until, pay_committed, pay_rest, settle},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         state::{permanent::CounterKind, player::ManaPayment, zone::ZoneType},
     };
 
-    /// Enter Intrepid Adversary with `pool` floating, pay `{1}{W}` `times`
-    /// times; the reflexive trigger is left on the stack.
-    fn enter_paying(pool: &str, times: usize) -> crate::support::game::Scenario {
-        let mut s = five_color_setup(&["Intrepid Adversary"]);
-        let id = library_card(&mut s, 0, "Intrepid Adversary");
-        s.set_player_mana_pool(0, pool);
-        move_card(&mut s, id, ZoneType::Battlefield);
+    fn enter(s: &mut Scenario) {
+        let id = library_card(s, 0, "Intrepid Adversary");
+        move_card(s, id, ZoneType::Battlefield);
         s.game_mut().scenario_refresh_priority().unwrap();
-        s.pass_priority();
-        s.pass_priority();
-        s.pass_priority();
+        pass_until(s, ActionSpaceKind::Modal);
+    }
+
+    fn enter_paying(pool: &str, times: usize) -> Scenario {
+        let mut s = five_color_setup(&["Intrepid Adversary"]);
+        s.set_player_mana_pool(0, pool);
+        enter(&mut s);
         if times == 0 {
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         } else {
             choose_mode(&mut s, times);
-            crate::support::play::pay_committed(&mut s);
+            pay_committed(&mut s);
         }
         s
     }
 
-    fn valor(s: &crate::support::game::Scenario) -> i32 {
+    fn valor(s: &Scenario) -> i32 {
         let adversary = s.battlefield_permanents_named(0, "Intrepid Adversary")[0];
         counters_of(s, adversary, CounterKind::Valor)
     }
@@ -761,14 +761,6 @@ mod intrepid_adversary {
         assert_eq!(valor(&s), 1);
     }
 
-    /// The offer ends when the pool can no longer pay `{1}{W}`.
-    #[test]
-    fn payment_stops_when_mana_runs_out() {
-        let mut s = enter_paying("WWW", 1);
-        settle(&mut s);
-        assert_eq!(valor(&s), 1);
-    }
-
     /// Ancient Tomb's `{C}{C}` floating beside a Plains' `{W}` pays `{1}{W}`
     /// once; the leftover `{C}` stays floating and cannot pay a second `{W}`.
     #[test]
@@ -779,8 +771,7 @@ mod intrepid_adversary {
         assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
     }
 
-    fn count_choice(payment: ManaPayment, sources: &[&str]) -> crate::support::game::Scenario {
-        use crate::support::game::five_color_unfunded_setup;
+    fn count_choice(payment: ManaPayment, sources: &[&str]) -> Scenario {
         let mut s = five_color_unfunded_setup(&[
             "Intrepid Adversary",
             "Plains",
@@ -791,12 +782,7 @@ mod intrepid_adversary {
         for source in sources {
             s.force_permanent_on_battlefield(0, source);
         }
-        let id = library_card(&mut s, 0, "Intrepid Adversary");
-        move_card(&mut s, id, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        s.pass_priority();
-        s.pass_priority();
-        s.pass_priority();
+        enter(&mut s);
         s
     }
 
@@ -805,11 +791,7 @@ mod intrepid_adversary {
         s.assert_exact_restore(|s| choose_mode(s, count));
         if payment == ManaPayment::Manual {
             assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-            assert!(!s
-                .action_space()
-                .actions
-                .iter()
-                .any(|a| matches!(a, Action::Decline { .. })));
+            assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
             s.assert_exact_restore(pay_rest);
         } else {
             assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
@@ -844,7 +826,7 @@ mod intrepid_adversary {
         assert_eq!(valor(&s), 1);
         assert_eq!(s.life(0), 20);
         let tomb = s.battlefield_permanents_named(0, "Ancient Tomb")[0];
-        assert!(!crate::support::inspect::tapped(&s, tomb));
+        assert!(!tapped(&s, tomb));
     }
 
     #[test]
@@ -860,7 +842,7 @@ mod intrepid_adversary {
             assert_eq!(valor(&s), 0);
             assert_eq!(s.life(0), 20);
             let land = s.battlefield_permanents_named(0, source)[0];
-            assert!(!crate::support::inspect::tapped(&s, land));
+            assert!(!tapped(&s, land));
         }
     }
 
@@ -871,13 +853,8 @@ mod intrepid_adversary {
         use managym::state::game_object::Target;
         let mut s = five_color_setup(&["Intrepid Adversary", "Gray Ogre", "Swords to Plowshares"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let id = library_card(&mut s, 0, "Intrepid Adversary");
         s.set_player_mana_pool(0, "WWWW");
-        move_card(&mut s, id, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        s.pass_priority();
-        s.pass_priority();
-        s.pass_priority();
+        enter(&mut s);
         choose_mode(&mut s, 2);
         settle(&mut s);
         assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));

@@ -1504,16 +1504,12 @@ including temporary bonuses.
 
 Resolving optional costs use `Effect::OptionalPayment` and `PaymentProgress`.
 Their [ownership and authoring contract](../docs/engine.md#resolution-contracts)
-covers ordinary mana, repeatable mana, life and waterbend without a card-specific
-decision. Repeatable mana `Effect::OptionalPayment` (such as Intrepid Adversary)
-and `OptionalManaPaymentX` (such as Wildborn Preserver) both choose an
-affordable count or decline. Repetition counts start at one. X may start at
-zero, which still counts as paying. Both check all legal mana abilities, then
-commit the full scaled mana cost (`N × unit` or `{X}`) as one `PaymentProgress`
-with no second pay-or-decline step. Their `WhenYouDo` branch creates a distinct
-occurrence retaining `TimesPaid` or X; `TargetRequirement.total_mana_value_at_most`
-bounds the whole chosen clause, including retargeting. Named searches retain native permission to inspect the searched
-zones only during the instruction; semantic capture uses that permission too.
+covers mana, life and waterbend. For [repeatable mana costs and X](#manual-mana-sources),
+the payer chooses an affordable count or declines. A `WhenYouDo` trigger
+retains `TimesPaid` or X. `TargetRequirement.total_mana_value_at_most` bounds
+the whole chosen clause, including retargeting. Named searches retain native
+permission to inspect the searched zones only during the instruction. Semantic
+capture uses that permission too.
 
 Mana offers and waterbend affordability ask whether payment can finish.
 Automatic production uses an executable witness from `flow/mana.rs`.
@@ -2289,11 +2285,9 @@ While a single-cost resolution payment such as ward can still be declined, the
 payer may float mana before declining. Paying still requires enough life for the
 full cost when the player commits to it.
 
-Repeatable mana optional payments and `OptionalManaPaymentX` choose the count
-first (evaluated against all legal mana abilities, including multi-mana and
-damage-dealing sources) and commit the combined cost in one step. For example,
-when Intrepid Adversary's enters trigger resolves with an untapped Ancient Tomb
-and two untapped Plains at 20 life, the count prompt offers:
+For repeatable mana costs, choose how many times to pay before selecting
+sources. With Ancient Tomb and two Plains untapped at 20 life, Intrepid
+Adversary offers these choices when its enters trigger resolves.
 
 ```text
 0  ChooseMode  Pay {1}{W} (1 time)
@@ -2301,17 +2295,20 @@ and two untapped Plains at 20 life, the count prompt offers:
 2  Decline
 ```
 
-Choosing action 1 commits `{2}{W}{W}` as one payment (no second `Decline`):
-under `mana_payment="auto"`, the engine taps Ancient Tomb (2 damage) and both
-Plains immediately. Under `mana_payment="manual"`, only mana activations that
-keep `{2}{W}{W}` payable are offered until automatic mana covers the remainder.
-The reflexive trigger adds two valor counters when it resolves, after players
-have a chance to respond. Choosing action 0 commits
-`{1}{W}`, so `"auto"` taps the two Plains and leaves Ancient Tomb untapped at 20
-life. On an unpayable board (Ancient Tomb alone or a single Plains), only
-`Decline` is legal, leaving lands untapped with no reflexive trigger.
-`OptionalManaPaymentX` (such as Wildborn Preserver with Ancient Tomb and a
-Forest, offering `X = 0..=3` plus `Decline`) follows the same one-step commit.
+Choosing action 1 commits `{2}{W}{W}`. With `mana_payment="auto"`, the engine
+taps Ancient Tomb (2 damage) and both Plains. Choosing action 0 costs only
+`{1}{W}`, so the engine taps both Plains and leaves Ancient Tomb untapped.
+With `mana_payment="manual"`, you can activate sources that keep the full cost
+payable. With trivial skipping disabled, even a lone `PayCost` appears.
+You can decline only at the count prompt.
+
+The reflexive trigger adds one valor counter per payment after players have a
+chance to respond. With Ancient Tomb alone, only `Decline` is available and
+there is no reflexive trigger.
+
+`OptionalManaPaymentX` works the same way. With Ancient Tomb and a Forest,
+Wildborn Preserver offers X from zero through three. Paying zero still creates
+the reflexive trigger.
 
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat

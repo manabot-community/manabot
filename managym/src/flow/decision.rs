@@ -2078,7 +2078,8 @@ impl SuspendedResolution {
     }
 }
 
-pub(crate) fn payment_x_cost(unit: Option<&ManaCost>, count: u8) -> Option<ManaCost> {
+pub(crate) fn payment_x_cost(unit: Option<&ManaCost>, count: impl TryInto<u8>) -> Option<ManaCost> {
+    let count = count.try_into().ok()?;
     let Some(unit) = unit else {
         return Some(ManaCost::default().with_generic(count));
     };

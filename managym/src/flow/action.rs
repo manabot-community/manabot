@@ -996,7 +996,7 @@ impl Game {
                 unit: Some(unit), ..
             } = &suspended.decision
             {
-                let cost = super::decision::payment_x_cost(Some(unit), mode.try_into().ok()?)?;
+                let cost = super::decision::payment_x_cost(Some(unit), mode)?;
                 let suffix = if mode == 1 { "" } else { "s" };
                 return Some(format!(
                     "Pay {} ({mode} time{suffix})",
