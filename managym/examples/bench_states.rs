@@ -3131,7 +3131,10 @@ fn run(
         {
             continue;
         }
-        let private = (recipe.state.as_str(), checkpoint) == ("taste-exile", "settled");
+        let private = matches!(
+            (recipe.state.as_str(), checkpoint),
+            ("taste-exile" | "jar-hands", "settled")
+        );
         if layer == "hypothesize" && !private
             || layer == "policy-viewers"
                 && !private
