@@ -3080,6 +3080,51 @@ fn tamiyo_seasoned_scholar_emblem_and_necrodominance_apply_in_timestamp_order() 
     }
 }
 
+/// Ruling [2024-06-07]: the back face's color indicator makes Tamiyo green and blue.
+#[test]
+fn tamiyo_seasoned_scholar_is_green_and_blue() {
+    use managym::state::mana::Color;
+    let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest"]);
+    let walker = scholar_at_seven(&mut s);
+    let colors = s.game().characteristics(walker).colors.clone();
+    assert_eq!(colors, [Color::Blue, Color::Green].into_iter().collect());
+}
+
+/// +2: a creature attacking its controller's opponent gets -1/-0; the trigger
+/// is not limited to the turn it was activated.
+#[test]
+fn tamiyo_seasoned_scholar_plus_two_shrinks_creatures_attacking_you() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest", "Gray Ogre"]);
+    let walker = scholar_at_seven(&mut s);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    s.assert_life(0, 19);
+}
+
+/// -3: a green card returned this way adds one mana of any color, not five.
+#[test]
+fn tamiyo_seasoned_scholar_minus_three_adds_one_mana_for_a_green_card_only() {
+    use crate::support::game::plant_in_graveyard;
+    for (card, mana) in [("Giant Growth", 1), ("Lightning Bolt", 0)] {
+        let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest", card]);
+        let walker = scholar_at_seven(&mut s);
+        let spell = plant_in_graveyard(&mut s, 0, card);
+        activate(&mut s, walker, 1);
+        assert!(s.choose_target(Target::GraveyardCard(spell)));
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand), "{card}");
+        assert_eq!(s.game().state.players[0].mana_pool.total(), mana, "{card}");
+    }
+}
+
 mod nethergoyf {
     use super::*;
     use crate::support::{
