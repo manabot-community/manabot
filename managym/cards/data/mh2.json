@@ -107,6 +107,41 @@
     "text_box": "Whenever Carth enters or a planeswalker you control dies, look at the top seven cards of your library. You may reveal a planeswalker card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nPlaneswalkers' loyalty abilities you activate cost an additional [+1] to activate."
   },
   {
+    "key": "mh2.damn",
+    "scryfall_id": "efeae088-9ac5-4d2f-a15c-d8675a471ac5",
+    "name": "Damn",
+    "mana_cost": "{B}{B}",
+    "types": ["Sorcery"],
+    "alternative_costs": [{"Overload": "{2}{W}{W}"}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "cant_regenerate": true
+      }
+    ],
+    "inset": {
+      "Overload": {
+        "name": "Damn",
+        "mana_cost": "{B}{B}",
+        "types": ["Sorcery"],
+        "alternative_costs": [{"Overload": "{2}{W}{W}"}],
+        "spell_effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+            },
+            "cant_regenerate": true
+          }
+        ],
+        "text_box": "Destroy target creature. A creature destroyed this way can't be regenerated.\nOverload {2}{W}{W} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+      }
+    },
+    "text_box": "Destroy target creature. A creature destroyed this way can't be regenerated.\nOverload {2}{W}{W} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
     "key": "mh2.dauthi_voidwalker",
     "scryfall_id": "dce5db87-4a78-4b8d-b5c2-918ccd1ba4e3",
     "name": "Dauthi Voidwalker",
@@ -157,6 +192,95 @@
       }
     ],
     "text_box": "Shadow (This creature can block or be blocked by only creatures with shadow.)\nIf a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it.\n{T}, Sacrifice this creature: Choose an exiled card an opponent owns with a void counter on it. You may play it this turn without paying its mana cost."
+  },
+  {
+    "key": "mh2.dragon_s_rage_channeler",
+    "scryfall_id": "4ced112a-e775-4f97-97b3-74877e9dce12",
+    "name": "Dragon's Rage Channeler",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Shaman"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"AddKeywords": ["flying"]},
+          {"GrantStatic": {"static": "Restriction", "scope": "This", "kind": "AttacksEachCombat"}}
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast a noncreature spell, surveil 1. (Look at the top card of your library. You may put that card into your graveyard.)\nDelirium — As long as there are four or more card types among cards in your graveyard, this creature gets +2/+2, has flying, and attacks each combat if able."
+  },
+  {
+    "key": "mh2.endurance",
+    "scryfall_id": "eb0e0404-4846-4891-acfa-bd0951ecf9c6",
+    "name": "Endurance",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Incarnation"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["reach", "flash"],
+    "alternative_costs": [{"Evoke": {"cost": "ExileFromHand", "colors_any": ["Green"]}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "max": 1},
+              "effects": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": {"select": "ZoneOf", "player": "Target", "zone": "Graveyard"},
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"CastWithKeyword": "Evoke"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "Flash\nReach\nWhen this creature enters, up to one target player puts all the cards from their graveyard on the bottom of their library in a random order.\nEvoke—Exile a green card from your hand."
   },
   {
     "key": "mh2.fury",
@@ -218,6 +342,40 @@
     "text_box": "Hexproof from monocolored\nWhenever you cast a multicolored spell, create a 4/4 red and white Golem artifact creature token."
   },
   {
+    "key": "mh2.grief",
+    "scryfall_id": "e6befbc4-1320-4f26-bd9f-b1814fedda10",
+    "name": "Grief",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Incarnation"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "alternative_costs": [{"Evoke": {"cost": "ExileFromHand", "colors_any": ["Black"]}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "RevealHandDiscardChosen",
+              "player": {"Target": {"players": "Opponent"}},
+              "predicate": {"none_of": [{"card_type": "Land"}]}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"CastWithKeyword": "Evoke"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "Menace\nWhen this creature enters, target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nEvoke—Exile a black card from your hand."
+  },
+  {
     "key": "mh2.harmonic_prodigy",
     "scryfall_id": "22579ac0-ad3f-4000-a65a-46a17a7f1aa5",
     "name": "Harmonic Prodigy",
@@ -259,6 +417,101 @@
       }
     ],
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nIf a triggered ability of a Shaman or another Wizard you control triggers, that ability triggers an additional time."
+  },
+  {
+    "key": "mh2.ignoble_hierarch",
+    "scryfall_id": "aba51852-af8f-49d8-8fb6-22d52a1742b8",
+    "name": "Ignoble Hierarch",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Shaman"],
+    "power": 0,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Object",
+            "attackers": "Alone"
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Exalted (Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.)\n{T}: Add {B}, {R}, or {G}."
+  },
+  {
+    "key": "mh2.lose_focus",
+    "scryfall_id": "985bdb0c-ce6c-4506-8163-76f3b2fdf5fb",
+    "name": "Lose Focus",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "additional_costs": [{"Replicate": "{U}"}],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{2}"}
+      }
+    ],
+    "text_box": "Replicate {U} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target spell unless its controller pays {2}."
+  },
+  {
+    "key": "mh2.mine_collapse",
+    "scryfall_id": "56e2e8b5-660d-4469-a4fe-2367dfadb709",
+    "name": "Mine Collapse",
+    "mana_cost": "{3}{R}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"cost": "Sacrifice", "predicate": {"subtype": "Mountain"}},
+          "condition": "YourTurn"
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 5,
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      }
+    ],
+    "text_box": "If it's your turn, you may sacrifice a Mountain rather than pay this spell's mana cost.\nMine Collapse deals 5 damage to target creature or planeswalker."
   },
   {
     "key": "mh2.power_depot",
@@ -682,6 +935,43 @@
     "text_box": "Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nFlashback {2}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
+    "key": "mh2.subtlety",
+    "scryfall_id": "701256d5-1389-48b7-9581-d6037209bd06",
+    "name": "Subtlety",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Incarnation"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying", "flash"],
+    "alternative_costs": [{"Evoke": {"cost": "ExileFromHand", "colors_any": ["Blue"]}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"], "card_types_any": ["Creature", "Planeswalker"]},
+                "max": 1
+              },
+              "effects": [{"effect": "OwnerPutsIntoLibrary", "top": true}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"CastWithKeyword": "Evoke"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhen this creature enters, choose up to one target creature spell or planeswalker spell. Its owner puts it on their choice of the top or bottom of their library.\nEvoke—Exile a blue card from your hand."
+  },
+  {
     "key": "mh2.sudden_edict",
     "scryfall_id": "57cc8aeb-221d-46a1-b03f-df8499bba26d",
     "name": "Sudden Edict",
@@ -740,6 +1030,45 @@
       }
     ],
     "text_box": "Landfall — Whenever a land you control enters, create a Food token or a Treasure token. (Food is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\" Treasure is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "mh2.unholy_heat",
+    "scryfall_id": "2b73d294-6ab1-4051-9b0f-d8e335d37674",
+    "name": "Unholy Heat",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "then": [
+          {
+            "effect": "DealDamage",
+            "amount": 6,
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker"]
+            }
+          }
+        ],
+        "otherwise": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+      }
+    ],
+    "text_box": "Unholy Heat deals 2 damage to target creature or planeswalker.\nDelirium — Unholy Heat deals 6 damage instead if there are four or more card types among cards in your graveyard."
   },
   {
     "key": "mh2.verdant_command",

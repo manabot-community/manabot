@@ -1,2 +1,3 @@
 mh3.furnace_hellkite
 mh3.warren_soultrader
+mh3.malevolent_rumble

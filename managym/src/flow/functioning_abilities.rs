@@ -190,6 +190,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::MayNotUntap
+        | StaticAbility::MayExertAsAttacks { .. }
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }
         | StaticAbility::SpellsHaveConspire { .. }
@@ -217,7 +218,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         TriggerCondition::YouCycleThis => FunctionZones::AllZones,
         TriggerCondition::WasCast { condition }
         | TriggerCondition::WasCreated { condition }
-        | TriggerCondition::OnceEachTurn { condition }
+        | TriggerCondition::OnceEachTurn { condition, .. }
         | TriggerCondition::FromZone { condition, .. }
         | TriggerCondition::EnteredOrCastFrom { condition, .. }
         | TriggerCondition::Prepared { condition }
@@ -266,6 +267,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::DealsCombatDamage { .. }
         | TriggerCondition::LeavesGraveyard { .. }
         | TriggerCondition::PutIntoExile { .. }
+        | TriggerCondition::PutIntoLibrary
         | TriggerCondition::DealsDamage { .. }
         | TriggerCondition::IsDealtDamage { .. }
         | TriggerCondition::PlaysExiledWithThis { .. }
@@ -1120,7 +1122,9 @@ mod tests {
             .announce_spell_on_stack(PlayerId(0), spell_card, CastChoices::default())
             .unwrap();
         assert!(game.static_ability_functions(spell_on_stack, &StaticAbility::CantBeCountered));
-        let mut batch = game.counter_spells([spell_on_stack], None, |_| false);
+        let mut batch = game.counter_spells([spell_on_stack], None, |_| {
+            crate::flow::resolution::CounterFate::Graveyard
+        });
         let _ = game.advance_event_batch(&mut batch, None);
         assert_eq!(
             game.state.zones.zone_of(spell_on_stack),

@@ -360,6 +360,7 @@ pub(super) struct StateReads {
     pub tapped: bool,
     pub life: bool,
     pub combat: bool,
+    /// Speed and venture progress (`dungeon_mut` shares its revision).
     pub speed: bool,
     pub counters: bool,
     /// The current phase and step, which move without any other write.
@@ -1402,7 +1403,7 @@ impl ReadSet {
                 self.condition_history(condition);
             }
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
-            Condition::HasMaxSpeed => self.state.speed = true,
+            Condition::HasMaxSpeed | Condition::CompletedDungeon => self.state.speed = true,
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
             Condition::ObjectsShareColor { of } | Condition::ObjectsShareCardType { of } => {
                 let field = if matches!(condition, Condition::ObjectsShareColor { .. }) {
@@ -1427,6 +1428,7 @@ impl ReadSet {
             | Condition::OwnsMeldPair { .. }
             | Condition::Always { .. }
             | Condition::HasEnduringStory { .. }
+            | Condition::HasCitysBlessing
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
             | Condition::GiftPromised
@@ -5099,6 +5101,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::MayNotUntap
+        | StaticAbility::MayExertAsAttacks { .. }
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }
         | StaticAbility::SpellsHaveConspire { .. }
@@ -5244,8 +5247,12 @@ fn build_source_plan(
                 Modification::GrantActivated(Box::new(tap_for_mana(Effect::any_color_mana()))),
             );
         }
-        StaticAbility::HasActivatedAbilitiesOf { source, predicate } => {
-            plan.scope = StaticScope::This;
+        StaticAbility::HasActivatedAbilitiesOf {
+            source,
+            predicate,
+            scope,
+        } => {
+            plan.scope = scope.clone();
             plan.parts.push((
                 Layer::Ability,
                 Operation::InheritedActivated {

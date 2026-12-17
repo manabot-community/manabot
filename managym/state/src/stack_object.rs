@@ -773,6 +773,14 @@ impl StackObject {
         matches!(self, Self::TriggeredAbility(trigger) if trigger.follows_departure)
     }
 
+    /// The triggering event's object for a triggered ability (CR 603.3d).
+    pub fn context(&self) -> Option<Target> {
+        match self {
+            Self::TriggeredAbility(trigger) => trigger.context,
+            Self::Spell(_) | Self::ActivatedAbility(_) => None,
+        }
+    }
+
     /// The objects a triggered ability's event bound as "those" subjects.
     pub fn remembered(&self) -> &[ObjectBinding] {
         match self {
@@ -838,7 +846,11 @@ impl TriggerOccurrence {
         let set = match self.inline.as_deref().map(|inline| &inline.event) {
             None => AbilitySet::Printed(face?),
             Some(TriggerCarrier::Condition(_)) => AbilitySet::Acquired(self.acquired?),
-            Some(TriggerCarrier::Delayed | TriggerCarrier::Reflexive) => return None,
+            Some(
+                TriggerCarrier::Delayed
+                | TriggerCarrier::Reflexive
+                | TriggerCarrier::DungeonRoom(..),
+            ) => return None,
         };
         Some(AbilityKey {
             source: self.source_object()?,

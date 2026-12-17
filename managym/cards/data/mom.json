@@ -28,6 +28,32 @@
     "text_box": "Elspeth's Smite deals 3 damage to target attacking or blocking creature. If that creature would die this turn, exile it instead."
   },
   {
+    "key": "mom.faerie_mastermind",
+    "scryfall_id": "52d3005f-a1c7-4ef5-911f-ccc0752f4181",
+    "name": "Faerie Mastermind",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "Opponent", "nth": 2},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{U}",
+        "effects": [{"effect": "DrawCards", "who": "EachPlayer", "count": 1}]
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhenever an opponent draws their second card each turn, you draw a card.\n{3}{U}: Each player draws a card."
+  },
+  {
     "key": "mom.ghalta_and_mavren",
     "scryfall_id": "a9ec900f-1e31-4440-a75a-20b256734d5b",
     "name": "Ghalta and Mavren",

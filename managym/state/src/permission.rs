@@ -287,6 +287,14 @@ pub enum PlayKeyword {
     /// Dash (CR 702.109a): the spell was cast for its dash cost, so a
     /// creature has haste and returns to its owner's hand at the next end step.
     Dash,
+    /// Bestow (CR 702.103a): the spell was cast for its bestow cost, so it is
+    /// an Aura spell and, while attached, an Aura permanent.
+    Bestow,
+    /// Impending (CR 702.176a): the spell was cast for its impending cost, so
+    /// the permanent enters with time counters and is no creature while it has one.
+    Impending,
+    /// Emerge (CR 702.119a): the spell was cast by sacrificing a permanent.
+    Emerge,
     /// Harmonize (CR 702.180a): cast from the graveyard, optionally tapping a
     /// creature to reduce the generic cost by its power.
     Harmonize,
@@ -305,7 +313,7 @@ pub enum PlayKeyword {
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 20] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -317,6 +325,9 @@ impl PlayKeyword {
         Self::Warp,
         Self::Evoke,
         Self::Dash,
+        Self::Bestow,
+        Self::Impending,
+        Self::Emerge,
         Self::Harmonize,
         Self::BeamMeUp,
         Self::Suspend,

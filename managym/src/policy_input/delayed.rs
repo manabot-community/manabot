@@ -81,9 +81,19 @@ fn borrowed_delayed_predicates_preserve_printed_programs() {
             DelayedEvent::OnYourNextTurn(condition()),
             DelayedTriggerEvent::OnTurn {
                 turn: 3,
+                any_player: false,
                 condition: condition(),
             },
             10,
+        ),
+        (
+            DelayedEvent::OnNextTurn(condition()),
+            DelayedTriggerEvent::OnTurn {
+                turn: 3,
+                any_player: true,
+                condition: condition(),
+            },
+            7,
         ),
     ] {
         assert_eq!(

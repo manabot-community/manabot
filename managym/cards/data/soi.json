@@ -273,6 +273,25 @@
     "text_box": "At the beginning of each player's end step, that player draws a card. If the player is your opponent and has four or more cards in hand, this enchantment deals 2 damage to that player."
   },
   {
+    "key": "soi.thraben_inspector",
+    "scryfall_id": "d140c3b7-ca78-483d-baeb-307b624fea8b",
+    "name": "Thraben Inspector",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "soi.tireless_tracker",
     "scryfall_id": "ee8e9928-d9b2-4570-adb8-44b34115decd",
     "name": "Tireless Tracker",

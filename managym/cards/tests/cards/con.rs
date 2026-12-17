@@ -288,3 +288,60 @@ fn crucible_rotting_rats_unearth_replaces_bounce_but_allows_an_exile_and_return(
     settle(&mut s);
     assert_eq!(permanent_of(&s, rat), Some(returned));
 }
+
+/// Noble Hierarch (CR 702.83a): exalted gives a lone attacker +1/+1 for each instance
+/// and taps for any of GWU, and no other color.
+mod noble_hierarch {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_to_hand},
+        play::{attack_with, attack_with_group, castable, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    #[test]
+    fn a_lone_attacker_gets_plus_one_plus_one_per_instance() {
+        for (attackers, hierarchs, expected) in [(1, 1, (3, 3)), (2, 1, (2, 2)), (1, 2, (4, 4))] {
+            let mut s = five_color_setup(&["Noble Hierarch", "Gray Ogre", "Hill Giant"]);
+            for _ in 0..hierarchs {
+                s.force_permanent_on_battlefield(0, "Noble Hierarch");
+            }
+            let ogres =
+                ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
+            for ogre in ogres {
+                clear_summoning_sickness(&mut s, ogre);
+            }
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            if attackers == 1 {
+                attack_with(&mut s, ogres[0]);
+            } else {
+                attack_with_group(&mut s, &ogres);
+            }
+            settle(&mut s);
+            assert_eq!(s.game().characteristics(ogres[0]).pt(), expected);
+        }
+    }
+
+    #[test]
+    fn counts_declared_attackers_only() {
+        crate::support::cards::exalted_counts_declared_attackers("Noble Hierarch");
+    }
+
+    #[test]
+    fn taps_for_exactly_its_three_colors() {
+        for (color, spell) in [
+            ('W', "Healer's Hawk"),
+            ('U', "Wind Drake"),
+            ('B', "Typhoid Rats"),
+            ('R', "Raging Goblin"),
+            ('G', "Llanowar Elves"),
+        ] {
+            let mut s = five_color_setup(&["Noble Hierarch", spell]);
+            let hierarch = s.force_permanent_on_battlefield(0, "Noble Hierarch");
+            clear_summoning_sickness(&mut s, hierarch);
+            // Wind Drake is {2}{U}: the pool pays its generic part.
+            s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
+            let id = move_to_hand(&mut s, spell);
+            assert_eq!(castable(&mut s, id), "GWU".contains(color), "{color}");
+        }
+    }
+}

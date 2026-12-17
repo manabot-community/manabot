@@ -1284,3 +1284,28 @@ fn companion_admission_uses_the_declaration_after_hidden_resampling() {
         if reason.contains("companion"))
     );
 }
+
+/// Judge Q&A 3870#q2: a Limited game's forty-card minimum makes sixty main-deck
+/// cards enough for Yorion, so a possible world is checked against the game's
+/// own floor rather than the Constructed one.
+#[test]
+fn companion_admission_uses_the_games_minimum_deck_size() {
+    let name = "Yorion, Sky Nomad";
+    let mut game = game(&[("Forest", 60)], &[(name, 1)]);
+    let definition = default_content_pack().definition_id(name).unwrap();
+    let card = game.state.players[OWNER.0].sideboard[0];
+    game.state.players[OWNER.0].companion =
+        Some(crate::state::player::Companion { card, definition });
+    game.move_object(game.state.object_of(card), ZoneType::Hand);
+    game.remember_sideboard_card(OWNER, definition);
+    let known = game.known_decklist(VIEWER).unwrap();
+    let deck = Deck::new(counts(&[("Forest", 60)]), counts(&[(name, 1)]));
+
+    game.state.minimum_deck_size = 40;
+    known.admit(&game, &deck).unwrap();
+    game.state.minimum_deck_size = 60;
+    assert!(
+        matches!(known.admit(&game, &deck), Err(HypothesisError::InvalidDeck(reason))
+        if reason.contains("companion"))
+    );
+}

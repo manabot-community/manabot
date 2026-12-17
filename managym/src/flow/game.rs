@@ -108,6 +108,8 @@ pub struct GameState {
     pub format: Option<std::sync::Arc<crate::state::player::FormatRules>>,
     pub procedure: GameProcedure,
     pub disclosure: crate::state::player::DecklistDisclosure,
+    /// Smallest main deck the event allows (see `GameSetup::minimum_deck_size`).
+    pub minimum_deck_size: u16,
     /// Immutable physical cards, in deal order, including both sideboards.
     pub cards: CardVec,
     /// Every object a game has made: its cards, tokens and copies of spells,
@@ -177,6 +179,7 @@ impl GameState {
             procedure,
             format,
             disclosure,
+            minimum_deck_size,
             cards,
             objects,
             permanents,
@@ -212,6 +215,7 @@ impl GameState {
             procedure: procedure.clone(),
             format: format.clone(),
             disclosure: disclosure.clone(),
+            minimum_deck_size: *minimum_deck_size,
             cards: cards.clone(),
             objects: objects.clone(),
             permanents: permanents.clone(),
@@ -515,6 +519,9 @@ pub struct CastChoices {
     pub x: u8,
     /// The creature a harmonize cast taps (CR 702.180b).
     pub harmonize: HarmonizeTap,
+    /// The permanent an emerge cast sacrifices (CR 702.119a), chosen at
+    /// CR 601.2b and sacrificed at CR 601.2h.
+    pub emerge: Option<ObjectId>,
     /// The selected additional-cost branch, if the spell offered a choice.
     pub additional_cost: Option<usize>,
     /// Chosen bullets for pricing modal spells, one bit per printed bullet.
@@ -553,6 +560,7 @@ impl serde::Serialize for CastChoices {
             alternative,
             x,
             harmonize,
+            emerge,
             additional_cost,
             priced_modes,
             hybrid,
@@ -593,6 +601,9 @@ impl serde::Serialize for CastChoices {
         }
         if !harmonize.is_unchosen() {
             fields.serialize_field("harmonize", harmonize)?;
+        }
+        if let Some(emerge) = emerge {
+            fields.serialize_field("emerge", &crate::state::game_object::Exact(emerge))?;
         }
         if additional_cost.is_some() {
             fields.serialize_field("additional_cost", additional_cost)?;
@@ -929,6 +940,15 @@ pub enum PendingChoice {
         #[serde(flatten)]
         cast: CastChoices,
     },
+    /// Which permanent an emerge cast sacrifices (CR 702.119a): chosen
+    /// after the other cost announcements and before targets.
+    EmergeSacrifice {
+        player: PlayerId,
+        #[serde(rename = "card")]
+        object: ObjectId,
+        #[serde(flatten)]
+        cast: CastChoices,
+    },
     AnnounceHybrid {
         player: PlayerId,
         object: ObjectId,
@@ -1035,6 +1055,7 @@ impl PendingChoice {
             | Self::CastCostChoice { player, .. }
             | Self::AdditionalCost { player, .. }
             | Self::HarmonizeTap { player, .. }
+            | Self::EmergeSacrifice { player, .. }
             | Self::ActivationX { player, .. }
             | Self::ActivationHybrid { player, .. }
             | Self::ActivationUnattach { player, .. }
@@ -1085,7 +1106,7 @@ pub(crate) struct Revisions {
     pub tapped_and_combat: u32,
     pub triggers: u32,
     pub life: u32,
-    /// Player speed and the turn's current step: one counter keeps
+    /// Player speed, venture progress and the turn's current step: one counter keeps
     /// `DerivedCache` inside its ceiling.
     pub speed_and_step: u32,
     pub counters: u32,
@@ -1695,6 +1716,16 @@ impl TrackedState {
         self.note_write();
         self.revisions.speed_and_step += 1;
         &mut self.state.players[player.0].speed
+    }
+
+    /// A player's venture marker and completed dungeons (CR 309.7).
+    pub(crate) fn dungeon_mut(
+        &mut self,
+        player: PlayerId,
+    ) -> &mut crate::state::dungeon::PlayerDungeon {
+        self.note_sba_write(|_| true);
+        self.revisions.speed_and_step += 1;
+        &mut self.state.players[player.0].dungeon
     }
 
     /// Record a committed life change in turn history. Returns the turn's

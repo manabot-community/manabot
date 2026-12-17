@@ -1232,6 +1232,7 @@ impl TargetAudit {
                 | Effect::Paradigm
                 | Effect::ChangeTarget { .. }
                 | Effect::Learn
+                | Effect::LookAt { .. }
                 | Effect::CounterUnlessPays { .. }
                 | Effect::Earthbend { .. }
                 | Effect::AddMana { .. }
@@ -1246,6 +1247,8 @@ impl TargetAudit {
                 | Effect::AddManaOfType { .. }
                 | Effect::AddSpellEntryCounters { .. }
                 | Effect::MoveCounters { .. }
+                | Effect::VentureIntoTheDungeon
+                | Effect::EnterRoom { .. }
                 | Effect::DealDamage { .. } => {}
             }
             self.current = at;
@@ -1415,6 +1418,7 @@ fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
         &[
             Effect::declare_target(clause),
             Effect::TakeExtraTurn {
+                who: PlayerSelector::You,
                 during: vec![reads_target()],
             },
         ],
@@ -2909,6 +2913,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Voice of Victory",
             "War Effort",
             "Wiccan, Rising Magician",
+            "Yorion, Sky Nomad",
             "Zurgo's Vanguard",
             "Zurgo, Thunder's Decree",
         ],
@@ -2949,6 +2954,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Archangel Avacyn",
             "Firion, Wild Rose Warrior",
             "The Eagles Are Coming!",
+            "Urza's Bauble",
         ],
     ),
     (

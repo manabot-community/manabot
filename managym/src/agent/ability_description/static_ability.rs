@@ -184,7 +184,11 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             "Each {} you control has ‘{{T}}: Add one mana of any color’",
             predicate_description(predicate, "permanent")
         ),
-        StaticAbility::HasActivatedAbilitiesOf { source, predicate } => {
+        StaticAbility::HasActivatedAbilitiesOf {
+            source,
+            predicate,
+            scope,
+        } => {
             let cards = predicate_description(predicate, "cards");
             let source = match source {
                 InheritedAbilitySource::ExiledWithSource => "exiled with it",
@@ -194,7 +198,8 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 }
                 InheritedAbilitySource::Graveyard(Actor::AnyPlayer) => "in all graveyards",
             };
-            format!("This has all activated abilities of all {cards} {source}")
+            let subject = capitalized(scope_subject(scope).0);
+            format!("{subject} has all activated abilities of all {cards} {source}")
         }
         StaticAbility::BlockRestriction(restriction) => modification_sentence(
             TriggerText::symbolic("permanent"),
@@ -387,6 +392,10 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                     "{} entering causes {ability} to trigger",
                     scope_subject(entering).0
                 ),
+                Some(AdditionalTriggerEvent::EntersOrLeaves(moving)) => format!(
+                    "{} entering or leaving the battlefield causes {ability} to trigger",
+                    scope_subject(moving).0
+                ),
             };
             while_condition(
                 condition.as_ref(),
@@ -398,6 +407,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             capitalized(scope_subject(scope).0),
             triggered_ability_description(ability, "attached permanent")
         ),
+        StaticAbility::MayExertAsAttacks { .. } => "You may exert this creature as it attacks".into(),
         StaticAbility::MayNotUntap => {
             "You may choose not to untap this during your untap step".into()
         }
@@ -449,6 +459,15 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 AlternativeCost::Sneak(cost) => format!("have sneak {}", cost_description(cost)),
                 AlternativeCost::WebSlinging(cost) => {
                     format!("have web-slinging {}", cost_description(cost))
+                }
+                AlternativeCost::Bestow(cost) => format!("have bestow {}", cost_description(cost)),
+                AlternativeCost::Emerge { cost, from } => format!(
+                    "have emerge {} from {}",
+                    cost_description(cost),
+                    with_indefinite_article(&predicate_description(from, "permanent"))
+                ),
+                AlternativeCost::Impending(cost) => {
+                    format!("have impending {}", cost_description(cost))
                 }
                 AlternativeCost::Cleave(cost) => format!("have cleave {}", cost_description(cost)),
                 AlternativeCost::Overload(cost) => {

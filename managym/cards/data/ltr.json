@@ -1,5 +1,109 @@
 [
   {
+    "key": "ltr.bill_the_pony",
+    "scryfall_id": "9ac68519-ed7f-4f38-9549-c02975f88eed",
+    "name": "Bill the Pony",
+    "mana_cost": "{3}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Horse"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"subtype": "Food"}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"CreatureRule": "AssignDamageWithToughness"},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When Bill the Pony enters, create two Food tokens. (They're artifacts with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nSacrifice a Food: Until end of turn, target creature you control assigns combat damage equal to its toughness rather than its power."
+  },
+  {
+    "key": "ltr.gandalf_the_white",
+    "scryfall_id": "e384c20b-d0c1-4781-9d11-e89e5a6bf3fc",
+    "name": "Gandalf the White",
+    "mana_cost": "{3}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Avatar", "Wizard"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["flash"],
+    "statics": [
+      {
+        "static": "CastSpellsAsThoughFlash",
+        "predicate": {"any_of": [{"supertype": "Legendary"}, {"card_type": "Artifact"}]}
+      },
+      {
+        "static": "TriggersAdditionalTime",
+        "scope": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "on": {
+          "EntersOrLeaves": {
+            "Matching": {
+              "predicate": {"any_of": [{"supertype": "Legendary"}, {"card_type": "Artifact"}]}
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flash\nYou may cast legendary spells and artifact spells as though they had flash.\nIf a legendary permanent or an artifact entering or leaving the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
+  },
+  {
+    "key": "ltr.gandalfs_sanction",
+    "scryfall_id": "8ebf2a25-9bee-4146-af83-f22aab6db2a8",
+    "name": "Gandalf's Sanction",
+    "mana_cost": "{1}{U}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "any_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]
+            }
+          }
+        },
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "excess_to_controller": true
+      }
+    ],
+    "text_box": "Gandalf's Sanction deals X damage to target creature, where X is the number of instant and sorcery cards in your graveyard. Excess damage is dealt to that creature's controller instead."
+  },
+  {
     "key": "ltr.lotho_corrupt_shirriff",
     "scryfall_id": "69d97af0-8af0-4124-b56f-2633d34e5574",
     "name": "Lotho, Corrupt Shirriff",
@@ -23,6 +127,72 @@
     "text_box": "Whenever a player casts their second spell each turn, you lose 1 life and create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "ltr.oliphaunt",
+    "scryfall_id": "6989018c-37b1-4282-a4af-9cc97f160b4d",
+    "name": "Oliphaunt",
+    "mana_cost": "{5}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elephant"],
+    "power": 6,
+    "toughness": 4,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["trample"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Mountain"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\nWhenever this creature attacks, another target creature you control gets +2/+0 and gains trample until end of turn.\nMountaincycling {1} ({1}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)"
+  },
+  {
     "key": "ltr.reprieve",
     "scryfall_id": "1bd3fa8a-6c50-4f7f-9ae3-0810eec5e3db",
     "name": "Reprieve",
@@ -33,6 +203,25 @@
       {"effect": "DrawCards", "count": 1}
     ],
     "text_box": "Return target spell to its owner's hand.\nDraw a card."
+  },
+  {
+    "key": "ltr.stern_scolding",
+    "scryfall_id": "3ca1e1de-b916-445f-b3b2-0f4d0cc7ceeb",
+    "name": "Stern Scolding",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {
+          "select": "Target",
+          "zones": ["Stack"],
+          "any_of": [{"max_power": 2}, {"max_toughness": 2}],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Counter target creature spell with power or toughness 2 or less."
   },
   {
     "key": "ltr.the_bath_song",
@@ -72,5 +261,35 @@
       }
     ],
     "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Draw two cards, then discard a card.\nIII — Shuffle any number of target cards from your graveyard into your library. Add {U}{U}."
+  },
+  {
+    "key": "ltr.troll_of_khazad_dum",
+    "scryfall_id": "a6539e26-b63b-4725-9407-caaf451de084",
+    "name": "Troll of Khazad-dûm",
+    "mana_cost": "{5}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Troll"],
+    "power": 6,
+    "toughness": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Swamp"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": {"MinBlockers": 3}}],
+    "text_box": "This creature can't be blocked except by three or more creatures.\nSwampcycling {1} ({1}, Discard this card: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.)"
   }
 ]

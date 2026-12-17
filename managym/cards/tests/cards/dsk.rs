@@ -1,8 +1,15 @@
 //! Manifest Dread's private library choice and viewer-specific battlefield projection.
-use crate::support::game::{five_color_setup, pin_top};
+use crate::support::{
+    game::{five_color_setup, move_to_hand, pin_top},
+    inspect::{counters_of, permanent_of},
+    play::{cast_card, choose, pay_rest, resolve_top, settle},
+};
 use managym::{
-    agent::observation::Observation,
-    state::{game_object::PlayerId, player::DecklistDisclosure, zone::ZoneType},
+    agent::{action::Action, observation::Observation},
+    flow::turn::StepKind,
+    state::{
+        game_object::PlayerId, permanent::CounterKind, player::DecklistDisclosure, zone::ZoneType,
+    },
 };
 
 fn assert_anonymous_manifest(view: &Observation) {
@@ -901,6 +908,7 @@ fn granted_triggers_of_a_dead_manifest_stack_and_counter_without_its_printing() 
                 effects: vec![Effect::Counter {
                     what: ObjectSelector::target(TargetSpec::ability()),
                     exile_if: None,
+                    to: None,
                 }]
                 .into(),
                 ..Default::default()
@@ -1082,6 +1090,174 @@ fn split_up_destroys_only_the_chosen_tapped_or_untapped_cohort() {
         assert_eq!(died(tapped_card), tapped_dies);
         assert_eq!(died(untapped_card), !tapped_dies);
     }
+}
+
+/// Cast Overlord of the Balemurk for `impending` ({1}{B}) or its mana cost,
+/// resolve it and its enters trigger (declining the graveyard return).
+fn cast_overlord(
+    impending: bool,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
+    let mut s = five_color_setup(&["Overlord of the Balemurk"]);
+    let card = move_to_hand(&mut s, "Overlord of the Balemurk");
+    cast_card(&mut s, card);
+    if impending {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    } else {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let overlord = permanent_of(&s, card).expect("overlord entered");
+    (s, overlord)
+}
+
+/// CR 702.176a: an impending permanent enters with five time counters and is
+/// an Enchantment, not a creature or Avatar Horror, while it has one.
+#[test]
+fn overlord_cast_for_impending_is_a_noncreature_enchantment_with_five_time_counters() {
+    let (s, overlord) = cast_overlord(true);
+    assert_eq!(counters_of(&s, overlord, CounterKind::Time), 5);
+    let view = s.game().characteristics(overlord);
+    assert!(!view.is_creature());
+    assert!(view.types.is_enchantment());
+}
+
+/// A regular cast has no time counters and is the 5/5 creature.
+#[test]
+fn overlord_cast_normally_is_a_five_five_creature() {
+    let (s, overlord) = cast_overlord(false);
+    assert_eq!(counters_of(&s, overlord, CounterKind::Time), 0);
+    let view = s.game().characteristics(overlord);
+    assert!(view.is_creature() && view.has_subtype("Avatar"));
+    assert_eq!((view.power, view.toughness), (5, 5));
+}
+
+/// The end-step trigger removes one counter per turn of its controller and
+/// the last removal makes it a creature.
+#[test]
+fn overlord_impending_counts_down_on_its_controllers_end_step() {
+    let (mut s, overlord) = cast_overlord(true);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, overlord, CounterKind::Time), 4);
+    assert!(!s.game().characteristics(overlord).is_creature());
+    for _ in 0..4 {
+        s.advance_to_active_step(1, StepKind::End);
+        assert!(counters_of(&s, overlord, CounterKind::Time) > 0);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+    }
+    assert_eq!(counters_of(&s, overlord, CounterKind::Time), 0);
+    let view = s.game().characteristics(overlord);
+    assert!(view.is_creature() && view.has_subtype("Avatar"));
+}
+
+/// Overlord ruling: its return may take any eligible card in the graveyard,
+/// not just one milled by this resolution.
+#[test]
+fn overlord_returns_a_creature_card_that_was_already_in_the_graveyard() {
+    use crate::support::{game::plant_in_graveyard, play::select_card};
+    let mut s = five_color_setup(&["Overlord of the Balemurk", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let card = move_to_hand(&mut s, "Overlord of the Balemurk");
+    cast_card(&mut s, card);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, crate::support::inspect::now(&s, ogre)),
+        Some(ZoneType::Hand)
+    );
+}
+
+/// Overlord ruling (CR 707.2): a copy of an impending permanent copies neither
+/// its time counters nor the impending cast, so it is a creature.
+#[test]
+fn clever_impersonator_copying_an_impending_overlord_is_a_creature_without_counters() {
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Overlord of the Balemurk", "Clever Impersonator"]);
+    let card = move_to_hand(&mut s, "Overlord of the Balemurk");
+    cast_card(&mut s, card);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let overlord = permanent_of(&s, card).expect("overlord entered");
+    assert_eq!(counters_of(&s, overlord, CounterKind::Time), 5);
+    s.set_player_mana_pool(0, "2UU");
+    let spell = crate::support::play::cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(overlord)));
+    settle(&mut s);
+    let copy = permanent_of(&s, spell).expect("impersonator entered");
+    assert_eq!(counters_of(&s, copy, CounterKind::Time), 0);
+    let view = s.game().characteristics(copy);
+    assert_eq!(view.name, "Overlord of the Balemurk");
+    assert!(view.is_creature());
+    assert_eq!((view.power, view.toughness), (5, 5));
+}
+
+/// Floodpits Drowner taps and stuns an opponent's creature on entering; its
+/// activation shuffles itself and a stunned creature into their owners' libraries.
+#[test]
+fn floodpits_drowner_stuns_then_shuffles_itself_and_the_stunned_creature_away() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters_of, permanent_named, tapped},
+        play::{activate, enter_and_settle, pay_rest},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Floodpits Drowner", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Floodpits Drowner");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+    let drowner = permanent_named(&s, "Floodpits Drowner");
+    clear_summoning_sickness(&mut s, drowner);
+    activate(&mut s, drowner, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Floodpits Drowner")
+        .is_empty());
+    let _ = enter_and_settle;
+}
+
+/// An impending cast is still a spell on the stack: it can be countered and
+/// never enters.
+#[test]
+fn overlord_cast_for_impending_can_be_countered() {
+    use crate::support::cards::counter_pending_spell;
+    let mut s = five_color_setup(&["Overlord of the Balemurk", "Counterspell"]);
+    let card = move_to_hand(&mut s, "Overlord of the Balemurk");
+    cast_card(&mut s, card);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    counter_pending_spell(&mut s, card, 1);
+    assert!(permanent_of(&s, card).is_none());
+}
+
+/// An impending cast keeps the creature spell's timing: it is offered in the
+/// main phase and not at the beginning of combat.
+#[test]
+fn overlord_impending_keeps_creature_spell_timing() {
+    use crate::support::play::castable_with_pool;
+    let mut s = five_color_setup(&["Overlord of the Balemurk"]);
+    let card = move_to_hand(&mut s, "Overlord of the Balemurk");
+    assert!(castable_with_pool(&mut s, "1B", card));
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert!(!castable_with_pool(&mut s, "1B", card));
 }
 
 mod nowhere_to_run {
@@ -1355,4 +1531,150 @@ fn sheltered_by_ghosts_exiles_until_it_leaves_and_grants_pump_lifelink_ward() {
         Some(ZoneType::Battlefield),
         "returns"
     );
+}
+
+/// If the activation's target is gone on resolution, none of it happens:
+/// Floodpits Drowner is not shuffled away.
+#[test]
+fn floodpits_drowner_with_an_illegal_target_stays_on_the_battlefield() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::permanent_named,
+        play::{activate, pay_rest, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Floodpits Drowner", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::game::set_counters(&mut s, ogre, CounterKind::Stun, 1);
+    let drowner = s.force_permanent_on_battlefield(0, "Floodpits Drowner");
+    clear_summoning_sickness(&mut s, drowner);
+    activate(&mut s, drowner, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    crate::support::play::bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let _ = permanent_named(&s, "Floodpits Drowner");
+}
+
+/// Fear of Missing Out: with delirium its first attack each turn untaps it and
+/// adds a combat phase, in which it attacks again without a second trigger.
+mod fear_of_missing_out {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        inspect::tapped,
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    fn attack_twice(delirium: bool) -> (bool, u32, u32) {
+        let mut s = five_color_setup(&[
+            "Fear of Missing Out",
+            "Gray Ogre",
+            "Sol Ring",
+            "Forest",
+            "Giant Growth",
+        ]);
+        let fomo = s.force_permanent_on_battlefield(0, "Fear of Missing Out");
+        clear_summoning_sickness(&mut s, fomo);
+        if delirium {
+            for name in ["Gray Ogre", "Sol Ring", "Forest", "Giant Growth"] {
+                plant_in_graveyard(&mut s, 0, name);
+            }
+        }
+        let turn = s.game().state.turn.turn_number;
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, fomo);
+        settle(&mut s);
+        let untapped = !tapped(&s, fomo);
+        let mut combats = 1;
+        if delirium {
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            combats += 1;
+            attack_with(&mut s, fomo);
+            settle(&mut s);
+            assert!(tapped(&s, fomo), "the second attack does not trigger again");
+        }
+        (untapped, combats, s.game().state.turn.turn_number - turn)
+    }
+
+    #[test]
+    fn delirium_untaps_and_adds_a_combat() {
+        assert_eq!(attack_twice(true), (true, 2, 0));
+    }
+
+    #[test]
+    fn without_delirium_nothing_happens() {
+        assert_eq!(attack_twice(false), (false, 1, 0));
+    }
+
+    /// Ruling 213657a4bd04 (CR 500.8) and 57fa3efc6f75 (CR 608.2b): the extra
+    /// combat has no main phase before it, and a trigger whose only target
+    /// became illegal does not resolve, so no combat is added at all.
+    fn first_attack_with_second_creature(
+        ogre_leaves: bool,
+    ) -> (managym::flow::turn::PhaseKind, bool, bool) {
+        use crate::support::game::move_card;
+        use crate::support::inspect::card_of;
+        use managym::{
+            flow::turn::PhaseKind,
+            state::{game_object::Target, zone::ZoneType},
+        };
+        let mut s = five_color_setup(&[
+            "Fear of Missing Out",
+            "Gray Ogre",
+            "Sol Ring",
+            "Forest",
+            "Giant Growth",
+            "Runeclaw Bear",
+        ]);
+        let fomo = s.force_permanent_on_battlefield(0, "Fear of Missing Out");
+        clear_summoning_sickness(&mut s, fomo);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for name in ["Sol Ring", "Forest", "Giant Growth", "Runeclaw Bear"] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, fomo);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(if ogre_leaves { ogre } else { fomo })));
+        if ogre_leaves {
+            let object = card_of(&s, ogre);
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        let mut second_declaration = false;
+        let mut main_between_combats = false;
+        for _ in 0..60 {
+            if s.action_space().kind == ActionSpaceKind::DeclareAttacker && !tapped(&s, fomo) {
+                second_declaration = true;
+                break;
+            }
+            if s.current_phase() == PhaseKind::PostcombatMain {
+                break;
+            }
+            s.pass_priority();
+        }
+        if second_declaration {
+            main_between_combats = s.current_phase() != PhaseKind::Combat;
+        }
+        (s.current_phase(), second_declaration, main_between_combats)
+    }
+
+    #[test]
+    fn the_additional_combat_follows_the_first_with_no_main_phase_between() {
+        use managym::flow::turn::PhaseKind;
+        assert_eq!(
+            first_attack_with_second_creature(false),
+            (PhaseKind::Combat, true, false)
+        );
+    }
+
+    #[test]
+    fn an_illegal_target_means_no_untap_and_no_additional_combat() {
+        use managym::flow::turn::PhaseKind;
+        assert_eq!(
+            first_attack_with_second_creature(true),
+            (PhaseKind::PostcombatMain, false, false)
+        );
+    }
 }

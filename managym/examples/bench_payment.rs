@@ -42,6 +42,7 @@ fn replay(path: &str) {
         decklists: DecklistMode::Closed,
         mana_floats: [ManaFloats::Off; 2],
         mana_payment: Default::default(),
+        minimum_deck_size: managym::format::constructed::CONSTRUCTED_MIN_CARDS as u16,
     })
     .unwrap();
     let mut digest = env.action_count().unwrap() as u64;

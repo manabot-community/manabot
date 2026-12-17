@@ -456,3 +456,53 @@ fn ozolith_and_doubling_season_apply_in_the_controllers_order() {
     results.sort();
     assert_eq!(results, [3, 4]);
 }
+
+/// Faerie Mastermind: only the opponent's second draw each turn pays off,
+/// including one caused by its own symmetric draw ability.
+#[test]
+fn faerie_mastermind_draws_on_the_opponents_second_draw_only() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&["Faerie Mastermind"]);
+    let mastermind = s.force_permanent_on_battlefield(0, "Faerie Mastermind");
+    clear_summoning_sickness(&mut s, mastermind);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mine = s.zone_size(0, ZoneType::Hand);
+    // The opponent's first draw does nothing.
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, mine);
+    // Their second draw (here from the symmetric ability) pays: I draw once
+    // for the ability and once for the trigger.
+    s.set_player_mana_pool(0, "3U");
+    activate(&mut s, mastermind, 0);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, mine + 2);
+    // A third draw does not.
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, mine + 2);
+}
+
+/// Faerie Mastermind need not have been under its controller's control when
+/// the opponent drew their first card, only when they draw the second.
+#[test]
+fn faerie_mastermind_counts_a_first_draw_made_before_it_arrived() {
+    use crate::support::play::settle;
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = crate::support::game::five_color_setup(&["Faerie Mastermind"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, "Faerie Mastermind");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mine = s.zone_size(0, ZoneType::Hand);
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, mine + 1);
+}

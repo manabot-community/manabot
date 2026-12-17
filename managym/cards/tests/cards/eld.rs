@@ -2594,3 +2594,91 @@ fn fae_of_wishes_cannot_return_itself_from_hand() {
     let card = move_to_hand(&mut s, "Fae of Wishes");
     assert!(!can_activate_card(&s, card));
 }
+
+/// Once Upon a Time is free only as the first spell its caster has cast this
+/// game (CR 601.2b); a second cast must pay {1}{G}.
+#[test]
+fn once_upon_a_time_is_free_only_as_the_first_spell_cast() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable_with_pool, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Once Upon a Time", "Lightning Bolt"]);
+    let once = force_new_card_in_hand(&mut s, 0, "Once Upon a Time");
+    let again = force_new_card_in_hand(&mut s, 0, "Once Upon a Time");
+    assert!(castable_with_pool(&mut s, "", once));
+    cast_card(&mut s, once);
+    settle(&mut s);
+    assert!(!castable_with_pool(&mut s, "", again));
+    assert!(castable_with_pool(&mut s, "1G", again));
+}
+
+/// Lovestruck Beast can attack only while its controller controls a 1/1 creature,
+/// checked live when attackers are declared (CR 508.1c), including its own 1/1 size.
+#[test]
+fn lovestruck_beast_attacks_only_while_a_one_one_creature_is_controlled() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    let offers_attack = |s: &Scenario, beast| {
+        s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == beast)
+        })
+    };
+    for (partner, expect) in [
+        (None, false),
+        (Some("Savannah Lions"), false),
+        (Some("Llanowar Elves"), true),
+    ] {
+        let mut s = five_color_setup(&["Lovestruck Beast", "Savannah Lions", "Llanowar Elves"]);
+        let beast = s.force_permanent_on_battlefield(0, "Lovestruck Beast");
+        clear_summoning_sickness(&mut s, beast);
+        if let Some("Savannah Lions") = partner {
+            // A 2/1 is not a 1/1.
+            s.force_permanent_on_battlefield(0, "Savannah Lions");
+        }
+        if let Some("Llanowar Elves") = partner {
+            s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(offers_attack(&s, beast), expect, "{partner:?}");
+    }
+}
+
+/// Ruling: once Lovestruck Beast is attacking it stays attacking even if the
+/// controller no longer controls a 1/1 creature (CR 506.4a).
+#[test]
+fn lovestruck_beast_stays_attacking_after_the_one_one_leaves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        inspect::card_of,
+        play::{attack_with, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Lovestruck Beast", "Llanowar Elves"]);
+    let beast = s.force_permanent_on_battlefield(0, "Lovestruck Beast");
+    clear_summoning_sickness(&mut s, beast);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, beast);
+    let object = card_of(&s, elves);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(combat.attackers().any(|id| id == beast));
+}
+
+/// Ruling: Lovestruck Beast shrunk to 1/1 is itself a 1/1 creature, so it may
+/// attack with no other 1/1 around (CR 508.1c).
+#[test]
+fn lovestruck_beast_reduced_to_one_one_can_attack_alone() {
+    use crate::support::game::{clear_summoning_sickness, set_counters};
+    use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["Lovestruck Beast"]);
+    let beast = s.force_permanent_on_battlefield(0, "Lovestruck Beast");
+    clear_summoning_sickness(&mut s, beast);
+    set_counters(&mut s, beast, CounterKind::MinusOneMinusOne, 4);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(s.action_space().actions.iter().any(|a| {
+        matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == beast)
+    }));
+}

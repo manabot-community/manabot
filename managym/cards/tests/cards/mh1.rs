@@ -1803,3 +1803,174 @@ fn deep_forest_hermit_makes_four_buffed_squirrels_and_vanishes() {
         .iter()
         .all(|q| s.game().characteristics(*q).power == 2));
 }
+
+/// Giver of Runes (CR 105.1, 702.16): colorless is offered beside the five
+/// colors, and protection from the chosen color keeps its target safe.
+#[test]
+fn giver_of_runes_offers_colorless_and_each_color_for_another_creature() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::offer_labels;
+    use crate::support::play::{activate_first, choose_entry_value};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Giver of Runes", "Gray Ogre", "Lightning Bolt"]);
+    let giver = s.force_permanent_on_battlefield(0, "Giver of Runes");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, giver);
+    activate_first(&mut s, giver);
+    assert!(
+        !s.choose_target(Target::Permanent(giver)),
+        "another creature"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    let labels = offer_labels(&s);
+    assert_eq!(labels.len(), 6);
+    assert_eq!(labels[5], "Choose Colorless");
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+}
+
+/// Giver of Runes ruling: protection gained in response makes the spell's only
+/// target illegal, so Lightning Bolt does not resolve and the creature survives.
+#[test]
+fn giver_of_runes_protection_in_response_fizzles_a_spell_targeting_the_creature() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::{activate_first, choose_entry_value};
+
+    let mut s = five_color_setup(&["Giver of Runes", "Gray Ogre", "Lightning Bolt"]);
+    let giver = s.force_permanent_on_battlefield(0, "Giver of Runes");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, giver);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    activate_first(&mut s, giver);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(crate::support::inspect::permanent(&s, ogre).damage, 0);
+}
+
+/// Echo of Eons: each player shuffles hand and graveyard into the library and
+/// draws seven; flashback {2}{U} casts it again and exiles it.
+#[test]
+fn echo_of_eons_resets_both_players_and_flashes_back() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::now,
+        play::{cast_card, resolve_top},
+    };
+    let mut s = five_color_unfunded_setup(&["Echo of Eons", "Gray Ogre", "Hill Giant"]);
+    s.force_card_in_hand(1, "Gray Ogre");
+    s.force_card_in_hand(1, "Gray Ogre");
+    plant_in_graveyard(&mut s, 1, "Hill Giant");
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.set_player_mana_pool(0, "4UU");
+    let echo = cast(&mut s, "Echo of Eons");
+    resolve_top(&mut s);
+    settle(&mut s);
+    for player in [0, 1] {
+        s.assert_zone_size(player, ZoneType::Hand, 7);
+    }
+    s.assert_zone_size(1, ZoneType::Graveyard, 0);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    assert_eq!(zone_of(&s, echo), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "2U");
+    let echo_now = now(&s, echo);
+    cast_card(&mut s, echo_now);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, echo), Some(ZoneType::Exile));
+    for player in [0, 1] {
+        s.assert_zone_size(player, ZoneType::Hand, 7);
+    }
+}
+
+/// Seasoned Pyromancer: discard two then draw two, an Elemental per nonland
+/// discard, and the graveyard ability.
+mod seasoned_pyromancer {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::zone_of,
+        play::{activate_card, cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn makes_an_elemental_for_each_nonland_card_discarded() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer", "Gray Ogre", "Forest"]);
+        clear_hand(&mut s, 0);
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 0, "Forest");
+        let pyromancer = force_new_card_in_hand(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "1RR");
+        cast_card(&mut s, pyromancer);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Elemental Token").len(),
+            1
+        );
+        s.assert_zone_size(0, ZoneType::Graveyard, 2);
+        s.assert_zone_size(0, ZoneType::Hand, 2);
+    }
+
+    /// CR 701.8c: the Elementals count cards discarded this way, so cards
+    /// Rest in Peace exiles instead still count.
+    #[test]
+    fn counts_discards_exiled_by_rest_in_peace() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer", "Gray Ogre", "Rest in Peace"]);
+        clear_hand(&mut s, 0);
+        s.force_permanent_on_battlefield(0, "Rest in Peace");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let pyromancer = force_new_card_in_hand(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "1RR");
+        cast_card(&mut s, pyromancer);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Elemental Token").len(),
+            2
+        );
+        s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    }
+
+    /// Ruling ef6da10835fe: with fewer than two cards in hand, discard the
+    /// hand and still draw two (CR 701.9).
+    #[test]
+    fn discards_a_short_hand_and_still_draws_two() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer", "Forest"]);
+        clear_hand(&mut s, 0);
+        force_new_card_in_hand(&mut s, 0, "Forest");
+        let pyromancer = force_new_card_in_hand(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "1RR");
+        cast_card(&mut s, pyromancer);
+        settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Graveyard, 1);
+        s.assert_zone_size(0, ZoneType::Hand, 2);
+        assert!(s
+            .battlefield_permanents_named(0, "Elemental Token")
+            .is_empty());
+    }
+
+    #[test]
+    fn exiles_itself_from_the_graveyard_for_two_elementals() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer"]);
+        let card = plant_in_graveyard(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "3RR");
+        activate_card(&mut s, card, 0);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Elemental Token").len(),
+            2
+        );
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+}

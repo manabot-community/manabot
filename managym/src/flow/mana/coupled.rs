@@ -424,6 +424,66 @@ impl<'a> CoupledPayment<'a> {
         self.search(pool, obligations, policy, candidate, SearchMode::Witness)
     }
 
+    /// A fixed output that covers the last bill needs no future sources.
+    /// After candidate eligibility, even losing the producer or metalcraft
+    /// cannot change that output. Leave replacement orders to native search.
+    pub(super) fn choice_funds_payment(&self, pool: &Mana, obligations: &[Obligation]) -> bool {
+        let [Obligation::Choose(choice), Obligation::Pay { cost: fee, .. }, Obligation::Output { .. }, rest @ ..] =
+            obligations
+        else {
+            return false;
+        };
+        if choice.remaining != 1
+            || !matches!(choice.how, How::Sacrificed | How::Tapped)
+            || fee.mana_value != 0
+            || self.graveyard.is_some()
+            || self.tapped_return.is_some()
+        {
+            return false;
+        }
+        let Some(Decision::ManaUpfront { activation, .. }) = self
+            .game
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|s| &s.decision)
+        else {
+            return false;
+        };
+        let Effect::AddMana {
+            mana,
+            amount: EffectValue::Fixed(1),
+            until_end_of_combat: false,
+        } = &activation.output
+        else {
+            return false;
+        };
+        if activation.tap_source
+            || activation.life.amount != 0
+            || !activation.suffix.is_empty()
+            || activation.source_departure.is_some()
+            || activation.add_counters.is_some()
+            || activation.remove_counters.is_some()
+            || self
+                .game
+                .with_layer_board(|b| b.arithmetic.counter_or_zone_replacements)
+        {
+            return false;
+        }
+        match rest {
+            [] => true,
+            [Obligation::Pay {
+                cost,
+                taps: Taps::None,
+            }] => {
+                let mut funded = pool.clone();
+                funded.add(mana);
+                funded.can_pay(cost)
+            }
+            _ => false,
+        }
+    }
+
     fn search(
         &self,
         pool: Mana,
@@ -1060,6 +1120,19 @@ impl CoupledSearch<'_, '_> {
         if !funding && obligations.is_empty() {
             return (!awaiting_return && self.graveyard_holds(game)).then(Vec::new);
         }
+        // Once the last cost is covered, feasibility needs no further sources.
+        // Witnesses still follow the ordered search to choose a payment.
+        if self.mode == SearchMode::Feasibility
+            && self.policy == SourcePolicy::All
+            && !funding
+            && self.prefix_taps.is_none()
+            && !awaiting_return
+            && matches!(obligations, [Obligation::Pay { cost, taps: Taps::None }] if pool.can_pay(cost))
+            && self.payment.tapped_return.is_none()
+            && self.payment.graveyard.is_none()
+        {
+            return Some(Vec::new());
+        }
         let (model, profile) = self.reserved_model(game, obligations);
         if !funding
             && (!self.graveyard_reachable(game, &model)
@@ -1408,6 +1481,9 @@ impl CoupledSearch<'_, '_> {
             self.after(game, obligations, PaymentCandidate::Mode(mode))
                 .map(|path| prepend(PaymentStep::Output(mode), path))
         };
+        if producer.is_none() && modes.len() == 1 {
+            return output(input.take()?, modes.next()?);
+        }
         if let Some(producer) = producer {
             let first = modes.next()?;
             let path = output(input.take()?, first);

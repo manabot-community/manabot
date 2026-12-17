@@ -3135,6 +3135,7 @@ fn run(
         if layer == "hypothesize" && !private
             || layer == "policy-viewers"
                 && !private
+                && recipe.state != "trawler-triggers"
                 && (recipe.state.as_str(), checkpoint) != ("granted-wish", "outside-game")
         {
             continue;
@@ -3174,6 +3175,9 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("yorion-blink", "first" | "last", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. })),
             (
                 "photon-barrage-copies" | "photon-barrage-targets" | "heroic-feast-targets",
                 _,
@@ -3351,10 +3355,19 @@ fn run(
                 }
                 #[cfg(feature = "python")]
                 "policy-viewers" => {
-                    for viewer in 0..2 {
-                        black_box(env.policy_input_for_player(viewer, 512, true).unwrap());
+                    let layouts: &[bool] = if recipe.state == "trawler-triggers" {
+                        &[false, true]
+                    } else {
+                        &[true]
+                    };
+                    for &frames in layouts {
+                        for viewer in 0..2 {
+                            black_box(env.policy_input_for_player(viewer, 512, frames).unwrap());
+                        }
                     }
-                    Output::Steps { steps: 2 }
+                    Output::Steps {
+                        steps: 2 * layouts.len(),
+                    }
                 }
                 "hypothesize" => {
                     for viewer in 0..2 {

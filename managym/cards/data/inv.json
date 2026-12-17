@@ -28,6 +28,36 @@
     "text_box": "{T}: Search your library for a legendary card, reveal that card, put it into your hand, then shuffle."
   },
   {
+    "key": "inv.chromatic_sphere",
+    "scryfall_id": "920cd17f-9274-443e-906f-c9904f0658d5",
+    "name": "Chromatic Sphere",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {"effect": "DrawCards", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}, Sacrifice this artifact: Add one mana of any color. Draw a card."
+  },
+  {
     "key": "inv.empress_galina",
     "scryfall_id": "6851dbc7-f072-41e7-a899-897445d99425",
     "name": "Empress Galina",

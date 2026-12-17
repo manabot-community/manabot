@@ -876,6 +876,7 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
         ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
     let trigger = Ability::Triggered {
         condition: TriggerCondition::OnceEachTurn {
+            max: 1,
             condition: Box::new(TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::any(CardPredicate::card_type(CardType::Land)),
                 per: managym::state::ability::Per::Object,

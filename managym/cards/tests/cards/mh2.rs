@@ -1690,6 +1690,303 @@ fn general_ferrous_rokiric_is_hexproof_from_monocolored_sources_only() {
     }
 }
 
+/// Damn destroys one target creature and it can't be regenerated; overloaded
+/// ({2}{W}{W}) it destroys each creature without targeting (CR 702.96a).
+#[test]
+fn damn_destroys_one_creature_or_each_when_overloaded() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast, cast_profile, settle},
+    };
+    use managym::state::{
+        card::{SpellProfile, TextSwap},
+        game_object::Target,
+    };
+    let mut s = five_color_unfunded_setup(&["Damn", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "BB");
+    cast(&mut s, "Damn");
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![mine]);
+
+    let mut s = five_color_unfunded_setup(&["Damn", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let damn = force_new_card_in_hand(&mut s, 0, "Damn");
+    s.set_player_mana_pool(0, "2WW");
+    cast_profile(&mut s, damn, SpellProfile::Swapped(TextSwap::Overload));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Mine Collapse deals 5 damage, and on its caster's turn may be cast by
+/// sacrificing a Mountain rather than paying {3}{R}.
+#[test]
+fn mine_collapse_sacrifices_a_mountain_on_your_turn_instead_of_paying() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Mine Collapse", "Hill Giant"]);
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let mountain_card = s.game().state.permanents[mountain].as_ref().unwrap().object;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "");
+    cast(&mut s, "Mine Collapse");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    assert_eq!(zone_of(&s, mountain_card), Some(ZoneType::Graveyard));
+}
+
+/// Lose Focus replicates once per {U} paid; each copy is a new spell-less
+/// copy that takes its own target.
+#[test]
+fn lose_focus_replicates_and_each_copy_counters_unless_paid() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{stack_spell_card, zone_of},
+        play::{cast, choose_mode, pass_until, settle, target_opponent},
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        state::{game_object::Target, player::ManaPayment, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Lose Focus", "Lightning Bolt"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    let bolt = stack_spell_card(&s, "Lightning Bolt");
+    cast(&mut s, "Lose Focus");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    // The copy may take a new target; keeping the old one is declining.
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    for _ in 0..8 {
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        } else {
+            settle(&mut s);
+            break;
+        }
+    }
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+    assert_eq!(s.game().state.turn.casts.this_turn[0].len(), 2);
+}
+
+/// The replicate trigger still copies Lose Focus when the original spell has
+/// been countered before the trigger resolves.
+#[test]
+fn lose_focus_replicate_copies_even_when_the_original_is_gone() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{stack_spell_card, zone_of},
+        play::{cast, cast_card, choose_mode, pay_rest, settle, target_opponent},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+    let mut s = five_color_setup(&["Lose Focus", "Lightning Bolt", "Counterspell"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    let bolt = stack_spell_card(&s, "Lightning Bolt");
+    cast(&mut s, "Lose Focus");
+    choose_mode(&mut s, 1);
+    let focus = stack_spell_card(&s, "Lose Focus");
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    // The replicate trigger is on the stack; the opponent counters the original.
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(focus)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, focus), Some(ZoneType::Graveyard));
+    // Only a copy made by the replicate trigger can counter the Bolt now.
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}
+
+/// Endurance's enter trigger puts all of one player's graveyard on the bottom
+/// of their library (CR 401.4); nothing is chosen when no player is targeted.
+#[test]
+fn endurance_puts_a_graveyard_on_the_bottom_of_its_owners_library() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{library, zone_of},
+        play::{cast, pay_rest, settle_targeting_opponent},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Endurance", "Gray Ogre", "Hill Giant"]);
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 1, "Hill Giant");
+    let before = library(&s, 1).len();
+    cast(&mut s, "Endurance");
+    pay_rest(&mut s);
+    settle_targeting_opponent(&mut s);
+    assert_ne!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_ne!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    let cards = library(&s, 1);
+    assert_eq!(cards.len(), before + 2);
+    let mut bottom: Vec<_> = cards[..2]
+        .iter()
+        .map(|id| s.game().state[*id].name.clone())
+        .collect();
+    bottom.sort();
+    assert_eq!(bottom, ["Gray Ogre", "Hill Giant"]);
+}
+
+/// Evoked Grief (CR 702.74a) exiles a black card instead of paying, its enter
+/// trigger discards the chosen nonland card from the revealed hand, and it is
+/// then sacrificed.
+#[test]
+fn grief_evoked_discards_a_chosen_nonland_card_and_is_sacrificed() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{offered_cards, zone_of},
+        play::{cast_card, pass_until, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_unfunded_setup(&["Grief", "Gray Ogre", "Dark Ritual"]);
+    clear_hand(&mut s, 1);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+    let grief = force_new_card_in_hand(&mut s, 0, "Grief");
+    let pitched = force_new_card_in_hand(&mut s, 0, "Dark Ritual");
+    cast_card(&mut s, grief);
+    select_card(&mut s, pitched);
+    assert_eq!(zone_of(&s, pitched), Some(ZoneType::Exile));
+    resolve_top(&mut s);
+    for _ in 0..6 {
+        match s.action_space().kind {
+            ActionSpaceKind::Discard => break,
+            ActionSpaceKind::ChooseTarget => {
+                assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+            }
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => pass_until(&mut s, ActionSpaceKind::Discard),
+        }
+    }
+    assert_eq!(offered_cards(&s), vec![ogre]);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
+    assert!(s.battlefield_permanents_named(0, "Grief").is_empty());
+}
+
+/// Subtlety answers a creature spell on the stack: its owner puts the spell
+/// on the top of their library, and the spell never resolves.
+#[test]
+fn subtlety_puts_a_creature_spell_on_top_of_its_owners_library() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{library_top, now, stack_spell_card},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Subtlety", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Gray Ogre");
+    let ogre = stack_spell_card(&s, "Gray Ogre");
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Subtlety");
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    crate::support::play::resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), now(&s, ogre));
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Subtlety").len(), 1);
+}
+
+/// Subtlety's trigger targets only spells on the stack: a creature on the
+/// battlefield is not an offered target.
+#[test]
+fn subtlety_cannot_target_a_creature_on_the_battlefield() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, resolve_top},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Subtlety", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Subtlety");
+    resolve_top(&mut s);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Subtlety puts an uncounterable spell into its owner's library: it never
+/// resolves, and no counter effect is involved.
+#[test]
+fn subtlety_puts_a_cant_be_countered_spell_into_the_library() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{library_top, now, stack_spell_card},
+        play::{cast, choose_mode, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Subtlety", "Frenzied Baloth"]);
+    s.set_player_mana_pool(0, "3GG");
+    cast(&mut s, "Frenzied Baloth");
+    let baloth = stack_spell_card(&s, "Frenzied Baloth");
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Subtlety");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::StackSpell(baloth)));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), now(&s, baloth));
+    assert!(s
+        .battlefield_permanents_named(0, "Frenzied Baloth")
+        .is_empty());
+}
+
+/// The spell's owner, not Subtlety's controller, picks top or bottom.
+#[test]
+fn subtlety_lets_the_spells_owner_choose_top_or_bottom() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{library, now, stack_spell_card},
+        play::{cast, cast_card, choose_mode, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Subtlety", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Gray Ogre");
+    let ogre = stack_spell_card(&s, "Gray Ogre");
+    s.pass_priority();
+    s.set_player_mana_pool(1, "2UU");
+    let subtlety = force_new_card_in_hand(&mut s, 1, "Subtlety");
+    cast_card(&mut s, subtlety);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    resolve_top(&mut s);
+    assert_eq!(
+        s.action_space().player.unwrap().0,
+        0,
+        "the Ogre's owner chooses"
+    );
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(library(&s, 0)[0], now(&s, ogre));
+}
+
 fn savor_with_order_pick(
     manufactors: usize,
     extra: &[&str],
@@ -1864,4 +2161,193 @@ fn academy_manufactor_leaves_a_non_matching_token_in_the_same_batch() {
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Ignoble Hierarch (CR 702.83a): exalted gives a lone attacker +1/+1 for each instance
+/// and taps for any of BRG, and no other color.
+mod ignoble_hierarch {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_to_hand},
+        play::{attack_with, attack_with_group, castable, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    #[test]
+    fn a_lone_attacker_gets_plus_one_plus_one_per_instance() {
+        for (attackers, hierarchs, expected) in [(1, 1, (3, 3)), (2, 1, (2, 2)), (1, 2, (4, 4))] {
+            let mut s = five_color_setup(&["Ignoble Hierarch", "Gray Ogre", "Hill Giant"]);
+            for _ in 0..hierarchs {
+                s.force_permanent_on_battlefield(0, "Ignoble Hierarch");
+            }
+            let ogres =
+                ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
+            for ogre in ogres {
+                clear_summoning_sickness(&mut s, ogre);
+            }
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            if attackers == 1 {
+                attack_with(&mut s, ogres[0]);
+            } else {
+                attack_with_group(&mut s, &ogres);
+            }
+            settle(&mut s);
+            assert_eq!(s.game().characteristics(ogres[0]).pt(), expected);
+        }
+    }
+
+    #[test]
+    fn counts_declared_attackers_only() {
+        crate::support::cards::exalted_counts_declared_attackers("Ignoble Hierarch");
+    }
+
+    #[test]
+    fn taps_for_exactly_its_three_colors() {
+        for (color, spell) in [
+            ('W', "Healer's Hawk"),
+            ('U', "Wind Drake"),
+            ('B', "Typhoid Rats"),
+            ('R', "Raging Goblin"),
+            ('G', "Llanowar Elves"),
+        ] {
+            let mut s = five_color_setup(&["Ignoble Hierarch", spell]);
+            let hierarch = s.force_permanent_on_battlefield(0, "Ignoble Hierarch");
+            clear_summoning_sickness(&mut s, hierarch);
+            // Wind Drake is {2}{U}: the pool pays its generic part.
+            s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
+            let id = move_to_hand(&mut s, spell);
+            assert_eq!(castable(&mut s, id), "BRG".contains(color), "{color}");
+        }
+    }
+}
+
+/// Dragon's Rage Channeler and Unholy Heat: delirium (CR 207.2c) counts the card types
+/// among cards in your graveyard.
+mod delirium {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        play::{cast_card, settle},
+    };
+    use managym::state::game_object::Target;
+
+    fn four_types(s: &mut crate::support::game::Scenario) {
+        for name in ["Forest", "Gray Ogre", "Lightning Bolt", "Sol Ring"] {
+            plant_in_graveyard(s, 0, name);
+        }
+    }
+
+    #[test]
+    fn dragons_rage_channeler_needs_four_types_for_its_bonus() {
+        let mut s = five_color_setup(&[
+            "Dragon's Rage Channeler",
+            "Forest",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Sol Ring",
+        ]);
+        let drc = s.force_permanent_on_battlefield(0, "Dragon's Rage Channeler");
+        assert_eq!(s.game().characteristics(drc).pt(), (1, 1));
+        for name in ["Forest", "Gray Ogre", "Lightning Bolt"] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        assert_eq!(s.game().characteristics(drc).pt(), (1, 1));
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        assert_eq!(s.game().characteristics(drc).pt(), (3, 3));
+        assert!(
+            crate::support::inspect::keywords(&s, drc).has(managym::state::card::Keyword::Flying)
+        );
+    }
+
+    /// Ruling 2021-06-18: damage stays marked until cleanup, so nonlethal damage
+    /// becomes lethal when delirium drops (CR 120.6, 704.5g).
+    #[test]
+    fn dragons_rage_channeler_dies_to_marked_damage_when_delirium_drops() {
+        use crate::support::{
+            inspect::permanent,
+            play::{cast, move_and_settle},
+        };
+        use managym::state::zone::ZoneType;
+        let mut s = five_color_setup(&[
+            "Dragon's Rage Channeler",
+            "Forest",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Sol Ring",
+            "Burst Lightning",
+        ]);
+        let drc = s.force_permanent_on_battlefield(0, "Dragon's Rage Channeler");
+        let mut sol_ring = None;
+        for name in ["Forest", "Gray Ogre", "Lightning Bolt", "Sol Ring"] {
+            sol_ring = Some(plant_in_graveyard(&mut s, 0, name));
+        }
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Burst Lightning");
+        assert!(s.choose_target(Target::Permanent(drc)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, drc).damage, 2);
+        assert_eq!(s.game().characteristics(drc).pt(), (3, 3));
+        move_and_settle(&mut s, sol_ring.unwrap(), ZoneType::Exile);
+        s.pass_priority();
+        assert!(s
+            .battlefield_permanents_named(0, "Dragon's Rage Channeler")
+            .is_empty());
+    }
+
+    #[test]
+    fn dragons_rage_channeler_surveils_only_for_a_noncreature_cast() {
+        use crate::support::play::target_opponent;
+        use managym::agent::action::ActionSpaceKind;
+        for (spell, surveils) in [("Lightning Bolt", true), ("Gray Ogre", false)] {
+            let mut s = five_color_setup(&["Dragon's Rage Channeler", spell]);
+            s.force_permanent_on_battlefield(0, "Dragon's Rage Channeler");
+            s.set_player_mana_pool(0, "2RR");
+            let card = force_new_card_in_hand(&mut s, 0, spell);
+            cast_card(&mut s, card);
+            if surveils {
+                target_opponent(&mut s);
+            }
+            let mut saw_surveil = false;
+            for _ in 0..8 {
+                if matches!(
+                    s.action_space().kind,
+                    ActionSpaceKind::Scry | ActionSpaceKind::LookAndSelect
+                ) {
+                    saw_surveil = true;
+                    break;
+                }
+                if s.action_space().kind != ActionSpaceKind::Priority {
+                    eprintln!("{spell}: {:?}", s.action_space().kind);
+                    break;
+                }
+                s.pass_priority();
+            }
+            assert_eq!(saw_surveil, surveils, "{spell}");
+        }
+    }
+
+    #[test]
+    fn unholy_heat_deals_two_or_six() {
+        for (delirious, dies) in [(false, false), (true, true)] {
+            let mut s = five_color_setup(&[
+                "Unholy Heat",
+                "Hill Giant",
+                "Forest",
+                "Gray Ogre",
+                "Lightning Bolt",
+                "Sol Ring",
+            ]);
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            if delirious {
+                four_types(&mut s);
+            }
+            s.set_player_mana_pool(0, "R");
+            let heat = force_new_card_in_hand(&mut s, 0, "Unholy Heat");
+            cast_card(&mut s, heat);
+            assert!(s.choose_target(Target::Permanent(giant)));
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Hill Giant").len(),
+                usize::from(!dies)
+            );
+        }
+    }
 }

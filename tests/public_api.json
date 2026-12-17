@@ -2306,7 +2306,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, players, *, decklists=..., mana_floats=..., mana_payment=...)"
+            "signature": "(self, players, *, decklists=..., mana_floats=..., mana_payment=..., minimum_deck_size=...)"
           },
           "decklists": {
             "kind": "property"
@@ -2315,6 +2315,9 @@
             "kind": "property"
           },
           "mana_payment": {
+            "kind": "property"
+          },
+          "minimum_deck_size": {
             "kind": "property"
           },
           "players": {
@@ -3026,6 +3029,9 @@
           "cast_in_earlier_turn": {
             "kind": "attribute"
           },
+          "citys_blessing": {
+            "kind": "attribute"
+          },
           "combat_damage_sources": {
             "kind": "attribute"
           },
@@ -3033,6 +3039,9 @@
             "kind": "attribute"
           },
           "companion": {
+            "kind": "attribute"
+          },
+          "completed_dungeons": {
             "kind": "attribute"
           },
           "counters": {
@@ -3131,6 +3140,9 @@
           "unseen_counts": {
             "kind": "attribute"
           },
+          "venture_marker": {
+            "kind": "attribute"
+          },
           "zone_counts": {
             "kind": "attribute"
           }
@@ -3194,6 +3206,9 @@
             "kind": "attribute"
           },
           "creatures_died": {
+            "kind": "attribute"
+          },
+          "creatures_left": {
             "kind": "attribute"
           },
           "dilemmas_faced": {

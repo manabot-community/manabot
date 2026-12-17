@@ -353,6 +353,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "tokens_created": history.tokens_created,
         "dilemmas_faced": history.dilemmas_faced,
         "permanents_returned_to_hand": history.permanents_returned_to_hand,
+        "creatures_left": history.creatures_left,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,
@@ -629,7 +630,18 @@ def _serialize_player(
         **({"hexproof": True} if player.hexproof else {}),
         **({"no_maximum_hand_size": True} if player.no_maximum_hand_size else {}),
         **({"enduring_story": True} if player.enduring_story else {}),
+        **({"citys_blessing": True} if player.citys_blessing else {}),
         **({"speed": player.speed} if player.speed else {}),
+        **(
+            {"venture_marker": tuple(player.venture_marker)}
+            if player.venture_marker is not None
+            else {}
+        ),
+        **(
+            {"completed_dungeons": player.completed_dungeons}
+            if player.completed_dungeons
+            else {}
+        ),
         **({"effects": _effects(player.effects)} if player.effects else {}),
         "hand": grouped_cards["HAND"],
         "graveyard": grouped_cards["GRAVEYARD"],

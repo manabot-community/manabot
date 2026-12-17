@@ -3345,3 +3345,79 @@ fn source_bound_control_effect_marks_source_as_payment_rule_source() {
     let view = game.layer_view(controller_source);
     assert!(game.supplies_payment_rules(source_object, &view));
 }
+
+#[test]
+fn ironworks_choices_preserve_distinct_artifacts_and_required_opal_mana() {
+    for (cost, count) in [("2", 4), ("2R", 3)] {
+        let mut game = payment_game(
+            343,
+            [
+                ("Krark-Clan Ironworks", 1),
+                ("Campus Guide", 2),
+                ("Mox Opal", 1),
+                ("Forest", 36),
+            ],
+        );
+        let ironworks = put(&mut game, "Krark-Clan Ironworks");
+        let first = put(&mut game, "Campus Guide");
+        let second = put(&mut game, "Campus Guide");
+        game.change_counters(second, CounterKind::Charge, 1);
+        let opal = put(&mut game, "Mox Opal");
+        pay_during_resolution(&mut game, cost, 0);
+        game.begin_mana_activation(PAYER, ironworks, 0);
+        let expected = [ironworks, first, second, opal]
+            .into_iter()
+            .take(count)
+            .map(|id| Action::SelectCard {
+                player: PAYER,
+                object: game.permanent_object(id).unwrap(),
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(game.mana_chosen_cost_actions(PAYER, None), expected);
+        assert_eq!(
+            game.mana_chosen_cost_actions(PAYER, Some(opal)).len(),
+            count - 3
+        );
+    }
+}
+
+#[test]
+fn spending_the_last_mana_can_remove_the_only_tapped_return() {
+    for (pool, legal) in [("G", false), ("GG", true)] {
+        let mut game = payment_game(347, [("Gray Ogre", 1), ("Forest", 39)]);
+        game.keep_opening_hands();
+        let id = put(&mut game, "Gray Ogre");
+        let object = game.permanent_object(id).unwrap();
+        game.state[object]
+            .statics
+            .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::This,
+                condition: Some(Condition::UnspentManaAtLeast { count: 1 }),
+                keywords: Keywords::of(&[Keyword::Lifelink]),
+            }));
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("G"),
+            costs: vec![PaymentCost::ReturnToHand(
+                crate::state::card::SacrificeCost {
+                    predicate: CardPredicate {
+                        tapped: true,
+                        keyword: Some(Keyword::Lifelink),
+                        ..CardPredicate::creature()
+                    },
+                    another: false,
+                    count: 1,
+                    attached_to_source: false,
+                },
+            )],
+            effects: vec![Effect::gain_life(1)].into(),
+            ..Default::default()
+        }];
+        assert!(game.tap_permanent(id, false));
+        game.tick().unwrap();
+        game.state
+            .mana_pool_mut(PAYER)
+            .add(&Mana::parse(pool), None);
+        game.scenario_refresh_priority().unwrap();
+        assert_eq!(offer(&game, &activate(id, 0)), legal, "{pool}");
+    }
+}

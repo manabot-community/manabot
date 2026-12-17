@@ -101,6 +101,21 @@
     "text_box": "Creatures don't untap during their controllers' untap steps.\nWhenever a creature enters, untap all creatures."
   },
   {
+    "key": "sth.mana_leak",
+    "scryfall_id": "abcaf16d-aa02-43e2-aa38-bb1835d47a05",
+    "name": "Mana Leak",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{3}"}
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {3}."
+  },
+  {
     "key": "sth.mulch",
     "scryfall_id": "4cf9e9a9-325a-4010-acb8-1406adcaeca9",
     "name": "Mulch",

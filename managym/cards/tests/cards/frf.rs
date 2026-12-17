@@ -226,3 +226,26 @@ fn shamanic_revelation_draw_triggers_wait_until_the_life_is_gained() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(skymage).pt(), (3, 3));
 }
+
+/// Crux of Fate's two modes split creatures by the Dragon subtype.
+#[test]
+fn crux_of_fate_destroys_dragons_or_non_dragons() {
+    for (mode, dragon_survives) in [(0usize, false), (1, true)] {
+        let mut s = five_color_setup(&["Crux of Fate", "Shivan Dragon", "Craw Wurm"]);
+        let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        crate::support::play::cast_owned(&mut s, "Crux of Fate");
+        crate::support::play::choose_mode(&mut s, mode);
+        crate::support::play::settle(&mut s);
+        assert_eq!(
+            s.game().state.permanents[dragon].is_some(),
+            dragon_survives,
+            "{mode}"
+        );
+        assert_eq!(
+            s.game().state.permanents[wurm].is_some(),
+            !dragon_survives,
+            "{mode}"
+        );
+    }
+}

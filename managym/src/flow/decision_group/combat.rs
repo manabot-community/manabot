@@ -70,6 +70,11 @@ impl DecisionGroupKind for DeclarationKind {
         }
         match *self {
             DeclarationKind::Attackers => {
+                // CR 701.43a: exerting is chosen as the attack is declared, so a
+                // grouped plan (which carries no exert flag) would hide the offer.
+                if game.any_can_exert_as_attacks(active_order.iter().copied()) {
+                    return None;
+                }
                 let can_attack: Vec<ObjectRenderId> = game
                     .declaration_targets(game.active_player())
                     .filter_map(|target| match target {
@@ -819,6 +824,7 @@ impl AttackPlanNormalizer {
             player,
             permanent: asked,
             attack,
+            exert: false,
         };
         let action_index = space.actions.iter().position(|action| *action == wanted);
         Some(NormalizedAttackStep {

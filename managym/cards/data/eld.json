@@ -801,6 +801,54 @@
     "text_box": "{R}: All creatures gain trample and haste until end of turn.\n{1}{G}: Put a +1/+1 counter on target creature.\n{2}{W}: Target player gains 5 life.\n{3}{U}: Target player draws a card.\n{4}{B}: Put target creature card from a graveyard onto the battlefield under its owner's control."
   },
   {
+    "key": "eld.lovestruck_beast",
+    "scryfall_id": "4ccdef9c-1e85-4358-8059-8972479f7556",
+    "name": "Lovestruck Beast",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast", "Noble"],
+    "power": 5,
+    "toughness": 5,
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantAttack",
+        "unless": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "min_power": 1,
+                "min_toughness": 1,
+                "max_toughness": 1,
+                "card_type": "Creature",
+                "max_power": 1
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        }
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Heart's Desire",
+        "mana_cost": "{G}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [{"effect": "CreateToken", "token": "token.human", "count": 1}],
+        "text_box": "Create a 1/1 white Human creature token. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "This creature can't attack unless you control a 1/1 creature."
+  },
+  {
     "key": "eld.lucky_clover",
     "scryfall_id": "4b5d23a6-3a23-4169-aea1-f10bf5153180",
     "name": "Lucky Clover",
@@ -924,6 +972,36 @@
       }
     ],
     "text_box": "({T}: Add {U}.)\nThis land enters tapped unless you control three or more other Islands.\nWhen this land enters untapped, you may put target instant or sorcery card from your graveyard on top of your library."
+  },
+  {
+    "key": "eld.once_upon_a_time",
+    "scryfall_id": "4034e5ba-9974-43e3-bde7-8d9b4586c3a4",
+    "name": "Once Upon a Time",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "alternative_costs": [{"Pay": {"cost": {"Mana": "{0}"}, "condition": "FirstSpellOfGame"}}],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 5},
+        "predicate": {"card_types_any": ["Creature", "Land"]},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ],
+        "if_declined": [
+          {
+            "effect": "Move",
+            "library_end": "BottomRandom",
+            "what": {"LibraryTop": 5},
+            "to": "Library"
+          }
+        ]
+      }
+    ],
+    "text_box": "If this spell is the first spell you've cast this game, you may cast it without paying its mana cost.\nLook at the top five cards of your library. You may reveal a creature or land card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."
   },
   {
     "key": "eld.order_of_midnight",

@@ -367,3 +367,156 @@ fn young_blue_dragon_sand_augury_scrys_then_draws() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert!(castable(&mut s, card));
 }
+
+/// Gut, True Soul Zealot: sacrificing on attack makes a tapped-and-attacking Skeleton.
+mod gut_true_soul_zealot {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::{attack_with, choose, pass_until, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    #[test]
+    fn sacrificing_another_creature_creates_an_attacking_skeleton() {
+        let mut s = five_color_setup(&["Gut, True Soul Zealot", "Gray Ogre"]);
+        let gut = s.force_permanent_on_battlefield(0, "Gut, True Soul Zealot");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, gut);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, gut);
+        for _ in 0..6 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        let skeleton = s.battlefield_permanents_named(0, "Skeleton Token");
+        assert_eq!(skeleton.len(), 1);
+        assert!(tapped(&s, skeleton[0]));
+        assert_eq!(s.game().characteristics(skeleton[0]).pt(), (4, 1));
+    }
+
+    /// Ruling a2d5c16554f4: if Gut somehow becomes an artifact, it may be
+    /// sacrificed to its own ability (CR 701.21). Stone by Sunlight makes Gut an
+    /// artifact creature, and with no other creature or artifact Gut is the
+    /// only sacrifice offered.
+    #[test]
+    fn an_artifact_gut_may_sacrifice_itself() {
+        use crate::support::play::{cast, choose_mode, spend_colorless};
+        use managym::state::target::Target;
+
+        let mut s = five_color_setup(&["Gut, True Soul Zealot", "Stone by Sunlight"]);
+        let gut = s.force_permanent_on_battlefield(0, "Gut, True Soul Zealot");
+        clear_summoning_sickness(&mut s, gut);
+        cast(&mut s, "Stone by Sunlight");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(gut)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().characteristics(gut).types.is_artifact());
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, gut);
+        for _ in 0..6 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Gut, True Soul Zealot")
+            .is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Skeleton Token").len(), 1);
+    }
+
+    /// Rulings 8e5f096ca141 and 96f3c35b3a58: an attack tax (Dáin) only
+    /// applies when attackers are declared, so the Skeleton enters attacking
+    /// for free, and Gut's controller chooses the player or planeswalker it
+    /// attacks (CR 508.4).
+    #[test]
+    fn the_skeleton_skips_the_attack_tax_and_chooses_its_defender() {
+        use crate::support::{game::set_counters, inspect::offered_targets};
+        use managym::{
+            flow::{combat::AttackTarget, turn::StepKind},
+            state::{
+                game_object::{PlayerId, Target},
+                permanent::CounterKind,
+            },
+        };
+
+        let mut s = five_color_setup(&[
+            "Gut, True Soul Zealot",
+            "Gray Ogre",
+            "Dáin, Lord of the Iron Hills",
+            "Ajani Resolute",
+            "Plains",
+        ]);
+        let gut = s.force_permanent_on_battlefield(0, "Gut, True Soul Zealot");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, gut);
+        s.force_permanent_on_battlefield(1, "Dáin, Lord of the Iron Hills");
+        s.game_mut().state.players[1].enduring_story = true;
+        let lands = [
+            s.force_permanent_on_battlefield(0, "Plains"),
+            s.force_permanent_on_battlefield(0, "Plains"),
+        ];
+        let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+        set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+        let walker_object = s.game().permanent_object(walker).unwrap();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, gut);
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            s.step_action(0);
+        }
+        for _ in 0..6 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Player(PlayerId(1))));
+        assert!(offered.contains(&Target::Permanent(walker)));
+        assert!(s.choose_target(Target::Permanent(walker)));
+        let skeleton = s.battlefield_permanents_named(0, "Skeleton Token")[0];
+        assert_eq!(
+            s.game().state.combat.as_ref().unwrap().defender(skeleton),
+            Some(AttackTarget::Permanent(walker_object))
+        );
+        let tapped_lands = lands.iter().filter(|&&l| tapped(&s, l)).count();
+        assert_eq!(tapped_lands, 1, "only Gut's declaration paid the tax");
+    }
+
+    /// Gut need not attack, and a Skeleton put onto the battlefield attacking
+    /// was never declared, so "whenever you attack" does not trigger again.
+    #[test]
+    fn gut_stays_home_and_the_skeleton_is_not_a_declared_attacker() {
+        let mut s = five_color_setup(&["Gut, True Soul Zealot", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gut, True Soul Zealot");
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, attacker);
+        for _ in 0..6 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Skeleton Token").len(), 1);
+    }
+}

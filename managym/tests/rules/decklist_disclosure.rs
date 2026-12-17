@@ -32,6 +32,7 @@ fn configs(disclosure: DecklistDisclosure) -> GameSetup {
         decklists: disclosure.into(),
         mana_floats: [ManaFloats::Off; 2],
         mana_payment: Default::default(),
+        ..GameSetup::from(Vec::new())
     }
 }
 

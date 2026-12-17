@@ -637,3 +637,114 @@ fn light_up_the_stage_spectacle_total_cost_and_timing() {
         "a sorcery stays sorcery-speed with spectacle"
     );
 }
+
+/// Growth-Chamber Guardian: Adapt only works with no +1/+1 counters, and any
+/// +1/+1 counters put on it fetch a copy (declining is allowed).
+#[test]
+fn growth_chamber_guardian_adapts_once_and_searches() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::counters,
+        play::{activate, settle},
+    };
+    let mut s = five_color_setup(&["Growth-Chamber Guardian"]);
+    let g = s.force_permanent_on_battlefield(0, "Growth-Chamber Guardian");
+    clear_summoning_sickness(&mut s, g);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand_before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "2G");
+    activate(&mut s, g, 0);
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(counters(&s, g), 2);
+    // Search offered for the copy in the library; take it.
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::choose_mode(&mut s, 0);
+    let copy = crate::support::inspect::library_card(&s, 0, "Growth-Chamber Guardian");
+    let known_to_opponent = |s: &crate::support::game::Scenario| {
+        s.game()
+            .known_decklist(managym::state::game_object::PlayerId(1))
+            .unwrap()
+            .known_main
+            .get("Growth-Chamber Guardian")
+            .copied()
+            .unwrap_or(0)
+    };
+    // The battlefield copy is public; the hand copy is not until revealed.
+    assert_eq!(known_to_opponent(&s), 1);
+    crate::support::play::select_card(&mut s, copy);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert_eq!(
+        known_to_opponent(&s),
+        2,
+        "the fetched card is revealed to the opponent"
+    );
+    // Second Adapt does nothing: no more counters.
+    s.set_player_mana_pool(0, "2G");
+    activate(&mut s, g, 0);
+    settle(&mut s);
+    assert_eq!(counters(&s, g), 2);
+}
+
+/// Growth-Chamber Guardian's search is a "may": declining leaves the library
+/// unshuffled and the copy in it, and taking it reveals the card first.
+#[test]
+fn growth_chamber_guardian_search_is_optional_and_reveals() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, resolve_top},
+    };
+    let mut s = five_color_setup(&["Growth-Chamber Guardian"]);
+    let g = s.force_permanent_on_battlefield(0, "Growth-Chamber Guardian");
+    clear_summoning_sickness(&mut s, g);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand_before = hand(&s, 0).len();
+    let library_before = crate::support::inspect::library(&s, 0);
+    s.set_player_mana_pool(0, "2G");
+    activate(&mut s, g, 0);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    // Decline the "may": nothing is fetched and nothing is shuffled.
+    crate::support::play::choose_mode(&mut s, 1);
+    crate::support::play::settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before);
+    assert_eq!(crate::support::inspect::library(&s, 0), library_before);
+}
+
+/// Biogenic Ooze makes an Ooze on entering, grows every Ooze at your end step
+/// (the token included), and its activation makes another 2/2.
+#[test]
+fn biogenic_ooze_makes_tokens_and_grows_every_ooze_at_end_step() {
+    let mut s = five_color_setup(&["Biogenic Ooze"]);
+    enter_and_settle(&mut s, "Biogenic Ooze");
+    let oozes = |s: &crate::support::game::Scenario| -> Vec<(i32, i32)> {
+        let mut v: Vec<_> = ["Biogenic Ooze", "Ooze Token"]
+            .iter()
+            .flat_map(|n| s.battlefield_permanents_named(0, n))
+            .map(|id| s.game().characteristics(id))
+            .map(|c| (c.power, c.toughness))
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(oozes(&s), vec![(2, 2), (2, 2)]);
+    s.advance_to_active_step(0, StepKind::End);
+    crate::support::play::settle(&mut s);
+    assert_eq!(oozes(&s), vec![(3, 3), (3, 3)]);
+}
+
+/// Wilderness Reclamation untaps only its controller's lands at their end step.
+#[test]
+fn wilderness_reclamation_untaps_your_lands_at_your_end_step() {
+    let mut s = five_color_setup(&["Wilderness Reclamation", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Wilderness Reclamation");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let theirs = s.force_permanent_on_battlefield(1, "Forest");
+    for id in [forest, theirs] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    crate::support::play::settle(&mut s);
+    assert!(!crate::support::inspect::permanent(&s, forest).tapped);
+    assert!(crate::support::inspect::permanent(&s, theirs).tapped);
+}

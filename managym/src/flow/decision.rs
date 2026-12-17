@@ -39,7 +39,7 @@ use crate::{
     },
     state::{
         ability::{
-            Actor, Condition, Effect, LibraryEnd, LinkedAbilitySource, ObjectClause,
+            Actor, Condition, Effect, Except, LibraryEnd, LinkedAbilitySource, ObjectClause,
             ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue,
         },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
@@ -904,6 +904,20 @@ fn queue_reads(queue: &VecDeque<Effect>, matches: fn(&dyn std::any::Any) -> bool
         effect.walk(&mut reads);
     }
     reads.1
+}
+
+/// Drawn duplicates remain interchangeable unless a later instruction
+/// refers to the cards drawn this way.
+fn reads_moved(queue: &VecDeque<Effect>) -> bool {
+    queue_reads(queue, |node| {
+        matches!(
+            node.downcast_ref::<ObjectSelector>(),
+            Some(ObjectSelector::Moved)
+        ) || matches!(
+            node.downcast_ref::<Condition>(),
+            Some(Condition::Moved | Condition::MovedMatching { .. })
+        ) || matches!(node.downcast_ref::<Except>(), Some(Except::Moved))
+    })
 }
 
 /// "A player dealt damage this way".
@@ -2082,6 +2096,20 @@ impl Game {
         self.state.turn.ability_uses_this_turn.contains_key(&key)
     }
 
+    /// The exact source's ability has triggered `max` times this turn.
+    pub(crate) fn once_each_turn_reached(
+        &self,
+        key: crate::state::ability::AbilityKey,
+        max: u8,
+    ) -> bool {
+        self.state
+            .turn
+            .ability_uses_this_turn
+            .get(&key)
+            .unwrap_or(0)
+            >= u32::from(max)
+    }
+
     /// Record that the exact source took its ability's once-each-turn option.
     pub(crate) fn spend_once_each_turn(&mut self, key: crate::state::ability::AbilityKey) {
         self.state.record_ability_trigger(key);
@@ -2620,6 +2648,11 @@ impl Game {
                             parent.moved = frame.moved;
                             parent.moved_from = frame.moved_from;
                         }
+                        for binding in frame.remembered {
+                            if !parent.remembered.iter().any(|b| b.object == binding.object) {
+                                parent.remembered.push(binding);
+                            }
+                        }
                         if parent.iterating_colors {
                             parent.counters_put = frame.counters_put;
                             parent.counters_put_on = frame.counters_put_on;
@@ -3150,6 +3183,11 @@ impl Game {
                 start,
                 applied,
             } => {
+                if reads_moved(&frame.queue)
+                    || matches!(frame.completion, FrameCompletion::Selection(_))
+                {
+                    frame.moved.extend(moved);
+                }
                 let drawn = self.cards_drawn_by_seat();
                 frame.cards_drawn = (0..2)
                     .map(|seat| drawn[seat].saturating_sub(start[seat]))
@@ -4415,6 +4453,27 @@ impl Game {
                         }
                         let value = match &question.kind {
                             ValueChoiceKind::Color => ValueChoice::Color(Color::COLORS[row]),
+                            ValueChoiceKind::ColorOrColorless => {
+                                ValueChoice::Color(Color::COLORS_OR_COLORLESS[row])
+                            }
+                            &ValueChoiceKind::PlayerCountersToPay(kind) => {
+                                let count = row as u32;
+                                if count as i32 > self.state.players[player.0].counters.get(kind) {
+                                    *self.state.suspended_decision_mut() = Some(suspended);
+                                    return Err(AgentError("unpayable counters".into()));
+                                }
+                                if count > 0 {
+                                    self.apply_immediate_event(
+                                        ProposedEvent::PlayerCounterChange {
+                                            player: *player,
+                                            kind,
+                                            delta: -(count as i32),
+                                            by: None,
+                                        },
+                                    );
+                                }
+                                ValueChoice::Number(count)
+                            }
                             ValueChoiceKind::Opponent => {
                                 ValueChoice::Opponent(self.next_player(*player))
                             }
@@ -4884,7 +4943,11 @@ impl Game {
                     Some(Target::StackSpell(object_id)) => {
                         let batch =
                             self.counter_spells([object_id], suspended.frame.source(), |_| {
-                                payment.exiles_countered
+                                if payment.exiles_countered {
+                                    crate::flow::resolution::CounterFate::Exile
+                                } else {
+                                    crate::flow::resolution::CounterFate::Graveyard
+                                }
                             });
                         suspended.frame.batch = Some(batch);
                     }

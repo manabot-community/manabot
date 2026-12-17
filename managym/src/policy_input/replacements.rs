@@ -564,6 +564,12 @@ impl Projection<'_> {
                 (ValueChoiceKind::Color, Some(NameOption::Name(row))) => {
                     program(&Color::COLORS[row])?
                 }
+                (ValueChoiceKind::ColorOrColorless, Some(NameOption::Name(row))) => {
+                    program(&Color::COLORS_OR_COLORLESS[row])?
+                }
+                (ValueChoiceKind::PlayerCountersToPay(_), Some(NameOption::Name(row))) => {
+                    number(row as i32)
+                }
                 (ValueChoiceKind::CreatureType, Some(NameOption::Name(row))) => {
                     program(&creature_type_names()[row])?
                 }
@@ -608,7 +614,10 @@ impl Projection<'_> {
                 (ValueChoiceKind::Parity, Some(NameOption::Name(row))) => {
                     program(&crate::state::permanent::Parity::ALL[row])?
                 }
-                (ValueChoiceKind::LifeToPay, Some(NameOption::Group(group))) => literal(
+                (
+                    ValueChoiceKind::LifeToPay | ValueChoiceKind::PlayerCountersToPay(_),
+                    Some(NameOption::Group(group)),
+                ) => literal(
                     Some(TextTerm::Group.word()),
                     [number(group.start as i32), number((group.end - 1) as i32)].concat(),
                 ),

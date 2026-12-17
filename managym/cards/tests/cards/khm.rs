@@ -1097,6 +1097,125 @@ fn goldspan_dragon_triggers_once_for_a_spell_targeting_it_twice() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
 
+/// Esika's Chariot makes two Cats when it enters; once crewed by them, its
+/// attack trigger copies a token you control.
+#[test]
+fn esikas_chariot_makes_cats_and_copies_a_token_when_it_attacks() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{card_of, permanent_named},
+        play::{attack_with, cast, pay_rest, select_card},
+    };
+    let mut s = five_color_setup(&["Esika's Chariot"]);
+    cast(&mut s, "Esika's Chariot");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
+    assert_eq!(cats.len(), 2);
+    let chariot = permanent_named(&s, "Esika's Chariot");
+    clear_summoning_sickness(&mut s, chariot);
+    activate(&mut s, chariot, 0);
+    for cat in &cats {
+        let card = card_of(&s, *cat);
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert!(s.game().characteristics(chariot).is_creature());
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, chariot);
+    assert!(s.choose_target(Target::Permanent(cats[0])));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 3);
+}
+
+/// The token Esika's Chariot copies keeps neither the original's tapped
+/// status nor its attacking: the copy enters untapped and not attacking.
+#[test]
+fn esikas_chariot_copy_is_untapped_and_not_a_copy_of_the_original_state() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{card_of, permanent_named, tapped},
+        play::{attack_with, cast, pay_rest, select_card},
+    };
+    let mut s = five_color_setup(&["Esika's Chariot"]);
+    cast(&mut s, "Esika's Chariot");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
+    let chariot = permanent_named(&s, "Esika's Chariot");
+    clear_summoning_sickness(&mut s, chariot);
+    activate(&mut s, chariot, 0);
+    for cat in &cats {
+        let card = card_of(&s, *cat);
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, chariot);
+    assert!(tapped(&s, cats[0]), "crewing tapped the original token");
+    assert!(s.choose_target(Target::Permanent(cats[0])));
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Cat Token")
+        .into_iter()
+        .find(|id| !cats.contains(id))
+        .expect("a third Cat");
+    assert!(!tapped(&s, copy));
+}
+
+/// CR 707.2, 707.10: when the targeted token is itself a copy of something
+/// else, Esika's Chariot's token takes those copiable values, and the copied
+/// permanent's "enters" ability triggers for it.
+#[test]
+fn esikas_chariot_copies_a_token_that_is_copying_something_else() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::{card_of, permanent_named},
+        play::{attack_with, cast, cast_card, pay_rest, select_card, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Esika's Chariot", "Mirrorform", "Mistmeadow Council"]);
+    let council = s.force_permanent_on_battlefield(1, "Mistmeadow Council");
+    cast(&mut s, "Esika's Chariot");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
+    let chariot = permanent_named(&s, "Esika's Chariot");
+    clear_summoning_sickness(&mut s, chariot);
+    activate(&mut s, chariot, 0);
+    for cat in &cats {
+        let card = card_of(&s, *cat);
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, chariot);
+    assert!(s.choose_target(Target::Permanent(cats[0])));
+    // In response, the Cats become copies of the Council.
+    let mirror = force_new_card_in_hand(&mut s, 0, "Mirrorform");
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, mirror);
+    assert!(s.choose_target(Target::Permanent(council)));
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    let councils = s.battlefield_permanents_named(0, "Mistmeadow Council");
+    assert_eq!(councils.len(), 4, "Chariot, two Cats and the new token");
+    let token = *councils
+        .iter()
+        .find(|id| ![chariot, cats[0], cats[1]].contains(id))
+        .expect("the new token");
+    assert_eq!(
+        s.game().characteristics(token).pt(),
+        s.game().characteristics(council).pt(),
+    );
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "the copied Council's enters draw triggered for the token"
+    );
+}
+
 mod showdown_of_the_skalds {
     use crate::support::{
         game::five_color_setup,

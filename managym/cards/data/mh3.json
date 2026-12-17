@@ -175,6 +175,67 @@
     "text_box": "Replicate {1} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target triggered ability or colorless spell."
   },
   {
+    "key": "mh3.crabomination",
+    "scryfall_id": "b6ac511f-6c28-45f9-968b-9ac72872641b",
+    "name": "Crabomination",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Crab", "Demon"],
+    "power": 5,
+    "toughness": 5,
+    "alternative_costs": [{"Emerge": {"cost": "{5}{B}{B}", "from": {"card_type": "Artifact"}}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"}]
+                },
+                {"effect": "Remember", "what": "Moved"},
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "ZoneOf", "player": "Target", "zone": "Graveyard"},
+                  "min": 1,
+                  "max": 1,
+                  "random": true,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Exile"},
+                    {"effect": "Remember", "what": "Moved"}
+                  ]
+                },
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "ZoneOf", "player": "Target", "zone": "Hand"},
+                  "min": 1,
+                  "max": 1,
+                  "random": true,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Exile"},
+                    {"effect": "Remember", "what": "Moved"}
+                  ]
+                },
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Remembered"},
+                  "cost": "WithoutPayingManaCost",
+                  "max_casts": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Emerge from artifact {5}{B}{B} (You may cast this spell by sacrificing an artifact and paying the emerge cost reduced by that artifact's mana value.)\nWhen this creature enters, target opponent exiles the top card of their library, a card at random from their graveyard, and a card at random from their hand. You may cast a spell from among cards exiled this way without paying its mana cost."
+  },
+  {
     "key": "mh3.disruptor_flute",
     "scryfall_id": "5cad8671-4761-4014-a8a3-af45627e6e79",
     "name": "Disruptor Flute",
@@ -435,6 +496,32 @@
     "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nFlying\n{R}: This creature gets +1/+0 until end of turn."
   },
   {
+    "key": "mh3.galvanic_discharge",
+    "scryfall_id": "32aa6e33-221f-414c-9b51-850d97a7e051",
+    "name": "Galvanic Discharge",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+          "min": 1,
+          "max": 1
+        }
+      },
+      {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 3},
+      {
+        "effect": "ChooseValue",
+        "kind": {"PlayerCountersToPay": "energy"},
+        "effects": [
+          {"effect": "DealDamage", "amount": "ChosenNumber", "what": {"ClauseTarget": 0}}
+        ]
+      }
+    ],
+    "text_box": "Choose target creature or planeswalker. You get {E}{E}{E} (three energy counters), then you may pay any amount of {E}. Galvanic Discharge deals that much damage to that permanent."
+  },
+  {
     "key": "mh3.harbinger_of_the_seas",
     "scryfall_id": "00212714-a410-4cbc-bf1c-f90d7d77378c",
     "name": "Harbinger of the Seas",
@@ -451,6 +538,38 @@
       }
     ],
     "text_box": "Nonbasic lands are Islands."
+  },
+  {
+    "key": "mh3.malevolent_rumble",
+    "scryfall_id": "a178cfe8-f9fa-4255-88d0-54a0bed079f5",
+    "name": "Malevolent Rumble",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Reveal", "what": {"LibraryTop": 4}},
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 4},
+        "predicate": {
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ]
+        },
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+        ],
+        "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+      },
+      {"effect": "CreateToken", "token": "token.eldrazi_spawn", "count": 1}
+    ],
+    "text_box": "Reveal the top four cards of your library. You may put a permanent card from among them into your hand. Put the rest into your graveyard. Create a 0/1 colorless Eldrazi Spawn creature token with \"Sacrifice this token: Add {C}.\""
   },
   {
     "key": "mh3.marionette_apprentice",
@@ -488,6 +607,49 @@
     "text_box": "Fabricate 1 (When this creature enters, put a +1/+1 counter on it or create a 1/1 colorless Servo artifact creature token.)\nWhenever another creature or artifact you control is put into a graveyard from the battlefield, each opponent loses 1 life."
   },
   {
+    "key": "mh3.nadu_winged_wisdom",
+    "scryfall_id": "8281df8a-2fde-454a-813c-d9f86bb35d36",
+    "name": "Nadu, Winged Wisdom",
+    "mana_cost": "{1}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Wizard"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "OnceEachTurn",
+                  "condition": {"when": "BecomesTargeted", "subject": "This"},
+                  "max": 2
+                },
+                "program": [
+                  "RevealLibraryTop",
+                  {
+                    "effect": "If",
+                    "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Land"]},
+                    "then": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Battlefield"}],
+                    "otherwise": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Hand"}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nCreatures you control have \"Whenever this creature becomes the target of a spell or ability, reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, put it into your hand. This ability triggers only twice each turn.\""
+  },
+  {
     "key": "mh3.necrodominance",
     "scryfall_id": "ffc0109c-f939-4424-820e-d6e60cacd794",
     "name": "Necrodominance",
@@ -518,6 +680,52 @@
       }
     ],
     "text_box": "Skip your draw step.\nAt the beginning of your end step, you may pay any amount of life. If you do, draw that many cards.\nYour maximum hand size is five.\nIf a card or token would be put into your graveyard from anywhere, exile it instead."
+  },
+  {
+    "key": "mh3.ocelot_pride",
+    "scryfall_id": "859d2ff4-8b8c-410b-8636-7e6a539fd291",
+    "name": "Ocelot Pride",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["first_strike", "lifelink", "ascend"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+            "op": "Gt",
+            "right": 0
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.cat_1_1_w", "count": 1},
+            {
+              "effect": "If",
+              "condition": "HasCitysBlessing",
+              "then": [
+                {
+                  "effect": "CreateTokenCopy",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "token": true,
+                      "entered_this_turn": true
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "First strike, lifelink\nAscend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nAt the beginning of your end step, if you gained life this turn, create a 1/1 white Cat creature token. Then if you have the city's blessing, for each token you control that entered this turn, create a token that's a copy of it."
   },
   {
     "key": "mh3.phlage_titan_of_fires_fury",
@@ -630,6 +838,175 @@
       "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
       "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {U}."
     }
+  },
+  {
+    "key": "mh3.six",
+    "scryfall_id": "f9246b68-580f-4f53-883d-7900880e4b0d",
+    "name": "Six",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Treefolk"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "SelectCards",
+              "from": "CardsThisWay",
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "terms": {
+          "predicate": {
+            "none_of": [{"card_type": "Land"}],
+            "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"]
+          },
+          "own_turn_only": true,
+          "additional_costs": [{"cost": "DiscardMatching", "card_type": "Land"}]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhenever Six attacks, mill three cards. You may put a land card from among them into your hand.\nDuring your turn, nonland permanent cards in your graveyard have retrace. (You may cast permanent cards from your graveyard by discarding a land card in addition to paying their other costs.)"
+  },
+  {
+    "key": "mh3.springheart_nantuko",
+    "scryfall_id": "54a3ea87-005e-4985-b2a5-21711d0b71c0",
+    "name": "Springheart Nantuko",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Insect", "Monk"],
+    "power": 1,
+    "toughness": 1,
+    "alternative_costs": [{"Bestow": "{1}{G}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "AttachedTo",
+                "attachment": "This",
+                "host": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              },
+              "then": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{1}{G}"},
+                  "if_paid": [{"effect": "CreateTokenCopy", "of": "Attached"}],
+                  "if_declined": [
+                    {"effect": "CreateToken", "token": "token.insect_1_1_g", "count": 1}
+                  ]
+                }
+              ],
+              "otherwise": [{"effect": "CreateToken", "token": "token.insect_1_1_g", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "AllOf": [{"CastWithKeyword": "Bestow"}, {"if": "AttachedTo", "attachment": "This"}]
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}, {"AddSubtypes": ["Aura"]}]
+      }
+    ],
+    "inset": {
+      "Bestow": {
+        "name": "Springheart Nantuko",
+        "mana_cost": "{1}{G}",
+        "types": ["Enchantment"],
+        "subtypes": ["Aura"],
+        "alternative_costs": [{"Bestow": "{1}{G}"}],
+        "spell_effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          }
+        ],
+        "abilities": [
+          {
+            "Triggered": {
+              "condition": {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Land"}
+                  }
+                }
+              },
+              "program": [
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "AttachedTo",
+                    "attachment": "This",
+                    "host": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"}
+                  },
+                  "then": [
+                    {
+                      "effect": "OptionalPayment",
+                      "cost": {"Mana": "{1}{G}"},
+                      "if_paid": [{"effect": "CreateTokenCopy", "of": "Attached"}],
+                      "if_declined": [
+                        {"effect": "CreateToken", "token": "token.insect_1_1_g", "count": 1}
+                      ]
+                    }
+                  ],
+                  "otherwise": [
+                    {"effect": "CreateToken", "token": "token.insect_1_1_g", "count": 1}
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "statics": [
+          {
+            "static": "Continuous",
+            "scope": "Attached",
+            "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+          }
+        ],
+        "text_box": "Bestow {1}{G} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached to a creature.)\nEnchanted creature gets +1/+1.\nLandfall — Whenever a land you control enters, you may pay {1}{G} if this permanent is attached to a creature you control. If you do, create a token that's a copy of that creature. If you didn't create a token this way, create a 1/1 green Insect creature token."
+      }
+    },
+    "text_box": "Bestow {1}{G} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached to a creature.)\nEnchanted creature gets +1/+1.\nLandfall — Whenever a land you control enters, you may pay {1}{G} if this permanent is attached to a creature you control. If you do, create a token that's a copy of that creature. If you didn't create a token this way, create a 1/1 green Insect creature token."
   },
   {
     "key": "mh3.warren_soultrader",

@@ -136,6 +136,21 @@
     "text_box": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
   },
   {
+    "key": "roe.flame_slash",
+    "scryfall_id": "006d2bf1-20f7-4b09-8d98-8233d91682bd",
+    "name": "Flame Slash",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Flame Slash deals 4 damage to target creature."
+  },
+  {
     "key": "roe.fleeting_distraction",
     "scryfall_id": "ed843c4d-28b5-4a4c-8bae-8f03f329bf2b",
     "name": "Fleeting Distraction",
@@ -151,6 +166,42 @@
       {"effect": "DrawCards", "count": 1}
     ],
     "text_box": "Target creature gets -1/-0 until end of turn.\nDraw a card."
+  },
+  {
+    "key": "roe.inquisition_of_kozilek",
+    "scryfall_id": "6a3ff5c3-0fdb-4d54-b4e5-ce7bad9953f0",
+    "name": "Inquisition of Kozilek",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "RevealHandDiscardChosen",
+        "player": {"Target": {"players": "AnyPlayer"}},
+        "predicate": {"none_of": [{"card_type": "Land"}], "max_mana_value": 3}
+      }
+    ],
+    "text_box": "Target player reveals their hand. You choose a nonland card from it with mana value 3 or less. That player discards that card."
+  },
+  {
+    "key": "roe.oust",
+    "scryfall_id": "07313dd3-d0dc-40ca-98a3-fa4d39e5bcae",
+    "name": "Oust",
+    "mana_cost": "{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "library_end": {"FromTop": 2},
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Library"
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [{"effect": "GainLife", "amount": 3}]
+      }
+    ],
+    "text_box": "Put target creature into its owner's library second from the top. Its controller gains 3 life."
   },
   {
     "key": "roe.pelakka_wurm",

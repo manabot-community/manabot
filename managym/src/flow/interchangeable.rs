@@ -301,10 +301,11 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_game_state(&mut self, state: &GameState) {
         let GameState {
             procedure,
-            format: _,     // immutable starting rules without object ids
-            disclosure: _, // decklist visibility enum, no ids
-            cards: _,      // immutable physical card roster
-            objects: _,    // object storage
+            format: _,            // immutable starting rules without object ids
+            disclosure: _,        // decklist visibility enum, no ids
+            minimum_deck_size: _, // event deck floor, no ids
+            cards: _,             // immutable physical card roster
+            objects: _,           // object storage
             permanents,
             object_to_permanent: _, // storage index
             object_lki: _,          // vouched history (departed objects)
@@ -425,7 +426,9 @@ impl<'a> ReferenceCensus<'a> {
                 counters: _,
                 drew_when_empty: _,
                 enduring_story: _,
+                citys_blessing: _,
                 speed: _,
+                dungeon: _, // no object references
                 mana_pool,
             } = player;
             mana_pool.visit_referenced_objects(|obj| self.mark_object(obj));
@@ -732,6 +735,7 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
             announced_costs,
             harmonize,
+            emerge,
             additional_cost: _,
             priced_modes: _,
             hybrid: _,
@@ -747,6 +751,7 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_object(grant.source);
         }
         self.mark_opt_object(harmonize.creature());
+        self.mark_opt_object(*emerge);
     }
 
     fn walk_activation_source(&mut self, source: ActivationSource) {
@@ -1054,6 +1059,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsExiled { .. }
+            | GameEvent::CardsPutIntoLibrary { .. }
             | GameEvent::TurnStarted { .. }
             | GameEvent::DayNightChanged { .. }
             | GameEvent::StepStarted { .. }
@@ -1290,6 +1296,11 @@ impl<'a> ReferenceCensus<'a> {
                 cast,
             }
             | PendingChoice::HarmonizeTap {
+                object,
+                player: _,
+                cast,
+            }
+            | PendingChoice::EmergeSacrifice {
                 object,
                 player: _,
                 cast,
@@ -3401,7 +3412,9 @@ impl Game {
         }
         if let Some(choice) = &self.pending_choice {
             return match choice {
-                PendingChoice::Pay { .. } | PendingChoice::HarmonizeTap { .. } => true,
+                PendingChoice::Pay { .. }
+                | PendingChoice::HarmonizeTap { .. }
+                | PendingChoice::EmergeSacrifice { .. } => true,
                 PendingChoice::ActivatedTarget { .. }
                 | PendingChoice::AnnounceX { .. }
                 | PendingChoice::AnnounceHybrid { .. }

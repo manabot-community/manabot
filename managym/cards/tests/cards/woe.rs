@@ -2224,3 +2224,334 @@ fn heartflame_duelist_gives_instants_and_sorceries_lifelink_and_slash_hits_any_t
         );
     }
 }
+
+/// The second spell each turn costs {1} less (generic only); the Mouse itself
+/// is not on the battlefield when cast, so it never discounts itself.
+#[test]
+fn raging_battle_mouse_discounts_only_the_second_spell_and_only_generic_mana() {
+    let mut s = five_color_unfunded_setup(&["Raging Battle Mouse", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Raging Battle Mouse");
+    let first = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let second = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let third = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "RR");
+    assert!(
+        !castable(&mut s, first),
+        "first spell is full price {{2}}{{R}}"
+    );
+    s.set_player_mana_pool(0, "RRR");
+    assert!(castable(&mut s, first));
+    cast_card(&mut s, first);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, second), "the colored pip is not reduced");
+    s.set_player_mana_pool(0, "RR");
+    assert!(castable(&mut s, second), "second spell costs {{1}}{{R}}");
+    cast_card(&mut s, second);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "RR");
+    assert!(!castable(&mut s, third), "third spell is full price");
+}
+
+/// Celebration: two nonland permanents entering gives +1/+1 at beginning of
+/// combat; one does not (intervening if).
+#[test]
+fn raging_battle_mouse_celebration_needs_two_nonland_entries() {
+    for entered in [1, 2] {
+        let mut s = five_color_unfunded_setup(&["Raging Battle Mouse", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let mouse = s.force_permanent_on_battlefield(0, "Raging Battle Mouse");
+        let mut ogres = vec![];
+        for _ in 0..entered {
+            let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+            s.set_player_mana_pool(0, "RRR");
+            cast_card(&mut s, card);
+            settle(&mut s);
+            ogres.push(card);
+        }
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+        if entered == 2 {
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(mouse)));
+        }
+        settle(&mut s);
+        let (power, toughness) = crate::support::inspect::pt_modifications(&s, mouse);
+        assert_eq!(
+            (power, toughness),
+            if entered == 2 { (1, 1) } else { (0, 0) }
+        );
+    }
+}
+
+/// Casts `entered` Gray Ogres under a Raging Battle Mouse, optionally removes
+/// them again, and returns the Mouse's power/toughness bonus after the
+/// beginning-of-combat celebration check.
+fn mouse_bonus_after_entries(entered: usize, remove_entered: bool) -> (i32, i32) {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Raging Battle Mouse", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let mouse = s.force_permanent_on_battlefield(0, "Raging Battle Mouse");
+    let mut ogres = vec![];
+    for _ in 0..entered {
+        let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "RRR");
+        cast_card(&mut s, card);
+        settle(&mut s);
+        ogres.push(card);
+    }
+    if remove_entered {
+        for &ogre in &ogres {
+            move_card(&mut s, ogre, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+    }
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(mouse)));
+    settle(&mut s);
+    crate::support::inspect::pt_modifications(&s, mouse)
+}
+
+/// Ruling: a third entering permanent adds nothing; celebration is a flat +1/+1.
+#[test]
+fn raging_battle_mouse_celebration_does_not_scale_past_two_entries() {
+    assert_eq!(mouse_bonus_after_entries(3, false), (1, 1));
+}
+
+/// Ruling: celebration checks past events, so entrants that have since left
+/// the battlefield still count.
+#[test]
+fn raging_battle_mouse_celebration_counts_entrants_that_have_left() {
+    assert_eq!(mouse_bonus_after_entries(2, true), (1, 1));
+}
+
+/// Ruling: if the Mouse itself was the first spell cast this turn, the next
+/// spell is the second and is discounted.
+#[test]
+fn raging_battle_mouse_cast_first_makes_the_next_spell_discounted() {
+    use crate::support::play::castable_with_pool;
+    let mut s = five_color_unfunded_setup(&["Raging Battle Mouse", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let mouse = force_new_card_in_hand(&mut s, 0, "Raging Battle Mouse");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let third = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "RR");
+    cast_card(&mut s, mouse);
+    settle(&mut s);
+    assert!(!castable_with_pool(&mut s, "R", ogre));
+    assert!(
+        castable_with_pool(&mut s, "RR", ogre),
+        "second spell is {{1}}{{R}}"
+    );
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    assert!(
+        !castable_with_pool(&mut s, "RR", third),
+        "third spell is full price"
+    );
+}
+
+/// Ruling: Raging Battle Mouse can't reduce its own cost, even as the second
+/// spell cast this turn.
+#[test]
+fn raging_battle_mouse_does_not_reduce_its_own_cost_as_second_spell() {
+    use crate::support::play::castable_with_pool;
+    let mut s = five_color_unfunded_setup(&["Raging Battle Mouse", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let mouse = force_new_card_in_hand(&mut s, 0, "Raging Battle Mouse");
+    s.set_player_mana_pool(0, "RRR");
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    assert!(
+        !castable_with_pool(&mut s, "R", mouse),
+        "second-spell Mouse is {{1}}{{R}}"
+    );
+    assert!(castable_with_pool(&mut s, "RR", mouse));
+}
+
+/// Ruling: the discount changes only the total cost paid, not the mana cost or
+/// mana value of the discounted spell.
+#[test]
+fn raging_battle_mouse_discount_leaves_mana_value_unchanged() {
+    let mut s = five_color_unfunded_setup(&["Raging Battle Mouse", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let mouse = force_new_card_in_hand(&mut s, 0, "Raging Battle Mouse");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "RRRR");
+    cast_card(&mut s, mouse);
+    settle(&mut s);
+    cast_card(&mut s, ogre);
+    let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(obs.stack_objects[0].effective_mana_value(), Some(3));
+    assert_eq!(top_spell(&s).spent.total(), 2);
+}
+
+/// Agatha's Soul Cauldron (CR 607.2a, 613.1f, 106.1b, 603.12, 201.5b).
+mod agathas_soul_cauldron {
+    use crate::support::{
+        game::{
+            five_color_unfunded_setup, move_card, plant_in_graveyard, set_counters,
+            until_end_of_turn, Scenario,
+        },
+        inspect::{can_activate, counters, now, zone_of},
+        play::activate,
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::Keyword,
+            effect::Modification,
+            game_object::{ObjectId, PermanentId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    /// Resolve the stack, answering each target prompt with the next target.
+    fn settle_choosing(s: &mut Scenario, targets: &[Target]) {
+        let mut targets = targets.iter();
+        for _ in 0..40 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => {
+                    let target = *targets.next().expect("a prepared target");
+                    assert!(s.choose_target(target), "{target:?} is offered");
+                }
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
+                ActionSpaceKind::Priority => s.pass_priority(),
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        panic!("the stack did not settle");
+    }
+
+    fn exile_with(s: &mut Scenario, cauldron: PermanentId, donor: ObjectId, recipient: Target) {
+        activate(s, cauldron, 0);
+        settle_choosing(s, &[Target::GraveyardCard(donor), recipient]);
+    }
+
+    fn board(names: &[&str]) -> (Scenario, PermanentId, PermanentId) {
+        let mut s = five_color_unfunded_setup(
+            &[&["Agatha's Soul Cauldron", "Llanowar Elves"], names].concat(),
+        );
+        let cauldron = s.force_permanent_on_battlefield(0, "Agatha's Soul Cauldron");
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        (s, cauldron, elves)
+    }
+
+    /// XMage `testExileTriggerAddAbility`, plus CR 201.5b: the granted
+    /// pump refers to the creature that has it, and the donor's flying
+    /// (not an activated ability) is not granted.
+    #[test]
+    fn exiling_a_creature_counters_a_creature_and_grants_its_activated_abilities() {
+        let (mut s, cauldron, elves) = board(&["Shivan Dragon"]);
+        let dragon = plant_in_graveyard(&mut s, 0, "Shivan Dragon");
+        assert!(s
+            .game()
+            .characteristics(elves)
+            .activated_abilities
+            .is_empty());
+
+        exile_with(&mut s, cauldron, dragon, Target::Permanent(elves));
+        assert_eq!(counters(&s, elves), 1);
+        let view = s.game().characteristics(elves);
+        assert_eq!(view.activated_abilities.len(), 1);
+        assert_eq!(view.power, 2);
+        assert!(!view.keywords.has(Keyword::Flying));
+
+        s.set_player_mana_pool(0, "R");
+        activate(&mut s, elves, 0);
+        settle_choosing(
+            &mut s,
+            &[Target::Player(managym::state::game_object::PlayerId(1))],
+        );
+        assert_eq!(s.game().characteristics(elves).power, 3);
+    }
+
+    /// A noncreature card is exiled without the reflexive counter, and a
+    /// creature without a +1/+1 counter has none of the abilities.
+    #[test]
+    fn exiling_a_noncreature_card_adds_no_counter() {
+        let (mut s, cauldron, elves) = board(&["Lightning Bolt"]);
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        exile_with(&mut s, cauldron, bolt, Target::Permanent(elves));
+        assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Exile));
+        assert_eq!(counters(&s, elves), 0);
+        assert!(s
+            .game()
+            .characteristics(elves)
+            .activated_abilities
+            .is_empty());
+    }
+
+    /// XMage `testManaColor`: any color pays for a creature's ability, while
+    /// without the Cauldron the same pool cannot.
+    #[test]
+    fn spends_any_color_for_abilities_of_creatures_you_control() {
+        let (mut s, cauldron, _) = board(&["Shivan Dragon"]);
+        let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_activate(&s, dragon), "control: R pays R");
+        s.set_player_mana_pool(0, "G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_activate(&s, dragon));
+
+        let object = s.game().state.permanents[cauldron].as_ref().unwrap().object;
+        move_card(&mut s, object, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate(&s, dragon));
+    }
+
+    /// CR 613.1f: the grant lives at the Cauldron's timestamp, so a
+    /// later "loses all abilities" wins and an earlier one does not.
+    #[test]
+    fn loses_all_abilities_applies_by_timestamp() {
+        let (mut s, cauldron, elves) = board(&["Shivan Dragon"]);
+        let dragon = plant_in_graveyard(&mut s, 0, "Shivan Dragon");
+        exile_with(&mut s, cauldron, dragon, Target::Permanent(elves));
+        assert_eq!(s.game().characteristics(elves).activated_abilities.len(), 1);
+
+        until_end_of_turn(&mut s, elves, Modification::LoseAllAbilities);
+        let view = s.game().characteristics(elves);
+        assert!(view.activated_abilities.is_empty() && view.mana_abilities.is_empty());
+    }
+
+    /// The grants follow their inputs: the counter, the exiled donor, and
+    /// the Cauldron itself.
+    #[test]
+    fn grant_ends_with_the_counter_the_donor_or_the_cauldron() {
+        let (mut s, cauldron, elves) = board(&["Shivan Dragon"]);
+        let dragon = plant_in_graveyard(&mut s, 0, "Shivan Dragon");
+        exile_with(&mut s, cauldron, dragon, Target::Permanent(elves));
+        let granted = |s: &Scenario| s.game().characteristics(elves).activated_abilities.len();
+        assert_eq!(granted(&s), 1);
+
+        set_counters(&mut s, elves, CounterKind::PlusOnePlusOne, 0);
+        assert_eq!(granted(&s), 0);
+        set_counters(&mut s, elves, CounterKind::PlusOnePlusOne, 1);
+        assert_eq!(granted(&s), 1);
+
+        move_card(&mut s, dragon, ZoneType::Graveyard);
+        assert_eq!(granted(&s), 0);
+    }
+
+    #[test]
+    fn grant_ends_when_the_cauldron_leaves() {
+        let (mut s, cauldron, elves) = board(&["Shivan Dragon"]);
+        let dragon = plant_in_graveyard(&mut s, 0, "Shivan Dragon");
+        exile_with(&mut s, cauldron, dragon, Target::Permanent(elves));
+        let object = s.game().state.permanents[cauldron].as_ref().unwrap().object;
+        move_card(&mut s, object, ZoneType::Graveyard);
+        assert!(s
+            .game()
+            .characteristics(elves)
+            .activated_abilities
+            .is_empty());
+    }
+}

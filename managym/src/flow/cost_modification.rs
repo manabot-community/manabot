@@ -412,6 +412,7 @@ impl Game {
         if own.is_empty()
             && cast.route.is_none()
             && cast.harmonize.creature().is_none()
+            && cast.emerge.is_none()
             && cast.spending.is_none()
             && !effects.has_spell_costs(player)
             && self.player_effects(player).next().is_none()
@@ -540,6 +541,13 @@ impl Game {
         if let Some(creature) = cast.harmonize.creature() {
             let generic = &mut cost.cost[crate::state::mana::Color::Generic as usize];
             let reduction = self.harmonize_reduction(creature).min(*generic);
+            *generic -= reduction;
+            cost.mana_value -= reduction;
+        }
+        // CR 702.119b: the sacrificed permanent's mana value, likewise.
+        if let Some(permanent) = cast.emerge {
+            let generic = &mut cost.cost[crate::state::mana::Color::Generic as usize];
+            let reduction = self.object_mana_value(permanent).min(*generic);
             *generic -= reduction;
             cost.mana_value -= reduction;
         }
@@ -751,7 +759,26 @@ impl Game {
         let own = self
             .own_activation_reductions(player, object, ability)
             .map(|(cost, floor)| ActivationPrice::Reduce(cost, floor));
-        apply_activation_prices(cost, power_up.into_iter().chain(own).chain(battlefield))
+        let cost =
+            apply_activation_prices(cost, power_up.into_iter().chain(own).chain(battlefield));
+        // CR 601.2h: spending permissions apply to the settled total.
+        let any_color = board.player_modifications[player.0].iter().any(|rule| {
+            let Modification::SpendAnyColorToActivate(sources) = &rule.modification else {
+                return false;
+            };
+            rule.applies(self) && {
+                let asker =
+                    self.object_predicate_source(Asker::Source(rule.source), sources, |id| {
+                        Some(board.view(id))
+                    });
+                matches_view(self, id, sources, board.view(id), asker)
+            }
+        });
+        if any_color {
+            cost.spent_as(ManaSpending::AnyColor)
+        } else {
+            cost
+        }
     }
 
     pub(crate) fn activation_priced_by_targets(

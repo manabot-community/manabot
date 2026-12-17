@@ -99,6 +99,15 @@ impl Game {
         Ok(fixture)
     }
 
+    /// Put a player's venture marker and completed dungeons in place (CR 309.7).
+    pub fn scenario_set_dungeon(
+        &mut self,
+        player: PlayerId,
+        dungeon: crate::state::dungeon::PlayerDungeon,
+    ) {
+        *self.state.dungeon_mut(player) = dungeon;
+    }
+
     /// Set a player's life total directly.
     pub fn scenario_set_life(&mut self, player: PlayerId, life: i32) {
         self.policy_history = Default::default();
@@ -231,7 +240,7 @@ impl Game {
             })?;
         self.clear_staged_announced_actions();
         self.refresh_control();
-        self.sync_enduring_story();
+        self.sync_player_designations();
         self.sync_start_your_engines();
         self.refresh_visible_cards();
         self.publish_action_space(self.priority_action_space(player));

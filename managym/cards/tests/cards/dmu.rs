@@ -1163,6 +1163,67 @@ fn crucible_twinferno_copies_only_the_next_instant_or_sorcery() {
     }
 }
 
+/// Cut Down's total power and toughness test (2/2 is 4, 3/3 is 6) is part of
+/// its target restriction, so the larger creature is never offered.
+#[test]
+fn cut_down_offers_only_creatures_with_total_power_and_toughness_five_or_less() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Cut Down", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Cut Down");
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(ogre)]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant"), vec![giant]);
+}
+
+/// Tear Asunder exiles an artifact or enchantment; kicked, any nonland
+/// permanent instead (CR 702.33a): the kicked state picks the target clause.
+#[test]
+fn tear_asunder_targets_nonland_permanents_only_when_kicked() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{offered_targets, zone_of},
+        play::{cast, settle},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    for kicked in [false, true] {
+        let mut s = five_color_setup(&["Tear Asunder", "Sol Ring", "Hill Giant", "Forest"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.force_permanent_on_battlefield(1, "Forest");
+        cast(&mut s, "Tear Asunder");
+        assert!(s.take_action_by_type(if kicked {
+            ActionType::PayCost
+        } else {
+            ActionType::DeclineChoice
+        }));
+        let mut offered = offered_targets(&s);
+        offered.sort();
+        let mut expected = vec![Target::Permanent(ring)];
+        if kicked {
+            expected.push(Target::Permanent(giant));
+        }
+        expected.sort();
+        assert_eq!(offered, expected, "kicked: {kicked}");
+        let victim = if kicked { giant } else { ring };
+        let object = s.game().state.permanents[victim].as_ref().unwrap().object;
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    }
+}
+
 mod the_elder_dragon_war {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, Scenario},
@@ -1276,4 +1337,61 @@ mod the_elder_dragon_war {
         assert_eq!(s.life(1), 20);
         assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
     }
+}
+
+/// Each end step, if a player discarded this turn, a flying Bird that can't
+/// block is made; with no discard there is none.
+#[test]
+fn the_raven_man_makes_a_bird_only_after_a_discard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        play::{activate, settle},
+    };
+    for discard in [false, true] {
+        let mut s = five_color_setup(&["The Raven Man", "Gray Ogre"]);
+        let raven = s.force_permanent_on_battlefield(0, "The Raven Man");
+        clear_summoning_sickness(&mut s, raven);
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if discard {
+            activate(&mut s, raven, 0);
+            settle(&mut s);
+            assert_eq!(s.zone_size(1, managym::state::zone::ZoneType::Hand), 0);
+        }
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        let birds = s.battlefield_permanents_named(0, "Bird Token").len();
+        assert_eq!(birds, usize::from(discard));
+    }
+}
+
+/// The Raven Man triggers once per end step, not once per discard or per
+/// discarding player, and still triggers when its own controller discarded.
+#[test]
+fn the_raven_man_triggers_once_when_both_players_discard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, move_to_hand},
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::ability::{Effect, PlayerSelector};
+    let mut s = five_color_setup(&["The Raven Man", "Gray Ogre", "Unsummon"]);
+    let raven = s.force_permanent_on_battlefield(0, "The Raven Man");
+    clear_summoning_sickness(&mut s, raven);
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let spell = move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::Discard {
+        who: PlayerSelector::EachPlayer,
+        count: 1.into(),
+    }]
+    .into();
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    while s.action_space().kind == ActionSpaceKind::Discard {
+        s.step_action(0);
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
 }

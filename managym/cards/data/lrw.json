@@ -420,6 +420,22 @@
     "text_box": "{T}, Tap an untapped creature you control: Add one mana of any color."
   },
   {
+    "key": "lrw.thoughtseize",
+    "scryfall_id": "3df8c148-e87d-4043-9d8b-ec72bf8b6d5d",
+    "name": "Thoughtseize",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "RevealHandDiscardChosen",
+        "player": {"Target": {"players": "AnyPlayer"}},
+        "predicate": {"none_of": [{"card_type": "Land"}]}
+      },
+      {"effect": "LoseLife", "player": "You", "amount": 2}
+    ],
+    "text_box": "Target player reveals their hand. You choose a nonland card from it. That player discards that card. You lose 2 life."
+  },
+  {
     "key": "lrw.thousand_year_elixir",
     "scryfall_id": "18743fd4-2a15-40a2-ac90-e3f0fef07e37",
     "name": "Thousand-Year Elixir",

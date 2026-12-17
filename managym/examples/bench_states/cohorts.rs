@@ -46,4 +46,8 @@ cohorts! {
     crucible_layers => "crucible_layers.rs",
     elemental => "elemental.rs",
     elemental_permanents => "elemental_permanents.rs",
+    ironworks => "ironworks.rs",
+    cube_spells => "cube_spells.rs",
+    cube_triggers => "cube_triggers.rs",
+    elemental_combat => "elemental_combat.rs",
 }

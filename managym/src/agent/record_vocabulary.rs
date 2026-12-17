@@ -319,6 +319,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     tokens_created: 1,
     dilemmas_faced: 1,
     permanents_returned_to_hand: 1,
+    creatures_left: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -456,6 +457,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Player,
         Number { min: 0, max: 13 },
         LifeToPay,
+        PlayerCountersToPay(CounterKind::Energy),
+        ColorOrColorless,
         Parity,
         Riot,
         AnchorWord(vec!["Abzan".into()]),
@@ -537,7 +540,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
-        Harmonize, BeamMeUp, Ninjutsu,
+        Harmonize, BeamMeUp, Ninjutsu, Emerge,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
@@ -546,7 +549,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
-        PermanentsReturnedToHand,
+        PermanentsReturnedToHand, CreaturesLeft,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -633,6 +636,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         }),
     );
     register_rules(out, &ObjectSelector::chosen(creature()));
+    for dungeon in crate::state::dungeon::DungeonId::ALL {
+        register_rules(out, &Effect::EnterRoom { dungeon, room: 0 });
+    }
     register_rules(
         out,
         &Effect::WhenYouDo {
@@ -900,6 +906,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CantCastMoreThan { spells: predicate(), each_turn: 1 },
         SpendAnyManaToCast(predicate()),
         SpendAnyColorToCast(predicate()),
+        SpendAnyColorToActivate(predicate()),
         SpellCost(CostModification::increase(CostSubject::spells(creature()), 1).into()),
         NextSpellCost(CostModification::reduce(CostSubject::spells(creature()), 1).into()),
         Restriction(Restriction::CantBeBlocked),
@@ -1024,6 +1031,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         out,
         &CastChoices {
             harmonize: HarmonizeTap::Declined,
+            emerge: None,
             leave_stack: LeaveStack::ExileInsteadOfGraveyard,
             profile: SpellProfile::Omen,
             // Projection clears the route; this retains the original route keys.
@@ -1046,8 +1054,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     FlashSurcharge,
                     Replicate,
                     Entwine,
-                    Offspring,
                     Gift(crate::state::card::GiftKind::Card),
+                    Offspring,
                 ]
                 .into_iter()
                 .enumerate()

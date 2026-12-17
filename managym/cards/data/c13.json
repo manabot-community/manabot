@@ -59,5 +59,21 @@
     "statics": [{"Protection": "ChosenPlayer"}],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Player"}],
     "text_box": "As this creature enters, choose a player.\nThis creature has protection from the chosen player."
+  },
+  {
+    "key": "c13.unexpectedly_absent",
+    "scryfall_id": "6dff437b-ef68-48f7-afd3-3b72d3c56187",
+    "name": "Unexpectedly Absent",
+    "mana_cost": "{X}{W}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "library_depth": "X",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "to": "Library"
+      }
+    ],
+    "text_box": "Put target nonland permanent into its owner's library just beneath the top X cards of that library."
   }
 ]

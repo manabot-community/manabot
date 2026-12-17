@@ -146,6 +146,8 @@ input_words!(TextTerm {
     EffectiveSubtypes => field("effective_subtypes"),
     EnduringStory => field("enduring_story"),
     Speed => field("speed"),
+    VentureMarker => field("venture_marker"),
+    CompletedDungeons => field("completed_dungeons"),
     SpeedTriggerFired => field("speed_trigger_fired"),
     EnteredThisTurn => field("entered_this_turn"),
     ExtraTurn => field("extra_turn"),
@@ -209,4 +211,6 @@ input_words!(TextTerm {
     GrantedFlashback => variant("PlayRoute::GrantedFlashback"),
     Mulligan => variant("Rule::Mulligan"),
     Battlefield => variant("ZoneType::Battlefield"),
+    Exert => variant("Action::Exert"),
+    CitysBlessing => field("citys_blessing"),
 });

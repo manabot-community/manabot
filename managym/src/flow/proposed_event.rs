@@ -1387,6 +1387,12 @@ impl EntryQuestion {
                 };
             }
             ValueChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
+            ValueChoiceKind::ColorOrColorless => {
+                crate::state::mana::Color::COLORS_OR_COLORLESS.len()
+            }
+            &ValueChoiceKind::PlayerCountersToPay(kind) => {
+                game.state.players[player.0].counters.get(kind).max(0) as usize + 1
+            }
             ValueChoiceKind::Opponent => 1,
             ValueChoiceKind::Player => 2,
             ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType => {
@@ -2689,8 +2695,9 @@ impl Game {
         } else {
             Vec::new()
         };
-        // CR 603.10a: graveyard-departure triggers look back, including when
-        // the source enters the battlefield from the graveyard in this batch.
+        // CR 603.10a: graveyard-departure and exile- or library-entry triggers
+        // look back, including when the source enters the battlefield from the
+        // graveyard in this batch.
         let departure_sources = if batch.events.iter().any(|pending| {
             matches!(
                 pending.event,
@@ -2698,7 +2705,7 @@ impl Game {
                     from: Some(ZoneType::Graveyard),
                     ..
                 } | ProposedEvent::ZoneMove {
-                    to: ZoneType::Exile,
+                    to: ZoneType::Exile | ZoneType::Library,
                     ..
                 }
             )
