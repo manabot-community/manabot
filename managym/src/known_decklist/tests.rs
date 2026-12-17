@@ -753,6 +753,67 @@ fn exile_returns_preserve_seen_copies_across_public_moves_and_shuffles() {
 }
 
 #[test]
+fn large_exile_capture_preserves_order_and_separates_memory_from_look_permission() {
+    let mut game = game(&[("Island", 30)], &[]);
+    let mut frame = EffectFrame::new(OWNER, vec![]);
+    for _ in 0..20 {
+        let top = game.library_from_top(OWNER).next().unwrap();
+        let object = game
+            .move_object_with_entry(
+                game.latest_appearance(top).unwrap(),
+                ZoneType::Exile,
+                ZoneEntry {
+                    face_down: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .arrival
+            .into_id();
+        frame.moved.push(object);
+    }
+    frame.remembered = game.capture_bindings(&ObjectSelector::Moved, &frame);
+    assert!(frame
+        .remembered
+        .iter()
+        .all(|binding| binding.known_to == [false; 2]));
+    frame.remembered[0].known_to[OWNER.0] = true;
+    let remembered = frame.moved[0];
+    let exposed = frame.moved[17];
+    game.let_look_at_face_down(exposed, FaceDownViewer::Player(VIEWER), None);
+    frame.moved.reverse();
+    let bindings = game.capture_bindings(&ObjectSelector::Moved, &frame);
+    assert_eq!(bindings.len(), frame.moved.len());
+    for (binding, &object) in bindings.iter().zip(&frame.moved) {
+        assert_eq!(binding.object, object);
+        assert_eq!(binding.known_to, [object == exposed, object == remembered]);
+    }
+    for viewer in [VIEWER, OWNER] {
+        let visible = game.visible_objects(viewer);
+        let mut board = Vec::new();
+        crate::agent::observation::visit_visible_cards(&game, &visible, |object, zone| {
+            if zone == ZoneType::Exile {
+                board.push(object);
+            }
+        });
+        assert_eq!(
+            board,
+            if viewer == VIEWER {
+                vec![exposed]
+            } else {
+                vec![]
+            }
+        );
+        let references = game.remembered_references(&bindings, viewer);
+        assert_eq!(references.len(), bindings.len());
+        for (reference, &object) in references.iter().zip(&frame.moved) {
+            assert_eq!(*reference, game.visible_reference(object, viewer));
+            assert_eq!(reference.definition.is_some(), board.contains(&object));
+        }
+    }
+}
+
+#[test]
 fn exile_evidence_tracks_only_inspectable_copies_for_each_viewer() {
     let mut game = game(&[("Island", 30)], &[]);
     for owner in [OWNER, VIEWER] {
@@ -773,7 +834,7 @@ fn exile_evidence_tracks_only_inspectable_copies_for_each_viewer() {
                 .arrival
                 .into_id();
             if i == 18 {
-                let mut indexed = game.visible_objects(viewer);
+                let indexed = game.visible_objects(viewer);
                 indexed.index_exile();
                 assert!(indexed.hides_exiled_card(object));
                 assert!(!indexed.hides_exiled_card(top));

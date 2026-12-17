@@ -793,9 +793,13 @@ impl Game {
         objects: &[crate::state::binding::ObjectBinding],
         viewer: PlayerId,
     ) -> Vec<VisibleReference> {
+        let visible = self.visible_objects(viewer);
+        if objects.len() > 1 {
+            visible.index_exile();
+        }
         objects
             .iter()
-            .map(|binding| self.visible_reference(binding.object, viewer))
+            .map(|binding| visible.reference(binding.object))
             .collect()
     }
 
