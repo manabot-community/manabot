@@ -1300,7 +1300,7 @@ fn jace_vryns_prodigy_transforms_only_with_five_cards_after_the_discard() {
     assert_eq!(s.battlefield_permanents_named(0, JACE_PRODIGY).len(), 1);
 }
 
-/// CR 712.14 / 306.5b / 712.8e: a Jace transformed by his own ability enters
+/// CR 712.14 / 306.5b / 712.8: a Jace transformed by his own ability enters
 /// with his printed loyalty, uses only the back face's characteristics (mana
 /// value of the front face), and may activate in the main phase it arrives.
 #[test]

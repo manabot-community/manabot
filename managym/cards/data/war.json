@@ -533,7 +533,7 @@
         "output": {"Fixed": "{G}"}
       }
     ],
-    "text_box": "Whenever you tap a Forest for mana, add an additional {G}.\n+1: Untap target land you control. Put three +1/+1 counters on it. It becomes a 0/0 Elemental creature with vigilance and haste that's still a land.\n−8: You get an emblem with \"Lands you control have indestructible.\" Search your library for any number of Forest cards, put them onto the battlefield tapped, then shuffle."
+    "text_box": "Whenever you tap a Forest for mana, add an additional {G}.\n+1: Put three +1/+1 counters on up to one target noncreature land you control. Untap it. It becomes a 0/0 Elemental creature with vigilance and haste that's still a land.\n−8: You get an emblem with \"Lands you control have indestructible.\" Search your library for any number of Forest cards, put them onto the battlefield tapped, then shuffle."
   },
   {
     "key": "war.paradise_druid",
@@ -694,7 +694,7 @@
       {"static": "PlayerHas", "modification": "OpponentEffectsCantCauseDiscard"},
       {"static": "PlayerHas", "modification": "OpponentEffectsCantCauseSacrifice"}
     ],
-    "text_box": "Spells and abilities your opponents control can't cause you to discard cards or sacrifice permanents.\n+1: Choose a nonland card name, then reveal the top four cards of your library. Put all cards with the chosen name into your hand and the rest into your graveyard.\n−3: Return target card from your graveyard to your hand."
+    "text_box": "Spells and abilities your opponents control can't cause you to discard cards or sacrifice permanents.\n+1: Choose a nonland card name, then reveal the top four cards of your library. Put all cards with the chosen name from among them into your hand and the rest into your graveyard.\n−3: Return target card from your graveyard to your hand."
   },
   {
     "key": "war.teferi_time_raveler",

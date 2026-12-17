@@ -203,7 +203,7 @@
         ]
       }
     ],
-    "text_box": "+1: Reveal the top two cards of your library. An opponent chooses one of them. Put that card into your hand and the other into exile with a silver counter on it.\n−1: Put a card you own with a silver counter on it from exile into your hand.\n−2: Create a 0/0 colorless Construct artifact creature token with \"This creature gets +1/+1 for each artifact you control.\""
+    "text_box": "+1: Reveal the top two cards of your library. An opponent chooses one of them. Put that card into your hand and exile the other with a silver counter on it.\n−1: Put a card you own with a silver counter on it from exile into your hand.\n−2: Create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\""
   },
   {
     "key": "dom.knight_of_grace",
@@ -466,7 +466,7 @@
         "effects": [{"effect": "CreateEmblem", "key": "emblem.teferi_hero_of_dominaria"}]
       }
     ],
-    "text_box": "+1: Draw a card. At the beginning of the next end step, untap up to two lands.\n−3: Target nonland permanent's owner puts it into their library third from the top.\n−8: You get an emblem with \"Whenever you draw a card, exile target permanent an opponent controls.\""
+    "text_box": "+1: Draw a card. At the beginning of the next end step, untap up to two lands.\n−3: Put target nonland permanent into its owner's library third from the top.\n−8: You get an emblem with \"Whenever you draw a card, exile target permanent an opponent controls.\""
   },
   {
     "key": "dom.tempest_djinn",

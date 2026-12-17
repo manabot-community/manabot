@@ -1730,22 +1730,17 @@ fn kaito_bane_of_nightmares_minus_two_taps_and_stuns() {
     assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 2);
 }
 
-/// +1 emblem: at your end step, draw a card if you didn't attack this turn.
+/// +1 emblem: Ninjas you control get +1/+1 (CR 114.2), including Kaito himself
+/// while he is a Ninja creature on your turn.
 #[test]
-fn kaito_bane_of_nightmares_emblem_draws_only_without_an_attack() {
-    use crate::support::{
-        inspect::hand,
-        play::{activate, resolve_top, settle},
-    };
+fn kaito_bane_of_nightmares_emblem_gives_ninjas_plus_one() {
+    use crate::support::play::{activate, resolve_top, settle};
     let mut s = five_color_setup(&[KAITO]);
     let walker = kaito_with(&mut s, 0);
     activate(&mut s, walker, 1);
     resolve_top(&mut s);
     settle(&mut s);
-    let before = hand(&s, 0).len();
-    s.advance_to_active_step(0, StepKind::End);
-    settle(&mut s);
-    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert_eq!(s.game().characteristics(walker).pt(), (4, 5));
 }
 
 /// CR 702.49a: Kaito, a planeswalker card, ninjutsus in tapped and attacking

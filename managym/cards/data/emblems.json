@@ -104,12 +104,12 @@
         "Triggered": {
           "condition": {"when": "Casts", "who": "You"},
           "program": [
-            {"effect": "LoseLife", "player": {"Target": {"players": "Opponent"}}, "amount": 5}
+            {"effect": "MillCards", "player": {"Target": {"players": "Opponent"}}, "count": 5}
           ]
         }
       }
     ],
-    "text_box": "Whenever you cast a spell, target opponent loses 5 life."
+    "text_box": "Whenever you cast a spell, target opponent mills five cards."
   },
   {
     "key": "emblem.kaito_cunning_infiltrator",
@@ -314,26 +314,16 @@
   {
     "key": "emblem.kaito_bane_of_nightmares",
     "label": "Emblem — Kaito, Bane of Nightmares",
-    "abilities": [
+    "statics": [
       {
-        "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
-          "program": [
-            {
-              "effect": "If",
-              "condition": {
-                "if": "Compare",
-                "left": {"value": "AttackedThisTurn"},
-                "op": "Lt",
-                "right": 1
-              },
-              "then": [{"effect": "DrawCards", "count": 1}]
-            }
-          ]
-        }
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Ninja"}}
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
       }
     ],
-    "text_box": "At the beginning of your end step, draw a card if you didn't attack this turn."
+    "text_box": "Ninjas you control get +1/+1."
   },
   {
     "key": "emblem.nissa_who_shakes_the_world",
