@@ -3678,3 +3678,40 @@ fn shifting_woodland_copies_only_the_front_face_of_a_modal_double_faced_card() {
         "front face power and toughness, not the 6/6 back face"
     );
 }
+
+/// Phase `outer_payment_sub_cost_never_decides_its_rows_alone`: with Arena of
+/// Glory and a Mountain both able to pay {R}, automatic payment taps without
+/// exerting (so no land misses its untap step), while manual payment offers
+/// Arena's exert ability for the player to choose (CR 701.43a).
+#[test]
+fn automatic_payment_never_exerts_arena_of_glory_when_a_plain_tap_suffices() {
+    use managym::state::player::ManaPayment;
+    let setup = |mode: ManaPayment| {
+        let mut s = five_color_unfunded_setup(&["Arena of Glory", "Mountain", "Lightning Bolt"]);
+        s.game_mut().mana_payment = [mode; 2];
+        let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
+        let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        (s, arena, mountain)
+    };
+
+    let (mut auto, arena, mountain) = setup(ManaPayment::Auto);
+    pay_rest(&mut auto);
+    settle(&mut auto);
+    assert!(tapped(&auto, arena) || tapped(&auto, mountain));
+    auto.advance_to_active_step(1, StepKind::Upkeep);
+    auto.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&auto, arena), "Arena was not exerted");
+    assert!(!tapped(&auto, mountain));
+
+    let (manual, arena, _) = setup(ManaPayment::Manual);
+    assert!(
+        crate::support::inspect::has_action(&manual, |a| matches!(
+            a,
+            Action::ActivateAbility { permanent, .. } if *permanent == arena
+        )),
+        "manual payment offers Arena's exert ability"
+    );
+}
