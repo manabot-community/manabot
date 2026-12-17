@@ -9,7 +9,11 @@
 //! exact-object mapping across active decisions, saved callers and captured
 //! bindings, so the same selection cannot acquire two meanings on resume.
 
-use std::{cell::OnceCell, collections::BTreeMap, ops::Range};
+use std::{
+    cell::{Cell, OnceCell},
+    collections::BTreeMap,
+    ops::Range,
+};
 
 use rand::{seq::SliceRandom, Rng};
 use rand_chacha::ChaCha8Rng;
@@ -42,6 +46,7 @@ use crate::{
 pub(crate) struct VisibleObjects<'a> {
     pub(crate) game: &'a Game,
     pub(crate) viewer: PlayerId,
+    checked_exile: Cell<bool>,
     face_down: OnceCell<Vec<Option<&'a FaceDownExile>>>,
     public: OnceCell<Vec<ObjectId>>,
     opponent_hand: OnceCell<Vec<ObjectId>>,
@@ -50,15 +55,15 @@ pub(crate) struct VisibleObjects<'a> {
 }
 
 impl VisibleObjects<'_> {
-    /// Large batches repeatedly check exile visibility. Keep the first record for each
-    /// live appearance (CR 400.7, 406.3) only for this immutable read.
-    pub(crate) fn index_exile(&self) {
+    pub(crate) fn hides_exiled_card(&self, object: ObjectId) -> bool {
         let state = &self.game.state;
         let records = &state.cast_permissions.face_down;
-        if records.len() <= 16 {
-            return;
+        // A single lookup or a short list costs less than building the index.
+        if records.len() <= 16 || !self.checked_exile.replace(true) {
+            return self.game.hides_face_down_exile(object, self.viewer);
         }
-        self.face_down.get_or_init(|| {
+        // Keep the first record for each live appearance (CR 400.7, 406.3).
+        let index = self.face_down.get_or_init(|| {
             let mut index = vec![None; state.objects.len()];
             for record in records {
                 if state.live(record.object).is_some() {
@@ -67,12 +72,6 @@ impl VisibleObjects<'_> {
             }
             index
         });
-    }
-
-    pub(crate) fn hides_exiled_card(&self, object: ObjectId) -> bool {
-        let Some(index) = self.face_down.get() else {
-            return self.game.hides_face_down_exile(object, self.viewer);
-        };
         index[object.slot()].is_some_and(|record| {
             record.object == object && record.hidden_from(self.game, self.viewer)
         })
@@ -748,13 +747,7 @@ impl Game {
         frame: &EffectFrame,
     ) -> Vec<ObjectBinding> {
         let objects = self.select(what, frame);
-        let viewers = [PlayerId(0), PlayerId(1)].map(|viewer| {
-            let visible = self.visible_objects(viewer);
-            if objects.len() > 1 {
-                visible.index_exile();
-            }
-            visible
-        });
+        let viewers = [PlayerId(0), PlayerId(1)].map(|viewer| self.visible_objects(viewer));
         let remembered = (objects.len() > 1 && frame.remembered.len() > 16).then(|| {
             let mut index = BTreeMap::new();
             for binding in &frame.remembered {
@@ -921,6 +914,7 @@ impl Game {
         VisibleObjects {
             game: self,
             viewer,
+            checked_exile: Cell::new(false),
             face_down: OnceCell::new(),
             public: OnceCell::new(),
             opponent_hand: OnceCell::new(),

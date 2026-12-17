@@ -794,9 +794,6 @@ impl Game {
         viewer: PlayerId,
     ) -> Vec<VisibleReference> {
         let visible = self.visible_objects(viewer);
-        if objects.len() > 1 {
-            visible.index_exile();
-        }
         objects
             .iter()
             .map(|binding| visible.reference(binding.object))

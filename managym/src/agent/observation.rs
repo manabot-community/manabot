@@ -4579,7 +4579,6 @@ pub(crate) fn visit_visible_cards(
     visible: &VisibleObjects<'_>,
     mut visit: impl FnMut(ObjectId, ZoneType),
 ) {
-    visible.index_exile();
     let agent_player = visible.viewer;
     let other = PlayerId(1 - agent_player.0);
     let perspectives = [agent_player, other];

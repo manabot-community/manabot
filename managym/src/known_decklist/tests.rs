@@ -680,6 +680,20 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
     assert_eq!(main(&game), counts(&[("Island", 1)]));
 }
 
+fn exile_card(game: &mut Game, object: ObjectId, face_down: bool) -> ObjectId {
+    game.move_object_with_entry(
+        game.latest_appearance(object).unwrap(),
+        ZoneType::Exile,
+        ZoneEntry {
+            face_down,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .arrival
+    .into_id()
+}
+
 #[test]
 fn exile_returns_preserve_seen_copies_across_public_moves_and_shuffles() {
     for telepathy in [false, true] {
@@ -698,18 +712,7 @@ fn exile_returns_preserve_seen_copies_across_public_moves_and_shuffles() {
         let mut moves = Vec::new();
         for i in 0..20 {
             let top = game.library_from_top(OWNER).next().unwrap();
-            let exiled = game
-                .move_object_with_entry(
-                    game.latest_appearance(top).unwrap(),
-                    ZoneType::Exile,
-                    ZoneEntry {
-                        face_down: true,
-                        ..Default::default()
-                    },
-                )
-                .unwrap()
-                .arrival
-                .into_id();
+            let exiled = exile_card(&mut game, top, true);
             if i == 0 {
                 game.let_look_at_face_down(exiled, FaceDownViewer::Player(VIEWER), None);
             }
@@ -758,18 +761,7 @@ fn large_exile_capture_preserves_order_and_separates_memory_from_look_permission
     let mut frame = EffectFrame::new(OWNER, vec![]);
     for _ in 0..20 {
         let top = game.library_from_top(OWNER).next().unwrap();
-        let object = game
-            .move_object_with_entry(
-                game.latest_appearance(top).unwrap(),
-                ZoneType::Exile,
-                ZoneEntry {
-                    face_down: true,
-                    ..Default::default()
-                },
-            )
-            .unwrap()
-            .arrival
-            .into_id();
+        let object = exile_card(&mut game, top, true);
         frame.moved.push(object);
     }
     frame.remembered = game.capture_bindings(&ObjectSelector::Moved, &frame);
@@ -821,21 +813,9 @@ fn exile_evidence_tracks_only_inspectable_copies_for_each_viewer() {
         let mut visible = BTreeSet::new();
         for i in 0..20 {
             let top = game.library_from_top(owner).next().unwrap();
-            let object = game
-                .move_object_with_entry(
-                    game.latest_appearance(top).unwrap(),
-                    ZoneType::Exile,
-                    ZoneEntry {
-                        face_down: i != 0,
-                        ..Default::default()
-                    },
-                )
-                .unwrap()
-                .arrival
-                .into_id();
+            let object = exile_card(&mut game, top, i != 0);
             if i == 18 {
                 let indexed = game.visible_objects(viewer);
-                indexed.index_exile();
                 assert!(indexed.hides_exiled_card(object));
                 assert!(!indexed.hides_exiled_card(top));
             }
@@ -876,18 +856,7 @@ fn known_decklist_keeps_a_printing_after_a_conditioned_look_stops_showing_it() {
 
     let mut game = game(&[("Island", 30)], &[]);
     let top = game.library_from_top(OWNER).next().unwrap();
-    let exiled = game
-        .move_object_with_entry(
-            game.latest_appearance(top).unwrap(),
-            ZoneType::Exile,
-            ZoneEntry {
-                face_down: true,
-                ..Default::default()
-            },
-        )
-        .unwrap()
-        .arrival
-        .into_id();
+    let exiled = exile_card(&mut game, top, true);
     game.let_look_at_face_down(
         exiled,
         FaceDownViewer::Player(VIEWER),
@@ -1344,18 +1313,7 @@ fn hidden_slot_classes_reports_foretold_and_ignores_other_face_down_exile() {
 
     let mut game = game(&[("Sozin's Comet", 15), ("Island", 15)], &[]);
     let top = game.library_from_top(OWNER).next().unwrap();
-    let exiled = game
-        .move_object_with_entry(
-            game.latest_appearance(top).unwrap(),
-            ZoneType::Exile,
-            ZoneEntry {
-                face_down: true,
-                ..Default::default()
-            },
-        )
-        .unwrap()
-        .arrival
-        .into_id();
+    let exiled = exile_card(&mut game, top, true);
     game.let_look_at_face_down(exiled, FaceDownViewer::Player(OWNER), None);
     game.state.cast_permissions.grants.push(PlayGrant::new(
         exiled,
