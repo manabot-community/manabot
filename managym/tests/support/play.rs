@@ -353,6 +353,14 @@ pub fn choose_mode(s: &mut Scenario, wanted: usize) {
     s.step_action(index);
 }
 
+/// Use fixed sources for an already committed manual resolution payment.
+/// Scenarios with trivial skipping off expose even a lone PayCost.
+pub fn pay_committed(s: &mut Scenario) {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(!has_action(s, |a| matches!(a, Action::Decline { .. })));
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
+}
+
 /// Follow the published labels through a grouped name or creature-type decision.
 pub fn choose_entry_value(s: &mut Scenario, value: &str) {
     loop {

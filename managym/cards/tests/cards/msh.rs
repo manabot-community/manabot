@@ -8179,7 +8179,6 @@ fn hawkeye_offers_at_most_three_payments_and_one_reflexive_trigger() {
     );
     let before = hand(&s, 0).len();
     choose_mode(&mut s, 2);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert_eq!(modes_offered(&s), [0, 1, 2]);
     choose_mode(&mut s, 1);
     // Modes are chosen in printed order, and no more than X of them.
@@ -8236,7 +8235,6 @@ fn hawkeye_explosive_with_loki(loki_seat: usize) -> (usize, usize) {
     crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
     let before = hand(&s, loki_seat).len();
     choose_mode(&mut s, 1);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     choose_mode(&mut s, 1);
     settle_with_targets(
         &mut s,

@@ -2527,6 +2527,70 @@ fn waterbend_help_taps_match_restored_payment() {
 }
 
 #[test]
+fn improvise_cast_retains_drum_choices_and_restore_batches_labels() {
+    use crate::state::player::PlayerConfig;
+
+    let mut env = crate::Env::new(372, false, false);
+    env.reset(vec![
+        PlayerConfig::new(
+            "payer",
+            [
+                ("Island".into(), 36),
+                ("Springleaf Drum".into(), 3),
+                ("Kappa Cannoneer".into(), 1),
+            ]
+            .into(),
+        ),
+        PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
+    ])
+    .unwrap();
+    let game = env.fixture_game_mut();
+    game.keep_opening_hands();
+    for counters in 0..3 {
+        let drum = put(game, "Springleaf Drum");
+        game.state
+            .change_counters(drum, CounterKind::PlusOnePlusOne, counters);
+    }
+    let spell = only_card_in_main(game, PAYER, "Kappa Cannoneer");
+    game.state
+        .mana_pool_mut(PAYER)
+        .add(&Mana::parse("3U"), None);
+    game.scenario_refresh_priority().unwrap();
+    let cast = cast_offer(game, spell).unwrap();
+    #[cfg(feature = "benchmark")]
+    crate::benchmark_payments::reset();
+    env.step(cast as i64).unwrap();
+    assert!(env.fixture_game_mut().state.help_taps.get().is_some());
+    #[cfg(all(feature = "benchmark", not(debug_assertions)))]
+    assert_eq!(crate::benchmark_payments::snapshot().supply_indexes, 2);
+
+    #[cfg(feature = "benchmark")]
+    crate::benchmark_payments::reset();
+    let live = env.observation_for_player(0).unwrap();
+    assert_eq!(live.action_space.actions.len(), 3);
+    // Debug builds also verify the retained batch against a fresh solve.
+    #[cfg(feature = "benchmark")]
+    assert_eq!(
+        crate::benchmark_payments::snapshot().supply_indexes,
+        u64::from(cfg!(debug_assertions))
+    );
+
+    let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    #[cfg(feature = "benchmark")]
+    crate::benchmark_payments::reset();
+    let cold = restored.observation_for_player(0).unwrap();
+    #[cfg(feature = "benchmark")]
+    assert_eq!(crate::benchmark_payments::snapshot().supply_indexes, 1);
+    assert_eq!(live.to_json(), cold.to_json());
+    for game in [env.fixture_game_mut(), restored.fixture_game_mut()] {
+        crate::policy_input::project_with_offer_limit(game, 2, true)
+            .and_then(crate::policy_input::PolicyInput::admit)
+            .unwrap();
+    }
+    assert!(restored.fixture_game_mut().state.help_taps.get().is_none());
+}
+
+#[test]
 fn staged_help_taps_match_restored_payment() {
     check_published_help_taps(false);
 }

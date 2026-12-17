@@ -77,6 +77,7 @@ impl Game {
             action,
             self.action_trigger(action),
             &mut TriggerDescriptions::default(),
+            None,
         )
     }
 
@@ -97,6 +98,7 @@ impl Game {
         action: &Action,
         trigger: Option<&'a PendingTrigger>,
         descriptions: &mut TriggerDescriptions<'a>,
+        taps: Option<&super::payment::HelpTapChoices<'_>>,
     ) -> Option<String> {
         if let Some(opening) = self.state.opening() {
             return opening.action_description(self, action);
@@ -488,12 +490,18 @@ impl Game {
                 let (_, payment, _) = self
                     .paying()
                     .filter(|_| self.state.suspended_decision.is_none())?;
-                let options = self.help_tap_options(*player, payment, *permanent);
+                let single;
+                let options = if let Some(taps) = taps {
+                    taps.get(*permanent)?
+                } else {
+                    single = self.help_tap_options(*player, payment, *permanent);
+                    &single
+                };
                 if options.iter().all(|paid| paid.toward == Toward::Waterbend) {
                     return None;
                 }
                 let name = self.observed_object_name(self.permanent_object(*permanent)?);
-                Some(format!("Tap {name} to pay {}", tap_payments_text(&options)))
+                Some(format!("Tap {name} to pay {}", tap_payments_text(options)))
             }
             // A fixed source tapped while an announced or resolution mana cost is paid.
             Action::TapForMana { player, permanent }
@@ -992,6 +1000,17 @@ impl Game {
 
     fn mode_description(&self, mode: usize) -> Option<String> {
         if let Some(suspended) = self.state.suspended_decision.as_ref() {
+            if let Decision::ChoosePaymentX {
+                unit: Some(unit), ..
+            } = &suspended.decision
+            {
+                let cost = super::decision::payment_x_cost(Some(unit), mode)?;
+                let suffix = if mode == 1 { "" } else { "s" };
+                return Some(format!(
+                    "Pay {} ({mode} time{suffix})",
+                    cost_description(&cost)
+                ));
+            }
             if let Decision::Payment(payment) | Decision::Behold(payment) = &suspended.decision {
                 if let Some(CostComponent::RemoveCounters {
                     choosing_from: Some(object),

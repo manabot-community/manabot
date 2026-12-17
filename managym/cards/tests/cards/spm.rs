@@ -3901,9 +3901,9 @@ fn electro_leaving_pays_x_for_x_damage_to_a_player() {
         move_card(&mut s, object, ZoneType::Graveyard);
         s.game_mut().scenario_refresh_priority().unwrap();
         pass_until(&mut s, ActionSpaceKind::Modal);
-        choose_mode(&mut s, 2);
         if pay {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            choose_mode(&mut s, 2);
+            crate::support::play::pay_committed(&mut s);
             pass_until(&mut s, ActionSpaceKind::ChooseTarget);
             assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
         } else {
@@ -5942,11 +5942,11 @@ fn peter_parkers_camera_copy_keeps_the_source_and_pays_separately() {
     // The copy resolves first and is paid for; the original is declined.
     pass_until(&mut s, ActionSpaceKind::Modal);
     choose_mode(&mut s, 1);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    crate::support::play::pay_committed(&mut s);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     pass_until(&mut s, ActionSpaceKind::Modal);
-    choose_mode(&mut s, 0);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
     assert_eq!(s.life(1), before - 1);
 }
@@ -10279,7 +10279,7 @@ fn electro_spends_stored_ritual_mana_unless_showdown_strips_its_abilities() {
             assert!(s.choose_target(Target::Permanent(electro)));
             pass_until(&mut s, ActionSpaceKind::Modal);
             choose_mode(&mut s, 4);
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            crate::support::play::pay_committed(&mut s);
             pass_until(&mut s, ActionSpaceKind::ChooseTarget);
             target_opponent(&mut s);
             settle(&mut s);

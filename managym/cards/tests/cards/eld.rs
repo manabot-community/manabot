@@ -300,11 +300,10 @@ fn wildborn_preserver_pays_x_for_x_counters_when_a_non_human_creature_enters() {
             |sc| sc.action_space().kind == ActionSpaceKind::Modal,
             "the Preserver asks for X".into(),
         );
-        // "You may pay" is one confirmation under either setting; the lands
-        // then pay without a further choice.
         let pay = |s: &mut Scenario| {
-            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-            choose(s, |a| matches!(a, Action::PayCost { .. }));
+            if !auto {
+                crate::support::play::pay_committed(s);
+            }
             assert_eq!(counters_of(s, preserver, CounterKind::PlusOnePlusOne), 0);
             crate::support::play::stack_departures(s);
             assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
@@ -342,6 +341,30 @@ fn wildborn_preserver_pays_x_for_x_counters_when_a_non_human_creature_enters() {
             "auto={auto}"
         );
         assert!(forests.iter().all(|land| tapped(&s, *land)), "auto={auto}");
+    }
+}
+
+#[test]
+fn wildborn_preserver_can_commit_x_from_ancient_tomb_and_a_forest() {
+    use managym::state::player::ManaPayment;
+    for payment in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut s = five_color_unfunded_setup(&["Wildborn Preserver", "Gray Ogre", "Ancient Tomb"]);
+        s.game_mut().mana_payment[0] = payment;
+        let preserver = s.force_permanent_on_battlefield(0, "Wildborn Preserver");
+        s.force_permanent_on_battlefield(0, "Forest");
+        s.force_permanent_on_battlefield(0, "Ancient Tomb");
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 3);
+        if payment == ManaPayment::Manual {
+            assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
+            crate::support::play::pay_rest(&mut s);
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, preserver, CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(s.life(0), 18);
     }
 }
 

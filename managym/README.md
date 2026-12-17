@@ -1503,12 +1503,12 @@ including temporary bonuses.
 
 Resolving optional costs use `Effect::OptionalPayment` and `PaymentProgress`.
 Their [ownership and authoring contract](../docs/engine.md#resolution-contracts)
-covers both ordinary mana and waterbend without a card-specific decision.
-`OptionalManaPaymentX` first chooses an affordable X, then uses the same payment
-progress. Its `WhenYouDo` branch creates a distinct occurrence retaining X;
-`TargetRequirement.total_mana_value_at_most` bounds the whole chosen clause,
-including retargeting. Named searches retain native permission to inspect the searched
-zones only during the instruction; semantic capture uses that permission too.
+covers mana, life and waterbend. For [repeatable mana costs and X](#manual-mana-sources),
+the payer chooses an affordable count or declines. A `WhenYouDo` trigger
+retains `TimesPaid` or X. `TargetRequirement.total_mana_value_at_most` bounds
+the whole chosen clause, including retargeting. Named searches retain native
+permission to inspect the searched zones only during the instruction. Semantic
+capture uses that permission too.
 
 Mana offers and waterbend affordability ask whether payment can finish.
 Automatic production uses an executable witness from `flow/mana.rs`.
@@ -2274,9 +2274,34 @@ the way can fund it. State-based loss for zero or less life is
 checked after the payment completes. An empty non-terminal choice returns a
 step error under either skipping setting.
 
-While a resolution payment such as ward can still be declined, the payer may
-float mana before declining. Paying still requires enough life for the full
-cost when the player commits to it.
+While a single-cost resolution payment such as ward can still be declined, the
+payer may float mana before declining. Paying still requires enough life for the
+full cost when the player commits to it.
+
+For repeatable mana costs, choose how many times to pay before selecting
+sources. With Ancient Tomb and two Plains untapped at 20 life, Intrepid
+Adversary offers these choices when its enters trigger resolves.
+
+```text
+0  ChooseMode  Pay {1}{W} (1 time)
+1  ChooseMode  Pay {2}{W}{W} (2 times)
+2  Decline
+```
+
+Choosing action 1 commits `{2}{W}{W}`. With `mana_payment="auto"`, the engine
+taps Ancient Tomb (2 damage) and both Plains. Choosing action 0 costs only
+`{1}{W}`, so the engine taps both Plains and leaves Ancient Tomb untapped.
+With `mana_payment="manual"`, you can activate sources that keep the full cost
+payable. With trivial skipping disabled, even a lone `PayCost` appears.
+You can decline only at the count prompt.
+
+The reflexive trigger adds one valor counter per payment after players have a
+chance to respond. With Ancient Tomb alone, only `Decline` is available and
+there is no reflexive trigger.
+
+`OptionalManaPaymentX` works the same way. With Ancient Tomb and a Forest,
+Wildborn Preserver offers X from zero through three. Paying zero still creates
+the reflexive trigger.
 
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
