@@ -872,6 +872,34 @@ mod fable_of_the_mirror_breaker {
         assert_eq!(s.game().characteristics(reflection).pt(), (2, 2));
     }
 
+    /// The back face is a Creature Enchantment (Scryfall: "Enchantment Creature").
+    #[test]
+    fn reflection_is_a_creature_and_an_enchantment() {
+        let s = fable_after_chapter(2);
+        let reflection = permanent_named(&s, REFLECTION);
+        let types = s.game().characteristics(reflection).types;
+        assert!(types.is_creature());
+        assert!(types.types.contains(&managym::state::card::CardType::Enchantment));
+    }
+
+    /// Chapter III returns the Saga "under your control": a stolen Fable
+    /// comes back under its controller, not its owner.
+    #[test]
+    fn chapter_three_returns_the_reflection_under_the_sagas_controller() {
+        let mut s = five_color_setup(&[FABLE]);
+        s.force_permanent_on_battlefield(0, FABLE);
+        let saga = permanent_named(&s, FABLE);
+        set_counters(&mut s, saga, CounterKind::Lore, 2);
+        s.game_mut().state.permanents[saga].as_mut().unwrap().controller =
+            managym::state::game_object::PlayerId(1);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(1, StepKind::Main);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, REFLECTION).is_empty());
+        assert_eq!(s.battlefield_permanents_named(1, REFLECTION).len(), 1);
+    }
+
     /// {1},{T}: a hasty copy of another nonlegendary creature, sacrificed at
     /// the next end step; the Reflection itself is not a legal target.
     #[test]

@@ -116,7 +116,7 @@
               "what": "Moved",
               "to": "Battlefield",
               "transformed": true,
-              "under": "Owner"
+              "under": {"Player": "You"}
             }
           ]
         }
@@ -126,7 +126,7 @@
     "back_face": {
       "name": "Reflection of Kiki-Jiki",
       "color_override": ["Red"],
-      "types": ["Creature"],
+      "types": ["Creature", "Enchantment"],
       "subtypes": ["Goblin", "Shaman"],
       "power": 2,
       "toughness": 2,
