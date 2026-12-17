@@ -968,6 +968,16 @@ pub(super) struct OfferedHelpTaps {
     alternatives: Vec<(PermanentId, Vec<TapPayment>)>,
 }
 
+/// Sorted alternatives borrowed from the announcement or rebuilt for one projection.
+pub(crate) struct HelpTapChoices<'a>(Cow<'a, [(PermanentId, Vec<TapPayment>)]>);
+
+impl HelpTapChoices<'_> {
+    pub(crate) fn get(&self, tapped: PermanentId) -> Option<&[TapPayment]> {
+        let i = self.0.binary_search_by_key(&tapped, |(id, _)| *id).ok()?;
+        Some(&self.0[i].1)
+    }
+}
+
 pub(super) type RetainedHelpTaps = std::sync::OnceLock<std::sync::Arc<OfferedHelpTaps>>;
 
 /// Discards and sacrifices may commit early to supply a graveyard card.
@@ -4546,6 +4556,48 @@ impl Game {
         receipt.pay_life(life);
     }
 
+    fn retained_help_taps(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+    ) -> Option<HelpTapChoices<'_>> {
+        let table = self.state.help_taps.get()?;
+        (self.state.suspended_decision.is_none()
+            && table.player == player
+            && table.payment == *payment)
+            .then(|| HelpTapChoices(Cow::Borrowed(&table.alternatives)))
+    }
+
+    pub(crate) fn published_help_taps(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        actions: &[Action],
+    ) -> HelpTapChoices<'_> {
+        let solve = |candidates: &[PermanentId]| {
+            let mut taps = self.help_tap_payments(player, payment, candidates);
+            taps.sort_unstable_by_key(|(id, _)| *id);
+            taps
+        };
+        if let Some(taps) = self.retained_help_taps(player, payment) {
+            // Policy input may project only a prefix of the published actions.
+            debug_assert_eq!(
+                taps.0.as_ref(),
+                solve(&self.help_tap_candidates(player, payment)),
+                "stale help tap alternatives"
+            );
+            return taps;
+        }
+        let candidates: Vec<_> = actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::WaterbendTap { permanent, .. } => Some(*permanent),
+                _ => None,
+            })
+            .collect();
+        HelpTapChoices(Cow::Owned(solve(&candidates)))
+    }
+
     /// What tapping `tapped` may pay of the pending cost; see `help_taps`.
     /// Empty unless `tapped` is a tap the payment offers.
     pub(crate) fn help_tap_options(
@@ -4555,21 +4607,10 @@ impl Game {
         tapped: PermanentId,
     ) -> Vec<TapPayment> {
         let fresh = || self.compute_help_tap_options(player, payment, tapped);
-        if let Some(options) = self.state.help_taps.get().and_then(|table| {
-            if self.state.suspended_decision.is_some()
-                || table.player != player
-                || table.payment != *payment
-            {
-                return None;
-            }
-            let i = table
-                .alternatives
-                .binary_search_by_key(&tapped, |(id, _)| *id)
-                .ok()?;
-            Some(&table.alternatives[i].1)
-        }) {
+        let retained = self.retained_help_taps(player, payment);
+        if let Some(options) = retained.as_ref().and_then(|table| table.get(tapped)) {
             debug_assert_eq!(options, &fresh(), "stale help tap alternatives");
-            return options.clone();
+            return options.to_vec();
         }
         fresh()
     }
@@ -4589,7 +4630,7 @@ impl Game {
     }
 
     /// Resolve direct payments for eligible permanents with one payment model.
-    pub(crate) fn help_tap_payments(
+    fn help_tap_payments(
         &self,
         player: PlayerId,
         payment: &Payment,

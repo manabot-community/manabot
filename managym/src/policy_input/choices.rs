@@ -690,18 +690,7 @@ impl<'game> Projection<'game> {
         }
 
         self.ask_term = Some(AskTerm::Mana);
-        let candidates: Vec<_> = actions
-            .iter()
-            .filter_map(|action| match action {
-                Action::WaterbendTap { permanent, .. } => Some(*permanent),
-                _ => None,
-            })
-            .collect();
-        let payments: HashMap<_, _> = self
-            .game
-            .help_tap_payments(player, payment, &candidates)
-            .into_iter()
-            .collect();
+        let payments = self.game.published_help_taps(player, payment, actions);
         self.offers(actions, |view, action| match action {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
@@ -712,7 +701,9 @@ impl<'game> Projection<'game> {
                 Some(view.card(*object)?),
             )),
             Action::WaterbendTap { permanent, .. } => {
-                let options = payments.get(permanent).ok_or_else(|| unsupported(action))?;
+                let options = payments
+                    .get(*permanent)
+                    .ok_or_else(|| unsupported(action))?;
                 let mut text = Program::new();
                 for &paid in options {
                     append_term(&mut text, tap_payment(paid, cost)?);

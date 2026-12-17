@@ -3379,7 +3379,8 @@ impl PaymentModel<'_> {
         if let Some(payable) = demand.without_taps(pool) {
             return Some(payable.then(|| vec![PaymentStep::Spend]));
         }
-        self.with_supply(policy, |index| index.plan(&self.sources, pool, &demand))
+        self.supply(policy, &OnceLock::new())
+            .plan(&self.sources, pool, &demand)
     }
 
     /// `pool` plus every untapped fixed source's output.
@@ -3414,6 +3415,11 @@ impl PaymentModel<'_> {
     /// Whether the proposed first step and all remaining costs are payable.
     /// The matcher answers independent queries without a concrete sequence.
     fn payable(&self, query: PaymentQuery<'_>) -> bool {
+        self.payable_with_supply(query, &OnceLock::new())
+    }
+
+    /// A batch may share local supply while the model and source policy stay fixed.
+    fn payable_with_supply(&self, query: PaymentQuery<'_>, local: &OnceLock<SupplyIndex>) -> bool {
         if let Some(answer) = self.fixed_payable(&query) {
             let obligations = query.obligations;
             return self.resolve_payability(query, obligations, None, Some(answer));
@@ -3476,9 +3482,12 @@ impl PaymentModel<'_> {
                     let pinned = activated
                         .filter(|(_, _, ability)| ability.tap_source)
                         .map(|(_, source, _)| source.permanent);
-                    self.with_supply(query.policy, |index| {
-                        index.payable(query.pool, &demand, [first, second, pinned], query.counted)
-                    })
+                    self.supply(query.policy, local).payable(
+                        query.pool,
+                        &demand,
+                        [first, second, pinned],
+                        query.counted,
+                    )
                 },
             )
         } else {
@@ -3499,9 +3508,8 @@ impl PaymentModel<'_> {
             .then(|| Demand::new(self.life, query.obligations, query.policy, self.life_colors))
             .flatten()
             .map(|demand| {
-                self.with_supply(query.policy, |index| {
-                    index.counted_choices(query.pool, &demand, candidates, count)
-                })
+                self.supply(query.policy, &OnceLock::new())
+                    .counted_choices(query.pool, &demand, candidates, count)
             });
         candidates
             .iter()
@@ -3764,9 +3772,18 @@ impl PaymentModel<'_> {
             .filter(|base| Arc::ptr_eq(&base.sources, &self.sources))
     }
 
-    fn with_supply<T>(&self, policy: SourcePolicy, use_index: impl FnOnce(&SupplyIndex) -> T) -> T {
+    fn supply<'a>(
+        &'a self,
+        policy: SourcePolicy,
+        local: &'a OnceLock<SupplyIndex>,
+    ) -> &'a SupplyIndex {
         let fixed = !policy.allows_activations();
-        let build = || {
+        let supply = match self.unmodified_scan() {
+            Some(base) if fixed => &base.fixed_supply,
+            Some(base) => &base.supply,
+            None => local,
+        };
+        supply.get_or_init(|| {
             if fixed {
                 SupplyIndex::projected(
                     self.sources
@@ -3776,16 +3793,7 @@ impl PaymentModel<'_> {
             } else {
                 SupplyIndex::all(&self.sources)
             }
-        };
-        if let Some(base) = self.unmodified_scan() {
-            let supply = if fixed {
-                &base.fixed_supply
-            } else {
-                &base.supply
-            };
-            return use_index(supply.get_or_init(build));
-        }
-        use_index(&build())
+        })
     }
 
     /// Direct-class obligation shape, independent of whether `self.sources`
@@ -7096,14 +7104,14 @@ impl Game {
             // enough unreserved candidates remain untapped.
             let [first, second] =
                 reservations.map(|r| r.filter(|r| r.taps()).map(SourceReservation::permanent));
-            let answer = model.with_supply(SourcePolicy::All, |index| {
-                index.counted_taps_suffice(
+            let answer = model
+                .supply(SourcePolicy::All, &OnceLock::new())
+                .counted_taps_suffice(
                     self.tap_component_candidate_iter(player, &payment.operation, cost, toward),
                     cost.count,
                     selected_tap,
                     [first, second, None],
-                )
-            });
+                );
             debug_assert_eq!(
                 answer,
                 {
@@ -7769,7 +7777,7 @@ impl Game {
         self.advance_mana_upfront().inspect_err(|_| {
             self.abort_announcement(Announcement::Mana);
         })?;
-        self.state.priority_mut().clear_loop_watch();
+        self.state.clear_loop_watch();
         Ok(())
     }
 
