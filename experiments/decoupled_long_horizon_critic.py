@@ -651,14 +651,21 @@ def report() -> Report:
     return Report(
         title="Decoupled long-horizon critic: detached MC head, privileged distillation, and aux MC trunk",
         summary=(
-            "Pre-run design for a 4-arm, 3.0-active-hour Colab G4 continuation "
-            "screen warm-started from Scene w256l12-p6@u1500-ema testing whether "
-            "decoupling long-horizon Monte Carlo value estimation (detached MC head, "
-            "asymmetric privileged opponent-hand distillation, or damped aux MC trunk "
-            "gradients) breaks the short-horizon TD bottleneck on Real-Game Value Lens "
-            "without hurting held-out TLA playing strength."
+            "Four-arm, 3.0-active-hour Scene w256l12-p6 continuation screen "
+            "warm-started from u1500-ema on a shared 2-slot Colab L4 (~$1.94 total). "
+            "Asymmetric privileged critic distillation (privileged-critic-distill) "
+            "beat control on self-rollout Value Lens overall (0.0276 vs 0.0282), "
+            "contested midgame (0.0329 vs 0.0335, corr 0.650 vs 0.508), and "
+            "contested late (0.0353 vs 0.0399, corr 0.595 vs 0.461) while preserving "
+            "full held-out play (80.08% vs native-v4; 49.61% equal-decision H2H vs "
+            "control). All three mc_lambda=1.0 arms developed a +6.1 to +7.6 pp "
+            "over-optimism bias traced to 87.5% exact-quota cut self-bootstrapping "
+            "amplifying a 1.61x winner-vs-loser decision-count skew (63.9% row-weighted "
+            "terminal win rate). Piping MC gradients into the shared trunk (aux-mc-trunk) "
+            "regressed 3h H2H to 43.75% [39.45, 48.05] vs control and is rejected."
         ),
         tier="experiment",
+        verdict="kept",
         tags=(
             "tla",
             "scene",
@@ -668,8 +675,11 @@ def report() -> Report:
             "privileged-critic",
         ),
         revisit=(
-            "Update after the 4 Colab G4 runs, local M4 Max MLX held-out play, "
-            "and 128-root Real-Game Value Lens scoring complete.",
+            "Retest privileged-critic-distill and detached-mc-head using completed-game, "
+            "per-game-weighted (unbootstrapped) terminal MC targets to eliminate the "
+            "exact-quota decision-count over-optimism bias.",
+            "Test downstream search (flat_mirror / PUCT) strength once debiased "
+            "privileged-critic-distill calibration is verified.",
         ),
         body=markdown_file("reports/decoupled_long_horizon_critic.md"),
         clock="training_seconds",
