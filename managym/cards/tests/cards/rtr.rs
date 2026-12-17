@@ -751,7 +751,7 @@ mod deathrite_shaman {
             clear_summoning_sickness, five_color_unfunded_setup, move_card, plant_in_graveyard,
         },
         inspect::{can_activate, zone_of},
-        play::{activate, bolt, resolve_top, settle},
+        play::{activate, resolve_top, settle},
     };
     use managym::state::{game_object::Target, mana::Mana, zone::ZoneType};
 

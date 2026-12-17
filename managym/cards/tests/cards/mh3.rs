@@ -3010,14 +3010,11 @@ mod nethergoyf {
 }
 
 /// CR 701.43a: an exerted Arena of Glory misses its controller's next untap
-/// step only, and stays an untapped-able land afterwards.
+/// step only. It can be exerted again after untapping (CR 701.43b).
 #[test]
 fn arena_of_glory_exert_skips_exactly_the_next_untap_step() {
     let mut s = five_color_setup(&["Arena of Glory"]);
-    s.allow_priority_floats();
-    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
-    s.set_player_mana_pool(0, "R");
-    activate(&mut s, arena, 0);
+    let arena = exert_arena(&mut s);
     assert!(tapped(&s, arena));
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::Main);
@@ -3025,6 +3022,13 @@ fn arena_of_glory_exert_skips_exactly_the_next_untap_step() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::Main);
     assert!(!tapped(&s, arena), "the restriction is gone");
+
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, arena, 0);
+    choose_mode(&mut s, 0);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, arena), "the second exert skips the next untap");
 }
 
 /// Tapping alone (no exert) adds one {R} and untaps normally.
@@ -3050,11 +3054,7 @@ fn arena_of_glory_plain_tap_adds_one_red_and_untaps() {
 #[test]
 fn arena_of_glory_re_exerts_after_deserted_temple_untaps_it_the_same_turn() {
     let mut s = five_color_setup(&["Arena of Glory", "Deserted Temple"]);
-    s.allow_priority_floats();
-    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
-    s.set_player_mana_pool(0, "R");
-    activate(&mut s, arena, 0);
-    choose_mode(&mut s, 0);
+    let arena = exert_arena(&mut s);
     assert!(tapped(&s, arena));
     let temple = s.force_permanent_on_battlefield(0, "Deserted Temple");
     s.set_player_mana_pool(0, "C");
@@ -3078,30 +3078,33 @@ fn arena_of_glory_re_exerts_after_deserted_temple_untaps_it_the_same_turn() {
 }
 
 /// XMage `ArenaOfGloryTest.test_TwoCreatureHaste`: the exerted {R}{R} split
-/// across two one-drops hastes both; mana from a plain tap does not (CR 106.6).
+/// across two one-drops gives both haste until end of turn (CR 106.6).
 #[test]
 fn arena_of_glory_split_mana_grants_two_creatures_haste() {
     let mut s = five_color_unfunded_setup(&["Arena of Glory", "Dwarven Mauler"]);
-    s.allow_priority_floats();
-    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
-    s.set_player_mana_pool(0, "R");
-    activate(&mut s, arena, 0);
-    choose_mode(&mut s, 0);
-    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    exert_arena(&mut s);
     for _ in 0..2 {
         let mauler = force_new_card_in_hand(&mut s, 0, "Dwarven Mauler");
         cast_card(&mut s, mauler);
         pay_rest(&mut s);
         settle(&mut s);
     }
-    for mauler in s.battlefield_permanents_named(0, "Dwarven Mauler") {
-        assert!(
-            s.game()
-                .characteristics(mauler)
-                .keywords
-                .has(Keyword::Haste),
-            "both one-drops were paid with exert mana"
-        );
+    let maulers = s.battlefield_permanents_named(0, "Dwarven Mauler");
+    assert_eq!(maulers.len(), 2);
+    for &mauler in &maulers {
+        assert!(s
+            .game()
+            .characteristics(mauler)
+            .keywords
+            .has(Keyword::Haste));
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    for mauler in maulers {
+        assert!(!s
+            .game()
+            .characteristics(mauler)
+            .keywords
+            .has(Keyword::Haste));
     }
 }
 
@@ -3572,58 +3575,6 @@ fn shifting_woodland_copies_the_printed_card_not_the_dead_creature() {
         (2, 2),
         "no counter came with the card"
     );
-}
-
-/// CR 701.43b: an exerted permanent can be exerted again; after it untaps
-/// (here by force) a second exert skips the following untap step too.
-#[test]
-fn arena_of_glory_can_be_exerted_again_after_it_untaps() {
-    let mut s = five_color_setup(&["Arena of Glory"]);
-    s.allow_priority_floats();
-    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
-    s.set_player_mana_pool(0, "R");
-    activate(&mut s, arena, 0);
-    choose_mode(&mut s, 0);
-    s.advance_to_active_step(1, StepKind::Upkeep);
-    s.advance_to_active_step(0, StepKind::Main);
-    assert!(tapped(&s, arena));
-    s.advance_to_active_step(1, StepKind::Upkeep);
-    s.advance_to_active_step(0, StepKind::Main);
-    assert!(!tapped(&s, arena));
-    s.set_player_mana_pool(0, "R");
-    activate(&mut s, arena, 0);
-    choose_mode(&mut s, 0);
-    s.advance_to_active_step(1, StepKind::Upkeep);
-    s.advance_to_active_step(0, StepKind::Main);
-    assert!(tapped(&s, arena), "the second exert skips the next untap");
-}
-
-/// XMage `ArenaOfGloryTest.test_TwoCreatureHaste`: the granted haste lasts
-/// only until end of turn.
-#[test]
-fn arena_of_glory_granted_haste_expires_at_end_of_turn() {
-    let mut s = five_color_unfunded_setup(&["Arena of Glory", "Dwarven Mauler"]);
-    s.allow_priority_floats();
-    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
-    s.set_player_mana_pool(0, "R");
-    activate(&mut s, arena, 0);
-    choose_mode(&mut s, 0);
-    let mauler = force_new_card_in_hand(&mut s, 0, "Dwarven Mauler");
-    cast_card(&mut s, mauler);
-    pay_rest(&mut s);
-    settle(&mut s);
-    let mauler = permanent_named(&s, "Dwarven Mauler");
-    assert!(s
-        .game()
-        .characteristics(mauler)
-        .keywords
-        .has(Keyword::Haste));
-    s.advance_to_active_step(1, StepKind::Upkeep);
-    assert!(!s
-        .game()
-        .characteristics(mauler)
-        .keywords
-        .has(Keyword::Haste));
 }
 
 /// CR 602.5b: once Shifting Woodland's ability is on the stack, losing
