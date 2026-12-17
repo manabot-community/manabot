@@ -2351,3 +2351,45 @@ mod delirium {
         }
     }
 }
+
+/// Nettlecyst's living weapon attaches its Germ before state-based actions,
+/// and the bonus counts every artifact and enchantment, itself included.
+#[test]
+fn nettlecyst_germ_survives_and_grows_with_artifacts_and_enchantments() {
+    use crate::support::game::five_color_setup;
+    use crate::support::{inspect::observed, play::enter_and_settle};
+    let mut s = five_color_setup(&["Nettlecyst", "Sol Ring", "Exploration"]);
+    enter_and_settle(&mut s, "Nettlecyst");
+    let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ");
+    };
+    assert_eq!(
+        (observed(&s, germ).power, observed(&s, germ).toughness),
+        (1, 1)
+    );
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.force_permanent_on_battlefield(0, "Exploration");
+    assert_eq!(
+        (observed(&s, germ).power, observed(&s, germ).toughness),
+        (3, 3)
+    );
+}
+
+/// Territorial Kavu's size is the number of basic land types among lands its
+/// controller controls (CR 305.6), counted once per type.
+#[test]
+fn territorial_kavu_counts_distinct_basic_land_types() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::observed;
+    let mut s = five_color_setup(&["Territorial Kavu", "Forest", "Mountain", "Plains"]);
+    let kavu = s.force_permanent_on_battlefield(0, "Territorial Kavu");
+    assert_eq!(observed(&s, kavu).power, 0);
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert_eq!(observed(&s, kavu).power, 2);
+    s.force_permanent_on_battlefield(0, "Forest");
+    assert_eq!(
+        (observed(&s, kavu).power, observed(&s, kavu).toughness),
+        (2, 2)
+    );
+}

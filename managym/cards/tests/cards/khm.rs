@@ -1341,3 +1341,68 @@ mod showdown_of_the_skalds {
         }
     }
 }
+
+/// Magda gives a Treasure each time one of its Dwarves becomes tapped.
+#[test]
+fn magda_makes_a_treasure_when_a_dwarf_attacks() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, resolve_everything},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Magda, Brazen Outlaw"]);
+    let magda = s.force_permanent_on_battlefield(0, "Magda, Brazen Outlaw");
+    clear_summoning_sickness(&mut s, magda);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, magda);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Sacrificing five Treasures puts an artifact or Dragon card from the
+/// library onto the battlefield; four are not enough.
+#[test]
+fn magda_sacrifices_five_treasures_to_fetch_an_artifact() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        inspect::can_activate,
+        play::{activate, enter_and_settle, resolve_everything, settle},
+    };
+    let mut s = five_color_setup_counts(&[
+        ("Magda, Brazen Outlaw", 1),
+        ("Prosperous Innkeeper", 6),
+        ("Sol Ring", 1),
+        ("Gray Ogre", 2),
+    ]);
+    let magda = s.force_permanent_on_battlefield(0, "Magda, Brazen Outlaw");
+    for _ in 0..4 {
+        enter_and_settle(&mut s, "Prosperous Innkeeper");
+    }
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 4);
+    assert!(!can_activate(&s, magda));
+    enter_and_settle(&mut s, "Prosperous Innkeeper");
+    activate(&mut s, magda, 0);
+    for _ in 0..8 {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect
+            && s.game().state.stack_objects.len() == 1
+        {
+            break;
+        }
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+            crate::support::play::choose(&mut s, |a| {
+                matches!(a, managym::agent::action::Action::SelectCard { .. })
+            });
+        } else {
+            s.pass_priority();
+        }
+    }
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::SelectCard { .. })
+    });
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+}

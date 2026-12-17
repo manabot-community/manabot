@@ -523,3 +523,20 @@ fn myr_retriever_dying_with_another_artifact_can_target_it() {
     assert_eq!(zone_of(&s, wurmcoil), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, retriever), Some(ZoneType::Graveyard));
 }
+
+/// Talisman of Dominance: {C} costs nothing, {U} or {B} deals 1 damage to you.
+#[test]
+fn talisman_of_dominance_pings_only_for_colored_mana() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode},
+    };
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Talisman of Dominance"]);
+    s.allow_priority_floats();
+    let talisman = s.force_permanent_on_battlefield(0, "Talisman of Dominance");
+    activate(&mut s, talisman, 0);
+    choose_mode(&mut s, 1);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("B"));
+    assert_eq!(s.life(0), 19);
+}

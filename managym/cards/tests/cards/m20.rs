@@ -1850,3 +1850,22 @@ fn nightpack_ambusher_counts_a_countered_spell_as_cast() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Wolf Token").is_empty());
 }
+
+/// Golos's activation exiles the top three cards of its controller's library.
+#[test]
+fn golos_exiles_three_cards_for_its_activation() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        play::{activate, enter_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup_counts(&[("Golos, Tireless Pilgrim", 1), ("Forest", 6)]);
+    enter_and_settle(&mut s, "Golos, Tireless Pilgrim");
+    let golos = s.battlefield_permanents_named(0, "Golos, Tireless Pilgrim")[0];
+    s.set_player_mana_pool(0, "2WUBRG");
+    let exiled = s.zone_size(0, ZoneType::Exile);
+    activate(&mut s, golos, 0);
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), exiled + 3);
+}

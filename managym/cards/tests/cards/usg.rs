@@ -660,3 +660,33 @@ fn phyrexian_tower_sacrifices_a_creature_for_two_black() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }
+
+/// Exploration allows a second land play each turn, and no third.
+#[test]
+fn exploration_allows_exactly_one_additional_land_play() {
+    use crate::support::{game::five_color_setup_counts, inspect::can_play_land, play::play_land};
+    let mut s = five_color_setup_counts(&[("Exploration", 1), ("Forest", 4)]);
+    s.force_permanent_on_battlefield(0, "Exploration");
+    play_land(&mut s, "Forest");
+    play_land(&mut s, "Forest");
+    let third = crate::support::game::move_to_hand(&mut s, "Forest");
+    assert!(!can_play_land(&s, third));
+}
+
+/// Two Explorations stack: three land plays in a turn.
+#[test]
+fn two_explorations_allow_two_additional_land_plays() {
+    use crate::support::{
+        game::{five_color_setup_counts, move_to_hand},
+        inspect::can_play_land,
+        play::play_land,
+    };
+    let mut s = five_color_setup_counts(&[("Exploration", 2), ("Forest", 5)]);
+    s.force_permanent_on_battlefield(0, "Exploration");
+    s.force_permanent_on_battlefield(0, "Exploration");
+    for _ in 0..3 {
+        play_land(&mut s, "Forest");
+    }
+    let fourth = move_to_hand(&mut s, "Forest");
+    assert!(!can_play_land(&s, fourth));
+}

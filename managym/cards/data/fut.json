@@ -28,6 +28,57 @@
     "text_box": "Creatures you control have flying, first strike, vigilance, trample, haste, and protection from black and from red."
   },
   {
+    "key": "fut.coalition_relic",
+    "scryfall_id": "7a7c98b0-d64d-4d0a-b284-1187a8e7095e",
+    "name": "Coalition Relic",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "RemoveCounters",
+              "from": "This",
+              "count": {"value": "Property", "of": "This", "property": {"Counters": "charge"}},
+              "chosen": "charge"
+            },
+            {
+              "effect": "AddManaCombination",
+              "amount": "CountersRemovedThisWay",
+              "colors": ["White", "Blue", "Black", "Red", "Green"]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "PutCounters", "on": "This", "kind": "charge", "amount": 1}]
+      }
+    ],
+    "text_box": "{T}: Add one mana of any color.\n{T}: Put a charge counter on this artifact.\nAt the beginning of your first main phase, remove all charge counters from this artifact. Add one mana of any color for each charge counter removed this way."
+  },
+  {
     "key": "fut.dryad_arbor",
     "scryfall_id": "8cee476d-42e1-4997-87af-73e18f542167",
     "name": "Dryad Arbor",

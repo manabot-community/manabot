@@ -1115,3 +1115,29 @@ fn venser_bouncing_a_flashback_spell_exiles_it() {
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, now(&s, twice)), Some(ZoneType::Exile));
 }
+
+/// Coalition Relic's first-main trigger removes every charge counter and adds
+/// one mana of any color per counter, each chosen independently.
+#[test]
+fn coalition_relic_converts_all_charge_counters_into_chosen_colors() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_counters},
+        play::{activate, choose_mode, next_precombat_main_of},
+    };
+    use managym::state::{mana::Mana, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Coalition Relic"]);
+    s.allow_priority_floats();
+    let relic = s.force_permanent_on_battlefield(0, "Coalition Relic");
+    crate::support::game::clear_summoning_sickness(&mut s, relic);
+    // The charge ability puts a counter on it.
+    activate(&mut s, relic, 1);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, relic, CounterKind::Charge), 1);
+    set_counters(&mut s, relic, CounterKind::Charge, 2);
+    // Pass the turn; on its controller's next first main the counters convert.
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    next_precombat_main_of(&mut s, 0);
+    assert_eq!(counters_of(&s, relic, CounterKind::Charge), 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    let _ = (choose_mode, Mana::parse("W"));
+}

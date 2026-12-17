@@ -716,3 +716,26 @@ fn dragon_mantle_fizzles_without_drawing_when_its_target_leaves() {
         .battlefield_permanents_named(0, "Dragon Mantle")
         .is_empty());
 }
+
+/// Sylvan Caryatid has defender and hexproof and taps for one mana of any
+/// color.
+#[test]
+fn sylvan_caryatid_taps_for_any_one_color() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::keywords,
+        play::{activate, choose_mode},
+    };
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Sylvan Caryatid"]);
+    s.allow_priority_floats();
+    let caryatid = s.force_permanent_on_battlefield(0, "Sylvan Caryatid");
+    crate::support::game::clear_summoning_sickness(&mut s, caryatid);
+    let k = keywords(&s, caryatid);
+    use managym::state::card::Keyword;
+    assert!(k.has(Keyword::Defender) && k.has(Keyword::Hexproof));
+    activate(&mut s, caryatid, 0);
+    choose_mode(&mut s, 4);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+    assert!(s.game().state.stack_objects.is_empty());
+}

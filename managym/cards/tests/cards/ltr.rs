@@ -792,3 +792,59 @@ mod palantir_of_orthanc {
         assert_eq!(s.life(1), life - 4);
     }
 }
+
+/// Eagles of the North pumps only the creatures on the battlefield as the
+/// trigger resolves; a later arrival is untouched.
+#[test]
+fn eagles_of_the_north_pumps_creatures_present_at_resolution_only() {
+    use crate::support::{
+        inspect::{keywords, observed},
+        play::enter_and_settle,
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Eagles of the North", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Eagles of the North");
+    assert_eq!(observed(&s, ogre).power, 3);
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    enter_and_settle(&mut s, "Gray Ogre");
+    let [_, late] = s.battlefield_permanents_named(0, "Gray Ogre")[..] else {
+        panic!("two ogres");
+    };
+    assert_eq!(observed(&s, late).power, 2);
+    assert!(!keywords(&s, late).has(Keyword::FirstStrike));
+}
+
+/// Plainscycling and Forestcycling are cycling: they discard the card for a
+/// land search of that type.
+#[test]
+fn eagles_and_generous_ent_typecycle_for_their_land_types() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, now, zone_of},
+        play::{activate_card, choose, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    for (card, land) in [
+        ("Eagles of the North", "Plains"),
+        ("Generous Ent", "Forest"),
+    ] {
+        let mut s = five_color_setup(&[card]);
+        let cycler = force_new_card_in_hand(&mut s, 0, card);
+        s.set_player_mana_pool(0, "1");
+        activate_card(&mut s, cycler, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, cycler)), Some(ZoneType::Graveyard));
+        assert!(hand(&s, 0).iter().any(|c| s.game().state[*c].name == land));
+    }
+}
+
+/// Generous Ent makes a Food token when it enters.
+#[test]
+fn generous_ent_creates_a_food() {
+    let mut s = five_color_setup(&["Generous Ent"]);
+    crate::support::play::enter_and_settle(&mut s, "Generous Ent");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}

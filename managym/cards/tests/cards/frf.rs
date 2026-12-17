@@ -249,3 +249,26 @@ fn crux_of_fate_destroys_dragons_or_non_dragons() {
         );
     }
 }
+
+/// Monastery Mentor's Monk is created before the spell resolves, and the
+/// Mentor itself prowesses; creature spells do neither.
+#[test]
+fn monastery_mentor_makes_a_monk_and_prowesses_on_noncreature_spells() {
+    use crate::support::game::five_color_setup;
+    use crate::support::{
+        inspect::observed,
+        play::{cast, enter_and_settle, settle_targeting_opponent, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Monastery Mentor", "Lightning Bolt", "Gray Ogre"]);
+    let mentor = enter_and_settle(&mut s, "Monastery Mentor");
+    let mentor = crate::support::inspect::permanent_of(&s, mentor).expect("mentor");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle_targeting_opponent(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Monk Token").is_empty());
+    cast(&mut s, "Lightning Bolt");
+    spend_colorless(&mut s);
+    settle_targeting_opponent(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Monk Token").len(), 1);
+    assert_eq!(observed(&s, mentor).power, 3);
+}
