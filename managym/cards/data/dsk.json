@@ -344,9 +344,8 @@
         "scope": "This",
         "condition": {"AllOf": ["YourTurn", {"if": "SourceMatches", "with_counter": "loyalty"}]},
         "modifications": [
-          "BecomeCreature",
+          {"SetTypes": {"types": ["Creature"], "subtypes": ["Ninja"]}},
           {"SetBasePt": {"power": 3, "toughness": 4}},
-          {"AddSubtypes": ["Ninja"]},
           {"AddKeywords": ["hexproof"]}
         ]
       }

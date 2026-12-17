@@ -1691,7 +1691,7 @@ fn kaito_with(
 }
 
 /// During your turn, with a loyalty counter, Kaito is a 3/4 Ninja creature
-/// with hexproof that is still a planeswalker; on the opponent's turn he is
+/// with hexproof and no longer a planeswalker (CR 205.1a); on the opponent's turn he is
 /// neither a creature nor hexproof.
 #[test]
 fn kaito_bane_of_nightmares_is_a_hexproof_ninja_only_on_your_turn() {
@@ -1701,6 +1701,7 @@ fn kaito_bane_of_nightmares_is_a_hexproof_ninja_only_on_your_turn() {
     {
         let view = s.game().characteristics(walker);
         assert!(view.is_creature() && view.has_subtype("Ninja"));
+        assert!(!view.types.is_planeswalker() && !view.has_subtype("Kaito"));
         assert_eq!(view.pt(), (3, 4));
         assert!(view.keywords.has(managym::state::card::Keyword::Hexproof));
     }
@@ -1783,6 +1784,98 @@ fn kaito_bane_of_nightmares_ninjutsus_in_attacking() {
         defender
     );
     assert!(counters_of(&s, on_field[0], CounterKind::Loyalty) > 0);
+}
+
+/// Kaito's 0 ability asks whether each opponent lost life this turn, not what
+/// their life total did: gaining 2 and losing 1 still draws.
+#[test]
+fn kaito_bane_of_nightmares_zero_counts_life_lost_even_after_a_net_gain() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::hand,
+        play::{activate, cast_card, resolve_top, settle},
+    };
+    use managym::state::ability::{Effect, PlayerSelector};
+    let mut s = five_color_setup(&[KAITO, "Unsummon"]);
+    let walker = kaito_with(&mut s, 0);
+    let spell = move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::GainLife {
+            who: PlayerSelector::EachOpponent,
+            amount: 2.into(),
+        },
+        Effect::LoseLife {
+            player: PlayerSelector::EachOpponent,
+            amount: 1.into(),
+        },
+    ]
+    .into();
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 21);
+    let before = hand(&s, 0).len();
+    activate(&mut s, walker, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// While Kaito is a creature, damage is marked on him and removes no loyalty
+/// counters, and his loyalty abilities can still be activated.
+#[test]
+fn kaito_bane_of_nightmares_creature_damage_leaves_loyalty_and_abilities() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::can_activate,
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::ability::{Effect, ObjectSelector, TargetSpec};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[KAITO, "Unsummon"]);
+    let walker = kaito_with(&mut s, 0);
+    let spell = move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::deal_damage(
+        2,
+        ObjectSelector::target(TargetSpec::creature()),
+    )]
+    .into();
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(walker)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[walker].as_ref().unwrap().damage, 2);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 4);
+    assert!(s.game().characteristics(walker).is_creature());
+    assert!(can_activate(&s, walker));
+}
+
+/// Ruling: the Ninja enters attacking without ever being declared as an
+/// attacker, so "whenever a creature you control attacks" does not see it.
+#[test]
+fn kaito_bane_of_nightmares_ninjutsu_does_not_trigger_attack_abilities() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+        play::{activate_card, attack_with, settle},
+    };
+    let mut s = combat_priority_setup(&[KAITO, "Serra Angel", "Beastmaster Ascension"]);
+    let ascension = s.force_permanent_on_battlefield(0, "Beastmaster Ascension");
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let quest = counters_of(&s, ascension, CounterKind::Quest);
+    assert_eq!(quest, 1, "the declared attacker triggered the Ascension");
+    let kaito = force_new_card_in_hand(&mut s, 0, KAITO);
+    s.set_player_mana_pool(0, "1UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, kaito, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, KAITO).len(), 1);
+    assert_eq!(counters_of(&s, ascension, CounterKind::Quest), quest);
 }
 
 mod slice_7 {
