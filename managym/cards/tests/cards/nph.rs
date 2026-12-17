@@ -474,3 +474,28 @@ fn dispatch_taps_and_with_metalcraft_exiles() {
     let (s, card) = dispatch(3);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
+
+/// Phyrexian Metamorph enters as a copy of a creature, except it is also an
+/// artifact; copying a noncreature artifact leaves it a plain artifact.
+#[test]
+fn phyrexian_metamorph_copies_a_creature_and_is_also_an_artifact() {
+    use crate::support::inspect::{current_object, permanent_of};
+    use crate::support::play::{cast, resolve_top};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Phyrexian Metamorph", "Gray Ogre", "Sol Ring"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    let card = cast(&mut s, "Phyrexian Metamorph");
+    spend_colorless(&mut s);
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+
+    let copy = permanent_of(&s, card).expect("entered");
+    assert_eq!(current_object(&s, card).name, "Gray Ogre");
+    let types = &s.game().characteristics(copy).types;
+    assert!(types.is_artifact() && types.is_creature());
+    assert_eq!(s.game().characteristics(copy).pt(), (2, 2));
+}

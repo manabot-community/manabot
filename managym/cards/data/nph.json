@@ -178,6 +178,24 @@
     "text_box": "Tap target creature.\nMetalcraft — If you control three or more artifacts, exile that creature."
   },
   {
+    "key": "nph.phyrexian_metamorph",
+    "scryfall_id": "d2e27911-87cb-49a0-a34f-6afe4bddd592",
+    "name": "Phyrexian Metamorph",
+    "mana_cost": "{3}{U/P}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Shapeshifter"],
+    "power": 0,
+    "toughness": 0,
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]}},
+        "exceptions": [{"AddTypes": ["Artifact"]}]
+      }
+    ],
+    "text_box": "({U/P} can be paid with either {U} or 2 life.)\nYou may have this creature enter as a copy of any artifact or creature on the battlefield, except it's an artifact in addition to its other types."
+  },
+  {
     "key": "nph.triumph_of_the_hordes",
     "scryfall_id": "c16b90ff-d256-4ac6-b687-3430b8c80dd7",
     "name": "Triumph of the Hordes",

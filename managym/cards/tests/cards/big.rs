@@ -136,3 +136,79 @@ mod legion_extruder {
         assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
     }
 }
+
+/// Nexus of Becoming draws, then exiles an artifact or creature card from
+/// hand and makes a 3/3 Golem artifact creature copy of it.
+#[test]
+fn nexus_of_becoming_copies_an_exiled_hand_card_as_a_golem() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{observed, zone_of},
+        play::{resolve_everything, select_card},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Nexus of Becoming", "Sol Ring", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Nexus of Becoming");
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    for _ in 0..8 {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty()
+            {
+                break;
+            }
+            crate::support::play::resolve_top(&mut s);
+        } else {
+            select_card(&mut s, ring);
+        }
+    }
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Exile));
+    let [token] = s.battlefield_permanents_named(0, "Sol Ring")[..] else {
+        panic!("one Sol Ring token");
+    };
+    let row = observed(&s, token);
+    assert_eq!((row.power, row.toughness), (3, 3));
+}
+
+/// Vaultborn Tyrant gains 3 and draws for itself and for another creature with
+/// power 4 or greater, and its token copy (an artifact) does not copy again.
+#[test]
+fn vaultborn_tyrant_triggers_on_big_creatures_and_leaves_one_artifact_copy() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{enter_and_settle, resolve_everything},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Vaultborn Tyrant", "Gray Ogre", "Craw Wurm"]);
+    let life = s.game().state.players[0].life;
+    enter_and_settle(&mut s, "Vaultborn Tyrant");
+    s.assert_life(0, life + 3);
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(0, life + 3);
+    enter_and_settle(&mut s, "Craw Wurm");
+    s.assert_life(0, life + 6);
+
+    let [tyrant] = s.battlefield_permanents_named(0, "Vaultborn Tyrant")[..] else {
+        panic!("one Tyrant");
+    };
+    let card = card_of(&s, tyrant);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    let tokens = s.battlefield_permanents_named(0, "Vaultborn Tyrant");
+    assert_eq!(tokens.len(), 1);
+    let token = s.game().characteristics(tokens[0]);
+    assert!(token.types.is_artifact() && token.types.is_creature());
+    // The token entering triggers its own enter ability.
+    s.assert_life(0, life + 9);
+    let token_card = card_of(&s, tokens[0]);
+    crate::support::game::move_card(&mut s, token_card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Vaultborn Tyrant")
+        .is_empty());
+}
