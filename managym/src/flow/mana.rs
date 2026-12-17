@@ -7191,6 +7191,23 @@ impl Game {
                 selected.filter(|_| cost.count == 1),
             )
             .collect();
+        // CR 602.2b, 601.2g–h. With only the sacrifice left to pay,
+        // each eligible permanent leaves exactly the same number of
+        // distinct companions. Earlier picks are already filtered out.
+        let count_only = how == How::Sacrificed
+            && matches!(
+                payment.owed.as_slice(),
+                [CostComponent::Sacrifice(..)]
+                    | [CostComponent::Sacrifice(..), CostComponent::Mana { .. }]
+            )
+            && payment.help() == Help::default()
+            && model
+                .as_ref()
+                .is_some_and(|(model, _)| model.coupled.is_none())
+            && self
+                .announced_obligations(player, payment, false, 0)
+                .iter()
+                .all(Obligation::owes_nothing);
         let feeds = payment
             .help()
             .delve
@@ -7226,10 +7243,19 @@ impl Game {
             };
             // Noncompeting choices with the same delve contribution leave
             // identical mana options and interchangeable remaining sacrifices.
-            let payable = if competes(permanent) {
-                can_choose(&model.reserving_sacrifice(permanent))
+            let mut solve = || {
+                if competes(permanent) {
+                    can_choose(&model.reserving_sacrifice(permanent))
+                } else {
+                    *shared[fed].get_or_insert_with(|| can_choose(model))
+                }
+            };
+            let payable = if count_only {
+                let enough = candidates.len() >= cost.count;
+                debug_assert_eq!(enough, solve());
+                enough
             } else {
-                *shared[fed].get_or_insert_with(|| can_choose(model))
+                solve()
             };
             payable.then_some(permanent)
         })
