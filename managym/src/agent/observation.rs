@@ -1194,7 +1194,6 @@ impl ContinuousEffectData {
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CantDraw
-            | Modification::CantDrawMoreThan(_)
             | Modification::OpponentEffectsCantCauseDiscard
             | Modification::OpponentEffectsCantCauseSacrifice
             | Modification::CastOnlyFromHand
