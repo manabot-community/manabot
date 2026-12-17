@@ -1,112 +1,115 @@
-# v0.4.0
+# v0.4.1
 
-<!-- loopflow:release-notes=narrative;gate=safe -->
+Play a Pitfight battle in Academy, or open a public 17Lands replay to see what
+Manabot would play. Managym adds 358 card definitions, including cube staples
+and their lands, and makes large mana choices easier to play through.
 
-`manabot==0.4.0` installs `managym==0.4.0`. Training, evaluation, search and
-Academy now use the same policy input, a graph of visible game objects,
-relationships, card programs and legal actions. The policy uses a Transformer
-by default to encode card programs. GRU encoders remain available.
-`managym.Observation` still provides the viewer’s board, including opt-in
-decision memory.
+## Play Pitfight in Academy or embed it in your app
 
-## Before upgrading
+- Pick **Pitfight** in Academy and choose **Round 1** or **Carryover**. Edit
+  your opening hand and three basics, choose to play or draw, and face the
+  built-in Heuristic with the standalone `managym[academy]` install. History
+  and Replay show the battle's result, surviving Treasures, poison and revealed
+  Upgrades. Unrevealed opposing Upgrades stay private through game end.
+  [#1151](https://github.com/manabot-community/manabot/pull/1151),
+  [#1157](https://github.com/manabot-community/manabot/pull/1157)
+- Run a seeded, closed-decklist 1v1 battle from two submitted builds in Rust
+  or with the `managym-pitfight-wasm` WebAssembly and TypeScript package.
+  Both use the same 250-card Crucible pool and snapshot format. The WASM API
+  accepts Scryfall printing IDs and tracks individual submitted cards across
+  zones, with a separate view for each seat. A host can use the battle result
+  to carry Treasures, poison and revealed Upgrades into the next round.
+  [#1137](https://github.com/manabot-community/manabot/pull/1137),
+  [#1145](https://github.com/manabot-community/manabot/pull/1145),
+  [#1153](https://github.com/manabot-community/manabot/pull/1153)
 
-- The hosted default `w256l12-p6.2026-12-10@u1500-ema` and explicit 0.3.x graph
-  checkpoints load directly on PyTorch and Apple Silicon MLX. The Python API
-  drops the `Scene` prefix. Saved weights, `writer_catalog` and
-  `"policy_input": "scene"` keep their original names.
-- Use [v0.3.4](https://github.com/manabot-community/manabot/releases/tag/v0.3.4)
-  to play v11 policies, including `tla-trophies-tau-x2-1000`, or to read old
-  PyTorch archives, v11 belief inputs and flat failure ledgers. A v11 run
-  cannot resume on 0.4.0.
-- For an ongoing graph training run, write an explicit save on 0.3.4 before
-  upgrading. Implicit training settings and older checkpoints missing
-  `program_depth`, `mlp_mult` or `backbone` require the 0.3.4 reader.
-  Resume runs with update-based schedules on their original 0.3.x revision.
-- For an Academy game stored with `canonical_replay`, resume it in 0.3.4 and
-  make a move to save it in the compact format. If a decision bookmark shows
-  an unavailable position, choose a saved position in Replay.
+## Ask Manabot about a replay
 
-## Python migration
+- Open **Ask** in Academy and paste a public 17Lands game or draft link.
+  At supported decisions, a registered policy can show move probabilities,
+  an estimated score and a continuation line. Compatible policies also offer
+  optional search with a decision budget capped at 10 seconds. Replays with
+  unsupported cards remain watchable and identify where analysis is
+  unavailable. [#1134](https://github.com/manabot-community/manabot/pull/1134)
+- In **Replay**, switch from **Step** to **Animate** to follow recorded
+  actions through card movement, targeting, combat and life changes. The
+  win-estimate chart follows the playhead as the replay advances.
+  [#1105](https://github.com/manabot-community/manabot/pull/1105),
+  [#1144](https://github.com/manabot-community/manabot/pull/1144)
 
-Import the engine directly with `import managym`. Replace `ModelConfig`,
-`ObservationConfig` and `ObservationSpace` with `PolicyConfig`,
-`DecisionSettings` and `PolicySpace`. Use `Policy.from_config` in place of
-`ActorCritic` and `save_policy` and `load_policy` for portable weights.
+## Build with more cube cards and mechanics
 
-```python
-from pathlib import Path
-from manabot.backends.torch.checkpoint import load_policy, save_policy
-from manabot.backends.torch.policy import Policy
-from manabot.env.decision_settings import DecisionSettings
-from manabot.env.match import Match
-from manabot.infra.config import MatchConfig
-from manabot.policy.config import PolicyConfig
-from manabot.policy.rows import PolicySpace
+- Build with 30 more lands, including fetches, surveil lands, Triomes and
+  original duals. Cast Adventures and play cards with emerge, impending,
+  bestow and offspring, including Crabomination, Overlord of the Balemurk
+  and Springheart Nantuko.
+  [#1107](https://github.com/manabot-community/manabot/pull/1107),
+  [#1124](https://github.com/manabot-community/manabot/pull/1124),
+  [#1147](https://github.com/manabot-community/manabot/pull/1147),
+  [#1167](https://github.com/manabot-community/manabot/pull/1167)
+- Exert Glorybringer as it attacks, earn the city's blessing with ascend,
+  and venture through the three Adventures in the Forgotten Realms dungeons.
+  Academy shows the city's blessing, venture progress and inspectable
+  companions beside the players' nameplates. Take your companion from its
+  card when the action is available.
+  [#1146](https://github.com/manabot-community/manabot/pull/1146),
+  [#1169](https://github.com/manabot-community/manabot/pull/1169),
+  [#1171](https://github.com/manabot-community/manabot/pull/1171)
+- Choose multi-color mana one unit at a time. Coalition Relic with 28
+  charges now offers at most five choices at each step while keeping all
+  35,960 final splits reachable. Manual payment also stays open for
+  Krark-Clan Ironworks sacrifices while paying for Chromatic Sphere, so you
+  can reach the trigger-ordering prompt.
+  [#1168](https://github.com/manabot-community/manabot/pull/1168),
+  [#1173](https://github.com/manabot-community/manabot/pull/1173)
 
-space = PolicySpace(DecisionSettings())
-config = PolicyConfig(width=16, heads=2, depth=2)
-policy = Policy.from_config(config, space=space)
+## Operational notes
 
-match = Match(MatchConfig())
-path = Path("policy.safetensors")
-save_policy(policy, space, path, player_configs=match.to_rust())
-loaded, loaded_space = load_policy(path)
-```
+- Start an installed Academy with `uv run --no-project managym academy`
+  and open `/?pitfight=round1` for the preset battle. To serve Academy in
+  replay-analysis mode, set `ACADEMY_MODE=ask` when starting the server.
+  This directs visitors to `/ask` and disables live play and watch.
+  [#1151](https://github.com/manabot-community/manabot/pull/1151),
+  [#1134](https://github.com/manabot-community/manabot/pull/1134)
+- Download the Pitfight WASM archive and checksum from the GitHub release.
+  Run `shasum -a 256 -c SHA256SUMS.txt` or `sha256sum -c SHA256SUMS.txt`
+  before installing the archive with npm. For competitive multiplayer, keep
+  the match and full replay on a trusted host and send each player only
+  their own `viewerState(seat)`.
+  [WASM archive](https://github.com/manabot-community/manabot/releases/download/v0.4.1/managym-pitfight-wasm-0.4.1.tgz),
+  [SHA-256 checksum](https://github.com/manabot-community/manabot/releases/download/v0.4.1/SHA256SUMS.txt),
+  [Pitfight WASM quick start](https://github.com/manabot-community/manabot/blob/v0.4.1/pitfight/README.md)
+- Early Pitfight snapshots with synthetic Upgrades under
+  `format.seats[].command` require the build that wrote them to verify or
+  resume. New snapshots store physical Conspiracy cards under
+  `player_configs[].command`. Sampling now waits until the viewer can see
+  every opposing command-zone card. Use an exact restore to resume from a
+  snapshot while an opposing agenda is still hidden.
+  [#1157](https://github.com/manabot-community/manabot/pull/1157),
+  [#1162](https://github.com/manabot-community/manabot/pull/1162)
+- For Limited decks, pass `minimum_deck_size=40` to `managym.GameSetup` so
+  Yorion can qualify as a companion with a 60-card deck. The default minimum
+  is 60. Integrations that automate mana splits should read fresh offers after
+  each color choice. [#1171](https://github.com/manabot-community/manabot/pull/1171),
+  [#1173](https://github.com/manabot-community/manabot/pull/1173)
 
-To score a live decision, call `rows = loaded_space.encode(env)` and then
-`loaded.evaluate(loaded.prepare(rows, inference=True))`. Slice the logits
-to the number of legal offers before applying softmax. This replaces
-`evaluate_observation` and `PolicyInference`.
+## Small changes
 
-The 0.4 API contract removes 42 previously deprecated entries, including the
-flat observation layouts, batch encoders, memory archives, column helpers
-and version constants. The following eight changes affect calls or fields
-that were still public without a deprecation warning in 0.3.4.
-
-| Removed parameter or field | Why it went away | Migration |
-| --- | --- | --- |
-| `CollectionSession.__init__(layout=...)` | Only v11 needed an inference layout. | Create the session with `device`, `seed` and optional `precision`. |
-| `RolloutBatch.__init__(layout=...)` | The policy prepares its own inputs. | Omit `layout` when building batches. |
-| `RolloutBatch.__init__(observation_needs=...)` | Packed rows need no flat buffer sizes. | Omit `observation_needs`. Pass `clock_readings` by keyword if supplying it. |
-| `RolloutBatch.layout` | The batch no longer selects an inference layout. | Use `AdmittedRollout(agent, batch)` to prepare minibatches. |
-| `RolloutBatch.observation_needs` | Flat buffer sizing telemetry has no graph equivalent. | Remove metrics based on those sizes. |
-| `GameAttempt.decision_memory` | This switch enabled the v11 memory prefix. | Inspect historical prefix settings on 0.3.4. |
-| `GameAttempt.observation` | This stored flat encoder limits for replay. | Replay v11 failures on 0.3.4. For graph failures read `scene_settings` and `unreadable_site`. |
-| `VectorEnv.step_isolated_into_buffers(recover_capacity=...)` | Buffered steps advance games. Capacity checks happen when reading offers. | Pass `actions` and `active`. Handle `ObservationCapacity` on the policy read. |
-
-Some parameter names stay the same while their types change. Pass a
-`PolicySpace` to `open_collector(observation_space, ...)` and a `Policy` to
-`collect`, `CollectionSession.scope` and `AdmittedRollout(agent, batch)`.
-`ActionRows.observation`, `RolloutBatch.observation_selection` and
-`RolloutBatch.next_obs` now hold `PolicyRows`. Pass those rows directly to
-`PackedActions.pack` or the policy. Graph failure ledgers keep the serialized
-keys `GameAttempt.scene_settings` and `GameAttempt.unreadable_site`.
-
-## Managym and Academy
-
-Register reward, termination and truncation buffers with
-`VectorEnv.set_step_outcomes(state)`. Use `PolicySpace.read` for active vector
-slots and `PolicySpace.read_pool` for a `RolloutPool`. The two values from
-`buffered_call_timings()` measure gameplay and policy reads separately.
-
-Omit `InteractionOffer.choices` and `Command.answers` from `experience-v1`
-messages, even when empty. Use `decision_group_command` for grouped choices.
-
-## Training and belief models
-
-Build `SelfPlay` with `policy=PolicyConfig(...)` and
-`decisions=DecisionSettings(...)`. Drop `bucketed_shapes` and `live_tokens`.
-Run records retain the architecture key `scene`. For kickstarting, provide
-a published teacher with matching decision settings and card frames.
-
-Use `LearnerDecisionSchedule` in place of `IterationSchedule`. Count completed
-learner decisions for `Kickstart.fade_transitions`, `WsdSchedule.decay_start_transitions`,
-`WsdSchedule.decay_transitions` and the `tla_trophy` recipe’s `schedule_transitions`.
-Deck schedules and guild curricula also count decisions.
-
-`OpponentHandPredictor` uses the playing policy’s board encoder with independent
-weights. To replace a flat `opponent-hand-predictor/v1` save, fit a new predictor
-from the original closed-game journals. Deck belief and `manabot belief-learn-demo`
-remain available. The v11 embedded-belief wrapper, `manabot belief-demo` and
-legacy cross-set readout headers have been removed.
+- Investigate triggers fire once per investigation, including when Academy
+  Manufactor replaces Clue creation. Copies cast from exile trigger
+  Ghost-Spider's spell ability, while Prosper counts physical cards.
+  [#1159](https://github.com/manabot-community/manabot/pull/1159),
+  [#1109](https://github.com/manabot-community/manabot/pull/1109),
+  [#1161](https://github.com/manabot-community/manabot/pull/1161)
+- Priority and mana checks skip repeated work on quiet boards and token-heavy
+  boards. Wide retarget menus reuse the legal candidate list for each part of
+  the spell or ability. [#1165](https://github.com/manabot-community/manabot/pull/1165),
+  [#1156](https://github.com/manabot-community/manabot/pull/1156),
+  [#1150](https://github.com/manabot-community/manabot/pull/1150)
+- Compiled CUDA policies declare dynamic shapes per forward pass. The new
+  forwards use a fresh compile-cache key.
+  [#1129](https://github.com/manabot-community/manabot/pull/1129)
+- manabot.gg has a new layout with a widescreen recording of Academy self-play
+  and its moving win-estimate chart.
+  [#1144](https://github.com/manabot-community/manabot/pull/1144),
+  [#1154](https://github.com/manabot-community/manabot/pull/1154)
