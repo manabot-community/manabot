@@ -5337,6 +5337,28 @@ automatic payment alike; no mana ability is offered for it. People and policies 
 native offers (pay or not, waterbend, modal colors, discard), with no
 human-only payment flow.
 
+Repeatable mana optional payments (`Effect::OptionalPayment` with `repeat: true`
+and a nonzero `PaymentCost::Mana`, such as Intrepid Adversary's *"you may pay
+{1}{W} any number of times"*) and `Effect::OptionalManaPaymentX` (such as
+Wildborn Preserver) both suspend on `Decision::ChoosePaymentX` (CR 608.2d,
+608.2g, 605.3a): the payer chooses an affordable count (`1..=max` or `Decline`)
+checked against all legal mana abilities (`SourcePolicy::All`, including
+multi-mana and damage-dealing sources such as Ancient Tomb or Sol Ring), then
+pays the full combined cost (`N × unit` or `{X}`) as one committed
+`PaymentProgress` with no second pay-or-decline confirmation. For example, when
+Intrepid Adversary enters with Ancient Tomb and two Plains untapped at 20 life,
+the prompt offers `Pay {1}{W} (1 time)`, `Pay {2}{W}{W} (2 times)`, and
+`Decline`. Choosing 2 commits `{2}{W}{W}` and sets `TimesPaid = 2` for its
+CR 603.12 reflexive trigger: `mana_payment="auto"` taps Ancient Tomb (2 damage)
+and both Plains immediately without a second prompt, while
+`mana_payment="manual"` offers only mana activations that keep `{2}{W}{W}`
+payable (with no `Decline`) until automatic mana covers the remainder. Choosing
+1 commits `{1}{W}`, so `"auto"` taps only the two Plains and leaves Ancient Tomb
+untapped at 20 life. On an unpayable board (such as Ancient Tomb alone or one
+Plains), only `Decline` is legal, running `if_declined` with `TimesPaid = 0`
+and no reflexive trigger. Non-mana repeatable costs retain the sequential
+one-at-a-time loop (`times_paid = 1` per completed payment).
+
 `PaymentCost::ObjectManaCost` reads the named object's mana cost during
 resolution (CR 608.2g). Flash names the creature that reached the battlefield,
 sets X to zero (CR 107.3g), and reduces only generic mana. The resulting
@@ -5443,10 +5465,16 @@ to that trigger. Declining leaves the Drill untapped. For a ward payment,
 the decline offer points to the spell or ability that will be countered.
 
 When Wildborn Preserver's trigger resolves, the graph links the resolving ability
-to the Preserver. Each payable value of X carries the instructions for the
-reflexive trigger. Choosing a value opens the payment prompt for that amount.
-After payment, the reflexive trigger on the stack shows the chosen X.
-Declining skips the payment and the reflexive trigger.
+to the Preserver. Each payable value of X (evaluated across all legal mana
+abilities) carries the instructions for the reflexive trigger. Choosing a value
+commits `{X}` directly with no second pay-or-decline confirmation (paying
+immediately under `mana_payment="auto"` or forced sources, or opening only the
+committed source-selection payment under `mana_payment="manual"`). After
+payment, the reflexive trigger on the stack shows the chosen X. Declining skips
+the payment and the reflexive trigger. Repeatable mana optional payments such as
+Intrepid Adversary use the same count-choice prompt: the question shows the unit
+cost (`{1}{W}`), each count offer carries its scaled cost and `if_paid` branch,
+and `Decline` carries `if_declined`.
 
 Crew and saddle prompts show the power still owed, and the resulting ability
 points to each creature tapped to pay it. A triggered ability on the stack

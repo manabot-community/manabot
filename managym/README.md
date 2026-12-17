@@ -1504,11 +1504,14 @@ including temporary bonuses.
 
 Resolving optional costs use `Effect::OptionalPayment` and `PaymentProgress`.
 Their [ownership and authoring contract](../docs/engine.md#resolution-contracts)
-covers both ordinary mana and waterbend without a card-specific decision.
-`OptionalManaPaymentX` first chooses an affordable X, then uses the same payment
-progress. Its `WhenYouDo` branch creates a distinct occurrence retaining X;
-`TargetRequirement.total_mana_value_at_most` bounds the whole chosen clause,
-including retargeting. Named searches retain native permission to inspect the searched
+covers ordinary mana, repeatable mana, life and waterbend without a card-specific
+decision. Repeatable mana `Effect::OptionalPayment` (such as Intrepid Adversary)
+and `OptionalManaPaymentX` (such as Wildborn Preserver) both choose an
+affordable count (`1..=max` or `Decline`) against all legal mana abilities, then
+commit the full scaled mana cost (`N × unit` or `{X}`) as one `PaymentProgress`
+with no second pay-or-decline step. Their `WhenYouDo` branch creates a distinct
+occurrence retaining `TimesPaid` or X; `TargetRequirement.total_mana_value_at_most`
+bounds the whole chosen clause, including retargeting. Named searches retain native permission to inspect the searched
 zones only during the instruction; semantic capture uses that permission too.
 
 Mana offers and waterbend affordability ask whether payment can finish.
@@ -2281,9 +2284,32 @@ the way can fund it. State-based loss for zero or less life is
 checked after the payment completes. An empty non-terminal choice returns a
 step error under either skipping setting.
 
-While a resolution payment such as ward can still be declined, the payer may
-float mana before declining. Paying still requires enough life for the full
-cost when the player commits to it.
+While a single-cost resolution payment such as ward can still be declined, the
+payer may float mana before declining. Paying still requires enough life for the
+full cost when the player commits to it.
+
+Repeatable mana optional payments and `OptionalManaPaymentX` choose the count
+first (evaluated against all legal mana abilities, including multi-mana and
+damage-dealing sources) and commit the combined cost in one step. For example,
+when Intrepid Adversary's enters trigger resolves with an untapped Ancient Tomb
+and two untapped Plains at 20 life, the count prompt offers:
+
+```text
+0  ChooseMode  Pay {1}{W} (1 time)
+1  ChooseMode  Pay {2}{W}{W} (2 times)
+2  Decline
+```
+
+Choosing action 1 commits `{2}{W}{W}` as one payment (no second `Decline`):
+under `mana_payment="auto"`, the engine taps Ancient Tomb (2 damage) and both
+Plains immediately and puts 2 valor counters on Intrepid Adversary; under
+`mana_payment="manual"`, only mana activations that keep `{2}{W}{W}` payable are
+offered until automatic mana covers the remainder. Choosing action 0 commits
+`{1}{W}`, so `"auto"` taps the two Plains and leaves Ancient Tomb untapped at 20
+life. On an unpayable board (Ancient Tomb alone or a single Plains), only
+`Decline` is legal, leaving lands untapped with no reflexive trigger.
+`OptionalManaPaymentX` (such as Wildborn Preserver with Ancient Tomb and a
+Forest, offering `X = 1..=3` plus `Decline`) follows the same one-step commit.
 
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
