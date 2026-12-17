@@ -1447,6 +1447,41 @@ fn tamiyo_collector_of_tales_refuses_the_sacrifice_option_and_the_forced_sacrifi
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
 }
 
+/// Tamiyo ruling: an opponent's Ward—Discard a card trigger can't be paid by
+/// Tamiyo's controller, so the targeting spell is countered with no offer.
+#[test]
+fn tamiyo_collector_of_tales_bars_paying_an_opponents_ward_discard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::zone_of,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Hero's Downfall", "Gray Ogre", "Tragedy Feaster", TAMIYO]);
+    tamiyo_for(&mut s, 0, 5);
+    let feaster = s.force_permanent_on_battlefield(1, "Tragedy Feaster");
+    let feaster_card = crate::support::inspect::card_of(&s, feaster);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Hero's Downfall");
+    assert!(s.choose_target(Target::Permanent(feaster)));
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. })),
+        "Tamiyo bars paying the Ward discard; only Decline remains"
+    );
+    crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, feaster_card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+}
+
 /// Tamiyo ruling: at three loyalty her −3 cannot return her, since she is
 /// still on the battlefield when targets are chosen.
 #[test]
