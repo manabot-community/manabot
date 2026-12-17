@@ -1,0 +1,13 @@
+at: 973a3fa3b13d090580fb36e3df37ebc26d6943a9
+first:
+  - path: experiments/reports/decoupled_long_horizon_critic.md
+    why: Question, answer, and limits of the screen
+  - path: experiments/decoupled_long_horizon_critic.py
+    why: Experiment arms and training jobs
+  - path: manabot/training/decoupled_critic.py
+    why: Detached MC head and privileged critic logic
+  - path: manabot/backends/torch/decoupled_critic.py
+    why: Torch value-head modules
+hide:
+  - path: experiments/ledger.tsv
+    why: Ledger rows only
