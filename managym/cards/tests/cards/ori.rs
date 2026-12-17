@@ -1483,3 +1483,33 @@ fn jace_telepath_unbound_minus_three_loses_track_of_a_card_in_a_hidden_zone() {
     settle(&mut s);
     assert_eq!(zone_of(&s, again), Some(ZoneType::Graveyard));
 }
+
+/// Ruling [2015-06-22]: a transform effect on the front-face creature Jace
+/// makes a planeswalker with no loyalty counters, which goes to the graveyard.
+#[test]
+fn jace_vryns_prodigy_transformed_by_a_spell_dies_without_loyalty() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::game_object::Target;
+    use managym::state::ability::{Effect, ObjectSelector, TargetSpec};
+
+    let mut s = five_color_setup(&["Jace, Vryn's Prodigy", "Unsummon"]);
+    let jace = s.force_permanent_on_battlefield(0, "Jace, Vryn's Prodigy");
+    let card = card_of(&s, jace);
+    let spell = crate::support::game::move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::Transform {
+        what: ObjectSelector::target(TargetSpec::creature()),
+        may: false,
+    }]
+    .into();
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(jace)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Jace, Telepath Unbound")
+        .is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
