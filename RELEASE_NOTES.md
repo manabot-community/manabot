@@ -1,8 +1,9 @@
 # v0.4.1
 
 Play a Pitfight battle in Academy, or open a public 17Lands replay to see what
-Manabot would play. Managym adds 358 card definitions, including cube staples
-and their lands, and makes large mana choices easier to play through.
+Manabot would play. Pitfight hosts can choose their own card pool and open
+both players' build lists. Managym adds 358 card definitions, including cube
+staples and their lands, and makes large mana choices easier to play through.
 
 ## Play Pitfight in Academy or embed it in your app
 
@@ -13,15 +14,28 @@ and their lands, and makes large mana choices easier to play through.
   Upgrades. Unrevealed opposing Upgrades stay private through game end.
   [#1151](https://github.com/manabot-community/manabot/pull/1151),
   [#1157](https://github.com/manabot-community/manabot/pull/1157)
-- Run a seeded, closed-decklist 1v1 battle from two submitted builds in Rust
-  or with the `managym-pitfight-wasm` WebAssembly and TypeScript package.
-  Both use the same 250-card Crucible pool and snapshot format. The WASM API
-  accepts Scryfall printing IDs and tracks individual submitted cards across
-  zones, with a separate view for each seat. A host can use the battle result
-  to carry Treasures, poison and revealed Upgrades into the next round.
+- Run a seeded 1v1 battle from two submitted builds in Rust or with the
+  `managym-pitfight-wasm` WebAssembly and TypeScript package. Both use the same
+  snapshot format and default to the 250-card Crucible pool and closed build
+  lists. The WASM API accepts Scryfall printing IDs and tracks individual
+  submitted cards across zones, with a separate view for each seat. A host can
+  use the battle result to carry Treasures, poison and revealed Upgrades into
+  the next round.
   [#1137](https://github.com/manabot-community/manabot/pull/1137),
   [#1145](https://github.com/manabot-community/manabot/pull/1145),
   [#1153](https://github.com/manabot-community/manabot/pull/1153)
+- Bring your own pool from Managym's supported non-Conspiracy catalog using
+  `CardPool` in Rust or `cardPool` in WASM. Pool entries accept Oracle IDs,
+  catalog names and combined face names. The pool governs starting hands,
+  sideboards and Upgrade targets. Each player still submits three starting
+  basics separately. [#1180](https://github.com/manabot-community/manabot/pull/1180)
+- Set `DecklistDisclosure::Open` in Rust or `buildVisibility: "open"` in WASM
+  to share both submitted main and sideboard lists as card counts. In WASM,
+  read them from `viewerState(seat).buildLists`. The main counts include the
+  three starting basics, so both players can infer the opponent's starting
+  hand. Individual card instances, printings and submission order stay out of
+  the lists. Face-down Upgrades and their chosen names stay private through
+  game end in either mode. [#1180](https://github.com/manabot-community/manabot/pull/1180)
 
 ## Ask Manabot about a replay
 
@@ -62,6 +76,14 @@ and their lands, and makes large mana choices easier to play through.
   can reach the trigger-ordering prompt.
   [#1168](https://github.com/manabot-community/manabot/pull/1168),
   [#1173](https://github.com/manabot-community/manabot/pull/1173)
+- For repeatable mana costs such as Intrepid Adversary's, choose how many
+  times to pay or decline before picking mana sources. Each offered count
+  is affordable, and choosing one commits the whole payment.
+  [#1179](https://github.com/manabot-community/manabot/pull/1179)
+- Cards chosen for delve stay in the graveyard until payment completes, then
+  go into exile together. Delving seven cards for Treasure Cruise now triggers
+  Laelia, the Blade Reforged once.
+  [#1177](https://github.com/manabot-community/manabot/pull/1177)
 
 ## Operational notes
 
@@ -79,6 +101,11 @@ and their lands, and makes large mana choices easier to play through.
   [WASM archive](https://github.com/manabot-community/manabot/releases/download/v0.4.1/managym-pitfight-wasm-0.4.1.tgz),
   [SHA-256 checksum](https://github.com/manabot-community/manabot/releases/download/v0.4.1/SHA256SUMS.txt),
   [Pitfight WASM quick start](https://github.com/manabot-community/manabot/blob/v0.4.1/pitfight/README.md)
+- For additional printings in custom WASM pools, use `printingMap` to map each
+  Scryfall printing ID to its Oracle ID. Keep the original builds and any
+  `printingMap` alongside the replay for `fromReplayJson`.
+  Replay restore reads build visibility from the saved game.
+  [#1180](https://github.com/manabot-community/manabot/pull/1180)
 - Early Pitfight snapshots with synthetic Upgrades under
   `format.seats[].command` require the build that wrote them to verify or
   resume. New snapshots store physical Conspiracy cards under
@@ -92,9 +119,20 @@ and their lands, and makes large mana choices easier to play through.
   is 60. Integrations that automate mana splits should read fresh offers after
   each color choice. [#1171](https://github.com/manabot-community/manabot/pull/1171),
   [#1173](https://github.com/manabot-community/manabot/pull/1173)
+- Integrations that automate repeatable mana payments should handle the count
+  prompt before selecting sources. Use the writing build to resume a game
+  saved mid-payment with the old serialized `repeats` field.
+  [#1179](https://github.com/manabot-community/manabot/pull/1179)
 
 ## Small changes
 
+- Autumn's Veil protects your creatures from blue and black spells already on
+  the stack, blocks retargeting to protected creatures, and covers lands that
+  become creatures later that turn.
+  [#1174](https://github.com/manabot-community/manabot/pull/1174)
+- Springleaf Drum choices during improvise use the same offers in live play,
+  policy input and restored games.
+  [#1178](https://github.com/manabot-community/manabot/pull/1178)
 - Investigate triggers fire once per investigation, including when Academy
   Manufactor replaces Clue creation. Copies cast from exile trigger
   Ghost-Spider's spell ability, while Prosper counts physical cards.
