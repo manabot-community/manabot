@@ -18,8 +18,8 @@ use crate::{
         cast_permission::{FaceDownViewer, PlayGrant},
         decision::{
             reads_power_or_toughness, CastOffer, Decision, DepartedPt, EffectFrame,
-            FrameCompletion, Leftover, OfferedCards, PileOutcome, ResolutionTarget,
-            SelectionDomain, SelectionOrigin, SelectionWalk, TargetIteration,
+            FrameCompletion, Leftover, OfferedCards, PileOutcome, ResolutionTarget, SelectionDomain,
+            SelectionOrigin, SelectionWalk, TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -6093,7 +6093,9 @@ impl Game {
                 let mut counters = Counters::default();
                 counters.change(CounterKind::PlusOnePlusOne, amount);
                 frame.batch = Some(self.event_batch(
-                    EventBinding::Created { attacking: false },
+                    EventBinding::Created {
+                        attacking: false,
+                    },
                     [ProposedEvent::CreateTokens {
                         definition: Box::new(TokenSource::Registered {
                             key: token.clone(),
@@ -6723,7 +6725,10 @@ impl Game {
             } => {
                 // CR 700.3: the controller separates; that player chooses.
                 let splitter = frame.controller;
-                let chooser = self.selected_players(who, frame).next().unwrap_or(splitter);
+                let chooser = self
+                    .selected_players(who, frame)
+                    .next()
+                    .unwrap_or(splitter);
                 let looked: Vec<_> = self
                     .iter_battlefield_permanents(chooser)
                     .filter_map(|id| Some(self.state.permanents[id].as_ref()?.object))
@@ -7918,8 +7923,8 @@ impl Game {
     fn attach(&mut self, attachment: PermanentId, host: AttachmentTarget) {
         // CR 702.151b: a reconfigure permanent attached to a creature stops
         // being a creature for as long as it stays attached.
-        let reconfigured =
-            matches!(host, AttachmentTarget::Permanent(_)) && self.has_reconfigure(attachment);
+        let reconfigured = matches!(host, AttachmentTarget::Permanent(_))
+            && self.has_reconfigure(attachment);
         if reconfigured {
             self.detach_permanent(attachment);
         }

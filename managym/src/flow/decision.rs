@@ -5601,9 +5601,10 @@ impl Game {
                     .iter()
                     .filter(|object| face_up.contains(object) == take_face_up)
                     .filter_map(|&object| {
-                        let permanent = self.state.permanents
-                            [self.lookup_current_permanent(object).ok()?]
-                        .as_ref()?;
+                        let permanent = self
+                            .state
+                            .permanents[self.lookup_current_permanent(object).ok()?]
+                            .as_ref()?;
                         // CR 101.2: an opponent's effect can't make them sacrifice.
                         if self.opponent_effect_prohibits(
                             permanent.controller,
@@ -5620,7 +5621,8 @@ impl Game {
                         })
                     })
                     .collect::<Vec<_>>();
-                suspended.frame.batch = Some(self.event_batch(EventBinding::OwnSacrifices, events));
+                suspended.frame.batch =
+                    Some(self.event_batch(EventBinding::OwnSacrifices, events));
                 self.run_frame(suspended.frame);
                 Ok(())
             }

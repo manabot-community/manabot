@@ -1999,9 +1999,7 @@ impl Game {
         if payment.entry.is_some() {
             return false;
         }
-        let cause = resolving
-            .resolving_controller
-            .unwrap_or(resolving.controller);
+        let cause = resolving.resolving_controller.unwrap_or(resolving.controller);
         use crate::state::effect::Modification;
         components.iter().any(|component| {
             let rule = match component {
