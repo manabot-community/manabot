@@ -651,21 +651,17 @@ def report() -> Report:
     return Report(
         title="Decoupled long-horizon critic: detached MC head, privileged distillation, and aux MC trunk",
         summary=(
-            "Four-arm, 3.0-active-hour Scene w256l12-p6 continuation screen "
-            "warm-started from u1500-ema on a shared 2-slot Colab L4 (~$1.94 total). "
-            "Asymmetric privileged critic distillation (privileged-critic-distill) "
-            "beat control on self-rollout Value Lens overall (0.0276 vs 0.0282), "
-            "contested midgame (0.0329 vs 0.0335, corr 0.650 vs 0.508), and "
-            "contested late (0.0353 vs 0.0399, corr 0.595 vs 0.461) while preserving "
-            "full held-out play (80.08% vs native-v4; 49.61% equal-decision H2H vs "
-            "control). All three mc_lambda=1.0 arms developed a +6.1 to +7.6 pp "
-            "over-optimism bias traced to 87.5% exact-quota cut self-bootstrapping "
-            "amplifying a 1.61x winner-vs-loser decision-count skew (63.9% row-weighted "
-            "terminal win rate). Piping MC gradients into the shared trunk (aux-mc-trunk) "
-            "regressed 3h H2H to 43.75% [39.45, 48.05] vs control and is rejected."
+            "Four-arm, 3.0-active-hour Scene w256l12-p6 continuation screen from "
+            "u1500-ema on a shared Colab L4 (~$1.94). No long-horizon value head beat "
+            "the standing TD(0.80) critic on paired Value Lens roots: detached MC, "
+            "privileged-hand distillation, and aux-MC-trunk heads were all 6-8 pp "
+            "over-optimistic (raw gap_mse +0.0016 to +0.0043 vs control) and tied it "
+            "once that offset was removed. Detached heads kept full play (privileged "
+            "80.08% vs native-v4, 49.61% equal-decision H2H vs control); routing MC "
+            "loss into the trunk lost H2H 43.75% [39.45, 48.05] and is rejected."
         ),
         tier="experiment",
-        verdict="kept",
+        verdict="inconclusive",
         tags=(
             "tla",
             "scene",
@@ -675,11 +671,11 @@ def report() -> Report:
             "privileged-critic",
         ),
         revisit=(
-            "Retest privileged-critic-distill and detached-mc-head using completed-game, "
-            "per-game-weighted (unbootstrapped) terminal MC targets to eliminate the "
-            "exact-quota decision-count over-optimism bias.",
-            "Test downstream search (flat_mirror / PUCT) strength once debiased "
-            "privileged-critic-distill calibration is verified.",
+            "A completed-game, per-game-weighted MC target (no cut bootstrap) removes "
+            "the over-optimism offset; then compare against control on paired roots "
+            "with a larger root pack.",
+            "Value Lens error on contested boards is shown to sit well above "
+            "irreducible rollout noise, reopening hidden-hand distillation.",
         ),
         body=markdown_file("reports/decoupled_long_horizon_critic.md"),
         clock="training_seconds",
@@ -691,8 +687,9 @@ def report() -> Report:
             title=f"Held-out TLA score against {HEURISTIC} (1h-3h active time)",
             caption=(
                 "Four Scene w256l12-p6 arms warm-started from u1500-ema on TLA "
-                "trophy self-play for 3.0 active hours on shared Colab G4, scored "
-                "on 64 held-out deals against native-v4."
+                "trophy self-play for 3.0 active hours on a shared Colab L4, scored "
+                "on 64 held-out deals against native-v4. Detached heads track control; "
+                "none changes play."
             ),
             matches=tuple(Matches(tag=f"dlhc-{h}h-native") for h in EVAL_HOURS),
             opponent="heuristic",
