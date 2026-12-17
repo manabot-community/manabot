@@ -1810,6 +1810,49 @@ mod slice_7 {
         assert!(!chars.is_creature());
     }
 
+    /// Rulings: the returned Enduring is only an Enchantment, with none of its
+    /// creature types (CR 205.3d, 614.1c).
+    #[test]
+    fn enduring_curiosity_and_innocence_return_without_creature_types() {
+        for (name, types) in [
+            ("Enduring Curiosity", ["Cat", "Glimmer"]),
+            ("Enduring Innocence", ["Sheep", "Glimmer"]),
+        ] {
+            let mut s = five_color_setup(&[name, "Lightning Bolt"]);
+            let id = s.force_permanent_on_battlefield(0, name);
+            bolt(&mut s, id);
+            settle(&mut s);
+            let back = s.battlefield_permanents_named(0, name);
+            assert_eq!(back.len(), 1, "{name} returned");
+            let c = s.game().characteristics(back[0]);
+            assert!(c.types.is_enchantment() && !c.types.is_creature());
+            for t in types {
+                assert!(!c.has_subtype(t), "{name} lost {t}");
+            }
+        }
+    }
+
+    /// Ruling: a token copy of an Enduring creature does not return.
+    #[test]
+    fn enduring_curiosity_and_innocence_token_copies_do_not_return() {
+        for name in ["Enduring Curiosity", "Enduring Innocence"] {
+            let mut s = five_color_setup(&[name, "Electroduplicate", "Lightning Bolt"]);
+            let original = s.force_permanent_on_battlefield(0, name);
+            cast(&mut s, "Electroduplicate");
+            assert!(s.choose_target(Target::Permanent(original)));
+            settle(&mut s);
+            let copies: Vec<_> = s
+                .battlefield_permanents_named(0, name)
+                .into_iter()
+                .filter(|&p| p != original)
+                .collect();
+            assert_eq!(copies.len(), 1, "{name} token copy entered");
+            bolt(&mut s, copies[0]);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, name), vec![original]);
+        }
+    }
+
     #[test]
     fn enduring_innocence_returns_as_an_enchantment() {
         let mut s = five_color_setup(&["Enduring Innocence", "Lightning Bolt"]);
