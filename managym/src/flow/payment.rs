@@ -7,6 +7,7 @@
 // `Game::cost_components` and its arms here.
 
 use super::history_reads::PlayerHistoryFact;
+use smallvec::SmallVec;
 use std::{
     borrow::{Borrow, Cow},
     collections::BTreeMap,
@@ -1671,7 +1672,7 @@ impl Game {
         parts: impl IntoIterator<Item = impl Borrow<CostComponent>>,
         reserved: Option<ObjectId>,
     ) -> bool {
-        let parts: smallvec::SmallVec<[_; 4]> = parts
+        let parts: SmallVec<[_; 4]> = parts
             .into_iter()
             .filter(|part| {
                 let part = part.borrow();
@@ -2424,12 +2425,20 @@ impl Game {
     /// Graveyard cards to choose from, in definition order so
     /// interchangeable copies sit together; nothing unless `remaining` of
     /// them are there.
-    fn graveyard_choices(&self, mut cards: Vec<ObjectId>, remaining: u8) -> Vec<ObjectId> {
+    fn graveyard_choices(
+        &self,
+        cards: impl IntoIterator<Item = ObjectId>,
+        remaining: u8,
+    ) -> Vec<ObjectId> {
+        let mut cards: SmallVec<[_; 32]> = cards
+            .into_iter()
+            .map(|id| (self.state[id].definition_id, id))
+            .collect();
         if cards.len() < usize::from(remaining) {
             return Vec::new();
         }
-        cards.sort_unstable_by_key(|&id| (self.state[id].definition_id, id));
-        cards
+        cards.sort_unstable();
+        cards.into_iter().map(|(_, id)| id).collect()
     }
 
     /// A card source committed to moving for its own cost cannot also pay
@@ -2447,8 +2456,10 @@ impl Game {
 
     fn graveyard_objects(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
         self.state
-            .zone_cards(ZoneType::Graveyard, player)
-            .map(|card| self.state.object_of(card))
+            .zones
+            .zone_objects(ZoneType::Graveyard, player)
+            .card_objects(&self.state.objects)
+            .map(|(object, _)| object)
     }
 
     fn graveyard_exile_filter<'a>(
@@ -2589,9 +2600,10 @@ impl Game {
             | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => (predicate, 0),
             _ => return Vec::new(),
         };
-        let mut cards = Vec::with_capacity(self.state.zones.size(ZoneType::Graveyard, player));
-        cards.extend(self.pending_graveyard_matches(player, payment, predicate));
-        self.graveyard_choices(cards, remaining)
+        self.graveyard_choices(
+            self.pending_graveyard_matches(player, payment, predicate),
+            remaining,
+        )
     }
 
     fn pending_graveyard_matches<'a>(
@@ -2601,12 +2613,25 @@ impl Game {
         predicate: &'a CardPredicate,
     ) -> impl Iterator<Item = ObjectId> + 'a {
         let (source, excluded) = self.graveyard_exile_source(&payment.operation);
+        let reserved: SmallVec<[_; 8]> = reserved_graveyard_exiles(&payment.receipt).collect();
         let present = self
             .graveyard_objects(player)
-            .filter(move |card| !reserved_graveyard_exiles(&payment.receipt).any(|id| id == *card));
+            .filter(move |card| !reserved.contains(card));
         // CR 601.2h: a chosen discard or sacrifice can supply another card.
-        let arriving =
-            std::iter::once_with(move || self.graveyard_arrivals(player, payment)).flatten();
+        let arriving = std::iter::once_with(move || {
+            if payment.stage != CostStage::ChosenCostsMade
+                && payment
+                    .receipt
+                    .contributions()
+                    .iter()
+                    .any(|paid| matches!(paid.how, How::Sacrificed | How::Discarded))
+            {
+                self.graveyard_arrivals(player, payment)
+            } else {
+                Vec::new()
+            }
+        })
+        .flatten();
         present
             .chain(arriving)
             .filter(self.graveyard_exile_filter(source, excluded, predicate))
@@ -2763,7 +2788,7 @@ impl Game {
         receipt: &PaymentReceipt,
         picked: Option<(ObjectId, CounterKind)>,
     ) -> bool {
-        let demands: smallvec::SmallVec<[_; 2]> = parts
+        let demands: SmallVec<[_; 2]> = parts
             .iter()
             .filter_map(|part| match part.borrow() {
                 CostComponent::RemoveCounters {
@@ -3463,7 +3488,32 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
     ) -> Result<(), AgentError> {
-        let mut payment = self.pending_payment(player)?.clone();
+        let payment = self.pending_payment(player)?;
+        if let CostComponent::ExileFromGraveyard {
+            predicate,
+            remaining,
+        } = &payment.owed[0]
+        {
+            // Execution needs membership and enough matches to finish, in any order.
+            let mut found = false;
+            let valid = self
+                .pending_graveyard_matches(player, payment, predicate)
+                .enumerate()
+                .any(|(i, candidate)| {
+                    found |= candidate == object;
+                    found && i + 1 >= usize::from(*remaining)
+                });
+            if !valid {
+                return Err(AgentError(
+                    "not a graveyard card this cost can exile".into(),
+                ));
+            }
+            let Some(PendingChoice::Pay { payment, .. }) = self.pending_choice.take() else {
+                return Err(AgentError("no cost payment is pending".into()));
+            };
+            return self.choose_graveyard_exile(player, *payment, object);
+        }
+        let mut payment = payment.clone();
         let permanent = self.state.permanent_of(object);
         let reserve_exile = |payment: &mut Payment| {
             if !self
@@ -3662,26 +3712,7 @@ impl Game {
                     }
                 }
             }
-            CostComponent::ExileFromGraveyard {
-                predicate,
-                remaining,
-            } => {
-                // Execution needs membership and enough matches to finish, in any order.
-                let mut found = false;
-                let valid = self
-                    .pending_graveyard_matches(player, &payment, &predicate)
-                    .enumerate()
-                    .any(|(i, candidate)| {
-                        found |= candidate == object;
-                        found && i + 1 >= usize::from(remaining)
-                    });
-                if !valid {
-                    return Err(AgentError(
-                        "not a graveyard card this cost can exile".into(),
-                    ));
-                }
-                return self.choose_graveyard_exile(player, payment, object);
-            }
+            CostComponent::ExileFromGraveyard { .. } => unreachable!("handled before cloning"),
             CostComponent::ExileFromGraveyardSymbols {
                 predicate,
                 color,

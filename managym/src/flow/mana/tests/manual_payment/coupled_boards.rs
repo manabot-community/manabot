@@ -3487,12 +3487,21 @@ fn oculus_exile_picks_match_ordered_choices_through_payment() {
         game.scenario_refresh_priority().unwrap();
         game.step(cast_offer(&game, spell).unwrap()).unwrap();
         cards.sort_by_key(|&id| (game.state[id].definition_id, id));
+        let mut copies = game.fork_unobserved();
+        let mut expected = cards.clone();
+        expected.push(put_in_graveyard(&mut copies, "Forest"));
+        expected.sort_by_key(|&id| (copies.state[id].definition_id, id));
+        assert_eq!(
+            copies.graveyard_exile_objects(PAYER, copies.pending_payment(PAYER).unwrap()),
+            expected
+        );
         let mut short = game.fork_unobserved();
         for &id in &cards[5..] {
             short.move_object(id, ZoneType::Exile);
         }
         assert!(short.pay_with_object(PAYER, cards[0]).is_err());
         assert!(short.pay_with_object(PAYER, cards[5]).is_err());
+        assert!(short.pending_payment(PAYER).is_ok());
         // Only an exact clone retains the observation events included in the hash.
         let mut replay = game.clone();
         let mut search = game.fork_unobserved();
