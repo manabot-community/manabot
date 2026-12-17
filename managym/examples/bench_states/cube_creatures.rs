@@ -19,8 +19,8 @@ pub(super) const STATES: &[State] = &[
     ),
     State::sized(
         "relic-charges",
-        "Coalition Relic converts N charges on the next first main phase. Defaults 2,4,8 to bound search over color splits",
-        &[2, 4, 8],
+        "Coalition Relic converts N charges on the next first main phase. Choose white at every step to keep all five colors available",
+        &[4, 8, 16, 28],
     ),
     State::new(
         "jar-hands",
@@ -138,6 +138,18 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             });
             let colors = follow(&resolution, &[("resolve", 0)]);
             assert_eq!(colors.action_space_kind(), Some(Kind::Modal));
+            let mut last = colors.fork().unwrap();
+            for _ in 1..r.size {
+                assert_eq!(super::actions(&mut last).len(), 5);
+                last.step(0).unwrap();
+            }
+            assert_eq!(super::actions(&mut last).len(), 5);
+            let mut done = follow(&last, &[("choice", 0)]);
+            assert_eq!(
+                done.fixture_game_mut().state.players[0].mana_pool.mana(),
+                &Mana::parse(&"W".repeat(r.size))
+            );
+            rows.push(("last".into(), last));
             rows.push(("resolution".into(), resolution));
             rows.push(("colors".into(), colors));
         }

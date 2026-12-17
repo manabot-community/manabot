@@ -1518,6 +1518,7 @@ impl<'a> ReferenceCensus<'a> {
             copiable_ability: _,
             batch,
             iteration,
+            mana_split: _,
             remembered,
             inherited_from: _,
             source_transforms: _,

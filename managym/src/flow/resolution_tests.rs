@@ -12192,3 +12192,74 @@ fn pitch_evoke_uses_another_card_and_keeps_the_printed_mana_value() {
         Some(ZoneType::Graveyard)
     );
 }
+
+#[test]
+fn mana_combination_paths_match_fixed_outputs_before_one_replaced_draw() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            card::{mana_output_choices, materialize_mana_combination, ReplacementEffect},
+            mana::{Color, Colors, Mana, ManaRestriction},
+        },
+    };
+
+    fn collect(game: &Game, outputs: &mut Vec<Mana>) {
+        let pool = game.state.players[0].mana_pool.mana();
+        let Some(space) = game.suspended_decision_action_space() else {
+            outputs.push(pool.clone());
+            return;
+        };
+        assert_eq!(pool.total(), 0);
+        assert!((2..=5).contains(&space.actions.len()));
+        for action in space.actions {
+            let mut branch = game.fork_unobserved();
+            branch.execute_decision_action(&action).unwrap();
+            collect(&branch, outputs);
+        }
+    }
+
+    let player = PlayerId(0);
+    let (mut root, _, _) = fixture(player);
+    let source = root
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let object = root.permanent_object(source).unwrap();
+    let suffix = Mana::single(Color::Colorless);
+    // Like Manamorphose, draw after the split. Replace that draw with a
+    // distinguishable unit so every path checks both timing and multiplicity.
+    root.state[object].replacement_effects = vec![ReplacementEffect::DrawInstead {
+        who: Actor::You,
+        except_first_in_draw_step: false,
+        effects: vec![Effect::add_mana(suffix.clone())],
+    }];
+    for colors in [
+        Colors::new(),
+        Colors::from([Color::Red]),
+        Colors::from(Color::COLORS),
+    ] {
+        for restriction in [None, Some(ManaRestriction::CannotPayGeneric)] {
+            for amount in 0..=4 {
+                let eager = materialize_mana_combination(amount, &colors, restriction.as_ref());
+                let mut expected = mana_output_choices(&eager).unwrap();
+                for output in &mut expected {
+                    output.add(&suffix);
+                }
+                let mut game = root.fork_unobserved();
+                game.run_frame(EffectFrame::new(
+                    player,
+                    vec![
+                        Effect::AddManaCombination {
+                            amount: EffectValue::Fixed(amount),
+                            colors: colors.clone(),
+                            restriction: restriction.clone(),
+                        },
+                        Effect::draw_cards(1.into()),
+                    ],
+                ));
+                let mut outputs = Vec::new();
+                collect(&game, &mut outputs);
+                assert_eq!(outputs, expected);
+            }
+        }
+    }
+}

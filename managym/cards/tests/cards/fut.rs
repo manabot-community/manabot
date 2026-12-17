@@ -1122,7 +1122,7 @@ fn venser_bouncing_a_flashback_spell_exiles_it() {
 fn coalition_relic_converts_all_charge_counters_into_chosen_colors() {
     use crate::support::{
         game::{five_color_unfunded_setup, set_counters},
-        play::{activate, choose_mode, next_precombat_main_of},
+        play::{activate, next_precombat_main_of},
     };
     use managym::state::{mana::Mana, permanent::CounterKind};
     let mut s = five_color_unfunded_setup(&["Coalition Relic"]);
@@ -1139,7 +1139,10 @@ fn coalition_relic_converts_all_charge_counters_into_chosen_colors() {
     next_precombat_main_of(&mut s, 0);
     assert_eq!(counters_of(&s, relic, CounterKind::Charge), 0);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
-    let _ = (choose_mode, Mana::parse("W"));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("WW")
+    );
 }
 
 /// Oracle ruling: only the first main phase is a precombat main phase, even
@@ -1219,7 +1222,14 @@ fn coalition_relic_adds_a_different_color_for_each_counter() {
         }
         s.pass_priority();
     }
+    // The first mode removes the remaining counter. Only then do we pick mana.
+    assert_eq!(s.action_space().actions.len(), 1);
     choose_mode(&mut s, 0);
+    assert_eq!(counters_of(&s, relic, CounterKind::Charge), 0);
+    assert_eq!(s.action_space().actions.len(), 5);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(s.action_space().actions.len(), 5);
     choose_mode(&mut s, 1);
     settle(&mut s);
     let colors = s.game().state.players[0].mana_pool.mana().clone();

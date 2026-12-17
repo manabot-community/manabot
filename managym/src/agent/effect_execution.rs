@@ -2381,6 +2381,11 @@ fn project_frame(
     if effect.damaged_players.iter().any(|&damaged| damaged) {
         out.field("damaged player", &effect.damaged_players);
     }
+    if let Some(split) = &effect.mana_split {
+        out.field_with_note("chosen so far", &(split.selected, split.remaining), || {
+            split.progress()
+        });
+    }
     if effect.times_paid != 0 {
         out.field("payments made this way", &effect.times_paid);
     }

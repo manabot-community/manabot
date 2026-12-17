@@ -364,6 +364,8 @@ pub struct EffectFrame {
     /// An iteration owns its remaining subjects while one child scope runs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub iteration: Option<TargetIteration>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) mana_split: Option<Box<super::resolution::ManaSplit>>,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remembered: Vec<ObjectBinding>,
@@ -652,6 +654,7 @@ impl EffectFrame {
             copiable_ability: None,
             batch: None,
             iteration: None,
+            mana_split: None,
             remembered: Vec::new(),
             inherited_from: None,
             source_transforms: 0,
@@ -5662,6 +5665,16 @@ impl Game {
                     let err = AgentError("modal mode out of range".to_string());
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(err);
+                }
+                if let Some(mut split) = suspended.frame.mana_split.take() {
+                    if split.pick(*mode).is_none() {
+                        suspended.frame.mana_split = Some(split);
+                        *self.state.suspended_decision_mut() = Some(suspended);
+                        return Err(AgentError("mana color out of range".into()));
+                    }
+                    let next = split.advance(&mut suspended.frame);
+                    self.continue_resolution(suspended.frame, next);
+                    return Ok(());
                 }
                 let effects = std::mem::take(&mut options[*mode]);
                 if effects.is_empty() {

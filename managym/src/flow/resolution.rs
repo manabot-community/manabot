@@ -52,7 +52,7 @@ use crate::{
             AbilitySource, AttachmentTarget, CopiableValues, Object, ObjectId, ObjectKind,
             PermanentId, PermanentLki, PlayerId, PublicId, Target,
         },
-        mana::{Color, ManaCost},
+        mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
         payment::{How, PaymentReceipt, Toward},
         permanent::{CounterKind, Counters},
         predicate::{CardPredicate, SourceRelation},
@@ -1039,6 +1039,69 @@ fn selects_scoped_partition(what: &ObjectSelector) -> bool {
         ObjectSelector::Selected | ObjectSelector::Unselected => true,
         ObjectSelector::Union(members) => members.iter().all(selects_scoped_partition),
         _ => false,
+    }
+}
+
+/// CR 106.1, 608.2d. Pick a multiset in color order. Only the complete
+/// output enters the pool, before the next instruction runs.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct ManaSplit {
+    pub(crate) remaining: u8,
+    colors: Colors,
+    restriction: Option<ManaRestriction>,
+    pub(crate) selected: [u8; 6],
+}
+
+impl ManaSplit {
+    fn output(&self, amounts: [u8; 6]) -> Effect {
+        Effect::add_mana(match &self.restriction {
+            Some(r) => Mana::restricted_to(r.clone(), amounts),
+            None => Mana {
+                mana: amounts,
+                ..Default::default()
+            },
+        })
+    }
+
+    pub(super) fn pick(&mut self, mode: usize) -> Option<()> {
+        let color = *self.colors.iter().nth(mode)?;
+        self.selected[color as usize] += 1;
+        self.remaining -= 1;
+        self.colors.retain(|c| *c >= color);
+        Some(())
+    }
+
+    pub(crate) fn progress(&self) -> String {
+        let mut text = format!("{} remaining", self.remaining);
+        for (symbol, count) in ["W", "U", "B", "R", "G", "C"]
+            .into_iter()
+            .zip(self.selected)
+        {
+            if count > 0 {
+                text.push_str(&format!(", {count}{{{symbol}}} chosen"));
+            }
+        }
+        text
+    }
+
+    pub(super) fn advance(mut self: Box<Self>, frame: &mut EffectFrame) -> Option<Decision> {
+        if self.remaining == 0 || self.colors.len() <= 1 {
+            if let Some(color) = self.colors.first() {
+                self.selected[*color as usize] += self.remaining;
+            }
+            frame.queue.push_front(self.output(self.selected));
+            return None;
+        }
+        let options = self
+            .colors
+            .iter()
+            .map(|&color| vec![self.output(Mana::single(color).mana)])
+            .collect();
+        frame.mana_split = Some(self);
+        Some(Decision::ChooseOption {
+            player: frame.controller,
+            options,
+        })
     }
 }
 
@@ -6753,8 +6816,18 @@ impl Game {
                 frame.batch = Some(self.event_batch(binding, events));
                 None
             }
+            Effect::AddManaCombination {
+                amount,
+                colors,
+                restriction,
+            } => Box::new(ManaSplit {
+                remaining: self.effect_value(amount, frame).clamp(0, u8::MAX as i32) as u8,
+                colors: colors.clone(),
+                restriction: restriction.clone(),
+                selected: [0; 6],
+            })
+            .advance(frame),
             Effect::AddOneColorManaValue { .. }
-            | Effect::AddManaCombination { .. }
             | Effect::AddManaPerColor { .. }
             | Effect::AddManaOfType { .. } => {
                 frame.prepend_effects(
