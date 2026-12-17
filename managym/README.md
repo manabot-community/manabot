@@ -1263,30 +1263,21 @@ affordability check prices the spell on a fork after the same move.
 For casts and activations, `Payment` holds the announced operation, its
 ordered list of costs still owed and one receipt. Mana abilities happen
 before cost payment (CR 601.2g–h). They add mana to the pool without spending
-it, so later abilities can read those unspent units. A sacrifice, discard, or delve exile chosen during payment stays reserved in
-its zone until it commits. Once mana abilities finish, the payer can delve a
-card that an earlier sacrifice or discard puts into their graveyard; that card
-joins any already-reserved delve, forage, or printed graveyard exiles in one
-simultaneous `EventBatch` when payment completes (CR 702.66a, 601.2h). Printed
-graveyard exiles are chosen after spending mana, so they can include a card
-sacrificed for mana. The receipt records each chosen object (keeping the paying
-graveyard appearance for delve, forage, and printed graveyard exiles, with
-readers resolving the exiled card via CR 400.7j), its contribution,
+it, so later abilities can read those unspent units. Once mana abilities
+finish, the payer can delve a card that a chosen sacrifice or discard puts
+into their graveyard. Printed graveyard exiles are chosen after spending
+mana, so they can include a card sacrificed for mana. All reserved graveyard
+exiles (delve, forage and printed costs) commit in [one batch](../docs/engine.md#delve-exile-batching)
+when payment completes. The receipt records each paying object, its contribution,
 mana spent with its origin and rider, and life paid. The spell, its resolution
 and the entering permanent's triggers share that receipt. An activated
 ability keeps its own as `paid`.
 
-Waterbend, convoke, improvise and delve pay part of a mana cost with something
-other than mana, so they are the `Help` of the `Mana` component and no step of
-their own: while it is owed the payer may tap a creature or artifact, or reserve
-a card from their graveyard for delve, each paying {1} and adding a contribution,
-or pay the rest with mana. For example, delving seven cards for Treasure Cruise
-with Laelia, the Blade Reforged on the battlefield leaves all seven cards in the
-graveyard until payment completes and then exiles them in one simultaneous
-batch, triggering Laelia once rather than seven times (CR 603.2c,
-[delve exile batching](../docs/engine.md#delve-exile-batching)). One rule (`Game::help_taps`) says what a direct tap may
-pay: by convoke an owed pip of the creature's color or {1}, by improvise {1},
-and {1} of the announced waterbend part by any artifact or creature. Each
+Waterbend, convoke, improvise and delve belong to the `Mana` component's
+`Help` permissions. Delve reserves a graveyard card for {1}. Direct taps
+commit immediately. `Game::help_taps` determines what each tap can pay.
+Convoke pays a pip of the creature's color or {1}. Improvise pays {1}.
+Waterbend taps an artifact or creature for {1} of the waterbend cost. Each
 payment that leaves the rest payable is offered, and the payer chooses
 (`CostComponent::TapPays`) when a tap has more than one: a white creature may
 convoke {W} or {1}, and under Hama's waterbend a creature may convoke or
@@ -1296,11 +1287,9 @@ the payment, the same in every decision (`TapPayment::mode`): 0-4 one
 {1} of the waterbend part. Only payable modes are offered, so they are sparse,
 and the choice focuses the permanent just tapped. The pure solver splits a
 cost's generic mana into what those taps may pay (`help_obligations`).
-Direct taps for convoke, improvise, and waterbend commit immediately, whereas
-delve exiles commit together at payment completion without mutating the
-graveyard mid-payment. Coupled payments keep the whole remaining cost and
-recalculate legal taps and remaining delve candidates after each step. A direct
-tap or delve closes the mana-ability window. On a coupled board, a waterbend payment therefore offers
+Coupled payments keep the whole remaining cost and recalculate legal taps and
+delve choices after each step. A direct tap or delve closes the mana-ability
+window. On a coupled board, a waterbend payment therefore offers
 legal fixed-source `TapForMana` steps so mana production can finish ahead of
 waterbend taps; uncoupled boards keep waterbend spaces without extra fixed-land
 taps. A creature can still tap toward a cost before being
@@ -1680,22 +1669,13 @@ fork tries to pay its fee from its own mana pool before scanning sources.
 The fork can finish with the pure solver once its remaining sources suffice.
 The search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Each branch tests
-one representative of interchangeable sources or graveyard cards. Because delve
-reserves cards on `PaymentReceipt` and exiles them together at payment
-completion, delving never mutates the graveyard mid-payment and does not enter
-coupled search on its own; ordinary boards use the pure solver and its shared
-`PaymentCache` with the unreserved graveyard count directly. When coupled search
-is active for another reason (such as a graveyard shortfall for a printed exile
-cost or a sacrifice mana ability), delve candidates are grouped only by whether
-they match an active graveyard-shortfall predicate. Each legal Delve card is
-still available in the payment decision. Granting Delve sets the spell's payment
-permissions during announcement.
+one representative of interchangeable sources or graveyard cards.
 
-For Feed the Cycle under Teval, a sacrificed Food can pay one generic mana
-with delve if its card reaches the caster's graveyard, and it exiles in the same
-final batch as any already-reserved delve cards. On a board with fixed
-mana sources and an unconditional delve grant, the engine checks the remaining
-cost once for the unreserved graveyard cards and offers each legal exile in order.
+Delve alone uses the pure solver and its shared `PaymentCache` with the
+unreserved graveyard count. In coupled search, the solver tries one delve
+candidate per group. Only a pending graveyard shortfall splits the candidates
+into groups, according to whether each card matches the printed exile cost.
+The decision still offers every legal card.
 
 Kessig Wolfrider can activate with two cards in the graveyard, two Swamps
 and a ready Clone copying a Sculpture Treasure. The Clone supplies the red
@@ -2283,10 +2263,8 @@ The `fixed_mana_tap_can_open_a_bonus_choice` regression gives a Mountain
 Spring opens the blue/red bonus choice before production finishes. The
 automatic payer also completes through that choice. In an ordinary Academy
 game, Mountain makes `{R}`, and Heartbeat adds `{R}` without asking.
-Because delving closes the mana-ability window (CR 601.2g–h), a Delve exile
-becomes available once any needed activated mana ability has produced its mana
-or commuting fixed sources can cover the cost; fixed taps and delve
-reservations never see an earlier delve pick shrink the graveyard.
+Delve is available only when the remaining cost can be paid without
+activating more mana abilities. Commuting fixed taps can still supply mana.
 
 The check carries signed life through production, self-damage, life gain and
 their replacements. Paying zero life is always legal. Positive
@@ -2451,9 +2429,9 @@ completes". A reserved counter removal names its counter kind the same way:
 completes" while pending, and "removed a charge counter from H.M.S. Bounty,
 Unlikely Timeship" once committed. A card reserved for delve stays in the
 graveyard until payment completes, rendering as "Opt, chosen for exile to delve"
-while pending and "exiled Opt to delve" on the stack once committed (resolving
-the exiled card through CR 400.7j, the same rule forage and printed graveyard
-exiles follow). When a permanent contributes more than one
+while pending and "exiled Opt to delve" on the stack. The receipt keeps the
+graveyard appearance. Text follows its immediate successor in exile
+(CR 400.7j). When a permanent contributes more than one
 entry, Academy's board card joins its phrases with `"; "` while the rail lists
 each entry in order. A waterbend paid as an effect resolves lists its taps the
 same way. A cost with Phyrexian pips, `PayLifeForMana` substitution, convoke, improvise

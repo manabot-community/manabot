@@ -5436,29 +5436,17 @@ each reserved counter with its kind.
 
 <a id="delve-exile-batching"></a>
 
-Delve exiles reserve chosen graveyard cards on `PaymentReceipt` the same way
-until the spell's payment completes (CR 702.66a, 601.2h). Casting Treasure
-Cruise by delving seven cards with Laelia, the Blade Reforged on the
-battlefield keeps all seven cards in the graveyard while each delve choice is
-made (`How::Exiled`, `Toward::Delve`), then commits every reserved graveyard
-exile in one simultaneous `EventBatch` at payment completion. Laelia's and Ketramose, the New Dawn's "one or more cards are put into exile"
-triggers — and batched "one or more cards leave your graveyard" triggers such
-as Attuned Hunter — fire once for the payment rather than once per card
-(CR 603.2c). Cards that
-arrive in the graveyard from a chosen sacrifice or discard during the same
-payment (such as Deadly Dispute or Thrill of Possibility under Teval, Arbiter
-of Virtue) and are then chosen for delve join the same final exile batch, in
-either pick order, alongside any forage or printed graveyard exiles. Choosing a
-delve card closes the CR 601.2g mana-ability window immediately so
-graveyard-reading activated mana abilities must still run first; convoke,
-improvise, and waterbend taps still commit on selection and never see an
-earlier delve pick shrink the graveyard (the synthetic CR 601.2h ordering where
-delving first changes a later help tap's legal color is not offered). While
-pending, each reserved card renders as `"{card}, chosen for exile to delve"`
-and stays distinct from unreserved interchangeable copies in the graveyard;
-after commit, `PaymentReceipt` retains the paying graveyard `ObjectId`s and
-stack text (`"Paid with: exiled {card} to delve"`) resolves each exiled card
-via CR 400.7j (`Game::paid_appearance`).
+Choosing a card for delve reserves it on the receipt and closes the
+mana-ability window. The card stays in the graveyard and cannot pay again.
+A discard or sacrifice can supply another card during payment. In either
+selection order, all reserved graveyard cards leave in one `EventBatch`
+when payment completes (CR 702.66a, 601.2h). Delving seven cards for
+Treasure Cruise therefore triggers Laelia, the Blade Reforged once
+(CR 603.2c).
+
+Convoke, improvise and waterbend taps see the graveyard before that batch.
+The engine cannot offer a sequence that needs a delve exile to change a
+creature's color before it convokes.
 
 For Countersculpt, the graph shows the choice of beholding a Jace or paying
 {1} before targeting. The behold prompt distinguishes choosing a Jace on

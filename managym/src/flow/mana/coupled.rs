@@ -171,49 +171,6 @@ impl<'a> CoupledPayment<'a> {
             }))
     }
 
-    /// The coupled search tries its pure finish first. Once delve has no
-    /// generic pip left, that finish is an ordinary mana payment if only
-    /// fixed sources remain and tapping them cannot change their output.
-    pub(super) fn fixed_delve_witness(
-        &self,
-        model: &PaymentModel<'_>,
-        pool: &Mana,
-        obligations: &[Obligation],
-        policy: SourcePolicy,
-    ) -> Option<Vec<PaymentStep>> {
-        let [Obligation::Helped(helped)] = obligations else {
-            return None;
-        };
-        if policy != SourcePolicy::All
-            || helped.permissions.help.delve.is_none()
-            || helped.cost.generic_requirement() != 0
-            || LifePayment::available(&helped.cost, model.life_colors)
-            || helped.permissions.help.convoke
-            || helped.life.amount != 0
-            || self.ordered_taps
-            || self.graveyard.is_some()
-            || self.tapped_return.is_some()
-            || self.game.state.suspended_decision.is_some()
-            || self.game.is_game_over()
-            || model.sources.iter().any(|s| !s.abilities.is_empty())
-        {
-            return None;
-        }
-        if let Some(path) =
-            model.indexed_plan(pool, &[Obligation::mana(helped.cost.clone())], policy)
-        {
-            return path;
-        }
-        model.direct_witness(
-            pool.clone(),
-            &DirectPayment {
-                cost: &helped.cost,
-                taps: Taps::None,
-                split: None,
-            },
-        )
-    }
-
     pub(super) fn new(
         game: &'a Game,
         player: PlayerId,

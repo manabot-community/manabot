@@ -3554,13 +3554,7 @@ impl Game {
                         "not a graveyard card this cost can exile".into(),
                     ));
                 }
-                if self.state.zones.zone_of(object) != Some(ZoneType::Graveyard) {
-                    // A card a chosen discard or sacrifice puts there: those
-                    // costs are paid first, then it is exiled.
-                    self.pending_choice = None;
-                    return self.pay_chosen_costs(player, payment, Some(object));
-                }
-                payment.reserve_graveyard_exile(object);
+                return self.choose_graveyard_exile(player, payment, object);
             }
             CostComponent::ExileFromGraveyardSymbols {
                 predicate,
@@ -3629,13 +3623,7 @@ impl Game {
                 {
                     return Err(AgentError("no object pays this cost".into()));
                 }
-                self.pending_choice = None;
-                if self.state.zones.zone_of(object) != Some(ZoneType::Graveyard) {
-                    // A card a chosen discard or sacrifice puts there: those
-                    // costs are paid first, ending the mana abilities.
-                    return self.pay_chosen_costs(player, payment, Some(object));
-                }
-                payment.reserve_graveyard_exile(object);
+                return self.choose_graveyard_exile(player, payment, object);
             }
             CostComponent::AnyOf(_) => {
                 return Err(AgentError("choose the cost alternative first".into()));
@@ -3822,12 +3810,18 @@ impl Game {
 
     /// Commit the costs that put a chosen card into the graveyard. Reserved
     /// graveyard exiles wait for the final payment batch (CR 601.2h).
-    fn pay_chosen_costs(
+    fn choose_graveyard_exile(
         &mut self,
         player: PlayerId,
         mut payment: Payment,
-        delve: Option<ObjectId>,
+        object: ObjectId,
     ) -> Result<(), AgentError> {
+        self.pending_choice = None;
+        if self.state.zones.zone_of(object) == Some(ZoneType::Graveyard) {
+            payment.reserve_graveyard_exile(object);
+            return self.advance_payment(player, payment);
+        }
+
         let events = self.chosen_card_events(player, &payment)?;
         let counters = self.announced_counter_events(player, &payment)?;
         self.commit_announced_taps(&payment)?;
@@ -3837,7 +3831,7 @@ impl Game {
             batch: Some(batch),
             completion: FrameCompletion::CostStep {
                 payment: Box::new(payment),
-                delve,
+                delve: Some(object),
             },
             ..EffectFrame::new(player, Vec::new())
         })
@@ -3848,9 +3842,9 @@ impl Game {
         &mut self,
         player: PlayerId,
         mut payment: Payment,
-        delve: Option<ObjectId>,
+        chosen: Option<ObjectId>,
     ) -> Result<(), AgentError> {
-        let arrival = delve
+        let arrival = chosen
             .and_then(|object| self.state.zones.successor(object))
             .filter(|object| {
                 self.state.zones.is_latest(*object)
