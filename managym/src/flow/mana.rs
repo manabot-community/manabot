@@ -5130,7 +5130,8 @@ impl Game {
                 let mut automatic = false;
                 if tap_source {
                     let bonuses = tap_bonuses();
-                    automatic = bonuses.is_empty() && !ability.mana_tap_needs_decision();
+                    automatic =
+                        bonuses.is_empty() && !ability.mana_tap_needs_decision_with_suffix(suffix);
                     scale_mana_choices(&mut outputs, *multiplier);
                     outputs = production_alternatives(outputs, bonuses);
                 }
