@@ -468,12 +468,12 @@
         "mana_cost": "{2}{W}{U}{B}{R}{G}",
         "effects": [
           {"effect": "Move", "what": {"LibraryTop": 3}, "to": "Exile"},
+          {"effect": "Remember", "what": "Moved"},
           {
-            "effect": "MayCast",
-            "from": {"Objects": "Moved"},
-            "any_number": true,
-            "cost": "WithoutPayingManaCost",
-            "play_lands": true
+            "effect": "GrantPlay",
+            "what": "Remembered",
+            "until": "ThisTurn",
+            "terms": {"play_lands": true, "cost": "WithoutPayingManaCost"}
           }
         ]
       }

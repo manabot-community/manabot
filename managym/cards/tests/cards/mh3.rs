@@ -2929,6 +2929,32 @@ mod nethergoyf {
         assert_eq!(s.game().characteristics(goyf).pt(), (3, 4));
     }
 
+    /// Ruling: the characteristic-defining ability works in all zones, not
+    /// just the battlefield.
+    #[test]
+    fn its_size_is_defined_in_every_zone() {
+        let (mut s, goyf, _) = setup(&["Lightning Bolt"]);
+        // In the graveyard it counts itself (creature) and the Bolt (instant).
+        assert_eq!(s.game().object_pt(goyf).0, 2);
+        let hand = crate::support::game::move_card(&mut s, goyf, ZoneType::Hand);
+        assert_eq!(s.game().object_pt(hand).0, 1, "only the Bolt remains");
+        let exile = crate::support::game::move_card(&mut s, hand, ZoneType::Exile);
+        assert_eq!(s.game().object_pt(exile).0, 1);
+    }
+
+    /// Ruling: it counts card types, not cards: artifact creature cards add
+    /// two types however many there are.
+    #[test]
+    fn counts_types_not_cards_for_artifact_creatures() {
+        let mut s = five_color_setup(&[NAME, "Golos, Tireless Pilgrim", "Sol Ring"]);
+        let goyf = s.force_permanent_on_battlefield(0, NAME);
+        plant_in_graveyard(&mut s, 0, "Golos, Tireless Pilgrim");
+        assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+        plant_in_graveyard(&mut s, 0, "Golos, Tireless Pilgrim");
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+    }
+
     /// Escape needs four card types among other cards: three types plus the
     /// Nethergoyf itself is not enough.
     #[test]

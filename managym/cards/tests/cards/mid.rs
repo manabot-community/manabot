@@ -748,6 +748,19 @@ mod intrepid_adversary {
         assert_eq!((view.power, view.toughness), (5, 3));
     }
 
+    /// Ruling: after the payments a second ability triggers and players may
+    /// respond to it; the valor counters arrive only as it resolves.
+    #[test]
+    fn valor_counters_wait_for_the_reflexive_trigger_to_resolve() {
+        let mut s = enter_paying("WWWW", 1);
+        assert_eq!(s.game().state.stack_objects.len(), 1, "the trigger waits");
+        assert_eq!(valor(&s), 0, "no counters while it can be responded to");
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(valor(&s), 1);
+    }
+
     /// The offer ends when the pool can no longer pay `{1}{W}`.
     #[test]
     fn payment_stops_when_mana_runs_out() {
