@@ -572,16 +572,12 @@ def report() -> Report:
         title="Scene V(s) calibration screen: filter_scope=actor, WDL (3-bin), and HL-Gauss",
         verdict="rejected",
         summary=(
-            "Keep standing Scene defaults (filter_scope=actor_critic, linear scalar MSE). "
-            "At 3.0 active hours on shared Colab G4 (~$3.62 total, $0 M4 Max MLX scoring), "
-            "control led held-out TLA play vs native-v4 (65.62% [60.55, 70.70]), beat all "
-            "four challengers in direct paired H2H (56.6%-57.8% across 64 deals/pairing), "
-            "and achieved the lowest Real-Game Value Lens gap_mse (0.0295 overall, 0.0197 "
-            "contested). Unscaled 21-bin HL-Gauss CE inflated pre-clip gradient norms "
-            "6.3x-8.3x inside Scene's shared 0.267 clip, starving actor steps (-6.64 pp "
-            "at 1.0x speed), while filter_scope=actor quadrupled AdamW steps/update "
-            "(64 vs 16), halving 3h experience (11.4-11.7M vs 25.8M transitions) despite "
-            "+2.3 to +3.1 pp equal-decision H2H and 4.0 pp overall ECE for critic-wdl."
+            "Keep standing Scene defaults. At 3.0 equal active hours (one seed, ~$3.62), "
+            "control beat all four challengers head to head (56.6%-57.8%) and had the "
+            "lowest Value Lens gap_mse. Unscaled 21-bin HL-Gauss inflated gradient norms "
+            "6-8x and starved the actor inside the shared clip; filter_scope=actor ran 4x "
+            "the optimizer steps and halved self-play. 3-bin WDL kept gradients small and "
+            "had the best ECE (4.0 pp) and is worth testing under actor_critic filtering."
         ),
         tier="experiment",
         tags=(
@@ -607,7 +603,8 @@ def report() -> Report:
             caption=(
                 "Five Scene w256l12-p6 arms trained from scratch on TLA trophy "
                 "self-play for 3.0 active hours on shared Colab G4, scored on "
-                "64 held-out deals against native-v4."
+                "64 held-out deals against native-v4. The dotted line is control; "
+                "every challenger sits below it at every checkpoint."
             ),
             matches=tuple(Matches(tag=f"svc-{h}h-native") for h in EVAL_HOURS),
             opponent="heuristic",
