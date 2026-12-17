@@ -307,3 +307,29 @@ fn toxic_deluge_offers_every_x_up_to_the_life_total() {
     s.assert_life(0, 0);
     settle(&mut s);
 }
+
+/// Ruling 2020-08-07: cast for free (Omniscience), Toxic Deluge still has its
+/// controller choose X and pay that much life (CR 601.2b, 601.2f).
+#[test]
+fn toxic_deluge_cast_for_free_still_chooses_x_and_pays_life() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{choose, choose_mode, settle},
+    };
+    use managym::{agent::action::Action, flow::cast_permission::PlayRoute};
+    let mut s = five_color_unfunded_setup(&["Omniscience", "Toxic Deluge", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let deluge = force_new_card_in_hand(&mut s, 0, "Toxic Deluge");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(&mut s, |a| {
+        matches!(a, Action::CastSpell { object, route: Some(route), .. }
+            if *object == deluge && *route != PlayRoute::Hand)
+    });
+    choose_mode(&mut s, 3);
+    assert_eq!(top_spell(&s).spent.total(), 0, "no mana was paid");
+    s.assert_life(0, 17);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+}

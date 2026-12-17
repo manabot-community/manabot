@@ -3222,3 +3222,276 @@ mod psychic_frog {
         assert_eq!(hand(&s, 0).len(), 1);
     }
 }
+
+/// Fill player 0's pool with Arena of Glory's exerted {R}{R}.
+fn exert_arena(s: &mut Scenario) -> PermanentId {
+    s.allow_priority_floats();
+    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
+    s.set_player_mana_pool(0, "R");
+    activate(s, arena, 0);
+    choose_mode(s, 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    arena
+}
+
+/// Ruling 2024-06-07: the exert mana can pay for any spell, not just creatures.
+#[test]
+fn arena_of_glory_exert_mana_pays_for_a_noncreature_spell() {
+    let mut s = five_color_unfunded_setup(&["Arena of Glory", "Lightning Bolt"]);
+    exert_arena(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// Ruling 2024-06-07: tokens made by a noncreature spell paid with exert mana
+/// don't gain haste.
+#[test]
+fn arena_of_glory_exert_mana_on_a_token_spell_grants_no_haste() {
+    let mut s = five_color_unfunded_setup(&["Arena of Glory", "Dragon Fodder"]);
+    exert_arena(&mut s);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    cast_card(&mut s, fodder);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let goblins = s.battlefield_permanents_named(0, "Goblin Token");
+    assert_eq!(goblins.len(), 2);
+    for goblin in goblins {
+        assert!(!s
+            .game()
+            .characteristics(goblin)
+            .keywords
+            .has(Keyword::Haste));
+    }
+}
+
+/// Ruling 2024-06-07: a noncreature spell that becomes a creature later (a
+/// crewed Vehicle) gains no haste from exert mana spent on it.
+#[test]
+fn arena_of_glory_exert_mana_on_a_vehicle_grants_no_haste_when_crewed() {
+    let mut s =
+        five_color_unfunded_setup(&["Arena of Glory", "Smuggler's Copter", "Dwarven Mauler"]);
+    exert_arena(&mut s);
+    let mauler = s.force_permanent_on_battlefield(0, "Dwarven Mauler");
+    let copter = force_new_card_in_hand(&mut s, 0, "Smuggler's Copter");
+    cast_card(&mut s, copter);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let copter = permanent_named(&s, "Smuggler's Copter");
+    activate(&mut s, copter, 0);
+    let mauler_card = card_of(&s, mauler);
+    crate::support::play::select_card(&mut s, mauler_card);
+    settle(&mut s);
+    let view = s.game().characteristics(copter);
+    assert!(view.is_creature());
+    assert!(!view.keywords.has(Keyword::Haste));
+}
+
+/// Ruling 2024-06-07: exert mana spent on any part of a creature spell's cost,
+/// an alternative cost (Dash) included, makes the spell gain haste.
+#[test]
+fn arena_of_glory_exert_mana_spent_on_a_dash_cost_carries_the_haste_effect() {
+    use managym::state::mana::SpendEffect;
+    let mut s = five_color_unfunded_setup(&["Arena of Glory", "Ragavan, Nimble Pilferer"]);
+    exert_arena(&mut s);
+    let ragavan = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
+    cast_card(&mut s, ragavan);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    assert!(top_spell(&s).spent.mana().iter().any(|unit| matches!(
+        unit.effect,
+        Some(SpendEffect::SpellGainsKeyword {
+            keyword: Keyword::Haste,
+            ..
+        })
+    )));
+}
+
+/// Ruling 2024-06-07: an exerted Arena untapped by another effect before its
+/// controller's untap step simply untaps normally; the exert expires unused.
+#[test]
+fn arena_of_glory_exert_expires_when_it_is_already_untapped() {
+    let mut s = five_color_unfunded_setup(&["Arena of Glory", "Deserted Temple"]);
+    let arena = exert_arena(&mut s);
+    let temple = s.force_permanent_on_battlefield(0, "Deserted Temple");
+    s.set_player_mana_pool(0, "C");
+    activate(&mut s, temple, 0);
+    assert!(s.choose_target(Target::Permanent(arena)));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(!tapped(&s, arena), "Deserted Temple untapped it");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, arena));
+    s.game_mut().state.permanents[arena]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(
+        !tapped(&s, arena),
+        "the expired exert no longer holds it down"
+    );
+}
+
+/// Ruling 2024-06-07: only the exerting controller's untap step is skipped, so
+/// an Arena exerted by a thief untaps in its owner's untap step once regained.
+#[test]
+fn arena_of_glory_regained_after_exert_untaps_in_its_owners_untap_step() {
+    let mut s = five_color_unfunded_setup(&["Arena of Glory", "Harmless Offering"]);
+    s.allow_priority_floats();
+    let arena = s.force_permanent_on_battlefield(1, "Arena of Glory");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "2R");
+    let gift = force_new_card_in_hand(&mut s, 1, "Harmless Offering");
+    cast_card(&mut s, gift);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Permanent(arena)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    let arena = s.battlefield_permanents_named(0, "Arena of Glory")[0];
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, arena, 0);
+    choose_mode(&mut s, 0);
+    s.set_player_mana_pool(0, "2R");
+    let back = force_new_card_in_hand(&mut s, 0, "Harmless Offering");
+    cast_card(&mut s, back);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(arena)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    let arena = s.battlefield_permanents_named(1, "Arena of Glory")[0];
+    assert!(tapped(&s, arena));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(
+        !tapped(&s, arena),
+        "the exerter's skip did not bind its owner"
+    );
+}
+
+/// Shifting Woodland with delirium (four card types) copying `target` from
+/// player 0's graveyard; returns the Woodland and the planted target.
+fn woodland_copies(
+    s: &mut Scenario,
+    target: &str,
+) -> (PermanentId, managym::state::game_object::ObjectId) {
+    use crate::support::game::plant_in_graveyard;
+    s.allow_priority_floats();
+    let woodland = s.force_permanent_on_battlefield(0, "Shifting Woodland");
+    let planted = plant_in_graveyard(s, 0, target);
+    for filler in ["Sol Ring", "Lightning Bolt", "Mountain"] {
+        plant_in_graveyard(s, 0, filler);
+    }
+    (woodland, planted)
+}
+
+fn activate_woodland(s: &mut Scenario, woodland: PermanentId, target: ObjectId) {
+    s.set_player_mana_pool(0, "CCGG");
+    activate(s, woodland, 0);
+    assert!(s.choose_target(Target::GraveyardCard(target)));
+    settle(s);
+}
+
+/// Ruling 2024-06-07: becoming a copy isn't entering, so the copied
+/// creature's enters trigger doesn't fire (CR 707.2, 603.6a).
+#[test]
+fn shifting_woodland_copy_does_not_trigger_enters_abilities() {
+    let mut s = five_color_setup(&[
+        "Shifting Woodland",
+        "Solemn Simulacrum",
+        "Sol Ring",
+        "Lightning Bolt",
+        "Mountain",
+    ]);
+    let (woodland, simulacrum) = woodland_copies(&mut s, "Solemn Simulacrum");
+    let lands = hand(&s, 0).len();
+    activate_woodland(&mut s, woodland, simulacrum);
+    assert_eq!(s.game().characteristics(woodland).pt(), (2, 2));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(hand(&s, 0).len(), lands, "no land was searched for");
+}
+
+/// Ruling 2024-06-07: counters and earlier effects on Shifting Woodland stay
+/// after it becomes a copy.
+#[test]
+fn shifting_woodland_copy_keeps_counters_and_earlier_effects() {
+    use crate::support::inspect::pt_modifications;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Shifting Woodland",
+        "Gray Ogre",
+        "Sol Ring",
+        "Lightning Bolt",
+        "Mountain",
+    ]);
+    let (woodland, ogre) = woodland_copies(&mut s, "Gray Ogre");
+    crate::support::game::set_counters(&mut s, woodland, CounterKind::PlusOnePlusOne, 2);
+    activate_woodland(&mut s, woodland, ogre);
+    assert_eq!(s.game().characteristics(woodland).pt(), (4, 4));
+    assert_eq!(pt_modifications(&s, woodland), (0, 0));
+}
+
+/// Ruling 2024-06-07: an {X} in the copied card's mana cost is 0, so copying
+/// Walking Ballista gives a 0/0 that is put into the graveyard unless it
+/// has counters.
+#[test]
+fn shifting_woodland_copy_of_an_x_cost_card_counts_x_as_zero() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Shifting Woodland",
+        "Walking Ballista",
+        "Sol Ring",
+        "Lightning Bolt",
+        "Mountain",
+    ]);
+    let (woodland, ballista) = woodland_copies(&mut s, "Walking Ballista");
+    crate::support::game::set_counters(&mut s, woodland, CounterKind::PlusOnePlusOne, 1);
+    activate_woodland(&mut s, woodland, ballista);
+    assert_eq!(
+        s.game().characteristics(woodland).pt(),
+        (1, 1),
+        "a 0/0 Ballista plus the existing counter"
+    );
+}
+
+/// Ruling 2024-06-07: Shifting Woodland copies the printed card in the
+/// graveyard, not the counters or effects the creature had when it died.
+#[test]
+fn shifting_woodland_copies_the_printed_card_not_the_dead_creature() {
+    use crate::support::play::cast_card;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&[
+        "Shifting Woodland",
+        "Gray Ogre",
+        "Sol Ring",
+        "Lightning Bolt",
+        "Mountain",
+    ]);
+    s.allow_priority_floats();
+    let woodland = s.force_permanent_on_battlefield(0, "Shifting Woodland");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    let ogre_card = card_of(&s, ogre);
+    for filler in ["Sol Ring", "Mountain"] {
+        crate::support::game::plant_in_graveyard(&mut s, 0, filler);
+    }
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    let ogre_card = crate::support::inspect::now(&s, ogre_card);
+    activate_woodland(&mut s, woodland, ogre_card);
+    assert_eq!(
+        s.game().characteristics(woodland).pt(),
+        (2, 2),
+        "no counter came with the card"
+    );
+}

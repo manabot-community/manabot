@@ -1062,3 +1062,107 @@ fn lorien_revealed_draws_three_cards() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), 3);
 }
+
+/// Ruling 2023-06-16: Typecycling is cycling, so cycle triggers fire for it.
+#[test]
+fn lorien_revealed_typecycling_is_cycling() {
+    crate::support::cards::typecycling_is_cycling("Lórien Revealed", "Island");
+}
+
+/// Ruling 2023-06-16: only the original spell was paid with the Halfling's
+/// mana; its copy (Flamehold Grappler) can still be countered.
+#[test]
+fn delighted_halfling_copy_of_the_spell_can_be_countered() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{activate, cast_card, choose_mode, pay_rest, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Delighted Halfling",
+        "Flamehold Grappler",
+        "Ragavan, Nimble Pilferer",
+        "Counterspell",
+    ]);
+    s.allow_priority_floats();
+    let halfling = s.force_permanent_on_battlefield(0, "Delighted Halfling");
+    clear_summoning_sickness(&mut s, halfling);
+    s.set_player_mana_pool(0, "WUR");
+    let grappler = force_new_card_in_hand(&mut s, 0, "Flamehold Grappler");
+    cast_card(&mut s, grappler);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let ragavan = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, halfling, 0);
+    choose_mode(&mut s, 3);
+    cast_card(&mut s, ragavan);
+    pay_rest(&mut s);
+    let copy = top_spell(&s).object;
+    assert_ne!(copy, ragavan, "the copy sits above the original");
+    s.set_player_mana_pool(1, "UU");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(copy)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Ragavan, Nimble Pilferer")
+            .len(),
+        1,
+        "the original resolved; its copy was countered"
+    );
+}
+
+/// Ruling 2023-06-16: mana spent on an alternative cost (Dash) still protects
+/// the spell, and a one-mana nonlegendary spell cannot spend the
+/// legendary-only mana at all.
+#[test]
+fn delighted_halfling_mana_spent_on_dash_prevents_counters() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{activate, cast_card, castable, choose, choose_mode, pay_rest, settle},
+    };
+    use managym::{agent::action::Action, state::game_object::Target};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Delighted Halfling",
+        "Ragavan, Nimble Pilferer",
+        "Lightning Bolt",
+        "Counterspell",
+    ]);
+    s.allow_priority_floats();
+    let halfling = s.force_permanent_on_battlefield(0, "Delighted Halfling");
+    clear_summoning_sickness(&mut s, halfling);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let ragavan = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, halfling, 0);
+    choose_mode(&mut s, 3);
+    assert!(
+        !castable(&mut s, bolt),
+        "legendary-only mana can't pay Bolt"
+    );
+    cast_card(&mut s, ragavan);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    let spell = top_spell(&s).object;
+    s.set_player_mana_pool(1, "UU");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Ragavan, Nimble Pilferer")
+            .len(),
+        1,
+        "the dashed spell was paid with protected mana"
+    );
+}
