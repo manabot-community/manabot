@@ -1239,6 +1239,30 @@ fn teferi_hero_of_dominaria_plus_one_draws_and_untaps_up_to_two_lands_at_end_ste
     assert_eq!(lands.iter().filter(|&&l| tapped(&s, l)).count(), 1);
 }
 
+/// "Untap up to two lands" is not limited to your own: an opponent's tapped
+/// land can be chosen.
+#[test]
+fn teferi_hero_of_dominaria_plus_one_can_untap_an_opponents_land() {
+    use crate::support::{
+        inspect::tapped,
+        play::{activate, next_precombat_main_of, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&[TEFERI_HERO, "Forest"]);
+    let walker = teferi_hero_with(&mut s, 0);
+    let theirs = s.force_permanent_on_battlefield(1, "Forest");
+    next_precombat_main_of(&mut s, 0);
+    s.game_mut().state.permanents[theirs].as_mut().unwrap().tapped = true;
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.advance_to_step(StepKind::End);
+    resolve_top(&mut s);
+    crate::support::play::choose_mode(&mut s, 0);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert!(!tapped(&s, theirs));
+}
+
 /// −8: the emblem exiles a permanent an opponent controls whenever you draw.
 #[test]
 fn teferi_hero_of_dominaria_emblem_exiles_an_opponents_permanent_on_each_draw() {

@@ -1619,6 +1619,26 @@ fn nissa_who_shakes_the_world_plus_one_animates_a_land_for_good() {
     assert!(view.keywords.has(Keyword::Haste) && view.keywords.has(Keyword::Vigilance));
 }
 
+/// "Up to one target noncreature land you control": with only a creature
+/// land and an opponent's land around, the +1 is activated with no target and
+/// resolves without changing anything.
+#[test]
+fn nissa_who_shakes_the_world_plus_one_has_no_creature_or_opposing_land_targets() {
+    use crate::support::{
+        inspect::counters_of,
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[NISSA, "Forest"]);
+    let walker = walker_with(&mut s, NISSA, 5);
+    let theirs = s.force_permanent_on_battlefield(1, "Forest");
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, theirs, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 6);
+}
+
 /// −8: emblem making lands indestructible, then any number of Forests enter
 /// tapped.
 #[test]

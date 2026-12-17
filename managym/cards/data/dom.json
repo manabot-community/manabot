@@ -414,7 +414,6 @@
                       "select": "Chosen",
                       "clause": {
                         "zones": ["Battlefield"],
-                        "whose": {"controlled_by": "You"},
                         "tapped": true,
                         "card_type": "Land"
                       }
@@ -431,7 +430,6 @@
                       "select": "Chosen",
                       "clause": {
                         "zones": ["Battlefield"],
-                        "whose": {"controlled_by": "You"},
                         "tapped": true,
                         "card_type": "Land"
                       }
