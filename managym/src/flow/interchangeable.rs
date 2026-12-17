@@ -1488,7 +1488,7 @@ impl<'a> ReferenceCensus<'a> {
             receipt,
             if_paid: _,
             if_declined: _,
-            repeats: _,
+            times_paid: _,
             entry,
             spends,
             counters_on_decline,
@@ -2916,6 +2916,7 @@ fn decompose_foldable_action(action: &Action) -> Option<(ActionShell, FoldSubjec
 
 impl Game {
     /// Pair each candidate with whether live rules state names it individually.
+    #[cfg(test)]
     pub(super) fn object_references<'a>(
         &'a self,
         objects: &'a [ObjectId],

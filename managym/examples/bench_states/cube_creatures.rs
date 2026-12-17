@@ -154,13 +154,11 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             rows.push(("colors".into(), colors));
         }
         "adversary-payments" => {
-            let mut choice = advance_to(cast(), Kind::PayOrNot);
-            rows.push(("first".into(), choice.fork().unwrap()));
-            for _ in 1..r.size {
-                choice = follow(&choice, &[("choice", 0)]);
-                assert_eq!(choice.action_space_kind(), Some(Kind::PayOrNot));
-            }
-            rows.push(("last".into(), choice));
+            let mut choice = advance_to(cast(), Kind::Modal);
+            assert_eq!(super::actions(&mut choice).len(), r.size + 1);
+            let trigger = follow(&choice, &[("choice", r.size - 1)]);
+            rows.push(("count".into(), choice));
+            rows.push(("settled".into(), settle(trigger)));
         }
         "nethergoyf-escape" => rows.push(("exile".into(), cast())),
         "jar-hands" => {

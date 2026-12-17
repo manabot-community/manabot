@@ -3343,9 +3343,6 @@ fn tester_of_the_tangential_reflexive_move_counters() {
             s,
             |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
         );
-        if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
-            choose(s, |a| matches!(a, Action::PayCost { .. }));
-        }
         spend_colorless(s);
     };
     let mut moved = base.clone();

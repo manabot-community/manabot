@@ -72,8 +72,8 @@ pub fn submitted_slots(env: &Env, viewer: usize) -> BTreeMap<i32, Slot> {
         // order of repeated basics. CR 400.7 changes objects, never CardId.
         let mut main = Vec::new();
         for (section, entries) in [
-            (Section::Hand, &start.hand_order),
             (Section::Basic, &start.battlefield),
+            (Section::Hand, &start.hand_order),
         ] {
             for (index, key) in entries.iter().enumerate() {
                 main.push((

@@ -1178,6 +1178,7 @@ impl From<CounterDestination> for CounterFate {
 }
 
 impl Game {
+    /// A spell uses the characteristics of the face being cast.
     pub(super) fn face_targeting_source(
         &self,
         controller: PlayerId,
@@ -1190,24 +1191,56 @@ impl Game {
         )
     }
 
+    /// At retargeting and resolution (CR 115.7, 608.2b), the stack object
+    /// distinguishes a spell from an ability, even one triggered by casting it.
+    pub(super) fn stack_targeting_source(
+        &self,
+        stacked: &StackObject,
+        copy_face: Option<&Object>,
+    ) -> TargetingSource {
+        match stacked {
+            StackObject::Spell(spell) => {
+                let face = copy_face.unwrap_or_else(|| &self.state[spell.object]);
+                self.face_targeting_source(spell.controller, face)
+            }
+            StackObject::ActivatedAbility(_) | StackObject::TriggeredAbility(_) => {
+                self.ability_targeting_source(stacked.controller(), stacked.effect_source())
+            }
+        }
+    }
+
+    pub(super) fn ability_targeting_source(
+        &self,
+        controller: PlayerId,
+        source: Option<AbilitySource>,
+    ) -> TargetingSource {
+        match source {
+            Some(source) => self.targeting_source(controller, source.object()),
+            // A dungeon room ability has no source object (CR 309.4).
+            None => TargetingSource::dungeon_room(controller),
+        }
+    }
+
+    /// An ability keeps its source's qualities, including those of a departed
+    /// spell, without becoming a spell itself (CR 113.3, 115.9).
     pub(super) fn targeting_source(
         &self,
         controller: PlayerId,
         source: ObjectId,
     ) -> TargetingSource {
-        let ability = |source: TargetingSource| TargetingSource {
-            from_ability: true,
-            ..source
-        };
-        if let Some(id) = self.state.permanent_of(source) {
-            ability(TargetingSource::layered(controller, &self.layer_view(id)))
+        let qualities = if let Some(id) = self.state.permanent_of(source) {
+            TargetingSource::layered(controller, &self.layer_view(id))
         } else if let Some(lki) = self.object_lki(source) {
-            ability(TargetingSource::from_lki(controller, lki))
+            TargetingSource::from_lki(controller, lki)
         } else if let Some(spell) = self.state.spell_lki.get(&source) {
             let printing = self.recorded_spell_printing(source, spell.profile);
             TargetingSource::from_face(controller, printing, Color::bits(&spell.colors))
         } else {
-            ability(self.face_targeting_source(controller, self.state.source_base(source).1))
+            self.face_targeting_source(controller, self.state.source_base(source).1)
+        };
+        TargetingSource {
+            from_ability: true,
+            ..qualities
         }
     }
 
@@ -2274,10 +2307,7 @@ impl Game {
         }
         let requirements = self.stack_target_requirements(stacked, None);
         let divisions = stacked.target_divisions();
-        let targeting = match source {
-            Some(source) => self.targeting_source(stacked.controller(), source.object()),
-            None => TargetingSource::dungeon_room(stacked.controller()),
-        };
+        let targeting = self.stack_targeting_source(stacked, None);
         let mut slots: Vec<_> = stacked
             .targets()
             .iter()
@@ -5672,6 +5702,19 @@ impl Game {
                 if_paid,
                 if_declined,
             } => {
+                // CR 608.2d, 608.2g: announce the count before selecting mana sources.
+                if let (true, PaymentCost::Mana(unit)) = (*repeat, cost.as_ref()) {
+                    if unit.mana_value > 0 {
+                        return Some(Decision::ChoosePaymentX {
+                            player: frame.controller,
+                            min: 1,
+                            max: None,
+                            unit: Some(unit.clone()),
+                            if_paid: if_paid.clone(),
+                            if_declined: if_declined.clone(),
+                        });
+                    }
+                }
                 let owed = CostComponent::resolving(&self.bind_resolution_cost(cost, frame));
                 if !*repeat {
                     return Some(
@@ -5700,7 +5743,7 @@ impl Game {
                         otherwise: if_declined.clone(),
                     }],
                 );
-                payment.repeats = true;
+                payment.times_paid = 1;
                 Some(payment.decision())
             }
             Effect::WhenYouDo {
@@ -6285,6 +6328,8 @@ impl Game {
                 player: frame.controller,
                 min: *min,
                 max: *max,
+                unit: None,
+                if_declined: Vec::new(),
                 if_paid: if_paid.clone(),
             }),
             Effect::EachPlayerMay { effects } => Some(Decision::EachPlayerMay {
@@ -7771,7 +7816,7 @@ impl Game {
     /// The paying appearance's battlefield LKI (CR 608.2h), the exiled
     /// card an "exile a card" cost made (CR 400.7j), or the paying
     /// appearance while it remains.
-    fn paid_appearance(&self, object: ObjectId, how: How) -> Option<ObjectId> {
+    pub(crate) fn paid_appearance(&self, object: ObjectId, how: How) -> Option<ObjectId> {
         if self.object_lki(object).is_some() {
             return Some(object);
         }

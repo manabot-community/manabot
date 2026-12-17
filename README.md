@@ -1,4 +1,9 @@
-# Manabot
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/manabot-lockup-dark.svg">
+    <img alt="Manabot" src="docs/images/manabot-lockup-light.svg" height="48">
+  </picture>
+</h1>
 
 Manabot is an open-source research stack and building-block library for **Magic: The Gathering** agents — released as two paired Python packages (`0.4.1`, CPython 3.12–3.13, MIT):
 

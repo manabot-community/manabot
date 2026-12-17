@@ -665,6 +665,42 @@ fn activated_ability_records_both_v16_source_projections_from_one_object() {
 }
 
 #[test]
+fn resolution_allows_a_red_spell_but_blocks_its_ability_after_departure() {
+    use crate::state::{
+        card::{SourceQuality, StaticAbility},
+        mana::Color,
+    };
+
+    let caster = PlayerId(0);
+    let (mut game, victim, _) = fixture(caster);
+    let target = Target::Permanent(victim);
+    let red = SourceQuality::Color(Color::Red);
+    game.apply_continuous(
+        None,
+        PlayerId(1),
+        [game.affected_permanent(victim).unwrap()],
+        Modification::GrantStatic(Box::new(StaticAbility::AbilitiesCantTarget(red))),
+        EffectDuration::EndOfTurn,
+    );
+    stack(
+        &mut game,
+        Entry::Spell,
+        caster,
+        vec![damage()],
+        vec![target],
+        vec![0],
+    );
+    let spell = game.state.stack_objects[0].source_object().unwrap();
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.permanents[victim].as_ref().unwrap().damage, 1);
+
+    assert!(game.state.spell_lki.contains_key(&spell));
+    let ability = game.targeting_source(caster, spell);
+    assert!(ability.matches(red));
+    assert!(!game.target_is_legal(target, &TargetSpec::creature(), &ability, Asker::Rules));
+}
+
+#[test]
 fn resolution_keeps_eligibility_after_hexproof_and_across_choice_clones() {
     for controller in [PlayerId(0), PlayerId(1)] {
         for entry in ENTRIES {

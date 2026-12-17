@@ -1726,17 +1726,12 @@ fn delve_payable(game: &Game, spell: ObjectId, cost: &ManaCost, improvise: bool)
 }
 
 #[test]
-fn coupled_delve_groups_cards_that_only_count_toward_threshold() {
+fn delve_with_threshold_uses_the_pure_solver() {
     let (game, _, _, spell) = delve_board();
     let cost = ManaCost::parse("4R");
-    let before = game.payment_cache.borrow().coupled.as_ref().clone();
+    let before = game.payment_cache.borrow().coupled.searches;
     assert!(!delve_payable(&game, spell, &cost, false));
-    let cache = game.payment_cache.borrow();
-    assert_eq!(cache.coupled.searches - before.searches, 1);
-    assert_eq!(
-        cache.coupled.states - before.states,
-        usize::from(cost.generic()) + 1
-    );
+    assert_eq!(game.payment_cache.borrow().coupled.searches, before);
 }
 
 #[test]
@@ -1755,15 +1750,6 @@ fn coupled_delve_keeps_audience_before_the_threshold_drops() {
         ObjectSelector::Zone(ZoneType::Graveyard).count(),
         15,
     ));
-    let cost = ManaCost::parse("4R");
-    let before = game.payment_cache.borrow().coupled.states;
-    assert!(!delve_payable(&game, spell, &cost, false));
-    let visited = game.payment_cache.borrow().coupled.states - before;
-    assert!(
-        visited <= 5 * (usize::from(cost.generic()) + 1),
-        "{visited}"
-    );
-
     let cards = game
         .state
         .zones
@@ -1780,10 +1766,8 @@ fn coupled_delve_keeps_audience_before_the_threshold_drops() {
 
     step_action(&mut game, activate(audience, 0)).unwrap();
     choose_mana(&mut game, "GG");
-    let before = game.payment_cache.borrow().coupled.searches;
     let payment = game.pending_payment(PAYER).unwrap();
     assert_eq!(game.delve_payment_objects(PAYER, payment, None), cards);
-    assert_eq!(game.payment_cache.borrow().coupled.searches - before, 1);
     step_action(&mut game, exile(cards[0])).unwrap();
     finish_payment(&mut game);
     assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 1);
@@ -1834,7 +1818,7 @@ fn coupled_delve_keeps_the_only_creature_for_filtered_mana() {
 }
 
 #[test]
-fn coupled_improvise_groups_equivalent_lands_that_lose_artifact_type() {
+fn improvise_with_delve_and_threshold_uses_the_pure_solver() {
     let (mut game, _, theorix, spell) = delve_board();
     let lands: Vec<_> = game
         .iter_battlefield_permanents(PAYER)
@@ -1860,13 +1844,9 @@ fn coupled_improvise_groups_equivalent_lands_that_lose_artifact_type() {
     ));
 
     let cost = ManaCost::parse("4R");
-    let before = game.payment_cache.borrow().coupled.states;
+    let before = game.payment_cache.borrow().coupled.searches;
     assert!(!delve_payable(&game, spell, &cost, true));
-    let visited = game.payment_cache.borrow().coupled.states - before;
-    assert!(
-        visited <= (lands.len() + 1) * (usize::from(cost.generic()) + 1),
-        "{visited}"
-    );
+    assert_eq!(game.payment_cache.borrow().coupled.searches, before);
 }
 
 fn can_waterbend(game: &Game, generic: u8, pool: &str) -> bool {
@@ -2291,8 +2271,7 @@ fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
             predicate: CardPredicate::default(),
             assist: ManaPaymentAssist::Delve,
         });
-    // Keep the cost on the coupled path even though the remaining pip
-    // only needs a fixed tap. This layer reads the graveyard, not taps.
+    // A graveyard reader leaves fixed taps independent of delve reservations.
     game.state[object].statics.push(StaticAbility::continuous(
         StaticScope::This,
         Some(Condition::at_least(
@@ -2308,35 +2287,28 @@ fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
     };
     let priced = ManaCost::parse("1G");
     let cost = help.cost_after_arrivals(&priced, 1);
-    let obligations = game.cost_obligations(
-        PAYER,
-        &cost,
-        CostPermissionContext::from_help(help),
-        0.into(),
-        true,
-    );
     for (reservation, payer) in [
         (SourceReservation::owed(first, false, true), first),
         (SourceReservation::tap(first), second),
     ] {
         let mut model = game.payment_model_with_help(PAYER, None, help, None, None, false);
         model.reserve(reservation);
-        let coupled = model.coupled.as_ref().unwrap();
-        let pool = game.pooled_mana(PAYER);
-        let witness = coupled.fixed_delve_witness(&model, &pool, &obligations, SourcePolicy::All);
-        assert_eq!(
-            witness,
-            Some(vec![PaymentStep::Fixed(payer), PaymentStep::Spend])
+        let obligations = game.cost_obligations(
+            PAYER,
+            &cost,
+            CostPermissionContext::from_help(help),
+            0.into(),
+            model.coupled.is_some(),
         );
         assert_eq!(
-            witness,
-            coupled.plan(pool, obligations.clone(), SourcePolicy::All, None)
+            model.plan(game.pooled_mana(PAYER), obligations, SourcePolicy::All),
+            Some(vec![PaymentStep::Fixed(payer), PaymentStep::Spend])
         );
     }
 }
 
 #[test]
-fn delve_search_tries_the_next_card_when_it_changes_a_convoke_color() {
+fn reserving_delve_cannot_unlock_a_convoke_color() {
     let mut game = payment_game(371, [("Forest", 37), ("Gray Ogre", 3)]);
     game.keep_opening_hands();
     let helper = put(&mut game, "Gray Ogre");
@@ -2359,30 +2331,12 @@ fn delve_search_tries_the_next_card_when_it_changes_a_convoke_color() {
         ManaPaymentAssists::new([ManaPaymentAssist::Delve, ManaPaymentAssist::Convoke]);
     game.scenario_refresh_priority().unwrap();
 
-    // Exiling the first card pays {1} but leaves no red creature to convoke.
-    game.step(cast_offer(&game, spell).expect("exiling the Ogre makes the helper red"))
-        .unwrap();
-    let exile = |object| Action::SelectCard {
-        player: PAYER,
-        object,
-    };
-    assert!(!offer(&game, &exile(forest)));
-    step_action(&mut game, exile(ogre)).unwrap();
-    step_action(
-        &mut game,
-        Action::WaterbendTap {
-            player: PAYER,
-            permanent: helper,
-        },
-    )
-    .unwrap();
-    finish_payment(&mut game);
-    assert_eq!(game.graveyard_payers(PAYER, spell), [forest]);
-    assert_eq!(game.state.stack_objects.len(), 1);
+    // The graveyard still contains the Ogre when convoke checks colors.
+    assert!(cast_offer(&game, spell).is_none());
 }
 
 #[test]
-fn coupled_improvise_must_tap_before_delve_removes_the_artifact_type() {
+fn improvise_and_delve_keep_the_artifact_type_in_either_order() {
     let mut game = payment_game(368, [("Forest", 38), ("Mountain", 1), ("Gray Ogre", 1)]);
     game.keep_opening_hands();
     game.mana_floats[PAYER.0] = ManaFloats::All;
@@ -2416,16 +2370,15 @@ fn coupled_improvise_must_tap_before_delve_removes_the_artifact_type() {
         player: PAYER,
         object: graveyard,
     };
-    assert_eq!(
-        game.action_space().unwrap().actions,
-        vec![improvise.clone()]
-    );
-    step_action(&mut game, improvise).unwrap();
-    assert_eq!(game.action_space().unwrap().actions, vec![exile.clone()]);
-    step_action(&mut game, exile).unwrap();
-    finish_payment(&mut game);
-    assert_eq!(game.state.stack_objects.len(), 1);
-    assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 1);
+    for order in [[improvise.clone(), exile.clone()], [exile, improvise]] {
+        let mut fork = game.fork_unobserved();
+        for action in order {
+            step_action(&mut fork, action).unwrap();
+        }
+        finish_payment(&mut fork);
+        assert_eq!(fork.state.stack_objects.len(), 1);
+        assert_eq!(fork.state.zones.size(ZoneType::Exile, PAYER), 1);
+    }
 }
 
 #[test]
@@ -2571,6 +2524,70 @@ fn coupled_tile_and_kyoshi_count_creatures_before_sacrifice() {
 #[test]
 fn waterbend_help_taps_match_restored_payment() {
     check_published_help_taps(true);
+}
+
+#[test]
+fn improvise_cast_retains_drum_choices_and_restore_batches_labels() {
+    use crate::state::player::PlayerConfig;
+
+    let mut env = crate::Env::new(372, false, false);
+    env.reset(vec![
+        PlayerConfig::new(
+            "payer",
+            [
+                ("Island".into(), 36),
+                ("Springleaf Drum".into(), 3),
+                ("Kappa Cannoneer".into(), 1),
+            ]
+            .into(),
+        ),
+        PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
+    ])
+    .unwrap();
+    let game = env.fixture_game_mut();
+    game.keep_opening_hands();
+    for counters in 0..3 {
+        let drum = put(game, "Springleaf Drum");
+        game.state
+            .change_counters(drum, CounterKind::PlusOnePlusOne, counters);
+    }
+    let spell = only_card_in_main(game, PAYER, "Kappa Cannoneer");
+    game.state
+        .mana_pool_mut(PAYER)
+        .add(&Mana::parse("3U"), None);
+    game.scenario_refresh_priority().unwrap();
+    let cast = cast_offer(game, spell).unwrap();
+    #[cfg(feature = "benchmark")]
+    crate::benchmark_payments::reset();
+    env.step(cast as i64).unwrap();
+    assert!(env.fixture_game_mut().state.help_taps.get().is_some());
+    #[cfg(all(feature = "benchmark", not(debug_assertions)))]
+    assert_eq!(crate::benchmark_payments::snapshot().supply_indexes, 2);
+
+    #[cfg(feature = "benchmark")]
+    crate::benchmark_payments::reset();
+    let live = env.observation_for_player(0).unwrap();
+    assert_eq!(live.action_space.actions.len(), 3);
+    // Debug builds also verify the retained batch against a fresh solve.
+    #[cfg(feature = "benchmark")]
+    assert_eq!(
+        crate::benchmark_payments::snapshot().supply_indexes,
+        u64::from(cfg!(debug_assertions))
+    );
+
+    let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    #[cfg(feature = "benchmark")]
+    crate::benchmark_payments::reset();
+    let cold = restored.observation_for_player(0).unwrap();
+    #[cfg(feature = "benchmark")]
+    assert_eq!(crate::benchmark_payments::snapshot().supply_indexes, 1);
+    assert_eq!(live.to_json(), cold.to_json());
+    for game in [env.fixture_game_mut(), restored.fixture_game_mut()] {
+        crate::policy_input::project_with_offer_limit(game, 2, true)
+            .and_then(crate::policy_input::PolicyInput::admit)
+            .unwrap();
+    }
+    assert!(restored.fixture_game_mut().state.help_taps.get().is_none());
 }
 
 #[test]

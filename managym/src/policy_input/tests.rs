@@ -1030,6 +1030,73 @@ fn input_reads_lone_flashback_offers_and_the_announced_spell() {
 }
 
 #[test]
+fn autumns_veil_projects_only_legal_targets_and_replays_the_choice() {
+    let [caster, opponent] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&[
+        "Autumn's Veil",
+        "Unsummon",
+        "Gray Ogre",
+        "Hill Giant",
+        "Opt",
+    ]);
+    let veil = hand_card(&mut game, caster, "Autumn's Veil");
+    let bounce = hand_card(&mut game, caster, "Unsummon");
+    let secrets = [
+        hand_card(&mut game, caster, "Island"),
+        hand_card(&mut game, opponent, "Opt"),
+    ]
+    .map(|id| game.state[id].definition_id.catalog_id().unwrap().0);
+    game.scenario_force_battlefield(caster, "Gray Ogre", true)
+        .unwrap();
+    let legal = ["Gray Ogre", "Hill Giant"].map(|name| {
+        Target::Permanent(
+            game.scenario_force_battlefield(opponent, name, true)
+                .unwrap(),
+        )
+    });
+    *game.state.mana_pool_mut(caster) = Mana::parse("GU").into();
+    game.scenario_refresh_priority().unwrap();
+    let mut replay = game.clone();
+    let cast = |id| move |a: &Action| matches!(a, Action::CastSpell {object, ..} if *object == id);
+    replay_choice(&mut game, &mut replay, cast(veil));
+    replay_resolution(&mut game, &mut replay);
+    replay_choice(&mut game, &mut replay, cast(bounce));
+    let actions = &game.action_space().unwrap().actions;
+    check_views(&game, |input| {
+        assert_eq!(
+            zone_definitions(input, ZoneType::Hand),
+            [secrets[input.viewer.0]]
+        );
+        let shields = input.edges.iter().filter(|edge| {
+            edge.kind == EdgeKind::Affects.word()
+                && input.nodes[edge.source]
+                    .programs
+                    .iter()
+                    .any(|text| text.contains(&field("spells_only")))
+        });
+        assert_eq!(shields.clone().count(), 2);
+        for shield in shields {
+            assert!(
+                matches!(&input.nodes[shield.target].data, NodeData::Player(player)
+                if player.is_viewer == i32::from(input.viewer == caster))
+            );
+        }
+        if input.viewer == caster {
+            let targets = offers(input).map(|edge| match actions[edge.offered.unwrap()] {
+                Action::ChooseTarget { target, .. } => target,
+                _ => panic!("expected a target"),
+            });
+            assert!(targets.eq(legal));
+        }
+    });
+    replay_choice(
+        &mut game,
+        &mut replay,
+        |a| matches!(a, Action::ChooseTarget {target, ..} if *target == legal[1]),
+    );
+}
+
+#[test]
 fn input_binds_each_force_of_negation_payment_and_keeps_the_hand_private() {
     use crate::state::{
         payment::{How, Toward},
@@ -7170,6 +7237,12 @@ fn trigger_sources(game: &Game) -> Vec<ObjectId> {
         .collect()
 }
 
+fn replay_resolution(game: &mut Game, replay: &mut Game) {
+    for _ in 0..2 {
+        replay_choice(game, replay, pass_priority);
+    }
+}
+
 // Replay each native choice through the semantic offer at the same slot.
 fn replay_choice(game: &mut Game, replay: &mut Game, choose: impl Fn(&Action) -> bool) {
     use crate::{decision::Command, search_state::witness};
@@ -7245,12 +7318,6 @@ fn offspring_ability_loss_entry_views_and_replay() {
             predicate::CardPredicate,
         },
     };
-    fn resolve_top(game: &mut Game, replay: &mut Game) {
-        for _ in 0..2 {
-            replay_choice(game, replay, pass_priority);
-        }
-    }
-
     #[derive(Clone, Copy, PartialEq)]
     enum Entry {
         Paid,
@@ -7325,7 +7392,7 @@ fn offspring_ability_loss_entry_views_and_replay() {
                     matches!(a, Action::PayCost { .. })
                 }
             });
-            resolve_top(&mut game, &mut replay);
+            replay_resolution(&mut game, &mut replay);
 
             let check = |game: &Game, stacked: bool, expected: &[(i32, bool)]| {
                 check_views(game, |input| {
@@ -7378,11 +7445,11 @@ fn offspring_ability_loss_entry_views_and_replay() {
                         matches!(a, Action::Decline { .. })
                     });
                 }
-                resolve_top(&mut game, &mut replay);
+                replay_resolution(&mut game, &mut replay);
                 check(&game, true, &[(0, true)]);
             }
             if triggered {
-                resolve_top(&mut game, &mut replay);
+                replay_resolution(&mut game, &mut replay);
                 check(&game, false, &[(0, case == Respond), (1, false)]);
             }
         }
@@ -8401,6 +8468,135 @@ fn mana_split_projects_remaining_and_chosen_colors() {
             check(&root, 4, "");
             assert_ne!(check(&white, 3, "W"), check(&ww, 2, "WW"));
             assert_ne!(check(&wu, 2, "WU"), check(&uu, 2, "UU"));
+        }
+    }
+}
+
+#[test]
+fn intrepid_adversary_offers_only_payable_counts_to_the_chooser() {
+    let mut game = priority_fixture(&["Intrepid Adversary"]);
+    let player = PlayerId(0);
+    hand_card(&mut game, player, "Intrepid Adversary");
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("WWWWWW"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    for _ in 0..4 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let actions = &game.action_space().unwrap().actions;
+    assert!(matches!(
+        actions.as_slice(),
+        [
+            Action::ChooseMode { mode: 1, .. },
+            Action::ChooseMode { mode: 2, .. },
+            Action::Decline { .. }
+        ]
+    ));
+    assert_eq!(
+        game.action_description(&actions[1]).as_deref(),
+        Some("Pay {2}{W}{W} (2 times)")
+    );
+    for card_frames in [false, true] {
+        for viewer in [player, PlayerId(1)] {
+            let input = project_for_player(&game, viewer, usize::MAX, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(offers(&input).count(), if viewer == player { 3 } else { 0 });
+        }
+    }
+    let hash = game.state.deterministic_hash();
+    for mode in [0, 3, 128, usize::MAX] {
+        assert!(game
+            .execute_decision_action(&Action::ChooseMode { player, mode })
+            .is_err());
+        assert_eq!(game.state.deterministic_hash(), hash);
+    }
+}
+
+#[test]
+fn delve_offers_exclude_reserved_cards_in_both_frame_layouts() {
+    let payer = PlayerId(0);
+    let teval = "Teval, Arbiter of Virtue";
+    let mut game = priority_fixture(&[
+        teval,
+        "Gray Ogre",
+        "Forest",
+        "Mountain",
+        "Opt",
+        "Counterspell",
+    ]);
+    game.scenario_force_battlefield(payer, teval, true).unwrap();
+    let spell = hand_card(&mut game, payer, "Gray Ogre");
+    hand_card(&mut game, PlayerId(1), "Counterspell");
+    let [reserved, second, spare] = ["Forest", "Mountain", "Opt"].map(|name| {
+        let card = hand_card(&mut game, payer, name);
+        game.move_object(card, ZoneType::Graveyard)
+    });
+    game.state.mana_pool_mut(payer).add(&Mana::parse("R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+
+    for pick in [reserved, second] {
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == pick),
+        );
+        let pending = pick == reserved;
+        let actions = &game.action_space().unwrap().actions;
+        for frames in [false, true] {
+            let input = admitted_input(&game, frames);
+            assert!(offers(&input)
+                .map(|edge| edge.offered.unwrap())
+                .eq(0..actions.len()));
+            if pending {
+                use crate::state::{mana::Color, payment::Toward};
+                let mut remaining = vec![second, spare];
+                for edge in offers(&input) {
+                    let Action::SelectCard { object, .. } = actions[edge.offered.unwrap()] else {
+                        panic!("expected a delve payment")
+                    };
+                    assert!(remaining.contains(&object));
+                    remaining.retain(|&id| id != object);
+                    assert_eq!(
+                        input.nodes[edge.target].definition,
+                        Some(game.state[object].definition_id.0)
+                    );
+                    assert_eq!(
+                        edge.literal,
+                        program(&(Toward::Delve, Color::Generic)).unwrap()
+                    );
+                }
+                assert!(remaining.is_empty());
+            } else {
+                assert!(actions
+                    .iter()
+                    .any(|a| matches!(a, Action::PassPriority { .. })));
+            }
+            let count = |zone: ZoneType, owned| {
+                input
+                    .nodes
+                    .iter()
+                    .filter_map(|node| {
+                        let NodeData::Object(data) = &node.data else {
+                            return None;
+                        };
+                        if data.zone != zone as i32 + 1 || data.viewer_owns != owned {
+                            return None;
+                        }
+                        assert_eq!(node.definition.is_some(), owned == 1);
+                        Some(node.count)
+                    })
+                    .sum::<f32>()
+            };
+            assert_eq!(count(ZoneType::Hand, 0), 1.);
+            assert_eq!(count(ZoneType::Graveyard, 1), if pending { 3. } else { 1. });
+            assert_eq!(count(ZoneType::Exile, 1), if pending { 0. } else { 2. });
         }
     }
 }

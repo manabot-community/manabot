@@ -3299,7 +3299,10 @@ its trigger active — including on stack copies.
   Battlefield statics grant assists with
   `StaticAbility::SpellsHaveAssist { predicate, assist }` (Teval granting
   `Delve`, Ironheart granting `Improvise`). Assists apply only after the
-  spell's total cost is locked (CR 601.2f → 601.2h, 702.51b).
+  spell's total cost is locked (CR 601.2f → 601.2h, 702.51b). Convoke and
+  improvise taps commit on selection, while delve reserves chosen graveyard
+  cards and exiles them together in one batch when payment completes
+  ([delve exile batching](#delve-exile-batching)).
 
 ### Cost modifications
 
@@ -4531,9 +4534,13 @@ move can retire the appearance before use. A suspended event batch
 retains ids and validates them at commit. Its result owns the same
 `Transition` a direct mover receives.
 
-`ObjectSelector::Paid` reads battlefield LKI when available. For an exile
-cost it can follow the paying appearance to its immediate successor in exile
-(CR 400.7j). Otherwise it uses the paying appearance while still in a zone.
+`ObjectSelector::Paid` reads battlefield LKI when available. For a graveyard
+exile cost (`Toward::Delve`, `Toward::Forage`, or `Toward::GraveyardExile`),
+`PaymentReceipt` keeps the paying graveyard appearance before and after commit;
+`ObjectSelector::Paid` and post-cast `"Paid with:"` text follow that paying
+appearance to its immediate successor in exile through `Game::paid_appearance`
+(CR 400.7j). Otherwise `ObjectSelector::Paid` uses the paying appearance while
+still in a zone.
 
 #### Names
 
@@ -5324,9 +5331,9 @@ may" instructions are not optional payments (`--test catalog` rejects a `{0}`
 mana cost): use `Effect::May` for a single optional branch or a two-branch
 `Effect::ChooseOne` when declining runs its own effects. `PaymentProgress` owns the payer, the
 `CostComponent` still owed and a `PaymentReceipt` of what has paid, the same
-two records a cast or activation keeps: `CostComponent::resolving` is the one
-place the definition's cost becomes what is owed, and a waterbend tap or a
-life payment is the step an announced cost takes. Completion
+two records a cast or activation keeps. `CostComponent::resolving` converts a
+fixed resolution cost into obligations. Waterbend taps and life payments use
+the same steps as announced costs. Completion
 prepends exactly one branch to the effect frame; counter-unless-paid uses the
 same progress with the spell's controller as payer. A mana ability activated
 during payment stays committed if the payment is then declined, and waterbend
@@ -5336,6 +5343,18 @@ least the amount (CR 119.4) and loses the life at once, under manual and
 automatic payment alike; no mana ability is offered for it. People and policies see the same
 native offers (pay or not, waterbend, modal colors, discard), with no
 human-only payment flow.
+
+For a nonzero mana cost with `repeat: true` and for `OptionalManaPaymentX`,
+`Decision::ChoosePaymentX` offers each affordable count and `Decline`
+(CR 608.2d, 608.2g, 605.3a). Counts start at one for repetitions and at the
+printed minimum for X. Paying zero for X still runs `if_paid`. Affordability
+includes all legal mana abilities (`SourcePolicy::All`).
+
+Choosing a count commits one payment of `N × unit` or `{X}`. Completion
+credits `TimesPaid` or retains X for the reflexive trigger (CR 603.12).
+Declining runs `if_declined`. Non-mana repetitions still resolve one payment
+at a time. See [Intrepid Adversary with Ancient Tomb](../managym/README.md#manual-mana-sources)
+for source selection under both payment settings.
 
 `PaymentCost::ObjectManaCost` reads the named object's mana cost during
 resolution (CR 608.2g). Flash names the creature that reached the battlefield,
@@ -5427,6 +5446,20 @@ from the payment subject to its permanent with `counter_removed` carrying the
 `CounterKind` token as the edge literal, and text and observation views report
 each reserved counter with its kind.
 
+<a id="delve-exile-batching"></a>
+
+Choosing a card for delve reserves it on the receipt and closes the
+mana-ability window. The card stays in the graveyard and cannot pay again.
+A discard or sacrifice can supply another card during payment. In either
+selection order, all reserved graveyard cards leave in one `EventBatch`
+when payment completes (CR 702.66a, 601.2h). Delving seven cards for
+Treasure Cruise therefore triggers Laelia, the Blade Reforged once
+(CR 603.2c).
+
+Convoke, improvise and waterbend taps see the graveyard before that batch.
+The engine cannot offer a sequence that needs a delve exile to change a
+creature's color before it convokes.
+
 For Countersculpt, the graph shows the choice of beholding a Jace or paying
 {1} before targeting. The behold prompt distinguishes choosing a Jace on
 the battlefield from revealing one in hand and shows the mana still owed.
@@ -5443,10 +5476,10 @@ to that trigger. Declining leaves the Drill untapped. For a ward payment,
 the decline offer points to the spell or ability that will be countered.
 
 When Wildborn Preserver's trigger resolves, the graph links the resolving ability
-to the Preserver. Each payable value of X carries the instructions for the
-reflexive trigger. Choosing a value opens the payment prompt for that amount.
-After payment, the reflexive trigger on the stack shows the chosen X.
-Declining skips the payment and the reflexive trigger.
+to the Preserver. Each payable X carries the reflexive trigger instructions.
+After payment, the trigger on the stack shows the chosen X. For Intrepid
+Adversary, the question shows the unit cost (`{1}{W}`), each count carries its
+scaled cost and `if_paid` branch, and `Decline` carries `if_declined`.
 
 Crew and saddle prompts show the power still owed, and the resulting ability
 points to each creature tapped to pay it. A triggered ability on the stack
