@@ -25,3 +25,34 @@ fn staff_of_the_storyteller_counts_its_own_token_and_draws() {
         hand_before + 1
     );
 }
+
+mod glimmer_lens {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+
+    /// For Mirrodin!: a 2/2 Rebel is created and the Lens is attached to it.
+    #[test]
+    fn enters_attached_to_a_new_rebel() {
+        let mut s = five_color_setup(&["Glimmer Lens"]);
+        s.set_player_mana_pool(0, "1W");
+        cast(&mut s, "Glimmer Lens");
+        resolve_top(&mut s);
+        settle(&mut s);
+        let rebels = s.battlefield_permanents_named(0, "Rebel Token");
+        assert_eq!(rebels.len(), 1);
+        let lens = s.battlefield_permanents_named(0, "Glimmer Lens")[0];
+        let rebel_obj = s.game().state.permanents[rebels[0]]
+            .as_ref()
+            .unwrap()
+            .object;
+        assert_eq!(
+            s.game().state.permanents[lens]
+                .as_ref()
+                .unwrap()
+                .attached_object(),
+            Some(rebel_obj)
+        );
+    }
+}

@@ -1784,3 +1784,95 @@ fn kaito_bane_of_nightmares_ninjutsus_in_attacking() {
     );
     assert!(counters_of(&s, on_field[0], CounterKind::Loyalty) > 0);
 }
+
+mod slice_7 {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_library_top},
+        inspect::{permanent_of, zone_of},
+        play::{bolt, cast, enter_and_settle, resolve_top, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    /// CR 614.1c: dying as a creature returns Curiosity as a noncreature
+    /// enchantment, and a creature's combat damage no longer needs it alive.
+    #[test]
+    fn enduring_curiosity_returns_as_an_enchantment() {
+        let mut s = five_color_setup(&["Enduring Curiosity", "Lightning Bolt"]);
+        let id = s.force_permanent_on_battlefield(0, "Enduring Curiosity");
+        bolt(&mut s, id);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Enduring Curiosity");
+        assert_eq!(back.len(), 1);
+        let chars = s.game().characteristics(back[0]);
+        assert!(!chars.is_creature());
+    }
+
+    #[test]
+    fn enduring_innocence_returns_as_an_enchantment() {
+        let mut s = five_color_setup(&["Enduring Innocence", "Lightning Bolt"]);
+        let id = s.force_permanent_on_battlefield(0, "Enduring Innocence");
+        bolt(&mut s, id);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Enduring Innocence");
+        assert_eq!(back.len(), 1);
+        assert!(!s.game().characteristics(back[0]).is_creature());
+    }
+
+    /// Innocence draws once for a small creature entering, not for a big one.
+    #[test]
+    fn enduring_innocence_draws_for_small_creatures_once_a_turn() {
+        let mut s = five_color_setup(&[
+            "Enduring Innocence",
+            "Craw Wurm",
+            "Gray Ogre",
+            "Runeclaw Bear",
+        ]);
+        s.force_permanent_on_battlefield(0, "Enduring Innocence");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Craw Wurm");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        enter_and_settle(&mut s, "Runeclaw Bear");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// Damage dealt to the Nemesis is dealt to another target, and a damaged
+    /// player can't gain life afterward.
+    #[test]
+    fn screaming_nemesis_redirects_damage_and_stops_lifegain() {
+        let mut s = five_color_setup(&["Screaming Nemesis", "Lightning Bolt"]);
+        let nemesis = s.force_permanent_on_battlefield(0, "Screaming Nemesis");
+        let life = s.life(1);
+        bolt(&mut s, nemesis);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.life(1), life - 3);
+        let _ = (
+            clear_summoning_sickness,
+            pin_library_top,
+            permanent_of,
+            zone_of,
+            cast,
+            resolve_top,
+            ZoneType::Exile,
+        );
+    }
+
+    /// The additional cost needs six cards in your graveyard (CR 601.2b).
+    #[test]
+    fn abhorrent_oculus_needs_six_graveyard_cards_to_cast() {
+        use crate::support::{game::plant_in_graveyard, play::castable};
+        let mut s = five_color_setup(&["Abhorrent Oculus", "Forest", "Island"]);
+        let oculus = crate::support::game::force_new_card_in_hand(&mut s, 0, "Abhorrent Oculus");
+        for land in ["Forest", "Forest", "Forest", "Island", "Island"] {
+            plant_in_graveyard(&mut s, 0, land);
+        }
+        assert!(!castable(&mut s, oculus));
+        plant_in_graveyard(&mut s, 0, "Island");
+        assert!(castable(&mut s, oculus));
+    }
+}

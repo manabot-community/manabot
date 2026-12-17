@@ -421,6 +421,63 @@
     "text_box": "Kicker {4}{U}\nWhen this creature enters, copy the next instant or sorcery spell with mana value 2 or less you cast this turn when you cast it. If this creature was kicked, copy that spell twice instead. You may choose new targets for the copies."
   },
   {
+    "key": "znr.skyclave_apparition",
+    "scryfall_id": "3491b0ba-8a51-4afb-802f-4463997d31b6",
+    "name": "Skyclave Apparition",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kor", "Spirit"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}, {"token": true}],
+                  "max_mana_value": 4
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": {"OwnerOf": "ExiledWithSource"},
+              "effects": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.illusion_x_x_u",
+                  "count": 1,
+                  "base_pt": [
+                    {"value": "Property", "of": "ExiledWithSource", "property": "ManaValue"},
+                    {"value": "Property", "of": "ExiledWithSource", "property": "ManaValue"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, exile up to one target nonland, nontoken permanent you don't control with mana value 4 or less.\nWhen this creature leaves the battlefield, the exiled card's owner creates an X/X blue Illusion creature token, where X is the mana value of the exiled card."
+  },
+  {
     "key": "znr.spitfire_lagac",
     "scryfall_id": "47f26493-812f-4c14-91c4-d2ab549a7b8a",
     "name": "Spitfire Lagac",

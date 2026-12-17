@@ -52,3 +52,39 @@ fn named_coil_upkeep_copies_only_another_controlled_nonland() {
         );
     }
 }
+
+mod currency_converter {
+    use crate::support::{
+        game::{
+            clear_hand, clear_summoning_sickness, five_color_unfunded_setup, force_lands,
+            force_new_card_in_hand,
+        },
+        inspect::{now, zone_of},
+        play::{activate, cast_card, choose_mode, resolve_top, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// A discarded card may be exiled with the Converter; tapping it puts
+    /// that card into its owner's graveyard, and a land makes a Treasure.
+    #[test]
+    fn exiles_a_discard_then_converts_a_land_to_treasure() {
+        let mut s =
+            five_color_unfunded_setup(&["Currency Converter", "Thrill of Possibility", "Forest"]);
+        force_lands(&mut s, 0, "Mountain", 2);
+        let conv = s.force_permanent_on_battlefield(0, "Currency Converter");
+        clear_summoning_sickness(&mut s, conv);
+        clear_hand(&mut s, 0);
+        let spell = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+        let fodder = force_new_card_in_hand(&mut s, 0, "Forest");
+        cast_card(&mut s, spell);
+        select_card(&mut s, fodder);
+        resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, fodder)), Some(ZoneType::Exile));
+        activate(&mut s, conv, 1);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, fodder)), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    }
+}
