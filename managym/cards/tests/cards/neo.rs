@@ -864,6 +864,32 @@ fn boseiju_indestructible_target_survives_and_still_searches() {
     assert_eq!(s.battlefield_permanents_named(1, "Watery Grave").len(), 1);
 }
 
+/// CR 608.2b: if the target is gone when the Channel resolves (its controller
+/// sacrificed it in response), the ability fizzles and nobody searches.
+#[test]
+fn boseiju_fizzles_when_the_target_leaves_in_response_and_nobody_searches() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        inspect::{card_of, library},
+        play::{activate_card, resolve_top, settle},
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Boseiju, Who Endures", "Aether Spellbomb", "Watery Grave"]);
+    let boseiju = move_to_hand(&mut s, "Boseiju, Who Endures");
+    let bomb = s.force_permanent_on_battlefield(1, "Aether Spellbomb");
+    let bomb_card = card_of(&s, bomb);
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, boseiju, 0);
+    assert!(s.choose_target(Target::Permanent(bomb)));
+    let before = library(&s, 1);
+    move_card(&mut s, bomb_card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(library(&s, 1), before, "no search, no shuffle");
+    assert!(s.battlefield_permanents_named(1, "Watery Grave").is_empty());
+}
+
 /// Otawara's Channel returns any artifact, creature, enchantment or
 /// planeswalker (yours included) but never a land.
 #[test]

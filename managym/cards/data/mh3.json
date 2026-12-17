@@ -945,7 +945,7 @@
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "DiscardMatching"}],
+        "costs": ["Discard"],
         "mana_cost": "{0}",
         "effects": [
           {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
