@@ -1488,7 +1488,7 @@ impl<'a> ReferenceCensus<'a> {
             receipt,
             if_paid: _,
             if_declined: _,
-            repeats: _,
+            times_paid: _,
             entry,
             spends,
             counters_on_decline,
