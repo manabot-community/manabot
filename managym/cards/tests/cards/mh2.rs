@@ -354,7 +354,7 @@ fn carth_modifiers_stack_and_the_combined_payment_is_replaced_once() {
 
         let starting = counters_of(&s, walker, CounterKind::Loyalty);
         activate(&mut s, walker, 1);
-        assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
         let added = if replace { 7 } else { 3 };
         assert_eq!(
             counters_of(&s, walker, CounterKind::Loyalty),
@@ -1555,7 +1555,7 @@ fn solitude_exiles_a_creature_and_its_controller_gains_life() {
         &mut s,
         managym::agent::action::ActionSpaceKind::ChooseTarget,
     );
-    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
     resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
     s.assert_life(1, 22);
@@ -1583,7 +1583,7 @@ fn solitude_evoked_exiles_target_then_is_sacrificed() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
     s.step_action(0);
     crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
     resolve_everything(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     assert!(s.battlefield_permanents_named(0, "Solitude").is_empty());

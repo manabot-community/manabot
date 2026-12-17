@@ -1938,6 +1938,13 @@ impl Game {
                                 | Modification::AddSubtypes(_)
                                 | Modification::SetTypes { .. }
                                 | Modification::LoseAllAbilities
+                                | Modification::GrantActivated(_)
+                                | Modification::GrantStatic(_)
+                                | Modification::RemoveTypes(_)
+                                | Modification::AddColors(_)
+                                | Modification::SetColors(_)
+                                | Modification::SetBasePt { .. }
+                                | Modification::ModifyPt { .. }
                         )
                     })
                     .map(|record| ContinuousEffect {

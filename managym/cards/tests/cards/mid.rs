@@ -695,7 +695,7 @@ mod intrepid_adversary {
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
-        state::{permanent::CounterKind, zone::ZoneType},
+        state::{permanent::CounterKind, player::ManaPayment, zone::ZoneType},
     };
 
     /// Enter Intrepid Adversary with `pool` floating, pay `{1}{W}` `times`
@@ -780,25 +780,62 @@ mod intrepid_adversary {
     }
 
     /// Untapped lands pay Intrepid Adversary's `{1}{W}` through the
-    /// resolution payment, as they do for Wildborn Preserver.
+    /// resolution payment, whether the player taps lands by hand or lets the
+    /// engine do it. Ancient Tomb's `{C}{C}` plus two Plains should pay
+    /// `{1}{W}` twice; that shape is the open reproducer below.
     #[test]
-    #[ignore = "80c075: PayOrNot offers only Decline when untapped lands could pay"]
-    fn untapped_lands_can_pay_the_resolution_payment() {
+    fn untapped_lands_pay_the_resolution_payment() {
+        pay_with_lands(ManaPayment::Manual, &["Plains", "Plains"], 1);
+        pay_with_lands(ManaPayment::Auto, &["Plains", "Plains"], 1);
+    }
+
+    #[test]
+    #[ignore = "80c075: Ancient Tomb + 2 Plains cannot pay {1}{W} twice (manual: PayOrNot omits Plains taps and PayCost after the Tomb floats {C}{C}; auto: first payment spends both Plains)"]
+    fn ancient_tomb_and_plains_pay_the_resolution_payment_twice() {
+        pay_with_lands(
+            ManaPayment::Manual,
+            &["Ancient Tomb", "Plains", "Plains"],
+            2,
+        );
+        pay_with_lands(ManaPayment::Auto, &["Ancient Tomb", "Plains", "Plains"], 2);
+    }
+
+    /// Enter Intrepid Adversary with only `lands` to pay, tapping them by hand
+    /// under `ManaPayment::Manual`, and pay `times` times.
+    fn pay_with_lands(payment: ManaPayment, lands: &[&str], times: i32) {
         use crate::support::game::five_color_unfunded_setup;
-        let mut s = five_color_unfunded_setup(&["Intrepid Adversary", "Plains"]);
-        s.force_permanent_on_battlefield(0, "Plains");
-        s.force_permanent_on_battlefield(0, "Plains");
+        let mut s = five_color_unfunded_setup(&["Intrepid Adversary", "Plains", "Ancient Tomb"]);
+        s.game_mut().mana_payment[0] = payment;
+        for land in lands {
+            s.force_permanent_on_battlefield(0, land);
+        }
         let id = library_card(&mut s, 0, "Intrepid Adversary");
         move_card(&mut s, id, ZoneType::Battlefield);
         s.game_mut().scenario_refresh_priority().unwrap();
         s.pass_priority();
         s.pass_priority();
         s.pass_priority();
-        assert!(s
-            .action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::PayCost { .. })));
+        for _ in 0..times {
+            while !s
+                .action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::PayCost { .. }))
+            {
+                choose(&mut s, |a| {
+                    matches!(
+                        a,
+                        Action::ActivateAbility { .. } | Action::ChooseMode { .. }
+                    )
+                });
+            }
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(valor(&s), times, "{payment:?} {lands:?}");
     }
 
     /// Creatures you control are only buffed while Intrepid Adversary is on
