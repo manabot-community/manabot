@@ -1872,7 +1872,12 @@ fn golos_exiles_three_cards_for_its_activation() {
 
 /// Scenario with Golos on the battlefield and `top` pinned as player 0's top
 /// cards; its activation is paid for but not yet made.
-fn golos_with_top(top: &[&str]) -> (crate::support::game::Scenario, Vec<managym::state::game_object::ObjectId>) {
+fn golos_with_top(
+    top: &[&str],
+) -> (
+    crate::support::game::Scenario,
+    Vec<managym::state::game_object::ObjectId>,
+) {
     use crate::support::game::{combat_priority_setup, pin_library_top};
     let mut names = vec!["Golos, Tireless Pilgrim"];
     names.extend_from_slice(top);
@@ -1908,7 +1913,10 @@ fn golos_exiled_cards_keep_their_timing_and_stay_exiled_when_unplayed() {
     for card in [divination, forest, ogre] {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
-    assert!(!can_cast(&s, divination), "a sorcery waits for a main phase");
+    assert!(
+        !can_cast(&s, divination),
+        "a sorcery waits for a main phase"
+    );
     assert!(!can_cast(&s, ogre), "a creature waits for a main phase");
     assert!(!can_play_land(&s, forest), "a land waits for a main phase");
     s.advance_to_active_step(0, StepKind::PostcombatMain);
@@ -1952,7 +1960,12 @@ fn golos_free_cast_pays_additional_costs_and_offers_no_alternative_cost() {
     use crate::support::play::cast_card;
     use managym::agent::action::ActionSpaceKind;
     use managym::flow::turn::StepKind;
-    let (mut s, cards) = golos_with_top(&["Thrill of Possibility", "Overlord of the Balemurk", "Forest", "Gray Ogre"]);
+    let (mut s, cards) = golos_with_top(&[
+        "Thrill of Possibility",
+        "Overlord of the Balemurk",
+        "Forest",
+        "Gray Ogre",
+    ]);
     s.advance_to_active_step(0, StepKind::Main);
     crate::support::game::clear_hand(&mut s, 0);
     let held = force_new_card_in_hand(&mut s, 0, "Gray Ogre");

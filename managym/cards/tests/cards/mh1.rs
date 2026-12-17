@@ -2080,14 +2080,20 @@ fn ninjutsu_at(
     (s, creature, shinobi)
 }
 
-fn ninjutsu_offered(s: &crate::support::game::Scenario, shinobi: managym::state::game_object::ObjectId) -> bool {
+fn ninjutsu_offered(
+    s: &crate::support::game::Scenario,
+    shinobi: managym::state::game_object::ObjectId,
+) -> bool {
     s.action_space()
         .actions
         .iter()
         .any(|a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == shinobi))
 }
 
-fn ninjutsu(s: &mut crate::support::game::Scenario, shinobi: managym::state::game_object::ObjectId) {
+fn ninjutsu(
+    s: &mut crate::support::game::Scenario,
+    shinobi: managym::state::game_object::ObjectId,
+) {
     crate::support::play::activate_card(s, shinobi, 0);
     choose(s, |a| matches!(a, Action::PayCost { .. }));
 }
@@ -2102,10 +2108,21 @@ fn ninjutsu_waits_for_blockers_and_needs_an_unblocked_attacker() {
     let (s, _, shinobi) = ninjutsu_at("Gray Ogre", &[], StepKind::DeclareBlockers);
     assert!(ninjutsu_offered(&s, shinobi));
     let (mut s, _, shinobi) = ninjutsu_at("Gray Ogre", &["Gray Ogre"], StepKind::DeclareBlockers);
-    choose(&mut s, |a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }));
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
     crate::support::play::pass_until(&mut s, ActionSpaceKind::Priority);
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!ninjutsu_offered(&s, shinobi), "a blocked attacker cannot be returned");
+    assert!(
+        !ninjutsu_offered(&s, shinobi),
+        "a blocked attacker cannot be returned"
+    );
 }
 
 /// Ruling: the Ninja stays in hand until the ability resolves; if it leaves
@@ -2117,8 +2134,13 @@ fn ninjutsu_ninja_that_left_hand_in_response_does_not_enter() {
     assert_eq!(zone_of(&s, shinobi), Some(ZoneType::Hand));
     crate::support::game::move_card(&mut s, shinobi, ZoneType::Graveyard);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Fallen Shinobi").is_empty());
-    assert!(s.game().state.permanents[ogre].is_none(), "the cost still returned the Ogre");
+    assert!(s
+        .battlefield_permanents_named(0, "Fallen Shinobi")
+        .is_empty());
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "the cost still returned the Ogre"
+    );
 }
 
 /// Ruling: ninjutsu may wait for the end-of-combat step, but then all combat
@@ -2144,7 +2166,11 @@ fn ninjutsu_in_the_first_strike_step_hits_in_the_regular_step() {
     ninjutsu(&mut s, shinobi);
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
-    assert_eq!(s.life(1), 14, "Fencing Ace left before its regular hit; the Ninja deals 5");
+    assert_eq!(
+        s.life(1),
+        14,
+        "Fencing Ace left before its regular hit; the Ninja deals 5"
+    );
 }
 
 /// Ruling: the Ninja enters attacking the same player but was never declared
@@ -2152,11 +2178,17 @@ fn ninjutsu_in_the_first_strike_step_hits_in_the_regular_step() {
 #[test]
 fn ninjutsu_ninja_attacks_the_same_player_without_being_declared() {
     use crate::support::inspect::observed;
-    let (mut s, _, shinobi) = ninjutsu_at("Gray Ogre", &["Sabotage Strategist"], StepKind::DeclareBlockers);
+    let (mut s, _, shinobi) = ninjutsu_at(
+        "Gray Ogre",
+        &["Sabotage Strategist"],
+        StepKind::DeclareBlockers,
+    );
     // Sabotage Strategist's attack trigger shrank only the declared Ogre.
     s.set_player_mana_pool(0, "UUBB");
     while s.action_space().kind != ActionSpaceKind::Priority {
-        choose(&mut s, |a| matches!(a, Action::DeclareBlocker { attacker: None, .. }));
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareBlocker { attacker: None, .. })
+        });
     }
     s.game_mut().scenario_refresh_priority().unwrap();
     if !ninjutsu_offered(&s, shinobi) {
@@ -2167,12 +2199,25 @@ fn ninjutsu_ninja_attacks_the_same_player_without_being_declared() {
     let [ninja] = s.battlefield_permanents_named(0, "Fallen Shinobi")[..] else {
         panic!("Shinobi entered");
     };
-    assert_eq!(observed(&s, ninja).power, 5, "no attack trigger shrank the Ninja");
+    assert_eq!(
+        observed(&s, ninja).power,
+        5,
+        "no attack trigger shrank the Ninja"
+    );
     s.advance_to_active_step(0, StepKind::EndOfCombat);
-    assert_eq!(s.life(1), 20 - 5, "it attacked the same player the Ogre did");
+    assert_eq!(
+        s.life(1),
+        20 - 5,
+        "it attacked the same player the Ogre did"
+    );
 }
 
-fn shinobi_exiling(top: &[&str]) -> (crate::support::game::Scenario, Vec<managym::state::game_object::ObjectId>) {
+fn shinobi_exiling(
+    top: &[&str],
+) -> (
+    crate::support::game::Scenario,
+    Vec<managym::state::game_object::ObjectId>,
+) {
     use crate::support::game::{clear_summoning_sickness, combat_priority_setup, pin_library_top};
     use crate::support::play::{attack_with, pass_until};
     let mut names = vec!["Fallen Shinobi"];
@@ -2204,7 +2249,10 @@ fn fallen_shinobi_exiled_cards_keep_their_timing_and_stay_exiled() {
     };
     assert_eq!(zone_of(&s, divination), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
-    assert!(!can_cast(&s, divination), "a sorcery waits for a main phase");
+    assert!(
+        !can_cast(&s, divination),
+        "a sorcery waits for a main phase"
+    );
     assert!(!can_play_land(&s, forest), "a land waits for a main phase");
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.game_mut().scenario_refresh_priority().unwrap();

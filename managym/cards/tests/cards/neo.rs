@@ -569,9 +569,7 @@ fn touch_the_spirit_realm_channel_returns_the_target_at_end_of_turn() {
 /// new object when Touch the Spirit Realm leaves.
 #[test]
 fn touch_the_spirit_realm_exile_unattaches_and_returns_a_new_object() {
-    use crate::support::game::{
-        five_color_setup, force_new_card_in_hand, move_card, set_counters,
-    };
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, move_card, set_counters};
     use crate::support::inspect::{card_of, counters_of, zone_of};
     use crate::support::play::{cast_card, pay_rest, settle};
     use managym::state::permanent::CounterKind;
@@ -580,14 +578,21 @@ fn touch_the_spirit_realm_exile_unattaches_and_returns_a_new_object() {
         zone::ZoneType,
     };
 
-    let mut s = five_color_setup(&["Touch the Spirit Realm", "Gray Ogre", "Pacifism", "Trusty Boomerang"]);
+    let mut s = five_color_setup(&[
+        "Touch the Spirit Realm",
+        "Gray Ogre",
+        "Pacifism",
+        "Trusty Boomerang",
+    ]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let ogre_card = card_of(&s, ogre);
     set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
     let attachments = ["Pacifism", "Trusty Boomerang"].map(|name| {
         let id = s.force_permanent_on_battlefield(1, name);
-        s.game_mut().state.permanents[id].as_mut().unwrap().attached_to =
-            Some(AttachmentTarget::Permanent(ogre_card));
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(ogre_card));
         card_of(&s, id)
     });
     let touch = force_new_card_in_hand(&mut s, 0, "Touch the Spirit Realm");
@@ -643,9 +648,7 @@ fn touch_the_spirit_realm_leaving_first_exiles_nothing() {
 fn touch_the_spirit_realm_channel_targets_tokens_and_double_faced_cards() {
     use crate::support::game::{five_color_setup, force_new_card_in_hand, pin_top};
     use crate::support::inspect::{can_activate_card, card_of};
-    use crate::support::play::{
-        activate_card, enter_and_settle, pass_until, select_card, settle,
-    };
+    use crate::support::play::{activate_card, enter_and_settle, pass_until, select_card, settle};
     use managym::agent::action::ActionSpaceKind;
     use managym::flow::turn::StepKind;
     use managym::state::game_object::Target;
@@ -664,9 +667,15 @@ fn touch_the_spirit_realm_channel_targets_tokens_and_double_faced_cards() {
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
 
-    let mut s = five_color_setup(&["Touch the Spirit Realm", "Delver of Secrets", "Giant Growth"]);
+    let mut s = five_color_setup(&[
+        "Touch the Spirit Realm",
+        "Delver of Secrets",
+        "Giant Growth",
+    ]);
     let delver = s.force_permanent_on_battlefield(0, "Delver of Secrets");
     let delver_card = card_of(&s, delver);
     let tops = pin_top(&mut s, &["Giant Growth"]);
@@ -675,7 +684,10 @@ fn touch_the_spirit_realm_channel_targets_tokens_and_double_faced_cards() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     select_card(&mut s, tops[0]);
     settle(&mut s);
-    assert_eq!(s.game().characteristics(delver).name, "Insectile Aberration");
+    assert_eq!(
+        s.game().characteristics(delver).name,
+        "Insectile Aberration"
+    );
     let touch = force_new_card_in_hand(&mut s, 0, "Touch the Spirit Realm");
     s.game_mut().scenario_refresh_priority().unwrap();
     s.set_player_mana_pool(0, "1W");

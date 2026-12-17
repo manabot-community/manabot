@@ -432,6 +432,16 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             }),
         ),
         (true, Modification::DamageCantBePrevented(DamageKind::Any)),
+        (
+            true,
+            Modification::SourcesDamageCantBePrevented {
+                kind: DamageKind::Combat,
+                sources: Box::new(DamageSource::Matching {
+                    whose: Whose::controlled_by(Actor::You),
+                    predicate: None,
+                }),
+            },
+        ),
         (true, Modification::NothingCanBeCountered),
         (true, Modification::EachCreatureAttacksAndAvoidsController),
         permanent(Modification::replacement(
@@ -608,6 +618,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::OwnerOf(_) => "PlayerSelector::OwnerOf",
         PlayerSelector::DamagedThisWay => "PlayerSelector::DamagedThisWay",
         PlayerSelector::ChosenPlayer => "PlayerSelector::ChosenPlayer",
+        PlayerSelector::ResolvingController => "PlayerSelector::ResolvingController",
     }
 }
 
@@ -631,6 +642,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::SourceOwner,
         PlayerSelector::DamagedThisWay,
         PlayerSelector::ChosenPlayer,
+        PlayerSelector::ResolvingController,
     ]
 }
 

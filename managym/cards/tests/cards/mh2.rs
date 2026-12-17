@@ -2394,7 +2394,9 @@ fn territorial_kavu_counts_distinct_basic_land_types() {
     );
 }
 
-fn nettlecyst_germs(s: &crate::support::game::Scenario) -> Vec<managym::state::game_object::PermanentId> {
+fn nettlecyst_germs(
+    s: &crate::support::game::Scenario,
+) -> Vec<managym::state::game_object::PermanentId> {
     s.battlefield_permanents_named(0, "Phyrexian Germ Token")
 }
 
@@ -2412,8 +2414,16 @@ fn nettlecyst_counts_an_artifact_enchantment_once() {
     };
     let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
     assert_eq!(observed(&s, germ).power, 2);
-    until_end_of_turn(&mut s, ring, Modification::AddTypes(vec![CardType::Enchantment]));
-    assert_eq!(observed(&s, germ).power, 2, "Sol Ring counts once, not twice");
+    until_end_of_turn(
+        &mut s,
+        ring,
+        Modification::AddTypes(vec![CardType::Enchantment]),
+    );
+    assert_eq!(
+        observed(&s, germ).power,
+        2,
+        "Sol Ring counts once, not twice"
+    );
 }
 
 /// Ruling: destroying the Germ leaves the Equipment on the battlefield.

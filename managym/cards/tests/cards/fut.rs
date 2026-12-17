@@ -1168,13 +1168,20 @@ fn coalition_relic_ignores_additional_main_phases() {
             let (count, last) = mains.get();
             let phase = s.current_phase();
             if last != Some(phase) {
-                mains.set((count + usize::from(phase == PhaseKind::PostcombatMain), Some(phase)));
+                mains.set((
+                    count + usize::from(phase == PhaseKind::PostcombatMain),
+                    Some(phase),
+                ));
             }
             s.current_step() == StepKind::End
         },
         "the turn never reached its end step".into(),
     );
-    assert_eq!(mains.get().0, 2, "Relentless Assault adds a second post-combat main phase");
+    assert_eq!(
+        mains.get().0,
+        2,
+        "Relentless Assault adds a second post-combat main phase"
+    );
     assert_eq!(counters_of(&s, relic, CounterKind::Charge), 2);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 }

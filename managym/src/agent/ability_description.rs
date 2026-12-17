@@ -3567,7 +3567,6 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         } => format!(
             "any number of {} exiled from your graveyard with {min_symbols} or more {} mana symbols among their mana costs",
             predicate_description(predicate, "cards"),
- 
             color_word(*color)
         ),
         PaymentCost::ExileFromGraveyardCardTypes {
@@ -5704,7 +5703,8 @@ fn modification_sentence(
         Modification::CantGainLife => format!("{subject} can't gain life{until}"),
         Modification::CantDraw => format!("{subject} can't draw cards{until}"),
         Modification::CantDrawMoreThan(limit) => {
-            format!("{subject} can't draw more than {limit} cards each turn{until}")
+            let cards = if *limit == 1 { "card" } else { "cards" };
+            format!("{subject} can't draw more than {limit} {cards} each turn{until}")
         }
         Modification::CastOnlyFromHand => {
             format!("{subject} can cast spells only from their hand{until}")
@@ -5820,11 +5820,20 @@ fn modification_sentence(
                 DamageKind::Noncombat => "Noncombat damage",
             };
             let by = match &**sources {
-                DamageSource::Matching { whose, predicate: Some(predicate) } => format!(
-                    "{}{}",
-                    predicate_description(predicate, "sources"),
-                    if whose.is_any() { "" } else { " you control" }
-                ),
+                DamageSource::Matching { whose, predicate } => {
+                    let noun = match predicate {
+                        Some(predicate) => predicate_description(predicate, "sources"),
+                        None => "sources".to_string(),
+                    };
+                    if whose.controlled_by.is_you() {
+                        format!("{noun} you control")
+                    } else if whose.controlled_by.is_opponent() {
+                        format!("{noun} your opponents control")
+                    } else {
+                        noun
+                    }
+                }
+                DamageSource::This => "this source".to_string(),
                 _ => "sources".to_string(),
             };
             format!("{damage} that would be dealt by {by} can't be prevented{until}")

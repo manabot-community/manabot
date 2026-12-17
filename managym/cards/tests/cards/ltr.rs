@@ -881,10 +881,17 @@ fn palantir_of_orthanc_does_nothing_when_its_target_becomes_illegal() {
     pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
     s.advance_to_active_step(0, StepKind::End);
     assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
-    assert_eq!(s.game().state.stack_objects.len(), 1, "trigger is on the stack");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "trigger is on the stack"
+    );
     let (cards_in_hand, cards_in_library) = (hand(&s, 0).len(), library(&s, 0).len());
     s.force_permanent_on_battlefield(1, "Crystal Barricade");
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, palantir, CounterKind::Influence), 0);
-    assert_eq!((hand(&s, 0).len(), library(&s, 0).len()), (cards_in_hand, cards_in_library));
+    assert_eq!(
+        (hand(&s, 0).len(), library(&s, 0).len()),
+        (cards_in_hand, cards_in_library)
+    );
 }

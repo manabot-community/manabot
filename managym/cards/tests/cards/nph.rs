@@ -552,7 +552,12 @@ fn phyrexian_metamorph_copies_exactly_the_copiable_values() {
     let first = metamorph_copying(&mut s, Some(Target::Permanent(ogre)));
     let first_copy = permanent_of(&s, first).expect("entered");
     assert_eq!(s.game().characteristics(first_copy).pt(), (2, 2));
-    assert!(!s.game().state.permanents[first_copy].as_ref().unwrap().tapped);
+    assert!(
+        !s.game().state.permanents[first_copy]
+            .as_ref()
+            .unwrap()
+            .tapped
+    );
     let second = metamorph_copying(&mut s, Some(Target::Permanent(first_copy)));
     let second_copy = permanent_of(&s, second).expect("entered");
     assert_eq!(current_object(&s, second).name, "Gray Ogre");
@@ -566,14 +571,20 @@ fn phyrexian_metamorph_copies_exactly_the_copiable_values() {
     };
     let card = metamorph_copying(&mut s, Some(Target::Permanent(treasure)));
     assert_eq!(current_object(&s, card).name, "Treasure Token");
-    assert_eq!(current_object(&s, card).kind(), managym::state::game_object::ObjectKind::Card);
+    assert_eq!(
+        current_object(&s, card).kind(),
+        managym::state::game_object::ObjectKind::Card
+    );
 
     // X in the copied mana cost is zero: a copied Walking Ballista enters empty.
     let mut s = five_color_setup(&["Phyrexian Metamorph", "Walking Ballista"]);
     let ballista = s.force_permanent_on_battlefield(1, "Walking Ballista");
     set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 3);
     let card = metamorph_copying(&mut s, Some(Target::Permanent(ballista)));
-    assert!(permanent_of(&s, card).is_none(), "0/0 Ballista with no counters dies");
+    assert!(
+        permanent_of(&s, card).is_none(),
+        "0/0 Ballista with no counters dies"
+    );
 }
 
 /// Ruling 2011-06-01: the copied permanent's enters triggers fire for the copy.

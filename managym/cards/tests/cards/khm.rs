@@ -1411,16 +1411,14 @@ fn magda_sacrifices_five_treasures_to_fetch_an_artifact() {
 /// untapped to tapped, and she never taps Dwarves herself.
 #[test]
 fn magda_triggers_only_on_an_actual_untapped_to_tapped_change() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::tapped,
-        play::resolve_everything,
-    };
+    use crate::support::{game::five_color_setup, inspect::tapped, play::resolve_everything};
     use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Magda, Brazen Outlaw", "Rapier Wit"]);
     let magda = s.force_permanent_on_battlefield(0, "Magda, Brazen Outlaw");
     assert!(!tapped(&s, magda), "Magda does not tap Dwarves herself");
-    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
     for expected in [1, 1] {
         s.set_player_mana_pool(0, "WC");
         crate::support::play::cast_owned(&mut s, "Rapier Wit");

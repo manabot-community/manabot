@@ -215,7 +215,10 @@ fn vaultborn_tyrant_triggers_on_big_creatures_and_leaves_one_artifact_copy() {
 
 /// Drive Nexus of Becoming's beginning-of-combat trigger, exiling `card` from
 /// player 0's hand, and settle the token it makes.
-fn nexus_exile(s: &mut crate::support::game::Scenario, card: managym::state::game_object::ObjectId) {
+fn nexus_exile(
+    s: &mut crate::support::game::Scenario,
+    card: managym::state::game_object::ObjectId,
+) {
     use crate::support::play::{resolve_everything, resolve_top, select_card};
     use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
 
@@ -400,5 +403,8 @@ fn vaultborn_tyrant_token_copies_printed_values_and_what_it_copied() {
     move_card(&mut s, card, ZoneType::Graveyard);
     resolve_everything(&mut s);
     assert!(s.battlefield_permanents_named(0, "Clone").is_empty());
-    assert_eq!(s.battlefield_permanents_named(0, "Vaultborn Tyrant").len(), 2);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Vaultborn Tyrant").len(),
+        2
+    );
 }

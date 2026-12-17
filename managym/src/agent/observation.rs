@@ -845,7 +845,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 110] = [
+pub const MODIFICATION_NAMES: [&str; 111] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -956,6 +956,7 @@ pub const MODIFICATION_NAMES: [&str; 110] = [
     "SpendAnyColorToCast",
     "SpendAnyColorToActivate",
     "CantDrawMoreThan",
+    "SourcesDamageCantBePrevented",
 ];
 
 impl ContinuousEffectData {
@@ -1063,6 +1064,8 @@ impl ContinuousEffectData {
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
             | Modification::CantCastMoreThan { .. }
+            | Modification::CantDrawMoreThan(_)
+            | Modification::SourcesDamageCantBePrevented { .. }
             | Modification::SpendAnyManaToCast(_)
             | Modification::SpendAnyColorToCast(_)
             | Modification::SpendAnyColorToActivate(_)
@@ -1189,7 +1192,6 @@ impl ContinuousEffectData {
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CantDraw
-            | Modification::CantDrawMoreThan(_)
             | Modification::CastOnlyFromHand
             | Modification::CastOnlyAsSorcery
             | Modification::CantCastOrActivateNonmana
@@ -1208,7 +1210,6 @@ impl ContinuousEffectData {
             | Modification::Control
             | Modification::HasAbilitiesOfSource
             | Modification::DamageCantBePrevented(_)
-            | Modification::SourcesDamageCantBePrevented { .. }
             | Modification::NothingCanBeCountered
             | Modification::EachCreatureAttacksAndAvoidsController => {}
         }

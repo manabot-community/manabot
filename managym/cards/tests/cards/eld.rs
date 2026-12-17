@@ -2833,9 +2833,18 @@ fn questing_beast_stays_blocked_when_the_blockers_power_drops() {
 fn robber_attacks(
     top: &[&str],
     attack_walker: bool,
-) -> (Scenario, managym::state::game_object::PermanentId, Vec<ObjectId>) {
+) -> (
+    Scenario,
+    managym::state::game_object::PermanentId,
+    Vec<ObjectId>,
+) {
     use crate::support::game::{combat_priority_setup, pin_library_top};
-    let mut names = vec!["Robber of the Rich", "Gray Ogre", "Craw Wurm", "Jace, the Mind Sculptor"];
+    let mut names = vec![
+        "Robber of the Rich",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Jace, the Mind Sculptor",
+    ];
     names.extend_from_slice(top);
     let mut s = combat_priority_setup(&names);
     let robber = s.force_permanent_on_battlefield(0, "Robber of the Rich");
@@ -2893,11 +2902,17 @@ fn robber_of_the_rich_exiled_card_keeps_its_timing() {
     let (mut s, _, cards) = robber_attacks(&["Divination", "Gray Ogre"], false);
     assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
     s.set_player_mana_pool(0, "RRR");
-    assert!(!can_cast(&s, cards[0]), "a sorcery waits for the main phase");
+    assert!(
+        !can_cast(&s, cards[0]),
+        "a sorcery waits for the main phase"
+    );
     s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
     s.set_player_mana_pool(0, "RRR");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_cast(&s, cards[0]), "castable after combat with any-color mana");
+    assert!(
+        can_cast(&s, cards[0]),
+        "castable after combat with any-color mana"
+    );
 }
 
 /// Oracle rulings: the Rogue may have left combat or the battlefield and the
