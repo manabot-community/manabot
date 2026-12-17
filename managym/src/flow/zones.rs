@@ -1930,6 +1930,13 @@ impl Game {
                     .effects
                     .on(prior_object)
                     .filter(|record| {
+                        if let Modification::GrantStatic(ability) = &record.modification {
+                            // These abilities function only on the stack (CR 113.6).
+                            return !matches!(
+                                **ability,
+                                StaticAbility::CantBeCountered | StaticAbility::CantBeCopied
+                            );
+                        }
                         matches!(
                             record.modification,
                             Modification::AddKeywords(_)
@@ -1939,7 +1946,6 @@ impl Game {
                                 | Modification::SetTypes { .. }
                                 | Modification::LoseAllAbilities
                                 | Modification::GrantActivated(_)
-                                | Modification::GrantStatic(_)
                                 | Modification::RemoveTypes(_)
                                 | Modification::AddColors(_)
                                 | Modification::SetColors(_)
