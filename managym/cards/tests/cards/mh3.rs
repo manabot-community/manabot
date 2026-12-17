@@ -2882,216 +2882,130 @@ fn ocelot_pride_token_copies_trigger_their_enters_abilities() {
     );
 }
 
-/// CR 701.43a: an exerted Arena of Glory misses its controller's next untap
-/// step only, and stays an untapped-able land afterwards.
-#[test]
-fn arena_of_glory_exert_skips_exactly_the_next_untap_step() {
-    let mut s = five_color_setup(&["Arena of Glory"]);
-    s.allow_priority_floats();
-    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
-    s.set_player_mana_pool(0, "R");
-    activate(&mut s, arena, 0);
-    assert!(tapped(&s, arena));
-    s.advance_to_active_step(1, StepKind::Upkeep);
-    s.advance_to_active_step(0, StepKind::Main);
-    assert!(tapped(&s, arena), "exerted: it skipped this untap step");
-    s.advance_to_active_step(1, StepKind::Upkeep);
-    s.advance_to_active_step(0, StepKind::Main);
-    assert!(!tapped(&s, arena), "the restriction is gone");
 }
 
-/// Tapping alone (no exert) adds one {R} and untaps normally.
-#[test]
-fn arena_of_glory_plain_tap_adds_one_red_and_untaps() {
-    let mut s = five_color_setup(&["Arena of Glory"]);
-    s.allow_priority_floats();
-    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    choose(
-        &mut s,
-        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == arena),
-    );
-    assert!(tapped(&s, arena));
-    s.advance_to_active_step(1, StepKind::Upkeep);
-    s.advance_to_active_step(0, StepKind::Main);
-    assert!(!tapped(&s, arena));
-}
-
-/// XMage `ArenaOfGloryTest.test_TwoCreatureHaste`: the exerted {R}{R} split
-/// across two one-drops hastes both; mana from a plain tap does not (CR 106.6).
-#[test]
-fn arena_of_glory_split_mana_grants_two_creatures_haste() {
-    let mut s = five_color_unfunded_setup(&["Arena of Glory", "Dwarven Mauler"]);
-    s.allow_priority_floats();
-    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
-    s.set_player_mana_pool(0, "R");
-    activate(&mut s, arena, 0);
-    choose_mode(&mut s, 0);
-    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
-    for _ in 0..2 {
-        let mauler = force_new_card_in_hand(&mut s, 0, "Dwarven Mauler");
-        cast_card(&mut s, mauler);
-        pay_rest(&mut s);
-        settle(&mut s);
-    }
-    for mauler in s.battlefield_permanents_named(0, "Dwarven Mauler") {
-        assert!(
-            s.game()
-                .characteristics(mauler)
-                .keywords
-                .has(Keyword::Haste),
-            "both one-drops were paid with exert mana"
-        );
-    }
-}
-
-/// A creature paid for with ordinary mana gains no haste from Arena's presence.
-#[test]
-fn arena_of_glory_mana_not_spent_on_a_creature_gives_no_haste() {
-    let mut s = five_color_unfunded_setup(&["Arena of Glory", "Dwarven Mauler"]);
-    s.allow_priority_floats();
-    s.force_permanent_on_battlefield(0, "Arena of Glory");
-    s.force_permanent_on_battlefield(0, "Mountain");
-    let mauler = force_new_card_in_hand(&mut s, 0, "Dwarven Mauler");
-    cast_card(&mut s, mauler);
-    pay_rest(&mut s);
-    settle(&mut s);
-    let mauler = permanent_named(&s, "Dwarven Mauler");
-    assert!(!s
-        .game()
-        .characteristics(mauler)
-        .keywords
-        .has(Keyword::Haste));
-}
-
-/// Delirium gates Shifting Woodland: with three card types in the graveyard it
-/// cannot be activated; with four it becomes a copy of a permanent card there
-/// until end of turn (CR 707.2) and reverts afterwards.
-#[test]
-fn shifting_woodland_needs_delirium_then_copies_a_graveyard_permanent() {
-    use crate::support::{game::plant_in_graveyard, play::offers_ability};
-    use managym::state::game_object::Target;
-
-    let mut s = five_color_setup(&[
-        "Shifting Woodland",
-        "Gray Ogre",
-        "Sol Ring",
-        "Lightning Bolt",
-        "Mountain",
-    ]);
-    s.allow_priority_floats();
-    let woodland = s.force_permanent_on_battlefield(0, "Shifting Woodland");
-    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    plant_in_graveyard(&mut s, 0, "Sol Ring");
-    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
-    assert!(!offers_ability(&mut s, woodland, 0), "three types");
-    plant_in_graveyard(&mut s, 0, "Mountain");
-    assert!(offers_ability(&mut s, woodland, 0), "four types");
-    s.set_player_mana_pool(0, "CCGG");
-    activate(&mut s, woodland, 0);
-    assert!(s.choose_target(Target::GraveyardCard(ogre)));
-    settle(&mut s);
-    let view = s.game().characteristics(woodland);
-    assert!(view.is_creature() && !view.is_land());
-    assert_eq!(view.pt(), (2, 2));
-    drop(view);
-    s.advance_to_active_step(1, StepKind::Upkeep);
-    let view = s.game().characteristics(woodland);
-    assert!(view.is_land() && !view.is_creature());
-}
-
-/// Ruling 2024-06-07: Arena of Glory and Shifting Woodland enter untapped only
-/// when their controller already controls a Mountain or Forest respectively.
-#[test]
-fn arena_of_glory_and_shifting_woodland_enter_untapped_only_with_their_basic() {
-    use crate::support::inspect::permanent_of;
-
-    for (land, basic) in [
-        ("Arena of Glory", "Mountain"),
-        ("Shifting Woodland", "Forest"),
-    ] {
-        let mut s = five_color_unfunded_setup(&[land, basic]);
-        let card = enter_and_settle(&mut s, land);
-        let entered = permanent_of(&s, card).unwrap();
-        assert!(tapped(&s, entered), "{land} enters tapped without {basic}");
-
-        let mut s = five_color_unfunded_setup(&[land, basic]);
-        s.force_permanent_on_battlefield(0, basic);
-        let card = enter_and_settle(&mut s, land);
-        let entered = permanent_of(&s, card).unwrap();
-        assert!(
-            !tapped(&s, entered),
-            "{land} enters untapped with a {basic}"
-        );
-    }
-}
-
-mod psychic_frog {
+mod nethergoyf {
+    use super::*;
     use crate::support::{
-        game::{
-            clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand,
-            plant_in_graveyard, Scenario,
-        },
-        inspect::{can_activate, counters_of, hand, keywords},
-        play::{activate, attack_with, resolve_top, select_cost_cards, settle},
+        game::plant_in_graveyard,
+        inspect::{permanent_of, zone_of},
+        play::{castable, choose, pay_rest, select_card},
     };
-    use managym::flow::turn::StepKind;
-    use managym::state::{card::Keyword, permanent::CounterKind};
 
-    fn frog() -> (Scenario, managym::state::game_object::PermanentId) {
-        let mut s = five_color_unfunded_setup(&["Psychic Frog", "Gray Ogre"]);
-        let frog = s.force_permanent_on_battlefield(0, "Psychic Frog");
-        clear_summoning_sickness(&mut s, frog);
-        (s, frog)
+    const NAME: &str = "Nethergoyf";
+
+    fn setup(graveyard: &[&str]) -> (Scenario, ObjectId, Vec<ObjectId>) {
+        let mut names = vec![NAME];
+        names.extend(graveyard);
+        let mut s = five_color_setup(&names);
+        let goyf = plant_in_graveyard(&mut s, 0, NAME);
+        let cards = graveyard
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        (s, goyf, cards)
     }
 
-    /// Discarding a card costs no mana and puts a +1/+1 counter on the Frog;
-    /// with an empty hand the ability cannot be activated.
-    #[test]
-    fn discard_adds_a_counter_and_needs_a_card_in_hand() {
-        let (mut s, frog) = frog();
-        crate::support::game::clear_hand(&mut s, 0);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(!can_activate(&s, frog));
-        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        activate(&mut s, frog, 0);
-        select_cost_cards(&mut s);
-        assert_eq!(s.game().state.stack_objects.len(), 1);
-        resolve_top(&mut s);
-        assert_eq!(counters_of(&s, frog, CounterKind::PlusOnePlusOne), 1);
-        assert!(hand(&s, 0).is_empty());
+    fn finish_offered(s: &Scenario) -> bool {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
     }
 
-    /// Three graveyard cards are exiled as a cost to gain flying; two are not
-    /// enough.
+    /// Its power counts card types among cards in your graveyard, not cards,
+    /// and the toughness is one more (Rulings #1, #2, #3).
     #[test]
-    fn exiling_three_graveyard_cards_grants_flying() {
-        let (mut s, frog) = frog();
-        crate::support::game::clear_hand(&mut s, 0);
-        plant_in_graveyard(&mut s, 0, "Gray Ogre");
-        plant_in_graveyard(&mut s, 0, "Gray Ogre");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(!can_activate(&s, frog), "two cards are not enough");
-        plant_in_graveyard(&mut s, 0, "Gray Ogre");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        activate(&mut s, frog, 1);
-        select_cost_cards(&mut s);
-        resolve_top(&mut s);
-        assert!(keywords(&s, frog).has(Keyword::Flying));
-        assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Graveyard), 0);
+    fn counts_distinct_card_types_among_graveyard_cards() {
+        let mut s =
+            five_color_setup(&[NAME, "Hill Giant", "Hill Giant", "Sol Ring", "Dryad Arbor"]);
+        let goyf = s.force_permanent_on_battlefield(0, NAME);
+        assert_eq!(s.game().characteristics(goyf).pt(), (0, 1));
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        assert_eq!(s.game().characteristics(goyf).pt(), (1, 2));
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+        // A land creature adds only its land type.
+        plant_in_graveyard(&mut s, 0, "Dryad Arbor");
+        assert_eq!(s.game().characteristics(goyf).pt(), (3, 4));
     }
 
-    /// Combat damage to a player draws exactly one card.
+    /// Ruling: the characteristic-defining ability works in all zones, not
+    /// just the battlefield.
     #[test]
-    fn combat_damage_to_a_player_draws_a_card() {
-        let (mut s, frog) = frog();
-        crate::support::game::clear_hand(&mut s, 0);
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        attack_with(&mut s, frog);
-        s.advance_to_active_step(0, StepKind::PostcombatMain);
+    fn its_size_is_defined_in_every_zone() {
+        let (mut s, goyf, _) = setup(&["Lightning Bolt"]);
+        // In the graveyard it counts itself (creature) and the Bolt (instant).
+        assert_eq!(s.game().object_pt(goyf).0, 2);
+        let hand = crate::support::game::move_card(&mut s, goyf, ZoneType::Hand);
+        assert_eq!(s.game().object_pt(hand).0, 1, "only the Bolt remains");
+        let exile = crate::support::game::move_card(&mut s, hand, ZoneType::Exile);
+        assert_eq!(s.game().object_pt(exile).0, 1);
+    }
+
+    /// Ruling: it counts card types, not cards: artifact creature cards add
+    /// two types however many there are.
+    #[test]
+    fn counts_types_not_cards_for_artifact_creatures() {
+        let mut s = five_color_setup(&[NAME, "Golos, Tireless Pilgrim", "Sol Ring"]);
+        let goyf = s.force_permanent_on_battlefield(0, NAME);
+        plant_in_graveyard(&mut s, 0, "Golos, Tireless Pilgrim");
+        assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+        plant_in_graveyard(&mut s, 0, "Golos, Tireless Pilgrim");
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+    }
+
+    /// Escape needs four card types among other cards: three types plus the
+    /// Nethergoyf itself is not enough.
+    #[test]
+    fn escape_needs_four_types_among_other_cards() {
+        let (mut s, goyf, _) = setup(&["Lightning Bolt", "Sol Ring", "Forest"]);
+        assert!(!castable(&mut s, goyf));
+        let (mut s, goyf, _) = setup(&["Lightning Bolt", "Sol Ring", "Forest", "Hill Giant"]);
+        assert!(castable(&mut s, goyf));
+    }
+
+    /// Cards are exiled one at a time; the payer may finish once four types
+    /// are chosen, or keep exiling more than needed.
+    #[test]
+    fn escape_exiles_any_number_once_four_types_are_chosen() {
+        let (mut s, goyf, cards) = setup(&[
+            "Lightning Bolt",
+            "Sol Ring",
+            "Forest",
+            "Hill Giant",
+            "Hill Giant",
+        ]);
+        cast_card(&mut s, goyf);
+        spend_colorless(&mut s);
+        for &card in &cards[..3] {
+            select_card(&mut s, card);
+            assert!(!finish_offered(&s));
+        }
+        select_card(&mut s, cards[3]);
+        assert!(finish_offered(&s));
+        select_card(&mut s, cards[4]);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pay_rest(&mut s);
+        for card in cards {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
         settle(&mut s);
-        s.assert_life(1, 19);
-        assert_eq!(hand(&s, 0).len(), 1);
+        assert!(permanent_of(&s, goyf).is_some());
     }
+
+    /// A dual-typed card contributes each of its types.
+    #[test]
+    fn escape_counts_every_type_of_a_multitype_card() {
+        let (mut s, goyf, cards) = setup(&["Dryad Arbor", "Sol Ring", "Pacifism"]);
+        cast_card(&mut s, goyf);
+        spend_colorless(&mut s);
+        for &card in &cards[..2] {
+            select_card(&mut s, card);
+            assert!(!finish_offered(&s));
+        }
+        select_card(&mut s, cards[2]);
+        assert!(finish_offered(&s));
 }

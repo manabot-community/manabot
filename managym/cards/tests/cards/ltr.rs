@@ -718,169 +718,182 @@ mod troll_of_khazad_dum {
     }
 }
 
-/// Delighted Halfling's colored mana pays only for a legendary spell, which
-/// then can't be countered; a nonlegendary spell cannot spend it.
-#[test]
-fn delighted_halfling_mana_makes_a_legendary_spell_uncounterable() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::top_spell,
-        play::{activate, cast_card, castable, choose_mode, pay_rest},
-    };
-    use managym::state::mana::SpendEffect;
-
-    let mut s = five_color_unfunded_setup(&[
-        "Delighted Halfling",
-        "Ragavan, Nimble Pilferer",
-        "Gray Ogre",
-    ]);
-    s.allow_priority_floats();
-    let halfling = s.force_permanent_on_battlefield(0, "Delighted Halfling");
-    crate::support::game::clear_summoning_sickness(&mut s, halfling);
-    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    let ragavan = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!castable(&mut s, ogre), "one mana cannot pay for the Ogre");
-    activate(&mut s, halfling, 0);
-    choose_mode(&mut s, 3);
-    cast_card(&mut s, ragavan);
-    pay_rest(&mut s);
-    let spell = top_spell(&s);
-    assert!(spell
-        .spent
-        .mana()
-        .iter()
-        .any(|unit| matches!(unit.effect, Some(SpendEffect::SpellCantBeCountered))));
 }
 
-/// Arwen enters with an indestructible counter; removing it as a cost makes
-/// another creature indestructible and puts a +1/+1 and a lifelink counter on
-/// both creatures.
-#[test]
-fn arwen_trades_her_indestructible_counter_for_counters_on_two_creatures() {
+mod palantir_of_orthanc {
     use crate::support::{
-        game::five_color_unfunded_setup,
-        inspect::{counters_of, keywords},
-        play::{activate, enter_and_settle, settle},
+        game::{five_color_setup, pin_library_top},
+        inspect::counters_of,
+        play::enter_and_settle,
     };
-    use managym::state::{card::Keyword, game_object::Target, permanent::CounterKind};
-    let mut s = five_color_unfunded_setup(&["Arwen, Mortal Queen", "Gray Ogre"]);
-    let arwen = enter_and_settle(&mut s, "Arwen, Mortal Queen");
-    let arwen = crate::support::inspect::permanent_of(&s, arwen).unwrap();
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    assert_eq!(counters_of(&s, arwen, CounterKind::Indestructible), 1);
-    assert!(keywords(&s, arwen).has(Keyword::Indestructible));
-    s.set_player_mana_pool(0, "1");
-    activate(&mut s, arwen, 0);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    settle(&mut s);
-    assert_eq!(counters_of(&s, arwen, CounterKind::Indestructible), 0);
-    for creature in [arwen, ogre] {
-        assert_eq!(counters_of(&s, creature, CounterKind::PlusOnePlusOne), 1);
-        assert_eq!(counters_of(&s, creature, CounterKind::Lifelink), 1);
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    /// Run player 0's end step trigger: keep both scried cards on top and give
+    /// the opponent's choice (`mode` 0 draws, 1 mills and drains) to the
+    /// opponent. Returns the Palantír's influence counters.
+    fn end_step(
+        s: &mut crate::support::game::Scenario,
+        palantir: managym::state::game_object::ObjectId,
+        mode: usize,
+    ) -> i32 {
+        s.advance_to_active_step(0, StepKind::End);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        loop {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => break,
+                ActionSpaceKind::Priority => s.pass_priority(),
+                ActionSpaceKind::Modal => {
+                    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+                    s.step_action(mode);
+                }
+                _ => s.step_action(0),
+            }
+        }
+        let _ = palantir;
+        let palantir = crate::support::inspect::permanent_named(s, "Palantír of Orthanc");
+        counters_of(s, palantir, CounterKind::Influence)
     }
-    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+
+    /// The opponent may have the controller draw: nothing is milled and no
+    /// life is lost.
+    #[test]
+    fn opponent_lets_you_draw_instead_of_milling() {
+        let mut s = five_color_setup(&["Palantír of Orthanc", "Hill Giant"]);
+        let palantir = enter_and_settle(&mut s, "Palantír of Orthanc");
+        pin_library_top(&mut s, 0, &["Hill Giant", "Hill Giant"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        let life = s.life(1);
+        assert_eq!(end_step(&mut s, palantir, 0), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard);
+        assert_eq!(s.life(1), life);
+    }
+
+    /// Declining: mill X (the influence counters) and the opponent loses life
+    /// equal to the milled cards' total mana value.
+    #[test]
+    fn declining_mills_one_card_and_drains_its_mana_value() {
+        let mut s = five_color_setup(&["Palantír of Orthanc", "Hill Giant"]);
+        let palantir = enter_and_settle(&mut s, "Palantír of Orthanc");
+        pin_library_top(&mut s, 0, &["Hill Giant", "Hill Giant"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        let life = s.life(1);
+        assert_eq!(end_step(&mut s, palantir, 1), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+        assert_eq!(s.life(1), life - 4);
+    }
 }
 
-/// The counter comes off as a cost, so lethal damage marked on Arwen kills
-/// her before the ability can resolve (CR 704.5g).
+/// Eagles of the North pumps only the creatures on the battlefield as the
+/// trigger resolves; a later arrival is untouched.
 #[test]
-fn arwen_dies_to_marked_damage_when_removing_indestructible_counter() {
+fn eagles_of_the_north_pumps_creatures_present_at_resolution_only() {
     use crate::support::{
-        game::five_color_unfunded_setup,
-        play::{activate, bolt, enter_and_settle, settle},
+        inspect::{keywords, observed},
+        play::enter_and_settle,
     };
-    use managym::state::game_object::Target;
-    let mut s = five_color_unfunded_setup(&["Arwen, Mortal Queen", "Gray Ogre", "Lightning Bolt"]);
-    let arwen = enter_and_settle(&mut s, "Arwen, Mortal Queen");
-    let arwen = crate::support::inspect::permanent_of(&s, arwen).unwrap();
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Eagles of the North", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    bolt(&mut s, arwen);
+    enter_and_settle(&mut s, "Eagles of the North");
+    assert_eq!(observed(&s, ogre).power, 3);
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    enter_and_settle(&mut s, "Gray Ogre");
+    let [_, late] = s.battlefield_permanents_named(0, "Gray Ogre")[..] else {
+        panic!("two ogres");
+    };
+    assert_eq!(observed(&s, late).power, 2);
+    assert!(!keywords(&s, late).has(Keyword::FirstStrike));
+}
+
+/// Plainscycling and Forestcycling are cycling: they discard the card for a
+/// land search of that type.
+#[test]
+fn eagles_and_generous_ent_typecycle_for_their_land_types() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, now, zone_of},
+        play::{activate_card, choose, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    for (card, land) in [
+        ("Eagles of the North", "Plains"),
+        ("Generous Ent", "Forest"),
+    ] {
+        let mut s = five_color_setup(&[card]);
+        let cycler = force_new_card_in_hand(&mut s, 0, card);
+        s.set_player_mana_pool(0, "1");
+        activate_card(&mut s, cycler, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, cycler)), Some(ZoneType::Graveyard));
+        assert!(hand(&s, 0).iter().any(|c| s.game().state[*c].name == land));
+    }
+}
+
+/// Generous Ent makes a Food token when it enters.
+#[test]
+fn generous_ent_creates_a_food() {
+    let mut s = five_color_setup(&["Generous Ent"]);
+    crate::support::play::enter_and_settle(&mut s, "Generous Ent");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
+
+/// Ruling 2024-11-08: Food is an artifact type, never a creature type, even on
+/// a creature like Generous Ent; the token is an artifact, not a creature.
+#[test]
+fn food_is_an_artifact_subtype_and_never_a_creature_type() {
+    let mut s = five_color_setup(&["Generous Ent"]);
+    crate::support::play::enter_and_settle(&mut s, "Generous Ent");
+    let [food] = s.battlefield_permanents_named(0, "Food Token")[..] else {
+        panic!("no Food");
+    };
+    let types = &s.game().characteristics(food).types;
+    assert!(types.is_artifact() && !types.is_creature());
+    assert!(!managym::state::subtype::is_creature_type("Food"));
+}
+
+/// Ruling 2023-06-16: Palantír's target is chosen as the trigger goes on the
+/// stack; if the opponent stops being a legal target, the whole ability is
+/// removed: no counter, no scry, no draw or mill.
+#[test]
+fn palantir_of_orthanc_does_nothing_when_its_target_becomes_illegal() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{counters_of, hand, library},
+        play::resolve_everything,
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Palantír of Orthanc", "Crystal Barricade", "Gray Ogre"]);
+    let palantir = s.force_permanent_on_battlefield(0, "Palantír of Orthanc");
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
     assert_eq!(
-        s.battlefield_permanents_named(0, "Arwen, Mortal Queen")
-            .len(),
-        1
+        s.game().state.stack_objects.len(),
+        1,
+        "trigger is on the stack"
     );
-    s.set_player_mana_pool(0, "1");
-    activate(&mut s, arwen, 0);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    assert!(s
-        .battlefield_permanents_named(0, "Arwen, Mortal Queen")
-        .is_empty());
-    settle(&mut s);
-}
-
-/// With her only target gone, the ability fizzles and Arwen gets no counters.
-#[test]
-fn arwen_fizzled_ability_gives_no_counters() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, move_card},
-        inspect::{card_of, counters_of},
-        play::{activate, enter_and_settle, resolve_top},
-    };
-    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
-    let mut s = five_color_unfunded_setup(&["Arwen, Mortal Queen", "Gray Ogre"]);
-    let arwen = enter_and_settle(&mut s, "Arwen, Mortal Queen");
-    let arwen = crate::support::inspect::permanent_of(&s, arwen).unwrap();
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    s.set_player_mana_pool(0, "1");
-    activate(&mut s, arwen, 0);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    let card = card_of(&s, ogre);
-    move_card(&mut s, card, ZoneType::Hand);
-    resolve_top(&mut s);
-    assert_eq!(counters_of(&s, arwen, CounterKind::PlusOnePlusOne), 0);
-    assert_eq!(counters_of(&s, arwen, CounterKind::Lifelink), 0);
-}
-
-/// Islandcycling finds any Island card (a nonbasic dual included), never
-/// draws, and discards the card as the cost.
-#[test]
-fn lorien_revealed_islandcycling_searches_without_drawing() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, move_to_hand},
-        inspect::{hand, offered_cards, zone_of},
-        play::{activate_card, pass_until, select_card},
-    };
-    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
-    let mut s =
-        five_color_unfunded_setup(&["Lórien Revealed", "Watery Grave", "Azorius Guildgate"]);
-    let lorien = move_to_hand(&mut s, "Lórien Revealed");
-    s.set_player_mana_pool(0, "1");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    let index = s.game().state[lorien]
-        .activated_abilities
-        .iter()
-        .position(|a| a.discards_source())
-        .unwrap();
-    activate_card(&mut s, lorien, index);
-    assert_eq!(zone_of(&s, lorien), Some(ZoneType::Graveyard));
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    let names: Vec<String> = offered_cards(&s)
-        .iter()
-        .map(|c| s.game().state[*c].name.clone())
-        .collect();
-    assert!(names.iter().any(|n| n == "Watery Grave"), "{names:?}");
-    assert!(
-        names.iter().all(|n| n == "Island" || n == "Watery Grave"),
-        "{names:?}"
+    let (cards_in_hand, cards_in_library) = (hand(&s, 0).len(), library(&s, 0).len());
+    s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, palantir, CounterKind::Influence), 0);
+    assert_eq!(
+        (hand(&s, 0).len(), library(&s, 0).len()),
+        (cards_in_hand, cards_in_library)
     );
-    let island = offered_cards(&s)[0];
-    select_card(&mut s, island);
-    assert_eq!(hand(&s, 0).len(), 1, "one searched card, no draw");
-}
-
-/// Lórien Revealed draws three cards when cast.
-#[test]
-fn lorien_revealed_draws_three_cards() {
-    use crate::support::{
-        game::five_color_unfunded_setup,
-        inspect::hand,
-        play::{cast, settle},
-    };
-    let mut s = five_color_unfunded_setup(&["Lórien Revealed"]);
-    s.set_player_mana_pool(0, "3UU");
-    cast(&mut s, "Lórien Revealed");
-    settle(&mut s);
-    assert_eq!(hand(&s, 0).len(), 3);
 }

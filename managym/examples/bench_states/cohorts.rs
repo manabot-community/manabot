@@ -50,4 +50,5 @@ cohorts! {
     cube_spells => "cube_spells.rs",
     cube_triggers => "cube_triggers.rs",
     elemental_combat => "elemental_combat.rs",
+    cube_creatures => "cube_creatures.rs",
 }

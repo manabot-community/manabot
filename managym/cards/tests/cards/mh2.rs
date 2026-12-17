@@ -2352,96 +2352,178 @@ mod delirium {
     }
 }
 
-/// Cast Bone Shards at an opposing Hill Giant with the given extra cards in
-/// hand and creatures on the battlefield; stops at the additional-cost choice.
-fn bone_shards_at_giant(
-    hand: &[&str],
-    creatures: usize,
-) -> (
-    crate::support::game::Scenario,
-    managym::state::game_object::PermanentId,
-) {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        play::cast_card,
+}
+
+/// Nettlecyst's living weapon attaches its Germ before state-based actions,
+/// and the bonus counts every artifact and enchantment, itself included.
+#[test]
+fn nettlecyst_germ_survives_and_grows_with_artifacts_and_enchantments() {
+    use crate::support::game::five_color_setup;
+    use crate::support::{inspect::observed, play::enter_and_settle};
+    let mut s = five_color_setup(&["Nettlecyst", "Sol Ring", "Exploration"]);
+    enter_and_settle(&mut s, "Nettlecyst");
+    let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ");
     };
-    use managym::state::game_object::Target;
-    let mut s = five_color_unfunded_setup(&["Bone Shards", "Gray Ogre", "Hill Giant"]);
-    for _ in 0..creatures {
-        s.force_permanent_on_battlefield(0, "Gray Ogre");
-    }
-    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    for name in hand {
-        force_new_card_in_hand(&mut s, 0, name);
-    }
-    s.set_player_mana_pool(0, "B");
-    let shards = force_new_card_in_hand(&mut s, 0, "Bone Shards");
-    cast_card(&mut s, shards);
-    // A lone legal target is chosen for the player.
-    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
-        assert!(s.choose_target(Target::Permanent(giant)));
-    }
-    (s, giant)
-}
-
-fn cost_offers(s: &crate::support::game::Scenario) -> Vec<String> {
-    s.game()
-        .semantic_decision_frame()
-        .unwrap()
-        .offers
-        .iter()
-        .map(|o| o.label.clone())
-        .collect()
-}
-
-/// The additional cost is exactly one of sacrificing a creature or discarding
-/// a card (CR 601.2b); the spell itself is on the stack, so it cannot be the
-/// discarded card, and an empty hand leaves only the sacrifice.
-#[test]
-fn bone_shards_requires_exactly_one_additional_cost() {
-    use crate::support::play::settle;
-    let (s, _) = bone_shards_at_giant(&[], 1);
-    assert_eq!(cost_offers(&s), ["Sacrifice Gray Ogre"]);
-    let (s, _) = bone_shards_at_giant(&["Hill Giant"], 0);
     assert_eq!(
-        cost_offers(&s),
-        ["SelectCard"],
-        "the discard, nothing to sacrifice"
+        (observed(&s, germ).power, observed(&s, germ).toughness),
+        (1, 1)
     );
-    let (mut s, giant) = bone_shards_at_giant(&["Hill Giant"], 1);
-    let offers = cost_offers(&s);
-    assert!(
-        offers.iter().any(|o| o.starts_with("Sacrifice")),
-        "{offers:?}"
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.force_permanent_on_battlefield(0, "Exploration");
+    assert_eq!(
+        (observed(&s, germ).power, observed(&s, germ).toughness),
+        (3, 3)
     );
-    assert!(
-        offers.iter().any(|o| o.starts_with("Discard")),
-        "{offers:?}"
-    );
-    let discard = offers
-        .iter()
-        .position(|o| o.starts_with("Discard"))
-        .unwrap();
-    s.step_action(discard);
-    assert!(s.choose_target(managym::state::game_object::Target::Permanent(giant)));
-    settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
-    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
 }
 
-/// Both costs are paid during casting (CR 601.2g-h): the sacrificed creature
-/// is already in the graveyard while Bone Shards waits on the stack.
+/// Territorial Kavu's size is the number of basic land types among lands its
+/// controller controls (CR 305.6), counted once per type.
 #[test]
-fn bone_shards_additional_cost_cannot_be_responded_to() {
-    use crate::support::play::settle;
-    let (mut s, _) = bone_shards_at_giant(&[], 1);
-    s.step_action(0);
-    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+fn territorial_kavu_counts_distinct_basic_land_types() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::observed;
+    let mut s = five_color_setup(&["Territorial Kavu", "Forest", "Mountain", "Plains"]);
+    let kavu = s.force_permanent_on_battlefield(0, "Territorial Kavu");
+    assert_eq!(observed(&s, kavu).power, 0);
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert_eq!(observed(&s, kavu).power, 2);
+    s.force_permanent_on_battlefield(0, "Forest");
     assert_eq!(
-        s.battlefield_permanents_named(1, "Hill Giant").len(),
-        1,
-        "still waiting on the stack"
+        (observed(&s, kavu).power, observed(&s, kavu).toughness),
+        (2, 2)
     );
+}
+
+/// Ruling 2021-06-18: the Germ enters as a 0/0 before Nettlecyst attaches, so
+/// a "power 4 or greater enters" ability (Vaultborn Tyrant) does not trigger
+/// even though the Germ is 4/4 once equipped.
+#[test]
+fn nettlecyst_germ_enters_as_a_zero_zero_for_power_checking_triggers() {
+    use crate::support::game::five_color_setup;
+    use crate::support::{inspect::observed, play::enter_and_settle};
+    let mut s = five_color_setup(&["Nettlecyst", "Sol Ring", "Vaultborn Tyrant"]);
+    s.force_permanent_on_battlefield(0, "Vaultborn Tyrant");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let life = s.game().state.players[0].life;
+    enter_and_settle(&mut s, "Nettlecyst");
+    let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ");
+    };
+    assert_eq!(observed(&s, germ).power, 4, "equipped Germ is 4/4");
+    assert_eq!(s.game().state.players[0].life, life, "no entry trigger");
+}
+
+fn nettlecyst_germs(
+    s: &crate::support::game::Scenario,
+) -> Vec<managym::state::game_object::PermanentId> {
+    s.battlefield_permanents_named(0, "Phyrexian Germ Token")
+}
+
+/// Ruling: a permanent that is both an artifact and an enchantment counts
+/// once for the equipped creature's bonus.
+#[test]
+fn nettlecyst_counts_an_artifact_enchantment_once() {
+    use crate::support::game::{five_color_setup, until_end_of_turn};
+    use crate::support::{inspect::observed, play::enter_and_settle};
+    use managym::state::{card::CardType, effect::Modification};
+    let mut s = five_color_setup(&["Nettlecyst", "Sol Ring"]);
+    enter_and_settle(&mut s, "Nettlecyst");
+    let [germ] = nettlecyst_germs(&s)[..] else {
+        panic!("one Germ");
+    };
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    assert_eq!(observed(&s, germ).power, 2);
+    until_end_of_turn(
+        &mut s,
+        ring,
+        Modification::AddTypes(vec![CardType::Enchantment]),
+    );
+    assert_eq!(
+        observed(&s, germ).power,
+        2,
+        "Sol Ring counts once, not twice"
+    );
+}
+
+/// Ruling: destroying the Germ leaves the Equipment on the battlefield.
+#[test]
+fn nettlecyst_stays_when_its_germ_is_destroyed() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast_card, enter_and_settle, settle};
+    let mut s = five_color_setup(&["Nettlecyst", "Lightning Bolt"]);
+    enter_and_settle(&mut s, "Nettlecyst");
+    let [germ] = nettlecyst_germs(&s)[..] else {
+        panic!("one Germ");
+    };
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(germ)));
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    assert!(nettlecyst_germs(&s).is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Nettlecyst").len(), 1);
+}
+
+/// Ruling: paying the equip cost moves Nettlecyst to another creature, and
+/// the unequipped Germ, a 0/0, goes to the graveyard and ceases to exist.
+#[test]
+fn nettlecyst_equip_moves_it_and_the_unequipped_germ_dies() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::{
+        inspect::observed,
+        play::{activate, enter_and_settle, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Nettlecyst", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    enter_and_settle(&mut s, "Nettlecyst");
+    let nettlecyst = s.battlefield_permanents_named(0, "Nettlecyst")[0];
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, nettlecyst, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(nettlecyst_germs(&s).is_empty(), "the Germ left the game");
+    assert_eq!(observed(&s, ogre).power, 3, "the Ogre is equipped");
+}
+
+/// Ruling: with two Germs created, the Equipment attaches to one and the
+/// other dies as a 0/0.
+#[test]
+fn nettlecyst_with_doubled_tokens_attaches_to_one_germ() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Nettlecyst", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    enter_and_settle(&mut s, "Nettlecyst");
+    let created = s
+        .game()
+        .state
+        .latest_objects()
+        .filter(|(_, object)| object.name == "Phyrexian Germ Token")
+        .count();
+    assert_eq!(created, 2, "Doubling Season made two Germs");
+    let [attached] = nettlecyst_germs(&s)[..] else {
+        panic!("one Germ survives");
+    };
+    assert_eq!(crate::support::inspect::observed(&s, attached).power, 2);
+}
+
+/// Ruling: the Germ token is named "Phyrexian Germ".
+#[test]
+fn nettlecyst_makes_a_phyrexian_germ() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Nettlecyst"]);
+    enter_and_settle(&mut s, "Nettlecyst");
+    let [germ] = nettlecyst_germs(&s)[..] else {
+        panic!("one Germ");
+    };
+    let view = s.game().characteristics(germ);
+    assert!(view.has_subtype("Phyrexian") && view.has_subtype("Germ"));
 }

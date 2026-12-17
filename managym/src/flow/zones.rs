@@ -611,6 +611,7 @@ impl Game {
                     };
                     reveals.push(Effect::OptionalPayment {
                         cost: Box::new(PaymentCost::Mana(ManaCost::default())),
+                        repeat: false,
                         if_paid: vec![
                             Effect::Reveal {
                                 what: ObjectSelector::This,
@@ -637,7 +638,26 @@ impl Game {
 
     /// CR 101.2, 121.3: whether `player` can draw at all.
     pub(crate) fn can_draw_cards(&self, player: PlayerId) -> bool {
-        !self.player_has(player, &Modification::CantDraw)
+        self.remaining_draws_this_turn(player) != Some(0)
+    }
+
+    /// CR 121.2b, 121.3: how many more cards `player` may draw this turn,
+    /// or `None` when no rule caps their draws. Draws already made count
+    /// against a cap that arrives later.
+    pub(crate) fn remaining_draws_this_turn(&self, player: PlayerId) -> Option<u32> {
+        if self.player_has(player, &Modification::CantDraw) {
+            return Some(0);
+        }
+        let capped = |modification: &Modification| match modification {
+            Modification::CantDrawMoreThan(limit) => Some(u32::from(*limit)),
+            _ => None,
+        };
+        let from_effects = self
+            .player_effects(player)
+            .filter_map(|effect| capped(&effect.modification));
+        let from_statics = self.static_player_cap(player, capped);
+        let limit = from_effects.chain(from_statics).min()?;
+        Some(limit.saturating_sub(self.state.turn.history[player.0].cards_drawn))
     }
 
     /// An instruction for each player to draw some number of cards, replaced
@@ -1910,9 +1930,27 @@ impl Game {
                     .effects
                     .on(prior_object)
                     .filter(|record| {
+                        if let Modification::GrantStatic(ability) = &record.modification {
+                            // These abilities function only on the stack (CR 113.6).
+                            return !matches!(
+                                **ability,
+                                StaticAbility::CantBeCountered | StaticAbility::CantBeCopied
+                            );
+                        }
                         matches!(
                             record.modification,
-                            Modification::AddKeywords(_) | Modification::GrantTriggered(_)
+                            Modification::AddKeywords(_)
+                                | Modification::GrantTriggered(_)
+                                | Modification::AddTypes(_)
+                                | Modification::AddSubtypes(_)
+                                | Modification::SetTypes { .. }
+                                | Modification::LoseAllAbilities
+                                | Modification::GrantActivated(_)
+                                | Modification::RemoveTypes(_)
+                                | Modification::AddColors(_)
+                                | Modification::SetColors(_)
+                                | Modification::SetBasePt { .. }
+                                | Modification::ModifyPt { .. }
                         )
                     })
                     .map(|record| ContinuousEffect {

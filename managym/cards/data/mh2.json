@@ -539,6 +539,79 @@
     "text_box": "If it's your turn, you may sacrifice a Mountain rather than pay this spell's mana cost.\nMine Collapse deals 5 damage to target creature or planeswalker."
   },
   {
+    "key": "mh2.nettlecyst",
+    "scryfall_id": "4a0bb5dc-75a6-4bd6-81f8-611197fb0fba",
+    "name": "Nettlecyst",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.phyrexian_germ_0_0_b", "count": 1},
+            {"effect": "Attach", "attachment": "This", "what": "CreatedThisWay"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_types_any": ["Artifact", "Enchantment"]
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_types_any": ["Artifact", "Enchantment"]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Living weapon (When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it.)\nEquipped creature gets +1/+1 for each artifact and/or enchantment you control.\nEquip {2}"
+  },
+  {
     "key": "mh2.power_depot",
     "scryfall_id": "032eba04-0a63-4823-85e1-64861330a8d7",
     "name": "Power Depot",
@@ -1023,6 +1096,84 @@
       }
     ],
     "text_box": "Split second (As long as this spell is on the stack, players can't cast spells or activate abilities that aren't mana abilities.)\nTarget player sacrifices a creature of their choice."
+  },
+  {
+    "key": "mh2.territorial_kavu",
+    "scryfall_id": "2605df98-0b02-4aab-bc36-01e93c693743",
+    "name": "Territorial Kavu",
+    "mana_cost": "{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Kavu"],
+    "power": 0,
+    "toughness": 0,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {"effect": "Discard"},
+                  {
+                    "effect": "If",
+                    "condition": {"if": "CardsThisWayMatch"},
+                    "then": [{"effect": "DrawCards", "count": 1}]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
+                    "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                },
+                "property": "BasicLandTypes",
+                "aggregate": "Distinct"
+              },
+              "toughness": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                },
+                "property": "BasicLandTypes",
+                "aggregate": "Distinct"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Domain — Territorial Kavu's power and toughness are each equal to the number of basic land types among lands you control.\nWhenever this creature attacks, choose one —\n• Discard a card. If you do, draw a card.\n• Exile up to one target card from a graveyard."
   },
   {
     "key": "mh2.tireless_provisioner",

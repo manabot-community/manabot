@@ -672,6 +672,7 @@ fn play_permission_description(play: &StaticPlay) -> String {
         lands_enter_tapped: _,
         warped: _,
         sorcery_only: _,
+        entry_modifications: _,
     } = terms;
     let verb = if *play_lands { "play" } else { "cast" };
     let noun = if *play_lands { "cards" } else { "spells" };
@@ -833,6 +834,7 @@ fn push_play_riders(text: &mut String, terms: &PlayTerms) {
         enters_with,
         lands_enter_tapped,
         warped,
+        entry_modifications,
         ..
     } = terms;
     if *one_of {
@@ -858,6 +860,15 @@ fn push_play_riders(text: &mut String, terms: &PlayTerms) {
     }
     if *warped {
         text.push_str(". It is a warped card");
+    }
+    for modification in entry_modifications {
+        text.push_str(". As it enters, ");
+        text.push_str(&continuous_description_in(
+            TriggerText::symbolic("permanent"),
+            &ObjectSelector::Moved,
+            modification,
+            EffectDuration::Indefinite,
+        ));
     }
 }
 

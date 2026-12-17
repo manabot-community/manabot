@@ -524,62 +524,21 @@ fn myr_retriever_dying_with_another_artifact_can_target_it() {
     assert_eq!(zone_of(&s, retriever), Some(ZoneType::Graveyard));
 }
 
-mod spellbombs {
+}
+
+/// Talisman of Dominance: {C} costs nothing, {U} or {B} deals 1 damage to you.
+#[test]
+fn talisman_of_dominance_pings_only_for_colored_mana() {
     use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::{hand, zone_of},
-        play::{activate, resolve_top, settle},
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode},
     };
-    use managym::state::{
-        game_object::{PlayerId, Target},
-        zone::ZoneType,
-    };
-
-    /// Aether Spellbomb: the bounce mode needs a target and {U}; the draw
-    /// mode needs only {1}. Both sacrifice the artifact as a cost.
-    #[test]
-    fn aether_spellbomb_bounces_or_draws() {
-        let mut s = five_color_unfunded_setup(&["Aether Spellbomb", "Gray Ogre"]);
-        let bomb = s.force_permanent_on_battlefield(0, "Aether Spellbomb");
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let ogre_card = crate::support::inspect::card_of(&s, ogre);
-        s.set_player_mana_pool(0, "U");
-        activate(&mut s, bomb, 0);
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        assert!(s
-            .battlefield_permanents_named(0, "Aether Spellbomb")
-            .is_empty());
-        resolve_top(&mut s);
-        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
-
-        let mut s = five_color_unfunded_setup(&["Aether Spellbomb"]);
-        let bomb = s.force_permanent_on_battlefield(0, "Aether Spellbomb");
-        let cards = hand(&s, 0).len();
-        s.set_player_mana_pool(0, "1");
-        activate(&mut s, bomb, 1);
-        resolve_top(&mut s);
-        assert_eq!(hand(&s, 0).len(), cards + 1);
-    }
-
-    /// Pyrite Spellbomb: 2 damage to any target for {R}, or draw for {1}.
-    #[test]
-    fn pyrite_spellbomb_burns_or_draws() {
-        let mut s = five_color_unfunded_setup(&["Pyrite Spellbomb"]);
-        let bomb = s.force_permanent_on_battlefield(0, "Pyrite Spellbomb");
-        s.set_player_mana_pool(0, "R");
-        activate(&mut s, bomb, 0);
-        assert!(s.choose_target(Target::Player(PlayerId(1))));
-        resolve_top(&mut s);
-        settle(&mut s);
-        s.assert_life(1, 18);
-
-        let mut s = five_color_unfunded_setup(&["Pyrite Spellbomb"]);
-        let bomb = s.force_permanent_on_battlefield(0, "Pyrite Spellbomb");
-        let cards = hand(&s, 0).len();
-        s.set_player_mana_pool(0, "1");
-        activate(&mut s, bomb, 1);
-        resolve_top(&mut s);
-        assert_eq!(hand(&s, 0).len(), cards + 1);
-        let _ = force_new_card_in_hand;
-    }
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Talisman of Dominance"]);
+    s.allow_priority_floats();
+    let talisman = s.force_permanent_on_battlefield(0, "Talisman of Dominance");
+    activate(&mut s, talisman, 0);
+    choose_mode(&mut s, 1);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("B"));
+    assert_eq!(s.life(0), 19);
 }

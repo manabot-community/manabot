@@ -8343,3 +8343,64 @@ fn input_projects_venture_choice_and_room_trigger() {
         );
     }
 }
+
+#[test]
+fn mana_split_projects_remaining_and_chosen_colors() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::mana::{Color, Colors},
+    };
+
+    let mut root = priority_fixture(&[]);
+    root.run_frame(EffectFrame::new(
+        PlayerId(0),
+        vec![Effect::AddManaCombination {
+            amount: 4.into(),
+            colors: Colors::from(Color::COLORS),
+            restriction: None,
+        }],
+    ));
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+
+    let pick = |game: &Game, index: usize| {
+        let mut next = game.fork_unobserved();
+        next.execute_decision_action(&game.action_space().unwrap().actions[index])
+            .unwrap();
+        next.publish_action_space(next.suspended_decision_action_space().unwrap());
+        next
+    };
+    let white = pick(&root, 0);
+    let ww = pick(&white, 0);
+    let wu = pick(&white, 1);
+    let uu = pick(&pick(&root, 1), 0);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        for frames in [false, true] {
+            let check = |game: &Game, remaining, chosen| {
+                let input = project_for_player(game, viewer, 64, frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                let actions = game.action_space().unwrap();
+                let count = if actions.player == Some(viewer) {
+                    actions.actions.len()
+                } else {
+                    0
+                };
+                assert_eq!(offers(&input).count(), count);
+                assert_eq!(input.ask.remaining, Some(remaining));
+                let NodeData::Turn(turn) = &input.nodes[input.turn].data else {
+                    panic!()
+                };
+                assert_eq!(turn.remaining, remaining);
+                let mut expected = vec![AskTerm::AddMana.word()];
+                expected.extend(program(&Mana::parse(chosen)).unwrap());
+                expected.extend(number(remaining));
+                assert_eq!(ask_text(&input), expected);
+                input
+            };
+            check(&root, 4, "");
+            assert_ne!(check(&white, 3, "W"), check(&ww, 2, "WW"));
+            assert_ne!(check(&wu, 2, "WU"), check(&uu, 2, "UU"));
+        }
+    }
+}

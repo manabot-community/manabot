@@ -2808,10 +2808,13 @@ impl ActivatedAbilityDefinition {
         });
         let (predicate, count) = exiles.next()?;
         (exiles.next().is_none()
-            && !self
-                .costs
-                .iter()
-                .any(|cost| matches!(cost, PaymentCost::ExileFromGraveyardSymbols { .. }))
+            && !self.costs.iter().any(|cost| {
+                matches!(
+                    cost,
+                    PaymentCost::ExileFromGraveyardSymbols { .. }
+                        | PaymentCost::ExileFromGraveyardCardTypes { .. }
+                )
+            })
             && *predicate == CardPredicate::default())
         .then_some(count)
     }

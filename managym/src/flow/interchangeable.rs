@@ -785,6 +785,7 @@ impl<'a> ReferenceCensus<'a> {
             meld_partner,
             abilities_lost: _,
             dealt_damage_this_turn: _,
+            saddled: _,
             power: _,
             toughness: _,
             counters: _,
@@ -1436,6 +1437,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Forage { .. }
             | CostComponent::ExileFromGraveyard { .. }
             | CostComponent::ExileFromGraveyardSymbols { .. }
+            | CostComponent::ExileFromGraveyardCardTypes { .. }
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)
             | CostComponent::LifeForMana(_)
@@ -1486,6 +1488,7 @@ impl<'a> ReferenceCensus<'a> {
             receipt,
             if_paid: _,
             if_declined: _,
+            repeats: _,
             entry,
             spends,
             counters_on_decline,
@@ -1515,6 +1518,7 @@ impl<'a> ReferenceCensus<'a> {
             copiable_ability: _,
             batch,
             iteration,
+            mana_split: _,
             remembered,
             inherited_from: _,
             source_transforms: _,
@@ -1526,6 +1530,7 @@ impl<'a> ReferenceCensus<'a> {
             triggering_modes: _,
             announced_costs: _,
             x: _,
+            times_paid: _,
             spent,
             excess_damage: _,
             chosen_value: _,

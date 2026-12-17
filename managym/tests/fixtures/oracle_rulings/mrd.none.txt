@@ -7,3 +7,4 @@ mrd.viridian_joiner
 mrd.thoughtcast
 mrd.aether_spellbomb
 mrd.pyrite_spellbomb
+mrd.talisman_of_dominance

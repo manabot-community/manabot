@@ -159,6 +159,14 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             color: *color,
             min_symbols: *min_symbols,
         }),
+        CostComponent::ExileFromGraveyardCardTypes {
+            predicate,
+            min_types,
+            ..
+        } => Ok(PaymentCost::ExileFromGraveyardCardTypes {
+            predicate: predicate.clone(),
+            min_types: *min_types,
+        }),
         CostComponent::Forage { .. } => Ok(PaymentCost::Forage),
         CostComponent::Behold {
             predicate,
@@ -747,6 +755,18 @@ impl<'game> Projection<'game> {
                 symbols: 0,
             })?;
             self.remaining = Some(i32::from(min_symbols.saturating_sub(*symbols)));
+        } else if let CostComponent::ExileFromGraveyardCardTypes {
+            predicate,
+            min_types,
+            types,
+        } = component
+        {
+            self.ask_text = program(&CostComponent::ExileFromGraveyardCardTypes {
+                predicate: predicate.clone(),
+                min_types: *min_types,
+                types: Default::default(),
+            })?;
+            self.remaining = Some(i32::from(min_types.saturating_sub(types.len() as u8)));
         } else if matches!(component, CostComponent::ExileFromHand(_)) {
             self.ask_term = Some(AskTerm::ExileFromHand);
         } else if matches!(component, CostComponent::Unattach(_)) {
@@ -792,6 +812,7 @@ impl<'game> Projection<'game> {
                 if matches!(
                     component,
                     CostComponent::ExileFromGraveyardSymbols { .. }
+                        | CostComponent::ExileFromGraveyardCardTypes { .. }
                         | CostComponent::SacrificePower { .. }
                 ) =>
             {
@@ -2441,6 +2462,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::Forage { .. }
                     | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::ExileFromGraveyardCardTypes { .. }
                     | CostComponent::Unattach(_)
                     | CostComponent::SacrificePower { .. }
                     | CostComponent::RemoveCounters { .. }) => {

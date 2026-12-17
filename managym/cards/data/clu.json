@@ -1,0 +1,40 @@
+[
+  {
+    "key": "clu.carnage_interpreter",
+    "scryfall_id": "f6fb576e-a4a4-496b-b553-3f81cc651210",
+    "name": "Carnage Interpreter",
+    "mana_cost": "{1}{B/R}{B/R}",
+    "types": ["Creature"],
+    "subtypes": ["Devil", "Detective"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "DiscardHand", "who": "You"},
+            {"effect": "Investigate", "token": "token.clue"},
+            {"effect": "Investigate", "token": "token.clue"},
+            {"effect": "Investigate", "token": "token.clue"},
+            {"effect": "Investigate", "token": "token.clue"}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "op": "Le",
+          "right": 1
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}, {"AddKeywords": ["menace"]}]
+      }
+    ],
+    "text_box": "When this creature enters, discard your hand, then investigate four times. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nAs long as you have one or fewer cards in hand, this creature gets +2/+2 and has menace."
+  }
+]

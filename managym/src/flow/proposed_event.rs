@@ -4911,7 +4911,7 @@ impl Game {
                 .effect
                 .declared()
                 .is_some_and(|e| e.prevents_damage())
-        }) && (cant_be_prevented || !self.damage_can_be_prevented(combat))
+        }) && (cant_be_prevented || !self.damage_can_be_prevented(damage_source, combat))
         {
             // A shield counter still comes off; the damage is dealt anyway.
             candidates.retain(|candidate| {
@@ -5395,7 +5395,7 @@ impl Game {
         }
     }
 
-    fn damage_source_matches(
+    pub(super) fn damage_source_matches(
         &self,
         filter: &DamageSource,
         controller: PlayerId,
@@ -5670,7 +5670,10 @@ impl Game {
                 DamageTransform::PreventNext { then } => {
                     // Damage already reduced to zero is not dealt, so it
                     // does not use the shield up (CR 615.1a).
-                    if *amount > 0 && !*cant_be_prevented && self.damage_can_be_prevented(*combat) {
+                    if *amount > 0
+                        && !*cant_be_prevented
+                        && self.damage_can_be_prevented(*dealer, *combat)
+                    {
                         let source = candidate.identity.source;
                         if let Some(controller) = candidate.effect_controller {
                             pending.reflexive = Some(Box::new(ReflexiveTrigger {
@@ -5706,12 +5709,13 @@ impl Game {
                         *amount > 0,
                         self.prevention_counter_target(*recipient, source, *target),
                     ) {
-                        let prevented =
-                            if !*cant_be_prevented && self.damage_can_be_prevented(*combat) {
-                                std::mem::take(amount)
-                            } else {
-                                0
-                            };
+                        let prevented = if !*cant_be_prevented
+                            && self.damage_can_be_prevented(*dealer, *combat)
+                        {
+                            std::mem::take(amount)
+                        } else {
+                            0
+                        };
                         let delta = match quantity {
                             PreventionCounterAmount::Fixed(n) => (*n).min(i32::MAX as u32) as i32,
                             PreventionCounterAmount::PreventedDamage => prevented,
@@ -5728,7 +5732,10 @@ impl Game {
                     }
                 }
                 DamageTransform::PreventAndRetaliate => {
-                    if *amount > 0 && !*cant_be_prevented && self.damage_can_be_prevented(*combat) {
+                    if *amount > 0
+                        && !*cant_be_prevented
+                        && self.damage_can_be_prevented(*dealer, *combat)
+                    {
                         let source = candidate.identity.source;
                         let prevented = std::mem::take(amount);
                         pending.retaliate_damage = dealer
@@ -5770,7 +5777,7 @@ impl Game {
                 }
                 DamageTransform::PreventAndRemoveCounters { kind, then } => {
                     let unpreventable =
-                        *cant_be_prevented || !self.damage_can_be_prevented(*combat);
+                        *cant_be_prevented || !self.damage_can_be_prevented(*dealer, *combat);
                     pending.counter_removal = Some(Box::new(ReplacedCounterRemoval {
                         source: candidate.identity.source,
                         kind: *kind,

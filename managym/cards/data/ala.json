@@ -76,5 +76,49 @@
     "types": ["Sorcery"],
     "spell_effects": [{"effect": "CreateToken", "token": "token.goblin_1_1_r", "count": 2}],
     "text_box": "Create two 1/1 red Goblin creature tokens."
+  },
+  {
+    "key": "ala.tidehollow_sculler",
+    "scryfall_id": "1abecc77-07f2-43e4-8585-0a8199cdcf01",
+    "name": "Tidehollow Sculler",
+    "mana_cost": "{W}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Zombie"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "Reveal",
+              "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+            },
+            {
+              "effect": "SelectCards",
+              "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, target opponent reveals their hand and you choose a nonland card from it. Exile that card.\nWhen this creature leaves the battlefield, return the exiled card to its owner's hand."
   }
 ]

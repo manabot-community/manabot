@@ -117,10 +117,11 @@ def test_player_rule_effect_text_without_native_description(
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
     """AddChosenColor AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan
-    Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
+    CantDrawMoreThan Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
     GrantStatic GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens Regenerate RemoveTypes
-    SetBasicLandType SetChosenBasicLandType SetChosenColor SetColors SetEnchant SetName SetTypes StateBasedActionDoesntApply TriggersAdditionalTime""".split()
+    SetBasicLandType SetChosenBasicLandType SetChosenColor SetColors SetEnchant SetName SetTypes
+    SourcesDamageCantBePrevented StateBasedActionDoesntApply TriggersAdditionalTime""".split()
 )
 
 
@@ -6232,7 +6233,9 @@ def test_fae_of_wishes_opponent_sees_the_companion_but_not_the_sideboard() -> No
             break
         decision = capture_text_decision(env)
         keep = next(
-            a for a in decision.actions if "Pass" in a.description or "Keep" in a.description
+            a
+            for a in decision.actions
+            if "Pass" in a.description or "Keep" in a.description
         )
         submit_response(env, decision, keep.reference)
     assert env.current_agent_index() == 1

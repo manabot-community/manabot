@@ -135,6 +135,45 @@
     "text_box": "This artifact doesn't untap during your untap step.\n{T}: Add {C}{C}{C}.\n{4}: Untap this artifact."
   },
   {
+    "key": "ulg.memory_jar",
+    "scryfall_id": "a15d33d6-7213-4482-a1be-ac0a73644af6",
+    "name": "Memory Jar",
+    "mana_cost": "{5}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "EachPlayer",
+            "effects": [
+              {"effect": "Move", "face_down": true, "what": {"Zone": "Hand"}, "to": "Exile"},
+              {"effect": "Remember", "what": "Moved"}
+            ]
+          },
+          {"effect": "DrawCards", "who": "EachPlayer", "count": 7},
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Remembered",
+            "program": [
+              {"effect": "DiscardHand", "who": "EachPlayer"},
+              {"effect": "Move", "what": "Remembered", "to": "Hand"}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this artifact: Each player exiles all cards from their hand face down and draws seven cards. At the beginning of the next end step, each player discards their hand and returns to their hand each card they exiled this way."
+  },
+  {
     "key": "ulg.miscalculation",
     "scryfall_id": "4b4956a2-9a39-4152-9c98-70e4b2acfa26",
     "name": "Miscalculation",
