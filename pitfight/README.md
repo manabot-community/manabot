@@ -2,7 +2,7 @@
 
 Standalone WebAssembly and TypeScript bindings for 1v1 Pitfight (`managym::pitfight`), with no Python, Academy, training stack, or backend server dependencies.
 
-- Runs the exact same Rust rules engine, 250-card Crucible pool, hidden-information privacy, and `managym-snapshot-v1` replay format as native `managym`.
+- Runs the exact same Rust rules engine, default 250-card Crucible pool (or a host-supplied pool from Managym's supported catalog), `"closed"` or `"open"` build visibility, hidden-information privacy, and `managym-snapshot-v1` replay format as native `managym`.
 - Ships as one self-contained npm-compatible archive (`managym-pitfight-wasm-0.4.0.tgz`) that works in Vite/TypeScript apps, plain static HTTP pages (`package/example/index.html`), and Node.js / Worker hosts.
 
 ## Quick start
@@ -156,7 +156,7 @@ The WASM binary embeds a sorted lookup table covering all paper Scryfall printin
 - The 4 base Upgrade Conspiracies (`Brago's Favor`, `Immediate Action`, `Muzzio's Preparations`, `Unexpected Potential`)
 - The 5 basic lands (`Plains`, `Island`, `Swamp`, `Mountain`, `Forest`)
 
-Inspect the pinned pool or test a printing UUID before submitting a build:
+Inspect the default Crucible pool or test a printing UUID before submitting a build:
 
 ```ts
 import { resolvePitfightCard, listPitfightPool } from "managym-pitfight-wasm";
@@ -164,10 +164,14 @@ import { resolvePitfightCard, listPitfightPool } from "managym-pitfight-wasm";
 const entry = resolvePitfightCard("09fd2d9c-1793-4beb-a3fb-7a869f660cd4");
 // { kind: "pool", scryfallId: "09fd2d9c-...", oracleId: "...", name: "Bonecrusher Giant", faces: ["Bonecrusher Giant", "Stomp"] }
 
-const pool = listPitfightPool(); // 250 entries: { oracleId, name, faces }
+const pool = listPitfightPool(); // 250 default Crucible entries: { oracleId, name, faces }
 ```
 
-For new printings, pass an optional `printingMap` (`Record<string, string>` mapping lowercase `scryfallId` -> `oracleId`) to `PitfightMatch.create`, `PitfightMatch.fromReplayJson`, or `resolvePitfightCard`. Only the trusted host should supply this map because it can override bundled entries. The resolver checks `printingMap` first and then the bundled table, and still requires the resolved `oracleId` to belong to the pinned Crucible pool, base Upgrades, or basic lands.
+`listPitfightPool()` and `catalog.poolSize` always describe the default 250-card Crucible pool.
+
+For new reprints or custom-pool cards outside the bundled table, pass an optional `printingMap` (`Record<string, string>` mapping lowercase `scryfallId` -> `oracleId`) to `PitfightMatch.create`, `PitfightMatch.fromReplayJson`, or `resolvePitfightCard`. Only the trusted host should supply this map because it can override bundled entries. The resolver checks `printingMap` first and then the bundled table.
+
+`resolvePitfightCard(scryfallId, printingMap?)` checks the 5 basic lands (`kind: "basic"`) and 4 base Upgrades (`kind: "upgrade"`) first, then Managym's full supported catalog (`kind: "pool"`), and returns `null` for unsupported cards. `kind: "pool"` means a poolable catalog card — not membership in a particular match's `cardPool`. Pool membership is checked when `PitfightMatch.create` runs.
 
 ### Basics and Upgrades
 
@@ -198,6 +202,147 @@ Each entry is `{ instanceId, scryfallId, seat, section, index }`, where `scryfal
 
 `visibleInstances` includes only objects whose identity that viewer is allowed to see right now. Tokens, copies, hidden opponent hand/sideboard cards, face-down aliases, and opponent unrevealed Upgrades are omitted. At game end, `match.result().revealedUpgrades[seat]` includes each revealed Upgrade's submitted `instanceId` and `scryfallId` alongside `kind` and `chosenName`, and never exposes unrevealed Upgrades.
 
+## Custom card pools and open build visibility
+
+By default, `PitfightMatch.create` uses the pinned 250-card Crucible pool and `"closed"` build visibility. Trusted hosts can override either setting per match on `PitfightConfig`:
+
+- `cardPool?: string[]` — an explicit set of cards from Managym's supported catalog, identified by **Oracle ID**, canonical catalog name (e.g. `"Delver of Secrets"`), or combined face name (e.g. `"Delver of Secrets // Insectile Aberration"`). Pool entries name cards, never Scryfall printing UUIDs.
+- `buildVisibility?: "closed" | "open"` — defaults to `"closed"`. Maps to the engine's `DecklistDisclosure` and is recorded as `player_configs[].disclosure` in the replay snapshot.
+
+Because `PitfightError` (`code: "invalid_pool"`) does not name the offending entry, filter a custom cube list with `resolvePitfightCard(scryfallId, printingMap)` before passing `cardPool` to `PitfightMatch.create`:
+
+```ts
+import {
+  PitfightMatch,
+  resolvePitfightCard,
+  type PitfightCardInfo,
+  type PrintingMap,
+  type SeatBuild,
+} from "managym-pitfight-wasm";
+
+// 1. Start from the host's cube rows ({ scryfallId, oracleId })
+const cubeRows = [
+  { scryfallId: "f9b2ff2a-6dfe-4635-8da2-22d525e82b94", oracleId: "a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d" }, // Shock
+  { scryfallId: "d4f1cc9e-4f99-4c26-ac1b-8ef069fa8ceb", oracleId: "68954295-54e3-4303-a6bc-fc4547a4e3a3" }, // Llanowar Elves
+  { scryfallId: "367dbefe-3366-408e-9fcf-7dc00f8cc201", oracleId: "5748ebf1-24e3-499d-ab7c-c2cebd462a24" }, // Giant Growth
+  { scryfallId: "f8ac5006-91bd-4803-93da-f87cf196dd2f", oracleId: "4b7ac066-e5c7-43e6-9e7e-2739b24a905d" }, // Serra Angel
+  { scryfallId: "11bf83bb-c95b-4b4f-9a56-ce7a1816307a", oracleId: "edd531b9-f615-4399-8c8c-1c5e18c4acbf" }, // Delver of Secrets
+  { scryfallId: "958262ec-8e52-40cf-a9fd-a60e42643e15", oracleId: "713332c1-5bd8-400f-bfff-c1ca0697a043" }, // Opt
+  { scryfallId: "8512f2c1-6361-4b79-843f-80b6bceeeb99", oracleId: "837182db-1bf3-4a2c-bd01-1af9d9873561" }, // Unsummon
+  { scryfallId: "2722d7e2-61c6-4934-9c21-875ee78fd06c", oracleId: "a7e97fa9-4b72-4548-b854-5be5f18a6f1a" }, // Disenchant
+  { scryfallId: "00000000-0000-0000-0000-000000000001", oracleId: "00000000-0000-0000-0000-000000000002" }, // unsupported card
+];
+
+const printingMap: PrintingMap = Object.fromEntries(
+  cubeRows.map((row) => [row.scryfallId.toLowerCase(), row.oracleId]),
+);
+
+// Keep supported poolable cards (null = unsupported; basics are also accepted in cardPool if included)
+const cardPool = cubeRows
+  .map((row) => resolvePitfightCard(row.scryfallId, printingMap))
+  .filter((card): card is Extract<PitfightCardInfo, { kind: "pool" }> => card?.kind === "pool")
+  .map((card) => card.oracleId);
+
+// 2. Submit builds using printings from the custom pool and an open build policy
+const builds: [SeatBuild, SeatBuild] = [
+  {
+    hand: [
+      { instanceId: "s0-h0", scryfallId: "f9b2ff2a-6dfe-4635-8da2-22d525e82b94" }, // Shock
+      { instanceId: "s0-h1", scryfallId: "d4f1cc9e-4f99-4c26-ac1b-8ef069fa8ceb" }, // Llanowar Elves
+      { instanceId: "s0-h2", scryfallId: "367dbefe-3366-408e-9fcf-7dc00f8cc201" }, // Giant Growth
+    ],
+    basics: [
+      { instanceId: "s0-b0", land: "Mountain" },
+      { instanceId: "s0-b1", land: "Forest" },
+      { instanceId: "s0-b2", land: "Forest" },
+    ],
+    sideboard: [
+      { instanceId: "s0-sb0", scryfallId: "f8ac5006-91bd-4803-93da-f87cf196dd2f" }, // Serra Angel
+    ],
+    treasures: 0,
+    poison: 0,
+    upgrades: [],
+  },
+  {
+    hand: [
+      { instanceId: "s1-h0", scryfallId: "11bf83bb-c95b-4b4f-9a56-ce7a1816307a" }, // Delver of Secrets
+      { instanceId: "s1-h1", scryfallId: "958262ec-8e52-40cf-a9fd-a60e42643e15" }, // Opt
+      { instanceId: "s1-h2", scryfallId: "8512f2c1-6361-4b79-843f-80b6bceeeb99" }, // Unsummon
+    ],
+    basics: [
+      { instanceId: "s1-b0", land: "Island" },
+      { instanceId: "s1-b1", land: "Island" },
+      { instanceId: "s1-b2", land: "Island" },
+    ],
+    sideboard: [
+      { instanceId: "s1-sb0", scryfallId: "2722d7e2-61c6-4934-9c21-875ee78fd06c" }, // Disenchant
+    ],
+    treasures: 0,
+    poison: 0,
+    upgrades: [
+      {
+        instanceId: "s1-u0",
+        kind: "immediate_action",
+        targetScryfallId: "11bf83bb-c95b-4b4f-9a56-ce7a1816307a",
+        targetFaceIndex: 1, // Insectile Aberration
+        revealed: false,
+      },
+    ],
+  },
+];
+
+const match = PitfightMatch.create({
+  stage: 3,
+  seed: 7n,
+  builds,
+  cardPool,
+  buildVisibility: "open",
+  printingMap,
+});
+try {
+  const seat0 = match.viewerState(0);
+  console.log("supported pool size:", cardPool.length);
+  console.log("opponent main:", seat0.buildLists?.opponent.main);
+  console.log("opponent sideboard:", seat0.buildLists?.opponent.sideboard);
+
+  // 3. Restore from replay without passing cardPool or buildVisibility
+  const replayJson = match.exportReplayJson();
+  const restored = PitfightMatch.fromReplayJson(replayJson, builds, printingMap);
+  try {
+    console.log("digest matched:", restored.stateDigest() === match.stateDigest());
+  } finally {
+    restored.dispose();
+  }
+} finally {
+  match.dispose();
+}
+```
+
+Representative result:
+
+```text
+supported pool size: 8
+opponent main: [
+  { oracleId: "edd531b9-f615-4399-8c8c-1c5e18c4acbf", name: "Delver of Secrets", count: 1 },
+  { oracleId: "b2c6aa39-2d2a-459c-a555-fb48ba993373", name: "Island", count: 3 },
+  { oracleId: "713332c1-5bd8-400f-bfff-c1ca0697a043", name: "Opt", count: 1 },
+  { oracleId: "837182db-1bf3-4a2c-bd01-1af9d9873561", name: "Unsummon", count: 1 }
+]
+opponent sideboard: [
+  { oracleId: "a7e97fa9-4b72-4548-b854-5be5f18a6f1a", name: "Disenchant", count: 1 }
+]
+digest matched: true
+```
+
+Key rules for custom pools and open builds:
+
+- **Pool is a set; builds stay singleton:** repeated entries for the same card in `cardPool` are deduplicated by Oracle ID (so non-singleton cube lists are accepted as written), while each seat's `hand` + `sideboard` stays singleton under every pool (`invalid_build` on duplicate cards).
+- **What `cardPool` rejects (`invalid_pool`):** empty arrays, unknown or unsupported cards, Conspiracies (CR 315.3), back-face-only names (such as `"Stomp"` or `"Insectile Aberration"`), and Scryfall printing UUIDs.
+- **Pool vs. build errors:** a valid catalog card (or basic/Upgrade extra) submitted in `hand`, `sideboard`, or `upgrade.targetScryfallId` that is missing from the match's `cardPool` fails with `invalid_build`; an unmapped printing UUID or a `printingMap` entry pointing to an unsupported Oracle ID fails with `unmapped_scryfall_id`. `basics` and `upgrades` resolve independently of `cardPool`.
+- **What `"open"` exposes (`viewerState.buildLists`):** in `"open"` mode, `match.viewerState(seat)` attaches `buildLists: { agent, opponent }`, where each `BuildList` has `{ main, sideboard }` arrays of `{ oracleId, name, count }` sorted by canonical name (`buildLists` is omitted in `"closed"` mode). Because a Pitfight main deck is the seat's starting hand plus three basic lands, open build lists show the opponent's whole starting hand as a multiset (alongside the engine's `board.opponent.main_counts`, `unseen_counts`, `sideboard_counts`, and `remaining_sideboard_counts`).
+- **What stays private in `"open"` mode:** face-down Upgrades and their chosen names (such as seat 1's `s1-u0` above), unrevealed opponent hand and sideboard object identities (`visibleInstances`, `instanceId`, `scryfallId`, `board.opponent_cards`), `seed`, and `exportReplayJson()` remain private to their owner/host through game end.
+- **Restoring custom-pool and open replays:** `PitfightMatch.fromReplayJson(replayJson, builds, printingMap?)` keeps its three-argument signature — it does not take `cardPool` or `buildVisibility`. It reads `disclosure` from `replay.player_configs`, re-admits `builds` against Managym's supported catalog (using `printingMap` for any printings outside the bundled table), and checks that `format` and `player_configs` match the replay start. Tampered builds or a flipped/mismatched `disclosure` fail with `invalid_replay`.
+
 ## Trusted local / Puppet demo vs. competitive online multiplayer
 
 > [!CAUTION]
@@ -209,7 +354,7 @@ Each entry is `{ instanceId, scryfallId, seat, section, index }`, where `scryfal
   2. Host sends **only** `match.viewerState(0)` to seat 0's browser and **only** `match.viewerState(1)` to seat 1's browser.
   3. When seat `s` submits a command, the host calls `match.applyCommand(s, command)` — deriving the seat from the authenticated session and passing the original revision and ordered object preconditions unchanged.
   4. On success, the host sends fresh `match.viewerState(0)` and `match.viewerState(1)` payloads to their respective browsers (and `match.result()` once `match.isGameOver()` is `true`).
-  5. **Never transmit** the opposing build, match `seed`, `stateDigest()`, `exportReplayJson()`, or unrevealed Upgrade targets to opposing browsers.
+  5. **Never transmit** the raw opposing `SeatBuild` (even in `"open"` mode, where `viewerState(seat).buildLists` projects only the allowed card multisets without unrevealed Upgrade targets or `instanceId`/`scryfallId` identities), match `seed`, `stateDigest()`, `exportReplayJson()`, or unrevealed Upgrade targets to opposing browsers.
 
 Only the current chooser sees a non-null `decision`. At game end, `currentChooser()` returns `null` and `result()` changes from `null` to the outcome and carryover. The `receipt` and updated `viewerState` returned by `applyCommand` belong to the acting seat.
 
@@ -218,7 +363,7 @@ Set a host decision limit (for example, 512 decisions) and keep it distinct from
 ## Deterministic seeds, replays, and cleanup
 
 - **Exact 64-bit seeds:** `seed` accepts `bigint`, `number`, or base-10 unsigned integer `string` in `[0, 2^64 - 1]`. Passing a JS `number` outside `[0, Number.MAX_SAFE_INTEGER]` (or negative / `NaN` / fractional) fails closed with `invalid_seed`. Use `bigint` (e.g. `9007199254740993n`) or `string` for seeds above `2^53 - 1`. All randomness comes strictly from this seed; no ambient RNG is used.
-- **Interchangeable replays:** `match.exportReplayJson()` emits a standard `managym-snapshot-v1` JSON string identical to native `managym` (host-only; contains both private builds and the seed). Pass the raw string directly to `PitfightMatch.fromReplayJson(replayJson, builds, printingMap?)` — do **not** run it through JS `JSON.parse` / `JSON.stringify`, which silently rounds 64-bit seeds above `2^53 - 1`. `fromReplayJson` checks the resolved engine builds against the replay start. Keep the original builds alongside the replay because the snapshot cannot authenticate instance labels or distinguish equivalent reprints. The loader re-attaches `instanceId` / `scryfallId` labels so `visibleInstances` and `revealedUpgrades` match the live game.
+- **Interchangeable replays:** `match.exportReplayJson()` emits a standard `managym-snapshot-v1` JSON string identical to native `managym` (host-only; contains both private builds, `disclosure` on `player_configs`, and the seed). Pass the raw string directly to `PitfightMatch.fromReplayJson(replayJson, builds, printingMap?)` — do **not** run it through JS `JSON.parse` / `JSON.stringify`, which silently rounds 64-bit seeds above `2^53 - 1`. `fromReplayJson` reads `disclosure` from the replay, validates `builds` against Managym's supported catalog (no `cardPool` argument needed), and checks `format` and `player_configs` against the replay start. Keep the original builds (and `printingMap`, if custom printings were used) alongside the replay because the snapshot cannot authenticate instance labels or distinguish equivalent reprints. The loader re-attaches `instanceId` / `scryfallId` labels so `visibleInstances`, `buildLists`, and `revealedUpgrades` match the live game.
 - **Deterministic cleanup:** `PitfightMatch` owns WASM linear memory. Call `match.dispose()` when finished (idempotent), or use `using match = PitfightMatch.create(...)` via `[Symbol.dispose]()`. Calling any method on a disposed match throws `PitfightError` (`code: "disposed"`).
 
 ## PitfightError codes
@@ -231,8 +376,9 @@ Every rejected `applyCommand` leaves `revision()` and `stateDigest()` unchanged 
 | `init_failed` | WASM fetch, compile, or instantiate failed (state reset for retry) |
 | `disposed` | Method called after `match.dispose()` |
 | `invalid_seed` | Seed is negative, fractional, `NaN`, `> 2^64 - 1`, or an unsafe JS `number` (`> 2^53 - 1`) |
-| `invalid_build` | Stage outside `3..=7`, `hand.length !== stage`, `poison >= 10`, duplicate pool card in a seat's `hand` + `sideboard`, invalid `targetFaceIndex`, or malformed build shape |
-| `unmapped_scryfall_id` | Unknown printing UUID, card name passed as ID, or `printingMap` target outside the pinned pool |
+| `invalid_pool` | Explicit `cardPool` is empty or contains an unknown, unsupported, Conspiracy, back-face-only, or printing-UUID entry |
+| `invalid_build` | Stage outside `3..=7`, `hand.length !== stage`, `poison >= 10`, duplicate pool card in a seat's `hand` + `sideboard`, card outside the selected `cardPool`, invalid `targetFaceIndex`, invalid `buildVisibility`, or malformed build shape |
+| `unmapped_scryfall_id` | Unknown printing UUID, card name passed as ID, or `printingMap` target outside Managym's supported catalog and base basics/Upgrades |
 | `duplicate_instance_id` | Empty or repeated `instanceId` across submitted builds |
 | `invalid_seat` | `seat` is not `0` or `1` |
 | `wrong_seat` | `applyCommand` called for a seat other than `currentChooser()` |
@@ -241,13 +387,13 @@ Every rejected `applyCommand` leaves `revision()` and `stateDigest()` unchanged 
 | `unknown_offer` | `command.offerId` is not present in the current decision frame |
 | `malformed_command` | Missing or invalid fields on `BoundCommand` |
 | `illegal_command` | Engine rejected the command (for example, invalid or stale `objectPreconditions`) |
-| `invalid_replay` | Malformed, tampered, non-Pitfight replay JSON, or `builds` do not match the replay's `format` start |
+| `invalid_replay` | Malformed, tampered, non-Pitfight replay JSON, invalid or mismatched `disclosure`, or `builds` do not match the replay's `format` / `player_configs` start |
 
 ## Scope boundary and unsupported features
 
 | Layer | Owns |
 | --- | --- |
-| **`managym-pitfight-wasm` (Fight rules)** | Pinned 250-card Crucible pool validation, starting life (`10`), 3 starting basics + carried-over Treasures, `stage`-card starting hand and max hand size, empty library without deck-out loss (CR 704.5b override), pregame Companion/Leyline/Chancellor/`Providence` choices, sideboard Wishes/Companions, base Hidden Agenda Upgrades, closed-decklist privacy, legal offers, deterministic replay, and terminal carryover (`outcome`, `lossReasons`, `survivingTreasures`, `revealedUpgrades`, `finalPoison`). |
+| **`managym-pitfight-wasm` (Fight rules)** | Default 250-card Crucible pool or host-supplied catalog pool validation, starting life (`10`), 3 starting basics + carried-over Treasures, `stage`-card starting hand and max hand size, empty library without deck-out loss (CR 704.5b override), pregame Companion/Leyline/Chancellor/`Providence` choices, sideboard Wishes/Companions, base Hidden Agenda Upgrades, `"closed"` or `"open"` build visibility (`buildVisibility`), hidden-information privacy, legal offers, deterministic replay, and terminal carryover (`outcome`, `lossReasons`, `survivingTreasures`, `revealedUpgrades`, `finalPoison`). |
 | **Host (`pitfightmtg.com`)** | Draft phase, pack dealing, Treasure rerolls, pool tracking, cross-seat uniqueness, pairings, Finals / Ghost / Sudden Death, play/draw ordering (`builds[0]` goes first), mapping `draw` to double-loss, computing post-Fight poison (`1 + revealed opponent upgrades`), enforcing the 5-Treasure cap and +1 wrap-up Treasure, UI, and networking. |
 | **Excluded optional mods** | Vanguards, Constructed 100-card battlers, extra Upgrades / stickers, Faster Pace, High Skill & Minimal Shuffling, "Drawing a card creates a Treasure", and "Add a Library". |
 
