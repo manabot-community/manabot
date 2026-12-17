@@ -417,6 +417,14 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
 }
 
 impl<'a> VisibleObjects<'a> {
+    pub(crate) fn sees_printing(&self, object: ObjectId) -> bool {
+        let reference = self.reference(object);
+        // A face-up copy of a nameless permanent still has a physical printing.
+        // A face-down permanent's public identity alone reveals no printing.
+        reference.definition.is_some()
+            || (reference.object.is_some() && !self.game.state[object].is_face_down())
+    }
+
     pub(crate) fn reference(&self, object: ObjectId) -> VisibleReference {
         let (game, viewer) = (self.game, self.viewer);
         if game.state.live(object).is_none() {
@@ -449,7 +457,7 @@ impl<'a> VisibleObjects<'a> {
             Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack)
         ) || match zone {
             Some(ZoneType::Command) => game.command_visible(object, viewer),
-            Some(ZoneType::Exile) => !game.hides_face_down_exile(object, viewer),
+            Some(ZoneType::Exile) => !self.hides_exiled_card(object),
             Some(ZoneType::Hand) => {
                 game.shares_information(viewer, record.owner)
                     || self.opponent_hand().contains(&object)
@@ -626,11 +634,7 @@ impl Game {
     }
 
     pub(crate) fn sees_printing(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        let reference = self.visible_reference(object, viewer);
-        // A face-up copy of a nameless permanent still has a physical printing.
-        // A face-down permanent's public identity alone reveals no printing.
-        reference.definition.is_some()
-            || (reference.object.is_some() && !self.state[object].is_face_down())
+        self.visible_objects(viewer).sees_printing(object)
     }
 
     pub(crate) fn target_reference(&self, target: Target, viewer: PlayerId) -> VisibleReference {
@@ -789,9 +793,10 @@ impl Game {
         objects: &[crate::state::binding::ObjectBinding],
         viewer: PlayerId,
     ) -> Vec<VisibleReference> {
+        let visible = self.visible_objects(viewer);
         objects
             .iter()
-            .map(|binding| self.visible_reference(binding.object, viewer))
+            .map(|binding| visible.reference(binding.object))
             .collect()
     }
 

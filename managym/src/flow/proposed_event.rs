@@ -2059,6 +2059,12 @@ fn prevent_all_damage() -> ReplacementEffect {
     }
 }
 
+#[derive(Default)]
+pub(super) struct MoveKnowledge {
+    pub shown_printing: Option<CardDefId>,
+    pub decklist_recorded: bool,
+}
+
 impl Game {
     pub(super) fn discard_proposal(&self, object: ObjectId, cause: DiscardCause) -> ProposedEvent {
         self.zone_move_proposal(
@@ -2844,8 +2850,22 @@ impl Game {
                 }
             }
         }
+        let mut recorded = [false; 2];
         for (pending, (departing_lki, reveals_departure)) in batch.events.iter().zip(departing) {
             let event = &pending.event;
+            // CR 400.7, 406.3: returning cards from exile to a hidden hand
+            // can only lose evidence. Any other event can expose new cards
+            // (including through changed statics), even for the other seat.
+            let returning = !shuffle_moved
+                && pending.counter_removal.is_none()
+                && matches!(event,
+                    ProposedEvent::ZoneMove {
+                        from: Some(ZoneType::Exile), to: ZoneType::Hand, entry, ..
+                    } if entry.shuffle_library.is_none()
+                );
+            if !returning {
+                recorded = [false; 2];
+            }
             // "When damage is prevented this way" (CR 603.12).
             if let (Some(trigger), ProposedEvent::Damage { .. }) =
                 (pending.reflexive.as_deref(), event)
@@ -2948,7 +2968,7 @@ impl Game {
                 ) if self.presentation.is_some() => self.object_event_ref(*object_id),
                 _ => None,
             };
-            let mut shown_printing = None;
+            let mut knowledge = MoveKnowledge::default();
             if let ProposedEvent::ZoneMove {
                 object_id,
                 from,
@@ -2973,7 +2993,16 @@ impl Game {
                     || entry.shuffle_library == Some(true))
                 .then(|| card.retained_base().0)
                 .and_then(CardDefId::catalog_id);
-                shown_printing = if reveals_departure {
+                if returning
+                    && card.is_card()
+                    && !self.sees_entire_hand(PlayerId(1 - owner.0), owner)
+                {
+                    knowledge.decklist_recorded = recorded[owner.0];
+                    recorded[owner.0] = true;
+                } else {
+                    recorded[owner.0] = false;
+                }
+                knowledge.shown_printing = if reveals_departure {
                     reveal
                 } else {
                     revealed_to_hand.then_some(card.definition_id)
@@ -3019,7 +3048,7 @@ impl Game {
             let mut result = self.commit_proposed_event(
                 event,
                 appearance,
-                shown_printing,
+                knowledge,
                 departing_lki,
                 &mut followups,
             );
@@ -6033,7 +6062,7 @@ impl Game {
         &mut self,
         event: &ProposedEvent,
         appearance: Option<LatestAppearance>,
-        shown_printing: Option<CardDefId>,
+        knowledge: MoveKnowledge,
         lki: Option<PermanentLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
@@ -6101,7 +6130,7 @@ impl Game {
                     appearance,
                     to,
                     entry.for_zone(to),
-                    shown_printing,
+                    knowledge,
                     lki,
                     followups,
                 ));
