@@ -12979,7 +12979,13 @@ fn only_madness_first_triggers_when_necrodominance_also_replaces_the_discard() {
         branch
             .execute_decision_action(&Action::Decline { player })
             .unwrap();
-        assert_eq!(branch.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+        let reexiled = branch.state.now(card);
+        assert_ne!(reexiled, exiled);
+        assert_eq!(branch.state.zones.zone_of(exiled), None);
+        assert_eq!(branch.state.zones.zone_of(reexiled), Some(ZoneType::Exile));
+        assert_eq!(branch.state.discarded_card_now(exiled), None);
+        assert_eq!(branch.paid_appearance(card, How::Discarded), None);
+        assert_eq!(branch.state.turn.history[player.0].cards_discarded, 1);
         assert_eq!(branch.state.unplaced_triggers().count(), 0);
     }
 }
