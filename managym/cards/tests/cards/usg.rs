@@ -710,6 +710,86 @@ mod yawgmoths_will {
     }
 
     #[test]
+    fn token_dies_but_a_creature_card_is_exiled() {
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[WILL, "Vengeful Bloodwitch", "Gray Ogre", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Vengeful Bloodwitch");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let token = s
+            .game_mut()
+            .create_token("token.saproling", PlayerId(0))
+            .unwrap();
+        resolve_will(&mut s);
+        for (victim, life) in [(ogre, 20), (token, 21)] {
+            cast(&mut s, "Lightning Bolt");
+            assert!(s.choose_target(Target::Permanent(victim)));
+            settle(&mut s);
+            s.assert_life(0, life);
+        }
+    }
+
+    #[test]
+    fn stolen_creature_still_goes_to_its_owners_graveyard() {
+        use crate::support::inspect::{card_of, permanent};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[WILL, "Act of Treason", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        resolve_will(&mut s);
+        cast(&mut s, "Act of Treason");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(permanent(&s, ogre).controller, PlayerId(0));
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn discard_effect_only_offers_hand_cards_and_exiles_them() {
+        let mut s = five_color_setup(&[WILL, "Faithless Looting", "Dark Ritual"]);
+        let grave = move_from_library(&mut s, 0, "Dark Ritual", ZoneType::Graveyard);
+        let hand = move_to_hand(&mut s, "Dark Ritual");
+        resolve_will(&mut s);
+        assert!(can_cast(&s, grave));
+        cast(&mut s, "Faithless Looting");
+        pass_until(&mut s, ActionSpaceKind::Discard);
+        assert_eq!(s.action_space().actions.len(), 3);
+        select_card(&mut s, hand);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, hand), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, grave), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn graveyard_plays_respect_priority_timing_and_remand() {
+        use crate::support::{inspect::top_spell, play::cast_card};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[WILL, "Dark Ritual", "Gray Ogre", "Remand"]);
+        let spell = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        let instant = move_from_library(&mut s, 0, "Dark Ritual", ZoneType::Graveyard);
+        let land = move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        let answer = move_from_library(&mut s, 1, "Remand", ZoneType::Hand);
+        resolve_will(&mut s);
+        cast_card(&mut s, spell);
+        spend_colorless(&mut s);
+        let target = top_spell(&s).object;
+        assert!(can_cast(&s, instant));
+        assert!(!can_play_land(&s, land));
+        s.pass_priority();
+        assert!(!can_cast(&s, instant));
+        cast_card(&mut s, answer);
+        assert!(s.choose_target(Target::StackSpell(target)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, answer), Some(ZoneType::Graveyard));
+        assert!(can_play_land(&s, land));
+    }
+
+    #[test]
     fn exiles_itself_on_resolution_and_describes_both_effects() {
         let mut s = five_color_setup(&[WILL]);
         resolve_will(&mut s);
