@@ -577,6 +577,14 @@ impl Game {
             .then_some(controller)
     }
 
+    /// A library search may include public cards. Neither references nor
+    /// grouping of identical copies may disclose picks while it is pending.
+    pub(crate) fn hides_search_picks(&self, viewer: PlayerId, decision: &Decision) -> bool {
+        matches!(decision, Decision::SelectObjects { from: Some(domain), .. }
+            if domain.whole_zones().len() > 1 && domain.library_zone().is_some())
+            && !self.can_inspect_selection(viewer, decision)
+    }
+
     /// Controlling a search grants the controller its private inspection.
     pub(crate) fn can_inspect_selection(&self, viewer: PlayerId, decision: &Decision) -> bool {
         match decision

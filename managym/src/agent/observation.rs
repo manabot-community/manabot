@@ -3,7 +3,7 @@ pub use permanent::{CharacteristicsData, PermanentData};
 
 use crate::cards::names::NameOption;
 use crate::fast_hash::FastHashMap;
-use crate::flow::decision::{SelectionDomain, SelectionOrigin};
+use crate::flow::decision::SelectionOrigin;
 use crate::permanent_details::projected_activations;
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
@@ -4688,9 +4688,8 @@ pub(crate) fn visit_visible_cards(
                     })
                     .collect(),
                 Decision::SelectObjects {
-                    from: Some(SelectionDomain::Zone(source)),
-                    ..
-                } => game.selection_zone_objects(source.owner, source.zone),
+                    from: Some(domain), ..
+                } if !domain.whole_zones().is_empty() => domain.whole_zone_objects(game).collect(),
                 // A search of the library and outside the game (CR 400.11)
                 // pools both; the library cards in it are as visible to the
                 // chooser as in a library-only search.

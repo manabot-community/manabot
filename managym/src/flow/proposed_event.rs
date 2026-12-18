@@ -1305,6 +1305,34 @@ pub(crate) struct ReflexiveTrigger {
 }
 
 impl EventBatch {
+    pub(super) fn reordered(&self) -> &[ObjectId] {
+        match &self.binding {
+            EventBinding::Moved { reordered, .. } => reordered,
+            _ => &[],
+        }
+    }
+
+    /// An explicit library placement includes all arrivals. Otherwise only
+    /// replaced discards are placed together on top.
+    pub(super) fn library_placement(&self, results: &[EventResult]) -> (LibraryEnd, Vec<ObjectId>) {
+        if let EventBinding::Moved {
+            library_end: Some(end @ (LibraryEnd::Top | LibraryEnd::Bottom)),
+            ..
+        } = self.binding
+        {
+            // A single mover is already placed, including a melded pair
+            // ordered before the move (CR 713.8).
+            if results.len() <= 1 && self.reordered().is_empty() {
+                return (end, Vec::new());
+            }
+            return (
+                end,
+                results.iter().flat_map(EventResult::arrivals).collect(),
+            );
+        }
+        (LibraryEnd::Top, self.discards_into_library(results))
+    }
+
     /// The cards a replaced discard left on top of a library.
     pub(super) fn discards_into_library(&self, results: &[EventResult]) -> Vec<ObjectId> {
         self.events
@@ -1561,6 +1589,12 @@ pub(crate) enum EventBinding {
     /// reads the counters actually removed from the source.
     CountersMoved,
     Moved {
+        /// Library cards waiting to be ordered with arrivals from other zones (CR 401.4).
+        #[serde(
+            skip_serializing_if = "Vec::is_empty",
+            serialize_with = "crate::state::game_object::exact"
+        )]
+        reordered: Vec<ObjectId>,
         linked: Option<(
             crate::state::ability::LinkedAbilitySource,
             crate::state::ability::LinkedExile,
