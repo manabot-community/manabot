@@ -3649,6 +3649,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "the mana cost of {}, reduced by {{{reduce_generic}}}",
             object_selector_description(of)
         ),
+        PaymentCost::GenericMana(value) => format!("{{X}}, where X is {}", describe_value(value)),
         PaymentCost::LifeValue(value) => format!("life equal to {}", describe_value(value)),
         PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
@@ -3775,7 +3776,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         PaymentCost::GetCounters { kind, count } => {
             format!("Get {}", counters_description(*count, Some(*kind)))
         }
-        PaymentCost::ObjectManaCost { .. } => format!("Pay {}", payment_description(cost)),
+        PaymentCost::GenericMana(_) | PaymentCost::ObjectManaCost { .. } => format!("Pay {}", payment_description(cost)),
         PaymentCost::LifeValue(value) => {
             format!("Pay life equal to {}", describe_value(value))
         }

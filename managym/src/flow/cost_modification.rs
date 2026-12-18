@@ -34,7 +34,7 @@ fn cost_modification(ability: &StaticAbility) -> Option<&CostModification> {
     }
 }
 
-fn generic_amount(value: i32) -> u8 {
+pub(super) fn generic_amount(value: i32) -> u8 {
     value.clamp(0, i32::from(u8::MAX)) as u8
 }
 

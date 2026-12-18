@@ -234,6 +234,18 @@ fn walk_values(
                     "Generic" if parent == "amount" || parent == "Increase" => {
                         (value_needs(field), "")
                     }
+                    "GenericMana" => {
+                        let amount = serde_json::from_value::<EffectValue>(field.clone()).unwrap();
+                        if matches!(amount, EffectValue::Fixed(_))
+                            || path.contains("/additional_costs/")
+                            || path.contains("/alternative_costs/")
+                            || path.contains("/activated_abilities/") && path.contains("/costs/")
+                            || !amount.needs().fits(bindings)
+                        {
+                            found.push(child);
+                        }
+                        continue;
+                    }
                     "LifeValue"
                         if path.rsplit_once("/additional_costs/").is_some_and(
                             |(_, cost_path)| {
@@ -1944,6 +1956,28 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
         ..Default::default()
     };
     assert!(misplaced_value_reads(&source_cast).is_empty());
+}
+
+#[test]
+fn generic_mana_requires_a_dynamic_resolution_value() {
+    use managym::state::{ability::PaymentCost, card::AdditionalCost};
+
+    let power = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
+    let generic = |value| PaymentCost::GenericMana(Box::new(value));
+    let mut definition = PrintedCharacteristics {
+        statics: vec![StaticAbility::Ward(generic(power.clone()))],
+        ..Default::default()
+    };
+    assert!(misplaced_value_reads(&definition).is_empty());
+    definition.additional_costs = vec![AdditionalCost::Pay(PaymentCost::All(vec![generic(power)]))];
+    definition.statics = vec![StaticAbility::Ward(generic(1.into()))];
+    assert_eq!(
+        misplaced_value_reads(&definition),
+        [
+            "/additional_costs/0/Pay/All/0/GenericMana",
+            "/statics/0/Ward/GenericMana",
+        ]
+    );
 }
 
 #[test]
