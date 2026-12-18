@@ -2553,6 +2553,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         crate::state::payment::PaymentReceipt::none(),
         false,
         None,
+        None,
         &[],
     ));
     game.state.permanents[ogre]
@@ -2569,6 +2570,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         0,
         crate::state::payment::PaymentReceipt::none(),
         false,
+        None,
         None,
         &[],
     ));
@@ -4422,4 +4424,68 @@ fn scoped_mode_history_follows_the_grant_and_slot_until_its_expiry() {
     game.state.clear_permanent_turn_history(ogre);
     choose(&mut game, second, 0, true, &[], 0);
     choose(&mut game, first, 0, false, &[0, 9], 1);
+}
+
+#[test]
+fn triggering_player_chooses_and_binds_counts_through_retarget_and_resolution() {
+    use crate::state::ability::{CompareOp, Condition, TargetChooser};
+    let controller = PlayerId(0);
+    let chooser = PlayerId(1);
+    let creatures =
+        |who| Box::new(ObjectSelector::each_controlled_by(who, CardPredicate::creature()).count());
+    // Ge admits both seats so the controller can actually change the target.
+    for op in [CompareOp::Gt, CompareOp::Ge] {
+        let (mut game, source, _, _, _) = fixture();
+        let mut pending = trigger(
+            source,
+            vec![Effect::TargetClause {
+                requirement: Box::new(TargetRequirement {
+                    chooser: TargetChooser::TriggeringPlayer,
+                    condition: Some(Box::new(Condition::Compare {
+                        left: creatures(BoundController::TargetPlayer),
+                        op,
+                        right: creatures(BoundController::TriggeringPlayer),
+                    })),
+                    ..TargetRequirement::one(TargetSpec::player())
+                }),
+                effects: vec![Effect::gain_life(7)],
+            }],
+            0,
+        );
+        pending.player = Some(chooser);
+        game.state.pending_triggers.push(pending);
+        let space = game.flush_triggers().unwrap();
+        assert_eq!(space.player, Some(chooser));
+        assert_eq!(space.actions.len(), if op == CompareOp::Gt { 1 } else { 2 });
+        let original = Target::Player(controller);
+        assert!(game
+            .trigger_target_action(controller, Some(original))
+            .is_err());
+        game.trigger_target_action(chooser, Some(original)).unwrap();
+        assert!(game.flush_triggers().is_none());
+        let object = Retargeted::Stack(game.state.stack_objects.last().unwrap().as_target());
+        if op == CompareOp::Ge {
+            let changed = Target::Player(chooser);
+            assert_eq!(game.retarget_offer(&object, &[], true).0, [changed]);
+            let answers = game
+                .advance_retarget(&object, &[], Some(changed), true)
+                .unwrap();
+            assert!(game
+                .finish_retarget(controller, object, answers, true)
+                .is_none());
+            assert_eq!(
+                game.state.stack_objects.last().unwrap().targets(),
+                [changed]
+            );
+        } else {
+            assert!(game.retarget_offer(&object, &[], true).0.is_empty());
+            game.scenario_force_battlefield(chooser, "Gray Ogre", true)
+                .unwrap();
+        }
+        game.resolve_top_of_stack();
+        assert_eq!(
+            game.state.players[0].life,
+            if op == CompareOp::Gt { 20 } else { 27 }
+        );
+    }
 }

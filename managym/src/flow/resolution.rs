@@ -515,6 +515,10 @@ impl<'a> GameValueEnv<'a> {
                 let controller = self.controller;
                 let seats = match bound {
                     None => [true; 2],
+                    Some(BoundController::TriggeringPlayer) => {
+                        let player = frame?.triggering_player?;
+                        [PlayerId(0), PlayerId(1)].map(|seat| seat == player)
+                    }
                     Some(BoundController::TargetPlayer) => {
                         let target = game.present_primary_target(frame?);
                         [PlayerId(0), PlayerId(1)].map(|seat| target == Some(Target::Player(seat)))
@@ -2366,6 +2370,7 @@ impl Game {
                             stacked.spent(),
                             stacked.follows_departure(),
                             stacked.context(),
+                            stacked.triggering_player(),
                             stacked.remembered(),
                         )
                     }),
@@ -8358,6 +8363,7 @@ impl Game {
         spent: &'a PaymentReceipt,
         follows_departure: bool,
         trigger_context: Option<Target>,
+        triggering_player: Option<PlayerId>,
     ) -> impl Iterator<Item = Target> + 'a {
         let requirement = requirement.into();
         let linked = source.map(|source| self.linked_with(source.object(), linked_set));
@@ -8371,6 +8377,7 @@ impl Game {
                 spent,
                 follows_departure,
                 trigger_context,
+                triggering_player,
                 &[],
             ))
     }
@@ -8387,6 +8394,7 @@ impl Game {
         spent: &PaymentReceipt,
         follows_departure: bool,
         trigger_context: Option<Target>,
+        triggering_player: Option<PlayerId>,
         remembered: &[crate::state::binding::ObjectBinding],
     ) -> bool {
         self.target_clause_filter(
@@ -8400,6 +8408,7 @@ impl Game {
             spent,
             follows_departure,
             trigger_context,
+            triggering_player,
             remembered,
         )(&target)
     }
@@ -8421,6 +8430,7 @@ impl Game {
             PaymentReceipt::none(),
             false,
             None,
+            None,
             &[],
         )(&target)
     }
@@ -8435,11 +8445,23 @@ impl Game {
         spent: &'a PaymentReceipt,
         follows_departure: bool,
         trigger_context: Option<Target>,
+        triggering_player: Option<PlayerId>,
         remembered: &'a [crate::state::binding::ObjectBinding],
     ) -> impl FnMut(&Target) -> bool + 'a {
         // Every candidate sees the same board. A later target choice or resolution
         // creates its own filter and reads the limit from that position.
         let mut mana_value_limit = None;
+        let announcement = move || EffectFrame {
+            spent: spent.clone(),
+            context: trigger_context,
+            triggering_player,
+            ..EffectFrame::at_announcement(targeting.controller, source, x, follows_departure)
+        };
+        let mut candidate = requirement.condition().map(|condition| {
+            let mut frame = Box::new(announcement());
+            frame.targets.reserve(1);
+            (condition, frame)
+        });
         move |&target| {
             if !self.target_is_legal(target, requirement.spec, &targeting, asker)
                 || (requirement.another()
@@ -8448,6 +8470,26 @@ impl Game {
                     }))
             {
                 return false;
+            }
+            if triggering_player.is_none()
+                && requirement.chooser() == crate::state::ability::TargetChooser::TriggeringPlayer
+            {
+                return false;
+            }
+            if let Some((condition, frame)) = &mut candidate {
+                if !matches!(target, Target::Player(_)) {
+                    return false;
+                }
+                frame.targets.clear();
+                frame.targets.push(ResolutionTarget {
+                    target,
+                    requirement: 0,
+                    legal: true,
+                    division: 0,
+                });
+                if !self.check_condition(condition, targeting.controller, Some(frame)) {
+                    return false;
+                }
             }
             if requirement.relation() == Some(crate::state::ability::TargetRelation::OtherThanHost)
                 && self.target_is_sources_host(target, source)
@@ -8471,16 +8513,7 @@ impl Game {
                     Target::Player(_) | Target::StackAbility(_) => return false,
                 };
                 let (max, exact) = mana_value_limit.get_or_insert_with(|| {
-                    let frame = EffectFrame {
-                        spent: spent.clone(),
-                        context: trigger_context,
-                        ..EffectFrame::at_announcement(
-                            targeting.controller,
-                            source,
-                            x,
-                            follows_departure,
-                        )
-                    };
+                    let frame = announcement();
                     let read = |bound: Option<&EffectValue>| {
                         bound.map(|value| self.effect_value_in(value, &frame, None, asker))
                     };

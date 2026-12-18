@@ -477,6 +477,47 @@ macro_rules! integers {
 
 integers!(u8, u16, u32, u64, usize, i8, i16, i32, i64);
 
+impl Authoring for crate::ability::TargetChooser {
+    const MERGES: bool = true;
+    const KEYS: Keys = Keys {
+        own: &["opponent_chooses", "chooser"],
+        flat: &[],
+    };
+
+    fn to_json(&self) -> Json {
+        let mut fields = Vec::new();
+        self.write_fields(&mut fields);
+        Json::Object(fields)
+    }
+
+    fn from_json(value: Json, at: &mut Path) -> Result<Self, AuthoringError> {
+        let mut fields = Fields::new(value, at)?;
+        let chooser = Self::take_fields(&mut fields, at)?;
+        fields.finish(at)?;
+        Ok(chooser)
+    }
+
+    fn write_fields(&self, out: &mut Object) {
+        match self {
+            Self::Controller => (),
+            Self::Opponent => put(out, "opponent_chooses", &true),
+            Self::TriggeringPlayer => put(out, "chooser", &"TriggeringPlayer".to_owned()),
+        }
+    }
+
+    fn take_fields(fields: &mut Fields, at: &mut Path) -> Result<Self, AuthoringError> {
+        match (
+            fields.take::<Option<bool>>("opponent_chooses", at)?,
+            fields.take::<Option<String>>("chooser", at)?.as_deref(),
+        ) {
+            (None | Some(false), None) => Ok(Self::Controller),
+            (Some(true), None) => Ok(Self::Opponent),
+            (None, Some("TriggeringPlayer")) => Ok(Self::TriggeringPlayer),
+            _ => Err(at.error("expected either opponent_chooses or chooser TriggeringPlayer")),
+        }
+    }
+}
+
 impl Authoring for bool {
     fn to_json(&self) -> Json {
         Json::Bool(*self)

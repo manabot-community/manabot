@@ -917,6 +917,7 @@ impl Game {
                     &frame.spent,
                     false,
                     None,
+                    None,
                     &[],
                 ) {
                     return Err(unmatched());

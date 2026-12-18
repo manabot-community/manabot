@@ -501,7 +501,7 @@ fn web_slinging_can_force_a_granted_cost_and_kicker_for_legal_targets() {
         .push(AdditionalCost::kicker(ManaCost::parse("{1}")));
     card.spell_effects.effects_mut().unwrap().push(
         managym::state::ability::Effect::declare_target(TargetRequirement {
-            up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER),
+            up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER as u32),
             ..TargetRequirement::one(TargetSpec::creature_opponent_controls())
         }),
     );

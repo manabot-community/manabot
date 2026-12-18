@@ -17,8 +17,8 @@ use crate::{
     },
     state::{
         ability::{
-            EffectValue, ObjectSelector, PaymentCost, TargetClauseRef, TargetRelation,
-            TargetsTogether,
+            EffectValue, ObjectSelector, PaymentCost, TargetChooser, TargetClauseRef,
+            TargetRelation, TargetsTogether,
         },
         card::EffectiveActivation,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
@@ -164,6 +164,7 @@ struct TargetContext<'a> {
     follows_departure: bool,
     /// The triggering event's object (CR 603.3d), read by `Triggering` bounds.
     trigger_context: Option<Target>,
+    triggering_player: Option<PlayerId>,
     producer: TargetProducer<'a>,
     /// The trigger occurrence's remembered subjects (`OtherThanTargeted`).
     remembered: &'a [crate::state::binding::ObjectBinding],
@@ -180,6 +181,7 @@ impl<'a> TargetContext<'a> {
             kicked: cast.announced_costs.has_optional_additional_cost(),
             follows_departure: false,
             trigger_context: None,
+            triggering_player: None,
             producer: TargetProducer::Spell { object, cast },
             remembered: &[],
         }
@@ -195,16 +197,17 @@ impl<'a> TargetContext<'a> {
             kicked: trigger.announced_costs.has_optional_additional_cost(),
             follows_departure: trigger.follows_departure,
             trigger_context: trigger.context,
+            triggering_player: trigger.player,
             producer: TargetProducer::Trigger,
             remembered: &trigger.remembered,
         }
     }
 
-    fn chooser(self, clause: TargetClauseRef) -> PlayerId {
-        if clause.opponent_chooses() {
-            PlayerId(1 - self.controller.0)
-        } else {
-            self.controller
+    fn chooser(self, clause: TargetClauseRef) -> Option<PlayerId> {
+        match clause.chooser() {
+            TargetChooser::Controller => Some(self.controller),
+            TargetChooser::Opponent => Some(PlayerId(1 - self.controller.0)),
+            TargetChooser::TriggeringPlayer => self.triggering_player,
         }
     }
 
@@ -296,6 +299,7 @@ impl Game {
             kicked: false,
             follows_departure: false,
             trigger_context: None,
+            triggering_player: None,
             producer: TargetProducer::Activation {
                 source,
                 index,
@@ -347,6 +351,7 @@ impl Game {
                 context.spent,
                 context.follows_departure,
                 context.trigger_context,
+                context.triggering_player,
             )
             .filter(|target| {
                 // CR 601.2a/c: the card being cast is already on the stack, so
@@ -522,6 +527,9 @@ impl Game {
         index: usize,
     ) -> bool {
         let clause = requirements[index];
+        if context.chooser(clause).is_none() {
+            return false;
+        }
         let min = context.minimum(clause);
         if min == 0 {
             return true;
@@ -533,6 +541,7 @@ impl Game {
         // later relation or previous selection to check (CR 601.2c).
         if requirements.len() == 1
             && min == 1
+            && clause.condition().is_none()
             && !clause.another()
             && clause.relation().is_none()
             && clause.together().is_none()
@@ -747,6 +756,9 @@ impl Game {
         mut read: impl FnMut(&mut dyn Iterator<Item = Target>, usize) -> Option<T>,
     ) -> TargetStep<T> {
         while let Some(&clause) = requirements.get(targets.clause) {
+            let Some(chooser) = context.chooser(clause) else {
+                return TargetStep::Impossible;
+            };
             let count = targets.current_count();
             let min = context.minimum(clause);
             let (max, division) = self.target_limit(context, clause);
@@ -761,7 +773,7 @@ impl Game {
                     });
                 if let Some(legal_targets) = legal {
                     return TargetStep::Offer(TargetOffer {
-                        chooser: context.chooser(clause),
+                        chooser,
                         legal_targets,
                         can_decline: context.can_decline(clause, count, max),
                     });
@@ -797,7 +809,7 @@ impl Game {
         let clause = *requirements
             .get(targets.clause)
             .ok_or_else(|| AgentError("no target clause is pending".into()))?;
-        if actor != context.chooser(clause) {
+        if Some(actor) != context.chooser(clause) {
             return Err(AgentError("wrong player for target choice".into()));
         }
         let count = targets.current_count();
@@ -848,7 +860,7 @@ impl Game {
         // A populated cache already proves that the clause has room for a target.
         let can_decline = targeting.targets.current_count() >= context.minimum(clause);
         Some(target_actions(
-            context.chooser(clause),
+            context.chooser(clause)?,
             legal.iter().copied(),
             can_decline,
             vec![self.state[targeting.object].id],
@@ -873,9 +885,10 @@ impl Game {
             .target_clauses_for_modes(&targeting.chosen_modes);
         let clause = *requirements.get(targets.clause)?;
         let can_decline = targets.current_count() >= context.minimum(clause);
+        let chooser = context.chooser(clause)?;
         Some(
             self.clause_candidates(context, &requirements, targets, false, |legal| {
-                target_actions(context.chooser(clause), legal, can_decline, Vec::new())
+                target_actions(chooser, legal, can_decline, Vec::new())
             }),
         )
     }

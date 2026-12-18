@@ -961,7 +961,7 @@ fn creature_chosen_by_an_opponent() -> managym::state::ability::Effect {
     use managym::state::ability::{Effect, TargetRequirement, TargetSpec};
     Effect::TargetClause {
         requirement: Box::new(TargetRequirement {
-            opponent_chooses: true,
+            chooser: managym::state::ability::TargetChooser::Opponent,
             ..TargetRequirement::one(TargetSpec::creature())
         }),
         effects: vec![Effect::gain_life(1)],
