@@ -421,3 +421,81 @@ fn relentless_assault_follows_the_active_players_main_phase_and_only_untaps_in_c
         }
     }
 }
+
+#[test]
+fn fireblast_deals_four_and_can_sacrifice_two_mountains_instead_of_paying() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_unfunded_setup(&["Fireblast", "Mountain"]);
+    let m1 = s.force_permanent_on_battlefield(0, "Mountain");
+    let m2 = s.force_permanent_on_battlefield(0, "Mountain");
+    let mountains = [card_of(&s, m1), card_of(&s, m2)];
+    s.set_player_mana_pool(0, "");
+    cast(&mut s, "Fireblast");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 16);
+    for mountain in mountains {
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn natural_order_sacrifices_a_green_creature_to_put_a_green_creature_from_the_library_onto_the_battlefield(
+) {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_top, select_card, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Natural Order", "Llanowar Elves", "Craw Wurm"]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let elves = card_of(&s, elves);
+    let wurm = crate::support::inspect::library_card(&s, 0, "Craw Wurm");
+    cast(&mut s, "Natural Order");
+    select_card(&mut s, elves);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, wurm);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+}
+
+#[test]
+fn natural_order_cannot_be_cast_without_a_green_creature_to_sacrifice() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::castable,
+    };
+    let mut s = five_color_setup(&["Natural Order", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let order = force_new_card_in_hand(&mut s, 0, "Natural Order");
+    assert!(!castable(&mut s, order));
+}
+
+#[test]
+fn natural_order_sacrifice_is_paid_before_anyone_can_respond() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, select_card, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Natural Order", "Llanowar Elves", "Craw Wurm"]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let elves = card_of(&s, elves);
+    cast(&mut s, "Natural Order");
+    select_card(&mut s, elves);
+    spend_colorless(&mut s);
+    assert_eq!(
+        zone_of(&s, elves),
+        Some(ZoneType::Graveyard),
+        "the sacrifice is a cost, paid while Natural Order is still being cast"
+    );
+    assert_eq!(s.zone_size(0, ZoneType::Stack), 1);
+}

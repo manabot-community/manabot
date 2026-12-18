@@ -221,6 +221,21 @@
     "text_box": "Target player mills half their library, rounded down."
   },
   {
+    "key": "ody.upheaval",
+    "scryfall_id": "9e201229-34a6-48c8-a07c-d8aefcf5f8a7",
+    "name": "Upheaval",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"]}},
+        "to": "Hand"
+      }
+    ],
+    "text_box": "Return all permanents to their owners' hands."
+  },
+  {
     "key": "ody.zombify",
     "scryfall_id": "513a2a6f-9ae6-42cb-b75f-6b45fc35f36e",
     "name": "Zombify",

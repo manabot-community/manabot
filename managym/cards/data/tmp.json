@@ -43,6 +43,32 @@
     "text_box": "Sacrifice a creature: This enchantment deals 1 damage to any target."
   },
   {
+    "key": "tmp.grindstone",
+    "scryfall_id": "f4459187-de64-456f-bb66-56dea40d5c3e",
+    "name": "Grindstone",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "RepeatWhile",
+            "effects": [
+              {"effect": "MillCards", "player": {"Target": {"players": "AnyPlayer"}}, "count": 2}
+            ],
+            "condition": {
+              "if": "ObjectsShareColor",
+              "of": {"select": "Matching", "of": "CardsThisWay"}
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{3}, {T}: Target player mills two cards. If two cards that share a color were milled this way, repeat this process."
+  },
+  {
     "key": "tmp.lobotomy",
     "scryfall_id": "ee7ba92d-d327-4b1c-be40-708c5abb27df",
     "name": "Lobotomy",
