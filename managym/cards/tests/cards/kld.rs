@@ -1875,7 +1875,10 @@ fn fastland_taps_for(name: &str, mode: usize, color: &str) {
 #[test]
 fn botanical_sanctum_enters_untapped_with_up_to_two_other_lands() {
     for others in 0..=2 {
-        assert!(!fastland_enters_tapped("Botanical Sanctum", others, 0), "{others} other lands");
+        assert!(
+            !fastland_enters_tapped("Botanical Sanctum", others, 0),
+            "{others} other lands"
+        );
     }
     assert!(fastland_enters_tapped("Botanical Sanctum", 3, 0));
     assert!(fastland_enters_tapped("Botanical Sanctum", 4, 0));

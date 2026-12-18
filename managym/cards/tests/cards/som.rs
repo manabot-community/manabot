@@ -1758,7 +1758,10 @@ fn fastland_taps_for(name: &str, mode: usize, color: &str) {
 #[test]
 fn blackcleave_cliffs_enters_untapped_with_up_to_two_other_lands() {
     for others in 0..=2 {
-        assert!(!fastland_enters_tapped("Blackcleave Cliffs", others, 0), "{others} other lands");
+        assert!(
+            !fastland_enters_tapped("Blackcleave Cliffs", others, 0),
+            "{others} other lands"
+        );
     }
     assert!(fastland_enters_tapped("Blackcleave Cliffs", 3, 0));
     assert!(fastland_enters_tapped("Blackcleave Cliffs", 4, 0));
@@ -1771,7 +1774,10 @@ fn blackcleave_cliffs_enters_untapped_with_up_to_two_other_lands() {
 #[test]
 fn copperline_gorge_enters_untapped_with_up_to_two_other_lands() {
     for others in 0..=2 {
-        assert!(!fastland_enters_tapped("Copperline Gorge", others, 0), "{others} other lands");
+        assert!(
+            !fastland_enters_tapped("Copperline Gorge", others, 0),
+            "{others} other lands"
+        );
     }
     assert!(fastland_enters_tapped("Copperline Gorge", 3, 0));
     assert!(fastland_enters_tapped("Copperline Gorge", 4, 0));
@@ -1784,7 +1790,10 @@ fn copperline_gorge_enters_untapped_with_up_to_two_other_lands() {
 #[test]
 fn darkslick_shores_enters_untapped_with_up_to_two_other_lands() {
     for others in 0..=2 {
-        assert!(!fastland_enters_tapped("Darkslick Shores", others, 0), "{others} other lands");
+        assert!(
+            !fastland_enters_tapped("Darkslick Shores", others, 0),
+            "{others} other lands"
+        );
     }
     assert!(fastland_enters_tapped("Darkslick Shores", 3, 0));
     assert!(fastland_enters_tapped("Darkslick Shores", 4, 0));
@@ -1797,7 +1806,10 @@ fn darkslick_shores_enters_untapped_with_up_to_two_other_lands() {
 #[test]
 fn razorverge_thicket_enters_untapped_with_up_to_two_other_lands() {
     for others in 0..=2 {
-        assert!(!fastland_enters_tapped("Razorverge Thicket", others, 0), "{others} other lands");
+        assert!(
+            !fastland_enters_tapped("Razorverge Thicket", others, 0),
+            "{others} other lands"
+        );
     }
     assert!(fastland_enters_tapped("Razorverge Thicket", 3, 0));
     assert!(fastland_enters_tapped("Razorverge Thicket", 4, 0));
@@ -1810,7 +1822,10 @@ fn razorverge_thicket_enters_untapped_with_up_to_two_other_lands() {
 #[test]
 fn seachrome_coast_enters_untapped_with_up_to_two_other_lands() {
     for others in 0..=2 {
-        assert!(!fastland_enters_tapped("Seachrome Coast", others, 0), "{others} other lands");
+        assert!(
+            !fastland_enters_tapped("Seachrome Coast", others, 0),
+            "{others} other lands"
+        );
     }
     assert!(fastland_enters_tapped("Seachrome Coast", 3, 0));
     assert!(fastland_enters_tapped("Seachrome Coast", 4, 0));

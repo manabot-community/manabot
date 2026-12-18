@@ -3974,10 +3974,18 @@ fn landscapes_fetch_typed_basics_and_cycle_for_three_colors() {
         state::zone::ZoneType,
     };
     let table: [(&str, [&str; 3], &str); 6] = [
-        ("Bountiful Landscape", ["Forest", "Island", "Mountain"], "GUR"),
+        (
+            "Bountiful Landscape",
+            ["Forest", "Island", "Mountain"],
+            "GUR",
+        ),
         ("Deceptive Landscape", ["Plains", "Swamp", "Forest"], "WBG"),
         ("Foreboding Landscape", ["Swamp", "Forest", "Island"], "BGU"),
-        ("Sheltering Landscape", ["Mountain", "Forest", "Plains"], "RGW"),
+        (
+            "Sheltering Landscape",
+            ["Mountain", "Forest", "Plains"],
+            "RGW",
+        ),
         ("Tranquil Landscape", ["Forest", "Plains", "Island"], "GWU"),
         ("Twisted Landscape", ["Swamp", "Mountain", "Forest"], "BRG"),
     ];
