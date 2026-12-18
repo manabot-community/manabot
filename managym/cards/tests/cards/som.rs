@@ -1722,3 +1722,66 @@ fn mox_opal_legend_rule_leaves_no_window_to_tap_either() {
         .count();
     assert_eq!(on_battlefield, 1, "exactly one Mox Opal remains");
 }
+
+#[test]
+fn blackcleave_cliffs_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Blackcleave Cliffs", "BR");
+}
+
+#[test]
+fn copperline_gorge_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Copperline Gorge", "RG");
+}
+
+#[test]
+fn darkslick_shores_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Darkslick Shores", "UB");
+}
+
+#[test]
+fn razorverge_thicket_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Razorverge Thicket", "GW");
+}
+
+#[test]
+fn seachrome_coast_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Seachrome Coast", "WU");
+}
+
+#[test]
+fn fastlands_simultaneous_entry_ignores_other_entering_lands() {
+    use crate::support::play::check_simultaneous_fastlands;
+    check_simultaneous_fastlands(&["Blackcleave Cliffs", "Copperline Gorge", "Darkslick Shores"]);
+    check_simultaneous_fastlands(&["Razorverge Thicket", "Seachrome Coast"]);
+}
+
+#[test]
+fn blackcleave_cliffs_cannot_pay_both_colors_of_terminate() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::castable,
+    };
+    let mut s = five_color_unfunded_setup(&["Blackcleave Cliffs", "Terminate", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Blackcleave Cliffs");
+    let spell = move_to_hand(&mut s, "Terminate");
+    assert!(!castable(&mut s, spell));
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert!(castable(&mut s, spell));
+}
+
+/// CR 614.12 / 613.1f: Magus of the Moon removes Blackcleave Cliffs's abilities
+/// before it enters, so its replacement does not apply and it enters untapped
+/// even with three other lands.
+#[test]
+fn magus_of_the_moon_stops_blackcleave_cliffs_entering_tapped() {
+    use crate::support::{game::five_color_setup, inspect::tapped, play::play_land};
+    let mut s = five_color_setup(&["Blackcleave Cliffs", "Magus of the Moon"]);
+    s.force_permanent_on_battlefield(0, "Magus of the Moon");
+    for basic in ["Forest", "Island", "Swamp"] {
+        s.force_permanent_on_battlefield(0, basic);
+    }
+    let land = play_land(&mut s, "Blackcleave Cliffs");
+    assert!(!tapped(&s, land));
+    assert!(s.game().characteristics(land).has_subtype("Mountain"));
+}

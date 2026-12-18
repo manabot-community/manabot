@@ -2348,3 +2348,23 @@ fn fallen_shinobi_exiled_cards_keep_their_timing_and_stay_exiled() {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
 }
+
+#[test]
+fn fiery_islet_pays_life_for_mana_and_sacrifices_to_draw() {
+    crate::support::play::check_horizon_land("Fiery Islet", "UR");
+}
+
+#[test]
+fn nurturing_peatland_pays_life_for_mana_and_sacrifices_to_draw() {
+    crate::support::play::check_horizon_land("Nurturing Peatland", "BG");
+}
+
+#[test]
+fn silent_clearing_pays_life_for_mana_and_sacrifices_to_draw() {
+    crate::support::play::check_horizon_land("Silent Clearing", "WB");
+}
+
+#[test]
+fn waterlogged_grove_pays_life_for_mana_and_sacrifices_to_draw() {
+    crate::support::play::check_horizon_land("Waterlogged Grove", "GU");
+}

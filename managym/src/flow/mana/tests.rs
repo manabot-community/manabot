@@ -3482,3 +3482,47 @@ fn graveyard_fallback_keeps_the_best_bundle_and_life_payment() {
         }
     }
 }
+
+#[test]
+fn tap_and_sacrifice_offers_require_an_independent_payer() {
+    let cache = std::cell::RefCell::new(super::PaymentCache::default());
+    let mut model = forests(0);
+    model.cache = Some(&cache);
+    let pool = Mana::default();
+    let cost = [pay("1")];
+    let check = |model: &PaymentModel<'_>, id, expected| {
+        let mut query = PaymentQuery::new(&pool, &cost);
+        query.reservations[0] = Some(super::SourceReservation::owed(PermanentId(id), true, true));
+        assert_eq!(model.exact_payable(&query, &cost, None, true), expected);
+        assert_eq!(model.payable(query), expected);
+    };
+    let mut payer = tapping_ability(vec![Mana::parse("W"), Mana::parse("G")]);
+    payer.life_cost = 1;
+    model.life = life_budget(1);
+    Arc::make_mut(&mut model.sources).push(source(0, None, vec![payer.clone()]));
+    check(&model, 0, false);
+    for id in 1..4 {
+        Arc::make_mut(&mut model.sources).push(source(id, None, vec![payer.clone()]));
+    }
+    check(&model, 0, true);
+    let entries = cache.borrow().entries.len();
+    for id in 1..4 {
+        check(&model, id, true);
+    }
+    assert_eq!(cache.borrow().entries.len(), entries);
+    model.life = life_budget(0);
+    check(&model, 1, false);
+
+    // The mana ability belongs to a different source but consumes the owed land.
+    model.life = life_budget(1);
+    payer.chosen = Some(ChosenObjects {
+        how: How::Sacrificed,
+        remaining: 1,
+        candidates: vec![PermanentId(1)].into(),
+    });
+    model.sources = Arc::new(vec![source(0, None, vec![payer]), source(1, None, vec![])]);
+    assert!(model
+        .plan(pool.clone(), cost.to_vec(), SourcePolicy::All)
+        .is_some());
+    check(&model, 1, false);
+}

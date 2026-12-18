@@ -1236,3 +1236,8 @@ fn coalition_relic_adds_a_different_color_for_each_counter() {
     assert_ne!(colors, Mana::parse("WW"));
     assert_eq!(colors.clone(), Mana::parse("WU"));
 }
+
+#[test]
+fn horizon_canopy_pays_life_for_mana_and_sacrifices_to_draw() {
+    crate::support::play::check_horizon_land("Horizon Canopy", "GW");
+}
