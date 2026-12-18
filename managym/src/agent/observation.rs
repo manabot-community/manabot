@@ -2738,6 +2738,13 @@ impl Observation {
         } else {
             record
         };
+        Self::printed_face_data(object, is_lesson)
+    }
+
+    pub(super) fn printed_face_data(
+        object: &crate::state::card::PrintedCharacteristics,
+        is_lesson: bool,
+    ) -> CharacteristicsData {
         CharacteristicsData {
             name: object.name.clone(),
             text_box: Arc::clone(&object.text_box),
@@ -4560,7 +4567,9 @@ pub(crate) fn visible_sideboard(
     let revealed = game
         .revealed_outside_game()
         .into_iter()
-        .filter_map(move |object| game.outside_game_card(game.next_player(viewer), object));
+        .filter(|&object| game.state.is_outside_game(object))
+        .filter_map(|object| game.state.card_id(object))
+        .filter(move |card| !game.state.players[viewer.0].sideboard.contains(card));
     game.remaining_sideboard(viewer).chain(revealed)
 }
 
