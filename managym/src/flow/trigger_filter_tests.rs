@@ -460,6 +460,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         players: Some(Actor::AnyPlayer),
         abilities_only: false,
         spells: true,
+        first_this_turn: false,
     };
     check(
         targeted(This),
@@ -467,6 +468,7 @@ fn coarse_filter_admits_trigger_occurrences() {
             permanent,
             by,
             by_controller: opponent,
+            prior_targeters: 0,
         },
     );
     check(

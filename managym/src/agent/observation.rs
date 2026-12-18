@@ -2401,6 +2401,14 @@ impl Observation {
                 kinds.push(kind.name().to_string());
             }
         }
+        let (targeted_by_controller, targeted_by_opponent) = if turn.targeted_this_turn.is_empty() {
+            (false, false)
+        } else {
+            (
+                turn.targeted_by(permanent.object, permanent.controller),
+                turn.targeted_by(permanent.object, PlayerId(1 - permanent.controller.0)),
+            )
+        };
         permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
                 Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
@@ -2505,6 +2513,8 @@ impl Observation {
             },
             counters_put_this_turn,
             opponent_counters_put_this_turn,
+            targeted_this_turn: targeted_by_controller,
+            opponent_targeted_this_turn: targeted_by_opponent,
             // An enchanted player is named by its player id, which shares
             // the object reference space (CR 303.4, 702.5d).
             attached_to: permanent

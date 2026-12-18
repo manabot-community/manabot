@@ -221,6 +221,9 @@ export interface PermanentState {
   /** Counter kinds its controller put on it this turn (CR 122.6). */
   counters_put_this_turn?: string[];
   opponent_counters_put_this_turn?: string[];
+  /** A spell or ability its controller controlled targeted it this turn (CR 115.1). */
+  targeted_this_turn?: boolean;
+  opponent_targeted_this_turn?: boolean;
   has_dealt_damage?: boolean;
   has_dealt_damage_this_turn?: boolean;
   tapped_this_turn?: boolean;

@@ -94,6 +94,7 @@ impl Ability {
                 players: None,
                 abilities_only: false,
                 spells: false,
+                first_this_turn: false,
             },
             program: vec![Effect::CounterUnlessPays {
                 what: ObjectSelector::Triggering,
@@ -809,6 +810,11 @@ pub enum TriggerCondition {
         /// `subject` are targets too (CR 115.1).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         spells: bool,
+        /// Valiant (CR 603.2): only the first time this turn the permanent
+        /// becomes the target of a spell or ability controlled by a seat
+        /// matching `by`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first_this_turn: bool,
     },
     /// "Whenever a creature you control attacking causes a triggered ability
     /// of that creature to trigger": that ability, once on the stack, is the

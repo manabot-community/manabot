@@ -1466,6 +1466,10 @@
             "type": "string"
           }
         },
+        "opponent_targeted_this_turn": {
+          "description": "A spell or ability its controller's opponent controlled targeted it this turn (CR 115.1).",
+          "type": "boolean"
+        },
         "phased_out": {
           "description": "Phased out (CR 110.5, 702.26).",
           "type": "boolean"
@@ -1525,6 +1529,10 @@
         },
         "tapped_this_turn": {
           "description": "It became tapped this turn.",
+          "type": "boolean"
+        },
+        "targeted_this_turn": {
+          "description": "A spell or ability its controller controlled targeted it this turn (CR 115.1).",
           "type": "boolean"
         },
         "temp_subtypes": {
