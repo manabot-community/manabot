@@ -12,6 +12,7 @@ use crate::{
         game::{Game, GameOutcome},
         priority::LoopSample,
         proposed_event::{EventBinding, ProposedEvent},
+        statics::BoardFeature,
         turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
     },
     state::{
@@ -315,35 +316,27 @@ impl Game {
         if !self.state.turn.player_controls.is_empty() {
             self.state.end_cleanup_control_interval();
         }
+        let printed = self.may_have_board_feature(BoardFeature::Skip)
+            && self.with_layer_board(|board| board.arithmetic.skip_replacements);
+        if !printed && !self.state.effects.has_replacement() {
+            return false;
+        }
         loop {
             let next = self.state.turn.peek_next_turn();
-            if !next.extra {
+            if !next.extra && !printed && !self.has_turn_skip_choice() {
                 self.skip_ordinary_turns();
                 return false;
             }
-            let player = next.player;
-            let owed =
-                self.state.effects.has_replacement() && self.record_skips(player, Skipped::Turn);
-            match (owed, self.skips(player, Skipped::ExtraTurn)) {
-                (false, false) => return false,
-                (true, true) => {
-                    let mut frame = EffectFrame::new(player, Vec::new());
-                    frame.batch = Some(self.event_batch(
-                        EventBinding::None,
-                        [ProposedEvent::BeginExtraTurn { player }],
-                    ));
-                    frame.completion = FrameCompletion::Continue;
-                    self.run_frame(frame);
-                    if self.state.suspended_decision.is_some() {
-                        return true;
-                    }
-                }
-                _ => {
-                    self.commit_skipped_turn();
-                    if owed {
-                        self.spend_turn_skips(player, 1);
-                    }
-                }
+            if self.turn_skip_replacements(next).is_empty() {
+                return false;
+            }
+            let mut frame = EffectFrame::new(next.player, Vec::new());
+            frame.batch =
+                Some(self.event_batch(EventBinding::None, [ProposedEvent::BeginTurn(next)]));
+            frame.completion = FrameCompletion::Continue;
+            self.run_frame(frame);
+            if self.state.suspended_decision.is_some() {
+                return true;
             }
         }
     }
@@ -354,7 +347,7 @@ impl Game {
     }
 
     /// A skipped step has no turn-based actions, triggers or priority.
-    fn advance_to_next_step(&mut self) {
+    pub(super) fn advance_to_next_step(&mut self) {
         let mut step = self.state.turn.current_step;
         loop {
             self.state.advance_step_from(step);
@@ -426,6 +419,18 @@ impl Game {
         self.state.priority_mut().on_pass(next);
     }
 
+    fn run_turn_instructions(
+        &mut self,
+        player: PlayerId,
+        source: Option<crate::state::game_object::AbilitySource>,
+        effects: Vec<crate::state::ability::Effect>,
+    ) {
+        let mut frame = EffectFrame::new(player, effects);
+        frame.source_identity = source;
+        frame.completion = FrameCompletion::Continue;
+        self.run_frame(frame);
+    }
+
     fn on_step_start(&mut self, step: StepKind) {
         self.restart_priority_round();
         self.state.priority_mut().clear_loop_watch();
@@ -440,14 +445,20 @@ impl Game {
             };
             self.state.events_mut().push(event.clone());
             self.emit_observation_event(event);
-            // What an extra turn's creator arranged "during that turn" starts
-            // with it (CR 500.7), before anything in the turn can happen.
-            if let Some(turn) = self.state.take_turn_beginning() {
-                let mut frame = EffectFrame::new(turn.player, turn.during);
-                frame.source_identity = turn.source;
-                frame.completion = FrameCompletion::Continue;
-                self.run_frame(frame);
+        }
+        // CR 614.10b precedes even the instructions scheduled for an extra
+        // turn. The first actual step need not be the untap step.
+        if let Some(actions) = self.state.take_skipped_turn_actions() {
+            for action in *actions {
+                let source = crate::state::game_object::AbilitySource::new(
+                    action.source,
+                    Some(action.source),
+                );
+                self.run_turn_instructions(action.controller, Some(source), action.effects);
             }
+        }
+        if let Some(turn) = self.state.take_turn_beginning() {
+            self.run_turn_instructions(turn.player, turn.source, turn.during);
         }
         // CR 500.11: only steps that begin count; skipped ones never do.
         let active = self.active_player();

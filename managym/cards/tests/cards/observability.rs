@@ -370,6 +370,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (
             true,
             Modification::replacement(ReplacementEffect::Skip {
+                optional: false,
+                then: Vec::new(),
                 who: Actor::You,
                 what: managym::state::card::Skipped::CombatPhases,
             }),
@@ -674,6 +676,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         extra_turns: _,
         extra_turns_begun: _,
         beginning: _,
+        skipped_turn_actions: _,
         resume_with: _,
         additional_combats: _,
         combat_followed_by_main: _,
@@ -800,6 +803,9 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         ("extra_turns_begun", Seen::Via("player history")),
         ("casts.cast_in_earlier_turn", Seen::Via("player history")),
+        (
+            "skipped_turn_actions", Seen::Via("PolicyInput source permanent programs in skip order"),
+        ),
         (
             "beginning",
             Seen::Via("the scheduled-turn continuation program until the turn starts, then its records and delayed triggers"),

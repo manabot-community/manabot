@@ -113,12 +113,22 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         .mana_pool
         .add(&Mana::parse(&pool), None);
     if recipe.state == "sos-skip-turns" {
+        let source = game
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .next()
+            .unwrap()
+            .object;
         for _ in 0..n {
             game.apply_continuous(
-                None,
+                Some(source),
                 PlayerId(0),
                 [Affected::Player(PlayerId(1))],
                 Modification::replacement(ReplacementEffect::Skip {
+                    optional: false,
+                    then: Vec::new(),
                     who: Actor::You,
                     what: Skipped::Turn,
                 }),

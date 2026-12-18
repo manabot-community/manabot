@@ -3522,7 +3522,7 @@ impl Game {
                     .chain(
                         candidates
                             .iter()
-                            .any(ReplacementCandidate::is_optional)
+                            .all(ReplacementCandidate::is_optional)
                             .then_some(Action::Decline { player: *player }),
                     )
                     .collect(),
@@ -4752,7 +4752,7 @@ impl Game {
                 Ok(())
             }
             (Decision::OrderReplacement { candidates, .. }, Action::Decline { .. })
-                if candidates.iter().any(ReplacementCandidate::is_optional) =>
+                if candidates.iter().all(ReplacementCandidate::is_optional) =>
             {
                 let candidates = std::mem::take(candidates);
                 let mut batch = suspended.frame.batch.take().expect("retained event batch");

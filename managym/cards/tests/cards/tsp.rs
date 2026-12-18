@@ -795,6 +795,8 @@ fn paradox_haze_does_not_trigger_for_a_skipped_upkeep() {
         &mut s,
         1,
         Modification::replacement(ReplacementEffect::Skip {
+            optional: false,
+            then: Vec::new(),
             who: Actor::You,
             what: Skipped::Step(TurnStep::Upkeep),
         }),

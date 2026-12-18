@@ -586,9 +586,33 @@ impl Game {
     }
 
     pub(super) fn spend_turn_skip_record(&mut self, player: PlayerId, timestamp: Timestamp) {
+        // A single resolution can give both players records with the same timestamp.
         self.state.effects.retain(|record| {
-            record.timestamp != timestamp || !held_skip(record, player, Skipped::Turn)
+            record.timestamp != timestamp
+                || !(0..2).map(PlayerId).any(|you| {
+                    record.affects_player(you)
+                        && matches!(
+                            &record.modification,
+                            Modification::Replacement(effect) if matches!(
+                                effect.as_ref(),
+                                ReplacementEffect::Skip { who, .. } if who.includes(you, player)
+                            )
+                        )
+                })
         });
+    }
+
+    pub(super) fn has_turn_skip_choice(&self) -> bool {
+        self.state.effects.iter().any(|record| {
+            matches!(
+                &record.modification,
+                Modification::Replacement(effect) if matches!(
+                    effect.as_ref(),
+                    ReplacementEffect::Skip { what: Skipped::Turn, optional, then, .. }
+                        if *optional || !then.is_empty()
+                )
+            )
+        })
     }
 
     /// End one record for each turn `player` skipped, oldest first.

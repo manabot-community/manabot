@@ -2469,6 +2469,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                     matches!(
                         **effect,
                         ReplacementEffect::ModifyDamage { .. }
+                            | ReplacementEffect::Skip { .. }
                             | ReplacementEffect::EntersAttacking { .. }
                             | ReplacementEffect::DrawInstead { .. }
                             | ReplacementEffect::ModifyDraw { .. }
@@ -2618,6 +2619,22 @@ impl SilentFields {
 
 impl Visitor for SilentFields {
     fn node(&mut self, node: &dyn Any) {
+        if let Some(ReplacementEffect::Skip {
+            what,
+            optional,
+            then,
+            ..
+        }) = node.downcast_ref::<ReplacementEffect>()
+        {
+            use managym::state::card::Skipped;
+            if (*optional || !then.is_empty())
+                && !matches!(what, Skipped::Turn | Skipped::ExtraTurn)
+            {
+                self.findings.push(format!(
+                    "only turn skips support optional or then, found {what:?}"
+                ));
+            }
+        }
         if let Some(effect) = node.downcast_ref::<Effect>() {
             self.hand_discards(effect);
         }

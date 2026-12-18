@@ -552,6 +552,7 @@ impl<'a> ReferenceCensus<'a> {
             extra_turns: _,
             extra_turns_begun: _,
             beginning: _,
+            skipped_turn_actions,
             resume_with: _,
             additional_combats: _,
             additional_upkeep_steps: _,
@@ -569,6 +570,11 @@ impl<'a> ReferenceCensus<'a> {
             active_drew_this_step: _,
         } = turn;
 
+        if let Some(actions) = skipped_turn_actions {
+            for action in actions.iter() {
+                self.mark_object(action.source);
+            }
+        }
         // Last turn's rules read counts only, so its casts don't pin objects.
         for seat_casts in &casts.this_turn {
             for RecordedCast {
@@ -1769,7 +1775,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(*object_id);
                     self.walk_zone_entry(entry);
                 }
-                ProposedEvent::BeginExtraTurn { .. }
+                ProposedEvent::BeginTurn(_)
                 | ProposedEvent::Draw { .. }
                 | ProposedEvent::Mill { .. } => {}
                 ProposedEvent::Connive { conniver, .. } => self.mark_object(*conniver),

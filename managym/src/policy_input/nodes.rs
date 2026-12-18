@@ -49,7 +49,8 @@ words!(EventWord {
     Connive,
     Mill,
     Destroy,
-    BeginExtraTurn
+    BeginExtraTurn,
+    BeginTurn
 });
 #[derive(Clone, Copy)]
 enum ValueKind {

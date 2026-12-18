@@ -638,6 +638,14 @@ fn no_unidentified_casts(counts: &[u32; 2]) -> bool {
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
+pub struct SkippedTurnAction {
+    pub controller: PlayerId,
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub source: ObjectId,
+    pub effects: Vec<Effect>,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct TurnState {
     #[serde(skip_serializing_if = "EcoVec::is_empty")]
     pub player_controls: EcoVec<PlayerControl>,
@@ -728,6 +736,9 @@ pub struct TurnState {
     /// instructions at the start of its untap step.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beginning: Option<Box<ExtraTurn>>,
+    /// CR 614.10b, in the order the turns were skipped.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skipped_turn_actions: Option<Box<Vec<SkippedTurnAction>>>,
     /// While extra turns are being taken: the player whose turn follows them,
     /// the one who would have played after the turn they interrupted.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1017,6 +1028,7 @@ impl TurnState {
             extra_turns: EcoVec::new(),
             extra_turns_begun: [0; 2],
             beginning: None,
+            skipped_turn_actions: None,
             resume_with: None,
             additional_combats: EcoVec::new(),
             combat_followed_by_main: false,

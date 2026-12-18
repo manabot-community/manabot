@@ -3049,6 +3049,92 @@ fn two_leaders_keep_a_departed_conniver_in_the_input() {
 }
 
 #[test]
+fn turn_skip_choice_preserves_source_across_chained_turns() {
+    use crate::{
+        flow::turn::ExtraTurn,
+        state::{
+            ability::{Actor, Condition},
+            card::{ReplacementEffect, Skipped},
+        },
+    };
+    let mut game = priority_fixture(&["Gray Ogre", "Hill Giant"]);
+    let player = PlayerId(1);
+    let sources = ["Gray Ogre", "Hill Giant"].map(|name| {
+        let id = game.scenario_force_battlefield(player, name, true).unwrap();
+        let object = game.permanent_object(id).unwrap();
+        game.state.permanents[id].as_mut().unwrap().tapped = true;
+        game.state[object]
+            .replacement_effects
+            .push(ReplacementEffect::ActiveIf {
+                active_if: Condition::SourceTapped,
+                effect: Box::new(ReplacementEffect::Skip {
+                    who: Actor::You,
+                    what: Skipped::Turn,
+                    optional: true,
+                    then: vec![Effect::untap(ObjectSelector::This)],
+                }),
+            });
+        id
+    });
+    game.state.turn.extra_turns.push(ExtraTurn::plain(player));
+    game.process_game_events();
+    for _ in 0..32 {
+        if game.state.suspended_decision.is_some() {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert_eq!(game.action_space().unwrap().actions.len(), 3);
+    let mut declined = game.fork_observed();
+    step_offer(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(declined.state.turn.extra_turns_begun[player.0], 1);
+    let branches = [0, 1].map(|mode| {
+        let mut branch = game.fork_unobserved();
+        step_offer(
+            &mut branch,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
+        assert_eq!(branch.state.turn.turn_number, 1);
+        assert_eq!(branch.state.turn.extra_turns_begun[player.0], 0);
+        assert!(sources
+            .iter()
+            .all(|&id| branch.state.permanents[id].as_ref().unwrap().tapped));
+        branch
+    });
+    for frames in [false, true] {
+        let [first, second] = branches.each_ref().map(|branch| {
+            let input = admitted_input(branch, frames);
+            assert!(ask_text(&input).contains(&EventWord::BeginTurn.word()));
+            assert_eq!(offers(&input).count(), 3);
+            input
+                .nodes
+                .iter()
+                .position(|node| {
+                    node.programs
+                        .iter()
+                        .any(|p| p.first() == Some(&TextTerm::SkippedTurnAction.word()))
+                })
+                .unwrap()
+        });
+        assert_ne!(first, second);
+    }
+    let [mut branch, _] = branches;
+    step_offer(&mut branch, |a| {
+        matches!(a, Action::ChooseMode { mode: 0, .. })
+    });
+    assert_eq!(branch.active_player(), PlayerId(0));
+    assert_eq!(branch.state.turn.turn_number, 2);
+    assert!(branch.state.turn.skipped_turn_actions.is_none());
+    assert_eq!(
+        sources
+            .iter()
+            .filter(|&&id| branch.state.permanents[id].as_ref().unwrap().tapped)
+            .count(),
+        1
+    );
+}
+
+#[test]
 fn extra_turn_skip_order_projects_in_input_and_text() {
     use crate::{
         flow::turn::{ExtraTurn, PlayerControl},
@@ -3078,6 +3164,8 @@ fn extra_turn_skip_order_projects_in_input_and_text() {
         PlayerId(1),
         [Affected::Player(affected)],
         Modification::replacement(ReplacementEffect::Skip {
+            optional: false,
+            then: Vec::new(),
             who: Actor::You,
             what: Skipped::Turn,
         }),

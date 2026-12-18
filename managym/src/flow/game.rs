@@ -2199,6 +2199,23 @@ impl TrackedState {
         self.state.turn.player_controls.push(control);
     }
 
+    pub(super) fn queue_skipped_turn_action(&mut self, action: super::turn::SkippedTurnAction) {
+        self.note_turn_or_stack_write();
+        self.state
+            .turn
+            .skipped_turn_actions
+            .get_or_insert_with(Default::default)
+            .push(action);
+    }
+
+    pub(super) fn take_skipped_turn_actions(
+        &mut self,
+    ) -> Option<Box<Vec<super::turn::SkippedTurnAction>>> {
+        self.state.turn.skipped_turn_actions.as_ref()?;
+        self.note_turn_or_stack_write();
+        self.state.turn.skipped_turn_actions.take()
+    }
+
     pub(crate) fn take_turn_beginning(&mut self) -> Option<Box<crate::flow::turn::ExtraTurn>> {
         self.state.turn.beginning.as_ref()?;
         self.note_turn_or_stack_write();
