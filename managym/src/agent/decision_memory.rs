@@ -727,6 +727,14 @@ pub(crate) fn capture(
     };
     // Exhaustive privacy classification. Private choices share one unavailable
     // projection; action indexes and private alternatives are never retained.
+    let public_selection = matches!(action, Action::SelectCard { .. })
+        && (matches!(
+            space.kind,
+            ActionSpaceKind::Discard | ActionSpaceKind::LegendRule
+        ) || matches!(
+            game.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(crate::flow::decision::Decision::Vote { .. })
+        ));
     let public = match action {
         Action::PlayLand { object, .. }
         | Action::CastSpell { object, .. }
@@ -836,12 +844,7 @@ pub(crate) fn capture(
                 .push(reference(game, *object, viewer, true));
             true
         }
-        Action::SelectCard { object, .. }
-            if matches!(
-                space.kind,
-                ActionSpaceKind::Discard | ActionSpaceKind::LegendRule
-            ) =>
-        {
+        Action::SelectCard { object, .. } if public_selection => {
             choice
                 .references
                 .push(reference(game, *object, viewer, true));
@@ -932,11 +935,7 @@ pub(crate) fn capture(
             | Action::ActivateCardAbility { .. }
             | Action::LearnTakeLesson { .. }
             | Action::LearnDiscard { .. }
-    ) || (matches!(action, Action::SelectCard { .. })
-        && matches!(
-            space.kind,
-            ActionSpaceKind::Discard | ActionSpaceKind::LegendRule
-        ));
+    ) || public_selection;
     let own = game
         .decision_memory_include_own
         .then(|| own_projection(game, &record, chooser, announces));

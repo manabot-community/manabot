@@ -67,6 +67,7 @@ fn suspended(kind: DecisionKind) -> SuspendedDecision {
         kind,
         chosen_object_action: None,
         kept_on_top: Vec::new(),
+        voted_for: Vec::new(),
         pending_counters: Vec::new(),
         each_player: false,
         ordered_end: None,

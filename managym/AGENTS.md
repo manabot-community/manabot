@@ -10,12 +10,12 @@
 
 ## Decisions, replay, and observations
 
-- Return broken runtime invariants as `Result<_, AgentError>` (optional `debug_assert!`), never `expect`/`panic!`.
+- Return broken runtime invariants as `Result<_, AgentError>`, never `expect`/`panic!`.
 - `active_player` is turn owner; `Decision`/`Action.player()` is rules owner; `ActionSpace.player` (`publish_action_space`) is chooser — read it directly, never remap.
 - Give fixtures distinguishable choices (trivial skipping folds single offers); use `combat_priority_setup` for combat priority.
 - Inside `ForPlayer`, the resolving spell/ability keeps its controller across nested choices; discard replacements check that controller, incl. resolution-paid discards.
 - Prefer `decision`/`decision_group` over `offer` in core engine code; when changing declaration offers, test a recorded object-bound `Command` across cold snapshot restore.
-- Snapshot/object changes must pass a real `main` replay with actions: migrate on read only if `state_digest` holds (no second live path or weakened digests); else fail closed.
+- Snapshot/object changes must pass a real `main` replay: migrate on read only if `state_digest` holds, else fail closed.
 - Canonical viewer JSON strips `action_space.focus`; never feed `toJSON`/`from_json` round-trips to native heuristics — replay decisions instead.
 - Search clones drop stats/sinks and copy provenance (rollback restores them): `fork_unobserved` for rollouts, `fork_observed` for previews, `Game::clone` only to keep pending events/viewer history.
 - Install retained vector roots via `reset_each_into_buffers(setups, seeds=seeds)`; reset then reseed logs a spurious interrupted game.
@@ -23,8 +23,9 @@
 - Policy input readers bind either card-frame layout from checkpoint metadata and fingerprint their shared contract; other layouts need their writing revision.
 - Native priority orders casts before pass; a sampled pass proves the retained prefix keeps all cast offers.
 - Open-ended vocabularies (counters, subtypes, sets, used abilities, continuous/copy effects) belong in fact rows, never fixed columns.
-- Stacked activations own chosen effects (catalog joins are provenance only); project effective activated abilities via `cards::tokens::public_activation` before encoding.
-- Model rules/observations after the CR, not derived flags; project new public state to `Observation`, `Experience`, `PolicyInput`, `text_observation`, Academy in the same PR (extend enums by name/appended discriminant, or add defaulted omit-when-empty wire fields — `0.Y.x`-compatible).
+- Stacked activations own chosen effects; encode effective abilities via `cards::tokens::public_activation`.
+- Model rules/observations after the CR; project new public state to `Observation`, `Experience`, `PolicyInput`, `text_observation`, and Academy in the same PR (append enum discriminants or omit-empty wire fields).
+- Suspended `Decision` continuation frames are acting-seat-only and bind a live parent's `source`; test waiting-seat visibility on public surfaces (stack, `PolicyInput`, `DecisionContext`, `recent_events`).
 - Record reveals at their rules site and update the viewer ledger before moves/shuffles erase evidence. Deal unseen zones jointly under slot constraints; unexposed moves keep source zones.
 - Face-down exile can emit `CardMoved` before look-at resolves — public board capture must honor `face_down`. Only `FaceDownExile` grants look-at permission, never play grants.
 - Encode known `CardDefId` facts as `TokenKind::DefinitionRef`; public declarations read saved `CardDefId`s in `KnownDecklist::admit` and policy input. Test both viewers across zone moves.
@@ -32,7 +33,7 @@
 
 ## State, identity, and performance
 
-- Box cold fields (`Option<Box<...>>`) for `flow/game.rs` `size_of` ceilings (never hot tables like `ZoneManager.slots`) and large `thread_local!` caches (Linux `dlopen` TLS).
+- Box cold fields (`Option<Box<...>>`) for `size_of` ceilings, never hot tables like `ZoneManager.slots`.
 - Hold `ObjectId` for targets/events and `CardId` for ownership/"that card"; facts cross zone changes only via a `CarryOver` field citing CR 400.7, never hand-copied.
 - Use dense `CardDefId`s in hot loops; key external hashes, fixtures, receipts, and replay/model boundaries by stable card key + definitions.
 - Route `flow/` moves through `LatestAppearance` (`move_appearance`/`move_object_with_entry`), cessation through `cease_object` (LKI), and quiet transitions (meld) through `capture_object_move`.

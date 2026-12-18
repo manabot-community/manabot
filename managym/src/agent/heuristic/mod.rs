@@ -260,6 +260,7 @@ impl Heuristic {
             Prompt::PayOrNot => priority::pay(&board),
             Prompt::Learn => choices::learn(&board),
             Prompt::Discard => choices::discard(&board),
+            Prompt::Vote(votes) => choices::vote(&board, votes),
             Prompt::SelectCard => choices::select_card(&board),
             Prompt::KeepLegend => choices::keep_legend(&board),
             Prompt::OrderTriggers => priority::trigger_order(&board),

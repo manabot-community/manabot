@@ -451,6 +451,8 @@ export function tell(
     }
     case 'turn_started':
       return [txt(`Turn ${kind.turn_number} · ${subjectName(kind.player, players)}`)];
+    case 'voted':
+      return [txt(`${subjectName(kind.player, players)} voted for `), obj(kind.object, 'a permanent')];
     case 'monarch':
       return [txt(`${subjectName(kind.player, players)} became the monarch`)];
     case 'day_night':

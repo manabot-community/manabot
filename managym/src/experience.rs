@@ -1278,6 +1278,10 @@ pub enum PresentationKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         object: Option<ObjectRenderId>,
     },
+    Voted {
+        player: PlayerId,
+        object: ObjectRenderId,
+    },
     CoinFlipped {
         player: PlayerId,
         results: Vec<bool>,
