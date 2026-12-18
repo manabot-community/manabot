@@ -1351,16 +1351,20 @@ alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
 announcement order, deduplicated by value (CR 118.9a, 601.2b). Accepting an
 alternative skips the rest. Printed choices follow in `(tail_choice_rank, slot)`
-order, then Casualty and Conspire. `Game::cast_cost_prompt` resolves the current
-index once. Both the policy input and casting use `CastCostPrompt::answer` to get the
-updated choices and next step.
+order, then Casualty and Conspire, and then Splice choices (CR 702.47a) when
+any eligible card in hand can be spliced onto the spell. `Game::cast_cost_prompt`
+resolves the current index once. Both the policy input and casting use
+`CastCostPrompt::answer` to get the updated choices and next step.
 
-`AnnouncedCosts` records printed slots, kinds and counts separately from
-`PaymentReceipt`. A Gift promise costs nothing. The empty list allocates
-nothing. During casting, Casualty and Conspire also record the granting
-object and static ability so the engine can verify each grant at `SpellCast`.
-Copies, last known information and permanent entry keep the printed choices
-via `without_grants()`.
+`AnnouncedCosts` records printed slots, kinds, counts, and spliced cards
+(`AnnouncedCost::Splice { card, revealed }`) separately from `PaymentReceipt`.
+A Gift promise costs nothing. The empty list allocates nothing. During casting,
+Casualty and Conspire also record the granting object and static ability so the
+engine can verify each grant at `SpellCast`, and committed splices record the
+revealed hand `ObjectId` while the spell is on the stack (CR 701.20a). Copies,
+last known information and permanent entry project announced costs via
+`for_copy()`, which drops Casualty and Conspire grants and keeps spliced cards
+with `revealed: None` (CR 707.10).
 
 `AlternativeCost` answers `mana()`, `nonmana()`, `condition()`, and
 `keyword()` (matching `PlayCost::nonmana()` for permission-granted alternatives
@@ -1369,9 +1373,10 @@ variants. `Game::spell_cost_branches` compiles every non-mana component —
 chosen alternative non-mana costs (`PaymentCost::ExileFromHand`,
 `web_slinging_return()`, `sneak_return()`), permission extras, mandatory
 `AdditionalCost::Pay`, announced printed additional costs iterated from
-`AnnouncedCosts::printed()`, and matched `CostGrant` entries for casualty and
-conspire — through `CostComponent::resolving_toward`, keeping a single branch
-when no `AnyOf` component is present and avoiding allocations on plain spells.
+`AnnouncedCosts::printed()`, matched `CostGrant` entries for casualty and
+conspire, and spliced `PaymentCost`s from `AnnouncedCosts::spliced()` — through
+`CostComponent::resolving_toward`, keeping a single branch when no `AnyOf`
+component is present and avoiding allocations on plain spells.
 Card JSON `Condition::Kicked` and observation `kicked` fields use
 `AnnouncedCosts::has_optional_additional_cost()` for Kicker, Entwine, Optional,
 Bargain and Gift. Keyword alternatives record their `PlayKeyword` on the payment
@@ -1382,7 +1387,7 @@ receipt's `cast_with` (propagating through stack copies and
 `PrintedCharacteristics::kicked_cost` strictly from optional additional costs
 (never alternative costs or flash surcharges). Optional waterbend labels as
 `"optional cost"`.
-[Spell costs](../docs/engine.md#spell-costs) · [Casting rules](../docs/engine.md#zone-changes)
+[Spell costs](../docs/engine.md#spell-costs) · [Splice](../docs/engine.md#splice) · [Casting rules](../docs/engine.md#zone-changes)
 
 Alternative costs (`AlternativeCost::Pay` and keyword return constructors) and
 mandatory or optional additional costs (`AdditionalCost::Pay`, `Kicker`,
