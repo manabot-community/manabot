@@ -8204,6 +8204,28 @@ impl Game {
             .then(|| self.price_activation_cost(&board, *permanent, ability, cost.with_x(x)))
     }
 
+    fn unmodified_x_filter(
+        board: &LayerBoard,
+        player: PlayerId,
+        definition: &ActivatedAbilityDefinition,
+    ) -> bool {
+        board.play_rules[player.0]
+            .activation_cost_modifiers
+            .is_empty()
+            && definition.cost_modifications.is_empty()
+            && !definition.restrictions.power_up
+            && matches!(
+                definition.mana_parts(),
+                Some((
+                    Effect::AddManaCombination {
+                        amount: EffectValue::X,
+                        ..
+                    },
+                    _
+                ))
+            )
+    }
+
     fn mana_x_range(
         &self,
         player: PlayerId,
@@ -8227,22 +8249,8 @@ impl Game {
                     let definition = &board
                         .view(model.sources[source].permanent)
                         .activated_abilities[index];
-                    let filter = output == 1
-                        && board.play_rules[player.0]
-                            .activation_cost_modifiers
-                            .is_empty()
-                        && definition.cost_modifications.is_empty()
-                        && !definition.restrictions.power_up
-                        && matches!(
-                            definition.mana_parts(),
-                            Some((
-                                Effect::AddManaCombination {
-                                    amount: EffectValue::X,
-                                    ..
-                                },
-                                _
-                            ))
-                        );
+                    let filter =
+                        output == 1 && Self::unmodified_x_filter(&board, player, definition);
                     output = if filter { 0 } else { 255 };
                 }
                 if buy_mana {
@@ -8285,11 +8293,85 @@ impl Game {
         })
     }
 
+    /// CR 602.2b, 601.2b, 601.2f–h: with no enclosing bill, the split
+    /// happens after the fee and cannot help pay it. The model has already
+    /// reserved the producer, so independent taps fund every X from one total.
+    fn fixed_mana_x_range(
+        &self,
+        player: PlayerId,
+        model: &PaymentModel<'_>,
+    ) -> Option<std::ops::RangeInclusive<usize>> {
+        let caller = self.state.suspended_decision.as_ref()?;
+        let Decision::ManaUpfront {
+            permanent,
+            ability_index,
+            activation,
+            tap_remaining: 0,
+            departure_remaining: 0,
+            ..
+        } = &caller.decision
+        else {
+            return None;
+        };
+        if caller.decisions().nth(1).is_some()
+            || self.pending_choice.is_some()
+            || self.is_game_over()
+            || activation.mana_cost.mana_value != 0
+            || !activation.tap_source
+            || activation.tap_cost.is_some()
+            || activation.exert_source
+            || activation.discard_hand
+            || activation.remove_counters.is_some()
+            || activation.add_counters.is_some()
+            || activation.life != LifeCost::default()
+            || activation.sacrifice.is_some()
+            || activation.exile.is_some()
+            || activation.graveyard_exile != 0
+            || !activation.suffix.is_empty()
+            || self.life_to_mana_permission(player).is_some()
+            || model
+                .sources
+                .iter()
+                .any(|source| !source.abilities.is_empty())
+        {
+            return None;
+        }
+        let board = self.layer_board();
+        let ability = board
+            .view(*permanent)
+            .activated_abilities
+            .get(*ability_index)?;
+        if board.arithmetic.stateful_tap()
+            || board.arithmetic.sensitive_tap()
+            || board.arithmetic.mana_multipliers
+            || !self.state.delayed_triggers.is_empty()
+            || board
+                .mana_trigger_sources
+                .iter()
+                .any(|sources| !sources.is_empty())
+            || !Self::unmodified_x_filter(&board, player, ability)
+        {
+            return None;
+        }
+        let supply = model.fixed_total(&self.pooled_mana(player));
+        if mana_has_classes(&supply) {
+            return None;
+        }
+        // As in mana_x_cost, the entire fee must fit in a u8.
+        let budget = supply.total().min(u16::from(u8::MAX)) as u8;
+        let max = budget.checked_div(activation.mana_cost.x)?;
+        Some(usize::from(ability.x_min)..=usize::from(max))
+    }
+
     pub(super) fn mana_x_actions(&self, player: PlayerId) -> Vec<Action> {
         let model = self.payment_model(player, None);
         let Some(coupled) = &model.coupled else {
             return Vec::new();
         };
+        let action = |mode| Action::ChooseMode { player, mode };
+        if let Some(modes) = self.fixed_mana_x_range(player, &model) {
+            return modes.map(action).collect();
+        }
         let obligations = self.payment_obligations_for(player, &model);
         self.mana_x_range(player, &model)
             .filter(|&mode| {
@@ -8299,7 +8381,7 @@ impl Game {
                     PaymentCandidate::Mode(mode),
                 )
             })
-            .map(|mode| Action::ChooseMode { player, mode })
+            .map(action)
             .collect()
     }
 

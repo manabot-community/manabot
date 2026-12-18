@@ -150,6 +150,27 @@ impl Ability {
         }
     }
 
+    /// CR 702.32a checks whether removal succeeded, even if it took the last counter.
+    pub fn fading() -> Self {
+        Self::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+            program: vec![
+                Effect::remove_counter(ObjectSelector::This, CounterKind::Fade),
+                Effect::If {
+                    condition: Box::new(Condition::compare(
+                        EffectValue::CountersRemovedThisWay,
+                        CompareOp::Eq,
+                        0,
+                    )),
+                    then: vec![Effect::sacrifice_this()],
+                    otherwise: Vec::new(),
+                },
+            ]
+            .into(),
+        }
+    }
+
     /// Vanishing's two triggered abilities (CR 702.63a): "At the beginning of
     /// your upkeep, if this permanent has a time counter on it, remove a time
     /// counter from it" and "When the last time counter is removed from this
