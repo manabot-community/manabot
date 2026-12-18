@@ -2404,6 +2404,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "fdn",
             "hare_apparent_can_exceed_the_constructed_copy_limit",
         ),
+        StaticAbility::Splice { .. } => witnessed(
+            "StaticAbility::Splice",
+            Seen::Actions("eligible hand cards are offered for splice while casting an Arcane spell"),
+            "Through the Breach",
+            "chk",
+            "through_the_breach_and_goryos_vengeance_splice_ordered_reveal_payment",
+        ),
         StaticAbility::SpellsHaveConspire { .. } => witnessed(
             "StaticAbility::SpellsHaveConspire",
             Seen::Actions("conspire is offered as the spell is cast"),
