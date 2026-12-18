@@ -828,3 +828,27 @@ fn enlightened_tutor_puts_an_artifact_or_enchantment_on_top_of_the_library() {
     settle(&mut s);
     assert_eq!(library_top(&s, 0), crate::support::inspect::now(&s, ring));
 }
+
+/// CR 701.24b: "shuffle and put that card on top" is one action, so no
+/// intermediate library order is ever visible or revealed. Each tutor
+/// is one `ShuffleAndPlace` effect with no separate shuffle or top move
+/// (25d85e1e5b9f), and the found card ends on top.
+#[test]
+fn tutors_shuffle_and_place_in_one_effect() {
+    use serde_json::Value;
+    for (data, name) in [
+        (include_str!("../../data/mir.json"), "Mystical Tutor"),
+        (include_str!("../../data/mir.json"), "Enlightened Tutor"),
+        (include_str!("../../data/vis.json"), "Vampiric Tutor"),
+    ] {
+        let cards: Vec<Value> = serde_json::from_str(data).unwrap();
+        let card = cards.iter().find(|c| c["name"] == name).unwrap();
+        let text = card["spell_effects"].to_string();
+        assert_eq!(text.matches("ShuffleAndPlace").count(), 1, "{name}");
+        assert!(text.contains(r#""end":"Top""#), "{name}");
+        // Failing to find still shuffles, and only then.
+        assert!(text.contains(r#""if_declined":["ShuffleLibrary"]"#), "{name}");
+        assert_eq!(text.matches("ShuffleLibrary").count(), 1, "{name}");
+        assert!(!text.contains("library_end"), "{name}");
+    }
+}

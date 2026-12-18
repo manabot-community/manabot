@@ -987,3 +987,51 @@ fn thassas_oracle_declining_sends_every_looked_at_card_to_the_bottom() {
         assert!(bottom.contains(&now(&s, card)));
     }
 }
+
+/// Devotion is read as the trigger resolves (ruling b9a5711c49f3), so removing
+/// the Oracle in response leaves devotion 0: no card moves, and an empty
+/// library still wins (2e23ffa16400).
+#[test]
+fn thassas_oracle_reads_devotion_at_resolution_and_zero_devotion_moves_nothing() {
+    use crate::support::{
+        game::{five_color_setup, move_card, move_to_hand, shorten_library},
+        inspect::library,
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::zone::ZoneType;
+    for (keep, wins) in [(4usize, false), (0, true)] {
+        let mut s = five_color_setup(&["Thassa's Oracle"]);
+        let oracle = move_to_hand(&mut s, "Thassa's Oracle");
+        shorten_library(&mut s, 0, keep);
+        cast_card(&mut s, oracle);
+        resolve_top(&mut s);
+        let before = library(&s, 0);
+        move_card(&mut s, oracle, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.game().is_game_over(), wins, "library {keep}");
+        assert_eq!(library(&s, 0).len(), before.len());
+    }
+}
+
+/// An Aura you control on an opponent's permanent counts toward your devotion
+/// (ec487d397273): Oracle {U}{U} plus Witness Protection {U} makes 3.
+#[test]
+fn thassas_oracle_counts_a_blue_aura_you_control_on_an_opponents_permanent() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, shorten_library},
+        play::{cast, cast_card, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Thassa's Oracle", "Witness Protection", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Witness Protection");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Witness Protection").len(), 1);
+    let oracle = move_to_hand(&mut s, "Thassa's Oracle");
+    shorten_library(&mut s, 0, 3);
+    cast_card(&mut s, oracle);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().is_game_over(), "devotion 3 reaches library size 3");
+}
