@@ -1188,6 +1188,23 @@ mod sentinel_and_map {
         assert!(!tapped(&s, sentinel), "vigilance");
     }
 
+    /// "When this creature enters, create a Map token", then that Map
+    /// explores with the Siren itself as the creature you control.
+    #[test]
+    fn spyglass_siren_makes_one_map_that_can_explore_the_siren() {
+        let mut s = five_color_setup(&["Spyglass Siren", "Forest"]);
+        enter_and_settle(&mut s, "Spyglass Siren");
+        let siren = permanent_named(&s, "Spyglass Siren");
+        assert_eq!(maps(&s).len(), 1);
+        let top = pin_library_top(&mut s, 0, &["Forest"])[0];
+        s.set_player_mana_pool(0, "1");
+        let map = maps(&s)[0];
+        explore_with_map(&mut s, map, siren);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+        assert_eq!(counters(&s, siren), 0);
+    }
+
     /// CR 701.44a: a revealed land goes to hand; no counter, no choice.
     #[test]
     fn map_explores_a_land_into_hand_without_a_counter() {

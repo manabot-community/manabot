@@ -532,6 +532,26 @@
     "text_box": "Vigilance\nWhenever this creature enters or attacks, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
   },
   {
+    "key": "lci.spyglass_siren",
+    "scryfall_id": "24643b00-9062-42bd-9ecd-f6990ddbca91",
+    "name": "Spyglass Siren",
+    "mana_cost": "{U}",
+    "types": ["Creature"],
+    "subtypes": ["Siren", "Pirate"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.map", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
+  },
+  {
     "key": "lci.sunken_citadel",
     "scryfall_id": "3e1c9b1a-e306-47bb-9f68-2083660319c0",
     "name": "Sunken Citadel",
