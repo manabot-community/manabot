@@ -5768,16 +5768,26 @@ pub(crate) fn game_setup(value: &Bound<'_, PyAny>) -> PyResult<crate::state::pla
             )));
         }
     };
-    // Academy's private Fight setup carries its native format as JSON.
-    let format = match value.getattr("_format_json") {
-        Ok(raw) => Some(std::sync::Arc::new(
-            serde_json::from_str(&raw.extract::<String>()?)
-                .map_err(|error| PyValueError::new_err(error.to_string()))?,
-        )),
-        Err(_) => None,
-    };
+    fn setting<T: serde::de::DeserializeOwned>(
+        value: &Bound<'_, PyAny>,
+        key: &str,
+    ) -> PyResult<Option<std::sync::Arc<T>>> {
+        Ok(match value.getattr(key) {
+            Ok(raw) => Some(std::sync::Arc::new(
+                serde_json::from_str(&raw.extract::<String>()?)
+                    .map_err(|error| PyValueError::new_err(error.to_string()))?,
+            )),
+            Err(error)
+                if error.is_instance_of::<pyo3::exceptions::PyAttributeError>(value.py()) =>
+            {
+                None
+            }
+            Err(error) => return Err(error),
+        })
+    }
     Ok(GameSetup {
-        format,
+        format: setting(value, "_format_json")?,
+        sealed_packs: setting(value, "_sealed_packs_json")?,
         players,
         decklists,
         mana_floats: seat_modes(value, "mana_floats", ManaFloats::from_name)?,

@@ -6035,6 +6035,8 @@ pub enum Effect {
     BecomePlotted {
         what: ObjectSelector,
     },
+    /// Open and reveal a sealed booster, then choose one card for hand.
+    OpenSealedPack,
 }
 
 /// When "exile cards from the top of your library until ..." stops (CR 701.13a).
@@ -7673,6 +7675,7 @@ impl Effect {
             | Self::PutTopCardsInHand { .. }
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
+            | Self::OpenSealedPack
             | Self::Learn
             | Self::Earthbend { .. }
             | Self::AddMana { .. }
@@ -7857,6 +7860,7 @@ impl Effect {
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
             | Self::ChangeTarget { .. }
+            | Self::OpenSealedPack
             | Self::Learn
             | Self::Fight { .. }
             | Self::ShuffleLibrary
@@ -8050,6 +8054,7 @@ impl Effect {
             | Self::CopyTriggeringObject
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
+            | Self::OpenSealedPack
             | Self::Learn
             | Self::CounterUnlessPays { .. }
             | Self::Earthbend { .. }
@@ -8234,6 +8239,7 @@ impl Effect {
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
+            | Self::OpenSealedPack
             | Self::Learn
             | Self::May { .. }
             | Self::ChooseOne { .. }
@@ -8393,6 +8399,7 @@ impl Effect {
             | Self::CopyTriggeringObject
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
+            | Self::OpenSealedPack
             | Self::Learn
             | Self::May { .. }
             | Self::ChooseOne { .. }
@@ -8629,6 +8636,7 @@ impl Effect {
             | Self::DiscardHand { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
+            | Self::OpenSealedPack
             | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }

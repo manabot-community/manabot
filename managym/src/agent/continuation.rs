@@ -529,8 +529,8 @@ impl<'a> VisibleObjects<'a> {
     pub(crate) fn object_reference(&self, object_id: ObjectId) -> VisibleReference {
         self.game
             .state
-            .live(object_id)
-            .map(|object| self.reference(object))
+            .object(object_id)
+            .map(|_| self.reference(object_id))
             .unwrap_or_default()
     }
 

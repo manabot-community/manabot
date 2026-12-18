@@ -482,7 +482,8 @@ cannot see and keeps everything it can. `Game::determinize` in
 [`managym/src/flow/search.rs`](../managym/src/flow/search.rs) requires an open
 opponent decklist or a branch created with
 [`Env.hypothesize_decklist`](#closed-decklist-hypotheses) for that viewer.
-The viewer must also see [every command-zone card](#conspiracies-and-hidden-agenda).
+The viewer must also see [every command-zone card](#conspiracies-and-hidden-agenda),
+and no unconsumed literal [sealed booster pack](#sealed-booster-packs) may remain.
 
 Public hand minima and exact viewer-known library positions reserve distinct
 definition witnesses. A library card whose identity is committed to the viewer
@@ -669,7 +670,7 @@ observation. Its `to_dict()` and `from_dict()` methods preserve that identity.
 |---|---|
 | `viewer: int` | Native seat (`0` or `1`) whose knowledge this record summarizes |
 | `opponent: int` | Opposing native seat (`1 - viewer`) |
-| `main_size: int`, `sideboard_size: int` | Opponent's starting main-deck and sideboard roster sizes (public) |
+| `main_size: int`, `sideboard_size: int` | Opponent's current main-deck and starting sideboard roster sizes (public; `main_size` increases if a [sealed booster pack](#sealed-booster-packs) adds a card to the deck) |
 | `known_main: dict[str, int]` | Minimum main-deck copy counts proven to `viewer` so far, keyed by card name |
 | `known_sideboard: dict[str, int]` | Opponent sideboard copies taken from outside the game (such as with Learn), keyed by card name |
 | `complete: bool` | `True` on an open-decklist game (use the disclosed list on the observation); `False` on a closed game |
@@ -3105,6 +3106,40 @@ Unexpected Potential grants `ManaSpending::AnyColor` through
 `Modification::SpendAnyColorToCast`. The named spell still requires
 colorless mana for `{C}` (CR 106.1b).
 
+### Sealed booster packs
+
+Booster Tutor uses `Effect::OpenSealedPack`. The host supplies one of two
+sources through `GameSetup::with_sealed_packs`.
+
+- `SealedPacks::Packs { seats }` holds a queue per seat. Resolution consumes
+  the next pack for the spell's controller before asking for a choice. A copy
+  uses its own controller's queue. An empty queue or absent source does nothing.
+- `SealedPacks::Cube { pool }` draws up to 15 cards without replacement from
+  the full pool on each opening. [Pitfight](../managym/src/pitfight/README.md#custom-card-pools-and-build-visibility)
+  uses the configured pool if either submitted build can open a pack.
+
+Each literal pack and Cube pool must contain at least one card. Setup accepts
+catalog cards except fixtures and Conspiracies. Format legality does not
+restrict which cards can be opened or played.
+
+Both seats see each `CardRevealed` event. During the `sealed_pack` decision,
+the cards are outside the game with no zone (CR 400.11). Both viewers see
+them in `agent_sideboard`, inspected text and both policy layouts. Actual
+sideboards and their counts stay unchanged. The controller must take one
+card into hand, automatically for a lone card with `skip_trivial`. Unchosen
+cards disappear after resolution and are unavailable to wishes and Learn.
+
+The pick joins `player.deck` for this game. It increases `KnownDecklist.main_size`
+and counts toward `known_main` even after a shuffle. To check starting deck
+limits and companion eligibility, admission subtracts public picks by name
+because sampling can reassign printings to hidden slots.
+
+Unopened cards stay out of viewer data. While either seat has a literal pack
+left, both seats lose access to sampling and closed-decklist hypotheses.
+Exact restores and `BranchMode::ShuffleLibraries` remain available. Cube games
+support sampling throughout because each draw uses the game RNG at opening.
+Private replay and state hashes include the source only when configured.
+
 ### The monarch
 
 Games start without a monarch. Under [Comprehensive Rules §726](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
@@ -5103,7 +5138,10 @@ before state-based actions run.
 Outside the game is not a zone (CR 400.11). Sideboards are fixed rosters held
 beside the game (see [Decks](#decks)); a companion starts there and is put into
 its owner's hand by a special action (CR 702.139a, 116.2g), becoming a card in that
-zone.
+zone. Cards revealed from an opened [sealed booster pack](#sealed-booster-packs)
+likewise exist outside the game with no zone during resolution: the chosen card
+enters its controller's hand and deck roster, while the unchosen cards cease to
+exist once resolution finishes.
 
 ### Where the engine departs from the rules
 

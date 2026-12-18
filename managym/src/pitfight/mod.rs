@@ -210,12 +210,14 @@ pub struct BuildList {
 pub fn build_list(env: &Env, owner: usize, viewer: usize) -> Option<BuildList> {
     use crate::{cards::content_pack::default_content_pack, state::game_object::CardId};
     let game = env.game.as_ref()?;
-    game.state.format.as_ref()?;
+    let format = game.state.format.as_ref()?;
     if viewer >= 2 || owner >= 2 || !game.decklist_known(PlayerId(owner), PlayerId(viewer)) {
         return None;
     }
     let player = game.state.players.get(owner)?;
     let pack = default_content_pack();
+    let submitted_main =
+        format.seats[owner].battlefield.len() + format.seats[owner].hand_order.len();
     let section = |cards: &[CardId]| {
         let mut entries = BTreeMap::new();
         for &id in cards {
@@ -233,7 +235,7 @@ pub fn build_list(env: &Env, owner: usize, viewer: usize) -> Option<BuildList> {
         Some(entries.into_values().collect())
     };
     Some(BuildList {
-        main: section(&player.deck)?,
+        main: section(&player.deck[..submitted_main.min(player.deck.len())])?,
         sideboard: section(&player.sideboard)?,
     })
 }
@@ -269,6 +271,17 @@ impl Fight {
         let (second, b) = seat(1)?;
         Ok(GameSetup {
             decklists: options.decklists.into(),
+            sealed_packs: (opens_pack(&first) || opens_pack(&second)).then(|| {
+                crate::state::player::SealedPacks::Cube {
+                    pool: options
+                        .pool
+                        .cards()
+                        .iter()
+                        .map(|card| card.name.to_owned())
+                        .collect(),
+                }
+                .into()
+            }),
             format: Some(
                 FormatRules {
                     starting_life: 10,
@@ -509,4 +522,33 @@ fn one_build_admits_without_naming_a_seat() {
     let mut poisoned = preset("round1").unwrap().builds[0].clone();
     poisoned.poison = 10;
     assert_eq!(error(&poisoned, 3), "already has lethal poison");
+}
+
+fn opens_pack(player: &PlayerConfig) -> bool {
+    use crate::state::{
+        ability::Effect,
+        walk::{Visitor, Walk},
+    };
+    struct OpensPack(bool);
+    impl Visitor for OpensPack {
+        fn node(&mut self, node: &dyn std::any::Any) {
+            self.0 |= matches!(node.downcast_ref::<Effect>(), Some(Effect::OpenSealedPack));
+        }
+    }
+    let catalog = crate::cards::content_pack::default_content_pack();
+    player
+        .deck
+        .main
+        .keys()
+        .chain(player.deck.sideboard.keys())
+        .any(|name| {
+            let mut reads = OpensPack(false);
+            if let Some(definition) = catalog
+                .definition_id(name)
+                .and_then(|id| catalog.definition(id))
+            {
+                definition.walk(&mut reads);
+            }
+            reads.0
+        })
 }
