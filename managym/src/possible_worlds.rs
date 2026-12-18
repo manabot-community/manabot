@@ -734,6 +734,7 @@ impl HiddenHandConstraints {
                                     | crate::flow::decision::Decision::NameCard { .. }
                                     | crate::flow::decision::Decision::OrderReplacement { .. }
                                     | crate::flow::decision::Decision::AssignCombatDamage { .. }
+                                    | crate::flow::decision::Decision::Vote { .. }
                                     | crate::flow::decision::Decision::EachPlayerMay { .. }
                             )
                         }) =>

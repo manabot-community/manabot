@@ -1289,6 +1289,7 @@ pub enum EventType {
     TurnStarted = 11,
     CardRevealed = 12,
     AbilityCountered = 13,
+    Voted = 14,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3208,6 +3209,13 @@ impl Observation {
                 Some(EventEntity::Player(*player)),
                 None,
                 *turn_number as i32,
+                Some(*player),
+            )],
+            GameEvent::Voted { player, object } => vec![Self::build_event_data(
+                EventType::Voted,
+                Some(EventEntity::Player(*player)),
+                game.object_event_ref(*object).map(Object),
+                0,
                 Some(*player),
             )],
             // Internal trigger-plumbing events; the underlying state changes

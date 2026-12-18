@@ -841,6 +841,7 @@ impl Game {
                                 format!("Cast {name}")
                             })
                         }
+                        Decision::Vote { .. } => Some(format!("Vote for {name}")),
                         Decision::SelectObjects { .. } => Some(format!("Select {name}")),
                         Decision::OpponentSplitsRevealed { .. } => Some(format!("Choose {name}")),
                         Decision::OrderLibrary { end, .. } => Some(format!(

@@ -3117,6 +3117,30 @@ Both viewers see `Player.monarch` across forks, replay and sampled worlds.
 Observation JSON and Experience v1 omit false values, and older captures
 default to false. Games without a monarch keep their existing state digests.
 
+### Voting
+
+`Effect::Vote` asks each player to vote publicly for one object, starting with
+the resolving controller and continuing in turn order
+([CR 701.38](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
+Evaluate `candidates` once at resolution from that controller’s perspective.
+A permanent that left and returned in response has a new `ObjectId` (CR 400.7).
+With no candidates, skip the vote and its effects. With one, `skip_trivial`
+can play both mandatory votes automatically.
+
+[Council's Judgment](../managym/cards/data/cns.json) offers nonland permanents
+the spell’s controller doesn’t control. Voting doesn’t target, so protection
+from white leaves a permanent eligible (CR 702.16b). If both seats vote for
+it, only it goes to exile. A split vote exiles both permanents simultaneously.
+The follow-up effects see all winners as `Selected` and the rest as
+`Unselected`. Nobody gets priority between votes or before those effects
+run (CR 117.2e).
+
+Each `SelectCard` vote emits `GameEvent::Voted` for both seats. In
+`recent_events`, `VOTED` identifies the voter as the source and the exact
+permanent as the target. The suspended decision retains earlier votes across
+forks. Once a permanent receives a vote, it stays distinct from identical
+unvoted copies so the next voter can agree or split the vote.
+
 ### Fading
 
 Add `{"Fading": N}` to `statics` ([CR 702.32a](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
@@ -5411,6 +5435,11 @@ a library and graveyard search, even graveyard picks stay private.
 Opposition Agent controls the entire search and grants play permission for
 the cards it exiles from either zone. Cards exiled by Doomsday's
 `Unselected` instruction receive no such permission.
+
+For a [public vote](#voting), both viewers see `AskTerm::Vote` and the current
+chooser (`Player`) in either `card_frames` layout. Each prior vote pairs the
+voter (`By`) and permanent (`Voted`) in the same slot. Only the chooser gets
+offers, each linking a candidate to the follow-up effects.
 
 When Yuyan Archers enters, the graph shows that the chooser is selecting from
 their own hand. Each offered card carries the discard and draw instructions.

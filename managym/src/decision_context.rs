@@ -460,6 +460,11 @@ impl Game {
             .filter_map(|event| {
                 use crate::flow::event::GameEvent;
                 match event {
+                    GameEvent::Voted { player, object } => Some(format!(
+                        "Seat {} voted for {}.",
+                        player.0 + 1,
+                        self.observed_object_name(*object)
+                    )),
                     GameEvent::PermanentSacrificed {
                         object_id: object,
                         controller,
@@ -1082,6 +1087,10 @@ impl Game {
                 Decision::AttachOnEntry { .. } => (
                     "attach_on_entry",
                     "Choose what the Aura enters attached to.",
+                ),
+                Decision::Vote { .. } => (
+                    "vote",
+                    "Vote publicly for one permanent. All permanents tied for the most votes are selected.",
                 ),
                 Decision::EachPlayerMay { .. } => (
                     "each_player_may",
