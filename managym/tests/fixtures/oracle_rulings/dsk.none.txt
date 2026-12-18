@@ -5,3 +5,4 @@ dsk.gloomlake_verge
 dsk.hushwood_verge
 dsk.split_up
 dsk.thornspire_verge
+dsk.ghost_vacuum

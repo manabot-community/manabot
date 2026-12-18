@@ -3178,6 +3178,7 @@ fn run(
                         | "resolve-scry-one"
                         | "resolution-trigger"
                         | "resolution-entry"
+                        | "resolve-batch"
                         | "resolution-wipe"
                 ))
             || (layer == "step:land"
@@ -3283,6 +3284,8 @@ fn run(
         if layer.starts_with("step:") && index.is_none() {
             continue;
         }
+        let batch = (checkpoint == "resolve-batch" && layer == "step:resolve")
+            .then(|| cube_wheels::resolution_path(&mut root.fork().unwrap(), |_| {}));
         let mut times = Vec::new();
         let mut work = Value::Null;
         let mut clone_bytes = None;
@@ -3312,6 +3315,13 @@ fn run(
             }
             let start = Instant::now();
             let output = match layer {
+                "step:resolve" if batch.is_some() => {
+                    let path = batch.as_ref().unwrap();
+                    for &index in path {
+                        env.step(index).unwrap();
+                    }
+                    Output::Steps { steps: path.len() }
+                }
                 "actions" => Output::Actions {
                     actions: if cast_targets {
                         benchmark_layers::cast_targets(env.fixture_game_mut())

@@ -132,3 +132,34 @@ fn wedding_ring_mirrors_actual_life_gain_only_during_that_players_turn() {
     move_and_settle(&mut s, land, ZoneType::Battlefield);
     assert_eq!([s.life(0), s.life(1)], [life[0] + 2, life[1] + 4]);
 }
+
+#[test]
+fn occult_epiphany_makes_a_spirit_per_card_type_among_the_discarded_cards() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        play::{cast, choose_mode, resolve_top, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    // Card types only (CR 205.2a): a Legendary Artifact Creature is two types,
+    // a Basic Land one, so X = 2 discards three types; X = 0 makes no Spirit.
+    for (x, spirits) in [(2usize, 3usize), (0, 0)] {
+        let mut s = five_color_setup(&["Occult Epiphany", "Island", "Traxos, Scourge of Kroog"]);
+        s.set_player_mana_pool(0, "2U");
+        let top = pin_top(&mut s, &["Island", "Traxos, Scourge of Kroog"]);
+        cast(&mut s, "Occult Epiphany");
+        choose_mode(&mut s, x);
+        resolve_top(&mut s);
+        if x > 0 {
+            for card in top {
+                select_card(&mut s, card);
+            }
+            s.assert_zone_size(0, ZoneType::Graveyard, 3);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Spirit Token").len(),
+            spirits,
+            "X = {x}"
+        );
+    }
+}

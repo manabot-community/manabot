@@ -97,5 +97,35 @@
       }
     ],
     "text_box": "At the beginning of each player's upkeep, that player chooses target player who controls more creatures than they do and is their opponent. The first player may reveal cards from the top of their library until they reveal a creature card. If the first player does, that player puts that card onto the battlefield and all other cards revealed this way into their graveyard."
+  },
+  {
+    "key": "exo.recurring_nightmare",
+    "scryfall_id": "c8173030-1c33-417c-b8e9-79231b6a85a7",
+    "name": "Recurring Nightmare",
+    "mana_cost": "{2}{B}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}},
+          {"cost": "Object", "what": "This", "how": "Returned"}
+        ],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "card_type": "Creature"
+            },
+            "to": "Battlefield"
+          }
+        ]
+      }
+    ],
+    "text_box": "Sacrifice a creature, Return this enchantment to its owner's hand: Return target creature card from your graveyard to the battlefield. Activate only as a sorcery."
   }
 ]
