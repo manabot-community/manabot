@@ -535,7 +535,10 @@ impl Game {
         let mut tokens_to_remove = Vec::new();
         let mut has_prepared_copy = false;
         // Both rosters, including sideboards, occupy the immutable card prefix.
-        let first_created = self.state.cards.len();
+        let first_created = self.state.cards.initial_len();
+        // The pick has moved. Remaining pack cards lose their outside-game
+        // visibility now, before another spell can resolve.
+        self.state.finish_pack();
         let created = self
             .state
             .zones

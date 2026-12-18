@@ -795,6 +795,13 @@ impl StackObject {
         matches!(self, Self::TriggeredAbility(trigger) if trigger.follows_departure)
     }
 
+    pub fn triggering_player(&self) -> Option<PlayerId> {
+        match self {
+            Self::TriggeredAbility(trigger) => trigger.player,
+            Self::Spell(_) | Self::ActivatedAbility(_) => None,
+        }
+    }
+
     /// The triggering event's object for a triggered ability (CR 603.3d).
     pub fn context(&self) -> Option<Target> {
         match self {

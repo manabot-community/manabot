@@ -37,6 +37,7 @@ fn replay(path: &str) {
         .collect();
     let mut env = Env::new(seed, true, false);
     env.reset(GameSetup {
+        sealed_packs: None,
         format: None,
         players,
         decklists: DecklistMode::Closed,

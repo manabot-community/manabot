@@ -52,6 +52,7 @@ describe('promptLine', () => {
       const frame = { ...base, projection: { ...base.projection, decision_context: { ...base.projection.decision_context!, stage } } };
       return promptLine(frame, boardView(frame, PLAYERS));
     };
+    expect(line('sealed_pack')).toBe('Choose a card from the opened booster pack');
     expect(line('private_inspection')).toMatch(/^Choose from the cards you looked at/);
     expect(line('additional_cost')).toMatch(/^Choose what to pay/);
     expect(line('exile_payment')).toMatch(/^Choose what to exile/);

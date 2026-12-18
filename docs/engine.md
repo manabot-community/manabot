@@ -482,7 +482,8 @@ cannot see and keeps everything it can. `Game::determinize` in
 [`managym/src/flow/search.rs`](../managym/src/flow/search.rs) requires an open
 opponent decklist or a branch created with
 [`Env.hypothesize_decklist`](#closed-decklist-hypotheses) for that viewer.
-The viewer must also see [every command-zone card](#conspiracies-and-hidden-agenda).
+The viewer must also see [every command-zone card](#conspiracies-and-hidden-agenda),
+and no unconsumed literal [sealed booster pack](#sealed-booster-packs) may remain.
 
 Public hand minima and exact viewer-known library positions reserve distinct
 definition witnesses. A library card whose identity is committed to the viewer
@@ -669,7 +670,7 @@ observation. Its `to_dict()` and `from_dict()` methods preserve that identity.
 |---|---|
 | `viewer: int` | Native seat (`0` or `1`) whose knowledge this record summarizes |
 | `opponent: int` | Opposing native seat (`1 - viewer`) |
-| `main_size: int`, `sideboard_size: int` | Opponent's starting main-deck and sideboard roster sizes (public) |
+| `main_size: int`, `sideboard_size: int` | Opponent's current main-deck and starting sideboard roster sizes (public; `main_size` increases if a [sealed booster pack](#sealed-booster-packs) adds a card to the deck) |
 | `known_main: dict[str, int]` | Minimum main-deck copy counts proven to `viewer` so far, keyed by card name |
 | `known_sideboard: dict[str, int]` | Opponent sideboard copies taken from outside the game (such as with Learn), keyed by card name |
 | `complete: bool` | `True` on an open-decklist game (use the disclosed list on the observation); `False` on a closed game |
@@ -2016,9 +2017,10 @@ permanent you control", set `"zones": ["Battlefield"]` and
 `Each` can also visit graveyards and exile (for matching cards in a player's
 graveyard, set `"zones": ["Graveyard"]` and `"whose": {"owned_by": ...}`).
 A `BoundController` narrows the battlefield matches to
-permanents controlled by the target player, the chosen player, or a player
-dealt combat damage by the source this turn. Cards in graveyards and exile
-have no controller and cannot match that restriction.
+permanents controlled by the target player, the triggering player (in
+triggered abilities), the chosen player, or a player dealt combat damage by
+the source this turn. Cards in graveyards and exile have no controller and
+cannot match that restriction.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
 
 ### Player selectors in object slots
@@ -2324,12 +2326,12 @@ Only the spell's own permission creates a delayed trigger to sacrifice the
 resulting permanent at the next cleanup (CR 603.7a, 603.7g). The cleanup
 trigger opens priority and causes a repeat cleanup (CR 514.3a).
 
-`TargetRequirement` sets the count, dynamic bounds, division, and relations to
-earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
-trigger bounds mana value by her power. The engine reads `max_mana_value`
-at announcement, copying, retargeting, and resolution, using the bound
-`X` and live power, last known battlefield power for a departed source, or
-printed power for a pending spell. An arithmetic expression in the bound uses
+`TargetRequirement` sets the count, chooser, player-target condition, dynamic
+bounds, division, and relations to earlier clauses. A minimum of zero offers a
+decline. Alesha's reanimation trigger bounds mana value by her power. The engine
+reads `max_mana_value` at announcement, copying, retargeting, and resolution,
+using the bound `X` and live power, last known battlefield power for a departed
+source, or printed power for a pending spell. An arithmetic expression in the bound uses
 the same property read. The division total is set at announcement and is not
 recalculated at resolution. For a single target moved directly from a graveyard
 to the battlefield, the ability description includes the bound in the move
@@ -2410,6 +2412,22 @@ one or two to the first and the second gets the remainder. With one or three
 targets, the split is forced. After placing the counters, the spell doubles
 the +1/+1 counters on each legal target.
 [Biogenic Upgrade definition](../managym/cards/data/rna.json)
+
+`TargetRequirement.chooser` sets who picks the targets (CR 115.4). Omit it for
+the controller, use `"opponent_chooses": true` for the controller's opponent
+([Diaochan](../managym/cards/data/ptk.json)), or use
+`"chooser": "TriggeringPlayer"` for the player fixed by a trigger. The chooser
+sees the private `PLACING_TRIGGER` frame. “You” and targeting restrictions
+still refer to the ability's controller (CR 109.5, 702.11b, 702.16b).
+
+[Oath of Druids](../managym/cards/data/exo.json) lets the upkeep player choose.
+Its `TargetRequirement.condition` compares creature counts with `Gt`, so only
+an opponent with more creatures qualifies. The upkeep player can target Oath's
+controller through hexproof, but protection from everything prevents it.
+With no legal target the trigger leaves the stack (CR 603.3d). Retargeting
+(CR 115.7) and resolution (CR 608.2b) compare current counts against the same
+upkeep player's count. If the target no longer qualifies, the upkeep player
+gets no reveal choice.
 
 | Object selector | Legal announced slots it reads |
 | --- | --- |
@@ -2497,10 +2515,10 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
-- `TargetRequirement.opponent_chooses` works on spells, triggered abilities,
-  and activated abilities (CR 601.2c, 603.3d): the opponent chooses the target
-  while target legality and "you" stay relative to the spell or ability's
-  controller (CR 109.5, 702.11b).
+- Use `TargetChooser::TriggeringPlayer` and `BoundController::TriggeringPlayer`
+  only in triggered abilities.
+- Put `TargetRequirement.condition` only on a players-only first clause.
+  Each legality check binds the candidate as `TargetPlayer`.
 
 ### Static and entry scopes
 
@@ -2590,9 +2608,10 @@ places the counters.
 `ReplacementEffect::GraveyardInstead { what: GraveyardMover, to: ReplacementZone }`
 redirects objects that would be put into a graveyard (CR 400.6). Use
 `GraveyardMover::Matching { whose, predicate, include_tokens }` for
-battlefield permanents that redirect other objects — omitting `"include_tokens"`
-matches cards only (`false` by default), and setting `"include_tokens": true`
-opts tokens in only when the card's Oracle text says "card or token":
+battlefield permanents or player-attached continuous replacements that redirect
+other objects — omitting `"include_tokens"` matches cards only (`false` by
+default), and setting `"include_tokens": true` opts tokens in only when the
+card's Oracle text says "card or token":
 
 ```jsonc
 // Necrodominance: "If a card or token would be put into your graveyard from anywhere, exile it instead."
@@ -2625,10 +2644,14 @@ normally and spell copies still cease to exist rather than being exiled
 - `GraveyardMover::This` watches the source from any zone;
   `GraveyardMover::ThisPermanent` watches only while the source is on the
   battlefield.
-- `GraveyardMover::Matching` functions from the battlefield and matches cards
+- `GraveyardMover::Matching` functions from a battlefield permanent or a
+  player-attached `Modification::Replacement` record and matches cards
   (`ObjectKind::Card`) by default, adding tokens (`ObjectKind::Token`) only
   when `include_tokens` is true, and always excluding spell copies (CR 707.10a)
-  and emblems (CR 114.4).
+  and emblems (CR 114.4). A card face down in exile still matches an
+  unrestricted card replacement. Its printed type and abilities remain
+  hidden (CR 406.3). If the replacement exiles it again, it becomes a new
+  object in exile (CR 406.7).
 - Ownership names the destination graveyard (CR 400.3). When `Whose` also
   restricts controller, a card in a zone without a controller (such as a hand
   or library) falls back to its owner (CR 108.4a).
@@ -2643,7 +2666,18 @@ creature reaches exile (CR 603.12). The Darkness Crystal excludes tokens with
 grants life during the move (CR 614.6). For a duration-limited “if that
 creature would die this turn, exile it instead” effect on the affected
 permanent, wrap `{"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}`
-in `Modification::Replacement`. For a destination-agnostic “if it would leave
+in `Modification::Replacement`.
+
+[Yawgmoth's Will](../managym/cards/data/usg.json) puts a `GraveyardInstead`
+replacement on `{"Players": "You"}` until end of turn. Its `Matching` clause
+uses `{"whose": {"owned_by": "You"}}` because a card goes to its owner's
+graveyard even if another player controlled it (CR 400.3). The replacement
+exiles Will itself as resolution finishes (CR 608.2n, 614.1a) and still applies
+to cleanup discards (CR 514.1–2). Tokens can still die. If Darksteel Colossus
+would also shuffle itself into its owner's library, the affected player chooses
+which replacement applies first (`Decision::OrderReplacement`, CR 616.1).
+
+For a destination-agnostic “if it would leave
 the battlefield, exile it instead of putting it anywhere else” replacement
 (such as unearth, CR 702.84a), wrap the unit variant
 `ReplacementEffect::ExileInstead` in `Modification::Replacement`:
@@ -2889,6 +2923,7 @@ the player affected by the damage-doubling or skip record.
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `{"static": "Continuous", "scope": ..., "condition": ..., "modifications": [{"StateBasedActionDoesntApply": ...}]}` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `"CantBeCountered"` (`StaticAbility::CantBeCountered`) | `{"GrantStatic": "CantBeCountered"}` (`Modification::GrantStatic`) |
 | Protection (permanent or player, CR 702.16) | `{"Protection": <quality>}` on a permanent, or `PlayerHas` with `{"GrantStatic": {"Protection": <quality>}}` | `{"GrantStatic": {"Protection": <quality>}}` (`Modification::GrantStatic`) on a permanent or player |
+| Play permission (zone-wide, CR 601.3, 611.2c) | `{"static": "PlayPermission", ...}` (`StaticAbility::PlayPermission`) on a permanent | `{"GrantStatic": {"static": "PlayPermission", ...}}` (`Modification::GrantStatic`) on a player |
 | Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
 
 Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-Dillo.
@@ -2957,17 +2992,20 @@ remain off the continuous-effects list.
 
 Observations and Experience v1 use the inner rule's name as the entry's
 `modification` key for `Modification::Restriction` and `Modification::Replacement`
-(for example, `CantBeBlocked` or `ModifyDamage`). `Modification::GrantStatic`
-entries (both resolved records and static player protection) keep `"GrantStatic"`
-as their `modification` key and carry the granted static's tokens in
-`effect.program`, so player and permanent protection share one token sequence
-while `description` supplies the granted static's plain-text description for LLM
-observations and Academy (for example, `"Protection from everything"`,
-`"Protection from each opponent"`, or `"You may look at the top card of your
-library any time"` from Gwenom, Remorseless; historical recordings carrying the
-earlier `"You: "` prefix remain readable). The enum contract guards name
+(for example, `CantBeBlocked`, `ModifyDamage`, or `GraveyardInstead`).
+`Modification::GrantStatic` entries (both resolved records and static player
+protection) keep `"GrantStatic"` as their `modification` key and carry the
+granted static's tokens in `effect.program`, so player and permanent statics
+share one token sequence while `description` supplies plain-text wording for
+LLM observations and Academy. Player-attached granted statics use their own
+wording, such as "Protection from everything" or "You may play cards from your
+graveyard", and player-attached state-based action exemptions describe the
+affected player. Historical recordings with the
+"You: " prefix remain readable. After the source leaves the stack,
+`shared_effects` keeps `source_registry_key` and `source_name` and clears
+`object_id`. The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
-[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
+[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json) · [Sen Triplets](../managym/cards/data/arb.json) · [Yawgmoth's Will](../managym/cards/data/usg.json)
 
 ### Companion
 
@@ -3065,6 +3103,40 @@ and `BranchMode::ShuffleLibraries` are unaffected.
 Unexpected Potential grants `ManaSpending::AnyColor` through
 `Modification::SpendAnyColorToCast`. The named spell still requires
 colorless mana for `{C}` (CR 106.1b).
+
+### Sealed booster packs
+
+Booster Tutor uses `Effect::OpenSealedPack`. The host supplies one of two
+sources through `GameSetup::with_sealed_packs`.
+
+- `SealedPacks::Packs { seats }` holds a queue per seat. Resolution consumes
+  the next pack for the spell's controller before asking for a choice. A copy
+  uses its own controller's queue. An empty queue or absent source does nothing.
+- `SealedPacks::Cube { pool }` draws up to 15 cards without replacement from
+  the full pool on each opening. [Pitfight](../managym/src/pitfight/README.md#custom-card-pools-and-build-visibility)
+  uses the configured pool if either submitted build can open a pack.
+
+Each literal pack and Cube pool must contain at least one card. Setup accepts
+catalog cards except fixtures and Conspiracies. Format legality does not
+restrict which cards can be opened or played.
+
+Both seats see each `CardRevealed` event. During the `sealed_pack` decision,
+the cards are outside the game with no zone (CR 400.11). Both viewers see
+them in `agent_sideboard`, inspected text and both policy layouts. Actual
+sideboards and their counts stay unchanged. The controller must take one
+card into hand, automatically for a lone card with `skip_trivial`. Unchosen
+cards disappear after resolution and are unavailable to wishes and Learn.
+
+The pick joins `player.deck` for this game. It increases `KnownDecklist.main_size`
+and counts toward `known_main` even after a shuffle. To check starting deck
+limits and companion eligibility, admission subtracts public picks by name
+because sampling can reassign printings to hidden slots.
+
+Unopened cards stay out of viewer data. While either seat has a literal pack
+left, both seats lose access to sampling and closed-decklist hypotheses.
+Exact restores and `BranchMode::ShuffleLibraries` remain available. Cube games
+support sampling throughout because each draw uses the game RNG at opening.
+Private replay and state hashes include the source only when configured.
 
 ### The monarch
 
@@ -3166,6 +3238,15 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   "terms": {"play_lands": true}
 }
 ```
+
+For a temporary permission covering a whole zone, use `ApplyContinuous` to
+grant the player a `PlayPermission` via `Modification::GrantStatic` (CR 611.2c).
+[Yawgmoth's Will](../managym/cards/data/usg.json) grants access to the player's
+graveyard until end of turn, even after [exiling itself](#graveyard-replacements).
+Normal costs, timing and land limits apply. Multiple unlimited grants produce
+one offer per play. Spells retain their `Graveyard` origin, so cast-from-hand
+triggers stay silent. Drannith Magistrate prevents those casts but allows land
+plays. Cycling and suspend still require a card in hand.
 
 - **Plot.** A player with priority in their main phase and an empty stack can
   pay a card's printed plot cost to exile it face up without using the stack
@@ -5016,7 +5097,10 @@ before state-based actions run.
 Outside the game is not a zone (CR 400.11). Sideboards are fixed rosters held
 beside the game (see [Decks](#decks)); a companion starts there and is put into
 its owner's hand by a special action (CR 702.139a, 116.2g), becoming a card in that
-zone.
+zone. Cards revealed from an opened [sealed booster pack](#sealed-booster-packs)
+likewise exist outside the game with no zone during resolution: the chosen card
+enters its controller's hand and deck roster, while the unchosen cards cease to
+exist once resolution finishes.
 
 ### Where the engine departs from the rules
 
@@ -5114,7 +5198,7 @@ disclose that inventory on its own.
 
 Effects hold text for abilities, continuous rules (including
 `NextCreatureCastFlash`, `CantActivatePowerUp`, `CastOnlyFromHand`,
-`GraveyardInstead` exile-on-death replacements, and continuous `MinBlockers`),
+`GraveyardInstead` replacements, and continuous `MinBlockers`),
 and resolving instructions, linked to their subject permanent or player by
 `Affects` edges. The turn node holds the game clock (turn, phase, step, step
 after passes, and remaining count) and carries the active `day_night` program

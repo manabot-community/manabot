@@ -1,0 +1,11 @@
+[
+  {
+    "key": "pal04.booster_tutor",
+    "scryfall_id": "cae082e5-f757-4e7e-9d8c-7d916adf3308",
+    "name": "Booster Tutor",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": ["OpenSealedPack"],
+    "text_box": "Open a sealed Magic booster pack, reveal the cards, and put one of them into your hand. (Remove that card from your deck before beginning a new game.)"
+  }
+]

@@ -103,8 +103,32 @@ impl LossCauses {
     }
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub(crate) struct SealedPackState {
+    pub source: Arc<crate::state::player::SealedPacks>,
+    pub opened: [usize; 2],
+    pub open: Vec<CardId>,
+    // Sampling can change the printing on a hidden slot. Keep the public
+    // definitions to reconstruct the starting deck for admission.
+    pub picks: [Vec<CardDefId>; 2],
+}
+
+impl SealedPackState {
+    pub(super) fn has_unopened_literal_packs(&self) -> bool {
+        use crate::state::player::SealedPacks;
+        match self.source.as_ref() {
+            SealedPacks::Cube { .. } => false,
+            SealedPacks::Packs { seats } => seats
+                .iter()
+                .zip(self.opened)
+                .any(|(queue, opened)| opened < queue.len()),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct GameState {
+    pub(crate) sealed_packs: Option<Box<SealedPackState>>,
     pub format: Option<std::sync::Arc<crate::state::player::FormatRules>>,
     pub procedure: GameProcedure,
     pub disclosure: crate::state::player::DecklistDisclosure,
@@ -180,6 +204,7 @@ impl GameState {
     pub(crate) fn clone_with_events(&self, keep_observation_events: bool) -> Self {
         let Self {
             procedure,
+            sealed_packs,
             format,
             disclosure,
             minimum_deck_size,
@@ -218,6 +243,7 @@ impl GameState {
         } = self;
         Self {
             procedure: procedure.clone(),
+            sealed_packs: sealed_packs.clone(),
             format: format.clone(),
             disclosure: disclosure.clone(),
             minimum_deck_size: *minimum_deck_size,
@@ -373,7 +399,7 @@ impl GameState {
     }
 
     /// Whether `object` is a card its owner holds outside the game (CR 400.11):
-    /// in their sideboard and in no zone.
+    /// in their sideboard or an opened pack, with no zone.
     pub fn is_outside_game(&self, object: ObjectId) -> bool {
         self.zones.zone_of(object).is_none() && self.unzoned_object(object).is_ok()
     }
@@ -390,9 +416,13 @@ impl GameState {
         if self.zones.is_latest(object)
             && self.card_id(object).is_some_and(|card| {
                 self.zones.object_of(card) == object
-                    && self.players[self.cards[card].owner.0]
+                    && (self.players[self.cards[card].owner.0]
                         .sideboard
                         .contains(&card)
+                        || self
+                            .sealed_packs
+                            .as_ref()
+                            .is_some_and(|packs| packs.open.contains(&card)))
             })
         {
             Ok(value)
@@ -1473,6 +1503,45 @@ impl TrackedState {
         self.state.priority.sba_done = false;
     }
 
+    pub(super) fn register_pack_card(
+        &mut self,
+        object: ObjectId,
+        card: crate::state::game_object::Card,
+    ) {
+        if let Some(packs) = self.state.sealed_packs.as_mut() {
+            packs
+                .open
+                .push(self.state.cards.insert_created(object, card));
+            self.note_write();
+        }
+    }
+
+    fn record_pack_pick(&mut self, object: ObjectId) {
+        let Some(packs) = self.state.sealed_packs.as_mut() else {
+            return;
+        };
+        let card = self.state.objects.card_id(object);
+        let Some(card) = card.filter(|id| packs.open.contains(id)) else {
+            return;
+        };
+        let pick = &self.state.cards[card];
+        packs.picks[pick.owner.0].push(pick.definition);
+        let deck = &mut self.state.players[pick.owner.0].deck;
+        *deck = deck.iter().copied().chain([card]).collect();
+    }
+
+    pub(super) fn finish_pack(&mut self) {
+        if let Some(packs) = self
+            .state
+            .sealed_packs
+            .as_mut()
+            .filter(|packs| !packs.open.is_empty())
+        {
+            packs.open.clear();
+            self.note_write();
+        }
+    }
+
     pub(crate) fn rng_mut(&mut self) -> &mut ChaCha8Rng {
         // The independent mana solver has no random transitions.
         self.note_debug_write();
@@ -2513,7 +2582,7 @@ impl TrackedState {
 
     // Zone changes feed the derivations that read the zones they touch.
 
-    /// Append an unzoned token or spell copy. Layer inputs change when it enters a zone.
+    /// Append an unzoned object. Layer inputs change when it enters a zone.
     pub(super) fn allocate_unzoned_object(
         &mut self,
         object: crate::state::game_object::Object,
@@ -2538,8 +2607,11 @@ impl TrackedState {
     ) -> Transition {
         let object = appearance.id();
         let from_zone = self.state.zones.zone_of(object);
-        if object.slot() >= self.state.cards.len() {
+        if object.slot() >= self.state.cards.initial_len() {
             self.transients_checked = false;
+            if from_zone.is_none() {
+                self.record_pack_pick(object);
+            }
         }
         if from_zone == Some(ZoneType::Library) {
             self.forget_library_appearance(self.state.objects[object.slot()].owner, object);

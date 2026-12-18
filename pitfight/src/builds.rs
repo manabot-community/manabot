@@ -110,9 +110,10 @@ impl Submission {
         builds: &str,
         map: &str,
         build_visibility: DecklistDisclosure,
+        pool: CardPool,
     ) -> Check<(GameSetup, [Labels; 2])> {
         let options = FightOptions {
-            pool: CardPool::catalog(),
+            pool,
             decklists: build_visibility,
         };
         admit(

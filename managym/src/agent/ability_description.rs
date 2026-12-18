@@ -19,14 +19,14 @@ use crate::state::{
         EffectValue, EntersUnder, EntryCounters, Except, ExileStop, ExileViewer, HistoryTurn,
         KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ManaTypeSource, ObjectClause,
         ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
-        SpellTargetFilter, SpellTargetQuantifier, StackAbilityKind, TargetRequirement, TargetSpec,
-        TargetsTogether, TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnOccurrence,
-        TurnStep, Whose,
+        SpellTargetFilter, SpellTargetQuantifier, StackAbilityKind, TargetChooser,
+        TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
+        TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        BlockRestriction, CardType, DamageRecipient, DamageSource, DamageTransform, Keyword,
-        Keywords, NameFilter, PrintedCharacteristics, ReplacementEffect, ReplacementZone,
+        BlockRestriction, CardType, DamageRecipient, DamageSource, DamageTransform, GraveyardMover,
+        Keyword, Keywords, NameFilter, PrintedCharacteristics, ReplacementEffect, ReplacementZone,
         Restriction, Skipped, SourceQuality, StateBasedAction, StaticAbility, StaticRestriction,
         StaticScope, ValueChoiceKind,
     },
@@ -2380,7 +2380,8 @@ fn bounded_return_description(
         max_value: None,
         up_to_if_kicked: None,
         total_mana_value_at_most: None,
-        opponent_chooses: false,
+        chooser: TargetChooser::Controller,
+        condition: None,
         division: None,
         relation: None,
     } = requirement
@@ -2850,6 +2851,7 @@ fn describe_selector(
                 }
                 Some(BoundController::ChosenPlayer) => " the chosen player controls",
                 Some(BoundController::TargetPlayer) => " target player controls",
+                Some(BoundController::TriggeringPlayer) => " the triggering player controls",
             };
             let mut choices = Vec::new();
             for branch in clause.branches() {
@@ -4461,7 +4463,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 max_value,
                 up_to_if_kicked: _,
                 total_mana_value_at_most: _,
-                opponent_chooses: _,
+                chooser, condition,
                 division,
                 relation,
             } = requirement.as_ref();
@@ -4479,11 +4481,20 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 format!("{min}–{max}")
             };
             let mut text = format!(
-                "Choose {count} {}{}{}",
+                "{} {count} {}{}{}",
+                match chooser {
+                    TargetChooser::Controller => "Choose",
+                    TargetChooser::Opponent => "An opponent chooses",
+                    TargetChooser::TriggeringPlayer => "The triggering player chooses",
+                },
                 requirement_target_description(requirement),
                 together.map_or("", together_description),
                 relation_description(*relation),
             );
+            if let Some(condition) = condition {
+                text.push_str(" where ");
+                text.push_str(&condition_text_in(triggering, condition));
+            }
             if let Some(bound) = max_mana_value {
                 text.push_str(" with mana value at most ");
                 text.push_str(&value_description(triggering, bound));
@@ -4943,6 +4954,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Surveil { count } => format!("Surveil {}", value_description(triggering.targeting_only(), count)),
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
+        OpenSealedPack => "Open a sealed booster pack, reveal the cards, and put one of them into your hand".into(),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
         CounterUnlessPays { what, cost, x, exile_if, if_paid } => format!("Counter {} unless its controller pays {}{}{}{}",selector_description(triggering, what),payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_deref()), if if_paid.is_empty() { String::new() } else { format!(". If they do, {}", effects_description(if_paid)) }),
         Earthbend { count, what } => { let count = value_description(triggering.targeting_only(), count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
@@ -5991,6 +6003,20 @@ fn continuous_replacement_description(
             "If {} would leave the battlefield{until}, exile it instead",
             subject.to_lowercase()
         ),
+        ReplacementEffect::GraveyardInstead {
+            what: GraveyardMover::Matching { whose, predicate, include_tokens },
+            to: ReplacementZone::Exile, ..
+        } => {
+            let noun = if *include_tokens { "card or token" } else { "card" };
+            let mover = with_indefinite_article(&predicate_description(predicate, noun));
+            let controlled = whose_description(Whose::controlled_by(whose.controlled_by), false);
+            let graveyard = match whose.owned_by {
+                Actor::You => "your graveyard",
+                Actor::Opponent => "an opponent's graveyard",
+                Actor::AnyPlayer => "a graveyard",
+            };
+            format!("If {mover}{controlled} would be put into {graveyard} from anywhere{until}, exile it instead")
+        }
         ReplacementEffect::GraveyardInstead { to: ReplacementZone::Exile, .. } => format!(
             "If {} would die{until}, exile it instead",
             subject.to_lowercase()

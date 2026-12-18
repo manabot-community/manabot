@@ -961,7 +961,7 @@ fn creature_chosen_by_an_opponent() -> managym::state::ability::Effect {
     use managym::state::ability::{Effect, TargetRequirement, TargetSpec};
     Effect::TargetClause {
         requirement: Box::new(TargetRequirement {
-            opponent_chooses: true,
+            chooser: managym::state::ability::TargetChooser::Opponent,
             ..TargetRequirement::one(TargetSpec::creature())
         }),
         effects: vec![Effect::gain_life(1)],
@@ -1024,6 +1024,15 @@ fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
 
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
+
+    let frames = s.game().continuation_frames(PlayerId(1));
+    let placing = frames.iter().find(|frame| frame.kind == 8).unwrap();
+    assert_eq!(placing.controller, 0);
+    assert!(s
+        .game()
+        .continuation_frames(PlayerId(0))
+        .iter()
+        .all(|frame| frame.kind != 8));
 
     // The opponent's choice completes the announcement, and "you" is still
     // the controller as it resolves.

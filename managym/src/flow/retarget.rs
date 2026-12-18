@@ -144,6 +144,7 @@ impl Game {
                 stacked.spent(),
                 stacked.follows_departure(),
                 stacked.context(),
+                stacked.triggering_player(),
                 stacked.remembered(),
             ),
         };

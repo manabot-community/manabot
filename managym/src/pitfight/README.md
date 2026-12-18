@@ -128,7 +128,17 @@ Use `..FightOptions::default()` to override just one setting.
 `pitfight::build_list(&env, owner, viewer)` returns the submitted `main` and
 `sideboard` as `BuildListEntry { oracle_id, name, count }` rows sorted by name.
 Each seat can read its own list. The function returns `None` for a closed
-opponent list, an invalid seat, or a game outside Pitfight.
+opponent list, an invalid seat, or a game outside Pitfight. Any card added to a
+player's hand from an opened sealed pack is excluded from both `build_list` and
+`submitted_slots`.
+
+When either seat's submitted build includes a card that opens a sealed pack
+(such as Booster Tutor), `Fight::setup_with` attaches `SealedPacks::Cube` built
+from `options.pool`, drawing `min(15, pool.len())` cards per opened pack from
+`state.rng` ([sealed booster packs](../../../docs/engine.md#sealed-booster-packs)).
+When neither submitted build can open a pack, `sealed_packs` stays `None` even
+if `options.pool` contains pack-opening cards, keeping existing Fight digests
+unchanged.
 
 ### Card and Upgrade identifiers
 
@@ -220,7 +230,8 @@ Inside a Fight, `managym` enforces:
   applies at `>= 10`).
 - **Sideboard:** unused pool cards live outside the game (`Player.sideboard`, CR
   400.11) for Wishes (`Living Wish`, `Cunning Wish`) and Companions (`Jegantha`,
-  `Kaheera`, `Lurrus`, `Obosh`, `Umori`, `Zirda`).
+  `Kaheera`, `Lurrus`, `Obosh`, `Umori`, `Zirda`). Opened sealed-pack cards stay
+  separate from `Player.sideboard` and cannot be fetched by Wishes or Learn.
 - Base Upgrades follow the engine's [Hidden Agenda rules](../../../docs/engine.md#conspiracies-and-hidden-agenda).
   Only the owner sees a face-down Upgrade and can turn it face up at priority
   (CR 315.7, 116.2j, 702.106c, 905.4a). Its ability takes effect immediately.
