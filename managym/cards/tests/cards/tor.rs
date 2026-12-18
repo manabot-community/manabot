@@ -109,7 +109,14 @@ fn discard_temper(extra: &str, pool: &str) -> (Scenario, ObjectId) {
     select_card(&mut s, card);
     spend_colorless(&mut s);
     if extra == "Dryad Militant" {
-        crate::support::play::choose_replacement(&mut s, 0);
+        let labels = offer_labels(&s);
+        assert_eq!(labels.len(), 2);
+        assert!(labels.iter().any(|l| l.starts_with("Dryad Militant")));
+        let madness = labels
+            .iter()
+            .position(|l| l.contains("Exile with madness"))
+            .expect("Madness replacement offer");
+        s.step_action(madness);
     }
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile), "{extra}");
     assert_eq!(s.game().state.stack_objects.len(), 2);
@@ -225,4 +232,94 @@ fn madness_does_not_apply_to_mill() {
     for card in cards {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
+}
+
+/// CR 400.7k, 702.35c, 702.187b: declining Madness puts the card into its
+/// owner's graveyard where Green Goblin's Mayhem still finds it as discarded
+/// this turn, whereas casting it with Madness first (whether it resolves or is
+/// countered) makes a separate object through the stack that Mayhem cannot cast.
+#[test]
+fn fiery_temper_green_goblin_mayhem_allows_declined_not_cast_or_countered() {
+    use crate::support::play::cast_card;
+    use managym::{
+        agent::observation::Observation,
+        flow::zones::TransformCause,
+        state::permission::PlayKeyword,
+    };
+
+    let setup = |pool: &str| {
+        let mut s = five_color_unfunded_setup(&[
+            "Norman Osborn",
+            "Fiery Temper",
+            "Thrill of Possibility",
+            "Counterspell",
+        ]);
+        let norman = s.force_permanent_on_battlefield(0, "Norman Osborn");
+        s.game_mut()
+            .transform_permanent(norman, TransformCause::Instruction);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let card = force_new_card_in_hand(&mut s, 0, "Fiery Temper");
+        s.set_player_mana_pool(0, pool);
+        cast(&mut s, "Thrill of Possibility");
+        select_card(&mut s, card);
+        spend_colorless(&mut s);
+        (s, card)
+    };
+    let observed_discarded = |s: &Scenario| {
+        Observation::for_player(s.game(), PlayerId(0))
+            .agent_cards
+            .iter()
+            .find(|c| c.zone == ZoneType::Graveyard && c.characteristics.name == "Fiery Temper")
+            .expect("Fiery Temper in graveyard")
+            .discarded_this_turn
+    };
+
+    // 1. Declined Madness -> graveyard fallback counts as discarded this turn.
+    let (mut s, card) = setup("1RRR");
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert!(observed_discarded(&s));
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let spell = top_spell(&s);
+    assert!(spell.spent.was_cast_with(PlayKeyword::Mayhem));
+    assert_eq!(spell.spent.amounts(), Mana::parse("RR").mana);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!observed_discarded(&s));
+    assert!(!castable(&mut s, card));
+
+    // 2. Cast with Madness, then resolved -> separate object from the stack.
+    let (mut s, card) = setup("1RR");
+    resolve_top(&mut s);
+    select_card(&mut s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 17);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!observed_discarded(&s));
+    assert!(!castable(&mut s, card));
+
+    // 3. Cast with Madness, then countered -> separate object from the stack.
+    let (mut s, card) = setup("1RRUU");
+    resolve_top(&mut s);
+    select_card(&mut s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let temper_spell = Target::StackSpell(now(&s, card));
+    cast(&mut s, "Counterspell");
+    assert!(s.choose_target(temper_spell));
+    settle(&mut s);
+    s.assert_life(1, 20);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!observed_discarded(&s));
+    assert!(!castable(&mut s, card));
 }

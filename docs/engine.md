@@ -3255,12 +3255,16 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   When Madness applies, its trigger goes above the spell paid for by the
   discard, or waits for the discarding effect to finish. During cleanup it
   creates a priority window and another cleanup step (CR 514.3a).
-  On resolution, `Effect::MayCast` offers that exact card for the madness
-  cost with normal targets, cost adjustments and restrictions. The spell
-  goes on the stack with `cast_with: "Madness"`. If the owner declines or
-  cannot cast, the card goes to their graveyard through normal replacements
-  (CR 400.7k below). Countering the trigger leaves the card in exile.
-  Neither a countered trigger nor a later appearance grants permission to cast.
+  On resolution, `Effect::MayCast` offers that exact card for its madness
+  alternative cost (CR 702.35b) with normal targets, cost adjustments and
+  restrictions. The spell goes on the stack with `cast_with: "Madness"`. If
+  the owner declines or cannot cast, the card moves toward their graveyard
+  through normal replacements (CR 400.7k below); when it enters the graveyard
+  this way, it records `GraveyardArrival::Discarded` so Mayhem (CR 702.187b)
+  and other discard-tracking effects find it, whereas casting it with madness
+  first makes a separate object through the stack. Countering the trigger
+  leaves the card in exile. Neither a countered trigger nor a later appearance
+  grants permission to cast.
 
   [Blazing Rootwalla](../managym/cards/data/mh2.json) ·
   [Basking Rootwalla and Fiery Temper](../managym/cards/data/tor.json)
@@ -4464,7 +4468,7 @@ crosses a zone change only as a field of it, with the rule that allows it:
 | CR 400.7g, h | a permission to cast a card, and the effect that granted it, find the spell on the stack | the grant holds the exact `ObjectId` in its permitted zone; casting returns the spell's `ObjectId`, and the spell records the zone it was cast from (`SpellOnStack.cast_from`) |
 | CR 400.7i | an effect that lets a land be played finds the land on the battlefield | the effect frame binds the arrivals when the entry batch completes, including after a replacement choice |
 | CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | follow the arrival through a result binding (`Moved`, `CreatedThisWay`), an exile link, or `Paid(How::Exiled)` for an exile cost. `ObjectSelector::This` does not follow a move made by its own ability. |
-| CR 400.7k | an effect, cost, or trigger that caused a Madness card to be discarded still finds it after the Madness trigger's fallback moves it from exile into a public zone | discard triggers bind the exiled arrival (`Target::ExiledCard`); `GameState::madness_fallbacks` records the fallback's face-up public-zone arrival (cleared when it departs), so `ZoneManager::successor` resolves that one hop for triggering-card and paid-discard readers (for example, Currency Converter exiling a declined Fiery Temper from the graveyard) and stops if the card was cast, redirected to a hidden zone, or moved again |
+| CR 400.7k | an effect, cost, or trigger that caused a Madness card to be discarded still finds it after the Madness trigger's fallback moves it from exile into a public zone | discard triggers bind the exiled arrival (`Target::ExiledCard`); `GameState::madness_fallbacks` records the fallback's face-up public-zone arrival (cleared when it departs), so `ZoneManager::successor` resolves that one hop for triggering-card and paid-discard readers (for example, Currency Converter exiling a declined Fiery Temper from the graveyard), and a graveyard fallback records `GraveyardArrival::Discarded` so Mayhem (`Green Goblin`) and `discarded_this_turn` observations find it; both stop if the card was cast, redirected away from the graveyard/public zone, or moved again |
 | CR 716.3d | resolving an Adventure can give its caster permission to cast the permanent spell from exile | the selected Adventure replacement grants access to the exact exile successor. Bilbo’s competing exile replacement creates no grant. |
 | [Tarkir: Dragonstorm release notes](https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-release-notes) | an Omen uses its own characteristics while casting and on the stack | Vizier permits Twinmaw Stormbrood from the library. Charring Bite resolves into its owner’s library and shuffles it. A counter or loss of its only target sends it to the graveyard. |
 | CR 111.12, 608.3f | a copy of a permanent spell becomes a token | the new object's kind |

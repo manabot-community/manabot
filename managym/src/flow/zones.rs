@@ -1906,10 +1906,11 @@ impl Game {
                 .entry(entered_definition)
                 .or_default() += 1;
         }
+        let madness_fallback = entry.madness == Some(MadnessMove::Fallback);
         if to_zone == ZoneType::Graveyard {
             self.state.record_graveyard_arrival(
                 object_id,
-                GraveyardArrival::from_move(old_zone, entry.discard.is_some()),
+                GraveyardArrival::from_move(old_zone, entry.discard.is_some() || madness_fallback),
             );
         }
         if to_zone == ZoneType::Exile && entry_face_down {
@@ -1924,16 +1925,9 @@ impl Game {
                 .insert(object_id, entry.counters.clone());
         }
 
-        if let Some(arrivals) = &mut self.state.madness_fallbacks {
-            if arrivals.remove(&prior_object) && arrivals.is_empty() {
-                self.state.madness_fallbacks = None;
-            }
-        }
-        if entry.madness == Some(MadnessMove::Fallback) && to_zone.is_public() && !entry_face_down {
-            self.state
-                .madness_fallbacks
-                .get_or_insert_default()
-                .insert(object_id);
+        self.state.clear_madness_fallback(prior_object);
+        if madness_fallback && to_zone.is_public() && !entry_face_down {
+            self.state.record_madness_fallback(object_id);
         }
         if entry.madness == Some(MadnessMove::Exile) && to_zone == ZoneType::Exile && is_card {
             let card = &self.state[object_id];
@@ -2096,6 +2090,7 @@ impl Game {
             to: to_zone,
             controller: event_controller,
             discarded: discard.is_some(),
+            madness_fallback,
             face_down: entry_face_down,
             public_source,
             visible,
@@ -2151,6 +2146,7 @@ impl Game {
                     to: to_zone,
                     controller: event_controller,
                     discarded: false,
+                    madness_fallback: false,
                     face_down: false,
                     public_source,
                     visible: true,

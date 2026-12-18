@@ -2087,6 +2087,38 @@ impl TrackedState {
         &mut self.state.exile_links
     }
 
+    /// CR 400.7k: record a face-up public arrival of an uncast Madness fallback.
+    /// Read only by trigger/cost-receipt lookups and viewer projection, not
+    /// layer statics or mana sources.
+    pub(crate) fn record_madness_fallback(&mut self, object: ObjectId) {
+        self.note_turn_or_stack_write();
+        self.state
+            .madness_fallbacks
+            .get_or_insert_default()
+            .insert(object);
+    }
+
+    /// CR 400.7k: clear a Madness fallback arrival once it leaves its zone.
+    /// Keeps an immutable fast path so non-Madness moves never touch
+    /// `TrackedState::DerefMut` or layer/payment caches.
+    #[inline]
+    pub(crate) fn clear_madness_fallback(&mut self, object: ObjectId) {
+        if self
+            .state
+            .madness_fallbacks
+            .as_ref()
+            .is_none_or(|arrivals| !arrivals.contains(&object))
+        {
+            return;
+        }
+        if let Some(arrivals) = self.state.madness_fallbacks.as_mut() {
+            if arrivals.remove(&object) && arrivals.is_empty() {
+                self.state.madness_fallbacks = None;
+            }
+        }
+        self.note_turn_or_stack_write();
+    }
+
     /// Library order is read by draws, scry and search, never by layered
     /// characteristics or trigger sources.
     pub(crate) fn shuffle_library_excluding(&mut self, player: PlayerId, excluded: &[ObjectId]) {

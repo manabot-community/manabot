@@ -123,6 +123,11 @@ pub enum GameEvent {
         /// This move committed a discard, including one with a replaced destination.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         discarded: bool,
+        /// CR 400.7k: this move is a Madness trigger putting an uncast exiled card
+        /// into a public zone (not a second discard, but discard-tracking effects
+        /// such as Mayhem find this graveyard arrival).
+        #[serde(skip)]
+        madness_fallback: bool,
         /// The card arrived face down: its identity is not public.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
