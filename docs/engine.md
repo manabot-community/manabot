@@ -3017,8 +3017,9 @@ colorless mana for `{C}` (CR 106.1b).
 
 ### The monarch
 
-At most one player holds the monarch designation at a time (CR 726.1, 726.3),
-exposed on `Observation` as `Player.monarch` (default `False`, omitted from
+Under [Comprehensive Rules §726](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+(November 6, 2026), at most one player holds the monarch designation at a time.
+The designation appears on `Observation` as `Player.monarch` (default `False`, omitted from
 Observation JSON and Experience v1 when `False`; older captures default to
 `False`). When Alice casts Palace Jailer while Bob controls a Gray Ogre, Alice
 becomes the monarch and exiles the Ogre until an opponent becomes the monarch:
@@ -3056,7 +3057,9 @@ assert any(p.characteristics.name == "Gray Ogre" for p in obs.opponent_permanent
   player-held one-shot return duration bound to the resolving ability's
   controller. Leaving the battlefield neither prevents the exile nor returns
   the card, `Permanent.has_exile_link` stays `False`, and an opponent who was
-  already the monarch does not immediately return it. As soon as an opponent of
+  already the monarch does not immediately return it. See the
+  [Palace Jailer rulings in the Commander Masters release notes](https://magic.wizards.com/en/news/feature/commander-masters-release-notes).
+  As soon as an opponent of
   that holder becomes the monarch, every exact exiled object still in exile
   under that duration returns immediately to its origin zone under its owner's
   control without using the stack (suspending only if an entry replacement asks
