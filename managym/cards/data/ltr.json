@@ -561,6 +561,14 @@
     "name": "Wizard's Rockets",
     "mana_cost": "{1}",
     "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
     "activated_abilities": [
       {
         "costs": [
@@ -575,14 +583,6 @@
             "colors": ["White", "Blue", "Black", "Red", "Green"]
           }
         ]
-      }
-    ],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {"when": "Dies", "subject": "This"},
-          "program": [{"effect": "DrawCards", "count": 1}]
-        }
       }
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],

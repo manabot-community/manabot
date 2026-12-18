@@ -3582,3 +3582,21 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
         );
     }
 }
+
+/// CR 106.7 ignores the activation cost even when the only affordable X is zero.
+#[test]
+fn rockets_could_produce_all_colors_without_funding() {
+    use crate::state::ability::ManaTypeSource;
+
+    let player = PlayerId(0);
+    let mut game = payment_game(352, [("Wizard's Rockets", 40)]);
+    game.keep_opening_hands();
+    game.scenario_force_battlefield(player, "Wizard's Rockets", true)
+        .unwrap();
+    let artifacts =
+        ManaTypeSource::CouldProduce(Box::new(CardPredicate::card_type(CardType::Artifact)));
+    assert_eq!(
+        game.mana_types(&artifacts, &EffectFrame::new(player, Vec::new())),
+        crate::flow::mana::mana_types_of(&Mana::parse("WUBRG"))
+    );
+}

@@ -1309,3 +1309,63 @@ fn wizards_rockets_announcement_preserves_the_enclosing_spell_payment() {
         assert_eq!(mode_labels(&s), expected);
     }
 }
+
+#[test]
+fn wizards_rockets_draws_only_from_battlefield_to_graveyard() {
+    use crate::support::{
+        game::five_color_unfunded_setup, inspect::card_of, play::move_and_settle,
+    };
+    for (from, to, draws) in [
+        (ZoneType::Battlefield, ZoneType::Graveyard, 1),
+        (ZoneType::Battlefield, ZoneType::Exile, 0),
+        (ZoneType::Hand, ZoneType::Graveyard, 0),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Wizard's Rockets"]);
+        let card = if from == ZoneType::Battlefield {
+            let rockets = s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+            card_of(&s, rockets)
+        } else {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Wizard's Rockets")
+        };
+        let moved = move_and_settle(&mut s, card, to);
+        assert_eq!(zone_of(&s, moved), Some(to));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), draws);
+    }
+}
+
+#[test]
+fn wizards_rockets_triples_the_split_then_kinnan_adds_one_of_its_colors() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::mode_labels,
+        play::{activate, choose_mode},
+    };
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&[
+        "Wizard's Rockets",
+        "Nyxbloom Ancient",
+        "Kinnan, Bonder Prodigy",
+    ]);
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let rockets = s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+    s.set_player_mana_pool(0, "2");
+    s.allow_priority_floats();
+    activate(&mut s, rockets, 0);
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 3);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("UUUGGG")
+    );
+    assert_eq!(mode_labels(&s), ["Add {U}", "Add {G}"]);
+    assert!(s.game().state.stack_objects.is_empty());
+    choose_mode(&mut s, 1);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("UUUGGGG")
+    );
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+}
