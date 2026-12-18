@@ -2648,37 +2648,16 @@ creature reaches exile (CR 603.12). The Darkness Crystal excludes tokens with
 grants life during the move (CR 614.6). For a duration-limited “if that
 creature would die this turn, exile it instead” effect on the affected
 permanent, wrap `{"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}`
-in `Modification::Replacement`. For a turn-duration player-scoped graveyard
-replacement (such as Yawgmoth's Will), wrap `GraveyardMover::Matching` in
-`Modification::Replacement` on `{"Players": "You"}`:
+in `Modification::Replacement`.
 
-```jsonc
-// Yawgmoth's Will: "If a card would be put into your graveyard from anywhere this turn, exile that card instead."
-{
-  "effect": "ApplyContinuous",
-  "affected": {"Players": "You"},
-  "modification": {
-    "Replacement": {
-      "replace": "GraveyardInstead",
-      "what": {"Matching": {"whose": {"owned_by": "You"}}},
-      "to": "Exile"
-    }
-  },
-  "duration": "EndOfTurn"
-}
-```
-
-Resolving Yawgmoth's Will installs this record before leaving the stack, so
-Yawgmoth's Will immediately exiles itself instead of entering the graveyard
-(CR 608.2n, 614.1a). Until cleanup ends the effect (CR 514.2), any card that
-would enter that player's graveyard from anywhere — discarded for costs,
-effects, or cleanup hand-size discard (CR 514.1), sacrificed or destroyed on
-the battlefield, milled from a library, or resolved/countered on the stack —
-is exiled instead. Tokens still die to the graveyard (`include_tokens` defaults
-to `false`) and trigger dies abilities, opponent-owned cards still go to their
-owner's graveyard (CR 400.3), and a competing graveyard replacement (such as
-Darksteel Colossus's library-shuffle replacement) asks the affected player to
-choose via `Decision::OrderReplacement` (CR 616.1). [Yawgmoth's Will](../managym/cards/data/usg.json)
+[Yawgmoth's Will](../managym/cards/data/usg.json) puts a `GraveyardInstead`
+replacement on `{"Players": "You"}` until end of turn. Its `Matching` clause
+uses `{"whose": {"owned_by": "You"}}` because a card goes to its owner's
+graveyard even if another player controlled it (CR 400.3). The replacement
+exiles Will itself as resolution finishes (CR 608.2n, 614.1a) and still applies
+to cleanup discards (CR 514.1–2). Tokens can still die. If Darksteel Colossus
+would also shuffle itself into its owner's library, the affected player chooses
+which replacement applies first (`Decision::OrderReplacement`, CR 616.1).
 
 For a destination-agnostic “if it would leave
 the battlefield, exile it instead of putting it anywhere else” replacement
@@ -3000,19 +2979,12 @@ Observations and Experience v1 use the inner rule's name as the entry's
 protection) keep `"GrantStatic"` as their `modification` key and carry the
 granted static's tokens in `effect.program`, so player and permanent statics
 share one token sequence while `description` supplies plain-text wording for
-LLM observations and Academy. Player-attached records derive their described
-subject from the affected player rather than `"This permanent"`, so granted
-player statics read as their static text (for example, `"Protection from
-everything"`, `"Protection from each opponent"`, `"You may look at the top card
-of your library any time"` from Gwenom, Remorseless, `"You may play cards from
-your graveyard"` from Yawgmoth's Will, or `"You may play cards from your
-opponents' hand"` from Sen Triplets; historical recordings carrying the earlier
-`"You: "` prefix remain readable) and player-attached `GraveyardInstead`
-records read as `"If a card would be put into your graveyard from anywhere,
-exile it instead"` rather than `"would die"`. When the source spell has already
-left the stack (such as Yawgmoth's Will after self-exiling), `shared_effects`
-retains `source_registry_key` and `source_name` while omitting `exact source`
-(`object_id: None`). The enum contract guards name
+LLM observations and Academy. Player effects describe the affected player.
+Granted statics use their own wording, such as "Protection from everything"
+or "You may play cards from your graveyard". Historical recordings with the
+"You: " prefix remain readable. After the source leaves the stack,
+`shared_effects` keeps `source_registry_key` and `source_name` and clears
+`object_id`. The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
 [Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json) · [Sen Triplets](../managym/cards/data/arb.json) · [Yawgmoth's Will](../managym/cards/data/usg.json)
 
@@ -3190,38 +3162,14 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
 }
 ```
 
-For a duration-limited zone-wide permission created by a resolving spell or
-ability (such as “until end of turn, you may play lands and cast spells from
-your graveyard”), wrap `StaticAbility::PlayPermission` in
-`Modification::GrantStatic` on the affected player (CR 611.2c):
-
-```jsonc
-// Yawgmoth's Will: "Until end of turn, you may play lands and cast spells from your graveyard."
-{
-  "effect": "ApplyContinuous",
-  "affected": {"Players": "You"},
-  "modification": {
-    "GrantStatic": {
-      "static": "PlayPermission",
-      "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
-      "who": "You",
-      "terms": {"play_lands": true}
-    }
-  },
-  "duration": "EndOfTurn"
-}
-```
-
-Resolving Yawgmoth's Will grants that player an `EndOfTurn` permission that
-stays active after Yawgmoth's Will leaves the stack for exile. The player can
-play lands from their own graveyard (spending their normal land-play quota) and
-cast spells or split-card halves from their own graveyard under normal timing
-rules. Spells cast this way record `Graveyard` as their cast origin (so
-cast-from-hand triggers do not fire), hand-only actions such as suspend and
-cycling stay unavailable, hand-only casting restrictions such as Drannith
-Magistrate block graveyard spells while still allowing graveyard land plays,
-and resolving a second Yawgmoth's Will in the same turn deduplicates its
-unlimited offers. [Sen Triplets](../managym/cards/data/arb.json) · [Yawgmoth's Will](../managym/cards/data/usg.json)
+For a temporary permission covering a whole zone, use `ApplyContinuous` to
+grant the player a `PlayPermission` via `Modification::GrantStatic` (CR 611.2c).
+[Yawgmoth's Will](../managym/cards/data/usg.json) grants access to the player's
+graveyard until end of turn, even after [exiling itself](#graveyard-replacements).
+Normal costs, timing and land limits apply. Multiple unlimited grants produce
+one offer per play. Spells retain their `Graveyard` origin, so cast-from-hand
+triggers stay silent. Drannith Magistrate prevents those casts but allows land
+plays. Cycling and suspend still require a card in hand.
 
 - **Plot.** A player with priority in their main phase and an empty stack can
   pay a card's printed plot cost to exile it face up without using the stack
