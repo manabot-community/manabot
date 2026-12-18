@@ -1842,3 +1842,55 @@ fn duelist_of_the_mind_loots_once_per_turn_on_a_crime_and_grows_with_draws() {
     );
     assert_eq!(power(&s), base + 1);
 }
+
+/// CR 208.2a, 613.1g: Duelist of the Mind's toughness is printed, so losing
+/// all abilities removes only its power-setting characteristic-defining
+/// ability and leaves a 0/3 rather than a 0/0 that dies.
+#[test]
+fn duelist_of_the_mind_losing_abilities_keeps_its_printed_toughness() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Duelist of the Mind"]);
+    let duelist = s.force_permanent_on_battlefield(0, "Duelist of the Mind");
+    until_end_of_turn(&mut s, duelist, Modification::LoseAllAbilities);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(duelist).pt(), (0, 3));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Duelist of the Mind")
+            .len(),
+        1
+    );
+}
+
+/// Declining the optional loot on the first crime still consumes the
+/// once-each-turn trigger, so a second crime does not offer it again.
+#[test]
+fn duelist_of_the_mind_declining_the_loot_still_spends_the_once_each_turn_trigger() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::{choose_mode, pass_until, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Duelist of the Mind", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Duelist of the Mind");
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let second_bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
+    let library_before = library(&s, 0).len();
+    let hand_before = hand(&s, 0).len() - 1;
+    cast_card(&mut s, second_bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        library(&s, 0).len(),
+        library_before,
+        "declined the first loot"
+    );
+    assert_eq!(hand(&s, 0).len(), hand_before, "second crime does not loot");
+}

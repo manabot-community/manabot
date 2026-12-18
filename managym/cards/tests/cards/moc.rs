@@ -214,3 +214,45 @@ fn guardian_scalelord_backup_on_another_creature_grants_the_attack_return() {
     settle(&mut s);
     assert_eq!(zone_of(&s, fallen), Some(ZoneType::Battlefield));
 }
+
+/// The attack return takes only nonland permanent cards: a graveyard Dryad
+/// Arbor (a land creature) and a card whose mana value exceeds the attacker's
+/// power are both illegal targets, and the grant survives Scalelord leaving.
+#[test]
+fn guardian_scalelord_attack_return_rejects_land_creatures_and_too_costly_cards() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        play::attack_with,
+    };
+
+    let mut s = five_color_setup(&[
+        "Guardian Scalelord",
+        "Gray Ogre",
+        "Dryad Arbor",
+        "Serra Angel",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let arbor = plant_in_graveyard(&mut s, 0, "Dryad Arbor");
+    let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+    let fallen = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let lord = cast(&mut s, "Guardian Scalelord");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    move_card(&mut s, lord, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    assert!(
+        !s.choose_target(Target::GraveyardCard(arbor)),
+        "Dryad Arbor is a land"
+    );
+    assert!(
+        !s.choose_target(Target::GraveyardCard(angel)),
+        "MV 5 > power 4"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(fallen)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, fallen), Some(ZoneType::Battlefield));
+}

@@ -150,6 +150,7 @@
                                   "spec": {
                                     "zones": ["Graveyard"],
                                     "whose": {"owned_by": "You"},
+                                    "none_of": [{"card_type": "Land"}],
                                     "card_types_any": [
                                       "Artifact",
                                       "Creature",
@@ -193,6 +194,7 @@
                 "spec": {
                   "zones": ["Graveyard"],
                   "whose": {"owned_by": "You"},
+                  "none_of": [{"card_type": "Land"}],
                   "card_types_any": [
                     "Artifact",
                     "Creature",

@@ -180,6 +180,7 @@
     "mana_cost": "{1}{U}",
     "types": ["Creature"],
     "subtypes": ["Human", "Advisor"],
+    "toughness": 3,
     "keywords": ["flying", "vigilance"],
     "abilities": [
       {
@@ -217,8 +218,7 @@
         "modifications": [
           {
             "SetBasePt": {
-              "power": {"value": "TurnHistory", "who": "You", "count": "CardsDrawn"},
-              "toughness": 3
+              "power": {"value": "TurnHistory", "who": "You", "count": "CardsDrawn"}
             }
           }
         ]

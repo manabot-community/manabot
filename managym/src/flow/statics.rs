@@ -3286,18 +3286,26 @@ impl Game {
             }
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
-                    source
-                        .and_then(|object| self.state.spell_entry(object))
-                        .and_then(|entry| entry.payment.as_ref())
-                        .is_some_and(|paid| paid.paid_toward(*toward))
+                    source.is_some_and(|object| match self.spell_on_stack(object) {
+                        Some(spell) => spell.spent.paid_toward(*toward),
+                        None => self
+                            .state
+                            .spell_entry(object)
+                            .and_then(|entry| entry.payment.as_ref())
+                            .is_some_and(|paid| paid.paid_toward(*toward)),
+                    })
                 },
                 |frame| frame.spent.paid_toward(*toward),
             ),
             Condition::CastWithKeyword(keyword) => frame.map_or_else(
                 || {
-                    source
-                        .and_then(|object| self.state.spell_entry(object))
-                        .is_some_and(|entry| entry.was_cast_with(*keyword))
+                    source.is_some_and(|object| match self.spell_on_stack(object) {
+                        Some(spell) => spell.spent.was_cast_with(*keyword),
+                        None => self
+                            .state
+                            .spell_entry(object)
+                            .is_some_and(|entry| entry.was_cast_with(*keyword)),
+                    })
                 },
                 |frame| frame.spent.was_cast_with(*keyword),
             ),
