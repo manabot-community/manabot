@@ -2976,3 +2976,87 @@ fn bone_shards_additional_cost_cannot_be_responded_to() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
 }
+
+/// Cranial Insertion 3738 Q6. The level symbol itself is lost before
+/// it can grant protection in layer 6 or set base P/T in layer 7b.
+#[test]
+fn dress_down_suppresses_hexdrinker_in_either_timestamp_order() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{counters_of, has_action, library, observed, offered_targets, zone_of},
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    for dress_first in [false, true] {
+        for (level, pt, quality) in [(3, (4, 4), "instant"), (8, (6, 6), "everything")] {
+            let mut s = five_color_setup(&["Hexdrinker", "Dress Down", "Lightning Bolt"]);
+            let mut snake = None;
+            if !dress_first {
+                let id = s.force_permanent_on_battlefield(0, "Hexdrinker");
+                set_counters(&mut s, id, CounterKind::Level, level);
+                assert_eq!(s.game().characteristics(id).pt(), pt);
+                snake = Some(id);
+            }
+            let dress = cast(&mut s, "Dress Down");
+            let before = library(&s, 0).len();
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(library(&s, 0).len(), before - 1);
+            let snake = snake.unwrap_or_else(|| {
+                let id = s.force_permanent_on_battlefield(0, "Hexdrinker");
+                set_counters(&mut s, id, CounterKind::Level, level);
+                id
+            });
+            let level_up = |a: &Action| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == snake);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert_eq!(counters_of(&s, snake, CounterKind::Level), level);
+            assert_eq!(s.game().characteristics(snake).pt(), (2, 1));
+            assert!(observed(&s, snake).protection_from.is_empty());
+            assert!(!has_action(&s, level_up));
+
+            let mut bolt = s.clone();
+            cast(&mut bolt, "Lightning Bolt");
+            assert!(offered_targets(&bolt).contains(&Target::Permanent(snake)));
+            assert!(bolt.choose_target(Target::Permanent(snake)));
+            settle(&mut bolt);
+            assert!(bolt.game().state.permanents[snake].is_none());
+
+            s.advance_to_active_step(0, StepKind::End);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, dress), Some(ZoneType::Graveyard));
+            assert_eq!(counters_of(&s, snake, CounterKind::Level), level);
+            assert_eq!(s.game().characteristics(snake).pt(), pt);
+            assert_eq!(observed(&s, snake).protection_from, [quality]);
+            s.advance_to_active_step(0, StepKind::Main);
+            s.set_player_mana_pool(0, "1");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(has_action(&s, level_up));
+        }
+    }
+}
+
+#[test]
+fn dress_down_flashed_during_end_step_waits_for_opponents_end_step() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Dress Down"]);
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "1U");
+    let dress = cast(&mut s, "Dress Down");
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(zone_of(&s, dress), Some(ZoneType::Battlefield));
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, dress), Some(ZoneType::Graveyard));
+}
