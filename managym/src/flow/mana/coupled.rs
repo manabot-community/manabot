@@ -281,9 +281,7 @@ impl<'a> CoupledPayment<'a> {
             })
     }
 
-    /// A fixed mana tap and a waterbend tap spend the same permanent. Their
-    /// maximum bounds its contribution only if payment cannot open new supply.
-    pub(super) fn waterbend_shortfall(
+    pub(super) fn payment_shortfall(
         &self,
         sources: &[ManaSource],
         pool: &Mana,
@@ -292,12 +290,99 @@ impl<'a> CoupledPayment<'a> {
         let [Obligation::Helped(helped)] = obligations else {
             return false;
         };
+        if self.game.state.suspended_decision.is_some()
+            || self.game.life_to_mana_permission(self.player).is_some()
+        {
+            return false;
+        }
+        if helped.permissions.help.delve.is_some() {
+            return self.delve_color_shortfall(sources, pool, helped);
+        }
+        self.waterbend_shortfall(sources, pool, helped)
+    }
+
+    /// CR 601.2g-h, 702.66a. Delve pays only generic mana. For every
+    /// subset of mandatory pips, give each tap its best output in that set
+    /// (one Treasure supplies at most one of {U}{R}). Count even restricted
+    /// mana. A surplus proves nothing, so only a deficit can skip search.
+    fn delve_color_shortfall(
+        &self,
+        sources: &[ManaSource],
+        pool: &Mana,
+        helped: &HelpedCost,
+    ) -> bool {
         let cost = &helped.cost;
-        if self.game.life_to_mana_permission(self.player).is_some()
-            || helped.permissions.waterbend == 0
+        if helped.permissions
+            != CostPermissionContext::from_help(Help {
+                delve: helped.permissions.help.delve,
+                ..Default::default()
+            })
+            || !self.reservations.is_empty()
+            || self.graveyard.is_some()
+            || self.tapped_return.is_some()
+            || self.game.pending_choice.is_some()
+            || helped.life != LifeCost::default()
+            || !cost.hybrid.is_empty()
+            || !cost.monocolored_hybrid().is_empty()
+            || cost.phyrexian_pips() != 0
+            || cost.any_mana != 0
+        {
+            return false;
+        }
+        let mut kinds = ManaTypeSet::EMPTY;
+        for kind in ManaTypeSet::ANY.iter() {
+            if cost.cost[kind] != 0 {
+                kinds.insert(ManaTypeSet::bit(kind));
+            }
+        }
+        kinds.nonempty_subsets().any(|set| {
+            let count = |mana: &Mana| -> u64 {
+                mana.amounts_by_class()
+                    .map(|(_, amounts)| set.iter().map(|i| u64::from(amounts[i])).sum::<u64>())
+                    .sum()
+            };
+            let owed = set.iter().map(|i| u64::from(cost.cost[i])).sum::<u64>();
+            let supply = count(pool)
+                + sources
+                    .iter()
+                    .map(|source| {
+                        source
+                            .fixed
+                            .iter()
+                            .chain(source.abilities.iter().flat_map(|a| a.outputs.iter()))
+                            .map(count)
+                            .max()
+                            .unwrap_or(0)
+                    })
+                    .sum::<u64>();
+            supply < owed
+        }) && self.fixed_sources(|ability| {
+            let Some((_, suffix)) = ability.mana_parts() else {
+                return true;
+            };
+            suffix.is_empty()
+                && ability.taps_source()
+                && ability.restrictions.is_none()
+                && !ability.has_dynamic_mana_output()
+                && ability.cost_modifications.is_empty()
+                && ability.mana_cost.mana_value == 0
+                && ability.costs.len()
+                    == 1 + usize::from(ability.source_departure() == Some(How::Sacrificed))
+        })
+    }
+
+    /// A fixed mana tap and a waterbend tap spend the same permanent. Their
+    /// maximum bounds its contribution only if payment cannot open new supply.
+    fn waterbend_shortfall(
+        &self,
+        sources: &[ManaSource],
+        pool: &Mana,
+        helped: &HelpedCost,
+    ) -> bool {
+        let cost = &helped.cost;
+        if helped.permissions.waterbend == 0
             || helped.permissions.help.keyworded()
             || cost.generic_requirement() != cost.mana_value
-            || self.game.state.suspended_decision.is_some()
         {
             return false;
         }
@@ -306,13 +391,14 @@ impl<'a> CoupledPayment<'a> {
                 .iter()
                 .map(|source| u64::from(source.direct_tap(cost, Taps::Any).worth()))
                 .sum::<u64>();
-        supply < u64::from(cost.generic_requirement()) && self.fixed_waterbend_sources()
+        supply < u64::from(cost.generic_requirement())
+            && self.fixed_sources(|ability| !ability.pays_inline())
     }
 
     /// Inspect the underlying rules on both seats, including grants and mana
     /// abilities that are inactive now. Each permitted static leaves mana
     /// production, control and the set of eligible taps unchanged during payment.
-    fn fixed_waterbend_sources(&self) -> bool {
+    fn fixed_sources(&self, allows: impl Fn(&ActivatedAbilityDefinition) -> bool) -> bool {
         let game = self.game;
         // Payment never reaches the untap step.
         if game.state.effects.iter().any(|effect| {
@@ -328,10 +414,9 @@ impl<'a> CoupledPayment<'a> {
         game.state.permanents.iter().flatten().all(|permanent| {
             let object = &game.state[permanent.object];
             object.triggered_mana_abilities.is_empty()
-                && !object
-                    .activated_abilities
-                    .iter()
-                    .any(ActivatedAbilityDefinition::pays_inline)
+                // Mana loss at a step boundary cannot occur during payment.
+                && object.replacement_effects.iter().all(|effect| matches!(effect, ReplacementEffect::UnspentManaBecomesRed))
+                && object.activated_abilities.iter().all(&allows)
                 && object
                     .statics
                     .iter()

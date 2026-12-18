@@ -431,6 +431,7 @@ impl BoardArithmeticProfile {
     pub(super) fn static_allows_independent_taps(ability: &StaticAbility) -> bool {
         let profile = Self::for_static(ability).unwrap_or_default();
         !profile.writes_non_pt
+            && !profile.mana_multipliers
             && !profile.damage_replacements
             && !profile.life_replacements
             && !profile.counter_or_zone_replacements

@@ -3579,3 +3579,165 @@ fn filtered_exile_can_use_a_chosen_discard_or_sacrifice() {
     );
     assert!(game.pay_with_object(PAYER, creature).is_err());
 }
+
+#[test]
+fn coupled_delve_colors() {
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        for (name, treasure) in [("Ovika, Enigma Goliath", true), ("Arcane Epiphany", false)] {
+            let mut game = payment_game(
+                7,
+                [
+                    ("Forest", 32),
+                    ("Island", 4),
+                    ("Teval, Arbiter of Virtue", 1),
+                    ("Air Nomad Legacy", 1),
+                    ("Ozai, the Phoenix King", 1),
+                    (name, 1),
+                ],
+            );
+            game.keep_opening_hands();
+            game.mana_payment[0] = mode;
+            let spell = only_card_in_main(&mut game, PAYER, name);
+            let teval = put(&mut game, "Teval, Arbiter of Virtue");
+            put(&mut game, "Air Nomad Legacy");
+            put(&mut game, "Ozai, the Phoenix King");
+            for _ in 0..5 {
+                put_in_graveyard(&mut game, "Forest");
+            }
+            for _ in 0..2 {
+                put(&mut game, "Forest");
+            }
+            if treasure {
+                game.create_token("token.treasure", PAYER).unwrap();
+            } else {
+                put(&mut game, "Island");
+            }
+            use crate::state::mana::ManaRestriction;
+            for (blue, legal) in [
+                (Mana::parse("U"), true),
+                (
+                    Mana::restricted_to(ManaRestriction::CannotPayGeneric, Mana::parse("U").mana),
+                    true,
+                ),
+                (
+                    Mana::restricted_to(
+                        ManaRestriction::ExceptSpellsFromHand,
+                        Mana::parse("U").mana,
+                    ),
+                    false,
+                ),
+            ] {
+                let mut floating = game.clone();
+                floating.state.mana_pool_mut(PAYER).add(&blue, None);
+                floating.scenario_refresh_priority().unwrap();
+                assert_eq!(
+                    cast_offer(&floating, spell).is_some(),
+                    legal,
+                    "{name} {blue:?}"
+                );
+            }
+            for payable in [false, true] {
+                if payable {
+                    put(&mut game, "Island");
+                }
+                // An inert continuous record forces the reference through exact search.
+                let mut exact = game.clone();
+                exact.apply_continuous(
+                    None,
+                    PAYER,
+                    [exact.affected_permanent(teval).unwrap()],
+                    Modification::pump(0, 0),
+                    EffectDuration::Indefinite,
+                );
+                let before = game.payment_cache.borrow().coupled.states;
+                game.scenario_refresh_priority().unwrap();
+                exact.scenario_refresh_priority().unwrap();
+                assert_eq!(game.action_space(), exact.action_space());
+                assert_eq!(cast_offer(&game, spell).is_some(), payable, "{name}");
+                if !payable {
+                    assert!(exact.payment_cache.borrow().coupled.states > 0);
+                    assert_eq!(game.payment_cache.borrow().coupled.states, before, "{name}");
+                    continue;
+                }
+                let mut replay = game.clone();
+                let mut index = cast_offer(&game, spell).unwrap();
+                for _ in 0..24 {
+                    let action = game.action_space().unwrap().actions[index].clone();
+                    step_action(&mut game, action.clone()).unwrap();
+                    step_action(&mut exact, action.clone()).unwrap();
+                    step_action(&mut replay, action).unwrap();
+                    assert_eq!(game.action_space(), exact.action_space());
+                    assert_eq!(
+                        game.state.deterministic_hash(),
+                        replay.state.deterministic_hash()
+                    );
+                    if game.paying().is_none() && !game.state.stack_objects.is_empty() {
+                        break;
+                    }
+                    index = 0;
+                }
+                assert!(game.paying().is_none());
+                assert!(matches!(
+                    game.state.stack_objects.first(),
+                    Some(StackObject::Spell(_))
+                ));
+            }
+        }
+    }
+}
+
+#[test]
+fn coupled_delve_colors_can_open_after_a_tap() {
+    for cost in ["1GG", "1U", "1UU"] {
+        let mut game = payment_game(369, [("Forest", 35), ("Island", 3), ("Gray Ogre", 2)]);
+        game.keep_opening_hands();
+        let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+        put_in_graveyard(&mut game, "Forest");
+        put(&mut game, "Forest");
+        let ogre = put(&mut game, "Gray Ogre");
+        let object = game.live_permanent(ogre).object;
+        let condition = Condition::UnspentManaAtLeast { count: 1 };
+        match cost {
+            "1UU" => {
+                put(&mut game, "Island");
+                game.state[object]
+                    .replacement_effects
+                    .push(ReplacementEffect::ActiveIf {
+                        active_if: condition,
+                        effect: Box::new(ReplacementEffect::MultiplyTappedMana {
+                            who: Actor::You,
+                            predicate: CardPredicate::default(),
+                            multiplier: 2,
+                        }),
+                    });
+            }
+            "1U" => {
+                game.state[object]
+                    .activated_abilities
+                    .push(ActivatedAbilityDefinition {
+                        costs: vec![PaymentCost::source(How::Tapped)],
+                        effects: vec![Effect::AddManaPerColor {
+                            predicate: Box::default(),
+                        }]
+                        .into(),
+                        ..Default::default()
+                    });
+                game.state[object].statics.push(StaticAbility::continuous(
+                    StaticScope::This,
+                    Some(condition),
+                    vec![Modification::SetColors([Color::Blue].into())],
+                ));
+            }
+            _ => game.state[object].statics.push(StaticAbility::continuous(
+                StaticScope::This,
+                Some(condition),
+                vec![grant_double_green_tap()],
+            )),
+        }
+        assert!(
+            delve_payable(&game, spell, &ManaCost::parse(cost), false),
+            "{cost}"
+        );
+        assert!(game.payment_cache.borrow().coupled.states > 0);
+    }
+}
