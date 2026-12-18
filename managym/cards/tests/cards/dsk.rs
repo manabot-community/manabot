@@ -2551,3 +2551,81 @@ fn ghost_vacuum_returns_creatures_as_one_one_spirits_on_entry_and_bouncing_reset
     assert!(!s.game().characteristics(fresh).has_subtype("Spirit"));
     assert_eq!(counters_of(&s, fresh, CounterKind::Flying), 0);
 }
+
+#[test]
+fn ghost_vacuum_hunter_draws_preserve_spirits_and_update_maro() {
+    use crate::support::{
+        game::{force_new_card_in_hand, Scenario},
+        inspect::hand,
+        play::{activate_named, next_precombat_main_of},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+
+    for with_maro in [false, true] {
+        let mut s = five_color_setup(&["Ghost Vacuum", "Helpful Hunter", "Maro"]);
+        s.force_permanent_on_battlefield(0, "Ghost Vacuum");
+        for _ in 0..2 {
+            let hunter = force_new_card_in_hand(&mut s, 0, "Helpful Hunter");
+            let grave = s.game_mut().move_object(hunter, ZoneType::Graveyard);
+            activate_named(&mut s, "Ghost Vacuum", 0);
+            assert!(s.choose_target(Target::GraveyardCard(grave)));
+            resolve_top(&mut s);
+            next_precombat_main_of(&mut s, 0);
+        }
+        let maro = with_maro.then(|| s.force_permanent_on_battlefield(0, "Maro"));
+        let initial = hand(&s, 0).len();
+        s.set_player_mana_pool(0, "6");
+        activate_named(&mut s, "Ghost Vacuum", 1);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+        let offers = Observation::for_player(s.game(), PlayerId(0))
+            .action_space
+            .actions;
+        assert_eq!(offers.len(), 2);
+        assert_ne!(offers[0], offers[1]);
+
+        let sources = |s: &Scenario| {
+            s.game()
+                .state
+                .stack_objects
+                .iter()
+                .map(|trigger| trigger.effect_source().unwrap().object())
+                .collect::<Vec<_>>()
+        };
+        let mut alternate = s.clone();
+        alternate.step_action(0);
+        let mut replay = s.clone();
+        s.step_action(1);
+        replay.step_action(1);
+        let mut reversed = sources(&alternate);
+        assert_eq!(reversed.len(), 2);
+        assert_ne!(reversed[0], reversed[1]);
+        reversed.reverse();
+        assert_eq!(sources(&s), reversed);
+
+        let hunters = s.battlefield_permanents_named(0, "Helpful Hunter");
+        assert_eq!(hunters.len(), 2);
+        for draws in 1..=2 {
+            resolve_top(&mut s);
+            resolve_top(&mut replay);
+            assert_eq!(
+                s.game().state.deterministic_hash(),
+                replay.game().state.deterministic_hash()
+            );
+            let size = initial + draws;
+            assert_eq!(hand(&s, 0).len(), size);
+            if let Some(id) = maro {
+                assert_eq!(
+                    s.game().characteristics(id).pt(),
+                    (size as i32, size as i32)
+                );
+            }
+            for &id in &hunters {
+                let view = s.game().characteristics(id);
+                assert!(view.has_subtype("Cat") && view.has_subtype("Spirit"));
+                assert_eq!(view.pt(), (1, 1));
+                assert_eq!(counters_of(&s, id, CounterKind::Flying), 1);
+            }
+        }
+    }
+}
