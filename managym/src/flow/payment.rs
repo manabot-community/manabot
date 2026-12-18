@@ -270,6 +270,11 @@ pub enum CostComponent {
     TapGrantor(ObjectId),
     /// CR 119.7: an opponent gains life as the payment completes.
     OpponentGainsLife(u32),
+    /// CR 701.59a. Reserve cards until the payer finishes at or above the threshold.
+    CollectEvidence {
+        min_value: u16,
+        value: u16,
+    },
 }
 
 impl CostComponent {
@@ -287,6 +292,9 @@ impl CostComponent {
             } => (types.len() >= usize::from(*min_types))
                 .then_some(())
                 .ok_or("more card types are owed"),
+            Self::CollectEvidence { min_value, value } => (value >= min_value)
+                .then_some(())
+                .ok_or("more mana value is owed"),
             _ => Err("the current cost cannot be completed"),
         }
     }
@@ -352,6 +360,7 @@ impl CostComponent {
             Self::ExileFromGraveyardCardTypes { min_types, .. } => {
                 format!("Exile cards from your graveyard with {min_types} card types")
             }
+            Self::CollectEvidence { min_value, .. } => format!("Collect evidence {min_value}"),
             _ => "Pay cost".into(),
         }
     }
@@ -478,6 +487,10 @@ impl CostComponent {
                 predicate: predicate.clone(),
                 min_types: *min_types,
                 types: CardTypeSet::default(),
+            }],
+            PaymentCost::CollectEvidence(min_value) => vec![Self::CollectEvidence {
+                min_value: *min_value,
+                value: 0,
             }],
             PaymentCost::AnyOf(parts) => {
                 vec![Self::AnyOf(
@@ -1167,15 +1180,55 @@ impl<A> Payment<A> {
     }
 }
 
-/// A printed graveyard-exile cost: `count` cards matching `predicate` from
-/// the payer's graveyard, other than `excluded` (a source that moves for its
-/// own cost), as `source` sees them.
+/// What a graveyard-exile cost paid after mana needs from the payer's graveyard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum GraveyardExileNeed {
+    /// `count` cards matching `predicate`.
+    Count {
+        predicate: Box<CardPredicate>,
+        count: u8,
+    },
+    /// Cards with total mana value at least `min_value` (CR 701.59a).
+    Evidence { min_value: u16 },
+}
+
+/// A printed graveyard-exile cost from the payer's graveyard, other than
+/// `excluded` (a source that moves for its own cost), as `source` sees them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct GraveyardExile {
-    pub predicate: Box<CardPredicate>,
-    pub count: u8,
+    pub need: GraveyardExileNeed,
     pub source: Option<ObjectId>,
     pub excluded: Option<ObjectId>,
+}
+
+impl GraveyardExile {
+    pub(crate) fn count(
+        predicate: CardPredicate,
+        count: u8,
+        source: Option<ObjectId>,
+        excluded: Option<ObjectId>,
+    ) -> Self {
+        Self {
+            need: GraveyardExileNeed::Count {
+                predicate: Box::new(predicate),
+                count,
+            },
+            source,
+            excluded,
+        }
+    }
+
+    pub(crate) fn evidence(
+        min_value: u16,
+        source: Option<ObjectId>,
+        excluded: Option<ObjectId>,
+    ) -> Self {
+        Self {
+            need: GraveyardExileNeed::Evidence { min_value },
+            source,
+            excluded,
+        }
+    }
 }
 
 /// A return chosen after mana abilities, which may tap the permanent first.
@@ -1598,6 +1651,9 @@ impl Game {
             | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => self
                 .graveyard_exile_matches(player, source, None, predicate)
                 .collect(),
+            CostComponent::CollectEvidence { .. } => self
+                .graveyard_exile_matches(player, source, None, &CardPredicate::default())
+                .collect(),
             CostComponent::Behold { predicate, .. } => self
                 .behold_candidates(player, source, predicate)
                 .filter(|object| {
@@ -1704,7 +1760,9 @@ impl Game {
             }
             // Chosen after mana abilities, which can add cards: checked with
             // the mana (`graveyard_shortfall`).
-            CostComponent::ExileFromGraveyard { .. } => true,
+            CostComponent::ExileFromGraveyard { .. } | CostComponent::CollectEvidence { .. } => {
+                true
+            }
             part => {
                 if let CostComponent::Sacrifice(cost, _) = part {
                     let asker = Asker::Frame(&frame);
@@ -1957,6 +2015,10 @@ impl Game {
                     .sum();
                 available + u32::from(*symbols) >= u32::from(*min_symbols)
             }
+            CostComponent::CollectEvidence { min_value, value } => self.has_evidence(
+                self.cost_objects(player, source, frame, component, receipt),
+                min_value.saturating_sub(*value),
+            ),
             CostComponent::ExileFromGraveyardCardTypes {
                 min_types, types, ..
             } => {
@@ -2040,6 +2102,14 @@ impl Game {
                         .count()
                         < count
                     {
+                        return false;
+                    }
+                }
+                CostComponent::CollectEvidence { min_value, value } => {
+                    if !self.has_evidence(
+                        self.graveyard_objects(payment.player),
+                        min_value.saturating_sub(*value),
+                    ) {
                         return false;
                     }
                 }
@@ -2501,20 +2571,36 @@ impl Game {
         player: PlayerId,
         operation: &Operation<A>,
         owed: Option<&[CostComponent]>,
-        arrivals: usize,
+        arrivals: &[ObjectId],
     ) -> Option<GraveyardExile> {
-        let (predicate, count) = if let Some(owed) = owed {
+        let mut need = if let Some(owed) = owed {
             owed.iter().find_map(|component| match component {
                 CostComponent::ExileFromGraveyard {
                     predicate,
                     remaining,
-                } => Some((predicate, *remaining)),
+                } => Some(GraveyardExileNeed::Count {
+                    predicate: Box::new(predicate.clone()),
+                    count: *remaining,
+                }),
+                CostComponent::CollectEvidence { min_value, value } => {
+                    Some(GraveyardExileNeed::Evidence {
+                        min_value: min_value.saturating_sub(*value),
+                    })
+                }
                 _ => None,
             })
         } else if let Operation::Activation { ability, .. } = operation {
             ability.borrow().costs.iter().find_map(|cost| match cost {
                 PaymentCost::ExileFromGraveyard { predicate, count } if *count > 0 => {
-                    Some((predicate, *count))
+                    Some(GraveyardExileNeed::Count {
+                        predicate: Box::new(predicate.clone()),
+                        count: *count,
+                    })
+                }
+                PaymentCost::CollectEvidence(min_value) if *min_value > 0 => {
+                    Some(GraveyardExileNeed::Evidence {
+                        min_value: *min_value,
+                    })
                 }
                 _ => None,
             })
@@ -2523,11 +2609,21 @@ impl Game {
         }?;
         // Each card a chosen discard or sacrifice is about to put there is
         // one more the cost may exile (CR 601.2h).
-        let count = count.saturating_sub(u8::try_from(arrivals).unwrap_or(u8::MAX));
+        match &mut need {
+            GraveyardExileNeed::Count { count, .. } => {
+                *count = count.saturating_sub(u8::try_from(arrivals.len()).unwrap_or(u8::MAX));
+            }
+            GraveyardExileNeed::Evidence { min_value } => {
+                let arriving = arrivals
+                    .iter()
+                    .map(|&id| u16::from(self.object_mana_value(id)))
+                    .fold(0u16, u16::saturating_add);
+                *min_value = min_value.saturating_sub(arriving);
+            }
+        }
         let (source, excluded) = self.graveyard_exile_source(operation);
         let cost = GraveyardExile {
-            count,
-            predicate: Box::new(predicate.clone()),
+            need,
             source,
             excluded,
         };
@@ -2546,42 +2642,65 @@ impl Game {
         self.graveyard_shortfall_count(player, cost) == 0
     }
 
-    /// How many additional matching cards `player`'s graveyard still needs to
-    /// satisfy `cost`.
+    /// How much more `player`'s graveyard still needs to satisfy `cost`
+    /// (missing cards for a counted exile, or missing mana value for collect evidence).
     pub(crate) fn graveyard_shortfall_count(
         &self,
         player: PlayerId,
         cost: &GraveyardExile,
     ) -> usize {
-        let count = usize::from(cost.count);
         let reserved = self.paying().map(|(_, payment, _)| &payment.receipt);
-        let have = self
-            .graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
-            .filter(|object| {
-                !reserved.is_some_and(|receipt| {
-                    reserved_graveyard_exiles(receipt).any(|paid| paid == *object)
-                })
+        let not_reserved = |object: &ObjectId| {
+            !reserved.is_some_and(|receipt| {
+                reserved_graveyard_exiles(receipt).any(|paid| paid == *object)
             })
-            .take(count)
-            .count();
-        count - have
+        };
+        match &cost.need {
+            GraveyardExileNeed::Count { predicate, count } => {
+                let count = usize::from(*count);
+                let have = self
+                    .graveyard_exile_matches(player, cost.source, cost.excluded, predicate)
+                    .filter(not_reserved)
+                    .take(count)
+                    .count();
+                count - have
+            }
+            GraveyardExileNeed::Evidence { min_value } => usize::from(
+                self.evidence_shortfall(
+                    self.graveyard_objects(player)
+                        .filter(|id| Some(*id) != cost.excluded && not_reserved(id)),
+                    *min_value,
+                ),
+            ),
+        }
     }
 
-    /// How many additional matching cards `player`'s graveyard still needs to
-    /// satisfy `cost`, excluding `reserved` cards already committed to exile.
+    /// How much more `player`'s graveyard still needs to satisfy `cost`,
+    /// excluding `reserved` cards already committed to exile.
     pub(crate) fn graveyard_shortfall_excluding(
         &self,
         player: PlayerId,
         cost: &GraveyardExile,
         reserved: &[ObjectId],
     ) -> usize {
-        let count = usize::from(cost.count);
-        let have = self
-            .graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
-            .filter(|object| !reserved.contains(object))
-            .take(count)
-            .count();
-        count - have
+        match &cost.need {
+            GraveyardExileNeed::Count { predicate, count } => {
+                let count = usize::from(*count);
+                let have = self
+                    .graveyard_exile_matches(player, cost.source, cost.excluded, predicate)
+                    .filter(|object| !reserved.contains(object))
+                    .take(count)
+                    .count();
+                count - have
+            }
+            GraveyardExileNeed::Evidence { min_value } => usize::from(
+                self.evidence_shortfall(
+                    self.graveyard_objects(player)
+                        .filter(|id| Some(*id) != cost.excluded && !reserved.contains(id)),
+                    *min_value,
+                ),
+            ),
+        }
     }
 
     /// What `player` may choose next for a pending graveyard-exile cost,
@@ -2591,6 +2710,7 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> Vec<ObjectId> {
+        let any = CardPredicate::default();
         let (predicate, remaining) = match &payment.owed[0] {
             CostComponent::ExileFromGraveyard {
                 predicate,
@@ -2598,6 +2718,7 @@ impl Game {
             } => (predicate, *remaining),
             CostComponent::ExileFromGraveyardSymbols { predicate, .. }
             | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => (predicate, 0),
+            CostComponent::CollectEvidence { .. } => (&any, 0),
             _ => return Vec::new(),
         };
         self.graveyard_choices(
@@ -2986,6 +3107,7 @@ impl Game {
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
                         | CostComponent::ExileFromGraveyardCardTypes { .. }
+                        | CostComponent::CollectEvidence { .. }
                 ) || component.is_tapped_return()
             });
         owed.extend(chosen);
@@ -3066,6 +3188,7 @@ impl Game {
                         CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
                         | CostComponent::ExileFromGraveyardCardTypes { .. }
+                        | CostComponent::CollectEvidence { .. }
                         | CostComponent::DiscardHand => after_mana.push(component),
                         component if component.is_tapped_return() => after_mana.push(component),
                         component => owed.push(component),
@@ -3239,6 +3362,7 @@ impl Game {
                     CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
                         | CostComponent::ExileFromGraveyardCardTypes { .. }
+                        | CostComponent::CollectEvidence { .. }
                 ) || component.is_tapped_return()
             })
         {
@@ -3742,6 +3866,14 @@ impl Game {
                     types,
                 };
             }
+            CostComponent::CollectEvidence { min_value, value } => {
+                reserve_exile(&mut payment)?;
+                let gained = u16::from(self.object_mana_value(object));
+                payment.owed[0] = CostComponent::CollectEvidence {
+                    min_value,
+                    value: value.saturating_add(gained),
+                };
+            }
             component @ CostComponent::RemoveCounters {
                 choosing_from: None,
                 ..
@@ -3874,6 +4006,24 @@ impl Game {
                 self.advance_payment(player, payment)
             }
         }
+    }
+
+    fn evidence_shortfall(
+        &self,
+        cards: impl IntoIterator<Item = ObjectId>,
+        mut needed: u16,
+    ) -> u16 {
+        for object in cards {
+            needed = needed.saturating_sub(u16::from(self.object_mana_value(object)));
+            if needed == 0 {
+                return 0;
+            }
+        }
+        needed
+    }
+
+    fn has_evidence(&self, cards: impl IntoIterator<Item = ObjectId>, needed: u16) -> bool {
+        self.evidence_shortfall(cards, needed) == 0
     }
 
     /// `color` mana symbols in the mana cost of the graveyard card `object`

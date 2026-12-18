@@ -4106,3 +4106,365 @@ fn landscape_cycling_rejects_generic_mana_and_works_on_the_opponents_turn() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     s.assert_zone_size(0, ZoneType::Hand, hand);
 }
+
+const PHOENIX: &str = "Detective's Phoenix";
+
+fn phoenix_setup() -> Scenario {
+    five_color_unfunded_setup(&[
+        PHOENIX,
+        "Bear Cub",
+        "Hill Giant",
+        "Pedal to the Metal",
+        "Yawgmoth's Will",
+    ])
+}
+
+fn assert_phoenix_creature(s: &Scenario) {
+    let view = s.game().characteristics(permanent_named(s, PHOENIX));
+    assert!(view.is_creature() && view.types.is_enchantment());
+    assert!(view.has_subtype("Phoenix") && !view.has_subtype("Aura"));
+    assert_eq!((view.power, view.toughness), (2, 2));
+    assert!(view.keywords.has(Keyword::Flying) && view.keywords.has(Keyword::Haste));
+}
+
+#[test]
+fn detectives_phoenix_creature() {
+    let mut s = phoenix_setup();
+    let card = force_new_card_in_hand(&mut s, 0, PHOENIX);
+    s.set_player_mana_pool(0, "2R");
+    cast_profile(&mut s, card, SpellProfile::Front);
+    assert!(s.game().state[top_spell(&s).object].types.is_creature());
+    settle(&mut s);
+    assert_phoenix_creature(&s);
+
+    let mut s = phoenix_setup();
+    enter_and_settle(&mut s, PHOENIX);
+    assert_phoenix_creature(&s);
+}
+
+#[test]
+fn detectives_phoenix_excludes_itself() {
+    use crate::support::{game::plant_in_graveyard, play::cast_profiles};
+    let mut s = phoenix_setup();
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    let card = plant_in_graveyard(&mut s, 0, PHOENIX);
+    s.set_player_mana_pool(0, "2R");
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    plant_in_graveyard(&mut s, 0, "Pedal to the Metal");
+    // CR 601.2a, 202.3e. The spell is gone and X is zero, leaving only five.
+    assert!(cast_profiles(&mut s, card).is_empty());
+    plant_in_graveyard(&mut s, 0, "Bear Cub");
+    assert_eq!(cast_profiles(&mut s, card), [BESTOWED]);
+
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Yawgmoth's Will");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "2R");
+    let profiles = cast_profiles(&mut s, card);
+    assert_eq!(profiles.len(), 2);
+    assert!(profiles.contains(&SpellProfile::Front) && profiles.contains(&BESTOWED));
+}
+
+fn phoenix_payment(
+    graveyard: bool,
+    mode: managym::state::player::ManaPayment,
+) -> (Scenario, PermanentId, [ObjectId; 4]) {
+    use crate::support::{game::plant_in_graveyard, play::cast_profiles};
+    let mut s = phoenix_setup();
+    s.game_mut().mana_payment = [mode; 2];
+    let hosts = [0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Bear Cub"));
+    let host = hosts[usize::from(graveyard)];
+    let card = if graveyard {
+        plant_in_graveyard(&mut s, 0, PHOENIX)
+    } else {
+        force_new_card_in_hand(&mut s, 0, PHOENIX)
+    };
+    let evidence = ["Hill Giant", "Bear Cub", "Mountain", "Pedal to the Metal"]
+        .map(|name| plant_in_graveyard(&mut s, 0, name));
+    s.set_player_mana_pool(0, "R");
+    assert_eq!(cast_profiles(&mut s, card), [BESTOWED]);
+    assert!(offer_labels(&s)
+        .iter()
+        .any(|label| label.contains("{R}") && label.contains("collect evidence 6")));
+    cast_profile(&mut s, card, BESTOWED);
+    let spell = &s.game().state[top_spell(&s).object];
+    assert_eq!(spell.mana_value_with_x(0), 3);
+    assert!(!spell.types.is_creature() && spell.subtypes.iter().any(|t| t == "Aura"));
+    assert!(s.choose_target(Target::Permanent(host)));
+    (s, host, evidence)
+}
+
+fn finish_evidence(a: &Action) -> bool {
+    matches!(a, Action::PayCost { .. })
+}
+
+#[test]
+fn detectives_phoenix_bestow() {
+    use crate::support::play::select_card;
+    use managym::state::player::ManaPayment;
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        for graveyard in [false, true] {
+            let (mut s, host, [giant, cub, land, x]) = phoenix_payment(graveyard, mode);
+            select_card(&mut s, giant);
+            select_card(&mut s, cub);
+            choose(&mut s, finish_evidence);
+            for paid in [giant, cub] {
+                assert_eq!(zone_of(&s, paid), Some(ZoneType::Exile));
+            }
+            for left in [land, x] {
+                assert_eq!(zone_of(&s, left), Some(ZoneType::Graveyard));
+            }
+            settle(&mut s);
+            let view = s.game().characteristics(host);
+            assert_eq!((view.power, view.toughness), (4, 4));
+            assert!(view.keywords.has(Keyword::Flying) && view.keywords.has(Keyword::Haste));
+            let aura = permanent_named(&s, PHOENIX);
+            let view = s.game().characteristics(aura);
+            assert!(!view.is_creature() && view.has_subtype("Aura"));
+            s.game_mut().state.permanents[host].as_mut().unwrap().tapped = true;
+            assert!(!tapped(&s, aura));
+            let object = card_of(&s, host);
+            move_card(&mut s, object, ZoneType::Graveyard);
+            settle(&mut s);
+            assert_phoenix_creature(&s);
+            assert!(!tapped(&s, aura));
+        }
+    }
+}
+
+#[test]
+fn detectives_phoenix_vanished_target() {
+    use crate::support::play::select_card;
+    let (mut s, host, [giant, cub, ..]) =
+        phoenix_payment(false, managym::state::player::ManaPayment::Auto);
+    select_card(&mut s, giant);
+    select_card(&mut s, cub);
+    choose(&mut s, finish_evidence);
+    let object = card_of(&s, host);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_phoenix_creature(&s);
+}
+
+#[test]
+fn detectives_phoenix_evidence_payment() {
+    use crate::support::play::{command, select_card};
+    use managym::{search_state::witness, state::player::ManaPayment};
+    let (mut s, _, [giant, cub, land, x]) = phoenix_payment(true, ManaPayment::Auto);
+    let mut replay = s.clone();
+    replay.restore(&s.snapshot());
+    let mut commands = Vec::new();
+    let mut selected = Vec::new();
+    for card in [land, giant, cub, x] {
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        let waiting = Observation::for_player(s.game(), PlayerId(1));
+        assert!(waiting.action_space.actions.is_empty());
+        let context = s.game().decision_context(PlayerId(1)).unwrap();
+        assert!(context.instruction.starts_with("Waiting") && context.paid.is_empty());
+        // Only the public spell, without the caster's announcement frame.
+        assert_eq!(waiting.continuation.len(), 1);
+        assert_eq!(waiting.continuation[0].kind, 1);
+        let actions = &s.action_space().actions;
+        assert_eq!(actions.iter().any(finish_evidence), card == x);
+        assert_eq!(
+            actions
+                .iter()
+                .filter(|a| matches!(a, Action::SelectCard { .. }))
+                .count(),
+            4 - selected.len()
+        );
+        for &object in &selected {
+            assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+            assert!(!actions.contains(&Action::SelectCard {
+                player: PlayerId(0),
+                object
+            }));
+        }
+        let (mut fork, cmd) = command(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == card),
+        );
+        commands.push(cmd);
+        selected.push(card);
+        if card == giant {
+            select_card(&mut fork, cub);
+            choose(&mut fork, finish_evidence);
+            assert_eq!(zone_of(&fork, x), Some(ZoneType::Graveyard));
+            assert_eq!(zone_of(&fork, giant), Some(ZoneType::Exile));
+        }
+    }
+    commands.push(command(&mut s, finish_evidence).1);
+    for card in selected {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    for cmd in commands {
+        replay.game_mut().execute_semantic_command(&cmd).unwrap();
+    }
+    assert_eq!(witness(s.game()), witness(replay.game()));
+}
+
+#[test]
+fn detectives_phoenix_free_cast_cannot_also_pay_bestow() {
+    use crate::support::{game::plant_in_graveyard, play::cast_profiles};
+    use managym::{
+        flow::cast_permission::PlayGrant,
+        state::permission::{PlayCost, PlayDuration, PlayTerms},
+    };
+    let mut s = phoenix_setup();
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    plant_in_graveyard(&mut s, 0, "Bear Cub");
+    s.set_player_mana_pool(0, "R");
+    let card = force_new_card_in_hand(&mut s, 0, PHOENIX);
+    assert_eq!(cast_profiles(&mut s, card), [BESTOWED]);
+    let exiled = move_card(&mut s, card, ZoneType::Exile);
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        exiled,
+        PlayerId(0),
+        PlayDuration::ThisTurn,
+        PlayTerms {
+            cost: PlayCost::WithoutPayingManaCost,
+            ..Default::default()
+        },
+    ));
+    assert_eq!(cast_profiles(&mut s, exiled), [SpellProfile::Front]);
+}
+
+#[test]
+fn detectives_phoenix_evidence_supplied_by_mana_abilities() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{cast_profiles, select_card},
+    };
+    use managym::state::player::ManaPayment;
+
+    // Negative control: sacrificing Bear Cub (MV 2) and Chromatic Star (MV 1)
+    // still leaves only 3 mana value; Phoenix in the graveyard cannot count itself.
+    let mut short = five_color_unfunded_setup(&[
+        PHOENIX,
+        "Phyrexian Tower",
+        "Chromatic Star",
+        "Bear Cub",
+        "Wurmcoil Engine",
+    ]);
+    let short_phoenix = plant_in_graveyard(&mut short, 0, PHOENIX);
+    short.force_permanent_on_battlefield(0, "Phyrexian Tower");
+    short.force_permanent_on_battlefield(0, "Chromatic Star");
+    short.force_permanent_on_battlefield(0, "Bear Cub");
+    short.force_permanent_on_battlefield(1, "Bear Cub");
+    assert!(cast_profiles(&mut short, short_phoenix).is_empty());
+
+    // Positive witness (CR 601.2g–h): Phyrexian Tower sacrifices Wurmcoil Engine
+    // (MV 6) for {B}{B} and funds Chromatic Star for {R}; Wurmcoil Engine is
+    // then legal evidence for Phoenix's bestow from an otherwise empty graveyard.
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut s = five_color_unfunded_setup(&[
+            PHOENIX,
+            "Phyrexian Tower",
+            "Chromatic Star",
+            "Bear Cub",
+            "Wurmcoil Engine",
+        ]);
+        s.game_mut().mana_payment = [mode; 2];
+        let phoenix = plant_in_graveyard(&mut s, 0, PHOENIX);
+        let tower = s.force_permanent_on_battlefield(0, "Phyrexian Tower");
+        let star = s.force_permanent_on_battlefield(0, "Chromatic Star");
+        let wurm = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+        let wurm_bf = card_of(&s, wurm);
+        let host = s.force_permanent_on_battlefield(1, "Bear Cub");
+
+        assert_eq!(cast_profiles(&mut s, phoenix), [BESTOWED]);
+        cast_profile(&mut s, phoenix, BESTOWED);
+        if mode == ManaPayment::Manual {
+            // Expose every manual mana step explicitly rather than auto-stepping singletons.
+            s.game_mut().skip_trivial = false;
+        }
+        assert!(s.choose_target(Target::Permanent(host)));
+
+        if mode == ManaPayment::Manual {
+            // Tapping Tower for {C} cannot reach 6 evidence; only sacrificing Wurmcoil works.
+            assert!(!s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::TapForMana { permanent, .. } if *permanent == tower)
+            }));
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == tower),
+            );
+            select_card(&mut s, wurm_bf);
+            while s.action_space().actions.iter().all(
+                |a| !matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == star),
+            ) {
+                assert_eq!(s.action_space().actions.len(), 1);
+                choose(&mut s, |a| {
+                    matches!(a, Action::ChooseMode { .. } | Action::PayCost { .. })
+                });
+            }
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == star),
+            );
+            // Spend {B} for Chromatic Star's {1} upfront fee, pick the unique {R}
+            // mode that keeps Phoenix payable, and spend {R} on Phoenix's bestow cost.
+            while s
+                .action_space()
+                .actions
+                .iter()
+                .all(|a| !matches!(a, Action::SelectCard { .. }))
+            {
+                assert_eq!(s.action_space().actions.len(), 1);
+                choose(&mut s, |a| {
+                    matches!(a, Action::ChooseMode { .. } | Action::PayCost { .. })
+                });
+            }
+            s.game_mut().skip_trivial = true;
+        }
+
+        // Now collecting evidence: Wurmcoil Engine (MV 6) and Chromatic Star (MV 1)
+        // have moved to the graveyard as new objects (CR 400.7); finishing before
+        // selecting is not offered, and Phoenix on the stack is excluded.
+        let graveyard_object = |s: &Scenario, name: &str| {
+            s.game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Graveyard, PlayerId(0))
+                .iter()
+                .copied()
+                .find(|&id| s.game().state[id].name == name)
+                .unwrap_or_else(|| panic!("{name} not in graveyard"))
+        };
+        let wurm_gy = graveyard_object(&s, "Wurmcoil Engine");
+        let star_gy = graveyard_object(&s, "Chromatic Star");
+        assert!(!s.action_space().actions.iter().any(finish_evidence));
+        assert!(s.action_space().actions.contains(&Action::SelectCard {
+            player: PlayerId(0),
+            object: wurm_gy,
+        }));
+        assert!(s.action_space().actions.contains(&Action::SelectCard {
+            player: PlayerId(0),
+            object: star_gy,
+        }));
+        select_card(&mut s, wurm_gy);
+        // Already reserved: Wurmcoil Engine cannot be picked a second time.
+        assert!(!s.action_space().actions.contains(&Action::SelectCard {
+            player: PlayerId(0),
+            object: wurm_gy,
+        }));
+        choose(&mut s, finish_evidence);
+
+        assert_eq!(zone_of(&s, wurm_gy), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, star_gy), Some(ZoneType::Graveyard));
+        settle(&mut s);
+
+        let aura = permanent_named(&s, PHOENIX);
+        let aura_view = s.game().characteristics(aura);
+        assert!(!aura_view.is_creature() && aura_view.has_subtype("Aura"));
+        let host_view = s.game().characteristics(host);
+        assert_eq!((host_view.power, host_view.toughness), (4, 4));
+        assert!(host_view.keywords.has(Keyword::Flying) && host_view.keywords.has(Keyword::Haste));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Phyrexian Wurm Token")
+                .len(),
+            2
+        );
+    }
+}

@@ -160,6 +160,9 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             color: *color,
             min_symbols: *min_symbols,
         }),
+        CostComponent::CollectEvidence { min_value, .. } => {
+            Ok(PaymentCost::CollectEvidence(*min_value))
+        }
         CostComponent::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -755,6 +758,12 @@ impl<'game> Projection<'game> {
                 symbols: 0,
             })?;
             self.remaining = Some(i32::from(min_symbols.saturating_sub(*symbols)));
+        } else if let CostComponent::CollectEvidence { min_value, value } = component {
+            self.ask_text = program(&CostComponent::CollectEvidence {
+                min_value: *min_value,
+                value: 0,
+            })?;
+            self.remaining = Some(i32::from(min_value.saturating_sub(*value)));
         } else if let CostComponent::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -812,6 +821,7 @@ impl<'game> Projection<'game> {
                 if matches!(
                     component,
                     CostComponent::ExileFromGraveyardSymbols { .. }
+                        | CostComponent::CollectEvidence { .. }
                         | CostComponent::ExileFromGraveyardCardTypes { .. }
                         | CostComponent::SacrificePower { .. }
                 ) =>
@@ -2544,6 +2554,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::Forage { .. }
                     | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::CollectEvidence { .. }
                     | CostComponent::ExileFromGraveyardCardTypes { .. }
                     | CostComponent::Unattach(_)
                     | CostComponent::SacrificePower { .. }

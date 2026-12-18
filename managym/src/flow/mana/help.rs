@@ -366,20 +366,34 @@ impl Game {
                         )
                         .is_some()
                 };
-                // Reserving a card changes only how many matching cards
-                // remain for a separate graveyard exile cost.
-                let mut answers = [None; 2];
-                candidates.retain(|&object| {
-                    let matches = coupled.graveyard.as_ref().is_some_and(|need| {
-                        Some(object) != need.excluded
-                            && self.object_matches_predicate(
-                                object,
-                                &need.predicate,
-                                Asker::if_present(need.source),
-                            )
-                    });
-                    *answers[usize::from(matches)].get_or_insert_with(|| payable(object))
-                });
+                match coupled.graveyard.as_ref().map(|need| &need.need) {
+                    Some(crate::flow::payment::GraveyardExileNeed::Evidence { .. }) => {
+                        candidates.retain(|&object| payable(object));
+                    }
+                    _ => {
+                        // Reserving a card changes only how many matching cards
+                        // remain for a separate graveyard exile cost.
+                        let mut answers = [None; 2];
+                        candidates.retain(|&object| {
+                            let matches = coupled.graveyard.as_ref().is_some_and(|need| {
+                                let crate::flow::payment::GraveyardExileNeed::Count {
+                                    predicate,
+                                    ..
+                                } = &need.need
+                                else {
+                                    return false;
+                                };
+                                Some(object) != need.excluded
+                                    && self.object_matches_predicate(
+                                        object,
+                                        predicate,
+                                        Asker::if_present(need.source),
+                                    )
+                            });
+                            *answers[usize::from(matches)].get_or_insert_with(|| payable(object))
+                        });
+                    }
+                }
             } else if payment.stage.mana_abilities_open() {
                 // Uncoupled, the graveyard's cards pay alike: ask once.
                 self.close_mana_abilities(&mut model, player, Some(payment));
