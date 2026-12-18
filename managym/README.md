@@ -1345,8 +1345,8 @@ waiver records `CastAlternative::Free`, still asks kicker (recording a printed
 offers a second alternative such as cleave, web-slinging, or sneak on spells
 that have one (CR 118.9a). `CastChoices` enforces that exclusivity with one
 `alternative: Option<CastAlternative>` field (`Free`, `Permission`, `Warp`,
-`Cost(usize)`, `TextSwap(Cleave | Overload)`), written only through
-`CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
+`PayCountersManaValue(CounterKind)`, `Cost(usize)`, `TextSwap(Cleave | Overload)`),
+written only through `CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
 alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
 announcement order, deduplicated by value (CR 118.9a, 601.2b). Accepting an
@@ -1370,8 +1370,9 @@ with `revealed: None` (CR 707.10).
 
 `AlternativeCost` answers `mana()`, `nonmana()`, `condition()`, and
 `keyword()` (matching `PlayCost::nonmana()` for permission-granted alternatives
-such as graveyard sneak), so casting flow never branches on printed keyword
-variants. `Game::spell_cost_branches` compiles cost components including
+such as graveyard sneak and `PlayCost::mana_value_payment()` for life- or
+counter-equal-to-mana-value alternatives), so casting flow never branches on
+printed keyword variants. `Game::spell_cost_branches` compiles cost components including
 chosen alternative non-mana costs (`PaymentCost::ExileFromHand`,
 `web_slinging_return()`, `sneak_return()`), permission extras, mandatory
 `AdditionalCost::Pay`, announced printed additional costs iterated from
@@ -1525,7 +1526,7 @@ including temporary bonuses.
 
 Resolving optional costs use `Effect::OptionalPayment` and `PaymentProgress`.
 Their [ownership and authoring contract](../docs/engine.md#resolution-contracts)
-covers mana, life and waterbend. For [repeatable mana costs and X](#manual-mana-sources),
+covers mana, life, player counters and waterbend. For [repeatable mana costs and X](#manual-mana-sources),
 the payer chooses an affordable count or declines. A `WhenYouDo` trigger
 retains `TimesPaid` or X. `TargetRequirement.total_mana_value_at_most` bounds
 the whole chosen clause, including retargeting. Named searches retain native
