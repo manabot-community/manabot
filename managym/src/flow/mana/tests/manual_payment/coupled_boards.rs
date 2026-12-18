@@ -3751,6 +3751,9 @@ fn coupled_fixed_colors_match_exact_search() {
         ("Golgari Guildgate", "Forest", true),
         ("Forest", "Golgari Guildgate", true),
         ("Ancient Tomb", "Forest", true),
+        ("Mana Confluence", "Forest", true),
+        ("Grove of the Burnwillows", "Forest", true),
+        ("Cavern of Souls", "Forest", true),
         ("Forest", "Ancient Tomb", true),
         ("Forest", "Forest", false),
     ] {
@@ -3784,7 +3787,14 @@ fn coupled_fixed_colors_match_exact_search() {
         put(&mut game, land);
         game.scenario_force_battlefield(PlayerId(1), opponent, true)
             .unwrap();
-        game.create_token("token.treasure", PAYER).unwrap();
+        // A single flexible land can cover at most one of Ovika's two colors.
+        let flexible = matches!(
+            land,
+            "Mana Confluence" | "Grove of the Burnwillows" | "Cavern of Souls"
+        );
+        if !flexible {
+            game.create_token("token.treasure", PAYER).unwrap();
+        }
         game.state
             .mana_pool_mut(PAYER)
             .add(&Mana::parse("CCCCC"), None);
@@ -3797,6 +3807,9 @@ fn coupled_fixed_colors_match_exact_search() {
         );
         for payable in [false, true] {
             if payable {
+                if flexible {
+                    game.create_token("token.treasure", PAYER).unwrap();
+                }
                 game.state.mana_pool_mut(PAYER).add(&Mana::parse("U"), None);
             }
             let mut exact = game.clone();
@@ -3828,5 +3841,109 @@ fn coupled_fixed_colors_match_exact_search() {
                 );
             }
         }
+    }
+}
+
+fn locked_blue_board() -> (Game, ObjectId, ObjectId) {
+    let mut game = payment_game(
+        7,
+        [
+            ("Snapcaster Mage", 1),
+            ("Air Nomad Legacy", 1),
+            ("Ozai, the Phoenix King", 1),
+            ("Crystal Vein", 1),
+            ("Island", 36),
+        ],
+    );
+    game.keep_opening_hands();
+    let spell = only_card_in_main(&mut game, PAYER, "Snapcaster Mage");
+    put(&mut game, "Air Nomad Legacy");
+    put(&mut game, "Ozai, the Phoenix King");
+    let vein = put(&mut game, "Crystal Vein");
+    let source = game.permanent_object(vein).unwrap();
+    (game, spell, source)
+}
+
+#[test]
+fn coupled_colors_include_an_island_returned_by_sacrifice() {
+    use crate::flow::trigger::ExileLink;
+    use crate::state::ability::AbilitySet;
+
+    let (mut game, spell, source) = locked_blue_board();
+    let island = put_in_graveyard(&mut game, "Island");
+    let exiled_object = game.move_object(island, ZoneType::Exile);
+    let ability_set = AbilitySet::Printed(game.state[source].definition_id);
+    game.state.exile_links.push(ExileLink {
+        source,
+        ability_set,
+        exiled_object,
+        turn: 1,
+        return_to: Some(ZoneType::Battlefield),
+    });
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, spell).is_some());
+}
+
+#[test]
+fn coupled_colors_include_an_island_unlocked_by_mana_or_departure() {
+    use crate::state::card::StaticRestriction;
+
+    for unless in [None, Some(Condition::UnspentManaAtLeast { count: 1 })] {
+        let (mut game, spell, vein) = locked_blue_board();
+        let island = put(&mut game, "Island");
+        // Keep the conditional restriction in play even after a sacrifice.
+        let source = if unless.is_some() {
+            game.permanent_object(island).unwrap()
+        } else {
+            vein
+        };
+        game.state[source]
+            .statics
+            .push(StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::Matching {
+                    another: false,
+                    whose: Default::default(),
+                    predicate: Box::new(CardPredicate {
+                        subtype: Some("Island".into()),
+                        ..Default::default()
+                    }),
+                },
+                kind: Restriction::CantActivateAbilities,
+                unless,
+            }));
+        game.scenario_refresh_priority().unwrap();
+        assert!(cast_offer(&game, spell).is_some());
+    }
+}
+
+#[test]
+fn coupled_colors_include_treasure_after_a_sacrifice_lock_leaves() {
+    for continuous in [false, true] {
+        let (mut game, spell, source) = locked_blue_board();
+        let treasure = game.create_token("token.treasure", PAYER).unwrap();
+        let kind = Restriction::CantBeSacrificed;
+        if continuous {
+            game.apply_continuous(
+                Some(source),
+                PAYER,
+                [game.affected_permanent(treasure).unwrap()],
+                Modification::Restriction(kind),
+                EffectDuration::WhileSourceOnBattlefield,
+            );
+        } else {
+            game.state[source].statics.push(StaticAbility::restriction(
+                StaticScope::Matching {
+                    another: false,
+                    whose: Default::default(),
+                    predicate: Box::new(CardPredicate {
+                        subtype: Some("Treasure".into()),
+                        ..Default::default()
+                    }),
+                },
+                kind,
+            ));
+        }
+        game.scenario_refresh_priority().unwrap();
+        assert!(cast_offer(&game, spell).is_some());
     }
 }

@@ -314,7 +314,7 @@ impl<'a> CoupledPayment<'a> {
             };
             Self::color_shortfall(sources, pool, cost)
         }) && self.fixed_sources(|ability| {
-            let Some((_, suffix)) = ability.mana_parts() else {
+            let Some((output, suffix)) = ability.mana_parts() else {
                 return true;
             };
             // The scan includes gross outputs before activation fees. Timing
@@ -322,14 +322,18 @@ impl<'a> CoupledPayment<'a> {
             (is_payment_inert_mana_suffix(suffix)
                 || matches!(
                     suffix,
-                    [Effect::LoseLife { .. } | Effect::DealDamage { .. }]
+                    [Effect::LoseLife { .. } | Effect::DealDamage { .. } | Effect::GainLife { .. }]
                 ))
                 && ability.taps_source()
                 && ability.restrictions.condition.is_none()
-                && !ability.has_dynamic_mana_output()
+                // Layers materialize fixed entry choices before scanning sources.
+                && (!ability.has_dynamic_mana_output() || matches!(output,
+                    Effect::AddOneColorManaValue { amount: EffectValue::Fixed(_), .. }))
                 && ability.cost_modifications.is_empty()
-                && ability.costs.len()
-                    == 1 + usize::from(ability.source_departure() == Some(How::Sacrificed))
+                && ability.costs.iter().all(|cost| matches!(cost,
+                    PaymentCost::Life(_) | PaymentCost::Object {
+                        what: ObjectSelector::This, how: How::Tapped | How::Sacrificed
+                    }))
         })
     }
 
@@ -399,6 +403,8 @@ impl<'a> CoupledPayment<'a> {
         let game = self.game;
         if game.functioning_command_objects(None).next().is_some()
             || !game.state.delayed_triggers.is_empty()
+            // CR 610.3. A sacrifice can return an untapped mana source.
+            || game.state.exile_links.iter().any(|link| link.return_to.is_some())
         {
             return false;
         }
