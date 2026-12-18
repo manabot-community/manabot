@@ -502,6 +502,7 @@ pub enum TriggerCarrier<C = TriggerCondition> {
     /// not to any object, so the trigger has no source. It names its room so
     /// CR 704.5t can tell the bottommost room's ability from an earlier one.
     DungeonRoom(crate::dungeon::DungeonId, u8),
+    Madness,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
@@ -523,6 +524,7 @@ impl InlineTrigger {
             event: match &self.event {
                 TriggerCarrier::Condition(condition) => TriggerCarrier::Condition(condition),
                 TriggerCarrier::Delayed => TriggerCarrier::Delayed,
+                TriggerCarrier::Madness => TriggerCarrier::Madness,
                 TriggerCarrier::Reflexive => TriggerCarrier::Reflexive,
                 TriggerCarrier::DungeonRoom(dungeon, room) => {
                     TriggerCarrier::DungeonRoom(*dungeon, *room)

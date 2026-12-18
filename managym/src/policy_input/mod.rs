@@ -1253,8 +1253,7 @@ impl Projection<'_> {
                 How::Discarded if !self.cards.contains_key(&paid.object) => self
                     .game
                     .state
-                    .zones
-                    .successor(paid.object)
+                    .paid_discard(paid.object)
                     .unwrap_or(paid.object),
                 _ => paid.object,
             };

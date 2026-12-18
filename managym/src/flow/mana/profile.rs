@@ -260,6 +260,7 @@ impl BoardArithmeticProfile {
             | FlashWithCleanupSacrifice
             | CastOnlyIf(_)
             | Foretell(_)
+            | Madness(_)
             | Companion(_)
             | Plot(_)
             | Morph(_)

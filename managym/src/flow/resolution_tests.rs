@@ -12783,3 +12783,123 @@ fn monarch_return_suspends_for_entry_before_the_next_instruction() {
     );
     assert_eq!(game.state.players[player.0].life, life + 3);
 }
+
+fn madness_fixture() -> (Game, PlayerId, ObjectId) {
+    use crate::state::{card::StaticAbility, mana::ManaCost, player::GameSetup};
+    let player = PlayerId(0);
+    let setup = GameSetup::from(vec![
+        PlayerConfig::new(
+            "owner",
+            BTreeMap::from([("Gray Ogre".into(), 19), ("Necrodominance".into(), 1)]),
+        ),
+        PlayerConfig::new("other", BTreeMap::from([("Mountain".into(), 20)])),
+    ]);
+    let mut game = Game::new(setup, 7, false);
+    game.keep_opening_hands();
+    let card = fixture_card(&game, player, "Gray Ogre");
+    game.state.place_object(card, player, ZoneType::Hand);
+    game.state[card]
+        .statics
+        .push(StaticAbility::Madness(ManaCost::parse("{0}")));
+
+    (game, player, card)
+}
+
+#[test]
+fn madness_and_necrodominance_preserve_the_discard_in_both_orders() {
+    use crate::flow::{
+        decision::EffectFrame,
+        proposed_event::{DiscardCause, EventBinding},
+    };
+    let (mut game, player, card) = madness_fixture();
+    game.scenario_force_battlefield(player, "Necrodominance", true)
+        .unwrap();
+    let mut frame = EffectFrame::new(player, vec![]);
+    frame.batch = Some(game.discard_batch(EventBinding::None, DiscardCause::Cleanup, [card]));
+    game.run_frame(frame);
+    let orders = game.suspended_decision_action_space().unwrap();
+    assert_eq!(orders.player, Some(player));
+    assert_eq!(orders.actions.len(), 2);
+    for order in orders.actions {
+        let mut branch = game.clone();
+        branch.execute_decision_action(&order).unwrap();
+        let exiled = branch.state.now(card);
+        assert_eq!(branch.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+        assert!(branch.flush_triggers().is_none());
+        assert_eq!(branch.state.stacked_triggers().count(), 1);
+        branch.resolve_top_of_stack();
+        branch
+            .execute_decision_action(&Action::Decline { player })
+            .unwrap();
+        assert_eq!(branch.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+        assert_eq!(branch.state.unplaced_triggers().count(), 0);
+    }
+}
+
+#[test]
+fn madness_offers_only_the_discarded_appearance_during_trigger_resolution() {
+    use crate::flow::proposed_event::{DiscardCause, EventBinding};
+    let (mut game, player, card) = madness_fixture();
+    let mut ordinary = game.clone();
+    ordinary.move_object(card, ZoneType::Exile);
+    assert_eq!(ordinary.state.unplaced_triggers().count(), 0);
+
+    let batch = game.discard_batch(EventBinding::None, DiscardCause::Cost(player), [card]);
+    game.complete_immediate_batch(batch);
+    let exiled = game.state.now(card);
+    assert_eq!(game.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+    assert!(game.flush_triggers().is_none());
+    assert_eq!(game.state.stacked_triggers().count(), 1);
+    let mut stale = game.clone();
+    stale.move_object(exiled, ZoneType::Hand);
+    stale.resolve_top_of_stack();
+    assert!(stale.suspended_decision_action_space().is_none());
+    assert_eq!(
+        stale.state.zones.zone_of(stale.state.now(card)),
+        Some(ZoneType::Hand)
+    );
+
+    game.resolve_top_of_stack();
+    let choices = game.suspended_decision_action_space().unwrap();
+    assert_eq!(choices.actions.len(), 2);
+    assert_eq!(
+        game.action_description(&choices.actions[0]).as_deref(),
+        Some("Cast Gray Ogre with madness for {0}")
+    );
+    let mut decline = game.clone();
+    decline
+        .execute_decision_action(&Action::Decline { player })
+        .unwrap();
+    assert_eq!(
+        decline.state.zones.zone_of(decline.state.now(card)),
+        Some(ZoneType::Graveyard)
+    );
+    let graveyard = decline.state.now(card);
+    assert_eq!(decline.state.discarded_card_now(exiled), Some(graveyard));
+    assert_eq!(
+        decline.paid_appearance(card, How::Discarded),
+        Some(graveyard)
+    );
+    decline.move_object(graveyard, ZoneType::Hand);
+    assert!(decline.state.madness_fallbacks.is_none());
+    assert_eq!(decline.state.discarded_card_now(exiled), None);
+    assert_eq!(decline.paid_appearance(card, How::Discarded), None);
+
+    game.execute_decision_action(&choices.actions[0]).unwrap();
+    assert_eq!(
+        game.state.zones.zone_of(game.state.now(card)),
+        Some(ZoneType::Stack)
+    );
+    assert_eq!(game.state.discarded_card_now(exiled), None);
+    assert_eq!(game.paid_appearance(card, How::Discarded), None);
+    assert!(game
+        .spell_on_stack(game.state.now(card))
+        .unwrap()
+        .spent
+        .was_cast_with(PlayKeyword::Madness));
+    game.resolve_top_of_stack();
+    assert_eq!(
+        game.state.zones.zone_of(game.state.now(card)),
+        Some(ZoneType::Battlefield)
+    );
+}

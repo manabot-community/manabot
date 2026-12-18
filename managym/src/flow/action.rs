@@ -835,10 +835,14 @@ impl Game {
                         )),
 
                         Decision::CastDuringResolution { offer, .. } => {
-                            Some(if offer.cost == PlayCost::WithoutPayingManaCost {
-                                format!("Cast {name} without paying its mana cost")
-                            } else {
-                                format!("Cast {name}")
+                            Some(match (&offer.cost, offer.keyword) {
+                                (PlayCost::Mana(cost), Some(PlayKeyword::Madness)) => {
+                                    format!("Cast {name} with madness for {}", cost_description(cost))
+                                }
+                                (PlayCost::WithoutPayingManaCost, _) => {
+                                    format!("Cast {name} without paying its mana cost")
+                                }
+                                _ => format!("Cast {name}"),
                             })
                         }
                         Decision::SelectObjects { .. } => Some(format!("Select {name}")),

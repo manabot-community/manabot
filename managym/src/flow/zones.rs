@@ -18,15 +18,16 @@ use crate::{
         game::{CastChoices, Game},
         identity::{DepartedObject, LatestAppearance, Transition},
         proposed_event::{
-            EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, MoveKnowledge,
-            PendingEvent, ProposedEvent, ReplacementId, ZoneEntry,
+            EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, MadnessMove,
+            MoveKnowledge, PendingEvent, ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{Asker, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
         ability::{
-            CastFrom, CastWindow, DayNight, Effect, LibraryEnd, ObjectSelector, PaymentCost,
+            CastFrom, CastWindow, DayNight, Effect, InlineTrigger, LibraryEnd, ObjectSelector,
+            PaymentCost, TriggerCarrier,
         },
         card::{
             CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility,
@@ -1923,6 +1924,37 @@ impl Game {
                 .insert(object_id, entry.counters.clone());
         }
 
+        if let Some(arrivals) = &mut self.state.madness_fallbacks {
+            if arrivals.remove(&prior_object) && arrivals.is_empty() {
+                self.state.madness_fallbacks = None;
+            }
+        }
+        if entry.madness == Some(MadnessMove::Fallback) && to_zone.is_public() && !entry_face_down {
+            self.state
+                .madness_fallbacks
+                .get_or_insert_default()
+                .insert(object_id);
+        }
+        if entry.madness == Some(MadnessMove::Exile) && to_zone == ZoneType::Exile && is_card {
+            let card = &self.state[object_id];
+            if let Some(cost) = card.madness_cost() {
+                let cast = CastWindow {
+                    cost: PlayCost::Mana(cost.clone()),
+                    keyword: Some(PlayKeyword::Madness),
+                    if_none_cast: vec![Effect::move_to(ObjectSelector::This, ZoneType::Graveyard)],
+                    ..CastWindow::new(CastFrom::Objects(ObjectSelector::This))
+                };
+                self.enqueue_inline_trigger(
+                    AbilitySource::exact(object_id),
+                    card.owner,
+                    InlineTrigger::new(
+                        TriggerCarrier::Madness,
+                        vec![Effect::MayCast(Box::new(cast))],
+                    ),
+                    None,
+                );
+            }
+        }
         let discard = entry.discard;
         let visible = !entry_face_down && !matches!(to_zone, ZoneType::Hand | ZoneType::Library)
             || entry.shuffle_library == Some(true);
