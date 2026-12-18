@@ -2125,3 +2125,32 @@ fn botanical_sanctum_enters_untapped_with_up_to_two_other_lands() {
 fn botanical_sanctum_simultaneous_entry_ignores_other_entering_lands() {
     crate::support::play::check_simultaneous_fastlands(&["Botanical Sanctum", "Botanical Sanctum"]);
 }
+
+#[test]
+fn blooming_marsh_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Blooming Marsh", "BG");
+}
+
+#[test]
+fn concealed_courtyard_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Concealed Courtyard", "WB");
+}
+
+#[test]
+fn inspiring_vantage_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Inspiring Vantage", "RW");
+}
+
+#[test]
+fn spirebluff_canal_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Spirebluff Canal", "UR");
+}
+
+/// Oracle ruling 2016-09-20 (CR 614.12): lands entering together do not
+/// count one another.
+#[test]
+fn kld_fastlands_do_not_count_their_simultaneous_entrants() {
+    use crate::support::play::check_simultaneous_fastlands;
+    check_simultaneous_fastlands(&["Blooming Marsh", "Concealed Courtyard"]);
+    check_simultaneous_fastlands(&["Inspiring Vantage", "Spirebluff Canal"]);
+}

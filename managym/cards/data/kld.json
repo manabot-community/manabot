@@ -35,6 +35,50 @@
     "text_box": "Creatures your opponents control enter tapped.\nWhenever a creature an opponent controls enters, you gain 1 life."
   },
   {
+    "key": "kld.blooming_marsh",
+    "scryfall_id": "90da33d4-fe9c-42fe-b326-2fe337dc3ecd",
+    "name": "Blooming Marsh",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {B} or {G}."
+  },
+  {
     "key": "kld.blossoming_defense",
     "scryfall_id": "5c026c39-b09c-408a-844f-fb5eb785862a",
     "name": "Blossoming Defense",
@@ -271,6 +315,50 @@
     "text_box": "First strike\nWhen this creature enters, target opponent may have you draw three cards. If the player doesn't, you mill three cards, then this creature deals damage to that player equal to the total mana value of those cards."
   },
   {
+    "key": "kld.concealed_courtyard",
+    "scryfall_id": "c8769e97-aee8-4466-a9d7-0f4245ae4a97",
+    "name": "Concealed Courtyard",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {W} or {B}."
+  },
+  {
     "key": "kld.cultivators_caravan",
     "scryfall_id": "b46b3726-4bc8-4e3a-bc6d-402c81663712",
     "name": "Cultivator's Caravan",
@@ -393,6 +481,50 @@
       }
     ],
     "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\n{5}{U}: This creature can't be blocked this turn."
+  },
+  {
+    "key": "kld.inspiring_vantage",
+    "scryfall_id": "160ac412-005f-48ca-a204-10207307c6c2",
+    "name": "Inspiring Vantage",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {R} or {W}."
   },
   {
     "key": "kld.inventors_fair",
@@ -620,6 +752,50 @@
       }
     ],
     "text_box": "Flying\nWhenever this Vehicle attacks or blocks, you may draw a card. If you do, discard a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
+    "key": "kld.spirebluff_canal",
+    "scryfall_id": "4e587ea7-0632-4789-ba75-3c410da2bb96",
+    "name": "Spirebluff Canal",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {U} or {R}."
   },
   {
     "key": "kld.torrential_gearhulk",

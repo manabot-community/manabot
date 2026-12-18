@@ -705,6 +705,15 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
     pub counters_put_this_turn: EcoVec<(ObjectId, PlayerId, crate::state::permanent::CounterKind)>,
+    /// Exact `(permanent_object, targeting controller)` pairs that a spell or
+    /// ability targeted this turn, sorted and deduplicated. A new appearance
+    /// is a new object with no targeting history (CR 400.7). Written only for
+    /// matches whose cards read it (Valiant, CR 603.2).
+    #[serde(
+        skip_serializing_if = "EcoVec::is_empty",
+        serialize_with = "crate::state::game_object::exact::<[_], _>"
+    )]
+    pub targeted_this_turn: EcoVec<(ObjectId, PlayerId)>,
     /// Once-each-turn uses by exact source, ability set and slot. A
     /// `TriggerCondition::OnceEachTurn` is recorded as it fires, an
     /// `Effect::MayOnceEachTurn` option as it is taken, an activated "once
@@ -947,6 +956,27 @@ impl TurnState {
             .map(|&(_, player, kind)| (player, kind))
     }
 
+    /// Record that `by` targeted `object`; returns the seats that had already
+    /// targeted it this turn, as a bit mask over seats.
+    pub fn record_targeted(&mut self, object: ObjectId, by: PlayerId) -> u8 {
+        let start = self
+            .targeted_this_turn
+            .partition_point(|&(obj, _)| obj < object);
+        let prior = self.targeted_this_turn[start..]
+            .iter()
+            .take_while(|&&(obj, _)| obj == object)
+            .fold(0u8, |mask, &(_, seat)| mask | 1 << seat.0);
+        if let Err(index) = self.targeted_this_turn.binary_search(&(object, by)) {
+            self.targeted_this_turn.insert(index, (object, by));
+        }
+        prior
+    }
+
+    /// Whether `by` targeted `object` this turn.
+    pub fn targeted_by(&self, object: ObjectId, by: PlayerId) -> bool {
+        self.targeted_this_turn.binary_search(&(object, by)).is_ok()
+    }
+
     /// Kinds `by` put on `object` this turn, in kind order.
     pub fn counters_put_by(
         &self,
@@ -1006,6 +1036,7 @@ impl TurnState {
             attacks_this_turn: EcoVec::new(),
             crewed_this_turn: EcoVec::new(),
             counters_put_this_turn: EcoVec::new(),
+            targeted_this_turn: EcoVec::new(),
             damage_pairs: Default::default(),
             combat_hit_sources: EcoVec::new(),
             history: Default::default(),
@@ -1347,6 +1378,7 @@ impl TurnState {
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
         self.counters_put_this_turn.clear();
+        self.targeted_this_turn.clear();
         let history = std::mem::take(&mut self.history);
         self.graveyard_arrivals.clear();
         self.drawn_this_turn.clear();

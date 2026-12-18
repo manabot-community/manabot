@@ -3139,12 +3139,16 @@ fn run(
             ("taste-exile" | "jar-hands", "settled")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
+        let both_layouts = split
+            || selection
+            || matches!(
+                recipe.state.as_str(),
+                "trawler-triggers" | "valiant-history"
+            );
         if layer == "hypothesize" && !private && !split
             || layer == "policy-viewers"
                 && !private
-                && !split
-                && recipe.state != "trawler-triggers"
-                && !selection
+                && !both_layouts
                 && (recipe.state.as_str(), checkpoint) != ("granted-wish", "outside-game")
         {
             continue;
@@ -3194,7 +3198,8 @@ fn run(
             ) => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::ChooseTarget { .. })),
-            ("dft-speed-board", "last-engine-entry", "step:choice") => actions(&mut probe)
+            ("dft-speed-board", "last-engine-entry", "step:choice")
+            | ("verge-fastland-mana", "last-land", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),
             ("hawkeye-payment", "choose-x", "step:choice") => actions(&mut probe)
@@ -3364,12 +3369,11 @@ fn run(
                 }
                 #[cfg(feature = "python")]
                 "policy-viewers" => {
-                    let layouts: &[bool] =
-                        if split || selection || recipe.state == "trawler-triggers" {
-                            &[false, true]
-                        } else {
-                            &[true]
-                        };
+                    let layouts: &[bool] = if both_layouts {
+                        &[false, true]
+                    } else {
+                        &[true]
+                    };
                     for &frames in layouts {
                         for viewer in 0..2 {
                             black_box(env.policy_input_for_player(viewer, 512, frames).unwrap());

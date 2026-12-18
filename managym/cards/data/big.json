@@ -122,6 +122,62 @@
     "text_box": "Menace\nAt the beginning of your upkeep, you may create a Treasure token. When you do, target opponent creates a tapped Treasure token.\nWhenever this creature attacks, it deals damage to defending player equal to the number of artifacts they control."
   },
   {
+    "key": "big.harvester_of_misery",
+    "scryfall_id": "a3012af9-621d-4fae-b00d-079a89ae35fe",
+    "name": "Harvester of Misery",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "except": "This"
+              },
+              "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{1}{B}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Menace\nWhen this creature enters, other creatures get -2/-2 until end of turn.\n{1}{B}, Discard this card: Target creature gets -2/-2 until end of turn."
+  },
+  {
     "key": "big.legion_extruder",
     "scryfall_id": "5a077de0-1893-40d0-a499-ee2e6e2258f1",
     "name": "Legion Extruder",

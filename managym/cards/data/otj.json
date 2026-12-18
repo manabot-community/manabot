@@ -314,6 +314,45 @@
     "text_box": "Vigilance, trample, haste\nThis creature enters with X +1/+1 counters on it.\nWhen this creature dies, create a number of tapped Treasure tokens equal to its power."
   },
   {
+    "key": "otj.lavaspur_boots",
+    "scryfall_id": "e50709de-e6ef-4dbc-af1e-290fed279f34",
+    "name": "Lavaspur Boots",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 0}},
+          {"AddKeywords": ["haste"]},
+          {"GrantStatic": {"Ward": {"Mana": "{1}"}}}
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+0 and has haste and ward {1}. (Whenever it becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nEquip {1}"
+  },
+  {
     "key": "otj.magda_the_hoardmaster",
     "scryfall_id": "2834e84e-e932-4052-9dad-2e1c8e76fbbc",
     "name": "Magda, the Hoardmaster",
@@ -351,6 +390,53 @@
       }
     ],
     "text_box": "Whenever you commit a crime, create a tapped Treasure token. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nSacrifice three Treasures: Create a 4/4 red Scorpion Dragon creature token with flying and haste. Activate only as a sorcery."
+  },
+  {
+    "key": "otj.nurturing_pixie",
+    "scryfall_id": "0fe155f6-888b-41a0-a9a0-be7bea998718",
+    "name": "Nurturing Pixie",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"subtype": "Faerie"}, {"card_type": "Land"}]
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Hand"},
+                {
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [
+                    {
+                      "effect": "PutCounters",
+                      "on": "This",
+                      "kind": "plus_one_plus_one",
+                      "amount": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, return up to one target non-Faerie, nonland permanent you control to its owner's hand. If a permanent was returned this way, put a +1/+1 counter on this creature."
   },
   {
     "key": "otj.requisition_raid",
@@ -496,6 +582,31 @@
       }
     ],
     "text_box": "Whenever you cast a modal spell, choose up to X, where X is the number of times you chose a mode for that spell —\n• Exile the top card of your library. Until the end of your next turn, you may play it.\n• Put a +1/+1 counter on Riku. It gains trample until end of turn.\n• Create a 1/1 blue Bird creature token with flying."
+  },
+  {
+    "key": "otj.shoot_the_sheriff",
+    "scryfall_id": "180d6528-c524-4bb8-8a72-b3775cd2c177",
+    "name": "Shoot the Sheriff",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "none_of": [
+            {"subtype": "Assassin"},
+            {"subtype": "Mercenary"},
+            {"subtype": "Pirate"},
+            {"subtype": "Rogue"},
+            {"subtype": "Warlock"}
+          ],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Destroy target non-outlaw creature. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws. Everyone else is fair game.)"
   },
   {
     "key": "otj.slickshot_show_off",

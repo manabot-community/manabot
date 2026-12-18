@@ -505,3 +505,53 @@ mod bristlebud_farmer {
         assert_eq!(s.zone_size(0, ZoneType::Library), library);
     }
 }
+
+/// Harvester of Misery's enter trigger gives every other creature -2/-2 until
+/// end of turn, and only those already on the battlefield (CR 611.2c).
+#[test]
+fn harvester_of_misery_shrinks_only_creatures_already_present() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{observed, permanent_of},
+        play::{enter_and_settle, play_and_settle},
+    };
+
+    let mut s = five_color_setup(&["Harvester of Misery", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let harvester = play_and_settle(&mut s, "Harvester of Misery");
+    assert!(s.game().state.permanents[ogre].is_none(), "2/2 dies");
+    let row = observed(&s, giant);
+    assert_eq!((row.power, row.toughness), (1, 1));
+    let row = observed(&s, permanent_of(&s, harvester).unwrap());
+    assert_eq!((row.power, row.toughness), (5, 4));
+    let later = enter_and_settle(&mut s, "Gray Ogre");
+    let row = observed(&s, permanent_of(&s, later).unwrap());
+    assert_eq!(
+        (row.power, row.toughness),
+        (2, 2),
+        "entered after the trigger"
+    );
+}
+
+#[test]
+fn harvester_of_misery_discards_itself_from_hand_for_minus_two() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{observed, zone_of},
+        play::{activate_card, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Harvester of Misery", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = force_new_card_in_hand(&mut s, 0, "Harvester of Misery");
+    s.set_player_mana_pool(0, "1B");
+    activate_card(&mut s, card, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    let row = observed(&s, giant);
+    assert_eq!((row.power, row.toughness), (1, 1));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}

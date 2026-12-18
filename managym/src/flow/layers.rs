@@ -1352,6 +1352,7 @@ impl ReadSet {
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
             | Condition::GiftPromised
+            | Condition::Bargained
             | Condition::PaidToward { .. }
             | Condition::CastWithKeyword { .. }
             | Condition::CastFrom { .. }
@@ -4055,6 +4056,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Condition::GiftPromised => {
                     return spell
                         .is_some_and(|spell| spell.announced_costs.gift_promised().is_some())
+                }
+                Condition::Bargained => {
+                    return spell.is_some_and(|spell| spell.announced_costs.was_bargained())
                 }
                 Condition::CastWithKeyword(keyword) => {
                     return spell.is_some_and(|spell| spell.was_cast_with(*keyword))

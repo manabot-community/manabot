@@ -4791,15 +4791,22 @@ impl Game {
                     by,
                     spell,
                     abilities_only,
+                    first_this_turn,
                     ..
                 },
                 GameEvent::PermanentTargeted {
                     permanent,
                     by: targeting,
                     by_controller,
+                    prior_targeters,
                 },
             ) => {
                 by.includes(source_controller, *by_controller)
+                    && (!*first_this_turn
+                        || [PlayerId(0), PlayerId(1)].into_iter().all(|seat| {
+                            !by.includes(source_controller, seat)
+                                || prior_targeters & (1 << seat.0) == 0
+                        }))
                     && self.targeting_object_matches(
                         targeting,
                         *abilities_only,

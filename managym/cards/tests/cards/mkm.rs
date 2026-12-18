@@ -7,7 +7,7 @@ use crate::support::inspect::{permanent_of, zone_of};
 use crate::support::{
     game::{put_onto_battlefield, ur_lessons_setup},
     inspect::{card_of, counters, visible_permanent},
-    play::{activate, cast_owned, choose, pass_until, resolve_top, settle},
+    play::{activate, cast_owned, choose, pass_until, resolve_top, select_card, settle},
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -1097,4 +1097,65 @@ fn no_more_lies_counters_unless_three_is_paid() {
         s.action_space().actions[0].action_type(),
         ActionType::DeclineChoice
     );
+}
+
+fn scholar_discard<const N: usize>(hand: [&str; N]) -> (Scenario, [ObjectId; N]) {
+    use crate::support::game::{clear_hand, force_new_card_in_hand, pin_top};
+    use crate::support::play::cast_card;
+
+    let mut deck = vec!["Steamcore Scholar", "Gray Ogre"];
+    deck.extend(hand);
+    let mut s = five_color_setup(&deck);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    clear_hand(&mut s, 0);
+    let cards = hand.map(|name| force_new_card_in_hand(&mut s, 0, name));
+    let scholar = force_new_card_in_hand(&mut s, 0, "Steamcore Scholar");
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+    cast_card(&mut s, scholar);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), N + 2);
+    (s, cards)
+}
+
+#[test]
+fn steamcore_scholar_may_discard_one_qualifying_card() {
+    for name in ["Lightning Bolt", "Serra Angel", "Divination"] {
+        let (mut s, [card]) = scholar_discard([name]);
+        assert!(
+            matches!(
+                s.action_space().actions.as_slice(),
+                [Action::SelectCard { object, .. }, Action::Decline { .. }] if *object == card
+            ),
+            "{name}: {:?}",
+            s.action_space()
+        );
+        select_card(&mut s, card);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+    }
+}
+
+#[test]
+fn steamcore_scholar_may_discard_two_qualifying_cards() {
+    let (mut s, [first, second]) = scholar_discard(["Lightning Bolt", "Lightning Bolt"]);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    select_card(&mut s, first);
+    select_card(&mut s, second);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn steamcore_scholar_must_discard_both_draws_without_a_qualifying_card() {
+    let (mut s, []) = scholar_discard([]);
+    assert!(matches!(
+        s.action_space().actions.as_slice(),
+        [Action::Decline { .. }]
+    ));
+    s.step_action(0);
+    s.step_action(0);
+    s.step_action(0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
 }

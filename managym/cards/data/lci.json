@@ -111,6 +111,29 @@
     "text_box": "You may have this land enter tapped as a copy of any land card in a graveyard, except it's a Cave in addition to its other types.\n{T}: Add {C}."
   },
   {
+    "key": "lci.get_lost",
+    "scryfall_id": "522aa72b-2b8c-484c-872b-f082101cee35",
+    "name": "Get Lost",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Enchantment", "Planeswalker"]
+        }
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [{"effect": "CreateToken", "token": "token.map", "count": 2}]
+      }
+    ],
+    "text_box": "Destroy target creature, enchantment, or planeswalker. Its controller creates two Map tokens. (They're artifacts with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
+  },
+  {
     "key": "lci.helping_hand",
     "scryfall_id": "b8aa7126-5df3-42dd-b4a3-0d0ea59eeebd",
     "name": "Helping Hand",
