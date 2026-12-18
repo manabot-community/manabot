@@ -1369,3 +1369,28 @@ fn wizards_rockets_triples_the_split_then_kinnan_adds_one_of_its_colors() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
 }
+
+#[test]
+fn wizards_rockets_under_nyxbloom_funds_a_seven_mana_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::can_cast,
+    };
+    let mut s = five_color_unfunded_setup(&["Wizard's Rockets", "Nyxbloom Ancient", "Iron Giant"]);
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let spell = force_new_card_in_hand(&mut s, 0, "Iron Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, spell));
+
+    let mut s = five_color_unfunded_setup(&["Wizard's Rockets", "Iron Giant"]);
+    s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let spell = force_new_card_in_hand(&mut s, 0, "Iron Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_cast(&s, spell),
+        "without the tripler one land funds at most {{2}}"
+    );
+}
