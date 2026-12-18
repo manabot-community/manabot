@@ -131,6 +131,7 @@ pub struct GameState {
     /// Tops still unchanged since casting, activation, or a special action
     /// began. A new top stays hidden until the action finishes (CR 401.5).
     pub(crate) library_top_announcement: Option<LibraryTopAnnouncement>,
+    pub monarch: Option<PlayerId>,
     pub turn: TurnState,
     pub priority: PriorityState,
     pub stack_objects: Vec<StackObject>,
@@ -144,7 +145,7 @@ pub struct GameState {
     /// Delayed triggered abilities (CR 603.7) waiting for their events, in
     /// creation order; public, and observed as continuation frames.
     pub delayed_triggers: Vec<DelayedTrigger>,
-    /// "Exiled until [source] leaves the battlefield" linkages (Jailer).
+    /// Linked abilities and one-shot returns from exile (CR 607, 610.3).
     pub exile_links: Vec<ExileLink>,
     /// Counters on objects off the battlefield (CR 122.1: "exile it with a
     /// stash counter on it"), by exact appearance; a permanent's are on its
@@ -191,6 +192,7 @@ impl GameState {
             library_order_pins,
             library_top_exposure,
             library_top_announcement,
+            monarch,
             turn,
             priority,
             stack_objects,
@@ -227,6 +229,7 @@ impl GameState {
             library_order_pins: library_order_pins.clone(),
             library_top_exposure: library_top_exposure.clone(),
             library_top_announcement: library_top_announcement.clone(),
+            monarch: *monarch,
             turn: turn.clone(),
             priority: priority.clone(),
             stack_objects: stack_objects.clone(),
@@ -1684,7 +1687,8 @@ impl TrackedState {
             let zones = &self.state.zones;
             self.state.exile_links.retain(|link| {
                 zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
-                    && (zones.zone_of(link.source) == Some(ZoneType::Battlefield)
+                    && (!link.held_by_source()
+                        || zones.zone_of(link.source) == Some(ZoneType::Battlefield)
                         || still_watched(link.source))
             });
             if released || self.state.exile_links.len() != links_before {
@@ -1710,6 +1714,11 @@ impl TrackedState {
             .players
             .get_mut(player.0)
             .map(|player| &mut player.life)
+    }
+
+    pub(super) fn set_monarch(&mut self, player: PlayerId) {
+        self.note_write();
+        self.state.monarch = Some(player);
     }
 
     /// Speed (CR 702.179) feeds `speed` only.
@@ -2036,7 +2045,7 @@ impl TrackedState {
         source: ObjectId,
         ability_set: crate::state::ability::AbilitySet,
         exiled_object: ObjectId,
-        return_to: Option<ZoneType>,
+        returns: crate::flow::trigger::ExileReturn,
     ) {
         let turn = self.turn.turn_number;
         self.exile_links_mut()
@@ -2045,7 +2054,7 @@ impl TrackedState {
                 ability_set,
                 exiled_object,
                 turn,
-                return_to,
+                returns,
             });
     }
 

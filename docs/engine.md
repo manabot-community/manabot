@@ -3073,6 +3073,38 @@ Unexpected Potential grants `ManaSpending::AnyColor` through
 `Modification::SpendAnyColorToCast`. The named spell still requires
 colorless mana for `{C}` (CR 106.1b).
 
+### The monarch
+
+Games start without a monarch. Under [Comprehensive Rules §726](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+(November 6, 2026), only one player can be the monarch. Card definitions use
+`{"effect": "BecomeMonarch"}` to give the designation to `"You"` by default,
+or specify a `"player"` selector. Naming the current monarch again does
+nothing and emits no `MonarchChanged` event.
+
+The monarch controls two source-less triggered abilities that use the stack
+normally (CR 726.2). Both can be targeted like other triggered abilities.
+
+- At the beginning of the monarch’s end step, that player triggers a draw of
+  one card. They still draw if the crown changes hands before resolution.
+- Each creature that deals combat damage to the monarch triggers a transfer.
+  Fully prevented damage creates no trigger. On resolution the creature’s
+  current controller becomes the monarch. If the creature left, use its last
+  controller even if the card returned (CR 608.2h). In a duel, lethal damage
+  ends the game at state-based actions before transfer. There is no continuing
+  game for the departure rule in CR 726.4.
+
+[Palace Jailer](https://magic.wizards.com/en/news/feature/commander-masters-release-notes)
+uses `Move` to `Exile` with `"linked": "UntilOpponentBecomesMonarch"`. The
+duration follows the resolving ability’s controller, so `Permanent.has_exile_link`
+stays false. Removing the Jailer neither prevents exile nor returns the creature.
+An opponent who already holds the crown must become monarch again. When that
+happens, each object still in that exile returns immediately under its owner’s
+control, without using the stack (CR 610.3). Entry choices can pause resolution.
+
+Both viewers see `Player.monarch` across forks, replay and sampled worlds.
+Observation JSON and Experience v1 omit false values, and older captures
+default to false. Games without a monarch keep their existing state digests.
+
 ### Play permissions
 
 A static ability selects cards by scope. A resolving effect grants permission
@@ -5042,8 +5074,10 @@ permanent's effective abilities.
 - `EnteredThisTurn` and `CounterPutThisTurn` keep their unconditional 0.3.x
   encoding.
 
-**Current state.** Player nodes carry counters, enduring story, previous-turn
-ownership, extra turns, additional combats and additional end steps. Scheduled
+**Current state.** Player nodes carry counters, enduring story, monarch
+(`monarch` flag; zero new columns in either `card_frames` layout),
+previous-turn ownership, extra turns, additional combats and additional end
+steps. Scheduled
 turns and combats appear in play order per player, with consecutive identical
 entries counted together. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
@@ -5061,7 +5095,11 @@ and `AbilityTriggered` identify the ability by its text. Acquired trigger
 counts follow the effective grant while it lasts.
 
 **Zone cards.** Each non-`Prepared` play grant on a visible card has its own
-program and span alongside the card's counter programs. Tokens and spell copies
+program and span alongside the card's counter programs. An exiled object held
+under `UntilOpponentBecomesMonarch` connects to its holding player via an
+`Answers` (`ExiledObject`) edge and carries the `UntilOpponentBecomesMonarch`
+program on the exiled node, keeping the pending return observable after the
+exiling permanent leaves the battlefield. Tokens and spell copies
 set `is_token`. A viewer with permission to see a face-down exile card sees
 its identity and `face_down` bit. Other viewers see the concealed exile count.
 

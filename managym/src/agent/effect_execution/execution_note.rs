@@ -748,6 +748,7 @@ impl ExecutionNote for EventBinding {
             EventBinding::CountersPut => "the counters put".into(),
             EventBinding::CountersMoved => "the counters moved".into(),
             EventBinding::Moved {
+                holder,
                 reordered: _,
                 linked,
                 shuffle,
@@ -756,7 +757,12 @@ impl ExecutionNote for EventBinding {
                 attacking,
             } => {
                 let mut facts = vec!["the cards moved".to_owned()];
-                if linked.is_some() {
+                if let Some(holder) = holder {
+                    facts.push(format!(
+                        "until an opponent of {} becomes the monarch",
+                        holder.note()
+                    ));
+                } else if linked.is_some() {
                     facts.push("linked to the source".into());
                 }
                 if *shuffle {

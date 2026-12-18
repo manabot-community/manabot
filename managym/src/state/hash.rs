@@ -348,6 +348,8 @@ struct CanonicalMatchState<'a> {
     // case. Only the seats whose new top must stay hidden add state.
     #[serde(skip_serializing_if = "Option::is_none")]
     library_top_announcement: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    monarch: Option<PlayerId>,
     turn: CanonicalTurn<'a>,
     priority: &'a crate::flow::priority::PriorityState,
     stack_objects: &'a [crate::state::stack_object::StackObject],
@@ -397,6 +399,7 @@ impl<'a> CanonicalMatchState<'a> {
             spell_lki,
             players,
             zones,
+            monarch,
             turn,
             priority,
             stack_objects,
@@ -484,6 +487,7 @@ impl<'a> CanonicalMatchState<'a> {
             library_top_announcement: library_top_announcement
                 .as_ref()
                 .and_then(|announcement| announcement.changed()),
+            monarch: *monarch,
             turn: CanonicalTurn::from(turn),
             priority,
             stack_objects,

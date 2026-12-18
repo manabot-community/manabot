@@ -1758,6 +1758,7 @@ impl<'a> Projection<'a> {
                 }
             }
             EventBinding::Moved {
+                holder,
                 reordered: _,
                 linked,
                 shuffle,
@@ -1781,7 +1782,16 @@ impl<'a> Projection<'a> {
                         self.field(field::BIND_MOVED_ATTACKING_PLAYER, player);
                     }
                 }
-                if let Some((linked_source, linked_exile)) = linked {
+                if let Some(holder) = holder {
+                    self.field_with_note(
+                        field::LINKED_RETURN,
+                        &(
+                            crate::state::ability::LinkedExile::UntilOpponentBecomesMonarch,
+                            holder,
+                        ),
+                        || format!("until an opponent of {} becomes the monarch", holder.note()),
+                    );
+                } else if let Some((linked_source, linked_exile)) = linked {
                     self.object(field::LINKED_SOURCE, linked_source.creator);
                     self.field(
                         field::LINKED_RETURN,

@@ -1217,6 +1217,7 @@ impl TargetAudit {
                 | Effect::RestoreController(_)
                 | Effect::BindColor { .. }
                 | Effect::GainLife { .. }
+                | Effect::BecomeMonarch { .. }
                 | Effect::ChangeSpeed { .. }
                 | Effect::Scry { .. }
                 | Effect::ManifestDread
@@ -3007,6 +3008,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Dorothea, Vengeful Victim",
             "Flitterwing Nuisance",
             "Flitterwing Nuisance",
+            "Forth Eorlingas!",
             "Full Throttle",
             "Garruk, Curse Breaker",
             "Geist of Saint Traft",
