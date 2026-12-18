@@ -1287,10 +1287,10 @@ impl CoupledSearch<'_, '_> {
             .iter()
             .flat_map(|s| &s.abilities)
             .any(|a| a.facts.sacrifices && a.facts.rule_source);
-        // A permanent can produce mana before a cost exiles or sacrifices it
+        // Exile and sacrifice candidates: a permanent can produce mana before a cost exiles or sacrifices it
         // (CR 118.3, 602.2b). Keep that order available on the fork even when
         // its own activation is otherwise pure.
-        let exile_payers: FastHashSet<_> = model
+        let cost_consumed: FastHashSet<_> = model
             .sources
             .iter()
             .flat_map(|source| &source.abilities)
@@ -1306,7 +1306,7 @@ impl CoupledSearch<'_, '_> {
             .sources
             .iter()
             .map(|source| {
-                let can_be_exiled = exile_payers.contains(&source.permanent);
+                let consumed_by_cost = cost_consumed.contains(&source.permanent);
                 let tracks_return = self.payment.tapped_return.is_some();
                 let creature =
                     tracks_return && game.permanent_is_battlefield_creature(source.permanent);
@@ -1316,7 +1316,7 @@ impl CoupledSearch<'_, '_> {
                     .map(|a| {
                         // A fee can consume mana bought with life, and a life
                         // gain can fund the caller's next purchase.
-                        if can_be_exiled
+                        if consumed_by_cost
                             || life_to_mana && (a.cost.mana_value > 0 || a.life_delta > 0)
                             || tracks_return
                                 && (a.facts.sacrifices
@@ -1339,7 +1339,7 @@ impl CoupledSearch<'_, '_> {
                         }
                     })
                     .collect();
-                let fixed = if profile.stateful_tap() || creature || can_be_exiled {
+                let fixed = if profile.stateful_tap() || creature || consumed_by_cost {
                     PaymentCoupling::Mutator
                 } else if profile.sensitive_tap()
                     || loses_rules
