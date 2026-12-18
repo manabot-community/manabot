@@ -687,35 +687,87 @@ fn trigger_occurrence_preserves_pending_and_stacked_key_order() {
 }
 
 #[test]
-fn token_copy_hash_distinguishes_two_identical_faces_from_one() {
+fn exposed_back_face_distinguishes_a_cecil_token_from_a_copy_of_clone() {
     use managym::flow::zones::TransformCause;
     use managym::state::game_object::{CopiableValues, Object, TransformingFaces};
+
     let player = PlayerId(0);
     let pack = default_content_pack();
     let mut game = make_game(7078);
     let token = game.create_token("token.zombie", player).unwrap();
     let object = game.permanent_object(token).unwrap();
     let id = game.state[object].id;
-    let donor = pack.instantiate("Stitched Assistant", player, id).unwrap();
-    let mut source = pack.instantiate("Clone", player, id).unwrap();
-    source.become_copy_of(&donor, &[]);
-    // Change only the face pair a Delver copy would supply in place of Clone.
+    let cecil = pack.instantiate("Cecil, Dark Knight", player, id).unwrap();
+    let mut clone = pack.instantiate("Clone", player, id).unwrap();
+    clone.become_copy_of(&cecil, &[]);
     let mut values = CopiableValues {
-        definition_id: Some(source.definition_id),
-        definition: pack.object_row(&source),
-        copy: source.copy().cloned(),
-        faces: None,
+        definition_id: Some(clone.definition_id),
+        definition: pack.object_row(&clone),
+        copy: clone.copy().cloned(),
+        faces: pack.transforming_faces(&clone),
         copy_overrides_faces: false,
     };
     game.state[object] = Object::token_with_copiable_values(id, player, &values, &[]);
     assert!(!game.can_transform(token, TransformCause::Instruction));
     let single = game.state.deterministic_hash();
+
+    values.faces = pack.transforming_faces(&cecil);
+    game.state[object] = Object::token_with_copiable_values(id, player, &values, &[]);
+    assert!(game.can_transform(token, TransformCause::Instruction));
+    let front = game.state.deterministic_hash();
+    assert_ne!(front, single);
+    let mut transformed = game.clone();
+    transformed.transform_permanent(token, TransformCause::Instruction);
+    assert_ne!(front, transformed.state.deterministic_hash());
+
     values.faces = Some(TransformingFaces::both(
-        (source.definition_id, source.copiable_definition()),
+        (clone.definition_id, clone.copiable_definition()),
         false,
     ));
     values.copy_overrides_faces = true;
     game.state[object] = Object::token_with_copiable_values(id, player, &values, &[]);
     assert!(game.can_transform(token, TransformCause::Instruction));
-    assert_ne!(single, game.state.deterministic_hash());
+    let overriding = game.state.deterministic_hash();
+    assert_ne!(front, overriding);
+    assert_ne!(single, overriding);
+}
+
+#[test]
+fn exposed_back_face_survives_cold_replay_with_an_incubator() {
+    use managym::{
+        agent::env::{Env, GameSnapshot, RestoreOptions},
+        flow::state_edit::GameStateEdit,
+        state::player::GameSetup,
+        PlayerConfig,
+    };
+    let mut env = Env::new(487, false, false);
+    env.reset(GameSetup::from(vec![
+        PlayerConfig::new("hero", interactive_deck()),
+        PlayerConfig::new("villain", interactive_deck()),
+    ]))
+    .unwrap();
+    env.step(0).unwrap();
+    env.step(0).unwrap();
+    env.edit_game_state([GameStateEdit::CreateToken {
+        key: "token.incubator".into(),
+        controller: 0,
+        ready: true,
+        tapped: false,
+    }])
+    .unwrap();
+    let replay = env.snapshot().unwrap().to_replay_json().unwrap();
+    let mut restored = GameSnapshot::from_replay_json(&replay)
+        .unwrap()
+        .restore(RestoreOptions::default())
+        .unwrap();
+    assert_eq!(
+        restored.state_digest().unwrap(),
+        env.state_digest().unwrap()
+    );
+    env.step(0).unwrap();
+    restored.step(0).unwrap();
+    assert_eq!(
+        restored.state_digest().unwrap(),
+        env.state_digest().unwrap()
+    );
 }

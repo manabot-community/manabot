@@ -33,6 +33,7 @@ use crate::state::{
         ActivatedAbilityDefinition, CardDefId, ObjectDefinition, PrintedCharacteristics,
         QualityLeaf,
     },
+    game_object::CopiableValues,
     mana::SpendingContext,
 };
 
@@ -178,6 +179,16 @@ pub fn definition_tokens_unchecked(
 ) -> Result<Vec<(u16, i32)>, ContentError> {
     let mut writer = TokenWriter::new(pack);
     writer.append_definition(definition)?;
+    Ok(writer.tokens)
+}
+
+#[cfg(any(feature = "python", test))]
+pub(crate) fn copiable_definition_tokens_unchecked(
+    values: &CopiableValues,
+    pack: &ContentPack,
+) -> Result<Vec<(u16, i32)>, ContentError> {
+    let mut writer = TokenWriter::new(pack);
+    writer.append_copiable_definition(values)?;
     Ok(writer.tokens)
 }
 
@@ -456,11 +467,29 @@ impl<'p, N: TokenNames> TokenWriter<'p, N> {
         written
     }
 
-    pub(crate) fn append_definition(
+    fn definition_reference(&mut self, CardDefId(row): CardDefId) {
+        self.references.push((self.tokens.len(), row as i32));
+        self.push(TokenKind::DefinitionRef, row as i32);
+    }
+
+    fn append_definition(&mut self, definition: &ObjectDefinition) -> Result<(), ContentError> {
+        self.append_wire(definition, definition)
+    }
+
+    pub(crate) fn append_copiable_definition(
+        &mut self,
+        values: &CopiableValues,
+    ) -> Result<(), ContentError> {
+        let back = values.exposed_back_face().and_then(CardDefId::catalog_id);
+        self.append_wire(&values.definition, values.definition.with_back_face(back))
+    }
+
+    fn append_wire(
         &mut self,
         definition: &ObjectDefinition,
+        wire: impl Serialize,
     ) -> Result<(), ContentError> {
-        definition.serialize(&mut *self)?;
+        wire.serialize(&mut *self)?;
         for (kind, span) in definition_programs_of(definition, self.pack)? {
             self.push(TokenKind::ProgramKind, kind as i32);
             self.extend(span);
@@ -576,6 +605,14 @@ impl<'a, 'p, N: TokenNames> ser::Serializer for &'a mut TokenWriter<'p, N> {
         self.integer(value.into())
     }
     fn serialize_u32(self, value: u32) -> Result<(), ContentError> {
+        if matches!(self.field, Some(StringField::Named("back_face"))) {
+            let id = CardDefId(value);
+            if self.pack.definition(id).is_none() {
+                return Err(ContentError(format!("back face {id:?} is not in the pack")));
+            }
+            self.definition_reference(id);
+            return Ok(());
+        }
         if self.in_definition_id && value == CardDefId::ANONYMOUS.0 {
             self.push(TokenKind::Null, 0);
             return Ok(());
@@ -613,9 +650,7 @@ impl<'a, 'p, N: TokenNames> ser::Serializer for &'a mut TokenWriter<'p, N> {
         };
         if let Some(row) = reference {
             let row = row.ok_or_else(|| ContentError(format!("{value:?} is not in the pack")))?;
-            let CardDefId(row) = row;
-            self.references.push((self.tokens.len(), row as i32));
-            self.push(TokenKind::DefinitionRef, row as i32);
+            self.definition_reference(row);
         } else {
             self.names.record(TokenKind::Text, || value.to_owned());
             self.push(TokenKind::Text, name_value(value));
@@ -1023,6 +1058,44 @@ mod tests {
             serde_json::from_value::<EffectValue>(saved).unwrap(),
             current
         );
+    }
+
+    #[test]
+    fn runtime_back_face_uses_the_face_id_even_when_the_name_disagrees() {
+        use crate::state::game_object::{PlayerId, PublicId};
+        use std::sync::Arc;
+
+        let pack = default_content_pack();
+        let card = pack
+            .instantiate("Cecil, Dark Knight", PlayerId(0), PublicId(1))
+            .unwrap();
+        let mut values = pack.copiable_values(&card);
+        let catalog = pack.definition(card.definition_id).unwrap();
+        let back = values.exposed_back_face().unwrap();
+        let field = (TokenKind::Field as u16, name_value("back_face"));
+        let encode = |values: &CopiableValues| copiable_definition_tokens_unchecked(values, pack);
+        Arc::make_mut(&mut values.faces.as_mut().unwrap().back.1).name = "Mountain".into();
+        let tokens = encode(&values).unwrap();
+        assert_eq!(tokens, definition_tokens_unchecked(catalog, pack).unwrap());
+        assert!(tokens
+            .windows(2)
+            .any(|pair| pair == [field, (TokenKind::DefinitionRef as u16, back.0 as i32)]));
+
+        let omitted = |values: &CopiableValues| assert!(!encode(values).unwrap().contains(&field));
+        values.copy_overrides_faces = true;
+        omitted(&values);
+        values.copy_overrides_faces = false;
+        values.faces.as_mut().unwrap().back_up = true;
+        omitted(&values);
+        let faces = values.faces.as_mut().unwrap();
+        faces.back_up = false;
+        faces.back.0 = CardDefId(u32::MAX - 1);
+        assert!(pack.catalog_copiable_row(&values).is_none());
+        assert!(encode(&values).is_err());
+        values.faces.as_mut().unwrap().back.0 = CardDefId::ANONYMOUS;
+        omitted(&values);
+        values.faces = None;
+        omitted(&values);
     }
 
     #[test]
