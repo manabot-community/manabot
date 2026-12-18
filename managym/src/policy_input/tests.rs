@@ -9148,11 +9148,31 @@ fn fastbond_projects_the_next_land_play_in_both_payment_modes() {
                 })
                 .collect();
             assert_eq!(lands, [second]);
-            let opponent = project_for_player(&game, PlayerId(1), 64, frames).unwrap();
-            assert!(!opponent
+            let opponent = project_for_player(&game, PlayerId(1), 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let mut opponent_hand = opponent.nodes.iter().filter(|n| {
+                matches!(
+                    &n.data,
+                    NodeData::Object(row)
+                        if row.zone == ZoneType::Hand as i32 + 1 && row.viewer_owns == 0
+                )
+            });
+            let hidden_card = opponent_hand.next().unwrap();
+            assert!(opponent_hand.next().is_none());
+            assert_eq!(hidden_card.definition, None);
+            assert_eq!(hidden_card.count, 1.0);
+            // Both seats share a cloned decklist in priority_fixture, so the opponent's
+            // own pool row may still name Mountain while the active player's hand stays hidden.
+            assert!(opponent
                 .nodes
                 .iter()
-                .any(|n| n.definition == Some(hidden.0)));
+                .filter(|n| n.definition == Some(hidden.0))
+                .all(|n| matches!(
+                    &n.data,
+                    NodeData::Object(row) if row.viewer_owns == 1 && row.zone == nodes::POOL_ZONE
+                )));
         }
         step_offer(
             &mut game,
