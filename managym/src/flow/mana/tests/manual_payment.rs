@@ -3619,3 +3619,104 @@ fn rockets_could_produce_all_colors_without_funding() {
         crate::flow::mana::mana_types_of(&Mana::parse("WUBRG"))
     );
 }
+
+#[test]
+fn player_counter_payment_checks_the_whole_cost_and_spends_once() {
+    let player = PlayerId(0);
+    let energy = CounterKind::Energy;
+    let cost = PaymentCost::RemoveCounters {
+        from: ObjectSelector::you(),
+        kind: Some(energy),
+        count: 2,
+    };
+    let parts = CostComponent::resolving(&PaymentCost::All(vec![cost.clone(), cost]));
+    assert_eq!(parts[0].label(), "Pay 2 energy counters");
+    for balance in [3, 5] {
+        let mut game = payment_game(349, [("Gray Ogre", 40)]);
+        game.keep_opening_hands();
+        game.state.change_player_counters(player, energy, balance);
+        game.continue_resolution(
+            EffectFrame::new(player, Vec::new()),
+            Some(Decision::Payment(PaymentProgress::new(
+                player,
+                parts.clone(),
+                Vec::new(),
+                Vec::new(),
+            ))),
+        );
+        game.tick().unwrap();
+        let pay = Action::PayCost { player };
+        assert_eq!(
+            game.action_space().unwrap().actions.contains(&pay),
+            balance >= 4
+        );
+        if balance >= 4 {
+            step_action(&mut game, pay).unwrap();
+        }
+        assert_eq!(game.state.players[0].counters.get(energy), balance % 4);
+    }
+}
+
+#[test]
+fn player_counter_payment_is_charged_when_the_spell_is_cast() {
+    use crate::state::card::AdditionalCost;
+    let player = PlayerId(0);
+    let energy = CounterKind::Energy;
+    let mut game = payment_game(349, [("Gray Ogre", 40)]);
+    game.keep_opening_hands();
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::default());
+    game.state[spell].additional_costs = vec![AdditionalCost::Pay(PaymentCost::RemoveCounters {
+        from: ObjectSelector::you(),
+        kind: Some(energy),
+        count: 2,
+    })];
+    for balance in 1..=2 {
+        game.state.change_player_counters(player, energy, 1);
+        game.scenario_refresh_priority().unwrap();
+        let cast = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .find(|action| matches!(action,Action::CastSpell{object,..} if *object==spell))
+            .cloned();
+        assert_eq!(cast.is_some(), balance == 2);
+        if let Some(action) = cast {
+            step_action(&mut game, action).unwrap();
+        }
+    }
+    assert_eq!(game.state.players[0].counters.get(energy), 0);
+}
+
+#[test]
+fn player_counter_payment_leaves_graveyard_choice_before_completion() {
+    use crate::state::card::AdditionalCost;
+    let player = PlayerId(0);
+    let mut game = payment_game(349, [("Gray Ogre", 40)]);
+    game.keep_opening_hands();
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    game.state[spell].additional_costs = vec![AdditionalCost::Pay(PaymentCost::All(vec![
+        PaymentCost::RemoveCounters {
+            from: ObjectSelector::you(),
+            kind: Some(CounterKind::Energy),
+            count: 2,
+        },
+        PaymentCost::ExileFromGraveyard {
+            predicate: CardPredicate::creature(),
+            count: 1,
+        },
+    ]))];
+    let parts = game.spell_cost_components(player, spell, &Default::default(), &[]);
+    assert!(
+        matches!(
+            parts.as_slice(),
+            [
+                CostComponent::Mana { .. },
+                CostComponent::ExileFromGraveyard { .. },
+                CostComponent::RemovePlayerCounters(..)
+            ]
+        ),
+        "{parts:?}"
+    );
+}

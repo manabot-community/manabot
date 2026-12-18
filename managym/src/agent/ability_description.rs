@@ -3733,7 +3733,7 @@ fn counted_description(count: usize, another: bool, predicate: &CardPredicate) -
 }
 
 /// "a +1/+1 counter", "3 charge counters".
-fn counters_description(count: u16, kind: Option<CounterKind>) -> String {
+pub(crate) fn counters_description(count: u16, kind: Option<CounterKind>) -> String {
     let kind = kind
         .map(|kind| format!("{} ", counter_description(kind)))
         .unwrap_or_default();
@@ -3826,6 +3826,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
                 "their owners'"
             }
         ),
+        PaymentCost::RemoveCounters { from, kind: Some(kind), count } if from.is_you() => format!("Pay {}", counters_description(*count, Some(*kind))),
         PaymentCost::RemoveCounters { from, kind, count } => format!(
             "Remove {} from {}",
             counters_description(*count, *kind),

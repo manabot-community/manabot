@@ -809,6 +809,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ReturnToHand(sacrifice(), toward),
         Forage { exiled: 1 },
         GetCounters(counter, 1),
+        RemovePlayerCounters(counter, 1),
         ExileFromGraveyard { predicate: creature(), remaining: 1 },
         ExileFromGraveyardSymbols {
             predicate: creature(),

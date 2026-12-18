@@ -123,6 +123,11 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
         CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
         CostComponent::OpponentGainsLife(life) => Ok(PaymentCost::OpponentGainsLife(*life)),
         CostComponent::LifeForMana(_) => Ok(PaymentCost::Life(LifePayment::LIFE)),
+        CostComponent::RemovePlayerCounters(kind, count) => Ok(PaymentCost::RemoveCounters {
+            from: ObjectSelector::you(),
+            kind: Some(*kind),
+            count: *count,
+        }),
         CostComponent::GetCounters(kind, count) => Ok(PaymentCost::GetCounters {
             kind: *kind,
             count: *count,
@@ -2556,6 +2561,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::OpponentGainsLife(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
+                    | CostComponent::RemovePlayerCounters(..)
                     | CostComponent::GetCounters(..)
                     | CostComponent::DiscardAtRandom
                     | CostComponent::DiscardHand

@@ -707,6 +707,9 @@ impl ExecutionNote for CostComponent {
             Self::Life(life) => format!("pay {life} life"),
             Self::OpponentGainsLife(life) => format!("an opponent gains {life} life"),
             Self::LifeForMana(pip) => format!("pay 2 life for {}", pip_words(*pip)),
+            Self::RemovePlayerCounters(kind, count) => {
+                format!("pay {}", counted_counters(*kind, i64::from(*count)))
+            }
             Self::GetCounters(kind, count) => {
                 format!("get {}", counted_counters(*kind, i64::from(*count)))
             }

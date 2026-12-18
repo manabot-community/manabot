@@ -3430,6 +3430,7 @@ pub enum PaymentCost {
     /// "Return [predicate] you control to its owner's hand" (CR 118.3):
     /// chosen like a sacrifice, moved to hand instead.
     ReturnToHand(crate::card::SacrificeCost),
+    /// With Players(You) and a named kind, pay counters from yourself (CR 107.14).
     RemoveCounters {
         from: ObjectSelector,
         #[serde(skip_serializing_if = "Option::is_none")]

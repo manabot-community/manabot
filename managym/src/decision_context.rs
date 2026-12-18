@@ -974,6 +974,7 @@ impl Game {
                 | CostComponent::OpponentGainsLife(_)
                 | CostComponent::RemoveSourceCounters(..)
                 | CostComponent::AddCounters(..)
+                | CostComponent::RemovePlayerCounters(..)
                 | CostComponent::GetCounters(..)
                 | CostComponent::Loyalty(_)
                 | CostComponent::Source(_)
@@ -1272,6 +1273,14 @@ impl Game {
                     (
                         "resolution_payment",
                         "Get the stated counters for the resolving effect, or decline. The counters are put on you at once.",
+                    )
+                }
+                Decision::Payment(progress)
+                    if matches!(progress.owed.first(), Some(CostComponent::RemovePlayerCounters(..))) =>
+                {
+                    (
+                        "resolution_payment",
+                        "Pay the stated counters from your own supply, or decline when offered.",
                     )
                 }
                 Decision::Payment(_) => (
