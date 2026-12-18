@@ -39,6 +39,7 @@
 - Route `flow/` moves through `LatestAppearance` (`move_appearance`/`move_object_with_entry`), cessation through `cease_object` (LKI), and quiet transitions (meld) through `capture_object_move`.
 - Departed-source consumers read LKI and `source_base`/`source_face`, never a later appearance's copy state; recorded predicates use `recorded_object_matches_predicate`.
 - For a triggering object's controller, bind it in trigger `context` and read `TriggeringController` at resolution (live/LKI, CR 608.2h); reserve `TriggeringPlayer` for event-fixed players.
+- Mutate `TrackedState` through focused methods with immutable fast paths. Mutable field access calls `DerefMut::invalidate_all` even when the field is `None`.
 - Combat declaration queues and declined lists are not `TrackedState` writes and must never feed a layer, static, or trigger source.
 - Definition-derived statics apply in definition order; granted statics keep acquisition order when attachments renew timestamps ([Layer 6](../docs/engine.md#layer-6-keyword-timestamps)).
 - Card-definition AST types in `state/src` derive/implement `Walk` (`managym_state::walk`); readers walk the typed AST via `Visitor`, never `serde_json::to_value`.

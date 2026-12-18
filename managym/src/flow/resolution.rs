@@ -3958,6 +3958,11 @@ impl Game {
                             face_down: *face_down && *to == ZoneType::Exile,
                             counters: counters.clone(),
                             library_departure,
+                            madness: (from == Some(ZoneType::Exile)
+                                && *to == ZoneType::Graveyard
+                                && source == Some(object)
+                                && self.resolving_madness(frame))
+                            .then_some(super::proposed_event::MadnessMove::Fallback),
                             discard: (from == Some(ZoneType::Hand) && *to == ZoneType::Graveyard)
                                 .then(|| DiscardCause::effect(frame)),
                             ..ZoneEntry::default()
@@ -7690,6 +7695,15 @@ impl Game {
         }
     }
 
+    fn resolving_madness(&self, frame: &EffectFrame) -> bool {
+        let FrameCompletion::Ability(id) = frame.completion else {
+            return false;
+        };
+        matches!(self.state.stack_objects.last(),
+            Some(StackObject::TriggeredAbility(trigger))
+                if trigger.id == id && matches!(stacked_trigger_rule(trigger).event, TriggerCarrier::Madness))
+    }
+
     fn select_triggering(&self, triggering: Option<Target>) -> Vec<ObjectId> {
         match triggering {
             Some(Target::Permanent(id)) => self.permanent_object(id).map_or_else(
@@ -7701,11 +7715,12 @@ impl Game {
                 },
                 |object| vec![object],
             ),
-            Some(
-                Target::GraveyardCard(object)
-                | Target::ExiledCard(object)
-                | Target::StackSpell(object),
-            ) => self.state.live(object).into_iter().collect(),
+            Some(Target::ExiledCard(object)) => {
+                self.state.discarded_card_now(object).into_iter().collect()
+            }
+            Some(Target::GraveyardCard(object) | Target::StackSpell(object)) => {
+                self.state.live(object).into_iter().collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -8043,6 +8058,9 @@ impl Game {
     /// card an "exile a card" cost made (CR 400.7j), or the paying
     /// appearance while it remains.
     pub(crate) fn paid_appearance(&self, object: ObjectId, how: How) -> Option<ObjectId> {
+        if how == How::Discarded {
+            return self.state.paid_discard(object);
+        }
         if self.object_lki(object).is_some() {
             return Some(object);
         }

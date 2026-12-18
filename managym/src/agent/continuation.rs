@@ -569,7 +569,12 @@ impl<'a> VisibleObjects<'a> {
                     _ => None,
                 }),
             },
-            Target::GraveyardCard(object) | Target::ExiledCard(object) => self.reference(object),
+            Target::GraveyardCard(object) => self.reference(object),
+            Target::ExiledCard(object) => game
+                .state
+                .discarded_card_now(object)
+                .map(|current| self.reference(current))
+                .unwrap_or_default(),
         };
         VisibleTarget { reference, stack }
     }
