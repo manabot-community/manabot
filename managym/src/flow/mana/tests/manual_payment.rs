@@ -2882,8 +2882,6 @@ fn mana_activation_use_and_step_invalidate_sources_at_equal_revisions() {
     let mut stepped = game.state.revisions();
     stepped.speed_and_step += 1;
     assert_eq!(stepped, fork.state.revisions());
-
-    // Sorcery timing reads the stack only at priority, outside the payment scan.
 }
 
 #[test]

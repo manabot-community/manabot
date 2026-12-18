@@ -2355,7 +2355,7 @@ for mana abilities and composite payments.
 
 ### Mana taps at priority and during payment
 
-The seat chooses when to offer mana abilities at priority, including sources
+The seat chooses when to offer ordinary mana abilities at priority, including sources
 with a choice of colors. With `off`, Kyoshi Village can pay for a green or
 white spell during payment and can activate its draw ability at priority.
 Two independent settings follow each seat. `mana_payment="manual"` offers useful source taps and automatic completion. With `"auto"`, the engine chooses how to fund each accepted cost, including sources, their colors and the units to spend. Optional costs still offer pay or decline. A deliberately floated source retains its output choice. Both payment modes support all three float levels.
@@ -2387,26 +2387,15 @@ keeps priority and is offered the remaining Forest; casting then spends the
 floating mana first. Unspent mana empties with the pool at the end of the step
 or phase, as any floating mana does. There is no undo.
 
-Mana abilities with a timing restriction ("Activate only as an instant" or
-sorcery timing, CR 602.5d–e) cannot be activated during a payment window, so
-they are excluded from cast affordability, manual payment prompts, automatic
-payment, and resolution payments. Because priority is their sole legal window,
-they are offered after `PassPriority` under every `mana_floats` mode —
-including the default `"off"` — and under both `"manual"` and `"auto"` payment.
-With Lion's Eye Diamond on the battlefield and a `{2}{U}` flashback spell in
-the graveyard (no lands), the spell is not yet castable, so priority under
-`mana_floats="off"` offers:
+[Priority-only mana abilities](../docs/engine.md#priority-only-mana-abilities)
+appear after `PassPriority` even with floats off. You cannot activate them
+while paying for a spell, an ability or a resolving effect.
 
-```text
-0  PassPriority
-1  ActivateAbility  Activate ability: Lion's Eye Diamond
-```
-
-Taking action 1 discards the entire hand (including an empty hand) and
-sacrifices Lion's Eye Diamond as costs, prompts for one color even under
-`mana_payment="auto"`, and adds three mana of that color without using the
-stack; choosing blue floats `{U}{U}{U}` and makes the flashback spell castable
-in the same step.
+Suppose you have only Lion's Eye Diamond on the battlefield, no mana and
+Think Twice in hand. Activating the Diamond discards your hand and sacrifices
+the Diamond. You choose a color even with automatic payment. Choose blue
+to add `{U}{U}{U}` immediately. You can now cast Think Twice from your graveyard
+for its `{2}{U}` flashback cost in the same step.
 
 - **The space only grows at its end.** Every action offered without the option
   keeps its index, `PassPriority` included; taps follow in battlefield order,
@@ -2430,13 +2419,10 @@ in the same step.
   abilities), any waterbend contributions and the units to spend. The player
   still chooses X for spells, non-mana abilities and deliberate priority
   activations, as well as optional costs and spell targets.
-- **Skipped decisions.** With floats off, a priority window offering only
-  a pass is skipped, while a legal priority-only mana ability still opens the
-  window. With all floats, any legal mana activation can open the
-  window. With usable floats, a sacrifice, tap trigger, or priority-only mana
-  ability can open it even without a listed spend. `Env.skip_trivial_count()`
-  includes forced passes, other skipped single choices and internal automatic
-  payment actions.
+- **Skipped decisions.** A priority window offering only a pass is skipped.
+  With usable floats, a sacrifice or tap trigger can open the window even
+  without a listed spend. `Env.skip_trivial_count()` includes forced passes,
+  other skipped single choices and internal automatic payment actions.
 - **Seat order and replay.** Both settings follow the chooser. Fixed-source
   taps and direct taps use the `TapForCost` policy action with the
   permanent as focus, told apart by `pays_directly`.

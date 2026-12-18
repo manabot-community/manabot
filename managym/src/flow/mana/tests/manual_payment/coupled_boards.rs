@@ -3972,8 +3972,7 @@ fn priority_only_mana_never_funds_another_activation_or_resolution() {
         assert!(!game.can_pay_mana_cost(PAYER, &ManaCost::parse("R")));
         for index in 0..2 {
             let mut fork = game.clone();
-            step_action(&mut fork, activate(source, index)).unwrap();
-            choose_mana(&mut fork, "RRR");
+            activate_for(&mut fork, source, index, "RRR");
             assert!(cast_offer(&fork, spell).is_some());
         }
     }
@@ -3988,8 +3987,7 @@ fn priority_only_mana_never_funds_another_activation_or_resolution() {
     game.scenario_refresh_priority().unwrap();
     assert!(!offer(&game, &activate(source, 1)));
     let mut response = game.clone();
-    step_action(&mut response, activate(source, 0)).unwrap();
-    choose_mana(&mut response, "RRR");
+    activate_for(&mut response, source, 0, "RRR");
     assert_eq!(response.state.stack_objects.len(), 1);
     assert_eq!(response.pooled_mana(PAYER), Mana::parse("RRR"));
 
