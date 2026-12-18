@@ -1575,3 +1575,62 @@ fn doc_aurlock_reduces_graveyard_casts_but_not_hand_casts() {
     );
     assert!(castable_with_pool(&mut s, "2RR", flashback));
 }
+
+/// Doc Aurlock's first ability covers spells cast from exile too: an airbent
+/// creature costs {2}, so Doc makes it free, and without Doc it costs {2}.
+#[test]
+fn doc_aurlock_reduces_spells_cast_from_exile() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast, castable_with_pool, settle},
+    };
+    use managym::state::game_object::Target;
+    for doc in [false, true] {
+        let mut s = five_color_setup(&[
+            "Doc Aurlock, Grizzled Genius",
+            "Airbending Lesson",
+            "Gray Ogre",
+        ]);
+        if doc {
+            s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+        }
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        cast(&mut s, "Airbending Lesson");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "");
+        let card = now(&s, card);
+        assert_eq!(castable_with_pool(&mut s, "", card), doc, "doc={doc}");
+        assert!(castable_with_pool(&mut s, "2", card));
+    }
+}
+
+/// CR 702.170b: plotting is a special action, not an activated ability, so
+/// Zirda's activation reduction never touches a plot cost, with or without Doc.
+#[test]
+fn activation_cost_reducers_do_not_reduce_plot_costs() {
+    use crate::support::inspect::offer_labels;
+    let mut s = five_color_unfunded_setup(&[
+        "Doc Aurlock, Grizzled Genius",
+        "Zirda, the Dawnwaker",
+        "Slickshot Show-Off",
+    ]);
+    in_hand(&mut s, 0, "Slickshot Show-Off");
+    s.force_permanent_on_battlefield(0, "Zirda, the Dawnwaker");
+    let plottable = |s: &mut Scenario, mana: &str| {
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        offer_labels(s).iter().any(|label| label.starts_with("Plot"))
+    };
+    assert!(!plottable(&mut s, "R"), "Zirda leaves Plot {{1}}{{R}} at two");
+    assert!(plottable(&mut s, "1R"));
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    assert!(plottable(&mut s, "R"), "Doc still takes off {{2}}");
+    assert!(
+        !plottable(&mut s, ""),
+        "Zirda adds no further reduction to a plot cost"
+    );
+}
