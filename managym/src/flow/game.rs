@@ -108,6 +108,9 @@ pub(crate) struct SealedPackState {
     pub source: Arc<crate::state::player::SealedPacks>,
     pub opened: [usize; 2],
     pub open: Vec<CardId>,
+    // Sampling can change the printing on a hidden slot. Keep the public
+    // definitions to reconstruct the starting deck for admission.
+    pub picks: [Vec<CardDefId>; 2],
 }
 
 #[derive(Debug)]
@@ -2577,20 +2580,18 @@ impl TrackedState {
     ) -> Transition {
         let object = appearance.id();
         let from_zone = self.state.zones.zone_of(object);
-        if let Some(card) = self
-            .state
-            .sealed_packs
-            .as_ref()
-            .filter(|_| from_zone.is_none())
-            .and_then(|packs| {
-                self.state
-                    .card_id(object)
-                    .filter(|card| packs.open.contains(card))
-            })
-        {
-            let owner = self.state.cards[card].owner;
-            let deck = &mut self.state.players[owner.0].deck;
-            *deck = deck.iter().copied().chain([card]).collect();
+        if from_zone.is_none() {
+            if let (Some(packs), Some(card)) = (
+                self.state.sealed_packs.as_mut(),
+                self.state.objects.card_id(object),
+            ) {
+                if packs.open.contains(&card) {
+                    let pick = &self.state.cards[card];
+                    packs.picks[pick.owner.0].push(pick.definition);
+                    let deck = &mut self.state.players[pick.owner.0].deck;
+                    *deck = deck.iter().copied().chain([card]).collect();
+                }
+            }
         }
         if object.slot() >= self.state.cards.initial_len() {
             self.transients_checked = false;

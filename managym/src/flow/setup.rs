@@ -59,6 +59,7 @@ impl super::game::SealedPackState {
             source,
             opened: [0; 2],
             open: Vec::new(),
+            picks: Default::default(),
         })
     }
 }

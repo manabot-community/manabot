@@ -3178,7 +3178,10 @@ submitted build includes a pack-opening card). Each opened Cube pack draws
   it enters hand, `KnownDecklist` increments `main_size` and records it in
   `known_main` (leaving `sideboard_size` and `known_sideboard` unchanged), so
   closed-decklist hypotheses and samplers conserve the card even after it is
-  shuffled into the library. `CanonicalMatchState` and `SnapshotReplay` omit
+  shuffled into the library. For setup limits and companion eligibility,
+  admission subtracts the public picks from the proposed main deck by name.
+  This preserves the starting deck even when sampling reassigns hidden printings.
+  `CanonicalMatchState` and `SnapshotReplay` omit
   `sealed_packs` when `None`, leaving games without sealed packs byte-identical.
 
 ### The monarch
