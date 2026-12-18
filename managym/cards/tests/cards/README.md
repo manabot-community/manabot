@@ -625,9 +625,11 @@ are in the [engine guide](../../../../docs/engine.md#program-token-vocabulary).
   token. List variants handled outside the serializer under `omit`. The
   compiler checks coverage. For a struct, supply a complete literal and
   populate the optional fields that the projection can emit.
-- For a new label written by `Projection`, add the string to `EXECUTION_TEXT`
-  in `managym/src/agent/effect_execution.rs`. The debug writer checks this
-  list on every field.
+- For a new label written by `Projection`, add an `IDENT, "label", <hash>;`
+  entry to `execution_fields!` (which generates `EXECUTION_TEXT` and the
+  `field::*` constants) in `managym/src/agent/effect_execution.rs`. The
+  `execution_field_values_match_the_catalog` test checks every precomputed hash
+  and the debug writer checks `EXECUTION_TEXT` on every field.
 - For an `Effect` variant, extend `effect_witnesses` and its exhaustive map in
   `observability.rs`. The test reports missing keys with their serialization
   path. Register runtime-only variant, closing and field names in
