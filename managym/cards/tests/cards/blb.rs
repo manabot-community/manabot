@@ -3172,3 +3172,139 @@ fn into_the_flood_maw_spell_copy_keeps_the_promised_gift() {
         "the original lost its only target to the copy and gives no second Fish"
     );
 }
+
+/// Fountainport's three paid abilities: Fish for {3}, {T} and 1 life,
+/// a Treasure for {4}, {T}, and a card for {2}, {T} and a sacrificed token.
+#[test]
+fn fountainport_makes_tokens_and_draws_by_sacrificing_one() {
+    use crate::support::{game::five_color_unfunded_setup, play::activate};
+    let mut s = five_color_unfunded_setup(&["Fountainport"]);
+    let port = s.force_permanent_on_battlefield(0, "Fountainport");
+    let untap = |s: &mut Scenario| {
+        s.game_mut().state.permanents[port].as_mut().unwrap().tapped = false;
+        s.game_mut().scenario_refresh_priority().unwrap();
+    };
+    s.allow_priority_floats();
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let life = s.game().state.players[0].life;
+    s.set_player_mana_pool(0, "3");
+    untap(&mut s);
+    activate(&mut s, port, 2);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Fish Token").len(), 1);
+    assert_eq!(s.game().state.players[0].life, life - 1);
+
+    s.set_player_mana_pool(0, "4");
+    untap(&mut s);
+    activate(&mut s, port, 3);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "2");
+    untap(&mut s);
+    activate(&mut s, port, 1);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+const CLAW: &str = "Hired Claw";
+const MOUSE: &str = "Manifold Mouse";
+
+fn claw_attack(names: &[&str]) -> (Scenario, Vec<managym::state::game_object::PermanentId>) {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with_group, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(names);
+    let attackers: Vec<_> = names
+        .iter()
+        .map(|name| {
+            let id = s.force_permanent_on_battlefield(0, name);
+            clear_summoning_sickness(&mut s, id);
+            id
+        })
+        .collect();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    settle(&mut s);
+    (s, attackers)
+}
+
+/// Attacking with two Lizards is one trigger: the opponent takes 1, not 2.
+#[test]
+fn hired_claw_triggers_once_for_a_group_of_lizards() {
+    let (s, _) = claw_attack(&[CLAW, "Gastal Thrillseeker"]);
+    s.assert_life(1, 19);
+}
+
+/// Ruling `ad8579d81ddf`: the pump needs the opponent to have lost life this
+/// turn, even if they gained more back, and only once each turn.
+#[test]
+fn hired_claw_pumps_once_after_the_opponent_lost_life_even_if_they_gain_it_back() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::counters,
+        play::{activate, offers_ability},
+    };
+    let mut s = five_color_setup(&[CLAW]);
+    let claw = s.force_permanent_on_battlefield(0, CLAW);
+    clear_summoning_sickness(&mut s, claw);
+    s.set_player_mana_pool(0, "1R");
+    assert!(!offers_ability(&mut s, claw, 0), "no life lost yet");
+    let (mut s, attackers) = claw_attack(&[CLAW]);
+    let claw = attackers[0];
+    s.game_mut().state.players[1].life += 5;
+    s.set_player_mana_pool(0, "1R");
+    assert!(offers_ability(&mut s, claw, 0), "life was lost this turn");
+    activate(&mut s, claw, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, claw), 1);
+    s.set_player_mana_pool(0, "1R");
+    assert!(!offers_ability(&mut s, claw, 0), "once each turn");
+}
+
+/// Offspring makes a 1/1 copy; at the beginning of combat each Mouse's
+/// trigger targets a Mouse first and chooses the keyword on resolution.
+#[test]
+fn manifold_mouse_grants_double_strike_or_trample_chosen_on_resolution() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{choose, pass_until},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::card::Keyword,
+        state::player::ManaPayment,
+    };
+    let mut s = five_color_unfunded_setup(&[MOUSE]);
+    let card = force_new_card_in_hand(&mut s, 0, MOUSE);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, card);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let mice = s.battlefield_permanents_named(0, MOUSE);
+    assert_eq!(mice.len(), 2);
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    for &mouse in &mice {
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(mouse)));
+    }
+    for mode in [0, 1] {
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+    }
+    settle(&mut s);
+    assert!(s
+        .game()
+        .characteristics(mice[1])
+        .keywords
+        .has(Keyword::DoubleStrike));
+    assert!(s
+        .game()
+        .characteristics(mice[0])
+        .keywords
+        .has(Keyword::Trample));
+}

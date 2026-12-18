@@ -7,7 +7,7 @@ use crate::support::inspect::{permanent_of, zone_of};
 use crate::support::{
     game::{put_onto_battlefield, ur_lessons_setup},
     inspect::{card_of, counters, visible_permanent},
-    play::{activate, cast_owned, choose, pass_until, resolve_top, settle},
+    play::{activate, cast_owned, choose, pass_until, resolve_top, select_card, settle},
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -1097,4 +1097,63 @@ fn no_more_lies_counters_unless_three_is_paid() {
         s.action_space().actions[0].action_type(),
         ActionType::DeclineChoice
     );
+}
+
+/// Steamcore Scholar draws two, then the discard is two cards unless one
+/// instant, sorcery or flying creature card is discarded instead. The
+/// optional discard offers only qualifying cards and may be declined.
+#[test]
+fn steamcore_scholar_discards_one_qualifying_card_or_two_cards() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::cast_card;
+    for pay in [true, false] {
+        let mut s = five_color_setup(&["Steamcore Scholar", "Lightning Bolt", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        let scholar = force_new_card_in_hand(&mut s, 0, "Steamcore Scholar");
+        cast_card(&mut s, scholar);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        let before = s.zone_size(0, ZoneType::Graveyard);
+        let actions = s.action_space().actions.clone();
+        assert!(
+            matches!(actions.last(), Some(Action::Decline { .. })),
+            "{actions:?}"
+        );
+        assert!(
+            actions.len() < s.zone_size(0, ZoneType::Hand) + 1,
+            "non-qualifying cards are not offered: {actions:?}"
+        );
+        if pay {
+            s.step_action(0);
+            assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 1);
+        } else {
+            s.step_action(actions.len() - 1);
+            s.step_action(0);
+            s.step_action(0);
+            assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 2);
+        }
+    }
+}
+
+/// The two-card discard may take qualifying cards: Steamcore Scholar's
+/// controller can discard two instants instead of one.
+#[test]
+fn steamcore_scholar_may_discard_two_qualifying_cards() {
+    use crate::support::game::{clear_hand, force_new_card_in_hand};
+    use crate::support::play::cast_card;
+    let mut s = five_color_setup(&["Steamcore Scholar", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    clear_hand(&mut s, 0);
+    let first = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let second = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let scholar = force_new_card_in_hand(&mut s, 0, "Steamcore Scholar");
+    cast_card(&mut s, scholar);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    select_card(&mut s, first);
+    select_card(&mut s, second);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
 }

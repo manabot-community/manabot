@@ -1,8 +1,8 @@
 //! Manifest Dread's private library choice and viewer-specific battlefield projection.
 use crate::support::{
-    game::{five_color_setup, move_to_hand, pin_top},
+    game::{five_color_setup, five_color_unfunded_setup, move_to_hand, pin_top},
     inspect::{counters_of, permanent_of},
-    play::{cast_card, choose, pay_rest, resolve_top, settle},
+    play::{cast_card, castable, choose, pay_rest, resolve_top, settle},
 };
 use managym::{
     agent::{action::Action, observation::Observation},
@@ -2266,4 +2266,91 @@ mod chainsaw {
         settle(&mut s);
         assert_eq!(s.game().characteristics(bearer).pt(), (3, 2));
     }
+}
+
+/// A Verge always taps for its first color; its second color needs a land of
+/// either named basic land type under its controller's control, dual lands
+/// with those types included and opposing lands excluded.
+#[test]
+fn verges_pay_their_second_color_only_with_a_matching_land_type() {
+    let spells = [
+        ("B", "Typhoid Rats"),
+        ("R", "Raging Goblin"),
+        ("G", "Llanowar Elves"),
+    ];
+    let cases = [
+        (
+            "Blazemire Verge",
+            "B",
+            "R",
+            [
+                ("Plains", false),
+                ("Forest", false),
+                ("Swamp", true),
+                ("Mountain", true),
+                ("Blood Crypt", true),
+            ],
+        ),
+        (
+            "Thornspire Verge",
+            "R",
+            "G",
+            [
+                ("Plains", false),
+                ("Swamp", false),
+                ("Mountain", true),
+                ("Forest", true),
+                ("Stomping Ground", true),
+            ],
+        ),
+    ];
+    for (verge, first, second, lands) in cases {
+        let mut names = vec![verge];
+        names.extend(spells.map(|(_, spell)| spell));
+        names.extend(lands.iter().map(|(land, _)| *land));
+        for (land, enables) in lands.into_iter().chain([("", false)]) {
+            for owner in [0, 1] {
+                let mut s = five_color_unfunded_setup(&names);
+                s.force_permanent_on_battlefield(0, verge);
+                if !land.is_empty() {
+                    let other = s.force_permanent_on_battlefield(owner, land);
+                    s.game_mut().state.permanents[other]
+                        .as_mut()
+                        .unwrap()
+                        .tapped = true;
+                }
+                s.game_mut().scenario_refresh_priority().unwrap();
+                let expect =
+                    |color: &str| color == first || (color == second && enables && owner == 0);
+                for (color, spell) in spells {
+                    let id = move_to_hand(&mut s, spell);
+                    assert_eq!(
+                        castable(&mut s, id),
+                        expect(color),
+                        "{verge} with {land:?} of seat {owner} for {color}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Razorkin Needlehead has first strike only during its controller's turn and
+/// pings an opponent for 1 whenever that opponent draws (their draw step), but
+/// not when its own controller draws.
+#[test]
+fn razorkin_needlehead_has_first_strike_on_your_turn_and_pings_each_opponent_draw() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Razorkin Needlehead", "Mountain"]);
+    let needlehead = s.force_permanent_on_battlefield(0, "Razorkin Needlehead");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(keywords(&s, needlehead).has(Keyword::FirstStrike));
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, needlehead).has(Keyword::FirstStrike));
+    s.assert_life(1, 19);
+    s.assert_life(0, 20);
 }
