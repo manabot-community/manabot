@@ -548,6 +548,16 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
         Harmonize, BeamMeUp, Ninjutsu, Emerge,
     );
+    register_rules(
+        out,
+        &crate::state::ability::LinkedExile::UntilOpponentBecomesMonarch,
+    );
+    register_rules(
+        out,
+        &Effect::BecomeMonarch {
+            player: crate::state::ability::PlayerSelector::TriggeringController,
+        },
+    );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,

@@ -714,6 +714,9 @@ pub struct LegacyPlayerView {
     /// The city's blessing designation (CR 702.131b).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub citys_blessing: bool,
+    /// The monarch designation (CR 726.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub monarch: bool,
     /// Speed (CR 702.179); `0` is no speed.
     #[serde(default, skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
@@ -1358,6 +1361,10 @@ pub enum PresentationKind {
     /// Permanents or cards exiled face up (CR 406.1).
     Exiled {
         objects: Vec<ObjectRenderId>,
+    },
+    /// A player became the monarch (CR 726.3).
+    Monarch {
+        player: PlayerId,
     },
     /// It became day or night (CR 732.2).
     DayNight {

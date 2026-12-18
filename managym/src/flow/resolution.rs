@@ -3763,6 +3763,7 @@ impl Game {
                     EventBinding::Exploit { exploiter }
                 } else if *who == PlayerSelector::You {
                     EventBinding::Moved {
+                        holder: None,
                         reordered: Vec::new(),
                         linked: None,
                         shuffle: false,
@@ -3965,6 +3966,8 @@ impl Game {
                 frame.batch = Some(
                     self.event_batch(
                         EventBinding::Moved {
+                            holder: (*linked == Some(LinkedExile::UntilOpponentBecomesMonarch))
+                                .then(|| frame.effect_controller()),
                             reordered,
                             linked: linked.and_then(|linked| {
                                 self.linked_ability_source(frame)
@@ -4890,6 +4893,7 @@ impl Game {
                 });
                 frame.batch = Some(self.event_batch(
                     EventBinding::Moved {
+                        holder: None,
                         reordered: Vec::new(),
                         linked: None,
                         shuffle: false,
@@ -5256,8 +5260,12 @@ impl Game {
                 let link_source = linked.then(|| self.linked_ability_source(frame)).flatten();
                 if let Some(source) = link_source {
                     for &object in &exiled {
-                        self.state
-                            .link_exile(source.creator, source.set, object, None);
+                        self.state.link_exile(
+                            source.creator,
+                            source.set,
+                            object,
+                            crate::flow::trigger::ExileReturn::Never,
+                        );
                     }
                 }
                 let (selected, rest) = match &**until {
@@ -6667,6 +6675,11 @@ impl Game {
             Effect::VentureIntoTheDungeon => self.venture(frame.controller),
             Effect::EnterRoom { dungeon, room } => {
                 self.enter_room(frame.controller, *dungeon, *room);
+                None
+            }
+            Effect::BecomeMonarch { player } => {
+                let who = self.selected_player(player, frame)?;
+                frame.batch = self.become_monarch(who);
                 None
             }
             Effect::ChangeSpeed {

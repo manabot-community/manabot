@@ -1589,6 +1589,8 @@ pub(crate) enum EventBinding {
     /// reads the counters actually removed from the source.
     CountersMoved,
     Moved {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        holder: Option<PlayerId>,
         /// Library cards waiting to be ordered with arrivals from other zones (CR 401.4).
         #[serde(
             skip_serializing_if = "Vec::is_empty",
@@ -3160,8 +3162,12 @@ impl Game {
                         }
                         if link.linked {
                             let ability_set = self.linked_to_printed(link.source).set;
-                            self.state
-                                .link_exile(link.source, ability_set, object, None);
+                            self.state.link_exile(
+                                link.source,
+                                ability_set,
+                                object,
+                                crate::flow::trigger::ExileReturn::Never,
+                            );
                         }
                         if link.gain_life > 0 {
                             life_gains.push((link.controller, link.gain_life));
@@ -3283,22 +3289,34 @@ impl Game {
         self.record_created_tokens(batch, &results);
         if let EventBinding::Moved {
             linked: Some((linked_source, linked_exile)),
+            holder,
             ..
         } = batch.binding
         {
-            let returns = linked_exile == crate::state::ability::LinkedExile::UntilSourceLeaves;
+            use crate::{flow::trigger::ExileReturn, state::ability::LinkedExile};
             for (pending, result) in batch.events.iter().zip(&results) {
                 let origin = match &pending.event {
                     ProposedEvent::ZoneMove { from, .. } => *from,
                     _ => None,
                 };
-                let return_to = returns.then_some(origin.unwrap_or(ZoneType::Battlefield));
+                let to = origin.unwrap_or(ZoneType::Battlefield);
+                let returns = match linked_exile {
+                    LinkedExile::WithSource | LinkedExile::Champion => ExileReturn::Never,
+                    LinkedExile::UntilSourceLeaves => ExileReturn::UntilSourceLeaves { to },
+                    LinkedExile::UntilOpponentBecomesMonarch => {
+                        let Some(holder) = holder else {
+                            debug_assert!(false, "missing resolving controller");
+                            continue;
+                        };
+                        ExileReturn::UntilOpponentBecomesMonarch { holder, to }
+                    }
+                };
                 for object in result.arrivals() {
                     if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
                         continue;
                     }
-                    match return_to {
-                        Some(zone)
+                    match returns {
+                        ExileReturn::UntilSourceLeaves { to: zone }
                             if self
                                 .lookup_current_permanent(linked_source.creator)
                                 .is_err() =>
@@ -3313,7 +3331,7 @@ impl Game {
                             linked_source.creator,
                             linked_source.set,
                             object,
-                            return_to,
+                            returns,
                         ),
                     }
                 }
@@ -3700,7 +3718,12 @@ impl Game {
                 }
                 for object in result.arrivals() {
                     if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
-                        self.state.link_exile(source, ability_set, object, None);
+                        self.state.link_exile(
+                            source,
+                            ability_set,
+                            object,
+                            crate::flow::trigger::ExileReturn::Never,
+                        );
                     }
                 }
             }

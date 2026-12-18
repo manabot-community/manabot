@@ -249,3 +249,79 @@ fn leovold_disallowed_draw_cannot_be_replaced_by_laboratory_maniac() {
         }
     }
 }
+
+#[test]
+fn palace_jailer_waits_for_a_new_monarch_in_either_trigger_order() {
+    use crate::support::{
+        game::{enters_battlefield_with_triggers, move_card, set_counters},
+        inspect::{card_of, counters, observed, permanent, permanent_of, zone_of},
+        play::{attack_with, resolve_top, stack_departures},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::AttachmentTarget, permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Palace Jailer", "Gray Ogre", "Pacifism", "Umezawa's Jitte"]);
+    assert_eq!(s.game().state.monarch, None);
+    let attacker = enters_battlefield_with_triggers(&mut s, 1, "Palace Jailer");
+    stack_departures(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.monarch, Some(PlayerId(1)));
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    let aura = s.force_permanent_on_battlefield(1, "Pacifism");
+    let aura_card = card_of(&s, aura);
+    let equipment = s.force_permanent_on_battlefield(1, "Umezawa's Jitte");
+    for id in [aura, equipment] {
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(card));
+    }
+    cast(&mut s, "Palace Jailer");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    let jailer = s.battlefield_permanents_named(0, "Palace Jailer")[0];
+    let source = card_of(&s, jailer);
+    let mut first_exiles = Vec::new();
+    for order in [0, 1] {
+        let mut line = s.clone();
+        line.step_action(order);
+        assert!(line.choose_target(Target::Permanent(ogre)));
+        assert_eq!(line.game().state.stack_objects.len(), 2);
+        if order == 0 {
+            move_card(&mut line, source, ZoneType::Graveyard);
+        }
+        line.assert_exact_restore(resolve_top);
+        let exiled = zone_of(&line, card) == Some(ZoneType::Exile);
+        first_exiles.push(exiled);
+        assert_eq!(
+            line.game().state.monarch,
+            Some(PlayerId(usize::from(exiled)))
+        );
+        settle(&mut line);
+        assert_eq!(line.game().state.monarch, Some(PlayerId(0)));
+        assert_eq!(zone_of(&line, aura_card), Some(ZoneType::Graveyard));
+        assert_eq!(permanent(&line, equipment).attached_to, None);
+        if order == 1 {
+            assert!(!observed(&line, jailer).has_exile_link);
+            move_card(&mut line, source, ZoneType::Graveyard);
+        }
+        assert_eq!(zone_of(&line, card), Some(ZoneType::Exile));
+        line.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut line, attacker);
+        line.advance_to_step(StepKind::CombatDamage);
+        assert_eq!(zone_of(&line, card), Some(ZoneType::Exile));
+        line.assert_exact_restore(resolve_top);
+        assert_eq!(line.game().state.monarch, Some(PlayerId(1)));
+        let returned = permanent_of(&line, card).unwrap();
+        assert_eq!(
+            line.battlefield_permanents_named(1, "Gray Ogre"),
+            [returned]
+        );
+        assert_eq!(counters(&line, returned), 0);
+    }
+    assert_ne!(first_exiles[0], first_exiles[1]);
+}

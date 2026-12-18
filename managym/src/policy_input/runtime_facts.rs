@@ -127,6 +127,11 @@ pub(super) fn player_programs(
     }
     flag(programs, player.enduring_story, TextTerm::EnduringStory);
     flag(programs, player.citys_blessing, TextTerm::CitysBlessing);
+    flag(
+        programs,
+        game.state.monarch == Some(seat),
+        TextTerm::Monarch,
+    );
     if player.speed > 0 {
         programs.push(fact(TextTerm::Speed, number(i32::from(player.speed))));
     }

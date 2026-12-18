@@ -1243,6 +1243,19 @@ def _redigest(payload: dict[str, object]) -> str:
     return json.dumps(payload)
 
 
+def test_monarch_is_shown_only_in_the_holders_section() -> None:
+    decision = capture_text_decision(priority_root((), ("Swamp", "Gray Ogre")))
+    assert "Is the monarch." not in decision.text
+    payload = json.loads(decision.capture_json)
+    payload["observation"]["viewer_state"]["opponent"]["monarch"] = True
+    rendered = render_decision(_redigest(payload))
+    assert rendered.text.count("Is the monarch.") == 1
+    assert rendered.text.index("Is the monarch.") > rendered.text.rindex(": life ")
+    projection = serialize_observation(_viewer_observation(rendered))
+    assert projection["opponent"]["monarch"]
+    assert "monarch" not in projection["agent"]
+
+
 def test_printed_zero_and_costs_specific_to_an_occurrence_remain_visible() -> None:
     env = priority_root((), ("Swamp", "Gray Ogre"))
     payload = json.loads(capture_text_decision(env).capture_json)
@@ -2252,6 +2265,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "hexproof": "Has hexproof",
         "no_maximum_hand_size": "Has no maximum hand size",
         "enduring_story": "Has an enduring story",
+        "monarch": "Is the monarch.",
         "citys_blessing": "Has the city's blessing",
         "speed": "Has speed N",
         "turn_history": "This turn:",

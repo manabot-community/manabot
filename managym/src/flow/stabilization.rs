@@ -85,6 +85,9 @@ impl Game {
     fn release_lost_acquired_links(&mut self) {
         use crate::state::ability::AbilitySet;
         let lost = |game: &Game, link: &crate::flow::trigger::ExileLink| {
+            if !link.held_by_source() {
+                return false;
+            }
             let AbilitySet::Acquired(key) = link.ability_set else {
                 return false;
             };

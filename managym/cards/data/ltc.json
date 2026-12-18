@@ -1,5 +1,35 @@
 [
   {
+    "key": "ltc.forth_eorlingas",
+    "scryfall_id": "06c053d3-028e-4961-93a5-5b7bb5a8601c",
+    "name": "Forth Eorlingas!",
+    "mana_cost": "{X}{W}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.human_knight_2_2_r_trample_haste", "count": "X"},
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {
+          "Whenever": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Batch"
+          }
+        },
+        "frequency": "EachMatch",
+        "expiry": "ThisTurn",
+        "program": [{"effect": "BecomeMonarch"}]
+      }
+    ],
+    "text_box": "Create X 2/2 red Human Knight creature tokens with trample and haste.\nWhenever one or more creatures you control deal combat damage to one or more players this turn, you become the monarch."
+  },
+  {
     "key": "ltc.galadriels_dismissal",
     "scryfall_id": "2d1c66a7-a39e-4869-80c7-1cec89777e0d",
     "name": "Galadriel's Dismissal",

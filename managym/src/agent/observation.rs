@@ -145,6 +145,9 @@ pub struct PlayerData {
     /// the game.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub citys_blessing: bool,
+    /// The monarch designation (CR 726.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub monarch: bool,
     /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
     #[serde(default, skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
@@ -2069,6 +2072,7 @@ impl Observation {
             no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player)
                 && game.maximum_hand_size(player).is_none(),
             enduring_story: game.state.players[player.0].enduring_story,
+            monarch: game.state.monarch == Some(player),
             citys_blessing: game.state.players[player.0].citys_blessing,
             speed: game.state.players[player.0].speed,
             venture_marker: game.state.players[player.0]
@@ -2500,7 +2504,8 @@ impl Observation {
             cant_be_blocked_this_turn,
             is_animated: characteristics.is_animated,
             has_exile_link: game.state.exile_links.iter().any(|link| {
-                link.source == permanent.object
+                link.held_by_source()
+                    && link.source == permanent.object
                     && game.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
             }),
             counters: if permanent.counters.is_empty() {
@@ -3222,6 +3227,7 @@ impl Observation {
             | GameEvent::PermanentTransformed { .. }
             | GameEvent::PermanentTurnedFaceUp { .. }
             | GameEvent::ControlChanged { .. }
+            | GameEvent::MonarchChanged { .. }
             | GameEvent::DayNightChanged { .. }
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::PlayerTargeted { .. }

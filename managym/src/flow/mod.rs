@@ -23,6 +23,7 @@ pub mod identity;
 pub mod interchangeable;
 mod knowledge;
 mod layers;
+mod monarch;
 mod player_designations;
 pub use layers::modification_has_layer;
 pub mod mana;

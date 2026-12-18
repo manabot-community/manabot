@@ -1824,6 +1824,10 @@
           "maxItems": 6,
           "minItems": 6
         },
+        "monarch": {
+          "description": "The monarch designation (CR 726.1).",
+          "type": "boolean"
+        },
         "no_maximum_hand_size": {
           "type": "boolean"
         },
@@ -3338,6 +3342,27 @@
           "required": [
             "kind",
             "objects"
+          ]
+        },
+        {
+          "description": "A player became the monarch (CR 726.3).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "monarch"
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player"
           ]
         },
         {
