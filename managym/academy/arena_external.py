@@ -82,6 +82,7 @@ KNOWN_COUNTER_NAMES = frozenset(
     {
         "+1/+1",
         "-1/-1",
+        "level",
         "loyalty",
         "charge",
         "stun",

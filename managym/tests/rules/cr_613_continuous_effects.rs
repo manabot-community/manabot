@@ -2854,3 +2854,36 @@ fn cr_609_2_animation_affects_lands_in_play_and_tax_applies_during_casting() {
     target_opponent(&mut s);
     assert_eq!(top_spell(&s).spent.total(), 2);
 }
+
+#[test]
+fn cr_613_pt_only_level_symbol_never_starts_if_removed_in_layer_six() {
+    use managym::state::{
+        ability::Condition,
+        card::{CardType, StaticAbility, StaticContinuous, StaticScope},
+    };
+    let (mut s, _) = ogre_scenario();
+    let symbol = StaticAbility::Continuous(StaticContinuous {
+        scope: StaticScope::This,
+        condition: Some(Condition::at_least(
+            ObjectSelector::This
+                .property(ObjectProperty::Counters(CounterKind::Level), Aggregate::Sum),
+            1,
+        )),
+        characteristic_defining: false,
+        modifications: vec![Modification::SetBasePt {
+            power: Some(EffectValue::Fixed(4)),
+            toughness: Some(EffectValue::Fixed(4)),
+        }],
+    });
+    let mut creature = witness("Leveler", &[CardType::Creature], "{G}", vec![symbol]);
+    creature.power = Some(1);
+    creature.toughness = Some(1);
+    let id = layer_fixture(&mut s, "Gray Ogre", creature);
+    assert_eq!(s.game().characteristics(id).pt(), (1, 1));
+    set_counters(&mut s, id, CounterKind::Level, 1);
+    assert_eq!(s.game().characteristics(id).pt(), (4, 4));
+    until_end_of_turn(&mut s, id, Modification::LoseAllAbilities);
+    assert_eq!(s.game().characteristics(id).pt(), (1, 1));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(id).pt(), (4, 4));
+}

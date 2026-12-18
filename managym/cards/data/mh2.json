@@ -267,6 +267,36 @@
     "text_box": "Whenever you cast a noncreature spell, surveil 1. (Look at the top card of your library. You may put that card into your graveyard.)\nDelirium — As long as there are four or more card types among cards in your graveyard, this creature gets +2/+2, has flying, and attacks each combat if able."
   },
   {
+    "key": "mh2.dress_down",
+    "scryfall_id": "04f9f061-67b8-4427-9fcb-b3ccfee8fc5d",
+    "name": "Dress Down",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {"Matching": {"predicate": {"card_type": "Creature"}}},
+        "modifications": ["LoseAllAbilities"]
+      }
+    ],
+    "text_box": "Flash\nWhen this enchantment enters, draw a card.\nCreatures lose all abilities.\nAt the beginning of the end step, sacrifice this enchantment."
+  },
+  {
     "key": "mh2.endurance",
     "scryfall_id": "eb0e0404-4846-4891-acfa-bd0951ecf9c6",
     "name": "Endurance",
