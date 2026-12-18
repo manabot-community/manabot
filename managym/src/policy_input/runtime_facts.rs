@@ -386,13 +386,11 @@ pub(super) fn permanent_programs(
 ) -> Result<(), PolicyInputError> {
     let turn = &game.state.turn;
     let permanent = game.state.permanents[id].as_ref().unwrap();
-    if let Some(actions) = &turn.skipped_turn_actions {
-        for (index, action) in actions.iter().enumerate() {
-            if action.source == permanent.object {
-                let mut entry = fact(TextTerm::SkippedTurnAction, number(index as i32));
-                entry.extend(program(&action.effects)?);
-                programs.push(entry);
-            }
+    for (index, action) in turn.skipped_turn_actions().iter().enumerate() {
+        if action.source == permanent.object {
+            let mut entry = fact(TextTerm::SkippedTurnAction, number(index as i32));
+            entry.extend(program(&action.effects)?);
+            programs.push(entry);
         }
     }
     if permanent.transforms > 0 {

@@ -655,25 +655,22 @@ impl Game {
         self.build_continuation_frames(viewer, false)
     }
 
-    pub(crate) fn public_schedule(&self) -> crate::experience::ScheduleView {
-        let mut schedule = self.state.turn.public_schedule();
-        if let Some(actions) = &self.state.turn.skipped_turn_actions {
-            schedule.skipped_turn_actions = actions
-                .iter()
-                .filter_map(|action| {
-                    let id = self.state.permanent_of(action.source)?;
-                    let permanent = self.state.permanents[id].as_ref()?;
-                    Some(crate::experience::SkippedTurnActionView {
-                        player_index: action.controller.0 as u32,
-                        source_id: permanent.id.0,
-                        description: super::ability_description::effects_description(
-                            &action.effects,
-                        ),
-                    })
+    pub fn public_schedule(&self) -> crate::experience::ScheduleView {
+        let turn = &self.state.turn;
+        let actions = turn
+            .skipped_turn_actions()
+            .iter()
+            .filter_map(|action| {
+                let id = self.state.permanent_of(action.source)?;
+                let permanent = self.state.permanents[id].as_ref()?;
+                Some(crate::experience::SkippedTurnActionView {
+                    player_index: action.controller.0 as u32,
+                    source_id: permanent.id.0,
+                    description: super::ability_description::effects_description(&action.effects),
                 })
-                .collect();
-        }
-        schedule
+            })
+            .collect();
+        turn.schedule_with_actions(actions)
     }
 
     pub(crate) fn build_continuation_frames(
@@ -691,8 +688,10 @@ impl Game {
         text: bool,
         pending: &PendingPrograms,
     ) -> Result<Vec<ContinuationFrame>, AgentError> {
+        let skipped_actions = self.state.turn.skipped_turn_actions();
         let mut frames = Vec::with_capacity(
-            pending.stack.len()
+            skipped_actions.len()
+                + pending.stack.len()
                 + pending.delayed.len()
                 + pending.offered_triggers.len()
                 + usize::from(!pending.offered_triggers.is_empty()),
@@ -724,20 +723,18 @@ impl Game {
                 .zip(pending.delayed.iter().cloned())
                 .map(|(trigger, waiting)| self.delayed_trigger_frame(trigger, waiting)),
         );
-        if let Some(actions) = &self.state.turn.skipped_turn_actions {
-            frames.extend(actions.iter().enumerate().map(|(index, action)| {
-                let program = ProgramProjection::of(&action.effects);
-                ContinuationFrame {
-                    kind: kind::SKIPPED_TURN_ACTION,
-                    controller: action.controller.0,
-                    source: self.object_reference(action.source, viewer),
-                    mode: Some(index),
-                    program: program.tokens,
-                    program_description: program.description,
-                    ..Default::default()
-                }
-            }));
-        }
+        frames.extend(skipped_actions.iter().enumerate().map(|(index, action)| {
+            let program = ProgramProjection::of(&action.effects);
+            ContinuationFrame {
+                kind: kind::SKIPPED_TURN_ACTION,
+                controller: action.controller.0,
+                source: self.object_reference(action.source, viewer),
+                mode: Some(index),
+                program: program.tokens,
+                program_description: program.description,
+                ..Default::default()
+            }
+        }));
         // Mode is the ordinal, not a raw object identity. An extra turn's
         // program is what its creator arranged for that turn.
         frames.extend(pending.turns.iter().enumerate().map(|(index, turn)| {

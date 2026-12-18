@@ -1129,10 +1129,18 @@ impl TurnState {
         }
     }
 
-    /// Public schedule projection: no object references, hidden zones or
-    /// unresolved effects. Current combat includes ordinary combat so an
+    pub(crate) fn skipped_turn_actions(&self) -> &[SkippedTurnAction] {
+        self.skipped_turn_actions
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Current combat includes ordinary combat so an
     /// unrestricted extra combat needs no new scheduling state to display.
-    pub fn public_schedule(&self) -> crate::experience::ScheduleView {
+    pub(crate) fn schedule_with_actions(
+        &self,
+        skipped_turn_actions: Vec<crate::experience::SkippedTurnActionView>,
+    ) -> crate::experience::ScheduleView {
         use crate::experience::{CombatView, ScheduleView};
         let combat = |attackers: Option<&CardPredicate>,
                       followed_by_main: bool,
@@ -1145,7 +1153,7 @@ impl TurnState {
             }),
         };
         ScheduleView {
-            skipped_turn_actions: Vec::new(),
+            skipped_turn_actions,
             extra_turns: self
                 .extra_turns
                 .iter()
@@ -1636,18 +1644,18 @@ mod schedule_tests {
         turn.extra_turns = [ExtraTurn::plain(PlayerId(0)), ExtraTurn::plain(PlayerId(1))]
             .into_iter()
             .collect();
-        assert_eq!(turn.public_schedule().extra_turns, vec![1, 0]);
+        assert_eq!(turn.schedule_with_actions(vec![]).extra_turns, vec![1, 0]);
         turn.extra_turns.make_mut().reverse();
-        assert_eq!(turn.public_schedule().extra_turns, vec![0, 1]);
+        assert_eq!(turn.schedule_with_actions(vec![]).extra_turns, vec![0, 1]);
         assert_eq!(turn.commit_next_turn(), PlayerId(0));
-        let schedule = turn.public_schedule();
+        let schedule = turn.schedule_with_actions(vec![]);
         assert_eq!(schedule.extra_turns, vec![1]);
         assert_eq!(schedule.resume_with, Some(1));
         assert_eq!(turn.commit_next_turn(), PlayerId(1));
-        assert!(turn.public_schedule().extra_turns.is_empty());
-        assert_eq!(turn.public_schedule().resume_with, Some(1));
+        assert!(turn.schedule_with_actions(vec![]).extra_turns.is_empty());
+        assert_eq!(turn.schedule_with_actions(vec![]).resume_with, Some(1));
         assert_eq!(turn.commit_next_turn(), PlayerId(1));
-        assert_eq!(turn.public_schedule().resume_with, None);
+        assert_eq!(turn.schedule_with_actions(vec![]).resume_with, None);
     }
 
     #[test]
@@ -1670,7 +1678,7 @@ mod schedule_tests {
                 after_main: false,
             },
         ]);
-        let schedule = turn.public_schedule();
+        let schedule = turn.schedule_with_actions(vec![]);
         assert_eq!(
             schedule.additional_combats[0].attackers.as_deref(),
             Some("land creatures")
@@ -1678,7 +1686,7 @@ mod schedule_tests {
         assert!(schedule.additional_combats[1].attackers.is_none());
         turn.advance_step();
         assert_eq!(
-            turn.public_schedule()
+            turn.schedule_with_actions(vec![])
                 .current_combat
                 .unwrap()
                 .attackers
@@ -1687,12 +1695,12 @@ mod schedule_tests {
         );
         turn.current_step = 4;
         turn.advance_step();
-        let schedule = turn.public_schedule();
+        let schedule = turn.schedule_with_actions(vec![]);
         assert!(schedule.additional_combats.is_empty());
         assert!(schedule.current_combat.unwrap().attackers.is_none());
         turn.current_step = 4;
         turn.advance_step();
-        assert!(turn.public_schedule().current_combat.is_none());
+        assert!(turn.schedule_with_actions(vec![]).current_combat.is_none());
     }
 
     #[test]
@@ -1928,14 +1936,14 @@ mod schedule_tests {
             followed_by_main: true,
             after_main: false,
         });
-        assert!(turn.public_schedule().additional_combats[0].followed_by_main);
+        assert!(turn.schedule_with_actions(vec![]).additional_combats[0].followed_by_main);
         turn.additional_combats.clear();
         turn.combat_followed_by_main = true;
         while turn.current_phase_kind() != PhaseKind::Combat {
             turn.advance_step();
         }
         assert!(
-            turn.public_schedule()
+            turn.schedule_with_actions(vec![])
                 .current_combat
                 .unwrap()
                 .followed_by_main
