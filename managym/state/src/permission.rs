@@ -324,10 +324,11 @@ pub enum PlayKeyword {
     /// Retrace (CR 702.81a): cast from the graveyard, discarding a land card
     /// as an additional cost.
     Retrace,
+    Madness,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -349,6 +350,7 @@ impl PlayKeyword {
         Self::Plot,
         Self::Surge,
         Self::Retrace,
+        Self::Madness,
     ];
 }
 

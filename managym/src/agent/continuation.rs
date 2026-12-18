@@ -23,8 +23,9 @@ use crate::{
     flow::{
         decision::{Decision, ResolutionRef, SuspendedResolution},
         game::{DivisionParent, Game, PendingChoice},
-        payment::{CostComponent, Operation},
+        payment::CostComponent,
         selection_sampling::VisibleObjects,
+        spell_program::SpellProgram,
         trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
     },
     state::{
@@ -569,7 +570,12 @@ impl<'a> VisibleObjects<'a> {
                     _ => None,
                 }),
             },
-            Target::GraveyardCard(object) | Target::ExiledCard(object) => self.reference(object),
+            Target::GraveyardCard(object) => self.reference(object),
+            Target::ExiledCard(object) => game
+                .state
+                .discarded_card_now(object)
+                .map(|current| self.reference(current))
+                .unwrap_or_default(),
         };
         VisibleTarget { reference, stack }
     }
@@ -950,8 +956,15 @@ impl Game {
         match object {
             StackObject::Spell(spell) => {
                 frame.kind = kind::SPELL;
-                if !chosen_modes.is_empty() {
-                    frame.program(&self.state[spell.object].spell_effects_for_modes(&chosen_modes));
+                if !chosen_modes.is_empty() || spell.announced_costs.spliced().next().is_some() {
+                    frame.program(
+                        &SpellProgram::new(
+                            &self.state[spell.object],
+                            &chosen_modes,
+                            &spell.announced_costs,
+                        )
+                        .effects(),
+                    );
                 }
             }
             StackObject::ActivatedAbility(ability) => {
@@ -1016,21 +1029,14 @@ impl Game {
         let mut frame = self.program_frame(program);
         frame.kind = kind::ANNOUNCEMENT;
         // Several modes need the selected instructions, just as on the stack.
-        let mut spell = None;
         match pending {
-            PendingChoice::Pay { payment, .. } => {
-                if let Operation::Spell { object, .. } = &payment.operation {
-                    spell = Some(*object);
+            PendingChoice::Pay { payment, .. } => match payment.owed.first() {
+                Some(CostComponent::Mana { .. } | CostComponent::TapPays { .. }) => {
+                    frame.waterbend = payment.waterbends();
                 }
-                match payment.owed.first() {
-                    Some(CostComponent::Mana { .. } | CostComponent::TapPays { .. }) => {
-                        frame.waterbend = payment.waterbends();
-                    }
-                    Some(CostComponent::Behold { .. }) => frame.decision = obligation::BEHOLD,
-                    _ => {}
-                }
-            }
-            PendingChoice::ChooseTargets { targeting, .. } => spell = Some(targeting.object),
+                Some(CostComponent::Behold { .. }) => frame.decision = obligation::BEHOLD,
+                _ => {}
+            },
             PendingChoice::DivideAmount {
                 slots,
                 next,
@@ -1043,20 +1049,25 @@ impl Game {
                     .chosen()
                     .get(slots[*next])
                     .map(|t| self.target_reference(*t, viewer));
-                if let DivisionParent::Spell(targeting) = parent.as_ref() {
-                    spell = Some(targeting.object);
-                }
             }
-            PendingChoice::SpellMode { object, .. } => spell = Some(*object),
             PendingChoice::AnnounceHybrid { .. } | PendingChoice::ActivationHybrid { .. } => {
                 frame.decision = obligation::ANNOUNCE_HYBRID;
             }
             _ => {}
         }
-        if !chosen_modes.is_empty() {
-            if let Some(object) = spell {
-                frame.program(&self.state[object].spell_effects_for_modes(&chosen_modes));
-            } else if let Some(activation) = pending.activation_program() {
+        if let Some((object, cast)) = self.pending_spell_cast() {
+            if !chosen_modes.is_empty() || cast.announced_costs.spliced().next().is_some() {
+                frame.program(
+                    &SpellProgram::new(
+                        cast.spell(&self.state[object]),
+                        &chosen_modes,
+                        &cast.announced_costs,
+                    )
+                    .effects(),
+                );
+            }
+        } else if !chosen_modes.is_empty() {
+            if let Some(activation) = pending.activation_program() {
                 frame.program(&activation.selected(&chosen_modes));
             }
         }

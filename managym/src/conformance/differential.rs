@@ -219,6 +219,7 @@ impl HistoryFold {
                 to,
                 controller,
                 discarded,
+                madness_fallback,
                 ..
             } => {
                 let left = from == Some(ZoneType::Battlefield);
@@ -271,7 +272,7 @@ impl HistoryFold {
                 if to == ZoneType::Graveyard {
                     self.graveyard.push((
                         object_id,
-                        GraveyardArrival::from_move(from, discarded),
+                        GraveyardArrival::from_move(from, discarded || madness_fallback),
                         partner,
                     ));
                     if from == Some(ZoneType::Library) {

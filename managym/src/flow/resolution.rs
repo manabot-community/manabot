@@ -1,4 +1,5 @@
 use super::history_reads::PlayerHistoryFact;
+use crate::flow::spell_program::SpellProgram;
 use crate::state::ability::{
     AbilitySet, CounterDestination, EntersUnder, InlineTrigger, ObjectClause, Program,
     TriggerCarrier,
@@ -1878,7 +1879,12 @@ impl Game {
         targets: Vec<ResolutionTarget>,
     ) {
         let object = spell.object;
-        let mut effects = self.state[object].spell_effects_for_modes(&spell.chosen_modes);
+        let program = SpellProgram::new(
+            &self.state[object],
+            &spell.chosen_modes,
+            &spell.announced_costs,
+        );
+        let mut effects = program.main_effects();
         // CR 702.174b: the promised opponent gets the gift before the
         // spell's other effects.
         if let Some(gift) = spell.announced_costs.gift_promised() {
@@ -1896,9 +1902,9 @@ impl Game {
                 },
             );
         }
-        let frame = EffectFrame {
+        let mut frame = EffectFrame {
             source_identity: source,
-            announced_costs: spell.announced_costs.without_grants(),
+            announced_costs: spell.announced_costs.for_copy(),
             x: i32::from(spell.x),
             chosen_value: spell
                 .spent
@@ -1911,6 +1917,27 @@ impl Game {
             },
             ..EffectFrame::for_stack(spell.controller, effects, targets)
         };
+        // CR 702.47: legality was checked for the entire spell. Execute
+        // each text in a fresh scope, retaining its local clause numbering.
+        // Only the last scope finishes the spell and moves its source.
+        for (offset, effects) in program.resolution_suffixes() {
+            let start = frame
+                .targets
+                .partition_point(|target| target.requirement < offset);
+            let mut local = frame.targets.split_off(start);
+            for target in &mut local {
+                target.requirement -= offset;
+            }
+            let next = EffectFrame {
+                source_identity: source,
+                announced_costs: frame.announced_costs.clone(),
+                x: frame.x,
+                spent: frame.spent.clone(),
+                completion: frame.completion,
+                ..EffectFrame::for_stack(spell.controller, effects, local)
+            };
+            frame.completion = FrameCompletion::Frame(Box::new(next));
+        }
         self.run_frame(frame);
     }
 
@@ -2312,9 +2339,12 @@ impl Game {
         copy_face: Option<&'a Object>,
     ) -> Cow<'a, [TargetRequirement]> {
         match stacked {
-            StackObject::Spell(spell) => copy_face
-                .unwrap_or_else(|| &self.state[spell.object])
-                .target_requirements_for_modes(&spell.chosen_modes),
+            StackObject::Spell(spell) => SpellProgram::new(
+                copy_face.unwrap_or_else(|| &self.state[spell.object]),
+                &spell.chosen_modes,
+                &spell.announced_costs,
+            )
+            .requirements(),
             StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
             StackObject::TriggeredAbility(trigger) => {
                 stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
@@ -3958,6 +3988,11 @@ impl Game {
                             face_down: *face_down && *to == ZoneType::Exile,
                             counters: counters.clone(),
                             library_departure,
+                            madness: (from == Some(ZoneType::Exile)
+                                && *to == ZoneType::Graveyard
+                                && source == Some(object)
+                                && self.resolving_madness(frame))
+                            .then_some(super::proposed_event::MadnessMove::Fallback),
                             discard: (from == Some(ZoneType::Hand) && *to == ZoneType::Graveyard)
                                 .then(|| DiscardCause::effect(frame)),
                             ..ZoneEntry::default()
@@ -7321,7 +7356,7 @@ impl Game {
         let departed = Departed::Spell(CopiableSpell {
             values,
             spell: SpellOnStack {
-                announced_costs: spell.announced_costs.without_grants(),
+                announced_costs: spell.announced_costs.for_copy(),
                 spent: spell.spent.without_mana(),
                 extra_entry_counters: None,
                 ..spell
@@ -7690,6 +7725,15 @@ impl Game {
         }
     }
 
+    fn resolving_madness(&self, frame: &EffectFrame) -> bool {
+        let FrameCompletion::Ability(id) = frame.completion else {
+            return false;
+        };
+        matches!(self.state.stack_objects.last(),
+            Some(StackObject::TriggeredAbility(trigger))
+                if trigger.id == id && matches!(stacked_trigger_rule(trigger).event, TriggerCarrier::Madness))
+    }
+
     fn select_triggering(&self, triggering: Option<Target>) -> Vec<ObjectId> {
         match triggering {
             Some(Target::Permanent(id)) => self.permanent_object(id).map_or_else(
@@ -7701,11 +7745,12 @@ impl Game {
                 },
                 |object| vec![object],
             ),
-            Some(
-                Target::GraveyardCard(object)
-                | Target::ExiledCard(object)
-                | Target::StackSpell(object),
-            ) => self.state.live(object).into_iter().collect(),
+            Some(Target::ExiledCard(object)) => {
+                self.state.discarded_card_now(object).into_iter().collect()
+            }
+            Some(Target::GraveyardCard(object) | Target::StackSpell(object)) => {
+                self.state.live(object).into_iter().collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -8043,6 +8088,9 @@ impl Game {
     /// card an "exile a card" cost made (CR 400.7j), or the paying
     /// appearance while it remains.
     pub(crate) fn paid_appearance(&self, object: ObjectId, how: How) -> Option<ObjectId> {
+        if how == How::Discarded {
+            return self.state.paid_discard(object);
+        }
         if self.object_lki(object).is_some() {
             return Some(object);
         }

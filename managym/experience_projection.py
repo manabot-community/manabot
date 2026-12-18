@@ -847,6 +847,7 @@ def stack_entries(
             "chosen_mode": entry.chosen_mode,
             "targets": stack_target_subjects(entry, by_id),
             "x": int(entry.x) or None,
+            "spliced_cards": entry.spliced_cards,
             "sneak_defender": by_id.get(entry.sneak_defender)
             if entry.sneak_defender is not None
             else None,

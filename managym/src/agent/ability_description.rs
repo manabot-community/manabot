@@ -239,6 +239,7 @@ fn trigger_description(
         }
         event => (
             match event {
+                TriggerCarrier::Madness => Some("Madness".into()),
                 TriggerCarrier::Delayed => Some("delayed ability".into()),
                 TriggerCarrier::DungeonRoom(dungeon, room) => {
                     dungeon.room(room).map(|room| room.name.into())
@@ -6177,6 +6178,7 @@ pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
         PlayKeyword::Suspend => "suspend",
         PlayKeyword::Surge => "surge",
         PlayKeyword::Retrace => "retrace",
+        PlayKeyword::Madness => "madness",
         PlayKeyword::Aftermath => "aftermath",
         PlayKeyword::Plot => "plot",
         PlayKeyword::Harmonize => "harmonize",

@@ -1161,10 +1161,17 @@ describe('stack provenance', () => {
   it.each([
     ['Warp', 'warp'], ['Evoke', 'evoke'], ['Escape', 'escape'], ['Foretold', 'foretold'],
     ['Harmonize', 'harmonize'], ['Surge', 'surge'], ['BeamMeUp', 'beam me up'], ['Disturb', 'disturb'],
-    ['Dash', 'dash'], ['Suspend', 'suspend'], ['Mayhem', 'mayhem'], ['Adventure', 'adventure'],
+    ['Dash', 'dash'], ['Suspend', 'suspend'], ['Mayhem', 'mayhem'], ['Madness', 'madness'], ['Adventure', 'adventure'],
     ['Sneak', 'sneak'], ['Prepared', 'prepare spell'], ['Flashback', 'flashback'],
   ])('names %s from cast provenance alone', (cast_with, label) => {
     expect(stackProvenance({ ...spell, cast_with })).toEqual([label]);
+  });
+
+  it('keeps splice order and repeated names on the original spell', () => {
+    const spliced_cards = ["Goryo's Vengeance", 'Through the Breach', 'Through the Breach'];
+    expect(stackProvenance({ ...spell, spliced_cards })).toEqual([
+      "spliced Goryo's Vengeance → Through the Breach → Through the Breach",
+    ]);
   });
 
   it('names the defender a sneaked creature will attack', () => {

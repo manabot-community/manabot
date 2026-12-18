@@ -86,6 +86,12 @@ pub(crate) enum Rebound {
     Exiled,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) enum MadnessMove {
+    Exile,
+    Fallback,
+}
+
 /// How a card enters its new zone.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct ZoneEntry {
@@ -93,6 +99,8 @@ pub(crate) struct ZoneEntry {
     pub chosen: Option<Arc<crate::state::permanent::ValueChoice>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub discard: Option<DiscardCause>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub madness: Option<MadnessMove>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cast_from: Option<ZoneType>,
     /// The resolving Adventure proposes a graveyard move. Only its own
@@ -416,6 +424,7 @@ impl ZoneEntry {
             entry.library_end = self.library_end;
         }
         entry.discard = self.discard;
+        entry.madness = self.madness;
         entry.library_departure = self.library_departure;
         entry
     }
@@ -836,13 +845,14 @@ pub(crate) enum CandidateEffect {
     AdventureExile,
     /// CR 702.88a: the resolving rebound spell is exiled, then recast at its owner's next upkeep.
     ReboundExile,
+    MadnessExile,
 }
 
 impl CandidateEffect {
     pub(crate) fn declared(&self) -> Option<&ReplacementEffect> {
         match self {
             Self::Declared(effect) => Some(effect),
-            Self::AdventureExile | Self::ReboundExile => None,
+            Self::AdventureExile | Self::ReboundExile | Self::MadnessExile => None,
         }
     }
 }
@@ -854,6 +864,9 @@ impl serde::Serialize for CandidateEffect {
             Self::Declared(effect) => effect.serialize(serializer),
             Self::AdventureExile => {
                 serializer.serialize_unit_variant("ReplacementEffect", 0, "AdventureExile")
+            }
+            Self::MadnessExile => {
+                serializer.serialize_unit_variant("ReplacementEffect", 0, "MadnessExile")
             }
             Self::ReboundExile => {
                 serializer.serialize_unit_variant("ReplacementEffect", 0, "ReboundExile")
@@ -1013,6 +1026,7 @@ impl ReplacementCandidate {
         let effect = match &self.effect {
             CandidateEffect::Declared(effect) => effect,
             CandidateEffect::AdventureExile => return "Exile on Adventure".into(),
+            CandidateEffect::MadnessExile => return "Exile with madness".into(),
             CandidateEffect::ReboundExile => return "Exile with rebound".into(),
         };
         match effect {
@@ -5004,6 +5018,19 @@ impl Game {
                 self.functioning_replacements(None)
             }));
         }
+        // CR 702.35a, 616.1f. Madness replaces only the graveyard move
+        // of a discard, even when another replacement preserves the discard.
+        if to == ZoneType::Graveyard && from == Some(ZoneType::Hand) && entry.discard.is_some() {
+            let face = self.state[object].retained_base().1;
+            if face.madness_cost().is_some() {
+                candidates.push(ReplacementCandidate::declared(
+                    object,
+                    face.replacement_effects.len() + 3,
+                    CandidateEffect::MadnessExile,
+                    false,
+                ));
+            }
+        }
         // An earlier entry replacement may supply the first counters. Entry
         // counters, including intrinsic loyalty, are placed by effects (CR 614.16).
         if let Some(entering) = entering.filter(|_| !entry.counters.is_empty()) {
@@ -5630,6 +5657,17 @@ impl Game {
                     // An exiled card takes no graveyard terms; a leftover
                     // one would make the proposal read as stale.
                     entry.resolved_spell = false;
+                }
+                return;
+            }
+            CandidateEffect::MadnessExile => {
+                if let ProposedEvent::ZoneMove {
+                    object_id, entry, ..
+                } = &mut pending.event
+                {
+                    entry.madness = Some(MadnessMove::Exile);
+                    pending.event =
+                        self.zone_move_proposal(*object_id, ZoneType::Exile, entry.clone());
                 }
                 return;
             }

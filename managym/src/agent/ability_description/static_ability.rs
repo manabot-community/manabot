@@ -235,6 +235,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             condition_text("spell", condition)
         ),
         StaticAbility::Plot(cost) => format!("Plot {}", cost_description(cost)),
+        StaticAbility::Madness(cost) => format!("Madness {}", cost_description(cost)),
         StaticAbility::Foretell(cost) => format!("Foretell {}", cost_description(cost)),
         StaticAbility::Companion(_) => "Companion".into(),
         StaticAbility::Morph(cost) => format!("Morph {}", cost_description(cost)),
@@ -490,6 +491,11 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                     format!("have overload {}", cost_description(cost))
                 }
             }
+        ),
+        StaticAbility::Splice { onto, cost } => format!(
+            "Splice onto {} {}",
+            predicate_description(onto, "spell"),
+            payment_description(cost)
         ),
         StaticAbility::SpellsHaveConspire { predicate } => format!(
             "{} you cast have conspire",

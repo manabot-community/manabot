@@ -18,6 +18,7 @@ pub(crate) mod slabs;
 pub(crate) mod tests;
 mod words;
 
+use crate::flow::spell_program::SpellProgram;
 use words::{AnswerLabel, AskTerm, TextTerm};
 
 #[cfg(feature = "python")]
@@ -615,6 +616,7 @@ impl Projection<'_> {
                     PendingChoice::Pay { player, .. }
                     | PendingChoice::FreeCastChoice { player, .. }
                     | PendingChoice::CastCostChoice { player, .. }
+                    | PendingChoice::Splice { player, .. }
                     | PendingChoice::HarmonizeTap { player, .. }
                     | PendingChoice::EmergeSacrifice { player, .. },
                 ) => Some(*player),
@@ -1054,9 +1056,15 @@ impl Projection<'_> {
                         card.definition_id
                     },
                     s.profile,
-                    &card.spell_effects_for_modes(&s.chosen_modes),
+                    &SpellProgram::new(card, &s.chosen_modes, &s.announced_costs).effects(),
                     s.leave_stack,
                 )?;
+                for (definition, _) in s.announced_costs.spliced() {
+                    self.nodes[node].programs.push(vec![
+                        TextTerm::Revealed.word(),
+                        (TokenKind::DefinitionRef as u16, definition.0 as i32),
+                    ]);
+                }
                 if s.flash_cleanup_sacrifice {
                     self.nodes[node].programs.push(fact(
                         TextTerm::CastWith,
@@ -1253,8 +1261,7 @@ impl Projection<'_> {
                 How::Discarded if !self.cards.contains_key(&paid.object) => self
                     .game
                     .state
-                    .zones
-                    .successor(paid.object)
+                    .paid_discard(paid.object)
                     .unwrap_or(paid.object),
                 _ => paid.object,
             };
@@ -1278,10 +1285,13 @@ impl Projection<'_> {
         if let Some(&node) = self.targets.get(&target) {
             return node;
         }
-        if let Target::GraveyardCard(object) | Target::ExiledCard(object) = target {
-            if let Some(&node) = self.cards.get(&object) {
-                return node;
-            }
+        let card = match target {
+            Target::GraveyardCard(object) => Some(object),
+            Target::ExiledCard(object) => self.game.state.discarded_card_now(object),
+            _ => None,
+        };
+        if let Some(&node) = card.and_then(|object| self.cards.get(&object)) {
+            return node;
         }
         // A reference can outlast the appearance it names.
         let reference = self.game.target_reference(target, self.viewer);

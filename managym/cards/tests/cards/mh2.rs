@@ -3088,3 +3088,36 @@ fn dress_down_stops_entry_triggers_but_allows_later_keyword_grants() {
         assert!(keywords(&s, angel).has(Keyword::Haste));
     }
 }
+
+#[test]
+fn blazing_rootwalla_casts_during_cleanup_and_pumps_once() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_activate, now, permanent_of, stack_spell_card, zone_of},
+        play::{activate, pass_until, resolve_top, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Blazing Rootwalla"]);
+    let card = move_to_hand(&mut s, "Blazing Rootwalla");
+    for _ in 0..7 {
+        move_to_hand(&mut s, "Forest");
+    }
+    s.advance_to_active_step(0, StepKind::Cleanup);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    select_card(&mut s, card);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    resolve_top(&mut s);
+    select_card(&mut s, card);
+    assert_eq!(stack_spell_card(&s, "Blazing Rootwalla"), now(&s, card));
+    settle(&mut s);
+    let lizard = permanent_of(&s, card).unwrap();
+    s.set_player_mana_pool(0, "RR");
+    activate(&mut s, lizard, 0);
+    settle(&mut s);
+    let c = s.game().characteristics(lizard);
+    assert_eq!((c.power, c.toughness), (3, 1));
+    assert!(!can_activate(&s, lizard));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.game().characteristics(lizard).power, 1);
+}

@@ -1,5 +1,52 @@
 [
   {
+    "key": "tor.basking_rootwalla",
+    "scryfall_id": "1a67768a-6cd9-4163-b941-752f29c87a8d",
+    "name": "Basking Rootwalla",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{G}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [{"Madness": "{0}"}],
+    "text_box": "{1}{G}: This creature gets +2/+2 until end of turn. Activate only once each turn.\nMadness {0} (If you discard this card, discard it into exile. When you do, cast it for its madness cost or put it into your graveyard.)"
+  },
+  {
+    "key": "tor.fiery_temper",
+    "scryfall_id": "918e46b7-cbca-4acf-8e83-94b5fcadcc49",
+    "name": "Fiery Temper",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "statics": [{"Madness": "{R}"}],
+    "text_box": "Fiery Temper deals 3 damage to any target.\nMadness {R} (If you discard this card, discard it into exile. When you do, cast it for its madness cost or put it into your graveyard.)"
+  },
+  {
     "key": "tor.grim_lavamancer",
     "scryfall_id": "5dd72697-24be-42c7-a6d9-a837bdbd4662",
     "name": "Grim Lavamancer",

@@ -3298,6 +3298,29 @@ plays. Cycling and suspend still require a card in hand.
   the stack.
 - **Foretell.** `StaticAbility::Foretell` is a hand special action that grants
   a later cast from exile.
+- **Madness** (CR 702.35). Use `"statics": [{"Madness": "{R}"}]` for Fiery
+  Temper or `"{0}"` for either Rootwalla. Only plain mana costs are supported.
+  Madness replaces a discard from hand to graveyard with face-up exile.
+  The discard still pays costs, counts for the turn and triggers abilities
+  such as Currency Converter. If Necrodominance applies first, the card
+  is already headed to exile and Madness no longer applies (CR 616.1e–f).
+
+  When Madness applies, its trigger goes above the spell paid for by the
+  discard, or waits for the discarding effect to finish. During cleanup it
+  creates a priority window and another cleanup step (CR 514.3a).
+  On resolution, `Effect::MayCast` offers that exact card for its madness
+  alternative cost (CR 702.35b) with normal targets, cost adjustments and
+  restrictions. The spell goes on the stack with `cast_with: "Madness"`. If
+  the owner declines or cannot cast, the card moves toward their graveyard
+  through normal replacements (CR 400.7k below); when it enters the graveyard
+  this way, it records `GraveyardArrival::Discarded` so Mayhem (CR 702.187b)
+  and other discard-tracking effects find it, whereas casting it with madness
+  first makes a separate object through the stack. Countering the trigger
+  leaves the card in exile. Neither a countered trigger nor a later appearance
+  grants permission to cast.
+
+  [Blazing Rootwalla](../managym/cards/data/mh2.json) ·
+  [Basking Rootwalla and Fiery Temper](../managym/cards/data/tor.json)
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Catalog validation limits `CastWindow.cost` to the costs available during
@@ -3455,6 +3478,76 @@ its trigger active — including on stack copies.
   improvise taps commit on selection, while delve reserves chosen graveyard
   cards and exiles them together in one batch when payment completes
   ([delve exile batching](#delve-exile-batching)).
+
+#### Splice
+
+Add `{"static": "Splice", "onto": <CardPredicate>, "cost": <PaymentCost>}` to a
+card's `statics` (CR 702.47a). Splice functions in the hand and adds the card's
+spell text and cost to a matching spell being cast rather than casting the
+spliced card itself.
+
+```jsonc
+// Through the Breach (Splice onto Arcane {2}{R}{R}, CR 702.47a)
+{
+  "statics": [
+    {
+      "static": "Splice",
+      "onto": {"subtype": "Arcane"},
+      "cost": {"Mana": "{2}{R}{R}"}
+    }
+  ]
+}
+```
+
+Casting Otherworldly Journey (`{1}{W}`, Instant — Arcane) while holding Through
+the Breach (`Splice onto Arcane {2}{R}{R}`) and Goryo's Vengeance (`Splice onto
+Arcane {2}{B}`) produces one spell on the stack. This example assumes a legal
+creature target on the battlefield, a targetable legendary creature card in
+your graveyard, and `{5}{W}{B}{R}{R}` available.
+
+1. **Single cast offer and ordered selection (CR 601.2b, 702.47a).** Priority
+   offers `CastSpell` once for Otherworldly Journey — splicing never duplicates
+   priority offers. After alternative, X, and other cast-cost choices settle,
+   if any unchosen physical card in hand has a matching `Splice` static whose
+   addition keeps the combined spell both targetable and payable, the engine
+   prompts for splice cards one at a time in resolution order (plus `Decline`
+   to stop adding). Each physical card can be chosen at most once (two separate
+   copies of the same card can both be spliced; the spell being cast is already
+   on the stack and cannot splice onto itself). Uncommitted picks stay private
+   to the caster while the prompt is open.
+2. **Simultaneous reveal and hand visibility (CR 701.20a, 702.47a–b).** When
+   the caster finishes splicing, all chosen cards are revealed simultaneously:
+   `CardRevealed` fires for each card, public hand knowledge records exact
+   multiplicity, and the cards stay in hand. Each revealed card remains visible
+   to all viewers while it stays in hand and the spliced spell stays on the
+   stack; if a revealed card leaves hand (for example, discarded to pay a cost),
+   its hand exposure ends while the spell keeps the spliced instructions.
+3. **Combined targeting and summed payment (CR 601.2c, 601.2f–h, 702.47d).**
+   The caster chooses targets for Otherworldly Journey and Goryo's Vengeance
+   together as independent target clauses of the single spell, then pays the
+   summed total cost (`{1}{W}` + `{2}{R}{R}` + `{2}{B}`) through the normal
+   payment flow in either automatic or manual mana mode.
+4. **Characteristics, observations, and copies (CR 702.47c, 702.47e, 707.10).**
+   On the stack, the spell keeps Otherworldly Journey's name, mana cost, mana
+   value, color, and source identity. `StackObject.spliced_cards` lists the
+   spliced card names in resolution order (`["Through the Breach", "Goryo's
+   Vengeance"]`); it is omitted when empty in Observation JSON and Experience,
+   and `StackObject.description` stays absent on spells. Copying the spell on
+   the stack copies its spliced cards in order with retargetable clauses and no
+   hand reveal reference. Leaving the stack discards the splice changes.
+5. **Isolated resolution segments (CR 608.2b, 702.47d).** At resolution,
+   Otherworldly Journey's instructions run first, followed by Through the
+   Breach and then Goryo's Vengeance. Each segment keeps its own resolution
+   bindings ("it", "that card", "if you do") so one segment cannot read a move
+   or selection from an earlier segment. If Goryo's Vengeance's graveyard target
+   becomes illegal before resolution while Otherworldly Journey's target stays
+   legal, the spell still resolves: Journey exiles its creature, Breach may put
+   a creature onto the battlefield with haste and its next-end-step sacrifice
+   trigger, and Goryo's Vengeance skips its illegal target without creating an
+   exile trigger. Through the Breach (`chk.through_the_breach`) and Goryo's
+   Vengeance (`bok.goryos_vengeance`) both guard haste and their exact-object
+   delayed sacrifice/exile triggers with `If(Moved)` so declining Breach or
+   preventing the move leaves no phantom trigger.
 
 ### Cost modifications
 
@@ -4353,7 +4446,8 @@ of Oblivion uses the same trigger to return a creature card of any mana value.
 The trigger remembers kicker if the Cleric dies in response. Exiling and
 returning the Cleric gives it a fresh entry, so it offers no second target.
 
-A spell copy keeps X, printed choices such as kicker, and the objects used
+A spell copy keeps X, printed choices such as kicker, spliced cards in chosen
+order (without keeping a hand reveal reference, CR 707.10), and the objects used
 to pay costs. A Fling copy uses the original sacrifice. A copied permanent
 spell carries those choices onto the battlefield. Copies omit spent mana
 and the grants that triggered Casualty or Conspire. Copying a spell on the
@@ -4406,7 +4500,8 @@ pub fn card_of(&self, object: ObjectId) -> Option<CardId>
 
 `GameState::live(id)` returns the id while it still names an object in a zone,
 and `ZoneManager::successor(id)` returns the object `id` became by its one next
-zone change while that object is still there (CR 400.7e, j). `GameState::card_id`
+zone change while that object is still there (CR 400.7e, j, and k when gated by
+`GameState::madness_fallbacks`). `GameState::card_id`
 reads which card an object is or was without checking that the object still
 exists. It serves a card outside the game (a sideboard is no zone), viewer
 captures of departed objects and stale cast grants; rules code that acts on a
@@ -4497,6 +4592,7 @@ crosses a zone change only as a field of it, with the rule that allows it:
 | CR 400.7g, h | a permission to cast a card, and the effect that granted it, find the spell on the stack | the grant holds the exact `ObjectId` in its permitted zone; casting returns the spell's `ObjectId`, and the spell records the zone it was cast from (`SpellOnStack.cast_from`) |
 | CR 400.7i | an effect that lets a land be played finds the land on the battlefield | the effect frame binds the arrivals when the entry batch completes, including after a replacement choice |
 | CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | follow the arrival through a result binding (`Moved`, `CreatedThisWay`), an exile link, or `Paid(How::Exiled)` for an exile cost. `ObjectSelector::This` does not follow a move made by its own ability. |
+| CR 400.7k | an effect, cost, or trigger that caused a Madness card to be discarded still finds it after the Madness trigger's fallback moves it from exile into a public zone | discard triggers bind the exiled arrival (`Target::ExiledCard`); `GameState::madness_fallbacks` records the fallback's face-up public-zone arrival (cleared when it departs), so `ZoneManager::successor` resolves that one hop for triggering-card and paid-discard readers (for example, Currency Converter exiling a declined Fiery Temper from the graveyard), and a graveyard fallback records `GraveyardArrival::Discarded` so Mayhem (`Green Goblin`) and `discarded_this_turn` observations find it; both stop if the card was cast, redirected away from the graveyard/public zone, or moved again |
 | CR 716.3d | resolving an Adventure can give its caster permission to cast the permanent spell from exile | the selected Adventure replacement grants access to the exact exile successor. Bilbo’s competing exile replacement creates no grant. |
 | [Tarkir: Dragonstorm release notes](https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-release-notes) | an Omen uses its own characteristics while casting and on the stack | Vizier permits Twinmaw Stormbrood from the library. Charring Bite resolves into its owner’s library and shuffles it. A counter or loss of its only target sends it to the graveyard. |
 | CR 111.12, 608.3f | a copy of a permanent spell becomes a token | the new object's kind |
@@ -4686,7 +4782,7 @@ type or color for that incarnation.
 
 CR 400.7a to c (effects and prevention applied to a permanent spell continuing
 on the permanent) carry nothing, because no supported effect applies to a
-spell. Madness and stickers (CR 400.7k, m) are not modeled.
+spell. Stickers (CR 400.7m) are not modeled.
 
 Each id handed across is itself an `ObjectId` and goes stale on the next move.
 A creature exiled "until this leaves the battlefield" that leaves exile and is
@@ -4732,8 +4828,11 @@ exile cost (`Toward::Delve`, `Toward::Forage`, or `Toward::GraveyardExile`),
 `PaymentReceipt` keeps the paying graveyard appearance before and after commit;
 `ObjectSelector::Paid` and post-cast `"Paid with:"` text follow that paying
 appearance to its immediate successor in exile through `Game::paid_appearance`
-(CR 400.7j). Otherwise `ObjectSelector::Paid` uses the paying appearance while
-still in a zone.
+(CR 400.7j). For a paid discard of a Madness card whose trigger's fallback
+moved it from exile into a public zone, paid-discard readers follow the exiled
+appearance one further hop through `ZoneManager::successor` gated by
+`GameState::madness_fallbacks` (CR 400.7k). Otherwise `ObjectSelector::Paid`
+uses the paying appearance while still in a zone.
 
 #### Names
 
@@ -5164,7 +5263,12 @@ its identity and `face_down` bit. Other viewers see the concealed exile count.
 from the printing in either column layout. A spell cast from a zone other than
 the hand carries `[CastFrom, <zone>]`, and a spell cast with a keyword
 alternative or permission carries `[CastWith, <keyword>]` (leaving `kicked`
-strictly for optional additional costs). Stack objects carry source power when their instructions
+strictly for optional additional costs). A spliced spell encodes its composed
+program (main effects followed by each spliced card's effects with independent
+target clauses) in both `card_frames` layouts, hides uncommitted splice picks
+from the opponent until simultaneous reveal, and exposes spliced card names in
+resolution order on `StackObject.spliced_cards` (omitted when empty;
+`description` stays absent on spells). Stack objects carry source power when their instructions
 read it, including last known power after a sacrifice. Activated abilities
 carry the paid amount when their effects read it.
 When the source has left the battlefield, its stacked activation carries any
@@ -5278,8 +5382,8 @@ the stack, all waiting and stacked triggers that refer to it share a
 `CopiableSpell` snapshot. Stack copies and reflexive triggers that carry
 the same context keep that snapshot. A resolving frame reads it from its
 stack entry. The last referring trigger releases it when it leaves, and
-`SpellLki` keeps the original mana payment and printed cost choices. It
-omits Casualty and Conspire grants.
+`SpellLki` keeps the original mana payment, printed cost choices, and spliced
+cards (without hand reveal references). It omits Casualty and Conspire grants.
 
 **Ability identity and use limits (CR 602.5b, 603).** An inherited trigger keeps
 the recipient as its source and carries the donor definition (`inherited_from`),
