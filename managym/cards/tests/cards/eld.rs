@@ -3165,7 +3165,142 @@ mod rankle_master_of_pranks {
         assert_eq!(s.game().state.players[0].life, lives[0] - 1);
         assert_eq!(s.game().state.players[1].life, lives[1] - 3 - 1);
     }
+
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::zone_of,
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind as Kind},
+        state::{game_object::{ObjectId, PlayerId}, zone::ZoneType},
+    };
+
+    /// Rankle attacks into an opponent with a Spider, with one extra card in
+    /// each hand, and stops at the mode choice.
+    fn at_modes() -> (crate::support::game::Scenario, ObjectId, ObjectId) {
+        let mut s = combat_priority_setup(&["Rankle, Master of Pranks", "Gray Ogre", "Giant Spider"]);
+        let rankle = s.force_permanent_on_battlefield(0, "Rankle, Master of Pranks");
+        clear_summoning_sickness(&mut s, rankle);
+        let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let theirs = force_new_card_in_hand(&mut s, 1, "Giant Spider");
+        force_new_card_in_hand(&mut s, 0, "Giant Spider");
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, rankle);
+        s.advance_to_step(StepKind::CombatDamage);
+        pass_until(&mut s, Kind::Modal);
+        (s, mine, theirs)
+    }
+
+    fn decline(s: &mut crate::support::game::Scenario) {
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .unwrap();
+        s.step_action(i);
+    }
+
+    /// Ruling 2019-10-04: you may choose zero modes.
+    #[test]
+    fn choosing_zero_modes_does_nothing() {
+        let (mut s, mine, theirs) = at_modes();
+        let lives = [s.game().state.players[0].life, s.game().state.players[1].life];
+        decline(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Hand));
+        assert_eq!(s.game().state.players[0].life, lives[0]);
+        assert_eq!(s.game().state.players[1].life, lives[1]);
+    }
+
+    /// Ruling 2019-10-04: a mode cannot be chosen twice, and the chosen modes
+    /// are offered only while unchosen ones remain.
+    #[test]
+    fn a_chosen_mode_is_not_offered_again() {
+        let (mut s, _, _) = at_modes();
+        choose_mode(&mut s, 1);
+        let again = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        assert!(!again);
+    }
+
+    /// Ruling 2019-10-04: the first mode is a simultaneous hidden discard
+    /// (the turn player picks first, then the other player, then both cards
+    /// are discarded together).
+    #[test]
+    fn each_player_picks_a_discard_before_either_card_is_discarded() {
+        let (mut s, mine, theirs) = at_modes();
+        choose_mode(&mut s, 0);
+        decline(&mut s);
+        pass_until(&mut s, Kind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        crate::support::play::select_card(&mut s, mine);
+        // The opponent now chooses; nothing has been discarded yet.
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand));
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        crate::support::play::select_card(&mut s, theirs);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+    }
+
+    /// Rulings 2019-10-04: chosen modes run in printed order, each completely
+    /// before the next, and a mode is performed even when some players are
+    /// unaffected (here the opponent controls no creature to sacrifice).
+    #[test]
+    fn modes_run_in_printed_order_discard_before_sacrifice() {
+        let (mut s, mine, theirs) = at_modes();
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, Kind::LookAndSelect);
+        // Discard (printed first) is asked before the sacrifice.
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand));
+        assert_eq!(s.battlefield_permanents_named(0, "Rankle, Master of Pranks").len(), 1);
+        crate::support::play::select_card(&mut s, mine);
+        crate::support::play::select_card(&mut s, theirs);
+        settle(&mut s);
+        // The sacrifice mode still ran: Rankle is the turn player's only
+        // creature and the opponent has none to sacrifice.
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+        assert!(s.battlefield_permanents_named(0, "Rankle, Master of Pranks").is_empty());
+    }
+
+    /// Ruling 2019-10-04: players choose creatures to sacrifice in turn
+    /// order and all chosen creatures are sacrificed at once.
+    #[test]
+    fn sacrifice_mode_lets_each_player_pick_before_any_creature_is_sacrificed() {
+        let mut s = combat_priority_setup(&["Rankle, Master of Pranks", "Gray Ogre", "Giant Spider"]);
+        let rankle = s.force_permanent_on_battlefield(0, "Rankle, Master of Pranks");
+        clear_summoning_sickness(&mut s, rankle);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spider = s.force_permanent_on_battlefield(1, "Giant Spider");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (ogre, spider) = (
+            crate::support::inspect::card_of(&s, ogre),
+            crate::support::inspect::card_of(&s, spider),
+        );
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, rankle);
+        s.advance_to_step(StepKind::CombatDamage);
+        pass_until(&mut s, Kind::Modal);
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, Kind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        crate::support::play::select_card(&mut s, ogre);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        crate::support::play::select_card(&mut s, spider);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, spider), Some(ZoneType::Graveyard));
+    }
 }
+
 
 mod food_cards {
     use crate::support::{
