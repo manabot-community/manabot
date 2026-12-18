@@ -4547,7 +4547,7 @@ fn oath_of_druids_replays_upkeep_players_target_and_reveal() {
         let mut restored = cold_restore(&env);
         let mut fork = env.fork().unwrap();
         crate::policy_input::tests::check_oath_decision(
-            env.fork().unwrap().fixture_game_mut(),
+            env.game.as_ref().unwrap(),
             PlayerId(active),
             choices,
         );

@@ -130,13 +130,11 @@ fn oath_of_druids_upkeep_player_chooses_opponent_and_may_reveal() {
 
 #[test]
 fn oath_of_druids_requires_strictly_more_creatures_at_placement() {
-    for (mine, theirs) in [(0, 0), (1, 1), (1, 0)] {
+    for seats in [&[][..], &[0, 1], &[1]] {
         let mut s = before_upkeep(1, false);
         s.force_permanent_on_battlefield(0, OATH);
-        for (seat, count) in [(1, mine), (0, theirs)] {
-            for _ in 0..count {
-                s.force_permanent_on_battlefield(seat, "Gray Ogre");
-            }
+        for &seat in seats {
+            s.force_permanent_on_battlefield(seat, "Gray Ogre");
         }
         s.advance_to_active_step(1, StepKind::Upkeep);
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);

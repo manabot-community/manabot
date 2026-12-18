@@ -2412,92 +2412,21 @@ targets, the split is forced. After placing the counters, the spell doubles
 the +1/+1 counters on each legal target.
 [Biogenic Upgrade definition](../managym/cards/data/rna.json)
 
-`TargetRequirement.chooser` (`TargetChooser`) sets who chooses a clause's
-targets, and `TargetRequirement.condition` adds a per-candidate predicate to a
-players-only first targeting clause. For example, Oath of Druids triggers on
-each player's upkeep (`"when": "BeginningOf", "step": "Upkeep", "whose":
-"AnyPlayer"`) and lets that upkeep player choose a target player who controls
-more creatures than they do:
+`TargetRequirement.chooser` sets who picks the targets (CR 115.4). Omit it for
+the controller, use `"opponent_chooses": true` for the controller's opponent
+([Diaochan](../managym/cards/data/ptk.json)), or use
+`"chooser": "TriggeringPlayer"` for the player fixed by a trigger. The chooser
+sees the private `PLACING_TRIGGER` frame. “You” and targeting restrictions
+still refer to the ability's controller (CR 109.5, 702.11b, 702.16b).
 
-```jsonc
-// Oath of Druids: each upkeep player chooses a target player who controls more
-// creatures than they do, then may reveal until a creature card.
-{
-  "effect": "TargetClause",
-  "requirement": {
-    "spec": {"players": "AnyPlayer"},
-    "min": 1,
-    "max": 1,
-    "chooser": "TriggeringPlayer",
-    "condition": {
-      "if": "Compare",
-      "left": {
-        "value": "Objects",
-        "of": {
-          "select": "Each",
-          "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
-          "controller": "TargetPlayer"
-        }
-      },
-      "op": "Gt",
-      "right": {
-        "value": "Objects",
-        "of": {
-          "select": "Each",
-          "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
-          "controller": "TriggeringPlayer"
-        }
-      }
-    }
-  },
-  "effects": [
-    {
-      "effect": "ForPlayer",
-      "player": "TriggeringPlayer",
-      "effects": [
-        {
-          "effect": "May",
-          "effects": [
-            {
-              "effect": "RevealUntil",
-              "predicate": {"card_type": "Creature"},
-              "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
-                {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
-              ]
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
-
-At announcement, the engine resolves the chooser from `TargetChooser`
-(`Controller` by default, `Opponent` on any spell or ability, or
-`TriggeringPlayer` on a triggered ability) and evaluates `condition` in the
-announcement frame with each candidate player bound as `TargetPlayer`. Under
-the strict `Gt` comparison above, the upkeep player is never offered
-themselves; if no player controls more creatures than they do, the trigger has
-no legal target and leaves the stack (CR 603.3d). When the acting chooser is
-not the trigger's controller, that chooser receives the placing-trigger
-continuation frame (`PLACING_TRIGGER`) while the waiting viewer sees no
-private continuation frames. Target legality (hexproof, protection, shroud)
-and `"You"` remain relative to the spell or ability's controller, not the
-chooser (CR 109.5, 702.11b, 702.16b): if Oath of Druids's controller has
-hexproof during an opponent's upkeep, the opponent can still target that
-controller, whereas protection from everything prevents targeting. Both
-target changes (CR 115.7) and resolution rechecks (CR 608.2b) evaluate
-`condition` against the trigger's original triggering player; if creature
-counts change before resolution so the target no longer qualifies, the trigger
-fizzles without offering the optional reveal.
-
-In authored JSON and serialized definitions, `TargetChooser` uses one engine
-field with preserved spellings: omit it for `Controller`, write
-`"opponent_chooses": true` for `Opponent` (as on
-[Diaochan, Artful Beauty](../managym/cards/data/ptk.json)), and write
-`"chooser": "TriggeringPlayer"` for `TriggeringPlayer`.
+[Oath of Druids](../managym/cards/data/exo.json) lets the upkeep player choose.
+Its `TargetRequirement.condition` compares creature counts with `Gt`, so only
+an opponent with more creatures qualifies. The upkeep player can target Oath's
+controller through hexproof, but protection from everything prevents it.
+With no legal target the trigger leaves the stack (CR 603.3d). Retargeting
+(CR 115.7) and resolution (CR 608.2b) compare current counts against the same
+upkeep player's count. If the target no longer qualifies, the upkeep player
+gets no reveal choice.
 
 | Object selector | Legal announced slots it reads |
 | --- | --- |
@@ -2585,17 +2514,10 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
-- `TargetRequirement.chooser` (`TargetChooser`) works on spells, triggered
-  abilities, and activated abilities for `Controller` (default, omitted) and
-  `Opponent` (authored and serialized as `"opponent_chooses": true`), and on
-  triggered abilities only for `TriggeringPlayer` (`"chooser":
-  "TriggeringPlayer"`), alongside `BoundController::TriggeringPlayer`
-  (CR 601.2c, 603.3d). In every mode, target legality and "you" stay relative
-  to the spell or ability's controller (CR 109.5, 702.11b).
-- `TargetRequirement.condition` requires a players-only `TargetSpec` on the
-  program's first targeting clause; each candidate is bound as `TargetPlayer`
-  in the announcement frame at announcement, retargeting (CR 115.7), and
-  resolution (CR 608.2b).
+- Use `TargetChooser::TriggeringPlayer` and `BoundController::TriggeringPlayer`
+  only in triggered abilities.
+- Put `TargetRequirement.condition` only on a players-only first clause.
+  Each legality check binds the candidate as `TargetPlayer`.
 
 ### Static and entry scopes
 
