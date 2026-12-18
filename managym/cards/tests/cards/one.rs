@@ -670,7 +670,7 @@ fn drivnod_doubles_a_batch_of_deaths_even_when_it_dies_too() {
 #[test]
 fn thrun_ignores_nongreen_opponent_spells_but_not_green_ones() {
     use crate::support::game::{five_color_setup, force_new_card_in_hand};
-    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use crate::support::play::cast_card;
     use managym::state::{card::Keyword, game_object::Target};
 
     let mut s = five_color_setup(&["Thrun, Breaker of Silence", "Lightning Bolt"]);
