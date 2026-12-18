@@ -3834,37 +3834,27 @@ fn targeting_this_turn_is_a_program_on_the_permanent_per_seat() {
     let own = vec![TextTerm::TargetedThisTurn.word()];
     let mut opponent = own.clone();
     opponent.extend(program(&false).unwrap());
-    let has = |game: &Game, card_frames: bool, wanted: &Vec<(u16, i32)>| {
-        let mut game = game.clone();
+    let check = |game: &mut Game, expected| {
         game.publish_action_space(game.priority_action_space(PlayerId(0)));
-        project_with_offer_limit(&game, usize::MAX, card_frames)
-            .unwrap()
-            .admit()
-            .unwrap()
-            .nodes
-            .iter()
-            .any(|node| node.programs.contains(wanted))
+        for card_frames in [false, true] {
+            let input = project_with_offer_limit(game, usize::MAX, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let targeted = [&own, &opponent].map(|program| {
+                input
+                    .nodes
+                    .iter()
+                    .any(|node| node.programs.contains(program))
+            });
+            assert_eq!(targeted, expected, "frames={card_frames}");
+        }
     };
-    for card_frames in [false, true] {
-        assert!(!has(&game, card_frames, &own), "frames={card_frames}");
-        assert!(!has(&game, card_frames, &opponent), "frames={card_frames}");
-    }
+    check(&mut game, [false, false]);
     game.state.turn.record_targeted(object, PlayerId(0));
-    for card_frames in [false, true] {
-        assert!(
-            has(&game, card_frames, &own),
-            "controller, frames={card_frames}"
-        );
-        assert!(!has(&game, card_frames, &opponent), "frames={card_frames}");
-    }
+    check(&mut game, [true, false]);
     game.state.turn.record_targeted(object, PlayerId(1));
-    for card_frames in [false, true] {
-        assert!(has(&game, card_frames, &own), "frames={card_frames}");
-        assert!(
-            has(&game, card_frames, &opponent),
-            "opponent, frames={card_frames}"
-        );
-    }
+    check(&mut game, [true, true]);
 }
 
 #[test]

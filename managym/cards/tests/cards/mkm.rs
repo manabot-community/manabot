@@ -1099,58 +1099,46 @@ fn no_more_lies_counters_unless_three_is_paid() {
     );
 }
 
-/// Steamcore Scholar draws two, then the discard is two cards unless one
-/// instant, sorcery or flying creature card is discarded instead. The
-/// optional discard offers only qualifying cards and may be declined.
-#[test]
-fn steamcore_scholar_discards_one_qualifying_card_or_two_cards() {
-    use crate::support::game::force_new_card_in_hand;
+fn scholar_discard<const N: usize>(hand: [&str; N]) -> (Scenario, [ObjectId; N]) {
+    use crate::support::game::{clear_hand, force_new_card_in_hand, pin_top};
     use crate::support::play::cast_card;
-    for pay in [true, false] {
-        let mut s = five_color_setup(&["Steamcore Scholar", "Lightning Bolt", "Gray Ogre"]);
-        s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-        let scholar = force_new_card_in_hand(&mut s, 0, "Steamcore Scholar");
-        cast_card(&mut s, scholar);
-        resolve_top(&mut s);
-        resolve_top(&mut s);
-        let before = s.zone_size(0, ZoneType::Graveyard);
-        let actions = s.action_space().actions.clone();
-        assert!(
-            matches!(actions.last(), Some(Action::Decline { .. })),
-            "{actions:?}"
-        );
-        assert!(
-            actions.len() < s.zone_size(0, ZoneType::Hand) + 1,
-            "non-qualifying cards are not offered: {actions:?}"
-        );
-        if pay {
-            s.step_action(0);
-            assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 1);
-        } else {
-            s.step_action(actions.len() - 1);
-            s.step_action(0);
-            s.step_action(0);
-            assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 2);
-        }
-    }
-}
 
-/// The two-card discard may take qualifying cards: Steamcore Scholar's
-/// controller can discard two instants instead of one.
-#[test]
-fn steamcore_scholar_may_discard_two_qualifying_cards() {
-    use crate::support::game::{clear_hand, force_new_card_in_hand};
-    use crate::support::play::cast_card;
-    let mut s = five_color_setup(&["Steamcore Scholar", "Lightning Bolt"]);
+    let mut deck = vec!["Steamcore Scholar", "Gray Ogre"];
+    deck.extend(hand);
+    let mut s = five_color_setup(&deck);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     clear_hand(&mut s, 0);
-    let first = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-    let second = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let cards = hand.map(|name| force_new_card_in_hand(&mut s, 0, name));
     let scholar = force_new_card_in_hand(&mut s, 0, "Steamcore Scholar");
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
     cast_card(&mut s, scholar);
     resolve_top(&mut s);
     resolve_top(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), N + 2);
+    (s, cards)
+}
+
+#[test]
+fn steamcore_scholar_may_discard_one_qualifying_card() {
+    for name in ["Lightning Bolt", "Serra Angel", "Divination"] {
+        let (mut s, [card]) = scholar_discard([name]);
+        assert!(
+            matches!(
+                s.action_space().actions.as_slice(),
+                [Action::SelectCard { object, .. }, Action::Decline { .. }] if *object == card
+            ),
+            "{name}: {:?}",
+            s.action_space()
+        );
+        select_card(&mut s, card);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+    }
+}
+
+#[test]
+fn steamcore_scholar_may_discard_two_qualifying_cards() {
+    let (mut s, [first, second]) = scholar_discard(["Lightning Bolt", "Lightning Bolt"]);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     select_card(&mut s, first);
     select_card(&mut s, second);
@@ -1158,60 +1146,16 @@ fn steamcore_scholar_may_discard_two_qualifying_cards() {
     assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
 }
 
-/// A flying creature card is a qualifying discard, so it is the only card
-/// discarded; a nonflying creature is not offered.
 #[test]
-fn steamcore_scholar_may_discard_one_flying_creature() {
-    use crate::support::game::{clear_hand, force_new_card_in_hand};
-    use crate::support::play::cast_card;
-    let mut s = five_color_setup(&["Steamcore Scholar", "Serra Angel", "Gray Ogre"]);
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    clear_hand(&mut s, 0);
-    let angel = force_new_card_in_hand(&mut s, 0, "Serra Angel");
-    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    let scholar = force_new_card_in_hand(&mut s, 0, "Steamcore Scholar");
-    cast_card(&mut s, scholar);
-    resolve_top(&mut s);
-    resolve_top(&mut s);
-    let offered = s.action_space().actions.clone();
-    assert!(
-        !offered
-            .iter()
-            .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == ogre)),
-        "a nonflying creature does not qualify: {offered:?}"
-    );
-    let before = s.zone_size(0, ZoneType::Graveyard);
-    select_card(&mut s, angel);
-    assert_eq!(zone_of(&s, angel), Some(ZoneType::Graveyard));
-    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
-    assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 1);
-}
-
-/// With no qualifying card in hand the optional discard offers only Decline,
-/// and declining leaves the two-card discard, which takes both cards in hand.
-#[test]
-fn steamcore_scholar_discards_two_automatically_without_a_qualifying_card() {
-    use crate::support::game::{clear_hand, force_new_card_in_hand};
-    use crate::support::play::cast_card;
-    let mut s = five_color_setup(&["Steamcore Scholar", "Gray Ogre"]);
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    clear_hand(&mut s, 0);
-    let scholar = force_new_card_in_hand(&mut s, 0, "Steamcore Scholar");
-    cast_card(&mut s, scholar);
-    resolve_top(&mut s);
-    resolve_top(&mut s);
-    let before = s.zone_size(0, ZoneType::Graveyard);
-    assert!(
-        matches!(
-            s.action_space().actions.as_slice(),
-            [Action::Decline { .. }]
-        ),
-        "nothing qualifies: {:?}",
-        s.action_space()
-    );
+fn steamcore_scholar_must_discard_both_draws_without_a_qualifying_card() {
+    let (mut s, []) = scholar_discard([]);
+    assert!(matches!(
+        s.action_space().actions.as_slice(),
+        [Action::Decline { .. }]
+    ));
     s.step_action(0);
     s.step_action(0);
     s.step_action(0);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), 0, "both drawn cards left");
-    assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 2);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
 }
