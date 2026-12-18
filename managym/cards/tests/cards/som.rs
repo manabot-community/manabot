@@ -1819,3 +1819,48 @@ fn seachrome_coast_enters_untapped_with_up_to_two_other_lands() {
     fastland_taps_for("Seachrome Coast", 0, "W");
     fastland_taps_for("Seachrome Coast", 1, "U");
 }
+
+/// Lands entering together do not count each other (CR 614.12): Genesis Wave
+/// puts three fastlands onto the battlefield at once, and the existing lands
+/// alone decide whether they enter tapped.
+#[test]
+fn fastlands_simultaneous_entry_ignores_other_entering_lands() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, pin_top},
+        inspect::{has_action, tapped},
+        play::{cast_card, choose, choose_mode, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let fastlands = ["Blackcleave Cliffs", "Copperline Gorge", "Darkslick Shores"];
+    for (existing, tapped_expected) in [(0, false), (2, false), (3, true)] {
+        let mut s = five_color_setup(&[
+            "Genesis Wave",
+            "Blackcleave Cliffs",
+            "Copperline Gorge",
+            "Darkslick Shores",
+        ]);
+        for basic in ["Forest", "Island", "Swamp"].iter().take(existing) {
+            s.force_permanent_on_battlefield(0, basic);
+        }
+        s.set_player_mana_pool(0, "3GGG");
+        let top = pin_top(&mut s, &fastlands);
+        let wave = move_to_hand(&mut s, "Genesis Wave");
+        cast_card(&mut s, wave);
+        choose_mode(&mut s, 3);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        for card in top {
+            select_card(&mut s, card);
+        }
+        if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        for name in fastlands {
+            let [land] = s.battlefield_permanents_named(0, name)[..] else {
+                panic!("{name} entered with {existing} existing lands")
+            };
+            assert_eq!(tapped(&s, land), tapped_expected, "{name} with {existing}");
+        }
+    }
+}

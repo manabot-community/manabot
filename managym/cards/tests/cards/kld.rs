@@ -1884,3 +1884,36 @@ fn botanical_sanctum_enters_untapped_with_up_to_two_other_lands() {
     fastland_taps_for("Botanical Sanctum", 0, "G");
     fastland_taps_for("Botanical Sanctum", 1, "U");
 }
+
+/// Botanical Sanctum entering with another land at once ignores that land
+/// (CR 614.12): two existing lands keep both copies untapped.
+#[test]
+fn botanical_sanctum_simultaneous_entry_ignores_other_entering_lands() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::has_action,
+        play::{cast_card, choose, choose_mode, pass_until, select_card},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_setup(&["Genesis Wave", "Botanical Sanctum"]);
+    for basic in ["Forest", "Island"] {
+        s.force_permanent_on_battlefield(0, basic);
+    }
+    s.set_player_mana_pool(0, "2GGG");
+    let top = pin_top(&mut s, &["Botanical Sanctum", "Botanical Sanctum"]);
+    let wave = move_to_hand(&mut s, "Genesis Wave");
+    cast_card(&mut s, wave);
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    for card in top {
+        select_card(&mut s, card);
+    }
+    if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    let sanctums = s.battlefield_permanents_named(0, "Botanical Sanctum");
+    assert_eq!(sanctums.len(), 2);
+    assert!(sanctums.into_iter().all(|land| !tapped(&s, land)));
+}
