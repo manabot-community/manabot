@@ -1491,21 +1491,37 @@ fn get_lost_fizzles_and_creates_no_maps_when_its_target_is_gone() {
 }
 
 /// Bonehoard Dracosaur: each upkeep exiles two cards; a land makes a
-/// Dinosaur and a nonland makes a Treasure, once each.
+/// Dinosaur and a nonland makes a Treasure, once each however many were exiled.
 #[test]
-fn bonehoard_dracosaur_upkeep_exiles_two_and_rewards_each_kind_once() {
+fn bonehoard_dracosaur_upkeep_rewards_each_kind_once() {
     use crate::support::{
-        game::five_color_setup,
+        game::{five_color_setup, pin_top},
+        inspect::library,
         play::settle,
     };
     use managym::flow::turn::StepKind;
 
-    let mut s = five_color_setup(&["Bonehoard Dracosaur"]);
-    s.force_permanent_on_battlefield(0, "Bonehoard Dracosaur");
-    let library = crate::support::inspect::library(&s, 0).len();
-    s.advance_to_active_step(0, StepKind::Upkeep);
-    settle(&mut s);
-    assert_eq!(crate::support::inspect::library(&s, 0).len(), library - 2);
-    assert!(s.battlefield_permanents_named(0, "Dinosaur Token").len() <= 1);
-    assert!(s.battlefield_permanents_named(0, "Treasure Token").len() <= 1);
+    for (top, dinosaurs, treasures) in [
+        (["Forest", "Forest"], 1, 0),
+        (["Gray Ogre", "Gray Ogre"], 0, 1),
+        (["Forest", "Gray Ogre"], 1, 1),
+    ] {
+        let mut s = five_color_setup(&["Bonehoard Dracosaur", "Forest", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Bonehoard Dracosaur");
+        pin_top(&mut s, &top);
+        let before = library(&s, 0).len();
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), before - 2, "{top:?}");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Dinosaur Token").len(),
+            dinosaurs,
+            "{top:?}"
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            treasures,
+            "{top:?}"
+        );
+    }
 }

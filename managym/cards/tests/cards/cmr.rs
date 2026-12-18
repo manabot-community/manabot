@@ -900,3 +900,33 @@ fn opposition_agent_preserves_mandatory_and_alternative_cast_costs() {
     assert_eq!(zone_of(&s, blue), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
+
+/// Hullbreacher replaces an opponent's draws except the first of their draw
+/// step with a Treasure for Hullbreacher's controller (CR 614.1a), and draws
+/// of its own controller are untouched.
+#[test]
+fn hullbreacher_turns_extra_opponent_draws_into_treasures_for_its_controller() {
+    use crate::support::{
+        game::five_color_setup, inspect::hand, play::enter_and_settle,
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    let mut s = five_color_setup(&["Hullbreacher"]);
+    enter_and_settle(&mut s, "Hullbreacher");
+    let own = hand(&s, 0).len();
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    assert_eq!(hand(&s, 0).len(), own + 1, "its controller draws normally");
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    let theirs = hand(&s, 1).len();
+    s.game_mut().draw_cards(PlayerId(1), 2);
+    assert_eq!(hand(&s, 1).len(), theirs, "upkeep draws are replaced");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+    assert!(s.battlefield_permanents_named(1, "Treasure Token").is_empty());
+
+    s.advance_to_active_step(1, StepKind::Draw);
+    assert_eq!(hand(&s, 1).len(), theirs + 1, "the draw step's first draw");
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    assert_eq!(hand(&s, 1).len(), theirs + 1, "a second draw that step");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
+}

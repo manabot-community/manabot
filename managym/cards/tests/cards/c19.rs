@@ -422,7 +422,8 @@ fn bone_miser_discard_cost_triggers_above_the_spell_and_is_not_a_mana_ability() 
     assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
 }
 
-/// Anje's Ravager: attacking discards the whole hand and then draws three.
+/// Anje's Ravager: attacking discards the whole hand and then draws three,
+/// even when the hand was empty.
 #[test]
 fn anjes_ravager_discards_its_hand_then_draws_three() {
     use crate::support::{
@@ -432,13 +433,51 @@ fn anjes_ravager_discards_its_hand_then_draws_three() {
     };
     use managym::flow::turn::StepKind;
 
-    let mut s = five_color_setup(&["Anje's Ravager", "Gray Ogre", "Gray Ogre"]);
-    let ravager = s.force_permanent_on_battlefield(0, "Anje's Ravager");
-    clear_summoning_sickness(&mut s, ravager);
-    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, ravager);
-    settle(&mut s);
-    assert_eq!(hand(&s, 0).len(), 3);
+    for held in [2, 0] {
+        let mut s = five_color_setup(&["Anje's Ravager", "Gray Ogre"]);
+        let ravager = s.force_permanent_on_battlefield(0, "Anje's Ravager");
+        clear_summoning_sickness(&mut s, ravager);
+        for _ in 0..held {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ravager);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 3, "held {held}");
+    }
+}
+
+/// Anje's Ravager discarded to Thrill of Possibility goes to exile and may be
+/// cast for its madness cost {1}{R}; declining puts it into the graveyard.
+#[test]
+fn anjes_ravager_madness_casts_for_its_madness_cost_or_falls_to_the_graveyard() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{offer_labels, zone_of},
+        play::{cast, choose, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    for decline in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Anje's Ravager", "Thrill of Possibility"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Anje's Ravager");
+        s.set_player_mana_pool(0, "3RR");
+        cast(&mut s, "Thrill of Possibility");
+        select_card(&mut s, card);
+        spend_colorless(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        resolve_top(&mut s);
+        assert!(offer_labels(&s)
+            .iter()
+            .any(|l| l.contains("Anje's Ravager") && l.contains("madness")));
+        if decline {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        } else {
+            select_card(&mut s, card);
+            resolve_top(&mut s);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, "Anje's Ravager").len(), 1);
+        }
+    }
 }

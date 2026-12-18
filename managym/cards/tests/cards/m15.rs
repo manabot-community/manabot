@@ -172,15 +172,19 @@ mod stoke_the_flames {
     }
 }
 
-/// Goblin Rabblemaster: a hasty Goblin arrives at the beginning of combat,
-/// and the attack trigger adds +1/+0 for each other attacking Goblin.
+/// Goblin Rabblemaster: a hasty Goblin arrives at the beginning of combat and
+/// must attack, other Goblins are forced to attack but Rabblemaster itself is
+/// not, and its attack trigger adds +1/+0 for each other attacking Goblin.
 #[test]
-fn goblin_rabblemaster_makes_a_goblin_and_grows_with_attacking_goblins() {
+fn goblin_rabblemaster_forces_goblins_and_grows_with_attacking_goblins() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},
-        play::{attack_with_group, settle},
+        play::settle,
     };
-    use managym::flow::turn::StepKind;
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+    };
 
     let mut s = five_color_setup(&["Goblin Rabblemaster"]);
     let master = s.force_permanent_on_battlefield(0, "Goblin Rabblemaster");
@@ -189,9 +193,33 @@ fn goblin_rabblemaster_makes_a_goblin_and_grows_with_attacking_goblins() {
     settle(&mut s);
     let goblins = s.battlefield_permanents_named(0, "Goblin Token");
     assert_eq!(goblins.len(), 1);
+    let token = goblins[0];
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    // The token must attack (CR 508.1d); Rabblemaster may join it.
-    attack_with_group(&mut s, &[master, goblins[0]]);
+    // Attackers are offered one creature at a time.
+    let (mut master_may_stay, mut token_may_stay) = (false, false);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        for a in &s.action_space().actions {
+            if let Action::DeclareAttacker {
+                permanent,
+                attack: None,
+                ..
+            } = a
+            {
+                master_may_stay |= *permanent == master;
+                token_may_stay |= *permanent == token;
+            }
+        }
+        let attack = s.action_space().actions.iter().position(|a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. }
+                if *permanent == master || *permanent == token)
+        });
+        match attack {
+            Some(i) => s.step_action(i),
+            None => s.decline_attack(),
+        }
+    }
+    assert!(master_may_stay, "Rabblemaster itself may stay home");
+    assert!(!token_may_stay, "the Goblin attacks if able");
     settle(&mut s);
     assert_eq!(s.game().characteristics(master).power, 3);
 }
