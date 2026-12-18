@@ -7,8 +7,8 @@ use crate::support::{
     },
     inspect::{counters, library, permanent_named, zone_of},
     play::{
-        cast, cast_card, cast_owned, choose_mode, command, pay_or_decline, resolve_top, select_card,
-        selection_command, settle, spend_colorless,
+        cast, cast_card, cast_owned, choose_mode, command, pay_or_decline, resolve_top,
+        select_card, selection_command, settle, spend_colorless,
     },
 };
 use managym::{
@@ -3046,15 +3046,16 @@ mod emberheart_challenger {
             .state
             .stack_objects
             .iter()
-            .find(|object| {
-                matches!(object, managym::state::stack_object::StackObject::Spell(_))
-            })
+            .find(|object| matches!(object, managym::state::stack_object::StackObject::Spell(_)))
             .unwrap()
             .as_target();
         s.set_player_mana_pool(0, "RR");
         cast(&mut s, "Fork");
         assert!(s.choose_target(growth));
-        assert!(!exiled(&s, top[0]), "the original never targeted Challenger");
+        assert!(
+            !exiled(&s, top[0]),
+            "the original never targeted Challenger"
+        );
         while s.action_space().kind != ActionSpaceKind::ChooseTarget {
             order_triggers(&mut s);
             if s.action_space().kind != ActionSpaceKind::ChooseTarget {
@@ -3070,7 +3071,8 @@ mod emberheart_challenger {
     /// targeting it again triggers Valiant again within the same turn.
     #[test]
     fn a_blinked_challenger_triggers_again() {
-        let mut s = five_color_setup(&[NAME, "Giant Growth", "Ephemerate", "Gray Ogre", "Craw Wurm"]);
+        let mut s =
+            five_color_setup(&[NAME, "Giant Growth", "Ephemerate", "Gray Ogre", "Craw Wurm"]);
         let challenger = s.force_permanent_on_battlefield(0, NAME);
         let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre", "Craw Wurm"]);
         pump(&mut s, challenger);

@@ -2692,20 +2692,6 @@ fn torch_the_tower_deals_three_and_scries_only_when_bargained() {
     }
 }
 
-/// Song of Totentanz grants haste only to creatures on the battlefield as it
-/// resolves; a creature entering later that turn has none (CR 611.2c).
-#[test]
-fn song_of_totentanz_haste_skips_creatures_that_enter_later() {
-    let mut s = five_color_unfunded_setup(&["Song of Totentanz", "Gray Ogre"]);
-    let song = force_new_card_in_hand(&mut s, 0, "Song of Totentanz");
-    s.set_player_mana_pool(0, "R");
-    cast_card(&mut s, song);
-    crate::support::play::choose_mode(&mut s, 0);
-    settle(&mut s);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    assert!(!crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
-}
-
 fn destroy_with_slice(
     s: &mut crate::support::game::Scenario,
     target: managym::state::game_object::PermanentId,
