@@ -792,4 +792,66 @@ mod priest_of_forgotten_gods {
         assert_eq!(s.game().state.players[1].life, life - 2);
         assert_eq!(hand(&s, 0).len(), cards + 1);
     }
+
+    fn priest_with_fodder() -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Priest of Forgotten Gods", "Gray Ogre", "Hill Giant"]);
+        let priest = s.force_permanent_on_battlefield(0, "Priest of Forgotten Gods");
+        clear_summoning_sickness(&mut s, priest);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "");
+        s
+    }
+
+    /// Ruling 2019-01-25: with no targets chosen the ability still resolves for
+    /// {B}{B} and a card; because it can have targets it is not a mana ability, so
+    /// the mana arrives only after it resolves off the stack.
+    #[test]
+    fn it_can_be_activated_without_targets_and_uses_the_stack() {
+        let mut s = priest_with_fodder();
+        let priest = s.battlefield_permanents_named(0, "Priest of Forgotten Gods")[0];
+        let cards = hand(&s, 0).len();
+        activate(&mut s, priest, 0);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        crate::support::play::select_cost_cards(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        assert_eq!(
+            managym::agent::observation::Observation::for_player(
+                s.game(),
+                managym::state::game_object::PlayerId(0)
+            )
+            .stack_objects
+            .len(),
+            1,
+            "the ability is on the stack"
+        );
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+    }
+
+    /// Ruling 2019-01-25: a targeted player with no creature to sacrifice still
+    /// loses 2 life.
+    #[test]
+    fn a_target_without_creatures_still_loses_two_life() {
+        let mut s = priest_with_fodder();
+        let priest = s.battlefield_permanents_named(0, "Priest of Forgotten Gods")[0];
+        let life = s.game().state.players[1].life;
+        activate(&mut s, priest, 0);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        assert!(s.choose_target(managym::state::game_object::Target::Player(
+            managym::state::game_object::PlayerId(1)
+        )));
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].life, life - 2);
+    }
 }
