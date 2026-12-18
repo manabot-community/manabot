@@ -1268,7 +1268,7 @@ it, so later abilities can read those unspent units. Once mana abilities
 finish, the payer can delve a card that a chosen sacrifice or discard puts
 into their graveyard. Printed graveyard exiles are chosen after spending
 mana, so they can include a card sacrificed for mana. All reserved graveyard
-exiles (delve, forage and printed costs) commit in [one batch](../docs/engine.md#delve-exile-batching)
+exiles (delve, forage, collect evidence and printed costs) commit in [one batch](../docs/engine.md#delve-exile-batching)
 when payment completes. The receipt records each paying object, its contribution,
 mana spent with its origin and rider, and life paid. The spell, its resolution
 and the entering permanent's triggers share that receipt. An activated
@@ -1323,14 +1323,17 @@ Spell costs on `PrintedCharacteristics` separate the three Comprehensive Rules
 layers:
 
 - **`alternative_costs: Vec<AlternativeCost>` (CR 118.9)** — mutually exclusive
-  replacements for the mana cost (`Pay { cost, condition }`, `Evoke`, `Sneak`,
-  `WebSlinging`, `Cleave`, `Overload`), plus battlefield grants via
+  replacements for the mana cost (`Pay { cost, condition }`, `Evoke`, `Bestow`,
+  `Sneak`, `WebSlinging`, `Cleave`, `Overload`), plus battlefield grants via
   `StaticAbility::SpellsHaveAlternative`. For example, Force of Negation uses
   `AlternativeCost::Pay` with `PaymentCost::ExileFromHand` and
   `Condition::not(Condition::YourTurn)`; Blasphemous Edict uses
   `AlternativeCost::Pay` with `PaymentCost::Mana({B})` and a 13-creature
   condition; Leonardo, Leader in Blue uses `AlternativeCost::Sneak({3}{W}{W})`
-  and checks `Condition::CastWithKeyword(PlayKeyword::Sneak)`.
+  and checks `Condition::CastWithKeyword(PlayKeyword::Sneak)`; Detective's
+  Phoenix uses `AlternativeCost::Bestow` with `{R}` and
+  `PaymentCost::CollectEvidence(6)` paired with a `PlayFace::BestowOnly`
+  graveyard permission.
 - **`additional_costs: Vec<AdditionalCost>` (CR 118.8)** — mandatory and
   optional additive costs (`Pay`, `Kicker`, `Optional`, `FlashSurcharge`,
   `Replicate`, `Bargain`, `Gift`) that still compose with any chosen
@@ -1345,7 +1348,7 @@ waiver records `CastAlternative::Free`, still asks kicker (recording a printed
 offers a second alternative such as cleave, web-slinging, or sneak on spells
 that have one (CR 118.9a). `CastChoices` enforces that exclusivity with one
 `alternative: Option<CastAlternative>` field (`Free`, `Permission`, `Warp`,
-`Cost(usize)`, `TextSwap(Cleave | Overload)`), written only through
+`Cost(usize)`, `TextSwap(Cleave | Overload | Bestow)`), written only through
 `CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
 alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
@@ -1370,10 +1373,13 @@ with `revealed: None` (CR 707.10).
 
 `AlternativeCost` answers `mana()`, `nonmana()`, `condition()`, and
 `keyword()` (matching `PlayCost::nonmana()` for permission-granted alternatives
-such as graveyard sneak), so casting flow never branches on printed keyword
+such as graveyard sneak), and `Game::chosen_alternative` resolves both
+`CastAlternative::Cost` and `CastAlternative::TextSwap` through the same
+`AlternativeCost` value, so casting flow never branches on printed keyword
 variants. `Game::spell_cost_branches` compiles cost components including
 chosen alternative non-mana costs (`PaymentCost::ExileFromHand`,
-`web_slinging_return()`, `sneak_return()`), permission extras, mandatory
+`PaymentCost::CollectEvidence`, `web_slinging_return()`, `sneak_return()`),
+permission extras, mandatory
 `AdditionalCost::Pay`, announced printed additional costs iterated from
 `AnnouncedCosts::printed()`, matched `CostGrant` entries for casualty and
 conspire, and splice costs. For each entry in `AnnouncedCosts::spliced()`,
@@ -1391,13 +1397,16 @@ receipt's `cast_with` (propagating through stack copies and
 `PrintedCharacteristics::kicked_cost` strictly from optional additional costs
 (never alternative costs or flash surcharges). Optional waterbend labels as
 `"optional cost"`.
-[Spell costs](../docs/engine.md#spell-costs) · [Splice](../docs/engine.md#splice) · [Casting rules](../docs/engine.md#zone-changes)
+[Spell costs](../docs/engine.md#spell-costs) · [Bestow and collect evidence](../docs/engine.md#bestow-and-collect-evidence) · [Splice](../docs/engine.md#splice) · [Casting rules](../docs/engine.md#zone-changes)
 
-Alternative costs (`AlternativeCost::Pay` and keyword return constructors) and
+Alternative costs (`AlternativeCost::Pay`, `Evoke`, `Bestow`, and keyword return constructors) and
 mandatory or optional additional costs (`AdditionalCost::Pay`, `Kicker`,
 `Optional`) share the `PaymentCost` vocabulary an activation uses: "sacrifice a
 creature" is `Sacrifice`, "exile a blue card from your hand" is
-`ExileFromHand` (excluding the spell being cast), "discard a
+`ExileFromHand` (excluding the spell being cast), "collect evidence N" is
+`CollectEvidence(n)` (reserving graveyard cards other than the spell being cast
+until their combined mana value reaches `n`, allowing extra cards before
+`Action::PayCost`, and exiling the reserved batch together), "discard a
 card" is `Discard` (every card in hand but the spell being cast), "waterbend
 {X}" is `Waterbend { x: 1, .. }` with its {X} announced with the spell's,
 "pay X life" is `LifeValue(Box::new(EffectValue::X))`, owed and announced
