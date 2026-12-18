@@ -2976,3 +2976,115 @@ fn bone_shards_additional_cost_cannot_be_responded_to() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
 }
+
+/// <https://www.cranial-insertion.com/article/3738#q6>
+/// The level symbol itself is lost before
+/// it can grant protection in layer 6 or set base P/T in layer 7b.
+#[test]
+fn dress_down_suppresses_hexdrinker_in_either_timestamp_order() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{counters_of, has_action, library, observed},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    for dress_first in [false, true] {
+        for (level, pt, quality) in [(3, (4, 4), "instant"), (8, (6, 6), "everything")] {
+            let mut s = five_color_setup(&["Hexdrinker", "Dress Down", "Lightning Bolt"]);
+            let place_snake = |s: &mut Scenario| {
+                let snake = s.force_permanent_on_battlefield(0, "Hexdrinker");
+                set_counters(s, snake, CounterKind::Level, level);
+                snake
+            };
+            let cast_dress = |s: &mut Scenario| {
+                let dress = cast(s, "Dress Down");
+                let before = library(s, 0).len();
+                spend_colorless(s);
+                settle(s);
+                assert_eq!(library(s, 0).len(), before - 1);
+                dress
+            };
+            let (snake, dress) = if dress_first {
+                let dress = cast_dress(&mut s);
+                (place_snake(&mut s), dress)
+            } else {
+                let snake = place_snake(&mut s);
+                assert_eq!(s.game().characteristics(snake).pt(), pt);
+                (snake, cast_dress(&mut s))
+            };
+            let level_up = |a: &Action| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == snake);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert_eq!(counters_of(&s, snake, CounterKind::Level), level);
+            assert_eq!(s.game().characteristics(snake).pt(), (2, 1));
+            assert!(observed(&s, snake).protection_from.is_empty());
+            assert!(!has_action(&s, level_up));
+
+            let mut bolt = s.clone();
+            cast(&mut bolt, "Lightning Bolt");
+            assert!(bolt.choose_target(Target::Permanent(snake)));
+            settle(&mut bolt);
+            assert!(bolt.game().state.permanents[snake].is_none());
+
+            s.advance_to_active_step(0, StepKind::End);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, dress), Some(ZoneType::Graveyard));
+            assert_eq!(counters_of(&s, snake, CounterKind::Level), level);
+            assert_eq!(s.game().characteristics(snake).pt(), pt);
+            assert_eq!(observed(&s, snake).protection_from, [quality]);
+            s.advance_to_active_step(0, StepKind::Main);
+            s.set_player_mana_pool(0, "1");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(has_action(&s, level_up));
+        }
+    }
+}
+
+#[test]
+fn dress_down_flashed_during_end_step_waits_for_opponents_end_step() {
+    use crate::support::play::{cast, settle};
+
+    let mut s = five_color_setup(&["Dress Down"]);
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "1U");
+    let dress = cast(&mut s, "Dress Down");
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(zone_of(&s, dress), Some(ZoneType::Battlefield));
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, dress), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn dress_down_stops_entry_triggers_but_allows_later_keyword_grants() {
+    use crate::support::{
+        game::until_end_of_turn,
+        inspect::{keywords, permanent_of},
+        play::enter_and_settle,
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    for suppressed in [false, true] {
+        let mut s = five_color_setup(&["Dress Down", "Inspiring Overseer"]);
+        if suppressed {
+            s.force_permanent_on_battlefield(0, "Dress Down");
+        }
+        let life = s.game().state.players[0].life;
+        let card = enter_and_settle(&mut s, "Inspiring Overseer");
+        let angel = permanent_of(&s, card).unwrap();
+        assert_eq!(
+            s.game().state.players[0].life,
+            life + if suppressed { 0 } else { 1 }
+        );
+        assert_eq!(keywords(&s, angel).has(Keyword::Flying), !suppressed);
+        until_end_of_turn(
+            &mut s,
+            angel,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+        );
+        assert!(keywords(&s, angel).has(Keyword::Haste));
+    }
+}

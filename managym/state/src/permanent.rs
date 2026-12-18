@@ -164,6 +164,8 @@ pub enum CounterKind {
     Silver,
     /// No rules meaning of its own; cards count it (Chainsaw).
     Rev,
+    /// Level up adds these and level symbols count them (CR 702.87, CR 711).
+    Level,
 }
 
 impl CounterKind {
@@ -241,6 +243,7 @@ impl CounterKind {
             CounterKind::Valor => "valor",
             CounterKind::Influence => "influence",
             CounterKind::Silver => "silver",
+            CounterKind::Level => "level",
         }
     }
 
@@ -279,7 +282,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 71] = [
+    pub const ALL: [CounterKind; 72] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -351,6 +354,7 @@ impl CounterKind {
         CounterKind::Influence,
         CounterKind::Silver,
         CounterKind::Rev,
+        CounterKind::Level,
     ];
 }
 

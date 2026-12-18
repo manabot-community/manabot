@@ -3,7 +3,7 @@
 use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
 use crate::support::inspect::now;
 use crate::support::{
-    game::five_color_setup,
+    game::{five_color_setup, set_counters},
     inspect::{find_owned_card, has_action, offered_cards, offered_targets, zone_of},
     play::{activate, cast, choose, choose_mode, settle, target_opponent},
 };
@@ -18,6 +18,7 @@ use managym::{
     state::{
         game_object::{PlayerId, Target},
         mana::Mana,
+        permanent::CounterKind,
         zone::ZoneType,
     },
 };
@@ -662,9 +663,11 @@ fn winds_of_abandon_overload_trades_each_creature_for_a_land() {
         (SpellProfile::Front, 1),
         (SpellProfile::Swapped(TextSwap::Overload), 2),
     ] {
-        let mut s = five_color_unfunded_setup(&["Winds of Abandon", "Bear Cub", "Forest"]);
+        let mut s =
+            five_color_unfunded_setup(&["Winds of Abandon", "Bear Cub", "Forest", "Hexdrinker"]);
         let first = s.force_permanent_on_battlefield(1, "Bear Cub");
-        s.force_permanent_on_battlefield(1, "Bear Cub");
+        let snake = s.force_permanent_on_battlefield(1, "Hexdrinker");
+        set_counters(&mut s, snake, CounterKind::Level, 8);
         let own = s.force_permanent_on_battlefield(0, "Bear Cub");
         let winds = force_new_card_in_hand(&mut s, 0, "Winds of Abandon");
         s.set_player_mana_pool(0, "4WW");
@@ -686,9 +689,10 @@ fn winds_of_abandon_overload_trades_each_creature_for_a_land() {
             s.step_action(index);
         }
         settle(&mut s);
+        assert!(s.game().state.permanents[first].is_none());
         assert_eq!(
-            s.battlefield_permanents_named(1, "Bear Cub").len(),
-            2 - exiled
+            s.game().state.permanents[snake].is_some(),
+            profile.is_front()
         );
         assert!(s.game().state.permanents[own].is_some());
         let lands = s.battlefield_permanents_named(1, "Forest");
@@ -2367,4 +2371,211 @@ fn silent_clearing_pays_life_for_mana_and_sacrifices_to_draw() {
 #[test]
 fn waterlogged_grove_pays_life_for_mana_and_sacrifices_to_draw() {
     crate::support::play::check_horizon_land("Waterlogged Grove", "GU");
+}
+
+#[test]
+fn hexdrinker_levels_only_as_a_sorcery_even_past_the_last_symbol() {
+    use crate::support::inspect::{counters_of, observed};
+
+    let mut s = five_color_setup(&["Hexdrinker"]);
+    let snake = s.force_permanent_on_battlefield(0, "Hexdrinker");
+    let level_up =
+        |a: &Action| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == snake);
+    s.set_player_mana_pool(0, "10");
+    for level in 0..=9 {
+        let (pt, protection) = match level {
+            0..=2 => ((2, 1), vec![]),
+            3..=7 => ((4, 4), vec!["instant"]),
+            _ => ((6, 6), vec!["everything"]),
+        };
+        assert_eq!(counters_of(&s, snake, CounterKind::Level), level);
+        assert_eq!(s.game().characteristics(snake).pt(), pt);
+        assert_eq!(observed(&s, snake).protection_from, protection);
+        if level < 9 {
+            activate(&mut s, snake, 0);
+            crate::support::play::spend_colorless(&mut s);
+            assert!(!has_action(&s, level_up));
+            settle(&mut s);
+        }
+    }
+    assert!(has_action(&s, level_up));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&s, level_up));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "1");
+    s.pass_priority();
+    assert!(!has_action(&s, level_up));
+}
+
+#[test]
+fn hexdrinker_level_symbol_keeps_its_entry_timestamp_after_scale_up() {
+    let mut s = five_color_setup(&["Hexdrinker", "Scale Up"]);
+    let snake = s.force_permanent_on_battlefield(0, "Hexdrinker");
+    set_counters(&mut s, snake, CounterKind::Level, 7);
+    let scale = force_new_card_in_hand(&mut s, 0, "Scale Up");
+    s.set_player_mana_pool(0, "1G");
+    cast_profile(&mut s, scale, SpellProfile::Front);
+    assert!(s.choose_target(Target::Permanent(snake)));
+    settle(&mut s);
+    activate(&mut s, snake, 0);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(snake).pt(), (6, 4));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(snake).pt(), (6, 6));
+}
+
+#[test]
+fn hexdrinker_proliferates_both_counter_kinds_through_protection_but_not_class_levels() {
+    use crate::support::{
+        inspect::{card_of, counters, counters_of},
+        play::resolve_top,
+    };
+
+    let mut s = five_color_setup(&["Hexdrinker", "Ranger Class", "Yawgmoth, Thran Physician"]);
+    let snake = s.force_permanent_on_battlefield(0, "Hexdrinker");
+    let class = s.force_permanent_on_battlefield(0, "Ranger Class");
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    s.set_player_mana_pool(0, "1G");
+    activate(&mut s, class, 0);
+    settle(&mut s);
+    set_counters(&mut s, snake, CounterKind::Level, 7);
+    set_counters(&mut s, snake, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, yawgmoth, CounterKind::Stun, 1);
+    assert_eq!(s.game().characteristics(snake).pt(), (5, 5));
+    for (level, plus_ones) in [(8, 2), (9, 3)] {
+        force_new_card_in_hand(&mut s, 0, "Forest");
+        force_new_card_in_hand(&mut s, 0, "Island");
+        s.set_player_mana_pool(0, "BB");
+        activate(&mut s, yawgmoth, 1);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(snake)));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, snake, CounterKind::Level), level);
+        assert_eq!(counters(&s, snake), plus_ones);
+        assert_eq!(
+            s.game().characteristics(snake).pt(),
+            (6 + plus_ones, 6 + plus_ones)
+        );
+        assert_eq!(s.game().class_level(card_of(&s, class)), 2);
+    }
+}
+
+#[test]
+fn hexdrinker_protection_stops_instant_targets_and_untargeted_damage() {
+    use crate::support::inspect::permanent;
+
+    for level in [3, 8] {
+        let mut s = five_color_setup(&[
+            "Hexdrinker",
+            "Craw Wurm",
+            "Fuel the Flames",
+            "Lightning Bolt",
+            "Giant Growth",
+        ]);
+        let snake = s.force_permanent_on_battlefield(0, "Hexdrinker");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        set_counters(&mut s, snake, CounterKind::Level, level);
+        for spell in ["Lightning Bolt", "Giant Growth"] {
+            let mut attempt = s.clone();
+            cast(&mut attempt, spell);
+            let targets = offered_targets(&attempt);
+            assert!(targets.contains(&Target::Permanent(wurm)));
+            assert!(!targets.contains(&Target::Permanent(snake)));
+        }
+        cast(&mut s, "Fuel the Flames");
+        settle(&mut s);
+        assert_eq!(permanent(&s, wurm).damage, 2);
+        assert_eq!(permanent(&s, snake).damage, 0);
+    }
+}
+
+#[test]
+fn hexdrinker_moves_a_level_across_both_thresholds_and_clone_starts_at_zero() {
+    use crate::support::{
+        inspect::{counters_of, observed, permanent_of},
+        play::{cast_clone_as, resolve_top},
+    };
+    let mut s = five_color_setup(&["Hexdrinker", "Nesting Grounds", "Clone"]);
+    let from = s.force_permanent_on_battlefield(0, "Hexdrinker");
+    let to = s.force_permanent_on_battlefield(1, "Hexdrinker");
+    let land = s.force_permanent_on_battlefield(0, "Nesting Grounds");
+    set_counters(&mut s, from, CounterKind::Level, 3);
+    set_counters(&mut s, to, CounterKind::Level, 7);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, land, 0);
+    for target in [from, to] {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(target)));
+        }
+    }
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, from, CounterKind::Level), 2);
+    assert_eq!(s.game().characteristics(from).pt(), (2, 1));
+    assert!(observed(&s, from).protection_from.is_empty());
+    assert_eq!(counters_of(&s, to, CounterKind::Level), 8);
+    assert_eq!(s.game().characteristics(to).pt(), (6, 6));
+    assert_eq!(observed(&s, to).protection_from, ["everything"]);
+    s.set_player_mana_pool(0, "4U");
+    let clone = cast_clone_as(&mut s, to);
+    let copy = permanent_of(&s, clone).unwrap();
+    assert_eq!(counters_of(&s, copy, CounterKind::Level), 0);
+    assert_eq!(s.game().characteristics(copy).pt(), (2, 1));
+    activate(&mut s, copy, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, copy, CounterKind::Level), 1);
+}
+
+#[test]
+fn hexdrinker_combat_only_protection_from_everything_stops_blocks_and_damage() {
+    use crate::support::{
+        cards::blocks_against, game::clear_summoning_sickness, inspect::permanent,
+        play::attack_with,
+    };
+    for level in [7, 8] {
+        let mut s = five_color_setup(&["Hexdrinker", "Gray Ogre"]);
+        let snake = s.force_permanent_on_battlefield(0, "Hexdrinker");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        set_counters(&mut s, snake, CounterKind::Level, level);
+        let legal = if level == 7 { vec![snake] } else { vec![] };
+        assert_eq!(blocks_against(&mut s.clone(), snake), [(ogre, legal)]);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::DeclareBlockers);
+        s.declare_block();
+        s.advance_to_active_step(1, StepKind::PostcombatMain);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(permanent(&s, snake).damage, if level == 7 { 2 } else { 0 });
+    }
+}
+
+#[test]
+fn hexdrinker_attachments_fall_off_at_level_eight() {
+    use crate::support::inspect::{card_of, permanent, permanent_of};
+    let mut s = five_color_setup(&["Hexdrinker", "Gray Ogre", "Pacifism", "Dwarven Shortsword"]);
+    let snake = s.force_permanent_on_battlefield(0, "Hexdrinker");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sword = s.force_permanent_on_battlefield(0, "Dwarven Shortsword");
+    set_counters(&mut s, snake, CounterKind::Level, 7);
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(snake)));
+    settle(&mut s);
+    let aura = cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(snake)));
+    settle(&mut s);
+    for id in [sword, permanent_of(&s, aura).unwrap()] {
+        assert_eq!(
+            permanent(&s, id).attached_object(),
+            Some(card_of(&s, snake))
+        );
+    }
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, snake, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, sword).attached_object(), None);
 }

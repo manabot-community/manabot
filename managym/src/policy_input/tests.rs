@@ -3775,6 +3775,42 @@ fn true_name_nemesis_chosen_player_is_an_answer_edge_to_that_seat() {
 }
 
 #[test]
+fn hexdrinker_keeps_level_counters_under_dress_down_in_both_layouts() {
+    use crate::state::card::SourceQuality;
+
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Hexdrinker", "Dress Down"]);
+    let snake = game
+        .scenario_force_battlefield(player, "Hexdrinker", true)
+        .unwrap();
+    game.change_counters(snake, CounterKind::Level, 8);
+    let counters = program(&(CounterKind::Level, 8)).unwrap();
+    let protection = program(&StaticAbility::Protection(SourceQuality::Everything)).unwrap();
+
+    for suppressed in [false, true] {
+        if suppressed {
+            game.scenario_force_battlefield(player, "Dress Down", true)
+                .unwrap();
+        }
+        game.refresh_priority_actions(player);
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            let node = input
+                .nodes
+                .iter()
+                .find(|node| node.programs.contains(&counters))
+                .expect("eight level counters");
+            let NodeData::Object(row) = &node.data else {
+                panic!("expected a permanent");
+            };
+            let body = if suppressed { (2, 1) } else { (6, 6) };
+            assert_eq!((row.power, row.toughness), body);
+            assert_eq!(node.programs.contains(&protection), !suppressed);
+        }
+    }
+}
+
+#[test]
 fn a_counter_put_this_turn_is_a_input_program_on_the_permanent() {
     let mut game = priority_fixture(&["Gray Ogre"]);
     let ogre = game

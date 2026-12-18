@@ -453,6 +453,64 @@
     "text_box": "Changeling (This card is every creature type.)\nWhen this creature enters, you may return target creature card from your graveyard to your hand."
   },
   {
+    "key": "mh1.hexdrinker",
+    "scryfall_id": "89f5cc05-5d9d-4709-b3c5-a6249c294acc",
+    "name": "Hexdrinker",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Snake"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "PutCounters", "on": "This", "kind": "level", "amount": 1}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "AllOf": [
+            {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "level"}},
+              "op": "Ge",
+              "right": 3
+            },
+            {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "level"}},
+              "op": "Le",
+              "right": 7
+            }
+          ]
+        },
+        "modifications": [
+          {"SetBasePt": {"power": 4, "toughness": 4}},
+          {"GrantStatic": {"Protection": {"CardType": "Instant"}}}
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "level"}},
+          "op": "Ge",
+          "right": 8
+        },
+        "modifications": [
+          {"SetBasePt": {"power": 6, "toughness": 6}},
+          {"GrantStatic": {"Protection": "Everything"}}
+        ]
+      }
+    ],
+    "text_box": "Level up {1} ({1}: Put a level counter on this. Level up only as a sorcery.)\nLEVEL 3-7\n4/4\nProtection from instants\nLEVEL 8+\n6/6\nProtection from everything"
+  },
+  {
     "key": "mh1.kayas_guile",
     "scryfall_id": "179bd74b-c458-49d6-90ac-6075454e43dd",
     "name": "Kaya's Guile",
