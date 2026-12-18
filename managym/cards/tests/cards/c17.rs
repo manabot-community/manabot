@@ -1302,7 +1302,6 @@ fn fractured_identity_token_copy_fires_etb() {
 /// original (placed without entering) had none.
 #[test]
 fn fractured_identity_token_copy_enters_with_its_counter() {
-    use crate::support::inspect::counters_of;
     let mut s = five_color_setup(&["Fractured Identity", "Dockworker Drone"]);
     let drone = s.force_permanent_on_battlefield(1, "Dockworker Drone");
     assert_eq!(counters_of(&s, drone, CounterKind::PlusOnePlusOne), 0);

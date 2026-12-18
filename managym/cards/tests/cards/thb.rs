@@ -982,7 +982,7 @@ fn thassas_oracle_declining_sends_every_looked_at_card_to_the_bottom() {
     let after = library(&s, 0);
     assert_eq!(after.len(), 6);
     assert_eq!(*after.last().unwrap(), now(&s, kept));
-    let bottom: Vec<_> = after[..2].iter().copied().collect();
+    let bottom: Vec<_> = after[..2].to_vec();
     for card in looked {
         assert!(bottom.contains(&now(&s, card)));
     }
