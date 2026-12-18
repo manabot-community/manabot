@@ -1,0 +1,88 @@
+<h1>Concept review: Grist's off-battlefield face (CR 113.6b)</h1>
+
+<p><strong>Area:</strong> how a card whose static ability changes its characteristics off the battlefield is stored, shown per zone, and read by rules, sampling and policy input in <code>managym</code>. <strong>Setup served:</strong> one engine build feeding local Academy play, known-decklist sampling and training observations, with Grist, the Hunger Tide as the only card using the rule today.</p>
+
+<p><strong>State of this Task:</strong> the branch has no diff against <code>origin/main</code>. Everything in the brief landed with PR #1183 (<code data-no-check>b094b5ad5</code>). This review is of the model as it stands on <code>main</code>. All findings come from reading the code; no probe test was run for them.</p>
+
+<h2>Domain vs code concepts</h2>
+
+<table>
+<thead><tr><th>Domain concept</th><th>Code</th><th>Aligned?</th></tr></thead>
+<tbody>
+<tr><td>The printed card (Scryfall: Legendary Planeswalker — Grist, loyalty 3)</td><td><code>mh2.json</code> row; no Scryfall exception</td><td>Yes</td></tr>
+<tr><td>A static ability that functions everywhere except the battlefield (CR 113.6b)</td><td><code>StaticAbility::OffBattlefieldCharacteristics</code>, <code>FunctionZones::NotBattlefield</code></td><td>Yes — one type, named for what it does</td></tr>
+<tr><td>What the card looks like in a zone</td><td><code>PrintedCharacteristics::face_in(zone)</code>, written into <code>Object::definition</code> by <code>show_zone_face</code> at each zone authority</td><td>Yes for cards. The ~43 <code>types.types</code> readers needed no change.</td></tr>
+<tr><td>The ability belongs to any object that has it, including a copy (CR 707.2)</td><td><code>show_zone_face</code> applies only when <code>is_card()</code> and there is no form</td><td><strong>No</strong> — see the biggest mismatch</td></tr>
+<tr><td>"A deck card as it looks in the library"</td><td>Three separate derivations: the object after <code>show_zone_face(Library)</code>, plus direct <code>face_in</code> calls on content rows in <code>policy_input/objects.rs:267</code> and <code>selection_sampling.rs:742</code>. <code>KnownDecklist::admit</code> skips it.</td><td><strong>No</strong> — no single owner for content-row readers</td></tr>
+</tbody>
+</table>
+
+<h2>Review targets</h2>
+
+<p><code>plan.md</code> had no <code>## Review targets</code>. Against the brief:</p>
+<ul>
+<li><strong>Met</strong> — stored face matches Scryfall (<code>managym/cards/data/mh2.json</code>, statics carry the Insect 1/1 creature face).</li>
+<li><strong>Met</strong> — Scryfall exception deleted; <code>scryfall_exceptions.json</code> has no Grist entry.</li>
+<li><strong>Met</strong> — one rule type and one helper in <code>managym/state/src/card.rs</code>.</li>
+<li><strong>Met</strong> — the four witnesses (counter, tutor, animation, copy) are present in <code>managym/cards/tests/cards/mh2.rs</code> alongside six more; the plan records 10 + 2 passing on <code data-no-check>b094b5ad5</code>. Not re-run in this pass.</li>
+</ul>
+
+<h2>Biggest mismatch: the face follows object kind, not the ability</h2>
+
+<p>The rule says the ability stops functioning on the battlefield. A copy of Grist has that ability too. The code keys the face switch on the object being a physical card, so a copy that changes zone keeps whichever face it was copied with.</p>
+
+<lf-component name="before-after">
+<slot name="before">
+<p>On <code>main</code>: the spell copy is flipped to a token two lines before the guard that then skips it.</p>
+<lf-file path="managym/state/src/game_object.rs" lines="1153-1169"></lf-file>
+</slot>
+<slot name="after">
+<p><em>Proposed, not written:</em> let the ability decide. <code>face_in</code> already returns <code>None</code> for any definition without the static, so the kind check carries no meaning of its own.</p>
+<pre><code>/// CR 113.6b: an object with an off-battlefield characteristics
+/// ability shows that face everywhere but the battlefield. A copy
+/// has the ability too (CR 707.2).
+pub fn show_zone_face(&amp;mut self, zone: ZoneType) {
+    if let Some(face) = self.definition.face_in(zone) {
+        self.definition = Arc::new(face);
+    }
+}</code></pre>
+<p>Whether the <code>form.is_none()</code> half can also go depends on where a copy form keeps its copied values; that needs a directed test first (copy of a Grist <em>card in a graveyard</em> entering the battlefield).</p>
+</slot>
+</lf-component>
+
+<p>The only copy witness, <code>cr_707_2_a_copy_of_grist_is_a_noncreature_planeswalker</code>, copies Grist on the battlefield, where the copied face is already the battlefield one. It passes without exercising the guard.</p>
+
+<lf-file path="managym/cards/tests/cards/mh2.rs" lines="2500-2520"></lf-file>
+
+<p><strong>Reachability is unproven.</strong> The pool has 35 <code>CopySpell</code>, 88 <code>CreateTokenCopy</code> and 14 <code>BecomeCopy</code> cards; I did not establish which of them can copy a permanent spell or a graveyard card. Double Major, Body Double and Feldon are not in the pool.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. KnownDecklist::admit judges companions on the battlefield face" recommendation="File Task">
+<p><em>Separate outcome, small (one call site plus a test).</em> Reachable today: Kaheera, Umori and Grist are all in the pool.</p>
+<p><code>admit</code> reads <code>card(name).printed</code> straight from the content pack; <code>Game::companion_candidates</code> reads the object after <code>show_zone_face(Library)</code>. With Kaheera as opponent companion and Grist in the main deck, <code>admit</code> accepts a decklist the opening procedure rejects (Grist is an Insect creature card in the library). With Umori and an otherwise all-creature deck, it rejects one the opening accepts.</p>
+<lf-file path="managym/src/known_decklist.rs" lines="432-445"></lf-file>
+<p>This is the third place a content row needs "the library face" and the first that forgot. A <code>ContentPack</code> accessor that returns the library face would give it one owner.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. A copy of Grist keeps the face it was copied with" recommendation="File Task">
+<p><em>Separate outcome, small to medium; needs a directed test before the fix.</em> The mismatch above. A spell copy resolving to the battlefield stays a 1/1 Insect creature planeswalker. Reachability unproven.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Post-move fallback reads the battlefield face for a graveyard target" recommendation="Drop">
+<p><em>Note, speculative.</em> <code>Game::target_property</code> falls back to <code>retained_base</code> after a targeted graveyard card has moved (CR 608.2h). For Grist that is now the battlefield face, so power, toughness and card types read as a noncreature planeswalker. Reanimate asks only for mana value, which is 3 on both faces. No card in the pool is known to ask for the differing properties.</p>
+<lf-file path="managym/src/flow/resolution.rs" lines="1349-1362"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. The battlefield face is rebuilt by subtraction" recommendation="Drop">
+<p><em>Note.</em> <code>face_in(Battlefield)</code> removes the listed types and subtypes and clears power and toughness, rather than returning to the printed row. A future card whose printed battlefield face shared a type or had its own power would lose it. No such card exists; revisit when a second card uses the ability.</p>
+<lf-file path="managym/state/src/card.rs" lines="5105-5144"></lf-file>
+</lf-component>
+
+<h2>Open questions</h2>
+
+<ol>
+<li><strong>Stored face or derived view?</strong> The engine mutates <code>Object::definition</code> on zone change instead of applying the ability as a continuous effect. I think that is the right call: off-battlefield readers do not run the layer system, and it kept ~43 readers unchanged. The cost is finding 2. Recorded here so the choice is deliberate; nothing to decide unless a second card arrives.</li>
+<li><strong>Findings 1 and 2 have no Task.</strong> Recorded direction for this Task was no scope expansion and no new Tasks, so they sit under <code>## Deferred findings</code> in <code>plan.md</code>. Finding 1 produces a wrong answer with cards in the pool today; it needs a person to file it or reopen scope.</li>
+<li><strong>This Task has nothing to publish.</strong> No PR will exist. Closing it is <code>lf work complete 66e06b</code>.</li>
+</ol>

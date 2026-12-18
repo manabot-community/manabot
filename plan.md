@@ -42,21 +42,24 @@ Per direction ("Confirm this queued issue is still present against main. Avoid s
      ```
      Result: **2 passed, 0 failed** (0.25s) — `known_decklist::tests::sampled_grist_in_library_shows_its_off_battlefield_face` and `policy_input::tests::grist_in_hand_projects_its_off_battlefield_face_in_every_consumer` (both `card_frames=false` and `card_frames=true` plus `Observation`).
 
-## Recorded systemic follow-ups (out of scope for `66e06b`; no new Tasks created)
+## Review targets
 
-Auditing callers of `PrintedCharacteristics` / `Object::show_zone_face` on `main` (`b094b5ad5`) turned up three narrow `OffBattlefieldCharacteristics` edge cases outside this Task's scope:
+None open. Concept review (2026-12-17, `.lf/scratch/concept-review.page.html`) found every brief deliverable met on `main` (`b094b5ad5`) and no finding that blocks the outcome. Loop decision if asked: `advance`.
 
-1. **`KnownDecklist::admit` companion check bypasses `face_in(ZoneType::Library)` (CR 113.6b)**
-   - **Affected caller:** `managym/src/known_decklist.rs:438-445` reads `card(name).printed.as_ref()` directly from `ContentPack`, diverging from `Game::companion_candidates` at `managym/src/flow/opening.rs:269-275` (which reads `retained_definition().1` after `show_zone_face(ZoneType::Library)`).
-   - **Smallest reproducer:** Call `KnownDecklist::admit` with opponent companion `Kaheera, the Orphanguard` (`CreaturesMatchSubtypes`) and a main deck containing `Grist, the Hunger Tide` (admitted because `printed` is Planeswalker-only, while `opening.rs` rejects it as an Insect creature), or `Umori, the Collector` (`NonlandsShareCardType`) with all creatures + Grist (rejected by `KnownDecklist::admit`, accepted by `opening.rs`).
+## Deferred findings
 
-2. **`Target::GraveyardCard` / `Target::ExiledCard` post-move LKI fallback reads post-battlefield `retained_base` (CR 608.2h + CR 113.6b)**
-   - **Affected caller:** `managym/src/flow/resolution.rs:1349-1362` (`Game::target_property`).
-   - **Smallest reproducer:** A resolving spell/ability targets Grist in the graveyard (`Target::GraveyardCard`), puts it onto the battlefield (where `mint_appearance` overwrites `self.definition` via `show_zone_face(ZoneType::Battlefield)`), and then queries `ObjectProperty::Power`, `Toughness`, or `CardTypes` on that target in the same resolution — reads `(0, 0)` / Planeswalker-only instead of `face_in(ZoneType::Graveyard)` (`1/1` Insect Creature Planeswalker). (`Reanimate` queries `ManaValue`, which is 3 on both faces.)
+For `ship-review`. Recorded direction was no scope expansion and no new Tasks, so none of these is filed. All are from reading code; none has a probe test.
 
-3. **Spell copy of Grist resolving to the battlefield skips `show_zone_face(ZoneType::Battlefield)` (CR 707.10f + CR 113.6b)**
-   - **Affected callers:** `managym/state/src/game_object.rs:1154-1169` (`Object::mint_appearance` flips `ObjectKind::Copy` to `ObjectKind::Token` before calling `show_zone_face`, which guards `self.is_card()`), `managym/src/flow/zones.rs:994-1006` (`Game::create_spell_copy`).
-   - **Smallest reproducer:** Create a spell copy of `Grist, the Hunger Tide` on the stack (`create_spell_copy`) and resolve it onto the battlefield; the resulting token keeps its copied stack face (`1/1` Insect Creature Planeswalker) on the battlefield instead of switching to the battlefield face (noncreature Planeswalker).
+1. **`KnownDecklist::admit` judges companions on the battlefield face — reachable today** (Kaheera, Umori and Grist are all in the pool).
+   - `managym/src/known_decklist.rs:438-445` reads `card(name).printed` from `ContentPack`; `Game::companion_candidates` (`managym/src/flow/opening.rs:269-275`) reads the object after `show_zone_face(ZoneType::Library)`.
+   - Reproducer: opponent companion `Kaheera, the Orphanguard` with `Grist, the Hunger Tide` in the main deck is admitted but the opening rejects it; `Umori, the Collector` with all creatures plus Grist is rejected but the opening accepts it.
+   - Shape of the fix: one `ContentPack` accessor for the library face, shared with `policy_input/objects.rs:267` and `selection_sampling.rs:742`, which each call `face_in` by hand.
+2. **A copy of Grist keeps the face it was copied with (CR 707.2 + 113.6b) — reachability unproven.**
+   - `Object::show_zone_face` (`managym/state/src/game_object.rs:1163-1169`) guards on `is_card() && form.is_none()`. `mint_appearance` flips a resolving `ObjectKind::Copy` to `Token` just before calling it, so a spell copy of Grist stays a 1/1 Insect creature planeswalker on the battlefield.
+   - The ability, not the object kind, should decide: `face_in` already returns `None` without the static. Whether the `form.is_none()` half can go needs a directed test (a copy of a Grist card in a graveyard entering the battlefield).
+   - The only copy witness (`cr_707_2_a_copy_of_grist_is_a_noncreature_planeswalker`) copies battlefield Grist and never reaches the guard. Which of the pool's `CopySpell` (35), `CreateTokenCopy` (88) and `BecomeCopy` (14) cards can copy a permanent spell or graveyard card was not established.
+3. **Note: `Game::target_property` post-move fallback (`managym/src/flow/resolution.rs:1349-1362`) reads the battlefield face** for a graveyard target that already moved (CR 608.2h). Wrong for power, toughness and card types; no pool card is known to ask (Reanimate asks mana value, 3 on both faces).
+4. **Note: `face_in(Battlefield)` rebuilds the battlefield face by subtraction** (`managym/state/src/card.rs:5124-5130`). Lossy for a future card whose printed face shares a listed type or has its own power. Revisit when a second card uses the ability.
 
 ## Passes
 
