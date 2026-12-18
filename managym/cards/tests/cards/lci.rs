@@ -1274,6 +1274,21 @@ mod sentinel_and_map {
         assert_eq!(counters(&s, ogre), 2, "the same nonland was revealed twice");
     }
 
+    /// Ruling 2023-11-10: once the explore begins to resolve no player can act
+    /// until it is done, so the counter and the graveyard choice arrive with no
+    /// priority in between.
+    #[test]
+    fn exploring_resolves_without_priority_between_the_counter_and_the_choice() {
+        let mut s = five_color_setup(&["Gray Ogre", "Craw Wurm"]);
+        let (map, ogre) = map_and_ogre(&mut s);
+        pin_library_top(&mut s, 0, &["Craw Wurm"]);
+        explore_with_map(&mut s, map, ogre);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert_eq!(counters(&s, ogre), 1);
+    }
+
     /// An empty library reveals nothing, and the creature still gets its
     /// counter (CR 701.44b).
     #[test]
