@@ -3181,6 +3181,13 @@ fn into_the_flood_maw_gift_gives_a_tapped_fish_and_bounces_any_nonland_permanent
     let ring_card = card_of(&s, ring);
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     cast(&mut s, "Into the Flood Maw");
+    let pending = s.game().decision_context(PlayerId(0)).unwrap().pending;
+    assert!(
+        pending
+            .iter()
+            .any(|line| line.contains("If its gift was promised, instead")),
+        "{pending:?}"
+    );
     pay_or_decline(&mut s, true);
     assert!(s.choose_target(Target::Permanent(ring)));
     spend_colorless(&mut s);

@@ -24,11 +24,11 @@ use crate::state::{
         TurnStep, Whose,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, BlockRestriction,
-        CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, NameFilter,
-        PrintedCharacteristics, ReplacementEffect, ReplacementZone, Restriction, Skipped,
-        SourceQuality, StateBasedAction, StaticAbility, StaticRestriction, StaticScope,
-        ValueChoiceKind,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        BlockRestriction, CardType, DamageRecipient, DamageSource, DamageTransform, Keyword,
+        Keywords, NameFilter, PrintedCharacteristics, ReplacementEffect, ReplacementZone,
+        Restriction, Skipped, SourceQuality, StateBasedAction, StaticAbility, StaticRestriction,
+        StaticScope, ValueChoiceKind,
     },
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
@@ -294,11 +294,28 @@ pub(crate) fn program_description(program: &Program) -> String {
 fn trigger_program_description_in(triggering: TriggerText, program: &Program) -> String {
     match program {
         Program::Effects(effects) => effects_description_in(triggering, effects),
-        Program::Modes(modes) => modes_description(triggering, modes),
+        Program::Modes(modes) => modes_description(triggering, modes, None),
     }
 }
 
-fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
+pub(crate) fn conditional_spell_modes(
+    face: &PrintedCharacteristics,
+    cost: &AdditionalCost,
+) -> Option<String> {
+    let rule = face.spell_modes()?;
+    rule.when_kicked.as_ref()?;
+    let triggering = TriggerText::symbolic("spell");
+    let condition = match cost {
+        AdditionalCost::Gift(_) => condition_text_in(triggering, &Condition::GiftPromised),
+        _ => {
+            let (taken, _) = cost.kicked_words()?;
+            format!("it was {taken}")
+        }
+    };
+    Some(modes_description(triggering, rule, Some(&condition)))
+}
+
+fn modes_description(triggering: TriggerText, rule: &Modes, condition: Option<&str>) -> String {
     let Modes {
         modes,
         min,
@@ -311,21 +328,21 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         escalate,
     } = rule;
     let unchosen = *unchosen || *unchosen_this_turn;
-    if let (Some(WhenKicked::Instead), [unkicked, kicked]) = (when_kicked, modes.as_slice()) {
-        return format!(
-            "{}. If this spell was cast using teamwork, instead {}",
-            effects_description_in(triggering, unkicked),
-            effects_description_in(triggering, kicked)
-        );
-    }
-    let kicked_rider = match when_kicked {
-        Some(WhenKicked::ChooseAll) => {
-            ". If this spell was cast using teamwork, choose all of them instead"
+    let kicked_rider = if let Some(change) = when_kicked {
+        let condition = condition.unwrap_or("an optional additional cost was paid");
+        match (change, modes.as_slice()) {
+            (WhenKicked::Instead, [base, replacement]) => {
+                return format!(
+                    "{}. If {condition}, instead {}",
+                    effects_description_in(triggering, base),
+                    effects_description_in(triggering, replacement)
+                )
+            }
+            (WhenKicked::Instead, _) => format!(". If {condition}, use the second instead"),
+            (WhenKicked::ChooseAll, _) => format!(". If {condition}, choose all of them instead"),
         }
-        Some(WhenKicked::Instead) => {
-            ". If this spell was cast using teamwork, use the second instead"
-        }
-        None => "",
+    } else {
+        String::new()
     };
     let repeat = if *allow_repeat {
         ". You may choose the same mode more than once."
@@ -6672,10 +6689,8 @@ mod tests {
         );
     }
 
-    /// Consign to Memory and Mind Twist read as printed, with X in the
-    /// announced-value wording every X spell uses.
     #[test]
-    fn teamwork_taps_and_kicked_mode_riders_read_as_printed() {
+    fn teamwork_taps_read_as_printed() {
         let tapped = TriggerCondition::BecomesTapped {
             subject: TriggerSubject::This,
             toward: Some(Toward::Teamwork),
@@ -6683,15 +6698,80 @@ mod tests {
             first_this_turn: false,
         };
         assert!(condition_description(&tapped, "it").ends_with("to pay a teamwork cost"));
-        let both = Modes {
+    }
+
+    #[test]
+    fn conditional_spell_modes_name_the_actual_additional_cost() {
+        let catalog = default_content_pack();
+        let face = |name: &str| {
+            &catalog
+                .definition(catalog.definition_id(name).unwrap())
+                .unwrap()
+                .printed
+        };
+        for (name, rider) in [
+            ("Tear Asunder", "If it was kicked, instead"),
+            ("Into the Flood Maw", "If its gift was promised, instead"),
+            ("Galadriel's Dismissal", "If it was kicked, instead"),
+            ("Highly Illogical", "If it was kicked, instead"),
+            ("Mirror Universe Intrusion", "If it was kicked, instead"),
+            ("Cruel Alliance", "If it was cast using teamwork, instead"),
+            (
+                "Atlantis Attacks",
+                "If it was cast using teamwork, choose all of them instead",
+            ),
+            (
+                "Pyrrhic Strike",
+                "If it was cast with its optional cost paid, choose all of them instead",
+            ),
+        ] {
+            let spell = face(name);
+            let text = conditional_spell_modes(spell, spell.kicked_cost().unwrap()).unwrap();
+            assert!(text.contains(rider), "{name}: {text}");
+            assert_eq!(text.contains("teamwork"), rider.contains("teamwork"));
+        }
+
+        let tear = face("Tear Asunder");
+        let mut spell = PrintedCharacteristics::clone(tear);
+        let surcharge = AdditionalCost::FlashSurcharge(PaymentCost::Mana(ManaCost::default()));
+        spell.additional_costs.insert(0, surcharge.clone());
+        assert!(conditional_spell_modes(&spell, &surcharge).is_none());
+        assert!(
+            conditional_spell_modes(&spell, spell.kicked_cost().unwrap())
+                .unwrap()
+                .contains("If it was kicked")
+        );
+        for (cost, clause) in [
+            (AdditionalCost::Bargain, "If it was bargained"),
+            (
+                AdditionalCost::Entwine(PaymentCost::Mana(ManaCost::default())),
+                "If it was entwined",
+            ),
+        ] {
+            assert!(conditional_spell_modes(&spell, &cost)
+                .unwrap()
+                .contains(clause));
+        }
+
+        if let Program::Modes(rule) = &mut spell.spell_effects {
+            rule.when_kicked = None;
+        }
+        assert!(conditional_spell_modes(&spell, spell.kicked_cost().unwrap()).is_none());
+    }
+
+    #[test]
+    fn anonymous_conditional_spell_modes_do_not_assume_teamwork() {
+        let program = Program::Modes(Box::new(Modes {
             modes: vec![Vec::new(), Vec::new()],
             when_kicked: Some(WhenKicked::ChooseAll),
             ..Default::default()
-        };
-        assert!(modes_description(TriggerText::symbolic("spell"), &both)
-            .contains("If this spell was cast using teamwork, choose all of them instead"));
+        }));
+        assert!(program_description(&program)
+            .ends_with("If an optional additional cost was paid, choose all of them instead"));
     }
 
+    /// Consign to Memory and Mind Twist read as printed, with X in the
+    /// announced-value wording every X spell uses.
     #[test]
     fn stack_kind_targets_and_random_discard_read_as_printed() {
         let consign = Effect::Counter {
