@@ -1695,6 +1695,43 @@ pub fn offers_tap_for_mana(s: &mut Scenario, source: PermanentId) -> bool {
     )
 }
 
+pub fn talisman_pings_only_for_colored_mana(name: &str, colors: [&str; 2]) {
+    use crate::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose, choose_mode},
+    };
+    use managym::{agent::action::Action, state::mana::Mana};
+
+    for (mode, color) in colors.into_iter().enumerate() {
+        let mut s = five_color_unfunded_setup(&[name]);
+        s.allow_priority_floats();
+        let talisman = s.force_permanent_on_battlefield(0, name);
+        activate(&mut s, talisman, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            Mana::parse(color),
+            "{name}"
+        );
+        assert_eq!(s.life(0), 19, "{name}");
+    }
+
+    let mut s = five_color_unfunded_setup(&[name]);
+    s.allow_priority_floats();
+    let talisman = s.force_permanent_on_battlefield(0, name);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == talisman),
+    );
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        Mana::parse("C"),
+        "{name}"
+    );
+    assert_eq!(s.life(0), 20, "{name}");
+}
+
 /// One creature with its own lifelink and a second granted instance gains
 /// life only once (CR 702.15f).
 pub fn assert_one_lifelink_gain(s: &mut Scenario, attacker: PermanentId, damage: i32) {

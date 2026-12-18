@@ -45,6 +45,33 @@ fn altar_s_reap_and_fling_each_sacrifice_one_creature_before_opponent_priority()
     }
 }
 
+/// Avacyn's Pilgrim is a creature mana source: summoning sickness stops its
+/// {T} ability (CR 302.6) until its controller has controlled it since the
+/// turn began, then it adds {W}.
+#[test]
+fn avacyns_pilgrim_taps_for_white_once_unsick() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::tap_for_mana,
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["Avacyn's Pilgrim"]);
+    let pilgrim = s.force_permanent_on_battlefield(0, "Avacyn's Pilgrim");
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a,
+        Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
+            if *permanent == pilgrim
+    )));
+    clear_summoning_sickness(&mut s, pilgrim);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, pilgrim);
+    assert_eq!(s.game().state.players[0].mana_pool.mana[0], 1);
+}
+
 #[test]
 fn cr_616_1f_essence_of_the_wild_copies_before_sentinel_enters_tapped() {
     use crate::support::play::play_and_settle;
@@ -1603,31 +1630,4 @@ fn liliana_of_the_veil_plus_one_works_when_nobody_can_discard() {
         crate::support::inspect::counters_of(&s, walker, CounterKind::Loyalty),
         4
     );
-}
-
-/// Avacyn's Pilgrim is a creature mana source: summoning sickness stops its
-/// {T} ability (CR 302.6) until its controller has controlled it since the
-/// turn began, then it adds {W}.
-#[test]
-fn avacyns_pilgrim_taps_for_white_once_unsick() {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        play::tap_for_mana,
-    };
-    use managym::agent::action::Action;
-
-    let mut s = five_color_setup(&["Avacyn's Pilgrim"]);
-    let pilgrim = s.force_permanent_on_battlefield(0, "Avacyn's Pilgrim");
-    s.allow_priority_floats();
-    s.set_player_mana_pool(0, "");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!s.action_space().actions.iter().any(|a| matches!(
-        a,
-        Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
-            if *permanent == pilgrim
-    )));
-    clear_summoning_sickness(&mut s, pilgrim);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    tap_for_mana(&mut s, pilgrim);
-    assert_eq!(s.game().state.players[0].mana_pool.mana[0], 1);
 }

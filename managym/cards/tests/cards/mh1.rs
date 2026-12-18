@@ -2369,6 +2369,13 @@ fn silent_clearing_pays_life_for_mana_and_sacrifices_to_draw() {
 }
 
 #[test]
+fn red_talismans_ping_only_for_colored_mana() {
+    use crate::support::cards::talisman_pings_only_for_colored_mana;
+    talisman_pings_only_for_colored_mana("Talisman of Conviction", ["R", "W"]);
+    talisman_pings_only_for_colored_mana("Talisman of Creativity", ["U", "R"]);
+}
+
+#[test]
 fn waterlogged_grove_pays_life_for_mana_and_sacrifices_to_draw() {
     crate::support::play::check_horizon_land("Waterlogged Grove", "GU");
 }
@@ -2578,62 +2585,4 @@ fn hexdrinker_attachments_fall_off_at_level_eight() {
     settle(&mut s);
     assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
     assert_eq!(permanent(&s, sword).attached_object(), None);
-}
-
-/// The red-white and blue-red Talismans add {C} free or one of their two
-/// colors for 1 damage to their controller.
-#[test]
-fn red_talismans_offer_each_color_with_a_ping() {
-    use crate::support::{
-        game::five_color_unfunded_setup,
-        play::{activate, choose_mode},
-    };
-    use managym::state::mana::Mana;
-    for (name, colors) in [
-        ("Talisman of Conviction", ["R", "W"]),
-        ("Talisman of Creativity", ["U", "R"]),
-    ] {
-        for (mode, color) in colors.into_iter().enumerate() {
-            let mut s = five_color_unfunded_setup(&[name]);
-            s.allow_priority_floats();
-            let talisman = s.force_permanent_on_battlefield(0, name);
-            activate(&mut s, talisman, 0);
-            choose_mode(&mut s, mode);
-            assert_eq!(
-                s.game().state.players[0].mana_pool,
-                Mana::parse(color),
-                "{name}"
-            );
-            assert_eq!(s.life(0), 19, "{name}");
-        }
-    }
-}
-
-/// The red-white and blue-red Talismans' {T}: Add {C} ability deals no damage.
-#[test]
-fn red_talismans_add_colorless_without_damage() {
-    use crate::support::{game::five_color_unfunded_setup, play::activate};
-    use managym::state::mana::Mana;
-    for name in ["Talisman of Conviction", "Talisman of Creativity"] {
-        let mut s = five_color_unfunded_setup(&[name]);
-        s.allow_priority_floats();
-        let talisman = s.force_permanent_on_battlefield(0, name);
-        s.set_player_mana_pool(0, "");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        {
-            let tap = s
-                .action_space()
-                .actions
-                .iter()
-                .position(|a| matches!(a, managym::agent::action::Action::TapForMana { .. }))
-                .expect("colorless mana ability is offered");
-            s.step_action(tap);
-        }
-        assert_eq!(
-            s.game().state.players[0].mana_pool,
-            Mana::parse("C"),
-            "{name}"
-        );
-        assert_eq!(s.life(0), 20, "{name}");
-    }
 }

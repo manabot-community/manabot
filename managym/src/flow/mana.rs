@@ -1284,12 +1284,7 @@ impl std::hash::Hash for PaymentResources {
         for &mask in &self.used_masks {
             state.write_u64(mask);
         }
-        state.write_usize(self.removed.len());
-        for &(source, kind, amount) in &self.removed {
-            state.write_usize(source);
-            kind.hash(state);
-            state.write_u32(amount);
-        }
+        self.removed.hash(state);
     }
 }
 
@@ -1309,10 +1304,9 @@ impl PaymentResources {
 
     /// Counters of `kind` already removed from `source`.
     fn removed_counters(&self, source: usize, kind: CounterKind) -> u32 {
-        self.removed
-            .iter()
-            .find(|&&(s, k, _)| s == source && k == kind)
-            .map_or(0, |&(_, _, amount)| amount)
+        self.removed_from(source)
+            .find(|&(k, _)| k == kind)
+            .map_or(0, |(_, amount)| amount)
     }
 
     fn removed_from(&self, source: usize) -> impl Iterator<Item = (CounterKind, u32)> + '_ {
@@ -1332,10 +1326,6 @@ impl PaymentResources {
         )
     }
 
-    fn same_source_state(&self, a: usize, b: usize) -> bool {
-        self.source_state(a) == self.source_state(b) && self.removed_from(a).eq(self.removed_from(b))
-    }
-
     fn remove_counters(&mut self, source: usize, kind: CounterKind, amount: u16) {
         let at = self.removed.partition_point(|&(s, k, _)| (s, k) < (source, kind));
         match self.removed.get_mut(at) {
@@ -1344,8 +1334,7 @@ impl PaymentResources {
         }
     }
 
-    /// Allocation-free O(1) total order over one source's resource state for
-    /// canonicalizing interchangeable sources.
+    /// Order interchangeable sources by all resources left to spend.
     #[inline]
     fn cmp_source(&self, a: usize, b: usize) -> std::cmp::Ordering {
         self.source_state(a)
@@ -1520,7 +1509,7 @@ impl SearchEquivalence {
         self.groups[group_id as usize]
             .iter()
             .take_while(|&&prev| prev < index)
-            .any(|&prev| resources.same_source_state(prev, index))
+            .any(|&prev| resources.cmp_source(prev, index).is_eq())
     }
 
     /// Sort interchangeable source groups in `resources`. Returns `None` when

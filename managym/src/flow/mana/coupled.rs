@@ -1287,9 +1287,8 @@ impl CoupledSearch<'_, '_> {
             .iter()
             .flat_map(|s| &s.abilities)
             .any(|a| a.facts.sacrifices && a.facts.rule_source);
-        // Exile and sacrifice candidates: a permanent can produce mana before a cost exiles or sacrifices it
-        // (CR 118.3, 602.2b). Keep that order available on the fork even when
-        // its own activation is otherwise pure.
+        // A source can produce mana before another ability sacrifices or
+        // exiles it as a cost (CR 118.3, 602.2b). Keep that order on the fork.
         let cost_consumed: FastHashSet<_> = model
             .sources
             .iter()

@@ -541,6 +541,11 @@ fn talisman_of_dominance_pings_only_for_colored_mana() {
     assert_eq!(s.life(0), 19);
 }
 
+#[test]
+fn talisman_of_progress_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana("Talisman of Progress", ["W", "U"]);
+}
+
 mod spellbombs {
     use crate::support::{
         game::five_color_unfunded_setup,
@@ -598,46 +603,4 @@ mod spellbombs {
         resolve_top(&mut s);
         assert_eq!(hand(&s, 0).len(), cards + 1);
     }
-}
-
-/// Talisman of Progress: {C} costs nothing, {W} or {U} deals 1 damage to you.
-#[test]
-fn talisman_of_progress_offers_white_or_blue_with_a_ping() {
-    use crate::support::{
-        game::five_color_unfunded_setup,
-        play::{activate, choose_mode},
-    };
-    use managym::state::mana::Mana;
-    for (mode, color) in [(0, "W"), (1, "U")] {
-        let mut s = five_color_unfunded_setup(&["Talisman of Progress"]);
-        s.allow_priority_floats();
-        let talisman = s.force_permanent_on_battlefield(0, "Talisman of Progress");
-        activate(&mut s, talisman, 0);
-        choose_mode(&mut s, mode);
-        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
-        assert_eq!(s.life(0), 19);
-    }
-}
-
-/// Talisman of Progress's {T}: Add {C} ability deals no damage.
-#[test]
-fn talisman_of_progress_adds_colorless_without_damage() {
-    use crate::support::{game::five_color_unfunded_setup, play::activate};
-    use managym::state::mana::Mana;
-    let mut s = five_color_unfunded_setup(&["Talisman of Progress"]);
-    s.allow_priority_floats();
-    let talisman = s.force_permanent_on_battlefield(0, "Talisman of Progress");
-    s.set_player_mana_pool(0, "");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    {
-        let tap = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| matches!(a, managym::agent::action::Action::TapForMana { .. }))
-            .expect("colorless mana ability is offered");
-        s.step_action(tap);
-    }
-    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("C"));
-    assert_eq!(s.life(0), 20);
 }

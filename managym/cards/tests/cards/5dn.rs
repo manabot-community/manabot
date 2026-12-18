@@ -518,28 +518,6 @@ fn krark_clan_ironworks_cannot_sacrifice_the_artifact_being_activated() {
     assert!(!offered.contains(&now(&s, sphere_card)), "{offered:?}");
 }
 
-/// Sunburst counts the colors actually spent (CR 702.44a): `{W}{U}` makes two
-/// charge counters.
-#[test]
-fn pentad_prism_enters_with_a_counter_per_color_spent() {
-    use crate::support::{
-        game::five_color_unfunded_setup,
-        play::{cast, settle},
-    };
-    use managym::state::permanent::CounterKind;
-
-    let mut s = five_color_unfunded_setup(&["Pentad Prism"]);
-    s.set_player_mana_pool(0, "WU");
-    cast(&mut s, "Pentad Prism");
-    settle(&mut s);
-    let prism = s.battlefield_permanents_named(0, "Pentad Prism")[0];
-    let counters = s.game().state.permanents[prism]
-        .as_ref()
-        .unwrap()
-        .counter_count(CounterKind::Charge);
-    assert_eq!(counters, 2);
-}
-
 /// Each charge counter pays one activation, so a two-counter Prism alone funds
 /// X = 2 for Wizard's Rockets (CR 602.2, CR 605.3b).
 #[test]
@@ -551,10 +529,7 @@ fn pentad_prism_counters_fund_every_x_it_can_cover() {
     s.game_mut().mana_floats = [ManaFloats::Usable; 2];
     let rockets = s.force_permanent_on_battlefield(0, "Wizard's Rockets");
     let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
-    s.game_mut().state.permanents[prism]
-        .as_mut()
-        .unwrap()
-        .change_counters(CounterKind::Charge, 2);
+    crate::support::game::set_counters(&mut s, prism, CounterKind::Charge, 2);
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, rockets, 0);
     assert_eq!(mode_labels(&s), ["X = 0", "X = 1", "X = 2"]);
@@ -573,10 +548,7 @@ fn pentad_prism_stays_on_the_battlefield_at_zero_counters() {
     let mut s = five_color_unfunded_setup(&["Pentad Prism", "Sol Ring"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
-    s.game_mut().state.permanents[prism]
-        .as_mut()
-        .unwrap()
-        .change_counters(CounterKind::Charge, 1);
+    crate::support::game::set_counters(&mut s, prism, CounterKind::Charge, 1);
     s.game_mut().scenario_refresh_priority().unwrap();
     let ring = move_to_hand(&mut s, "Sol Ring");
     cast_card(&mut s, ring);
@@ -603,10 +575,7 @@ fn pentad_prism_removes_both_counters_to_pay_one_spell() {
         let mut s = five_color_unfunded_setup(&["Pentad Prism", "Talisman of Dominance"]);
         s.game_mut().mana_payment[0] = payment;
         let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
-        s.game_mut().state.permanents[prism]
-            .as_mut()
-            .unwrap()
-            .change_counters(CounterKind::Charge, 2);
+        crate::support::game::set_counters(&mut s, prism, CounterKind::Charge, 2);
         s.game_mut().scenario_refresh_priority().unwrap();
         let stone = move_to_hand(&mut s, "Talisman of Dominance");
         cast_card(&mut s, stone);
@@ -626,9 +595,7 @@ fn pentad_prism_removes_both_counters_to_pay_one_spell() {
     }
 }
 
-/// Sunburst counts distinct colors spent (CR 702.44a): two white mana make
-/// one counter, and a Prism put onto the
-/// battlefield without being cast has none.
+/// Sunburst counts distinct colors actually spent (CR 702.44a).
 #[test]
 fn pentad_prism_sunburst_counts_distinct_colors_and_non_cast_entry_has_none() {
     use crate::support::{
@@ -638,12 +605,18 @@ fn pentad_prism_sunburst_counts_distinct_colors_and_non_cast_entry_has_none() {
     };
     use managym::state::permanent::CounterKind;
 
-    let mut s = five_color_unfunded_setup(&["Pentad Prism"]);
-    s.set_player_mana_pool(0, "WW");
-    cast(&mut s, "Pentad Prism");
-    settle(&mut s);
-    let prism = s.battlefield_permanents_named(0, "Pentad Prism")[0];
-    assert_eq!(counters_of(&s, prism, CounterKind::Charge), 1);
+    for (pool, expected) in [("WU", 2), ("WW", 1)] {
+        let mut s = five_color_unfunded_setup(&["Pentad Prism"]);
+        s.set_player_mana_pool(0, pool);
+        cast(&mut s, "Pentad Prism");
+        settle(&mut s);
+        let prism = s.battlefield_permanents_named(0, "Pentad Prism")[0];
+        assert_eq!(
+            counters_of(&s, prism, CounterKind::Charge),
+            expected,
+            "{pool}"
+        );
+    }
 
     let mut s = five_color_unfunded_setup(&["Pentad Prism"]);
     let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
@@ -697,29 +670,19 @@ fn pentad_prism_counter_removal_replays_across_cold_restore_and_fork() {
     s.game_mut().mana_payment[0] = ManaPayment::Manual;
     s.game_mut().mana_floats = [ManaFloats::Usable; 2];
     let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
-    s.game_mut().state.permanents[prism]
-        .as_mut()
-        .unwrap()
-        .change_counters(CounterKind::Charge, 2);
+    crate::support::game::set_counters(&mut s, prism, CounterKind::Charge, 2);
     s.game_mut().scenario_refresh_priority().unwrap();
     let snapshot = s.snapshot();
     let mut env = snapshot.restore(Default::default()).unwrap();
     let mut cold = snapshot.restore(Default::default()).unwrap();
     let mut fork = env.fork().unwrap();
     let frame = env.semantic_decision_frame().unwrap();
-    let labels = || {
-        frame
-            .offers
-            .iter()
-            .map(|o| o.label.clone())
-            .collect::<Vec<_>>()
-    };
-    let command_for = |pick: &dyn Fn(&str) -> bool| {
+    let command_for = |label: &str| {
         let offer = frame
             .offers
             .iter()
-            .find(|o| pick(&o.label))
-            .unwrap_or_else(|| panic!("no matching offer: {:?}", labels()));
+            .find(|o| o.label == label)
+            .unwrap_or_else(|| panic!("missing {label}"));
         Command {
             command_id: offer.label.clone(),
             expected_revision: frame.revision,
@@ -727,7 +690,7 @@ fn pentad_prism_counter_removal_replays_across_cold_restore_and_fork() {
             object_preconditions: vec![],
         }
     };
-    let remove = command_for(&|l| l == "PriorityActivateAbility");
+    let remove = command_for("PriorityActivateAbility");
     let recorded = serde_json::to_string(&remove).unwrap();
     env.execute_semantic_command(&remove).unwrap();
     cold.execute_semantic_command(&serde_json::from_str(&recorded).unwrap())
@@ -738,7 +701,7 @@ fn pentad_prism_counter_removal_replays_across_cold_restore_and_fork() {
     assert_eq!(fork.state_digest().unwrap(), digest);
 
     let mut idle = snapshot.restore(Default::default()).unwrap();
-    idle.execute_semantic_command(&command_for(&|l| l == "PriorityPassPriority"))
+    idle.execute_semantic_command(&command_for("PriorityPassPriority"))
         .unwrap();
     assert_ne!(idle.state_digest().unwrap(), digest);
 }
