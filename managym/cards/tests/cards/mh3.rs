@@ -4163,3 +4163,45 @@ fn witch_blessed_meadow_pays_three_life_or_enters_tapped() {
         s.assert_life(0, if paid { 17 } else { 20 });
     }
 }
+
+/// CR 614.12, 119.4: with less than 3 life the land face cannot pay and
+/// enters tapped; only the decline is offered.
+#[test]
+fn witch_blessed_meadow_at_two_life_enters_tapped_offering_only_decline() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{permanent_of, tapped},
+        play::choose,
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["Witch Enchanter"]);
+    s.game_mut().state.players[0].life = 2;
+    let card = move_to_hand(&mut s, "Witch Enchanter");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == card),
+    );
+    assert!(
+        s.action_space().actions.iter().all(|a| !matches!(a, Action::PayCost { .. })),
+        "3 life cannot be paid at 2 life"
+    );
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let meadow = permanent_of(&s, card).expect("entered tapped");
+    assert!(tapped(&s, meadow));
+    s.assert_life(0, 2);
+}
+
+/// CR 603.3d: Witch Enchanter with no opposing artifact or enchantment enters
+/// cleanly; its trigger is not put on the stack.
+#[test]
+fn witch_enchanter_enters_cleanly_with_no_legal_target() {
+    use crate::support::{game::force_new_card_in_hand, inspect::permanent_of, play::{cast_card, settle}};
+
+    let mut s = five_color_setup(&["Witch Enchanter"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Witch Enchanter");
+    cast_card(&mut s, card);
+    settle(&mut s);
+    assert!(permanent_of(&s, card).is_some());
+}

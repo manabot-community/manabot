@@ -394,3 +394,21 @@ fn mox_diamond_taps_for_any_one_color() {
     settle(&mut s);
     assert!(tapped(&s, permanent), "the Diamond paid for the {{1}} spell");
 }
+
+/// CR 614.6, 616.1: a declined Mox Diamond is put into the graveyard and
+/// Rest in Peace exiles it instead; no artifact entered, so nothing triggers.
+#[test]
+fn mox_diamond_declined_under_rest_in_peace_is_exiled() {
+    use crate::support::{game::force_new_card_in_hand, inspect::{now, permanent_of}, play::choose};
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["Mox Diamond", "Mountain", "Rest in Peace"]);
+    s.force_permanent_on_battlefield(0, "Rest in Peace");
+    let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+    let mox = cast_mox_diamond(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(permanent_of(&s, mox).is_none());
+    assert_eq!(zone_of(&s, now(&s, mox)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, now(&s, land)), Some(ZoneType::Hand));
+}
