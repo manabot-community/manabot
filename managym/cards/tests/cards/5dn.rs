@@ -678,3 +678,67 @@ fn pentad_prism_pays_while_tapped_and_on_its_entry_turn() {
     assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
     assert_eq!(counters_of(&s, prism, CounterKind::Charge), 1);
 }
+
+/// Removing a charge counter for mana is a recorded Command: it replays across
+/// a cold snapshot restore and an in-memory fork to the same state digest, and
+/// differs from passing priority (CR 602.2, CR 605.3b).
+#[test]
+fn pentad_prism_counter_removal_replays_across_cold_restore_and_fork() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::{
+        decision::Command,
+        state::{
+            permanent::CounterKind,
+            player::{ManaFloats, ManaPayment},
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&["Pentad Prism"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    s.game_mut().mana_floats = [ManaFloats::Usable; 2];
+    let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
+    s.game_mut().state.permanents[prism]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::Charge, 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let snapshot = s.snapshot();
+    let mut env = snapshot.restore(Default::default()).unwrap();
+    let mut cold = snapshot.restore(Default::default()).unwrap();
+    let mut fork = env.fork().unwrap();
+    let frame = env.semantic_decision_frame().unwrap();
+    let labels = || {
+        frame
+            .offers
+            .iter()
+            .map(|o| o.label.clone())
+            .collect::<Vec<_>>()
+    };
+    let command_for = |pick: &dyn Fn(&str) -> bool| {
+        let offer = frame
+            .offers
+            .iter()
+            .find(|o| pick(&o.label))
+            .unwrap_or_else(|| panic!("no matching offer: {:?}", labels()));
+        Command {
+            command_id: offer.label.clone(),
+            expected_revision: frame.revision,
+            offer_id: offer.id.0,
+            object_preconditions: vec![],
+        }
+    };
+    let remove = command_for(&|l| l == "PriorityActivateAbility");
+    let recorded = serde_json::to_string(&remove).unwrap();
+    env.execute_semantic_command(&remove).unwrap();
+    cold.execute_semantic_command(&serde_json::from_str(&recorded).unwrap())
+        .unwrap();
+    fork.execute_semantic_command(&remove).unwrap();
+    let digest = env.state_digest().unwrap();
+    assert_eq!(cold.state_digest().unwrap(), digest);
+    assert_eq!(fork.state_digest().unwrap(), digest);
+
+    let mut idle = snapshot.restore(Default::default()).unwrap();
+    idle.execute_semantic_command(&command_for(&|l| l == "PriorityPassPriority"))
+        .unwrap();
+    assert_ne!(idle.state_digest().unwrap(), digest);
+}
