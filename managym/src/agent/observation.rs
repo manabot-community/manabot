@@ -1444,6 +1444,7 @@ impl crate::flow::game::PendingChoice {
             Self::SpellMode { object, .. }
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
+            | Self::Splice { object, .. }
             | Self::HarmonizeTap { object, .. }
             | Self::EmergeSacrifice { object, .. }
             | Self::FreeCastChoice { object, .. }

@@ -5040,6 +5040,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::MayExertAsAttacks { .. }
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }
+        | StaticAbility::Splice { .. }
         | StaticAbility::SpellsHaveConspire { .. }
         | StaticAbility::SpellsHaveAlternative { .. }
         | StaticAbility::CardsInHandHaveMiracle { .. } => false,

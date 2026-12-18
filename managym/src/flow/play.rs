@@ -1405,6 +1405,12 @@ impl Game {
         }
         let mut owe = |cost: &PaymentCost| components.extend(CostComponent::for_cast(cost, cast.x));
         spell.payment_costs().for_each(&mut owe);
+        // Costs lock before payment can move a revealed card out of hand.
+        for (_, revealed) in cast.announced_costs.spliced() {
+            if let Some((_, cost)) = revealed.and_then(|id| self.splice_ability(id)) {
+                owe(cost);
+            }
+        }
         cast.printed_payments(spell).for_each(&mut owe);
         if let Some(cost) = escalate {
             for _ in 0..extra_modes {
@@ -2644,7 +2650,7 @@ impl Game {
         step: CastChoiceStep,
     ) -> Result<(), AgentError> {
         match self.settle_cast_cost_choice(player, object, cast, step) {
-            SettledChoice::Fixed(fixed) => self.begin_mode_selection(player, object, fixed),
+            SettledChoice::Fixed(fixed) => self.offer_splice(player, object, fixed),
             SettledChoice::Ask { cast, step } => {
                 self.pending_choice = Some(PendingChoice::CastCostChoice {
                     player,
@@ -2655,6 +2661,111 @@ impl Game {
                 Ok(())
             }
         }
+    }
+
+    fn splice_ability(&self, card: ObjectId) -> Option<(&CardPredicate, &PaymentCost)> {
+        self.state[card]
+            .statics
+            .iter()
+            .find_map(|ability| match ability {
+                StaticAbility::Splice { onto, cost } if self.static_ability_functions(card, ability) => {
+                    Some((onto.as_ref(), cost.as_ref()))
+                }
+                _ => None,
+            })
+    }
+
+    pub(super) fn splice_options<'a>(
+        &'a self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &'a CastChoices,
+    ) -> impl Iterator<Item = (ObjectId, CastChoices)> + 'a {
+        self.state
+            .zones
+            .zone_objects(ZoneType::Hand, player)
+            .iter()
+            .copied()
+            .filter_map(move |card| {
+                let (onto, _) = self.splice_ability(card)?;
+                if card == object
+                    || cast
+                        .announced_costs
+                        .spliced()
+                        .any(|(_, id)| id == Some(card))
+                    || !cast.matches_spell(self, object, onto, Asker::Source(card))
+                {
+                    return None;
+                }
+                let mut next = cast.clone();
+                next.announced_costs.record(AnnouncedCost::Splice {
+                    card: self.state[card].definition_id,
+                    revealed: Some(card),
+                });
+                self.payable_cast_branch(player, object, &next)?;
+                Some((card, next))
+            })
+    }
+
+    fn offer_splice(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Result<(), AgentError> {
+        if self.splice_options(player, object, &cast).next().is_some() {
+            self.pending_choice = Some(PendingChoice::Splice {
+                player,
+                object,
+                cast,
+            });
+            Ok(())
+        } else {
+            self.finish_splice(player, object, cast)
+        }
+    }
+
+    fn finish_splice(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Result<(), AgentError> {
+        let cards: Vec<_> = cast
+            .announced_costs
+            .spliced()
+            .filter_map(|(_, id)| id)
+            .collect();
+        if !cards.is_empty() {
+            self.reveal_hand_cards(player, &cards);
+        }
+        self.begin_mode_selection(player, object, cast)
+    }
+
+    pub(super) fn splice_action(
+        &mut self,
+        player: PlayerId,
+        pick: Option<ObjectId>,
+    ) -> Result<(), AgentError> {
+        let Some(PendingChoice::Splice {
+            player: chooser,
+            object,
+            ref cast,
+        }) = self.pending_choice
+        else {
+            return Err(AgentError("no splice choice is pending".into()));
+        };
+        if chooser != player {
+            return Err(AgentError("only the caster may splice".into()));
+        }
+        let Some(pick) = pick else {
+            return self.finish_splice(player, object, cast.clone());
+        };
+        let (_, next) = self
+            .splice_options(player, object, cast)
+            .find(|(id, _)| *id == pick)
+            .ok_or_else(|| AgentError("illegal splice choice".into()))?;
+        self.offer_splice(player, object, next)
     }
 
     /// Quote the casting cost only when the remaining announcements cannot
@@ -2695,7 +2806,10 @@ impl Game {
         step: CastChoiceStep,
     ) -> Option<CastChoices> {
         match self.settle_cast_cost_choice(player, object, cast, step) {
-            SettledChoice::Fixed(cast) => Some(cast),
+            SettledChoice::Fixed(cast) => {
+                let open = self.splice_options(player, object, &cast).next().is_some();
+                (!open).then_some(cast)
+            }
             SettledChoice::Ask { .. } => None,
         }
     }
@@ -4210,7 +4324,9 @@ impl Game {
                 Operation::Spell { object, cast, .. } => Some((*object, cast)),
                 Operation::Activation { .. } => None,
             },
-            PendingChoice::ActivationMode(_)
+            // No public continuation program until simultaneous reveal.
+            PendingChoice::Splice { .. }
+            | PendingChoice::ActivationMode(_)
             | PendingChoice::ActivatedTarget(_)
             | PendingChoice::ActivationX { .. }
             | PendingChoice::ActivationHybrid { .. }

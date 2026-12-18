@@ -491,6 +491,11 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 }
             }
         ),
+        StaticAbility::Splice { onto, cost } => format!(
+            "Splice onto {} {}",
+            predicate_description(onto, "spell"),
+            payment_description(cost)
+        ),
         StaticAbility::SpellsHaveConspire { predicate } => format!(
             "{} you cast have conspire",
             capitalized(predicate_description(predicate, "spells"))

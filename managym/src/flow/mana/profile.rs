@@ -285,6 +285,7 @@ impl BoardArithmeticProfile {
             | MayExertAsAttacks { .. }
             | SpellsHaveAssist { .. }
             | SpellsHaveCasualty { .. }
+            | Splice { .. }
             | SpellsHaveConspire { .. }
             | SpellsHaveAlternative { .. }
             | GraveyardCardsHaveScavenge

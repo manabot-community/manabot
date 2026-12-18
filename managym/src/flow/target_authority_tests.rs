@@ -4489,3 +4489,93 @@ fn splice_copy_resolves_legal_main_clause_after_appended_target_gains_hexproof()
     assert_eq!(game.state.players[0].life, 17);
     assert_eq!(game.state.permanents[creature].as_ref().unwrap().damage, 0);
 }
+
+#[test]
+fn splice_picks_stay_private_until_finish_and_charge_each_physical_card() {
+    use crate::state::{
+        card::StaticAbility,
+        mana::{Mana, ManaCost},
+    };
+
+    let (mut game, _, _, target, _) = fixture();
+    let player = PlayerId(1);
+    let [first, second] = splice_hand(&mut game);
+    for card in [first, second] {
+        game.state[card].statics.push(StaticAbility::Splice {
+            onto: Box::default(),
+            cost: Box::new(PaymentCost::Mana(ManaCost::parse("R"))),
+        });
+    }
+    game.scenario_force_card_in_hand(player, "Lightning Bolt")
+        .unwrap();
+    let main = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, player)
+        .iter()
+        .copied()
+        .find(|id| ![first, second].contains(id))
+        .unwrap();
+
+    let mut limited = game.clone();
+    limited
+        .state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("RR"), None);
+    limited
+        .begin_cast(player, main, Default::default())
+        .unwrap();
+    limited
+        .execute_action(&Action::SelectCard {
+            player,
+            object: first,
+        })
+        .unwrap();
+    assert!(limited.pending_public_objects().contains(&first));
+    assert!(!limited.pending_public_objects().contains(&second));
+
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("RRR"), None);
+    game.begin_cast(player, main, Default::default()).unwrap();
+    let pick = |object| Action::SelectCard { player, object };
+    game.execute_action(&pick(second)).unwrap();
+    assert!(!game.pending_public_objects().contains(&second));
+    let offers = game.pending_choice_action_space().unwrap();
+    assert_eq!(
+        offers.actions,
+        vec![pick(first), Action::Decline { player }]
+    );
+    let mut stopped = game.clone();
+    stopped.execute_action(&Action::Decline { player }).unwrap();
+    assert!(stopped.pending_public_objects().contains(&second));
+    assert!(!stopped.pending_public_objects().contains(&first));
+
+    game.execute_action(&pick(first)).unwrap();
+    let (spell, cast) = game.pending_spell_cast().unwrap();
+    assert_eq!(
+        game.unpriced_spell_cost(spell, cast).unwrap().cost,
+        ManaCost::parse("RRR").cost
+    );
+    let announced = &game.spell_on_stack(spell).unwrap().announced_costs;
+    assert_eq!(
+        announced
+            .spliced()
+            .filter_map(|(_, id)| id)
+            .collect::<Vec<_>>(),
+        [second, first]
+    );
+    assert_eq!(
+        game.state.players[player.0].known_hand[&game.state[first].definition_id],
+        2
+    );
+    for card in [first, second] {
+        assert!(game.pending_public_objects().contains(&card));
+        assert_eq!(game.state.zones.zone_of(card), Some(ZoneType::Hand));
+    }
+    for _ in 0..3 {
+        game.announcement_target_action(player, Some(target))
+            .unwrap();
+    }
+    assert_eq!(game.state.players[player.0].mana_pool, Mana::default());
+}

@@ -1164,6 +1164,7 @@ impl Game {
                     .map(|(cost, _)| AnnouncedMana { cost, payer: None });
             }
             PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::Splice { object, cast, .. }
             | PendingChoice::HarmonizeTap { object, cast, .. }
             | PendingChoice::EmergeSacrifice { object, cast, .. }
             | PendingChoice::FreeCastChoice { object, cast, .. }

@@ -4239,6 +4239,11 @@ pub enum StaticAbility {
     SpellsHaveConspire {
         predicate: crate::predicate::CardPredicate,
     },
+    /// CR 702.47a. Reveal this card in hand to append its text to a matching spell.
+    Splice {
+        onto: Box<crate::predicate::CardPredicate>,
+        cost: Box<PaymentCost>,
+    },
     /// Morph [cost] (CR 702.37a): the card may be cast face down for {3},
     /// and its controller may turn the permanent face up for this cost.
     Morph(ManaCost),
@@ -4439,6 +4444,7 @@ impl StaticAbility {
             | Self::SetsLandType(_)
             | Self::HasChosenBasicLandType
             | Self::SpellsHaveCasualty { .. }
+            | Self::Splice { .. }
             | Self::SpellsHaveConspire { .. }
             | Self::Ward(_)
             | Self::Vanishing(_)

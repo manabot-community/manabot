@@ -663,6 +663,9 @@ impl Game {
                 object: object_id, ..
             } => {
                 let name = &self.state.entry_object(*object_id).name;
+                if matches!(self.pending_choice, Some(PendingChoice::Splice { .. })) {
+                    return Some(format!("Splice {name}"));
+                }
                 if matches!(
                     self.pending_choice,
                     Some(PendingChoice::HarmonizeTap { .. })
@@ -880,6 +883,11 @@ impl Game {
                 } else {
                     None
                 }
+            }
+            Action::Decline { .. }
+                if matches!(self.pending_choice, Some(PendingChoice::Splice { .. })) =>
+            {
+                Some("Finish splicing".into())
             }
             Action::Decline { .. }
                 if matches!(self.pending_choice, Some(PendingChoice::SpellMode { .. }))
@@ -2374,6 +2382,23 @@ impl Game {
                     .collect(),
                 focus: vec![self.state[object].id],
             }),
+            PendingChoice::Splice {
+                player,
+                object,
+                cast,
+            } => Some(ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::PayOrNot,
+                actions: self
+                    .splice_options(*player, *object, cast)
+                    .map(|(object, _)| Action::SelectCard {
+                        player: *player,
+                        object,
+                    })
+                    .chain([Action::Decline { player: *player }])
+                    .collect(),
+                focus: vec![self.state[*object].id],
+            }),
             PendingChoice::HarmonizeTap {
                 player,
                 object,
@@ -2883,6 +2908,11 @@ impl Game {
                 self.announce_activation_unattach_action(*player, *object)
             }
             Action::SelectCard { player, object }
+                if matches!(self.pending_choice, Some(PendingChoice::Splice { .. })) =>
+            {
+                self.splice_action(*player, Some(*object))
+            }
+            Action::SelectCard { player, object }
                 if matches!(
                     self.pending_choice,
                     Some(PendingChoice::HarmonizeTap { .. })
@@ -2922,6 +2952,7 @@ impl Game {
                     Some(PendingChoice::CastCostChoice { .. }) => {
                         self.cast_cost_choice_action(*player, false)
                     }
+                    Some(PendingChoice::Splice { .. }) => self.splice_action(*player, None),
                     Some(PendingChoice::HarmonizeTap { .. }) => {
                         self.harmonize_tap_action(*player, None)
                     }

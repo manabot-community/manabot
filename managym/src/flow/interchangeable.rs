@@ -749,11 +749,18 @@ impl<'a> ReferenceCensus<'a> {
         if let Some(route) = route {
             self.walk_play_route(*route);
         }
+        self.walk_announced_costs(announced_costs);
+        self.mark_opt_object(harmonize.creature());
+        self.mark_opt_object(*emerge);
+    }
+
+    fn walk_announced_costs(&mut self, announced_costs: &crate::state::stack_object::AnnouncedCosts) {
         for grant in announced_costs.grants() {
             self.mark_object(grant.source);
         }
-        self.mark_opt_object(harmonize.creature());
-        self.mark_opt_object(*emerge);
+        for (_, revealed) in announced_costs.spliced() {
+            self.mark_opt_object(revealed);
+        }
     }
 
     fn walk_activation_source(&mut self, source: ActivationSource) {
@@ -838,9 +845,7 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_target(target);
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
-        for grant in announced_costs.grants() {
-            self.mark_object(grant.source);
-        }
+        self.walk_announced_costs(announced_costs);
     }
 
     fn walk_stack_object(&mut self, stack_object: &StackObject) {
@@ -1300,6 +1305,7 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 cast,
             }
+            | PendingChoice::Splice { object, cast, .. }
             | PendingChoice::HarmonizeTap {
                 object,
                 player: _,
@@ -3439,7 +3445,8 @@ impl Game {
                 PendingChoice::Pay { .. }
                 | PendingChoice::HarmonizeTap { .. }
                 | PendingChoice::EmergeSacrifice { .. } => true,
-                PendingChoice::ActivatedTarget { .. }
+                PendingChoice::Splice { .. }
+                | PendingChoice::ActivatedTarget { .. }
                 | PendingChoice::AnnounceX { .. }
                 | PendingChoice::AnnounceHybrid { .. }
                 | PendingChoice::FreeCastChoice { .. }

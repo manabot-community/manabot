@@ -616,6 +616,7 @@ impl Projection<'_> {
                     PendingChoice::Pay { player, .. }
                     | PendingChoice::FreeCastChoice { player, .. }
                     | PendingChoice::CastCostChoice { player, .. }
+                    | PendingChoice::Splice { player, .. }
                     | PendingChoice::HarmonizeTap { player, .. }
                     | PendingChoice::EmergeSacrifice { player, .. },
                 ) => Some(*player),

@@ -1026,6 +1026,10 @@ impl Game {
                 "additional_cost",
                 "Choose a permanent to sacrifice to emerge. The cost is reduced by generic mana equal to its mana value.",
             ),
+            Some(PendingChoice::Splice { .. }) => (
+                "additional_cost",
+                "Choose the next card to splice in resolution order, or finish to reveal all chosen cards together.",
+            ),
             Some(PendingChoice::HarmonizeTap { .. }) => (
                 "additional_cost",
                 "Choose a creature to tap for harmonize, or decline. The cost is reduced by generic mana equal to its power.",
