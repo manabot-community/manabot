@@ -1779,3 +1779,37 @@ fn lavaspur_boots_grant_power_haste_and_ward() {
         assert_eq!(permanent(&s, wurm).damage, if equip { 0 } else { 3 });
     }
 }
+
+#[test]
+fn pillage_the_bog_looks_at_twice_the_lands_and_bottoms_the_rest() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{library_top, now, zone_of},
+        play::{cast, resolve_top, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Pillage the Bog",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Serra Angel",
+    ]);
+    s.force_permanent_on_battlefield(0, "Swamp");
+    s.force_permanent_on_battlefield(0, "Forest");
+    let top = pin_top(
+        &mut s,
+        &["Gray Ogre", "Hill Giant", "Craw Wurm", "Serra Angel"],
+    );
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Pillage the Bog");
+    resolve_top(&mut s);
+    select_card(&mut s, top[2]);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(zone_of(&s, now(&s, top[2])), Some(ZoneType::Hand));
+    for unchosen in [top[0], top[1], top[3]] {
+        assert_eq!(zone_of(&s, now(&s, unchosen)), Some(ZoneType::Library));
+    }
+    assert!(![top[0], top[1], top[3]].contains(&library_top(&s, 0)));
+}

@@ -801,3 +801,40 @@ fn time_warp_gives_the_extra_turn_to_the_target_player() {
         }
     }
 }
+
+#[test]
+fn grindstone_mills_two_and_repeats_while_the_milled_cards_share_a_color() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        play::{activate_named, settle, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Grindstone",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Serra Angel",
+        "Plains",
+    ]);
+    s.force_permanent_on_battlefield(0, "Grindstone");
+    pin_library_top(
+        &mut s,
+        1,
+        &[
+            "Gray Ogre",
+            "Hill Giant",
+            "Craw Wurm",
+            "Serra Angel",
+            "Plains",
+        ],
+    );
+    s.set_player_mana_pool(0, "3");
+    let before = s.zone_size(1, ZoneType::Library);
+    activate_named(&mut s, "Grindstone", 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    // Ogre + Giant share red and repeat; Wurm (green) + Angel (white) stop.
+    assert_eq!(s.zone_size(1, ZoneType::Library), before - 4);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 4);
+}

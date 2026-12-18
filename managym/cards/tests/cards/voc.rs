@@ -132,3 +132,24 @@ fn wedding_ring_mirrors_actual_life_gain_only_during_that_players_turn() {
     move_and_settle(&mut s, land, ZoneType::Battlefield);
     assert_eq!([s.life(0), s.life(1)], [life[0] + 2, life[1] + 4]);
 }
+
+#[test]
+fn occult_epiphany_draws_x_discards_x_and_makes_a_spirit_per_card_type_discarded() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, select_cost_cards, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Occult Epiphany", "Island", "Gray Ogre", "Sol Ring"]);
+    s.set_player_mana_pool(0, "2U");
+    force_new_card_in_hand(&mut s, 0, "Island");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Occult Epiphany");
+    crate::support::play::choose_mode(&mut s, 2);
+    settle(&mut s);
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Graveyard, 3);
+    let spirits = s.battlefield_permanents_named(0, "Spirit Token").len();
+    assert!((1..=2).contains(&spirits), "{spirits} spirits");
+}

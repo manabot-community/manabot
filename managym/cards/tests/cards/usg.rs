@@ -705,3 +705,27 @@ fn time_spiral_shuffles_hands_and_graveyards_in_and_both_players_draw_seven() {
     s.assert_zone_size(1, ZoneType::Hand, 7);
     s.assert_zone_size(0, ZoneType::Graveyard, 1);
 }
+
+#[test]
+fn sneak_attack_puts_a_creature_from_hand_onto_the_battlefield_with_haste_and_sacrifices_it_at_end_step(
+) {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::permanent_named,
+        play::{activate_named, resolve_top, select_card, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Sneak Attack", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Sneak Attack");
+    let wurm = force_new_card_in_hand(&mut s, 0, "Craw Wurm");
+    s.set_player_mana_pool(0, "R");
+    activate_named(&mut s, "Sneak Attack", 0);
+    resolve_top(&mut s);
+    select_card(&mut s, wurm);
+    settle(&mut s);
+    let _ = permanent_named(&s, "Craw Wurm");
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 0);
+}

@@ -310,6 +310,25 @@
     "text_box": "Enchant creature\nEnchanted creature gets +2/+0 and has trample.\nWhen this Aura is put into a graveyard from the battlefield, return it to its owner's hand."
   },
   {
+    "key": "ulg.tinker",
+    "scryfall_id": "7da23b15-dfb8-4267-9b33-d7a4c035c434",
+    "name": "Tinker",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}}],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Artifact"},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice an artifact.\nSearch your library for an artifact card, put that card onto the battlefield, then shuffle."
+  },
+  {
     "key": "ulg.treetop_village",
     "scryfall_id": "02212bd8-0c0f-4e8e-99f1-a8477476c03a",
     "name": "Treetop Village",

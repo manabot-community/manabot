@@ -513,3 +513,31 @@ mod chain_lightning {
         assert!(s.game().state.stack_objects.is_empty());
     }
 }
+
+#[test]
+fn mana_drain_counters_a_spell_and_adds_its_mana_value_in_colorless_next_main_phase() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{now, stack_spell_card, zone_of},
+        play::{cast, cast_card, next_precombat_main_of, settle},
+    };
+    use managym::flow::turn::PhaseKind;
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Mana Drain", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2R");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    let ogre = stack_spell_card(&s, "Gray Ogre");
+    s.set_player_mana_pool(0, "UU");
+    cast(&mut s, "Mana Drain");
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    // Cast in the first main phase: the mana arrives in the second main phase.
+    s.advance_to_phase(PhaseKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+    next_precombat_main_of(&mut s, 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0, "one-shot");
+}

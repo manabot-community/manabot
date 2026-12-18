@@ -59,3 +59,44 @@ fn vindicate_destroys_any_permanent_including_a_land() {
         s.force_card_in_hand(0, "Vindicate");
     }
 }
+
+#[test]
+fn life_animates_each_land_you_control_as_a_one_one_creature_until_end_of_turn() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{cast_profile, settle},
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Life // Death", "Forest", "Swamp"]);
+    let card = move_to_hand(&mut s, "Life // Death");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let theirs = s.force_permanent_on_battlefield(1, "Swamp");
+    cast_profile(&mut s, card, SpellProfile::SplitLeft);
+    settle(&mut s);
+    for (land, creature) in [(forest, true), (theirs, false)] {
+        let view = s.game().characteristics(land);
+        assert!(view.is_land());
+        assert_eq!(view.is_creature(), creature);
+        if creature {
+            assert_eq!(view.pt(), (1, 1));
+        }
+    }
+}
+
+#[test]
+fn death_returns_a_creature_card_and_loses_life_equal_to_its_mana_value() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, plant_in_graveyard},
+        play::{cast_profile, resolve_top},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target};
+    let mut s = five_color_setup(&["Life // Death", "Craw Wurm"]);
+    let card = move_to_hand(&mut s, "Life // Death");
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    cast_profile(&mut s, card, SpellProfile::SplitRight);
+    assert!(s.choose_target(Target::GraveyardCard(wurm)));
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+    s.assert_life(0, 20 - 6);
+}

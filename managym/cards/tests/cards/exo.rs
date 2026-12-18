@@ -60,3 +60,33 @@ fn city_of_traitors_ignores_a_land_put_onto_the_battlefield_without_playing_it()
     );
     assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
 }
+
+#[test]
+fn recurring_nightmare_sacrifices_a_creature_and_returns_itself_to_reanimate_at_sorcery_speed() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{card_of, now, zone_of},
+        play::{activate_named, resolve_top, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Recurring Nightmare", "Llanowar Elves", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Recurring Nightmare");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let elves = card_of(&s, elves);
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    activate_named(&mut s, "Recurring Nightmare", 0);
+    assert!(s.choose_target(managym::state::game_object::Target::GraveyardCard(wurm)));
+    select_card(&mut s, elves);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+    assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Recurring Nightmare")
+            .len(),
+        0
+    );
+    assert!(crate::support::inspect::hand(&s, 0)
+        .iter()
+        .any(|c| s.game().state[*c].name == "Recurring Nightmare"));
+}

@@ -82,6 +82,32 @@
     "text_box": "When this creature enters, return target creature to its owner's hand."
   },
   {
+    "key": "vis.natural_order",
+    "scryfall_id": "0845f0b0-9413-4ddd-861d-9607636bebc6",
+    "name": "Natural Order",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "cost": "Sacrifice",
+          "predicate": {"colors_any": ["Green"], "card_type": "Creature"}
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"colors_any": ["Green"], "card_type": "Creature"},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a green creature.\nSearch your library for a green creature card, put it onto the battlefield, then shuffle."
+  },
+  {
     "key": "vis.necromancy",
     "scryfall_id": "311a6257-dd77-4bb6-81cb-c8e7862350f3",
     "name": "Necromancy",

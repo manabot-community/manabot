@@ -940,3 +940,20 @@ fn uro_puts_a_land_onto_the_battlefield_without_using_the_land_play() {
     assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
     assert_eq!(s.game().state.turn.lands_played, 1);
 }
+
+#[test]
+fn thassas_oracle_wins_when_devotion_reaches_the_library_size_and_not_otherwise() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, shorten_library},
+        play::{cast_card, settle},
+    };
+    for (keep, wins) in [(2usize, true), (3, false)] {
+        let mut s = five_color_setup(&["Thassa's Oracle"]);
+        let oracle = move_to_hand(&mut s, "Thassa's Oracle");
+        shorten_library(&mut s, 0, keep);
+        cast_card(&mut s, oracle);
+        crate::support::play::resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().is_game_over(), wins, "library {keep}");
+    }
+}

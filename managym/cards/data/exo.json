@@ -30,5 +30,35 @@
     "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}}],
     "spell_effects": [{"effect": "AddMana", "mana": "{B}{B}{B}{B}"}],
     "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nAdd {B}{B}{B}{B}."
+  },
+  {
+    "key": "exo.recurring_nightmare",
+    "scryfall_id": "c8173030-1c33-417c-b8e9-79231b6a85a7",
+    "name": "Recurring Nightmare",
+    "mana_cost": "{2}{B}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}},
+          {"cost": "Object", "what": "This", "how": "Returned"}
+        ],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "card_type": "Creature"
+            },
+            "to": "Battlefield"
+          }
+        ]
+      }
+    ],
+    "text_box": "Sacrifice a creature, Return this enchantment to its owner's hand: Return target creature card from your graveyard to the battlefield. Activate only as a sorcery."
   }
 ]

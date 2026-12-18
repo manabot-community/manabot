@@ -2454,3 +2454,31 @@ fn razorkin_needlehead_ignores_an_opponent_returning_a_card_to_hand() {
     assert!(s.game().state.permanents[ogre].is_none());
     s.assert_life(1, 19);
 }
+
+#[test]
+fn ghost_vacuum_exiles_graveyard_cards_then_returns_the_creatures_as_flying_one_one_spirits() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, permanent_named, zone_of},
+        play::{activate_named, next_precombat_main_of, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Ghost Vacuum", "Craw Wurm", "Plains"]);
+    s.force_permanent_on_battlefield(0, "Ghost Vacuum");
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    let plains = plant_in_graveyard(&mut s, 0, "Plains");
+    activate_named(&mut s, "Ghost Vacuum", 0);
+    assert!(s.choose_target(Target::GraveyardCard(wurm)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, wurm)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, plains), Some(ZoneType::Graveyard));
+    next_precombat_main_of(&mut s, 0);
+    s.set_player_mana_pool(0, "6");
+    activate_named(&mut s, "Ghost Vacuum", 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Ghost Vacuum").len(), 0);
+    let spirit = permanent_named(&s, "Craw Wurm");
+    let view = s.game().characteristics(spirit);
+    assert_eq!(view.pt(), (1, 1));
+    assert!(view.has_subtype("Spirit") && view.is_creature());
+}

@@ -289,6 +289,44 @@
     "text_box": "Each player may put an artifact, creature, enchantment, or land card from their hand onto the battlefield."
   },
   {
+    "key": "usg.sneak_attack",
+    "scryfall_id": "d07dc95d-82a8-4a58-8ea2-d4513bd7316d",
+    "name": "Sneak Attack",
+    "mana_cost": "{3}{R}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "predicate": {"card_type": "Creature"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Moved",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "CreateDelayedTrigger",
+                "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                "frequency": "Once",
+                "expiry": "Never",
+                "remember": "Moved",
+                "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{R}: You may put a creature card from your hand onto the battlefield. That creature gains haste. Sacrifice the creature at the beginning of the next end step."
+  },
+  {
     "key": "usg.telepathy",
     "scryfall_id": "51729f36-0a0c-47fb-a3bf-22afc78df7a4",
     "name": "Telepathy",

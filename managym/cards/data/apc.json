@@ -1,5 +1,72 @@
 [
   {
+    "key": "apc.life_death",
+    "scryfall_id": "7ab75cdb-93a1-4f78-b404-37566295c321",
+    "name": "Life // Death",
+    "types": ["Sorcery"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Life",
+          "mana_cost": "{G}",
+          "types": ["Sorcery"],
+          "spell_effects": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              },
+              "modification": "BecomeCreature",
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              },
+              "modification": {"SetBasePt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ],
+          "text_box": "All lands you control become 1/1 creatures until end of turn. They're still lands."
+        },
+        "right": {
+          "name": "Death",
+          "mana_cost": "{1}{B}",
+          "types": ["Sorcery"],
+          "spell_effects": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              },
+              "to": "Battlefield"
+            },
+            {
+              "effect": "LoseLife",
+              "player": "You",
+              "amount": {"value": "Property", "of": "Moved", "property": "ManaValue"}
+            }
+          ],
+          "text_box": "Return target creature card from your graveyard to the battlefield. You lose life equal to its mana value."
+        }
+      }
+    }
+  },
+  {
     "key": "apc.mystic_snake",
     "scryfall_id": "f098a28c-5f9b-4a2c-b109-c342365eb948",
     "name": "Mystic Snake",

@@ -312,6 +312,56 @@
     "text_box": "Flying\nDouble strike (This creature deals both first-strike and regular combat damage.)\nWhen this creature enters, creatures you control gain double strike until end of turn."
   },
   {
+    "key": "thb.thassas_oracle",
+    "scryfall_id": "726e8b29-13e9-4138-b6a9-d2a0d8188d1c",
+    "name": "Thassa's Oracle",
+    "mana_cost": "{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": {"value": "Devotion", "who": "You", "colors": ["Blue"]}},
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Move",
+                  "unrevealed": true,
+                  "library_end": "Top",
+                  "what": "Selected",
+                  "to": "Library"
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Devotion", "who": "You", "colors": ["Blue"]},
+                "op": "Ge",
+                "right": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"}
+              },
+              "then": ["WinGame"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on top of your library and the rest on the bottom of your library in a random order. If X is greater than or equal to the number of cards in your library, you win the game. (Each {U} in the mana costs of permanents you control counts toward your devotion to blue.)"
+  },
+  {
     "key": "thb.underworld_breach",
     "scryfall_id": "0e51d796-7279-4c06-87f0-37adbdaa41df",
     "name": "Underworld Breach",

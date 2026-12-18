@@ -692,3 +692,25 @@ fn frantic_search_draws_two_discards_two_and_untaps_three_lands() {
     // +2 draw, -2 discard.
     s.assert_zone_size(0, ZoneType::Hand, hand);
 }
+
+#[test]
+fn tinker_sacrifices_an_artifact_to_put_an_artifact_from_the_library_onto_the_battlefield() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Tinker", "Mana Vault", "Sol Ring"]);
+    let mox = s.force_permanent_on_battlefield(0, "Mana Vault");
+    let mox = card_of(&s, mox);
+    let ring = crate::support::inspect::library_card(&s, 0, "Sol Ring");
+    cast(&mut s, "Tinker");
+    select_card(&mut s, mox);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mox), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+}
