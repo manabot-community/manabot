@@ -1388,3 +1388,32 @@ mod deep_cavern_bat {
         settle(s);
     }
 }
+
+mod warden_of_the_inner_sky {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::{counters_of, keywords, tapped},
+        play::{activate, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn tapping_three_permanents_adds_a_counter_and_three_counters_grant_flying() {
+        let mut s = five_color_setup(&["Warden of the Inner Sky", "Gray Ogre", "Hill Giant"]);
+        let warden = s.force_permanent_on_battlefield(0, "Warden of the Inner Sky");
+        clear_summoning_sickness(&mut s, warden);
+        let others = [
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+            s.force_permanent_on_battlefield(0, "Hill Giant"),
+        ];
+        set_counters(&mut s, warden, CounterKind::PlusOnePlusOne, 2);
+        assert!(!keywords(&s, warden).has(managym::state::card::Keyword::Flying));
+        activate(&mut s, warden, 0);
+        crate::support::play::select_cost_cards(&mut s);
+        settle(&mut s);
+        assert!(tapped(&s, warden));
+        assert!(others.iter().all(|p| tapped(&s, *p)));
+        assert_eq!(counters_of(&s, warden, CounterKind::PlusOnePlusOne), 3);
+        assert!(keywords(&s, warden).has(managym::state::card::Keyword::Flying));
+    }
+}

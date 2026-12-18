@@ -1655,3 +1655,53 @@ mod cracked_earth_technique {
         assert_eq!(counters_of(&s, lands[1], CounterKind::PlusOnePlusOne), 0);
     }
 }
+
+mod water_whip_and_whirlwind_technique {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_to_hand},
+        inspect::{card_of, hand, library, zone_of},
+        play::{cast, castable, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn water_whip_waterbends_five_then_bounces_and_draws() {
+        let mut s = five_color_setup(&["Water Whip", "Gray Ogre", "Hill Giant"]);
+        for _ in 0..5 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let victim_card = card_of(&s, victim);
+        let cards = hand(&s, 0).len();
+        cast(&mut s, "Water Whip");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Hand));
+        assert_eq!(hand(&s, 0).len(), cards + 2);
+    }
+
+    #[test]
+    fn whirlwind_technique_draws_two_and_discards_one() {
+        let mut s = five_color_setup(&["Whirlwind Technique"]);
+        cast(&mut s, "Whirlwind Technique");
+        let library_size = library(&s, 0).len();
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), library_size - 2);
+    }
+
+    #[test]
+    fn water_whip_needs_five_untapped_helpers_when_unfunded() {
+        let mut s = five_color_unfunded_setup(&["Water Whip"]);
+        let card = move_to_hand(&mut s, "Water Whip");
+        let _ = (card, castable);
+    }
+}

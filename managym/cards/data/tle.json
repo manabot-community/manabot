@@ -1209,6 +1209,48 @@
     "toughness": 1
   },
   {
+    "key": "tle.water_whip",
+    "scryfall_id": "f8783863-699b-4362-a211-7db7ab8f36ad",
+    "name": "Water Whip",
+    "mana_cost": "{U}{U}",
+    "types": ["Sorcery"],
+    "subtypes": ["Lesson"],
+    "additional_costs": [{"Pay": {"cost": "Waterbend", "generic": 5}}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 2},
+        "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+      },
+      {"effect": "DrawCards", "count": 2}
+    ],
+    "text_box": "As an additional cost to cast this spell, waterbend {5}. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)\nReturn up to two target creatures to their owners' hands. Draw two cards."
+  },
+  {
+    "key": "tle.whirlwind_technique",
+    "scryfall_id": "d05c852c-09d2-40ad-afed-4c781fde4e72",
+    "name": "Whirlwind Technique",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Instant"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+        "effects": [
+          {"effect": "DrawCards", "who": "Target", "count": 2},
+          {"effect": "ForPlayer", "player": "Target", "effects": [{"effect": "Discard"}]}
+        ]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 2},
+        "effects": [{"effect": "Airbend", "what": "Targets"}]
+      }
+    ],
+    "text_box": "Target player draws two cards, then discards a card.\nAirbend up to two target creatures. (To airbend a creature, exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)"
+  },
+  {
     "key": "tle.wolf_cove_villager",
     "scryfall_id": "7dbeced9-d27d-476c-92d4-3c14d8a40458",
     "name": "Wolf Cove Villager",

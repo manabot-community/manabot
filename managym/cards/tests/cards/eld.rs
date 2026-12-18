@@ -3166,3 +3166,88 @@ mod rankle_master_of_pranks {
         assert_eq!(s.game().state.players[1].life, lives[1] - 3 - 1);
     }
 }
+
+mod food_cards {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, counters_of, zone_of},
+        play::{activate, enter_and_settle, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    fn foods(s: &crate::support::game::Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Food Token").len()
+    }
+
+    #[test]
+    fn gilded_goose_makes_food_and_sacrifices_it_for_mana() {
+        let mut s = five_color_setup(&["Gilded Goose"]);
+        enter_and_settle(&mut s, "Gilded Goose");
+        assert_eq!(foods(&s), 1);
+        let goose = s.battlefield_permanents_named(0, "Gilded Goose")[0];
+        crate::support::game::clear_summoning_sickness(&mut s, goose);
+        s.set_player_mana_pool(0, "");
+        let second = crate::support::game::move_to_hand(&mut s, "Gilded Goose");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            crate::support::inspect::can_cast(&s, second),
+            "the first Goose pays {{G}} by sacrificing its Food"
+        );
+    }
+
+    #[test]
+    fn gilded_goose_pays_for_food_with_its_second_ability() {
+        let mut s = five_color_setup(&["Gilded Goose"]);
+        enter_and_settle(&mut s, "Gilded Goose");
+        let goose = s.battlefield_permanents_named(0, "Gilded Goose")[0];
+        crate::support::game::clear_summoning_sickness(&mut s, goose);
+        activate(&mut s, goose, 0);
+        settle(&mut s);
+        assert_eq!(foods(&s), 2);
+    }
+
+    #[test]
+    fn witch_s_oven_makes_two_foods_for_toughness_four_or_more() {
+        let mut s = five_color_setup(&["Witch's Oven", "Gray Ogre", "Serra Angel"]);
+        let oven = s.force_permanent_on_battlefield(0, "Witch's Oven");
+        s.force_permanent_on_battlefield(0, "Serra Angel");
+        activate(&mut s, oven, 0);
+        settle(&mut s);
+        assert_eq!(foods(&s), 2, "Serra Angel has toughness 4");
+    }
+
+    #[test]
+    fn witch_s_oven_makes_one_food_for_a_small_creature() {
+        let mut s = five_color_setup(&["Witch's Oven", "Gray Ogre", "Serra Angel"]);
+        let oven = s.force_permanent_on_battlefield(0, "Witch's Oven");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        activate(&mut s, oven, 0);
+        settle(&mut s);
+        assert_eq!(foods(&s), 1);
+    }
+
+    #[test]
+    fn trail_of_crumbs_makes_food_when_it_enters() {
+        let mut s = five_color_setup(&["Trail of Crumbs"]);
+        enter_and_settle(&mut s, "Trail of Crumbs");
+        assert_eq!(foods(&s), 1);
+    }
+
+    #[test]
+    fn wicked_wolf_fights_and_grows_by_sacrificing_food() {
+        let mut s = five_color_setup(&["Wicked Wolf", "Gilded Goose", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Gilded Goose");
+        let bears = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let bears_card = card_of(&s, bears);
+        crate::support::play::enter_until_target(&mut s, "Wicked Wolf");
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(bears)));
+        settle(&mut s);
+        let wolf = s.battlefield_permanents_named(0, "Wicked Wolf")[0];
+        assert_eq!(zone_of(&s, bears_card), Some(ZoneType::Graveyard));
+        assert_eq!(foods(&s), 1);
+        activate(&mut s, wolf, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, wolf, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(foods(&s), 0);
+    }
+}

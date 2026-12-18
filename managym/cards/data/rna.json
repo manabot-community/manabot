@@ -311,6 +311,54 @@
     "text_box": "Spectacle {R} (You may cast this spell for its spectacle cost rather than its mana cost if an opponent lost life this turn.)\nExile the top two cards of your library. Until the end of your next turn, you may play those cards."
   },
   {
+    "key": "rna.priest_of_forgotten_gods",
+    "scryfall_id": "e3378fe8-3355-48aa-90d4-9cb739200160",
+    "name": "Priest of Forgotten Gods",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {
+            "cost": "Sacrifice",
+            "count": 2,
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          }
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "max": 2},
+            "effects": [
+              {"effect": "LoseLife", "player": {"TargetClause": 0}, "amount": 2},
+              {
+                "effect": "EachPlayerChooses",
+                "from": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                },
+                "own": true,
+                "chooser": {"TargetClause": 0},
+                "min": 1,
+                "max": 1,
+                "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+              }
+            ]
+          },
+          {"effect": "AddMana", "mana": "{B}{B}"},
+          {"effect": "DrawCards", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice two other creatures: Any number of target players each lose 2 life and sacrifice a creature of their choice. You add {B}{B} and draw a card. (Activate only as an instant.)"
+  },
+  {
     "key": "rna.rhythm_of_the_wild",
     "scryfall_id": "84062ce2-fea2-4e06-b83b-7cc597fb2a1b",
     "notes": [

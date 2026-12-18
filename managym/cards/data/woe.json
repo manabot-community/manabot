@@ -1643,6 +1643,64 @@
     "text_box": "Destroy target nonland permanent. Its controller creates a 1/1 white Human creature token."
   },
   {
+    "key": "woe.the_goose_mother",
+    "scryfall_id": "1a55c370-d396-4c73-8ee2-83dc4c124005",
+    "name": "The Goose Mother",
+    "mana_cost": "{X}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Hydra"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.food",
+              "count": {"value": "Arithmetic", "op": "DivUp", "left": "X", "right": 2}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "Sacrifice",
+                  "what": {
+                    "select": "Chosen",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Food"
+                    }
+                  }
+                },
+                {
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "Flying\nThe Goose Mother enters with X +1/+1 counters on it.\nWhen The Goose Mother enters, create half X Food tokens, rounded up.\nWhenever The Goose Mother attacks, you may sacrifice a Food. If you do, draw a card."
+  },
+  {
     "key": "woe.tough_cookie",
     "scryfall_id": "7aa37f85-5336-4372-97a2-9c8b00798c7a",
     "name": "Tough Cookie",

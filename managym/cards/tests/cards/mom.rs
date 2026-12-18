@@ -890,3 +890,38 @@ mod etali_primal_conqueror {
         assert_eq!(s.game().state.loss(1).unwrap().reason(), Some("poison"));
     }
 }
+
+mod pile_on {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_to_hand},
+        inspect::{can_cast, card_of, zone_of},
+        play::{cast, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    #[test]
+    fn four_creatures_convoke_it_without_mana() {
+        let mut s = five_color_unfunded_setup(&["Pile On", "Gray Ogre", "Vampire Nighthawk"]);
+        let card = move_to_hand(&mut s, "Pile On");
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, card), "three creatures cannot pay {{B}}");
+        s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, card));
+    }
+
+    #[test]
+    fn it_destroys_the_target_and_surveils() {
+        let mut s = five_color_setup(&["Pile On", "Gray Ogre"]);
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let victim_card = card_of(&s, victim);
+        cast(&mut s, "Pile On");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Graveyard));
+    }
+}

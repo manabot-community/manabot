@@ -78,6 +78,39 @@
     "text_box": "Search your library for up to two basic land cards and/or Gate cards, put them onto the battlefield tapped, then shuffle."
   },
   {
+    "key": "grn.conclave_tribunal",
+    "scryfall_id": "9d9fda5d-df8f-45d6-b8f0-33f903c4bf83",
+    "name": "Conclave Tribunal",
+    "mana_cost": "{3}{W}",
+    "types": ["Enchantment"],
+    "mana_assists": ["Convoke"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nWhen this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield."
+  },
+  {
     "key": "grn.healer_s_hawk",
     "scryfall_id": "3313bd5c-b657-47a3-822a-dd0d9165492a",
     "name": "Healer's Hawk",

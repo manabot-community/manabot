@@ -619,5 +619,47 @@
       }
     ],
     "text_box": "Flash\nWhen this creature enters, counter up to one target activated or triggered ability. If an ability of an artifact, creature, or planeswalker is countered this way, that permanent loses all abilities for as long as this creature remains on the battlefield. (Mana abilities can't be targeted.)"
+  },
+  {
+    "key": "lci.warden_of_the_inner_sky",
+    "scryfall_id": "549fd992-ed37-431d-97cb-9ca017db1d47",
+    "name": "Warden of the Inner Sky",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "Tap": [
+              {"predicate": {"card_types_any": ["Artifact", "Creature"]}, "count": 3},
+              "Printed"
+            ]
+          }
+        ],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+          {"effect": "Scry", "count": 1}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": "TotalCounters"},
+          "op": "Ge",
+          "right": 3
+        },
+        "modifications": [{"AddKeywords": ["flying", "vigilance"]}]
+      }
+    ],
+    "text_box": "As long as this creature has three or more counters on it, it has flying and vigilance.\nTap three untapped artifacts and/or creatures you control: Put a +1/+1 counter on this creature. Scry 1. Activate only as a sorcery."
   }
 ]

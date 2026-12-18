@@ -748,3 +748,40 @@ fn wilderness_reclamation_untaps_your_lands_at_your_end_step() {
     assert!(!crate::support::inspect::permanent(&s, forest).tapped);
     assert!(crate::support::inspect::permanent(&s, theirs).tapped);
 }
+
+mod priest_of_forgotten_gods {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, hand, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn it_sacrifices_two_others_draws_and_drains_an_opponent_creature() {
+        let mut s = five_color_setup(&["Priest of Forgotten Gods", "Gray Ogre", "Hill Giant", "Craw Wurm"]);
+        let priest = s.force_permanent_on_battlefield(0, "Priest of Forgotten Gods");
+        clear_summoning_sickness(&mut s, priest);
+        let fodder = [
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+            s.force_permanent_on_battlefield(0, "Hill Giant"),
+        ];
+        let fodder_cards = fodder.map(|p| card_of(&s, p));
+        let victim = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let victim_card = card_of(&s, victim);
+        let life = s.game().state.players[1].life;
+        let cards = hand(&s, 0).len();
+        activate(&mut s, priest, 0);
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(managym::state::game_object::Target::Player(
+            managym::state::game_object::PlayerId(1)
+        )));
+        settle(&mut s);
+        for card in fodder_cards {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Graveyard));
+        assert_eq!(s.game().state.players[1].life, life - 2);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+    }
+}

@@ -2663,3 +2663,27 @@ mod lord_skitter {
         assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
     }
 }
+
+mod the_goose_mother {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::counters_of,
+        play::{cast_card, choose_mode, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn x_counters_and_half_x_rounded_up_foods() {
+        for (x, foods) in [(0, 0), (1, 1), (2, 1), (3, 2), (4, 2)] {
+            let mut s = five_color_unfunded_setup(&["The Goose Mother"]);
+            let card = force_new_card_in_hand(&mut s, 0, "The Goose Mother");
+            s.set_player_mana_pool(0, &format!("{x}UG"));
+            cast_card(&mut s, card);
+            choose_mode(&mut s, x as usize);
+            settle(&mut s);
+            let mother = s.battlefield_permanents_named(0, "The Goose Mother")[0];
+            assert_eq!(counters_of(&s, mother, CounterKind::PlusOnePlusOne), x, "X={x}");
+            assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), foods as usize, "X={x}");
+        }
+    }
+}

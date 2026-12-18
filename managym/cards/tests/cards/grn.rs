@@ -684,3 +684,40 @@ fn nullhide_ferox_keeps_abilities_gained_after_losing_them() {
     assert!(after.keywords.has(Keyword::Flying));
     assert!(!after.keywords.has(Keyword::Hexproof));
 }
+
+mod conclave_tribunal {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_to_hand},
+        inspect::{can_cast, card_of, zone_of},
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn four_creatures_convoke_it_without_any_mana() {
+        let mut s = five_color_unfunded_setup(&["Conclave Tribunal", "Gray Ogre", "Serra Angel"]);
+        let tribunal = move_to_hand(&mut s, "Conclave Tribunal");
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, tribunal), "three creatures pay only {{3}}");
+        s.force_permanent_on_battlefield(0, "Serra Angel");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, tribunal), "four creatures including a white one pay all of it");
+    }
+
+    #[test]
+    fn the_exile_ends_when_it_leaves_the_battlefield() {
+        let mut s = five_color_setup(&["Conclave Tribunal", "Gray Ogre"]);
+        let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, target);
+        let tribunal = enter_and_settle(&mut s, "Conclave Tribunal");
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        crate::support::game::move_card(&mut s, tribunal, ZoneType::Graveyard);
+        settle(&mut s);
+        let back = crate::support::inspect::now(&s, card);
+        assert_eq!(zone_of(&s, back), Some(ZoneType::Battlefield));
+    }
+}
