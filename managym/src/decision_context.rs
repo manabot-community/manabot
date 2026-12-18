@@ -1077,6 +1077,7 @@ impl Game {
                     "resolution_choice",
                     "Choose a permanent or graveyard card to copy, or decline this copy replacement.",
                 ),
+                Decision::ManaUpfront {activation,..} if activation.needs_x() => ("announcement","Choose the value of X for this mana ability before paying its costs."),
                 Decision::ManaUpfront {
                     departure_remaining,
                     tap_remaining: 0,

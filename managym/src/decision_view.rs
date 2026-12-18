@@ -741,7 +741,8 @@ impl Game {
                 // triggered mana ability's type choice names that ability's
                 // source, with the permanent tapped for mana as context.
                 match production {
-                    ManaProduction::Output { source, .. } => {
+                    ManaProduction::Output { source, .. }
+                    | ManaProduction::Split { source, .. } => {
                         if let Some(source) = source {
                             suspended.source = self.visible_reference(*source, viewer);
                         }
@@ -750,6 +751,9 @@ impl Game {
                         suspended.source = self.visible_reference(*source, viewer);
                         suspended.context = Some(self.visible_reference(*tapped, viewer));
                     }
+                }
+                if let ManaProduction::Split { split, .. } = production {
+                    suspended.count = Some(usize::from(split.remaining));
                 }
                 suspended.mana_outputs = choices
                     .iter()

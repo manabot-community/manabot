@@ -1190,3 +1190,224 @@ fn delighted_halfling_mana_spent_on_dash_prevents_counters() {
         "the dashed spell was paid with protected mana"
     );
 }
+
+#[test]
+fn wizards_rockets_announces_before_sacrifice_and_splits_before_draw() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{mode_labels, tapped},
+        play::{activate, choose, choose_mode},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{mana::Mana, player::ManaFloats},
+    };
+    for x in [0, 2] {
+        let mut s = five_color_unfunded_setup(&["Wizard's Rockets"]);
+        s.game_mut().mana_floats = [ManaFloats::Usable; 2];
+        let rockets = s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Mountain");
+        }
+        activate(&mut s, rockets, 0);
+        assert_eq!(mode_labels(&s), ["X = 0", "X = 1", "X = 2"]);
+        assert!(!tapped(&s, rockets));
+        choose_mode(&mut s, x);
+        if x > 0 {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            assert!(s
+                .battlefield_permanents_named(0, "Wizard's Rockets")
+                .is_empty());
+            assert_eq!(
+                mode_labels(&s),
+                ["W", "U", "B", "R", "G"].map(|color| format!("Choose {{{color}}} (2 remaining)"))
+            );
+            choose_mode(&mut s, 1);
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+            assert!(s.game().state.stack_objects.is_empty());
+            assert_eq!(mode_labels(&s).len(), 4);
+            choose_mode(&mut s, 3);
+        }
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &if x == 0 {
+                Mana::default()
+            } else {
+                Mana::parse("UG")
+            }
+        );
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    }
+}
+
+#[test]
+fn wizards_rockets_enters_tapped() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{permanent_named, tapped},
+        play::enter_and_settle,
+    };
+    let mut s = five_color_unfunded_setup(&["Wizard's Rockets"]);
+    enter_and_settle(&mut s, "Wizard's Rockets");
+    assert!(tapped(&s, permanent_named(&s, "Wizard's Rockets")));
+}
+
+#[test]
+fn wizards_rockets_filters_mountains_for_thrasios() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest},
+    };
+    use managym::state::player::ManaPayment;
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&["Wizard's Rockets", "Thrasios, Triton Hero"]);
+        s.game_mut().mana_payment = [payment; 2];
+        s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Mountain");
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Thrasios, Triton Hero");
+        cast_card(&mut s, spell);
+        if payment.is_manual() {
+            pay_rest(&mut s);
+        }
+        assert!(s
+            .battlefield_permanents_named(0, "Wizard's Rockets")
+            .is_empty());
+        assert_eq!(s.untapped_permanents_named(0, "Mountain"), 0);
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Thrasios, Triton Hero")
+                .len(),
+            1
+        );
+    }
+}
+
+#[test]
+fn wizards_rockets_announcement_preserves_the_enclosing_spell_payment() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::mode_labels,
+        play::{activate, cast_card},
+    };
+    for (land, expected) in [
+        ("Mountain", vec!["X = 2"]),
+        ("Island", vec!["X = 1", "X = 2"]),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Wizard's Rockets", "Thrasios, Triton Hero"]);
+        let rockets = s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+        s.force_permanent_on_battlefield(0, "Mountain");
+        s.force_permanent_on_battlefield(0, land);
+        let spell = force_new_card_in_hand(&mut s, 0, "Thrasios, Triton Hero");
+        cast_card(&mut s, spell);
+        activate(&mut s, rockets, 0);
+        assert_eq!(mode_labels(&s), expected);
+    }
+}
+
+#[test]
+fn wizards_rockets_draws_only_from_battlefield_to_graveyard() {
+    use crate::support::{
+        game::five_color_unfunded_setup, inspect::card_of, play::move_and_settle,
+    };
+    for (from, to, draws) in [
+        (ZoneType::Battlefield, ZoneType::Graveyard, 1),
+        (ZoneType::Battlefield, ZoneType::Exile, 0),
+        (ZoneType::Hand, ZoneType::Graveyard, 0),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Wizard's Rockets"]);
+        let card = if from == ZoneType::Battlefield {
+            let rockets = s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+            card_of(&s, rockets)
+        } else {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Wizard's Rockets")
+        };
+        let moved = move_and_settle(&mut s, card, to);
+        assert_eq!(zone_of(&s, moved), Some(to));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), draws);
+    }
+}
+
+#[test]
+fn wizards_rockets_triples_the_split_then_kinnan_adds_one_of_its_colors() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::mode_labels,
+        play::{activate, choose_mode},
+    };
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&[
+        "Wizard's Rockets",
+        "Nyxbloom Ancient",
+        "Kinnan, Bonder Prodigy",
+    ]);
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let rockets = s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+    s.set_player_mana_pool(0, "2");
+    s.allow_priority_floats();
+    activate(&mut s, rockets, 0);
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 3);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("UUUGGG")
+    );
+    assert_eq!(mode_labels(&s), ["Add {U}", "Add {G}"]);
+    assert!(s.game().state.stack_objects.is_empty());
+    choose_mode(&mut s, 1);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("UUUGGGG")
+    );
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+}
+
+#[test]
+fn wizards_rockets_under_nyxbloom_funds_a_seven_mana_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::can_cast,
+        play::{cast_card, pay_rest},
+    };
+    use managym::state::player::ManaPayment;
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s =
+            five_color_unfunded_setup(&["Wizard's Rockets", "Nyxbloom Ancient", "Iron Giant"]);
+        s.game_mut().mana_payment = [payment; 2];
+        s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+        s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+        s.force_permanent_on_battlefield(0, "Mountain");
+        let spell = force_new_card_in_hand(&mut s, 0, "Iron Giant");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, spell));
+        cast_card(&mut s, spell);
+        if payment.is_manual() {
+            pay_rest(&mut s);
+        }
+        assert!(s
+            .battlefield_permanents_named(0, "Wizard's Rockets")
+            .is_empty());
+        assert_eq!(s.untapped_permanents_named(0, "Mountain"), 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Iron Giant").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    }
+
+    let mut s = five_color_unfunded_setup(&["Wizard's Rockets", "Iron Giant"]);
+    s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let spell = force_new_card_in_hand(&mut s, 0, "Iron Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_cast(&s, spell),
+        "without the tripler one land funds at most {{2}}"
+    );
+}
