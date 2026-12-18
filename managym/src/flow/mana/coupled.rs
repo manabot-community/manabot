@@ -4,8 +4,6 @@ use super::*;
 use crate::flow::history_reads::PlayerHistoryFact;
 use crate::flow::interchangeable::Representatives;
 use crate::flow::payment::{GraveyardExile, LifePayment, TapPayment};
-use crate::state::card::Restriction;
-use crate::state::effect::Modification;
 use crate::state::payment::Toward;
 use crate::state::predicate::GraveyardArrival;
 use std::borrow::Cow;
@@ -287,23 +285,123 @@ impl<'a> CoupledPayment<'a> {
             })
     }
 
-    /// A fixed mana tap and a waterbend tap spend the same permanent. Their
-    /// maximum bounds its contribution only if payment cannot open new supply.
-    pub(super) fn waterbend_shortfall(
+    pub(super) fn payment_shortfall(
         &self,
         sources: &[ManaSource],
         pool: &Mana,
         obligations: &[Obligation],
     ) -> bool {
-        let [Obligation::Helped(helped)] = obligations else {
+        if self.game.state.suspended_decision.is_some()
+            || self.game.pending_choice.is_some()
+            || self.game.life_to_mana_permission(self.player).is_some()
+            // Pending production is absent from both the pool and remaining sources.
+            || obligations.iter().any(|o| matches!(o, Obligation::Output { .. }))
+        {
             return false;
+        }
+        if let [Obligation::Helped(helped)] = obligations {
+            if self.waterbend_shortfall(sources, pool, helped) {
+                return true;
+            }
+        }
+        obligations.iter().any(|obligation| {
+            let cost = match obligation {
+                Obligation::Pay {
+                    cost,
+                    taps: Taps::None,
+                } => cost,
+                Obligation::Helped(helped) if !helped.permissions.help.convoke => &helped.cost,
+                _ => return false,
+            };
+            Self::color_shortfall(sources, pool, cost)
+        }) && self.fixed_sources(Self::fixed_mana_ability)
+    }
+
+    fn fixed_mana_ability(ability: &ActivatedAbilityDefinition) -> bool {
+        let Some((output, suffix)) = ability.mana_parts() else {
+            return true;
         };
+        // Layers materialize fixed entry choices before scanning sources.
+        let fixed_output = !ability.has_dynamic_mana_output()
+            || matches!(
+                output,
+                Effect::AddOneColorManaValue {
+                    amount: EffectValue::Fixed(_),
+                    ..
+                }
+            );
+        let safe_suffix = is_payment_inert_mana_suffix(suffix)
+            || matches!(
+                suffix,
+                [Effect::LoseLife { .. } | Effect::DealDamage { .. } | Effect::GainLife { .. }]
+            );
+
+        // The scan includes gross outputs before activation fees. Timing
+        // and usage limits cannot open a new tap during this payment.
+        fixed_output
+            && safe_suffix
+            && ability.taps_source()
+            && ability.restrictions.condition.is_none()
+            && ability.cost_modifications.is_empty()
+            && ability.costs.iter().all(|cost| {
+                matches!(
+                    cost,
+                    PaymentCost::Life(_)
+                        | PaymentCost::Object {
+                            what: ObjectSelector::This,
+                            how: How::Tapped | How::Sacrificed
+                        }
+                )
+            })
+    }
+
+    /// CR 601.2g-h, 702.66a, 702.126a, 701.67. Delve, improvise and
+    /// waterbend pay only generic mana. Give each tap its best output in
+    /// each subset of mandatory pips (one Treasure cannot pay {U}{R}).
+    /// Count even restricted mana and ignore optional pips and other bills.
+    fn color_shortfall(sources: &[ManaSource], pool: &Mana, cost: &ManaCost) -> bool {
+        let mut kinds = ManaTypeSet::EMPTY;
+        for kind in ManaTypeSet::ANY.iter() {
+            if cost.cost[kind] != 0 {
+                kinds.insert(ManaTypeSet::bit(kind));
+            }
+        }
+        kinds.nonempty_subsets().any(|set| {
+            let count = |mana: &Mana| -> u64 {
+                mana.amounts_by_class()
+                    .map(|(_, amounts)| set.iter().map(|i| u64::from(amounts[i])).sum::<u64>())
+                    .sum()
+            };
+            let owed = set.iter().map(|i| u64::from(cost.cost[i])).sum::<u64>();
+            let supply = count(pool)
+                + sources
+                    .iter()
+                    .map(|source| {
+                        source
+                            .fixed
+                            .iter()
+                            .chain(source.abilities.iter().flat_map(|a| a.outputs.iter()))
+                            .map(count)
+                            .max()
+                            .unwrap_or(0)
+                    })
+                    .sum::<u64>();
+            supply < owed
+        })
+    }
+
+    /// A fixed mana tap and a waterbend tap spend the same permanent. Their
+    /// maximum bounds its contribution only if payment cannot open new supply.
+    fn waterbend_shortfall(
+        &self,
+        sources: &[ManaSource],
+        pool: &Mana,
+        helped: &HelpedCost,
+    ) -> bool {
         let cost = &helped.cost;
-        if self.game.life_to_mana_permission(self.player).is_some()
-            || helped.permissions.waterbend == 0
+        if helped.permissions.waterbend == 0
             || helped.permissions.help.keyworded()
             || cost.generic_requirement() != cost.mana_value
-            || self.game.state.suspended_decision.is_some()
         {
             return false;
         }
@@ -312,37 +410,42 @@ impl<'a> CoupledPayment<'a> {
                 .iter()
                 .map(|source| u64::from(source.direct_tap(cost, Taps::Any).worth()))
                 .sum::<u64>();
-        supply < u64::from(cost.generic_requirement()) && self.fixed_waterbend_sources()
+        supply < u64::from(cost.generic_requirement())
+            && self.fixed_sources(|ability| !ability.pays_inline())
     }
 
     /// Inspect the underlying rules on both seats, including grants and mana
     /// abilities that are inactive now. Each permitted static leaves mana
     /// production, control and the set of eligible taps unchanged during payment.
-    fn fixed_waterbend_sources(&self) -> bool {
+    fn fixed_sources(&self, allows: impl Fn(&ActivatedAbilityDefinition) -> bool) -> bool {
         let game = self.game;
-        // Payment never reaches the untap step.
-        if game.state.effects.iter().any(|effect| {
-            !matches!(
-                effect.modification,
-                Modification::Restriction(Restriction::DoesntUntap)
-                    | Modification::Restriction(Restriction::CantBecomeUntapped)
-            )
-        }) || game.functioning_command_objects(None).next().is_some()
+        if game.functioning_command_objects(None).next().is_some()
+            || !game.state.delayed_triggers.is_empty()
+            // CR 610.3. A sacrifice can return an untapped mana source.
+            || game.state.exile_links.iter().any(|link| link.return_to.is_some())
         {
             return false;
         }
-        game.state.permanents.iter().flatten().all(|permanent| {
+        let mut profile = BoardArithmeticProfile::default();
+        for effect in game.state.effects.iter() {
+            profile.add_static_modification(&effect.modification);
+        }
+        for permanent in game.state.permanents.iter().flatten() {
             let object = &game.state[permanent.object];
-            object.triggered_mana_abilities.is_empty()
-                && !object
-                    .activated_abilities
-                    .iter()
-                    .any(ActivatedAbilityDefinition::pays_inline)
-                && object
-                    .statics
-                    .iter()
-                    .all(BoardArithmeticProfile::static_allows_independent_taps)
-        })
+            if !object.triggered_mana_abilities.is_empty()
+                || permanent.controller == self.player
+                    && !object.activated_abilities.iter().all(&allows)
+            {
+                return false;
+            }
+            for replacement in &object.replacement_effects {
+                profile.add_replacement(replacement);
+            }
+            for ability in &object.statics {
+                profile.add_static(ability);
+            }
+        }
+        profile.allows_independent_taps()
     }
 
     pub(super) fn payable(
