@@ -702,7 +702,7 @@ def training_jobs(
     revision: str | None = None,
     hours: float = COLAB_LEASE_HOURS,
     fixture: bool = False,
-    max_usd: float | None = None,
+    usd_per_run: float | None = None,
     max_attempts: int = TRAIN_MAX_ATTEMPTS,
 ) -> list[TrainingJob[Config]]:
     """Declare training jobs for the selected stage (`MANABOT_LEAGUE_STAGE`)."""
@@ -747,8 +747,8 @@ def training_jobs(
         )
         full = Config(arm=arm, updates=updates, checkpoint_every=stride)
         job_max_usd = (
-            Decimal(str(max_usd))
-            if max_usd is not None
+            Decimal(str(usd_per_run))
+            if usd_per_run is not None
             else (
                 STAGE1_MAX_USD
                 if (arm in STAGE1_ARMS or arm in STAGE1B_ARMS)
