@@ -95,6 +95,13 @@ const STATES: &[(&str, &str)] = &[
     ("herald-healthy", "Same battlefield as herald-statics, with both seats at starting life"),
     ("herald-statics", "One Herald of Eternal Dawn per seat among a growing cycle of static abilities; protection checks during combat"),
     ("duplicate-tokens", "Ally tokens on both sides; observation and combat rows"),
+    ("pentad-prisms", "N Pentad Prisms with 2–5 charge counters, Wizard's Rockets and Cosmic Spider-Man"),
+    ("academy-lotus-order", "Tolarian Academy counts N Mox Sapphire, Lotus Petal and Black Lotus sources before sacrifice for Madame Web"),
+    ("cradle-creatures", "Gaea's Cradle counts N Llanowar Elves for Maro"),
+    ("rofellos-lumberjack", "Rofellos and Orcish Lumberjack share N Forests for Hill Giant"),
+    ("relic-lumberjack-combos", "N Relics of Sauron and N Forests with Orcish Lumberjack for manual payment"),
+    ("relic-lumberjack-auto", "Same Relic and Lumberjack sources with automatic payment"),
+    ("workshop-fast-mana", "N Workshops alongside Talismans, Moxen and Mana Crypt for artifact and nonartifact spells"),
     ("diverse-mana", "cycle of seven modal/fixed/filter/restricted sources; diversity saturates at seven. Avoids counted-tap scans on ordinary activations; residual nested-filter branches need an exact bound accounting for upfront spending purposes and saved outputs"),
     ("restricted-filter", "Tea Shop, Hideout, Herbalist + Prism; expensive nested filters; defaults 2,3,4. Repeats three restrictions. Residual branch pruning must keep restricted mana that can fund a filter but not the parent; subtracting fees from gross output is not a safe bound"),
     ("distinct-restrictions", "2/3/4 pairwise-distinct restrictions + paid Prism: Powerstone, Tea Shop, Hideout, Herbalist. Catalog maximum four; cannot construct arbitrary N or claim 2^(N+1) growth. Nested filters retain the same pruning limitation as restricted-filter"),
@@ -1120,6 +1127,47 @@ fn inline_seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
                 seats[0].battlefield.extend(medics);
             }
         }
+        "pentad-prisms" => {
+            seats[0].add("Pentad Prism", size);
+            seats[0].add("Wizard's Rockets", 1);
+            seats[0].hand.push("Cosmic Spider-Man".into());
+        }
+        "academy-lotus-order" => {
+            seats[0].add("Tolarian Academy", 1);
+            seats[0].cycle(&["Mox Sapphire", "Lotus Petal", "Black Lotus"], size);
+            seats[0].hand.push("Madame Web, Clairvoyant".into());
+        }
+        "cradle-creatures" => {
+            seats[0].add("Gaea's Cradle", 1);
+            seats[0].add("Llanowar Elves", size);
+            seats[0].hand.push("Maro".into());
+        }
+        "rofellos-lumberjack" | "relic-lumberjack-combos" | "relic-lumberjack-auto" => {
+            if name == "rofellos-lumberjack" {
+                seats[0].add("Rofellos, Llanowar Emissary", 1);
+            } else {
+                seats[0].add("Relic of Sauron", size);
+                seats[0].hand.push("Madame Web, Clairvoyant".into());
+            }
+            seats[0].add("Orcish Lumberjack", 1);
+            seats[0].add("Forest", size);
+            seats[0].hand.push("Hill Giant".into());
+        }
+        "workshop-fast-mana" => {
+            seats[0].add("Mishra's Workshop", size);
+            seats[0].cycle(
+                &[
+                    "Talisman of Conviction",
+                    "Talisman of Creativity",
+                    "Talisman of Progress",
+                ],
+                size,
+            );
+            seats[0].cycle(&["Mox Ruby", "Mox Sapphire", "Mana Crypt"], 3);
+            seats[0]
+                .hand
+                .extend(["Prophetic Prism".into(), "Hill Giant".into()]);
+        }
         "diverse-mana" | "restricted-filter" | "distinct-restrictions" | "float-origins" => {
             let names = if matches!(name, "diverse-mana" | "float-origins") {
                 MANA
@@ -1401,6 +1449,12 @@ fn build(recipe: &Recipe) -> Env {
         })
         .collect();
     let mut setup = GameSetup::from(players);
+    if recipe.state == "pentad-prisms" {
+        setup.mana_floats[0] = ManaFloats::Usable;
+    }
+    if recipe.state == "relic-lumberjack-auto" {
+        setup.mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    }
     if matches!(
         recipe.state.as_str(),
         "bolgs-company-goblin-payment"
@@ -1523,6 +1577,16 @@ fn build(recipe: &Recipe) -> Env {
                 .as_mut()
                 .unwrap()
                 .without_continuous_control = false;
+        }
+    }
+    if recipe.state == "pentad-prisms" {
+        let game = env.fixture_game_mut();
+        let state = &mut *game.state;
+        let mut charges = (2..=5).cycle();
+        for permanent in state.permanents.iter_mut().flatten() {
+            if state.objects[permanent.object.slot()].name == "Pentad Prism" {
+                permanent.change_counters(CounterKind::Charge, charges.next().unwrap());
+            }
         }
     }
     if recipe.state == "web-slinging-payment" {
@@ -3258,6 +3322,14 @@ fn run(
                             ..
                         }
                     )
+                })
+            }
+            ("pentad-prisms", "priority", "step:activate") => {
+                let offered = actions(&mut probe);
+                let game = probe.fixture_game_mut();
+                offered.iter().position(|a| {
+                    matches!(a, Action::ActivateAbility { permanent, .. }
+                    if game.characteristics(*permanent).name == "Wizard's Rockets")
                 })
             }
             ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
