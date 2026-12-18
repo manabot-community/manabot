@@ -829,29 +829,54 @@ fn enlightened_tutor_puts_an_artifact_or_enchantment_on_top_of_the_library() {
     assert_eq!(library_top(&s, 0), crate::support::inspect::now(&s, ring));
 }
 
-/// CR 701.24b: "shuffle and put that card on top" is one action, so no
-/// intermediate library order is ever visible or revealed. Each tutor
-/// is one `ShuffleAndPlace` effect with no separate shuffle or top move
-/// (25d85e1e5b9f), and the found card ends on top.
+/// CR 701.24b: "shuffle and put that card on top" is one action, so with
+/// Garruk's Horde revealing the library top, the opponent never sees an
+/// intermediate card there: the found card is the top afterwards, and failing
+/// to find still shuffles (25d85e1e5b9f).
 #[test]
-fn tutors_shuffle_and_place_in_one_effect() {
-    use serde_json::Value;
-    for (data, name) in [
-        (include_str!("../../data/mir.json"), "Mystical Tutor"),
-        (include_str!("../../data/mir.json"), "Enlightened Tutor"),
-        (include_str!("../../data/vis.json"), "Vampiric Tutor"),
+fn tutors_shuffle_and_place_in_one_action_under_a_revealed_library_top() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library, library_card, library_top, now},
+        play::{cast_owned, select_card, settle, spend_colorless},
+    };
+    use managym::agent::observation::Observation;
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    for (tutor, found, black) in [
+        ("Mystical Tutor", "Dark Ritual", false),
+        ("Enlightened Tutor", "Sol Ring", false),
+        ("Vampiric Tutor", "Craw Wurm", true),
     ] {
-        let cards: Vec<Value> = serde_json::from_str(data).unwrap();
-        let card = cards.iter().find(|c| c["name"] == name).unwrap();
-        let text = card["spell_effects"].to_string();
-        assert_eq!(text.matches("ShuffleAndPlace").count(), 1, "{name}");
-        assert!(text.contains(r#""end":"Top""#), "{name}");
-        // Failing to find still shuffles, and only then.
-        assert!(
-            text.contains(r#""if_declined":["ShuffleLibrary"]"#),
-            "{name}"
-        );
-        assert_eq!(text.matches("ShuffleLibrary").count(), 1, "{name}");
-        assert!(!text.contains("library_end"), "{name}");
+        for find in [true, false] {
+            let mut s = five_color_setup(&[tutor, found, "Garruk's Horde"]);
+            s.force_permanent_on_battlefield(0, "Garruk's Horde");
+            let card = library_card(&s, 0, found);
+            let before = library(&s, 0);
+            cast_owned(&mut s, tutor);
+            spend_colorless(&mut s);
+            s.pass_priority();
+            s.pass_priority();
+            let tops = |s: &crate::support::game::Scenario| {
+                Observation::for_player(s.game(), PlayerId(1))
+                    .opponent_cards
+                    .into_iter()
+                    .filter(|c| c.zone == ZoneType::Library)
+                    .count()
+            };
+            if find {
+                select_card(&mut s, card);
+            } else {
+                let last = s.action_space().actions.len() - 1;
+                s.step_action(last);
+            }
+            settle(&mut s);
+            assert!(tops(&s) <= 1, "{tutor}: at most the top is revealed");
+            let after = library(&s, 0);
+            if find {
+                assert_eq!(library_top(&s, 0), now(&s, card), "{tutor}");
+            }
+            assert_ne!(before, after, "{tutor} shuffled (find={find}, {black})");
+        }
     }
 }

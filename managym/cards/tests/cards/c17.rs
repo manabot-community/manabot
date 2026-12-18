@@ -1208,16 +1208,6 @@ fn fractured_identity_exiles_and_gives_the_other_player_a_token_copy() {
     assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
 }
 
-fn names_of(s: &Scenario, player: usize) -> Vec<String> {
-    s.game()
-        .state
-        .zones
-        .zone_objects(ZoneType::Battlefield, PlayerId(player))
-        .iter()
-        .map(|object| s.game().state[*object].name.to_string())
-        .collect()
-}
-
 fn fracture(s: &mut Scenario, target: managym::state::game_object::PermanentId) {
     use crate::support::play::resolve_everything;
     let card = force_new_card_in_hand(s, 0, "Fractured Identity");

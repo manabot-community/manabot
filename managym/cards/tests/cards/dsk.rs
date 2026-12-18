@@ -2473,6 +2473,11 @@ fn ghost_vacuum_exiles_graveyard_cards_then_returns_the_creatures_as_flying_one_
     assert_eq!(zone_of(&s, now(&s, wurm)), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, plains), Some(ZoneType::Graveyard));
     next_precombat_main_of(&mut s, 0);
+    activate_named(&mut s, "Ghost Vacuum", 0);
+    assert!(s.choose_target(Target::GraveyardCard(plains)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, plains)), Some(ZoneType::Exile));
+    next_precombat_main_of(&mut s, 0);
     s.set_player_mana_pool(0, "6");
     activate_named(&mut s, "Ghost Vacuum", 1);
     settle(&mut s);
@@ -2492,7 +2497,7 @@ fn ghost_vacuum_exiles_graveyard_cards_then_returns_the_creatures_as_flying_one_
     assert!(
         crate::support::inspect::keywords(&s, spirit).has(managym::state::card::Keyword::Flying)
     );
-    assert_eq!(zone_of(&s, plains), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, now(&s, plains)), Some(ZoneType::Exile));
 }
 
 /// CR 611.2e: the returned creature enters already a 1/1 Spirit, so a trigger
@@ -2501,11 +2506,11 @@ fn ghost_vacuum_exiles_graveyard_cards_then_returns_the_creatures_as_flying_one_
 #[test]
 fn ghost_vacuum_returns_creatures_as_one_one_spirits_on_entry_and_bouncing_resets_them() {
     use crate::support::{
-        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
-        inspect::{counters_of, permanent_named},
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{counters_of, now, permanent_named, zone_of},
         play::{activate_named, cast, cast_card, next_precombat_main_of, resolve_top, settle},
     };
-    use managym::state::{game_object::Target, permanent::CounterKind};
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
     let mut s = five_color_setup(&[
         "Ghost Vacuum",
         "Craw Wurm",
@@ -2535,7 +2540,8 @@ fn ghost_vacuum_returns_creatures_as_one_one_spirits_on_entry_and_bouncing_reset
     cast(&mut s, "Unsummon");
     assert!(s.choose_target(Target::Permanent(spirit)));
     settle(&mut s);
-    let again = force_new_card_in_hand(&mut s, 0, "Craw Wurm");
+    let again = now(&s, wurm);
+    assert_eq!(zone_of(&s, again), Some(ZoneType::Hand));
     s.set_player_mana_pool(0, "4GG");
     cast_card(&mut s, again);
     settle(&mut s);

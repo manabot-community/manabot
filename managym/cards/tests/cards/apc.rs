@@ -130,6 +130,33 @@ fn life_death_is_one_combined_card_and_only_the_chosen_half_is_cast() {
     let _ = now(&s, card);
 }
 
+/// CR 709.3a: a permission limited by mana value considers only the half being
+/// cast, so Maralen with one Elf Faerie offers Life (mana value 1) from exile
+/// and not Death (mana value 2) even though the card's combined value is 3
+/// (67e3325698b5).
+#[test]
+fn maralen_exiled_life_death_is_castable_only_as_the_half_within_its_limit() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{now, zone_of},
+        play::{cast_profiles, enter_until_target, resolve_everything, target_opponent},
+    };
+    use managym::state::{card::SpellProfile, zone::ZoneType};
+    let mut s = five_color_setup(&["Maralen, Fae Ascendant", "Life // Death"]);
+    let top = pin_library_top(&mut s, 1, &["Life // Death"]);
+    enter_until_target(&mut s, "Maralen, Fae Ascendant");
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    let card = now(&s, top[0]);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let profiles = cast_profiles(&mut s, card);
+    assert!(profiles.contains(&SpellProfile::SplitLeft), "{profiles:?}");
+    assert!(
+        !profiles.contains(&SpellProfile::SplitRight),
+        "{profiles:?}"
+    );
+}
+
 /// CR 302.6: a land animated by Life is a creature, so one played this turn is
 /// summoning-sick and can neither tap for mana nor attack, while one controlled
 /// since the turn began can (ade5778724f8).
