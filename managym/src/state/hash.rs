@@ -90,6 +90,8 @@ struct CanonicalCard<'a> {
     /// A transformed object's front face (CR 712.6d). Omitted on its front.
     #[serde(skip_serializing_if = "Option::is_none")]
     front_definition_id: Option<CardDefId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    back_definition_id: Option<CardDefId>,
     owner: PlayerId,
 }
 
@@ -426,6 +428,13 @@ impl<'a> CanonicalMatchState<'a> {
                 backing_definition_id: object.backing().map(|(id, _)| *id),
                 copy_overrides_faces: object.copy_overrides_faces(),
                 masked_copy_definition_id: object.masked_copy().map(|(id, _)| id),
+                back_definition_id: if object.is_card() {
+                    None
+                } else {
+                    content
+                        .transforming_faces(object)
+                        .and_then(|faces| faces.exposed_back(object.copy_overrides_faces()))
+                },
                 front_definition_id: object
                     .form_faces()
                     .filter(|faces| faces.back_up)
