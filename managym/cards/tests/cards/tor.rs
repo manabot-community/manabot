@@ -242,8 +242,7 @@ fn madness_does_not_apply_to_mill() {
 fn fiery_temper_green_goblin_mayhem_allows_declined_not_cast_or_countered() {
     use crate::support::play::cast_card;
     use managym::{
-        agent::observation::Observation,
-        flow::zones::TransformCause,
+        agent::observation::Observation, flow::zones::TransformCause,
         state::permission::PlayKeyword,
     };
 
