@@ -3545,6 +3545,76 @@ its trigger active — including on stack copies.
   cards and exiles them together in one batch when payment completes
   ([delve exile batching](#delve-exile-batching)).
 
+#### Splice
+
+Add `{"static": "Splice", "onto": <CardPredicate>, "cost": <PaymentCost>}` to a
+card's `statics` (CR 702.47a). Splice functions in the hand and adds the card's
+spell text and cost to a matching spell being cast rather than casting the
+spliced card itself.
+
+```jsonc
+// Through the Breach (Splice onto Arcane {2}{R}{R}, CR 702.47a)
+{
+  "statics": [
+    {
+      "static": "Splice",
+      "onto": {"subtype": "Arcane"},
+      "cost": {"Mana": "{2}{R}{R}"}
+    }
+  ]
+}
+```
+
+Casting Otherworldly Journey (`{1}{W}`, Instant — Arcane) while holding Through
+the Breach (`Splice onto Arcane {2}{R}{R}`) and Goryo's Vengeance (`Splice onto
+Arcane {2}{B}`) produces one spell on the stack. This example assumes a legal
+creature target on the battlefield, a targetable legendary creature card in
+your graveyard, and `{5}{W}{B}{R}{R}` available.
+
+1. **Single cast offer and ordered selection (CR 601.2b, 702.47a).** Priority
+   offers `CastSpell` once for Otherworldly Journey — splicing never duplicates
+   priority offers. After alternative, X, and other cast-cost choices settle,
+   if any unchosen physical card in hand has a matching `Splice` static whose
+   addition keeps the combined spell both targetable and payable, the engine
+   prompts for splice cards one at a time in resolution order (plus `Decline`
+   to stop adding). Each physical card can be chosen at most once (two separate
+   copies of the same card can both be spliced; the spell being cast is already
+   on the stack and cannot splice onto itself). Uncommitted picks stay private
+   to the caster while the prompt is open.
+2. **Simultaneous reveal and hand visibility (CR 701.20a, 702.47a–b).** When
+   the caster finishes splicing, all chosen cards are revealed simultaneously:
+   `CardRevealed` fires for each card, public hand knowledge records exact
+   multiplicity, and the cards stay in hand. Each revealed card remains visible
+   to all viewers while it stays in hand and the spliced spell stays on the
+   stack; if a revealed card leaves hand (for example, discarded to pay a cost),
+   its hand exposure ends while the spell keeps the spliced instructions.
+3. **Combined targeting and summed payment (CR 601.2c, 601.2f–h, 702.47d).**
+   The caster chooses targets for Otherworldly Journey and Goryo's Vengeance
+   together as independent target clauses of the single spell, then pays the
+   summed total cost (`{1}{W}` + `{2}{R}{R}` + `{2}{B}`) through the normal
+   payment flow in either automatic or manual mana mode.
+4. **Characteristics, observations, and copies (CR 702.47c, 702.47e, 707.10).**
+   On the stack, the spell keeps Otherworldly Journey's name, mana cost, mana
+   value, color, and source identity. `StackObject.spliced_cards` lists the
+   spliced card names in resolution order (`["Through the Breach", "Goryo's
+   Vengeance"]`); it is omitted when empty in Observation JSON and Experience,
+   and `StackObject.description` stays absent on spells. Copying the spell on
+   the stack copies its spliced cards in order with retargetable clauses and no
+   hand reveal reference. Leaving the stack discards the splice changes.
+5. **Isolated resolution segments (CR 608.2b, 702.47d).** At resolution,
+   Otherworldly Journey's instructions run first, followed by Through the
+   Breach and then Goryo's Vengeance. Each segment keeps its own resolution
+   bindings ("it", "that card", "if you do") so one segment cannot read a move
+   or selection from an earlier segment. If Goryo's Vengeance's graveyard target
+   becomes illegal before resolution while Otherworldly Journey's target stays
+   legal, the spell still resolves: Journey exiles its creature, Breach may put
+   a creature onto the battlefield with haste and its next-end-step sacrifice
+   trigger, and Goryo's Vengeance skips its illegal target without creating an
+   exile trigger. Through the Breach (`chk.through_the_breach`) and Goryo's
+   Vengeance (`bok.goryos_vengeance`) both guard haste and their exact-object
+   delayed sacrifice/exile triggers with `If(Moved)` so declining Breach or
+   preventing the move leaves no phantom trigger.
+
 ### Cost modifications
 
 A cost modification is one `CostModification` value covering what it applies
@@ -4442,7 +4512,8 @@ of Oblivion uses the same trigger to return a creature card of any mana value.
 The trigger remembers kicker if the Cleric dies in response. Exiling and
 returning the Cleric gives it a fresh entry, so it offers no second target.
 
-A spell copy keeps X, printed choices such as kicker, and the objects used
+A spell copy keeps X, printed choices such as kicker, spliced cards in chosen
+order (without keeping a hand reveal reference, CR 707.10), and the objects used
 to pay costs. A Fling copy uses the original sacrifice. A copied permanent
 spell carries those choices onto the battlefield. Copies omit spent mana
 and the grants that triggered Casualty or Conspire. Copying a spell on the
@@ -5261,7 +5332,12 @@ its identity and `face_down` bit. Other viewers see the concealed exile count.
 from the printing in either column layout. A spell cast from a zone other than
 the hand carries `[CastFrom, <zone>]`, and a spell cast with a keyword
 alternative or permission carries `[CastWith, <keyword>]` (leaving `kicked`
-strictly for optional additional costs). Stack objects carry source power when their instructions
+strictly for optional additional costs). A spliced spell encodes its composed
+program (main effects followed by each spliced card's effects with independent
+target clauses) in both `card_frames` layouts, hides uncommitted splice picks
+from the opponent until simultaneous reveal, and exposes spliced card names in
+resolution order on `StackObject.spliced_cards` (omitted when empty;
+`description` stays absent on spells). Stack objects carry source power when their instructions
 read it, including last known power after a sacrifice. Activated abilities
 carry the paid amount when their effects read it.
 When the source has left the battlefield, its stacked activation carries any
@@ -5375,8 +5451,8 @@ the stack, all waiting and stacked triggers that refer to it share a
 `CopiableSpell` snapshot. Stack copies and reflexive triggers that carry
 the same context keep that snapshot. A resolving frame reads it from its
 stack entry. The last referring trigger releases it when it leaves, and
-`SpellLki` keeps the original mana payment and printed cost choices. It
-omits Casualty and Conspire grants.
+`SpellLki` keeps the original mana payment, printed cost choices, and spliced
+cards (without hand reveal references). It omits Casualty and Conspire grants.
 
 **Ability identity and use limits (CR 602.5b, 603).** An inherited trigger keeps
 the recipient as its source and carries the donor definition (`inherited_from`),

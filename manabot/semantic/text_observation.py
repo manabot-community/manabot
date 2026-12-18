@@ -1983,6 +1983,8 @@ class _Renderer:
                 details.append(
                     f"gift promised to {self.name(item.gift_recipient)}"
                 )
+            if item.spliced_cards:
+                details.append("spliced " + " then ".join(item.spliced_cards))
             if item.sneak_defender is not None:
                 details.append(
                     f"enters attacking {self.name(item.sneak_defender)} if still legal"

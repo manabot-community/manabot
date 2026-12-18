@@ -2916,6 +2916,10 @@ impl PyStackObject {
         self.data.gift_recipient
     }
     #[getter]
+    fn spliced_cards(&self) -> Vec<String> {
+        self.data.spliced_cards.clone()
+    }
+    #[getter]
     fn sneak_defender(&self) -> Option<i32> {
         self.data.sneak_defender
     }

@@ -847,6 +847,9 @@ class StackEntryView(ProtocolModel):
         default_factory=list, exclude_if=lambda value: not value
     )
     x: UInt32 | None = Field(default=None, exclude_if=lambda value: value is None)
+    spliced_cards: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     # The player or permanent a Sneak spell enters attacking (CR 702.190b).
     sneak_defender: SubjectRef | None = Field(
         default=None, exclude_if=lambda value: value is None

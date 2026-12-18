@@ -11,6 +11,11 @@ use crate::{
     },
     Game,
 };
+use crate::{
+    flow::spell_program::SpellProgram,
+    state::{card::PrintedCharacteristics, stack_object::AnnouncedCosts},
+};
+use std::borrow::Cow;
 
 /// A mode borrowing abilities binds the exiled printing by catalog reference.
 pub(super) fn effect_program(effects: &[Effect]) -> Result<Program, PolicyInputError> {
@@ -31,25 +36,41 @@ pub(super) fn effect_program(effects: &[Effect]) -> Result<Program, PolicyInputE
 }
 
 pub(super) struct Instructions<'a> {
-    spans: Vec<&'a [Effect]>,
+    spans: Vec<Cow<'a, [Effect]>>,
     whole: bool,
 }
 
 impl<'a> Instructions<'a> {
     pub fn whole(effects: &'a [Effect]) -> Self {
         Self {
-            spans: vec![effects],
+            spans: vec![Cow::Borrowed(effects)],
             whole: true,
+        }
+    }
+
+    pub fn spell(
+        face: &'a PrintedCharacteristics,
+        modes: &[usize],
+        costs: &AnnouncedCosts,
+    ) -> Self {
+        if costs.spliced().next().is_none() {
+            return Self::of(&face.spell_effects, modes);
+        }
+        Self {
+            spans: SpellProgram::new(face, modes, costs)
+                .segments()
+                .map(Cow::Owned)
+                .collect(),
+            whole: false,
         }
     }
 
     pub fn stack(game: &'a Game, item: &'a StackObject, copy_face: Option<&'a Object>) -> Self {
         match item {
-            StackObject::Spell(s) => Self::of(
-                &copy_face
-                    .unwrap_or_else(|| &game.state[s.object])
-                    .spell_effects,
+            StackObject::Spell(s) => Self::spell(
+                copy_face.unwrap_or_else(|| &game.state[s.object]),
                 &s.chosen_modes,
+                &s.announced_costs,
             ),
             StackObject::ActivatedAbility(a) => Self::whole(&a.effects),
             StackObject::TriggeredAbility(t) => {
@@ -61,7 +82,7 @@ impl<'a> Instructions<'a> {
     /// Whether the selected instructions read `read`, from the face the
     /// policy input already resolved (a pending copy's original may have left).
     pub fn reads(&self, read: ContextRead) -> bool {
-        self.spans.iter().any(|span| read.in_effects(*span))
+        self.spans.iter().any(|span| read.in_effects(span.iter()))
     }
 
     pub fn of(program: &'a AbilityProgram, chosen: &[usize]) -> Self {
@@ -70,7 +91,7 @@ impl<'a> Instructions<'a> {
             AbilityProgram::Modes(rule) => Self {
                 spans: chosen
                     .iter()
-                    .map(|&mode| rule.modes[mode].as_slice())
+                    .map(|&mode| Cow::Borrowed(rule.modes[mode].as_slice()))
                     .collect(),
                 whole: false,
             },
