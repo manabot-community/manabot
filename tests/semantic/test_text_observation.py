@@ -1623,6 +1623,80 @@ def test_put_into_graveyard_this_turn_text_distinguishes_arrival_origin() -> Non
     )
 
 
+def _assert_madness_choices(env: managym.Env) -> None:
+    for frames in (False, True):
+        graph = _policy_input(env, card_frames=frames)
+        first, second = offer_edges(graph)
+        assert (first.target, first.literal) != (second.target, second.literal)
+
+
+def test_madness_replacement_order_is_visible_to_the_discarder() -> None:
+    env = priority_root(
+        ("Thrill of Possibility", "Blazing Rootwalla", "Island"),
+        ("Mountain", "Mountain", "Necrodominance"),
+    )
+    _choose(env, "Thrill of Possibility")
+    _choose(env, "Blazing Rootwalla")
+    _assert_madness_choices(env)
+    _choose(env, "Exile with madness")
+    assert "Madness" in _stack_and_continuation(env)[0]
+
+
+def test_cleanup_madness_public_stack_and_cold_replay() -> None:
+    env = managym.Env(seed=23, skip_trivial=False)
+    deck = {"Basking Rootwalla": 12, "Mountain": 10}
+    setup = managym.GameSetup(
+        [managym.PlayerConfig(name, deck) for name in ("a", "b")], decklists="closed"
+    )
+    reset_to_first_main(env, setup)
+    # Pass through the second player's draw and keep all eight cards until cleanup.
+    discard = _advance_quietly(
+        env, lambda d: not any("Pass priority" in a.description for a in d.actions)
+    )
+    owner = env.current_agent_index()
+    card = next(a for a in discard.actions if "Basking Rootwalla" in a.description)
+    submit_response(env, discard, card.reference)
+    observer = 1 - owner
+    visible = env.observation_for_player(observer).opponent_cards
+    assert not any(c.zone == managym.ZoneEnum.HAND for c in visible)
+    [exiled] = [c for c in visible if c.zone == managym.ZoneEnum.EXILE]
+    assert exiled.characteristics.name == "Basking Rootwalla"
+    [trigger] = decision_surface_view(env, observer)["stack_objects"]
+    assert trigger["kind"] == "triggered_ability" and "Madness" in trigger["label"]
+    assert "Madness" in _stack_and_continuation(env)[0]
+    _choose(env, "Pass priority")
+    _choose(env, "Pass priority")
+    _assert_madness_choices(env)
+    decision = capture_text_decision(env)
+    assert "Cast Basking Rootwalla with madness for {0}" in decision.text
+    snapshot = env.snapshot()
+    for action in decision.actions:
+        branch = snapshot.restore()
+        replay = managym.GameSnapshot.from_replay_json(
+            snapshot.to_replay_json()
+        ).restore()
+        assert replay.state_digest() == env.state_digest()
+        result = submit_response(
+            branch, capture_text_decision(branch), action.reference
+        )
+        assert (
+            submit_response(replay, capture_text_decision(replay), action.reference)
+            == result
+        )
+        assert replay.state_digest() == branch.state_digest()
+        stack = decision_surface_view(branch, observer)["stack_objects"]
+        if "with madness" in action.description:
+            [spell] = stack
+            assert spell["cast_with"] == "Madness"
+            assert "cast with madness" in _stack_and_continuation(branch)[0]
+        else:
+            assert not stack
+            assert any(
+                c.zone == managym.ZoneEnum.GRAVEYARD
+                for c in branch.observation_for_player(observer).opponent_cards
+            )
+
+
 def test_discarded_graveyard_card_is_distinct_from_the_resolved_spell() -> None:
     env = priority_root(
         ("Thrill of Possibility", "Spider-Islanders"), ("Mountain",) * 4
