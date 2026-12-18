@@ -2221,6 +2221,22 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
         vec![mana.clone()],
     );
     assert!(discard.is_mana_ability() && !discard.pays_inline());
+    let random_discard = with(
+        vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::DiscardAtRandom,
+        ],
+        vec![mana.clone()],
+    );
+    assert!(random_discard.is_mana_ability() && !random_discard.pays_inline());
+    // Discarding an empty hand is always legal, so DiscardHand alone is non-finite.
+    let hand_only = with(vec![PaymentCost::DiscardHand], vec![mana.clone()]);
+    assert!(hand_only.is_mana_ability() && !hand_only.pays_inline());
+    let hand_and_tap = with(
+        vec![PaymentCost::source(How::Tapped), PaymentCost::DiscardHand],
+        vec![mana.clone()],
+    );
+    assert!(hand_and_tap.is_mana_ability() && hand_and_tap.pays_inline());
     // Mana added by a nested instruction counts.
     let nested = with(
         tap(),
@@ -2778,7 +2794,7 @@ impl ActivatedAbilityDefinition {
             || self.has_graveyard_exile_cost() && self.mana_graveyard_exile().is_none()
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
-            || self.discards_card()
+            || self.discards_single_card()
             || self.has_grantor_cost()
             || self.tap_power().is_some()
             || self.stations()
@@ -3109,6 +3125,22 @@ impl ActivatedAbilityDefinition {
     /// Discard this card (cycling, CR 702.29); only hand abilities do.
     pub fn discards_source(&self) -> bool {
         self.pays_with(&ObjectSelector::This, How::Discarded)
+    }
+
+    pub fn discards_hand(&self) -> bool {
+        self.costs.contains(&PaymentCost::DiscardHand)
+    }
+
+    /// "Discard a card", "discard a [matching] card", or "discard a card at random".
+    pub fn discards_single_card(&self) -> bool {
+        self.costs.iter().any(|cost| {
+            matches!(
+                cost,
+                PaymentCost::Discard
+                    | PaymentCost::DiscardMatching(_)
+                    | PaymentCost::DiscardAtRandom
+            )
+        })
     }
 
     /// "Discard a card" or "discard your hand": cards from hand.
@@ -3471,6 +3503,9 @@ pub struct ActivationRestrictions {
     /// "Activate only as a sorcery" (CR 602.5d).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sorcery_timing: bool,
+    /// "Activate only as an instant" (CR 602.5e).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub instant_timing: bool,
     /// "Activate only during your turn."
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub own_turn_only: bool,
@@ -3502,6 +3537,18 @@ pub struct ActivationRestrictions {
 }
 
 impl ActivationRestrictions {
+    /// CR 602.5d–e: either casting timing excludes payment windows (CR 605.3a).
+    pub fn requires_priority(&self) -> bool {
+        self.sorcery_timing || self.instant_timing
+    }
+
+    pub fn instant() -> Self {
+        Self {
+            instant_timing: true,
+            ..Self::default()
+        }
+    }
+
     /// "Activate only as a sorcery."
     pub fn sorcery() -> Self {
         Self {

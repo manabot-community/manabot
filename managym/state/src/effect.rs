@@ -341,6 +341,8 @@ pub enum Modification<N = i32> {
     /// predicate reads the ability's source, and {C} still takes only
     /// colorless mana.
     SpendAnyColorToActivate(Box<crate::predicate::CardPredicate>),
+    /// CR 305.2: no limit on the number of lands played on your turn.
+    UnlimitedLandPlays,
 }
 
 impl<N> Modification<N> {
@@ -399,6 +401,7 @@ impl<N> Modification<N> {
             | Self::NothingCanBeCountered
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::AdditionalLandPlay
+            | Self::UnlimitedLandPlays
             | Self::LoyaltyAtInstantSpeed(_)
             | Self::NextCreatureCastFlash
             | Self::NextSpellFree(_)
@@ -496,6 +499,7 @@ impl<N> Modification<N> {
             | Self::NothingCanBeCountered
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::AdditionalLandPlay
+            | Self::UnlimitedLandPlays
             | Self::LoyaltyAtInstantSpeed(_)
             | Self::NextCreatureCastFlash
             | Self::NextSpellFree(_)
@@ -636,6 +640,7 @@ impl<N> Modification<N> {
             Self::KeepUnspentMana(color) => Modification::KeepUnspentMana(*color),
             Self::LoyaltyAtInstantSpeed(p) => Modification::LoyaltyAtInstantSpeed(p.clone()),
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
+            Self::UnlimitedLandPlays => Modification::UnlimitedLandPlays,
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented(kind) => Modification::DamageCantBePrevented(*kind),
             Self::SourcesDamageCantBePrevented { kind, sources } => {

@@ -2367,7 +2367,7 @@ for mana abilities and composite payments.
 
 ### Mana taps at priority and during payment
 
-The seat chooses when to offer mana abilities at priority, including sources
+The seat chooses when to offer ordinary mana abilities at priority, including sources
 with a choice of colors. With `off`, Kyoshi Village can pay for a green or
 white spell during payment and can activate its draw ability at priority.
 Two independent settings follow each seat. `mana_payment="manual"` offers useful source taps and automatic completion. With `"auto"`, the engine chooses how to fund each accepted cost, including sources, their colors and the units to spend. Optional costs still offer pay or decline. A deliberately floated source retains its output choice. Both payment modes support all three float levels.
@@ -2399,6 +2399,16 @@ keeps priority and is offered the remaining Forest; casting then spends the
 floating mana first. Unspent mana empties with the pool at the end of the step
 or phase, as any floating mana does. There is no undo.
 
+[Priority-only mana abilities](../docs/engine.md#priority-only-mana-abilities)
+appear after `PassPriority` even with floats off. You cannot activate them
+while paying for a spell, an ability or a resolving effect.
+
+Suppose you have only Lion's Eye Diamond on the battlefield, no mana and
+Think Twice in hand. Activating the Diamond discards your hand and sacrifices
+the Diamond. You choose a color even with automatic payment. Choose blue
+to add `{U}{U}{U}` immediately. You can now cast Think Twice from your graveyard
+for its `{2}{U}` flashback cost in the same step.
+
 - **The space only grows at its end.** Every action offered without the option
   keeps its index, `PassPriority` included; taps follow in battlefield order,
   one per equivalence class (eight identical untapped Forests are one action; a
@@ -2421,9 +2431,8 @@ or phase, as any floating mana does. There is no undo.
   abilities), any waterbend contributions and the units to spend. The player
   still chooses X for spells, non-mana abilities and deliberate priority
   activations, as well as optional costs and spell targets.
-- **Skipped decisions.** With floats off, a priority window offering only
-  a pass is skipped. With all floats, any legal mana activation can open the
-  window. With usable floats, a sacrifice or tap trigger can open it even
+- **Skipped decisions.** A priority window offering only a pass is skipped.
+  With usable floats, a sacrifice or tap trigger can open the window even
   without a listed spend. `Env.skip_trivial_count()` includes forced passes,
   other skipped single choices and internal automatic payment actions.
 - **Seat order and replay.** Both settings follow the chooser. Fixed-source

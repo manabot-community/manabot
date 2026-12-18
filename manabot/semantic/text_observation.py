@@ -697,6 +697,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantGainLife": "can't gain life",
         "DamageCantBePrevented": "damage can't be prevented",
         "AdditionalLandPlay": "may play an additional land each turn",
+        "UnlimitedLandPlays": "may play any number of lands each turn",
         "CantDraw": "can't draw cards",
         "FirstCoinFlipWins": "wins the first coin flip each turn",
         "ReuseExhaustOnceEachTurn": "may reuse an exhaust ability during their turn",

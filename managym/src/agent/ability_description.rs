@@ -1037,6 +1037,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         ),
         TriggerCondition::PlaysLand {
             who,
+            min_nth,
             predicate,
             played_from,
             outside_hand,
@@ -1048,8 +1049,14 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 *played_from,
                 *outside_hand,
             );
+            let player = if *who == Actor::You { "you" } else { "they" };
+            let clause = match min_nth {
+                None => String::new(),
+                Some(2) => format!(", if it wasn't the first land {player} played this turn"),
+                Some(n) => format!(", if it was at least the {} land {player} played this turn", ordinal(*n)),
+            };
             format!(
-                "Whenever {} {} {land}",
+                "Whenever {} {} {land}{clause}",
                 actor_does(*who, "play", "plays"),
                 if *another { "another" } else { "a" }
             )
@@ -5233,6 +5240,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
     } = ability;
     let ActivationRestrictions {
         sorcery_timing,
+        instant_timing,
         own_turn_only,
         before_attackers,
         condition,
@@ -5295,6 +5303,9 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
     }
     if *sorcery_timing {
         riders.push("Activate only as a sorcery".into());
+    }
+    if *instant_timing {
+        riders.push("Activate only as an instant".into());
     }
     if *own_turn_only {
         riders.push("Activate only during your turn".into());
@@ -5667,6 +5678,7 @@ fn modification_sentence(
                 _ => format!("{subject} may activate loyalty abilities of {permanents} they control any time they could cast an instant{until}"),
             }
         }
+        Modification::UnlimitedLandPlays => format!("{subject} may play any number of lands{until}"),
         Modification::AdditionalLandPlay => format!("{subject} may play an additional land{until}"),
         Modification::SpellCost(modifier) => {
             spell_cost_description(subject, modifier, false, until)
@@ -6976,6 +6988,17 @@ mod tests {
         }
         let cases = [
             (exile_card, "Whenever you cast a card from exile"),
+            (
+                TriggerCondition::PlaysLand {
+                    who: Actor::You,
+                    min_nth: Some(2),
+                    predicate: CardPredicate::default(),
+                    another: false,
+                    played_from: None,
+                    outside_hand: false,
+                },
+                "Whenever you play a land, if it wasn't the first land you played this turn",
+            ),
             (
                 TriggerCondition::Blocks {
                     subject: TriggerSubject::This,

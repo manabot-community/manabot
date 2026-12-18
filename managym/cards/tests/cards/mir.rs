@@ -641,3 +641,155 @@ fn phyrexian_dreadnought_never_offers_a_creature_that_cant_be_sacrificed() {
     assert!(!offered.contains(&ogre_object));
     assert!(offered.contains(&now(&s, spell)));
 }
+
+const DIAMOND: &str = "Lion's Eye Diamond";
+
+#[test]
+fn lions_eye_diamond_funds_flashback_only_after_discarding_the_hand() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_activate, can_cast, card_of, hand, library, top_spell, zone_of},
+        play::{activate, cast_card, choose_mode, pay_rest},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            game_object::PlayerId,
+            mana::Mana,
+            player::{ManaFloats, ManaPayment},
+            zone::ZoneType,
+        },
+    };
+
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        for floats in [ManaFloats::Off, ManaFloats::Usable, ManaFloats::All] {
+            let mut s = five_color_unfunded_setup(&[DIAMOND, "Think Twice", "Shivan Dragon"]);
+            s.game_mut().mana_payment = [payment; 2];
+            s.game_mut().mana_floats = [floats; 2];
+            let diamond = s.force_permanent_on_battlefield(0, DIAMOND);
+            let source = card_of(&s, diamond);
+            let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+            let draw = move_to_hand(&mut s, "Think Twice");
+            let land = move_to_hand(&mut s, "Island");
+            let deck = library(&s, 0);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(can_activate(&s, diamond));
+            assert!(!can_activate(&s, dragon));
+            assert!(!can_cast(&s, draw));
+            let opponent = |s: &crate::support::game::Scenario| {
+                Observation::for_player(s.game(), PlayerId(1)).opponent_cards
+            };
+            assert!(!opponent(&s).iter().any(|c| c.zone == ZoneType::Hand));
+
+            s.assert_exact_restore(|s| activate(s, diamond, 0));
+            assert!(hand(&s, 0).is_empty());
+            assert_eq!(library(&s, 0), deck);
+            for card in [draw, land, source] {
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+            }
+            assert_eq!(
+                opponent(&s)
+                    .iter()
+                    .filter(|c| c.zone == ZoneType::Graveyard)
+                    .count(),
+                3
+            );
+            assert!(s.game().state.stack_objects.is_empty());
+            assert_eq!(s.action_space().actions.len(), 5);
+            s.assert_exact_restore(|s| choose_mode(s, 1));
+            assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UUU"));
+            assert!(s.game().state.stack_objects.is_empty());
+            cast_card(&mut s, draw);
+            pay_rest(&mut s);
+            assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
+            assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("0"));
+        }
+    }
+}
+
+#[test]
+fn lions_eye_diamond_responds_with_an_empty_hand_before_sacrifice_triggers() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::hand,
+        play::{activate, cast, choose_mode},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::mana::Mana};
+
+    let mut s = five_color_unfunded_setup(&[DIAMOND, "Mayhem Devil"]);
+    let diamond = s.force_permanent_on_battlefield(1, DIAMOND);
+    s.force_permanent_on_battlefield(1, "Mayhem Devil");
+    cast(&mut s, DIAMOND);
+    s.pass_priority();
+    assert!(hand(&s, 1).is_empty());
+    activate(&mut s, diamond, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    choose_mode(&mut s, 3);
+    assert_eq!(s.game().state.players[1].mana_pool, Mana::parse("RRR"));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+}
+
+#[test]
+fn lions_eye_diamond_ignores_spyglass_but_obeys_clarion_conqueror() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_entry_value, offers_ability, resolve_top, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&[DIAMOND, "Sorcerous Spyglass", "Clarion Conqueror"]);
+    let diamond = s.force_permanent_on_battlefield(0, DIAMOND);
+    cast(&mut s, "Sorcerous Spyglass");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, DIAMOND);
+    assert!(offers_ability(&mut s, diamond, 0));
+    s.force_permanent_on_battlefield(1, "Clarion Conqueror");
+    assert!(!offers_ability(&mut s, diamond, 0));
+}
+
+#[test]
+fn lions_eye_diamond_cannot_pay_during_flash_resolution() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_activate, zone_of},
+        play::{cast, choose, pay_rest, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{player::ManaPayment, zone::ZoneType},
+    };
+
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&[DIAMOND, "Flash", "Mai, Jaded Edge"]);
+        s.game_mut().mana_payment = [payment; 2];
+        let diamond = s.force_permanent_on_battlefield(0, DIAMOND);
+        let creature = move_to_hand(&mut s, "Mai, Jaded Edge");
+        s.set_player_mana_pool(0, "1U");
+        cast(&mut s, "Flash");
+        pay_rest(&mut s);
+        s.allow_priority_floats();
+        for funded in [false, true] {
+            let mut branch = s.clone();
+            if funded {
+                branch.force_permanent_on_battlefield(0, "Mountain");
+            }
+            resolve_top(&mut branch);
+            select_card(&mut branch, creature);
+            assert!(!can_activate(&branch, diamond));
+            if funded {
+                if payment == ManaPayment::Manual {
+                    choose(&mut branch, |a| matches!(a, Action::TapForMana { .. }));
+                }
+                choose(&mut branch, |a| matches!(a, Action::PayCost { .. }));
+                assert_eq!(zone_of(&branch, creature), Some(ZoneType::Battlefield));
+            } else {
+                assert!(matches!(
+                    branch.action_space().actions.as_slice(),
+                    [Action::Decline { .. }]
+                ));
+                branch.step_action(0);
+                assert_eq!(zone_of(&branch, creature), Some(ZoneType::Graveyard));
+            }
+        }
+    }
+}

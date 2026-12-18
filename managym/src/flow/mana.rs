@@ -56,7 +56,9 @@ use crate::{
             CostComponent, CostPermissionContext, CostPip, CostStage, GraveyardExile, Help,
             LifeCost, LifePayment, Operation, Payment, RetainedHelpTaps, TappedReturn,
         },
-        proposed_event::{CounterProvenance, EventBinding, EventCause, ProposedEvent},
+        proposed_event::{
+            CounterProvenance, DiscardCause, EventBinding, EventCause, ProposedEvent,
+        },
         statics::{Asker, Characteristics, LayerBoard},
         turn::StepKind,
     },
@@ -5176,7 +5178,7 @@ impl Game {
             };
             mana_source.fixed = fixed;
             for (index, ability) in characteristics.activated_abilities.iter().enumerate() {
-                if Some(index) == fixed_index {
+                if Some(index) == fixed_index || ability.restrictions.requires_priority() {
                     continue;
                 }
                 let Some((output, suffix)) = ability.mana_parts() else {
@@ -5310,6 +5312,7 @@ impl Game {
                         rule_source,
                         read_source: source_departure.is_some()
                             && self.mana_departure_reads(&board, player, permanent),
+                        discards_hand: ability.discards_hand(),
                         unverified_suffix: life_delta.is_none(),
                         reads: board.arithmetic.mana_ability_reads_board(
                             raw.activated_abilities.get(index).unwrap_or(ability),
@@ -7950,6 +7953,16 @@ impl Game {
         if !self.can_activate_mana_ability(player, permanent, ability_index) {
             return Err(AgentError("illegal mana activation".into()));
         }
+        self.start_mana_ability(player, permanent, ability_index)
+    }
+
+    /// Both priority and payment activations resolve inline (CR 605.3b).
+    pub(super) fn start_mana_ability(
+        &mut self,
+        player: PlayerId,
+        permanent: PermanentId,
+        ability_index: usize,
+    ) -> Result<(), AgentError> {
         self.begin_mana_activation(player, permanent, ability_index);
         self.advance_mana_upfront().inspect_err(|_| {
             self.abort_announcement(Announcement::Mana);
@@ -8555,11 +8568,17 @@ impl Game {
         if activation.life.amount > 0 {
             self.change_life(player, -(activation.life.amount as i32));
         }
-        let sacrifices: Vec<_> = activation
+        let mut events: Vec<_> = activation
             .sacrificed()
             .filter(|&target| self.state.permanent_of(target).is_some())
             .map(|target| ProposedEvent::Sacrifice { target })
             .collect();
+        if activation.discard_hand {
+            events.extend(
+                self.discard_candidates(player, None)
+                    .map(|card| self.discard_proposal(card, DiscardCause::Cost(player))),
+            );
+        }
         // CR 605.3b: the mana ability is activated once its costs are paid.
         if let Some(object) = self.permanent_object(permanent) {
             self.emit_ability_activated(player, object, None, |game| {
@@ -8600,7 +8619,7 @@ impl Game {
         let has_counter_cost = counter_costs.iter().any(Option::is_some);
         if !has_counter_cost
             && activation.source_departure.is_none()
-            && sacrifices.is_empty()
+            && events.is_empty()
             && activation.graveyard_exile == 0
             && activation.exile.is_none()
         {
@@ -8626,7 +8645,7 @@ impl Game {
                 vec![],
             ));
         }
-        if has_counter_cost || !sacrifices.is_empty() {
+        if has_counter_cost || !events.is_empty() {
             let counters = output.source.into_iter().flat_map(|target| {
                 counter_costs
                     .into_iter()
@@ -8639,8 +8658,7 @@ impl Game {
                         by: Some(player),
                     })
             });
-            // The chosen sacrifices and counter costs are one cost event.
-            let events = sacrifices.into_iter().chain(counters);
+            let events = events.into_iter().chain(counters);
             costs.batch = Some(self.event_batch(EventBinding::None, events));
         }
         if let Some(how) = activation.source_departure {
