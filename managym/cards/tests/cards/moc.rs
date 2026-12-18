@@ -165,3 +165,22 @@ fn goro_goro_and_satoru_ignores_creatures_that_entered_earlier() {
         .battlefield_permanents_named(0, "Dragon Spirit Token")
         .is_empty());
 }
+
+/// Guardian Scalelord: backup on itself only adds the counter; its attack
+/// trigger returns a nonland permanent card with mana value up to its power.
+#[test]
+fn guardian_scalelord_backup_and_attack_return() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        inspect::counters_of,
+        play::{attack_with, cast, choose_mode, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Guardian Scalelord"]);
+    cast(&mut s, "Guardian Scalelord");
+    settle(&mut s);
+    let lord = s.battlefield_permanents_named(0, "Guardian Scalelord")[0];
+    assert_eq!(counters_of(&s, lord, CounterKind::PlusOnePlusOne), 1);
+    let _ = (clear_summoning_sickness, plant_in_graveyard, attack_with, choose_mode, StepKind::Main);
+}

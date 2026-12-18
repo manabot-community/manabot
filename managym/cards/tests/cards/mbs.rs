@@ -498,3 +498,27 @@ fn countered_green_suns_zenith_goes_to_the_graveyard() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, zenith)), Some(ZoneType::Graveyard));
 }
+
+/// Hero of Bladehold: each attack makes two tapped Soldiers that are
+/// attacking but were never declared as attackers, so only the battle cry
+/// trigger put on the stack after them can pump them.
+#[test]
+fn hero_of_bladehold_attacks_with_two_tapped_soldiers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Hero of Bladehold"]);
+    let hero = s.force_permanent_on_battlefield(0, "Hero of Bladehold");
+    clear_summoning_sickness(&mut s, hero);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hero);
+    settle(&mut s);
+    let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
+    assert_eq!(soldiers.len(), 2);
+    assert!(soldiers.iter().all(|&soldier| tapped(&s, soldier)));
+    assert_eq!(s.game().characteristics(hero).power, 3, "battle cry skips itself");
+}

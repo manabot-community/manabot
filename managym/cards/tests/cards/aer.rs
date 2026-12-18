@@ -1290,3 +1290,27 @@ fn bolt_bend_retargets_a_scrap_trawler_trigger_within_the_same_mana_value_bound(
     assert!(offered.contains(&Target::GraveyardCard(now(&s, retriever))));
     assert!(!offered.contains(&Target::GraveyardCard(now(&s, lotus))));
 }
+
+/// Kari Zev: Ragavan enters tapped and attacking, and is exiled at end of
+/// combat.
+#[test]
+fn kari_zev_attacks_with_ragavan_who_leaves_at_end_of_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Kari Zev, Skyship Raider"]);
+    let kari = s.force_permanent_on_battlefield(0, "Kari Zev, Skyship Raider");
+    clear_summoning_sickness(&mut s, kari);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, kari);
+    settle(&mut s);
+    let ragavan = s.battlefield_permanents_named(0, "Ragavan");
+    assert_eq!(ragavan.len(), 1);
+    assert!(tapped(&s, ragavan[0]));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(s.battlefield_permanents_named(0, "Ragavan").is_empty());
+}

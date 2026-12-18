@@ -98,6 +98,122 @@
     "text_box": "Whenever one or more creatures you control that entered this turn deal combat damage to a player, create a 5/5 red Dragon Spirit creature token with flying.\n{1}{R}: Creatures you control gain haste until end of turn."
   },
   {
+    "key": "moc.guardian_scalelord",
+    "scryfall_id": "94716d24-e8c6-4cd2-a3ac-20cdb929bfd4",
+    "name": "Guardian Scalelord",
+    "mana_cost": "{4}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "another": true},
+                  "then": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"AddKeywords": ["flying"]},
+                      "duration": "EndOfTurn"
+                    },
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {
+                        "GrantTriggered": {
+                          "Triggered": {
+                            "condition": {
+                              "when": "Attacks",
+                              "subject": "This",
+                              "per": "Object",
+                              "attackers": "Any"
+                            },
+                            "program": [
+                              {
+                                "effect": "TargetClause",
+                                "requirement": {
+                                  "spec": {
+                                    "zones": ["Graveyard"],
+                                    "whose": {"owned_by": "You"},
+                                    "card_types_any": [
+                                      "Artifact",
+                                      "Creature",
+                                      "Enchantment",
+                                      "Planeswalker",
+                                      "Battle"
+                                    ]
+                                  },
+                                  "min": 1,
+                                  "max": 1,
+                                  "max_mana_value": {
+                                    "value": "Property",
+                                    "of": "This",
+                                    "property": "Power"
+                                  }
+                                },
+                                "effects": [
+                                  {"effect": "Move", "what": "Target", "to": "Battlefield"}
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Creature",
+                    "Enchantment",
+                    "Planeswalker",
+                    "Battle"
+                  ]
+                },
+                "min": 1,
+                "max": 1,
+                "max_mana_value": {"value": "Property", "of": "This", "property": "Power"}
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Backup 1 (When this creature enters, put a +1/+1 counter on target creature. If that's another creature, it gains the following abilities until end of turn.)\nFlying\nWhenever this creature attacks, return target nonland permanent card with mana value X or less from your graveyard to the battlefield, where X is this creature's power."
+  },
+  {
     "key": "moc.slimefoot_and_squee",
     "scryfall_id": "9e449e38-6f03-4316-8ebc-d0faf79d6bc7",
     "name": "Slimefoot and Squee",

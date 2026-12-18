@@ -37,3 +37,30 @@ fn crucible_singer_gives_a_shield_and_only_merfolk_gain_flash_timing() {
     assert!(can_cast(&s, merfolk));
     assert!(!can_cast(&s, nonmerfolk));
 }
+
+/// Broadside Bombardiers: boast needs an attack, sacrifices another creature
+/// or artifact, and deals 2 plus its mana value.
+#[test]
+fn broadside_bombardiers_boast_deals_damage_from_the_sacrificed_value() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, attack_with, offers_ability, settle, target_opponent},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Broadside Bombardiers", "Gray Ogre"]);
+    let guns = s.force_permanent_on_battlefield(0, "Broadside Bombardiers");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, guns);
+    assert!(!offers_ability(&mut s, guns, 0), "boast needs an attack");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, guns);
+    settle(&mut s);
+    let before = s.life(1);
+    activate(&mut s, guns, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    // Gray Ogre has mana value 3.
+    assert_eq!(s.life(1), before - 5);
+    assert!(!offers_ability(&mut s, guns, 0), "once each turn");
+}

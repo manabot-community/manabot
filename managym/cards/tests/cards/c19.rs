@@ -421,3 +421,24 @@ fn bone_miser_discard_cost_triggers_above_the_spell_and_is_not_a_mana_ability() 
     settle(&mut s);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
 }
+
+/// Anje's Ravager: attacking discards the whole hand and then draws three.
+#[test]
+fn anjes_ravager_discards_its_hand_then_draws_three() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::hand,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Anje's Ravager", "Gray Ogre", "Gray Ogre"]);
+    let ravager = s.force_permanent_on_battlefield(0, "Anje's Ravager");
+    clear_summoning_sickness(&mut s, ravager);
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ravager);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 3);
+}

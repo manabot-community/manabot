@@ -3021,6 +3021,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Geist of Saint Traft",
             "Hunter's Insight",
             "Jace, Reality Sculptor",
+            "Kari Zev, Skyship Raider",
             "Kavaron Harrier",
             "Lyra, Tolarian Archangel",
             "Mana Sculpt",

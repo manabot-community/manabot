@@ -171,3 +171,27 @@ mod stoke_the_flames {
         assert!(can_cast(&s, card));
     }
 }
+
+/// Goblin Rabblemaster: a hasty Goblin arrives at the beginning of combat,
+/// and the attack trigger adds +1/+0 for each other attacking Goblin.
+#[test]
+fn goblin_rabblemaster_makes_a_goblin_and_grows_with_attacking_goblins() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with_group, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Goblin Rabblemaster"]);
+    let master = s.force_permanent_on_battlefield(0, "Goblin Rabblemaster");
+    clear_summoning_sickness(&mut s, master);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    let goblins = s.battlefield_permanents_named(0, "Goblin Token");
+    assert_eq!(goblins.len(), 1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    // The token must attack (CR 508.1d); Rabblemaster may join it.
+    attack_with_group(&mut s, &[master, goblins[0]]);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(master).power, 3);
+}

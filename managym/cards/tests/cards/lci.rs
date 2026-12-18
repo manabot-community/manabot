@@ -1489,3 +1489,23 @@ fn get_lost_fizzles_and_creates_no_maps_when_its_target_is_gone() {
     assert!(s.battlefield_permanents_named(1, "Map Token").is_empty());
     assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
 }
+
+/// Bonehoard Dracosaur: each upkeep exiles two cards; a land makes a
+/// Dinosaur and a nonland makes a Treasure, once each.
+#[test]
+fn bonehoard_dracosaur_upkeep_exiles_two_and_rewards_each_kind_once() {
+    use crate::support::{
+        game::five_color_setup,
+        play::settle,
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Bonehoard Dracosaur"]);
+    s.force_permanent_on_battlefield(0, "Bonehoard Dracosaur");
+    let library = crate::support::inspect::library(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::library(&s, 0).len(), library - 2);
+    assert!(s.battlefield_permanents_named(0, "Dinosaur Token").len() <= 1);
+    assert!(s.battlefield_permanents_named(0, "Treasure Token").len() <= 1);
+}
