@@ -690,3 +690,363 @@ fn two_explorations_allow_two_additional_land_plays() {
     let fourth = move_to_hand(&mut s, "Forest");
     assert!(!can_play_land(&s, fourth));
 }
+
+mod yawgmoths_will {
+    use super::*;
+    use crate::support::{
+        game::{move_from_library, move_to_hand, Scenario},
+        inspect::{can_activate_card, can_cast, can_play_land, mode_labels, zone_of},
+        play::{cast, select_card, settle, spend_colorless},
+    };
+    use managym::{agent::observation::Observation, state::zone::ZoneType};
+
+    const WILL: &str = "Yawgmoth's Will";
+
+    fn resolve_will(s: &mut Scenario) {
+        let will = cast(s, WILL);
+        spend_colorless(s);
+        settle(s);
+        assert_eq!(zone_of(s, will), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn token_dies_but_a_creature_card_is_exiled() {
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[WILL, "Vengeful Bloodwitch", "Gray Ogre", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Vengeful Bloodwitch");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let token = s
+            .game_mut()
+            .create_token("token.saproling", PlayerId(0))
+            .unwrap();
+        resolve_will(&mut s);
+        for (victim, life) in [(ogre, 20), (token, 21)] {
+            cast(&mut s, "Lightning Bolt");
+            assert!(s.choose_target(Target::Permanent(victim)));
+            settle(&mut s);
+            s.assert_life(0, life);
+        }
+    }
+
+    #[test]
+    fn stolen_creature_still_goes_to_its_owners_graveyard() {
+        use crate::support::inspect::{card_of, permanent};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[WILL, "Act of Treason", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        resolve_will(&mut s);
+        cast(&mut s, "Act of Treason");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(permanent(&s, ogre).controller, PlayerId(0));
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn discard_effect_only_offers_hand_cards_and_exiles_them() {
+        let mut s = five_color_setup(&[WILL, "Faithless Looting", "Dark Ritual"]);
+        let grave = move_from_library(&mut s, 0, "Dark Ritual", ZoneType::Graveyard);
+        let hand = move_to_hand(&mut s, "Dark Ritual");
+        resolve_will(&mut s);
+        assert!(can_cast(&s, grave));
+        cast(&mut s, "Faithless Looting");
+        pass_until(&mut s, ActionSpaceKind::Discard);
+        assert_eq!(s.action_space().actions.len(), 3);
+        select_card(&mut s, hand);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, hand), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, grave), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn graveyard_plays_respect_priority_timing_and_remand() {
+        use crate::support::{inspect::top_spell, play::cast_card};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[WILL, "Dark Ritual", "Gray Ogre", "Remand"]);
+        let spell = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        let instant = move_from_library(&mut s, 0, "Dark Ritual", ZoneType::Graveyard);
+        let land = move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        let answer = move_from_library(&mut s, 1, "Remand", ZoneType::Hand);
+        resolve_will(&mut s);
+        cast_card(&mut s, spell);
+        spend_colorless(&mut s);
+        let target = top_spell(&s).object;
+        assert!(can_cast(&s, instant));
+        assert!(!can_play_land(&s, land));
+        s.pass_priority();
+        assert!(!can_cast(&s, instant));
+        cast_card(&mut s, answer);
+        assert!(s.choose_target(Target::StackSpell(target)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, answer), Some(ZoneType::Graveyard));
+        assert!(can_play_land(&s, land));
+    }
+
+    #[test]
+    fn exiles_itself_on_resolution_and_describes_both_effects() {
+        let mut s = five_color_setup(&[WILL]);
+        resolve_will(&mut s);
+        for viewer in [0, 1] {
+            let view = Observation::for_player(s.game(), PlayerId(viewer));
+            let holder = if viewer == 0 {
+                &view.agent
+            } else {
+                &view.opponent
+            };
+            let lines: Vec<_> = holder
+                .effects
+                .iter()
+                .filter(|effect| effect.source_name.as_deref() == Some(WILL))
+                .filter_map(|effect| effect.description.as_deref())
+                .collect();
+            assert_eq!(
+                lines,
+                [
+                    "You may play cards from your graveyard",
+                    "If a card would be put into your graveyard from anywhere, exile it instead",
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn plays_land_and_casts_spell_from_graveyard() {
+        let mut s = five_color_setup(&[WILL, "Dark Ritual"]);
+        let land = move_from_library(&mut s, 0, "Swamp", ZoneType::Graveyard);
+        let other = move_from_library(&mut s, 0, "Island", ZoneType::Graveyard);
+        let spell = move_from_library(&mut s, 0, "Dark Ritual", ZoneType::Graveyard);
+        let theirs = move_from_library(&mut s, 1, "Dark Ritual", ZoneType::Graveyard);
+        resolve_will(&mut s);
+        assert!(can_play_land(&s, land) && can_play_land(&s, other));
+        assert!(can_cast(&s, spell) && !can_cast(&s, theirs));
+        let (mut replay, _) = command(
+            &mut s,
+            |a| matches!(a, Action::PlayLand {object, ..} if *object == land),
+        );
+        for game in [&mut s, &mut replay] {
+            assert_eq!(zone_of(game, land), Some(ZoneType::Battlefield));
+            assert!(!can_play_land(game, other));
+            command(
+                game,
+                |a| matches!(a, Action::CastSpell {object, ..} if *object == spell),
+            );
+            settle(game);
+            assert_eq!(zone_of(game, spell), Some(ZoneType::Exile));
+        }
+        assert_eq!(
+            s.game().state.deterministic_hash(),
+            replay.game().state.deterministic_hash()
+        );
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!can_play_land(&s, other));
+        assert!(Observation::for_player(s.game(), PlayerId(0))
+            .agent
+            .effects
+            .iter()
+            .all(|e| e.source_name.as_deref() != Some(WILL)));
+    }
+
+    #[test]
+    fn cannot_suspend_or_cycle_from_graveyard() {
+        let mut s = five_color_setup(&[WILL, "Living End", "Indatha Triome"]);
+        let end = move_from_library(&mut s, 0, "Living End", ZoneType::Graveyard);
+        let land = move_from_library(&mut s, 0, "Indatha Triome", ZoneType::Graveyard);
+        let hand_end = move_to_hand(&mut s, "Living End");
+        let hand_land = move_to_hand(&mut s, "Indatha Triome");
+        resolve_will(&mut s);
+        let suspend = |id| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::Suspend {object, ..} if *object == id))
+        };
+        assert!(suspend(hand_end) && !suspend(end));
+        assert!(!can_cast(&s, end));
+        assert!(can_play_land(&s, land));
+        assert!(can_activate_card(&s, hand_land) && !can_activate_card(&s, land));
+    }
+
+    #[test]
+    fn competing_graveyard_replacement_lets_affected_player_choose() {
+        let mut s = five_color_setup(&[WILL, "Darksteel Colossus", "Seize the Spoils"]);
+        let card = move_to_hand(&mut s, "Darksteel Colossus");
+        resolve_will(&mut s);
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Seize the Spoils");
+        select_card(&mut s, card);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        let labels = mode_labels(&s);
+        assert_eq!(labels.len(), 2);
+        for (label, destination) in [
+            ("Yawgmoth's Will: Exile instead", ZoneType::Exile),
+            (
+                "Darksteel Colossus: Reveal and shuffle into owner's library",
+                ZoneType::Library,
+            ),
+        ] {
+            let mode = labels
+                .iter()
+                .position(|l| l == label)
+                .unwrap_or_else(|| panic!("{labels:?}"));
+            let mut branch = s.clone();
+            command(
+                &mut branch,
+                |a| matches!(a, Action::ChooseMode {mode: m, ..} if *m == mode),
+            );
+            assert_eq!(zone_of(&branch, card), Some(destination));
+        }
+    }
+
+    #[test]
+    fn countered_will_grants_neither_effect() {
+        use crate::support::{game::response_priority_setup, play::cast_card};
+        let mut s = response_priority_setup(&[WILL, "Counterspell"]);
+        let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+        let will = cast(&mut s, WILL);
+        s.pass_priority();
+        cast_card(&mut s, counter);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, will), Some(ZoneType::Graveyard));
+        assert!(!can_cast(&s, will));
+    }
+
+    #[test]
+    fn graveyard_cast_does_not_trigger_cast_from_hand() {
+        use crate::support::{inspect::top_spell, play::cast_card};
+        use managym::state::ability::{HistoryTurn, TurnCount};
+        let mut s = five_color_setup(&[WILL, "Jodah, the Unifier", "Tymna the Weaver"]);
+        s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+        let grave = move_from_library(&mut s, 0, "Tymna the Weaver", ZoneType::Graveyard);
+        let hand = move_to_hand(&mut s, "Tymna the Weaver");
+        resolve_will(&mut s);
+        for (card, origin, outside, stack) in [
+            (grave, ZoneType::Graveyard, 1, 1),
+            (hand, ZoneType::Hand, 0, 2),
+        ] {
+            let mut branch = s.clone();
+            branch.set_player_mana_pool(0, "1WB");
+            cast_card(&mut branch, card);
+            let state = &branch.game().state;
+            assert_eq!(state.stack_objects.len(), stack);
+            assert_eq!(
+                state.turn.count(
+                    PlayerId(0),
+                    HistoryTurn::ThisTurn,
+                    TurnCount::PlaysOutsideHand
+                ),
+                outside
+            );
+            assert_eq!(top_spell(&branch).cast_from, Some(origin));
+        }
+    }
+
+    #[test]
+    fn exiles_sacrifices_and_mill_but_only_for_its_owner() {
+        use crate::support::{game::pin_top, inspect::card_of, play::activate};
+        let mut s = five_color_setup(&[
+            WILL,
+            "Phyrexian Tower",
+            "Gray Ogre",
+            "Sparring Dummy",
+            "Fumigate",
+        ]);
+        resolve_will(&mut s);
+        let tower = s.force_permanent_on_battlefield(0, "Phyrexian Tower");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let sacrificed = card_of(&s, ogre);
+        let opponent = card_of(&s, theirs);
+        s.set_player_mana_pool(0, "");
+        s.allow_priority_floats();
+        activate(&mut s, tower, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Exile));
+        let dummy = s.force_permanent_on_battlefield(0, "Sparring Dummy");
+        let killed = card_of(&s, dummy);
+        clear_summoning_sickness(&mut s, dummy);
+        let milled = pin_top(&mut s, &["Gray Ogre"])[0];
+        activate(&mut s, dummy, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, milled), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "3WW");
+        cast(&mut s, "Fumigate");
+        settle(&mut s);
+        assert_eq!(zone_of(&s, killed), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, opponent), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn cleanup_discard_precedes_expiry() {
+        use crate::support::game::{clear_hand, force_new_card_in_hand};
+        let mut s = five_color_setup(&[WILL]);
+        resolve_will(&mut s);
+        clear_hand(&mut s, 0);
+        let cards: Vec<_> = (0..8)
+            .map(|_| force_new_card_in_hand(&mut s, 0, "Forest"))
+            .collect();
+        s.advance_to_active_step(0, StepKind::End);
+        pass_until(&mut s, ActionSpaceKind::Discard);
+        select_card(&mut s, cards[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn preserves_flashback_split_halves_and_cast_restrictions() {
+        use crate::support::{
+            inspect::top_spell,
+            play::{cast_profiles, choose},
+        };
+        use managym::{flow::cast_permission::PlayRoute, state::card::SpellProfile};
+        let mut s = five_color_setup(&[
+            WILL,
+            "Think Twice",
+            "Consign // Oblivion",
+            "Sol Ring",
+            "Drannith Magistrate",
+        ]);
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+        let flashback = move_from_library(&mut s, 0, "Think Twice", ZoneType::Graveyard);
+        let split = move_from_library(&mut s, 0, "Consign // Oblivion", ZoneType::Graveyard);
+        let land = move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        resolve_will(&mut s);
+        resolve_will(&mut s);
+        assert_eq!(cast_profiles(&mut s, flashback), [SpellProfile::Front; 2]);
+        let halves = cast_profiles(&mut s, split);
+        assert!(
+            halves.contains(&SpellProfile::SplitLeft) && halves.contains(&SpellProfile::SplitRight),
+            "{halves:?}"
+        );
+        assert_eq!(
+            s.action_space()
+                .actions
+                .iter()
+                .filter(|a| matches!(a, Action::PlayLand {object, ..} if *object == land))
+                .count(),
+            1
+        );
+        for (will, price) in [(true, 2), (false, 3)] {
+            let mut branch = s.clone();
+            choose(
+                &mut branch,
+                |a| matches!(a, Action::CastSpell {object, route: Some(route), ..} if *object == flashback && matches!(route, PlayRoute::Static {..}) == will),
+            );
+            spend_colorless(&mut branch);
+            assert_eq!(top_spell(&branch).spent.total(), price);
+            settle(&mut branch);
+            assert_eq!(zone_of(&branch, flashback), Some(ZoneType::Exile));
+        }
+        s.force_permanent_on_battlefield(1, "Drannith Magistrate");
+        assert!(cast_profiles(&mut s, flashback).is_empty());
+        assert!(!can_cast(&s, split));
+        assert!(can_play_land(&s, land));
+    }
+}
