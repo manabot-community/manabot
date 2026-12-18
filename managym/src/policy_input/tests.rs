@@ -9436,6 +9436,35 @@ fn fading_wave_replays_the_cost_and_public_exile_link() {
 }
 
 #[test]
+fn ravenous_amulet_projects_soul_counters_after_sacrifice() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Ravenous Amulet"]);
+    let amulet = game
+        .scenario_force_battlefield(player, "Ravenous Amulet", true)
+        .unwrap();
+    let source = game.permanent_object(amulet).unwrap();
+    *game.state.mana_pool_mut(player) = Mana::parse("4").into();
+    for count in [1, 3] {
+        let mut branch = game.clone();
+        branch.change_counters(amulet, CounterKind::Soul, count);
+        branch.refresh_priority_actions(player);
+        step_offer(
+            &mut branch,
+            |a| matches!(a, Action::ActivateAbility { permanent, ability_index: 1, .. } if *permanent == amulet),
+        );
+        assert!(branch.state.permanent_of(source).is_none());
+        let soul = program(&(CounterKind::Soul, count)).unwrap();
+        check_views(&branch, |input| {
+            assert!(input
+                .nodes
+                .iter()
+                .any(|node| matches!(node.data, NodeData::Effect(_))
+                    && node.programs.contains(&soul)));
+        });
+    }
+}
+
+#[test]
 fn fading_wire_replays_last_known_count_and_ordered_picks() {
     use crate::agent::env::Env;
     let opponent = PlayerId(1);

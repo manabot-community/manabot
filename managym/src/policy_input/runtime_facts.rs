@@ -19,7 +19,7 @@ use crate::{
         },
         card::{CardDefId, CardType},
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
-        permanent::{ActivationLimits, CounterKind, PermanentHistoryFlag},
+        permanent::{ActivationLimits, PermanentHistoryFlag},
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -86,24 +86,17 @@ pub(super) fn stack_object_programs(
             if let Some(paid) = game.stack_paid_amount(item) {
                 programs.push(program(&paid)?);
             }
-            if game.state.permanent_of(ability.source_object()).is_none() {
-                push_resolved(game, ability.ability_key(), programs);
-            }
+            departed_source_programs(
+                game,
+                item,
+                ability.source_object(),
+                ability.ability_key(),
+                programs,
+            )?;
         }
         StackObject::TriggeredAbility(trigger) => {
-            if let Some(source) = trigger
-                .source_object()
-                .filter(|&source| game.state.permanent_of(source).is_none())
-            {
-                push_resolved(game, trigger.ability_key(), programs);
-                // CR 608.2h. With no live source edge, Tangle Wire reads the
-                // fade count of the appearance that supplied this trigger.
-                if let Some(lki) = game.object_lki(source) {
-                    let fade = lki.counters.get(CounterKind::Fade);
-                    if fade > 0 && game.stack_object_reads(item, ContextRead::SourceLki) {
-                        programs.push(program(&(CounterKind::Fade, fade))?);
-                    }
-                }
+            if let Some(source) = trigger.source_object() {
+                departed_source_programs(game, item, source, trigger.ability_key(), programs)?;
             }
         }
     }
@@ -523,17 +516,32 @@ pub(super) fn permanent_programs(
     Ok(())
 }
 
-fn push_resolved(
+fn departed_source_programs(
     game: &Game,
+    item: &StackObject,
+    source: ObjectId,
     key: Option<crate::state::ability::AbilityKey>,
     programs: &mut Vec<Program>,
-) {
+) -> Result<(), PolicyInputError> {
+    if game.state.permanent_of(source).is_some() {
+        return Ok(());
+    }
     let count = key
         .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
         .unwrap_or(0);
     if count > 0 {
         programs.push(fact(TextTerm::AbilityResolved, number(count as i32)));
     }
+    // CR 608.2h. Without a live source edge, the effect carries the
+    // counters from the appearance it will consult on resolution.
+    if let Some(lki) = game.object_lki(source) {
+        if !lki.counters.is_empty() && game.stack_object_reads(item, ContextRead::SourceLki) {
+            for counter in lki.counters.iter() {
+                programs.push(program(&counter)?);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn ability_use(
