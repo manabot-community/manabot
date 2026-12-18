@@ -3922,6 +3922,39 @@ fn a_counter_put_this_turn_is_a_input_program_on_the_permanent() {
 }
 
 #[test]
+fn targeting_this_turn_is_a_program_on_the_permanent_per_seat() {
+    let mut game = priority_fixture(&["Emberheart Challenger"]);
+    let challenger = game
+        .scenario_force_battlefield(PlayerId(0), "Emberheart Challenger", true)
+        .unwrap();
+    let object = game.permanent_object(challenger).unwrap();
+    let own = vec![TextTerm::TargetedThisTurn.word()];
+    let mut opponent = own.clone();
+    opponent.extend(program(&false).unwrap());
+    let check = |game: &mut Game, expected| {
+        game.publish_action_space(game.priority_action_space(PlayerId(0)));
+        for card_frames in [false, true] {
+            let input = project_with_offer_limit(game, usize::MAX, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let targeted = [&own, &opponent].map(|program| {
+                input
+                    .nodes
+                    .iter()
+                    .any(|node| node.programs.contains(program))
+            });
+            assert_eq!(targeted, expected, "frames={card_frames}");
+        }
+    };
+    check(&mut game, [false, false]);
+    game.state.turn.record_targeted(object, PlayerId(0));
+    check(&mut game, [true, false]);
+    game.state.turn.record_targeted(object, PlayerId(1));
+    check(&mut game, [true, true]);
+}
+
+#[test]
 fn day_and_night_are_turn_programs_with_the_priority_ask() {
     let mut game = priority_fixture(&[]);
     game.scenario_refresh_priority().unwrap();

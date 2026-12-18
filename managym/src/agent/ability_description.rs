@@ -665,7 +665,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::TappedForMana { subject } => {
             format!("When {} is tapped for mana", subject_description(subject, attached))
         }
-        TriggerCondition::BecomesTargeted { subject, by, spell, players, abilities_only, spells } => {
+        TriggerCondition::BecomesTargeted { subject, by, spell, players, abilities_only, spells, first_this_turn } => {
             let targeting = spell.as_ref().map_or_else(
                 || if *abilities_only { "ability" } else { "spell or ability" }.to_string(),
                 |predicate| predicate_description(predicate, "spell"),
@@ -690,8 +690,9 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             } else {
                 subject_description(subject, attached)
             };
+            let first = if *first_this_turn { " for the first time each turn" } else { "" };
             format!(
-                "When {} becomes the target of {}{controlled}",
+                "When {} becomes the target of {}{controlled}{first}",
                 subject,
                 with_indefinite_article(&targeting)
             )
@@ -1772,6 +1773,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         },
         Condition::Kicked => "it was kicked".into(),
         Condition::GiftPromised => "its gift was promised".into(),
+        Condition::Bargained => "it was bargained".into(),
         Condition::OffspringPaid => "its offspring cost was paid".into(),
         Condition::PaidToward(Toward::Alternative) => {
             "it was cast using an alternative cost's payment".into()
@@ -6547,6 +6549,7 @@ mod tests {
             players: None,
             abilities_only,
             spells: false,
+            first_this_turn: false,
         };
         let ward = [Effect::CounterUnlessPays {
             what: ObjectSelector::Triggering,

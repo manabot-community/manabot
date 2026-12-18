@@ -123,6 +123,11 @@ struct CanonicalTurn<'a> {
         serialize_with = "crate::state::game_object::exact"
     )]
     counters_put_this_turn: &'a [(ObjectId, PlayerId, crate::state::permanent::CounterKind)],
+    #[serde(
+        skip_serializing_if = "<[_]>::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    targeted_this_turn: &'a [(ObjectId, PlayerId)],
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
     #[serde(
@@ -212,6 +217,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             attacks_this_turn: &turn.attacks_this_turn,
             crewed_this_turn: &turn.crewed_this_turn,
             counters_put_this_turn: &turn.counters_put_this_turn,
+            targeted_this_turn: &turn.targeted_this_turn,
 
             history: turn.history,
             graveyard_arrivals: &turn.graveyard_arrivals,

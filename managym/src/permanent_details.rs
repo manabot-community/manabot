@@ -68,6 +68,7 @@ fn keyword_label(ability: &Ability) -> Option<String> {
                 players: None,
                 abilities_only: false,
                 spells: false,
+                first_this_turn: false,
             }
         ) =>
         {

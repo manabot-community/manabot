@@ -53,4 +53,5 @@ cohorts! {
     cube_creatures => "cube_creatures.rs",
     cube_forms => "cube_forms.rs",
     cube_payments => "cube_payments.rs",
+    cube_staples => "cube_staples.rs",
 }

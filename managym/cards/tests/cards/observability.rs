@@ -670,6 +670,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         attacks_this_turn: _,
         crewed_this_turn: _,
         counters_put_this_turn: _,
+        targeted_this_turn: _,
         damage_pairs: _,
         combat_hit_sources: _,
         ability_resolutions_this_turn: _,
@@ -917,6 +918,10 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "damage_pairs", Seen::Via("damage source and recipient relation"),
+        ),
+        (
+            "targeted_this_turn",
+            Seen::Via("targeted_this_turn fact rows and PermanentData.targeted_this_turn/opponent_targeted_this_turn"),
         ),
         (
             "counters_put_this_turn",
@@ -2045,6 +2050,16 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             players: None,
             abilities_only: false,
             spells: true,
+            first_this_turn: false,
+        },
+        TriggerCondition::BecomesTargeted {
+            subject: this(),
+            by: Actor::You,
+            spell: None,
+            players: None,
+            abilities_only: false,
+            spells: false,
+            first_this_turn: true,
         },
         TriggerCondition::PutsCountersOn {
             who: Actor::You,
@@ -2152,6 +2167,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
+        Condition::Bargained => "Condition::Bargained",
         Condition::GiftPromised => "Condition::GiftPromised",
         Condition::OffspringPaid => "Condition::OffspringPaid",
         Condition::PaidToward(_) => "Condition::PaidToward",
@@ -2260,6 +2276,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
+        Condition::Bargained,
         Condition::GiftPromised,
         Condition::OffspringPaid,
         Condition::PaidToward(managym::state::payment::Toward::Alternative),
@@ -3089,6 +3106,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Bargain,
         AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Gift(GiftKind::Card),
+        AdditionalCost::Gift(GiftKind::TappedFish),
         AdditionalCost::Offspring(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),

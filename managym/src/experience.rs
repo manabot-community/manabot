@@ -553,6 +553,12 @@ pub struct LegacyPermanentView {
     /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub opponent_counters_put_this_turn: Vec<String>,
+    /// A spell or ability its controller controlled targeted it this turn (CR 115.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub targeted_this_turn: bool,
+    /// A spell or ability its controller's opponent controlled targeted it this turn (CR 115.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opponent_targeted_this_turn: bool,
     /// The permanent or player this Aura or Equipment is attached to (CR 303.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<u32>,
