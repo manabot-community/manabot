@@ -59,6 +59,7 @@ struct FiredTrigger<'a> {
     follows_departure: bool,
     source: &'a TriggerSourceSnapshot,
     ability: TriggerAbility,
+    reads_cast_origin: bool,
 }
 
 /// One occurrence of a matched delayed trigger, before it is enqueued.
@@ -1800,6 +1801,9 @@ impl Game {
                                 cause,
                                 source,
                                 ability: origin,
+                                reads_cast_origin: rule
+                                    .program
+                                    .reads(ContextRead::SourceCastOrigin),
                                 context,
                                 remembered,
                                 player: self.event_player(leaf, event, &member),
@@ -1963,6 +1967,7 @@ impl Game {
             follows_departure,
             source,
             ability,
+            reads_cast_origin,
         } in fired
         {
             // A modal spell's chosen modes (CR 700.2d) are fixed as it is cast,
@@ -2058,6 +2063,15 @@ impl Game {
                     }
                 }
                 _ => {}
+            }
+            if reads_cast_origin {
+                if let Some(from) = self
+                    .state
+                    .spell_entry(source_object)
+                    .and_then(|entry| entry.cast_origin())
+                {
+                    trigger.spent.record_cast_origin(from);
+                }
             }
             if let Some(fact) = cause {
                 self.presentation_trigger_cause(trigger.id, fact);

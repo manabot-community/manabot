@@ -155,6 +155,46 @@
     }
   },
   {
+    "key": "mh3.amped_raptor",
+    "scryfall_id": "1ac0e78b-0fdd-44f9-8b7b-c4f28a32782e",
+    "name": "Amped Raptor",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["first_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 2},
+            {
+              "effect": "If",
+              "condition": {"if": "CastFrom", "zone": "Hand", "owner": "You"},
+              "then": [
+                {
+                  "effect": "ExileUntil",
+                  "player": "You",
+                  "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
+                  "effects": [
+                    {
+                      "effect": "MayCast",
+                      "from": {"Objects": "Selected"},
+                      "cost": {"PayCountersManaValue": "energy"}
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "First strike\nWhen this creature enters, you get {E}{E} (two energy counters). Then if you cast it from your hand, exile cards from the top of your library until you exile a nonland card. You may cast that card by paying an amount of {E} equal to its mana value rather than paying its mana cost."
+  },
+  {
     "key": "mh3.arena_of_glory",
     "scryfall_id": "dd148edc-9e43-41aa-bb50-f912115d3e72",
     "name": "Arena of Glory",
@@ -761,6 +801,107 @@
       }
     ],
     "text_box": "Choose target creature or planeswalker. You get {E}{E}{E} (three energy counters), then you may pay any amount of {E}. Galvanic Discharge deals that much damage to that permanent."
+  },
+  {
+    "key": "mh3.guide_of_souls",
+    "scryfall_id": "76c3cad2-1e25-4abe-878d-9194de6fcc27",
+    "name": "Guide of Souls",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {"effect": "GainLife", "amount": 1},
+            {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {
+                "cost": "RemoveCounters",
+                "from": {"Players": "You"},
+                "kind": "energy",
+                "count": 3
+              },
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Battlefield"],
+                          "attacking": true,
+                          "card_type": "Creature"
+                        },
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [
+                        {
+                          "effect": "Simultaneously",
+                          "effects": [
+                            {
+                              "effect": "PutCounters",
+                              "on": "Target",
+                              "kind": "plus_one_plus_one",
+                              "amount": 2
+                            },
+                            {
+                              "effect": "PutCounters",
+                              "on": "Target",
+                              "kind": "flying",
+                              "amount": 1
+                            }
+                          ]
+                        },
+                        {
+                          "effect": "ApplyContinuous",
+                          "affected": "Target",
+                          "modification": {"AddSubtypes": ["Angel"]},
+                          "duration": "Indefinite"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever another creature you control enters, you gain 1 life and get {E} (an energy counter).\nWhenever you attack, you may pay {E}{E}{E}. When you do, put two +1/+1 counters and a flying counter on target attacking creature. It becomes an Angel in addition to its other types."
   },
   {
     "key": "mh3.harbinger_of_the_seas",
