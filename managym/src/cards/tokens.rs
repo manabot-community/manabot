@@ -21,7 +21,7 @@
 //!
 //! Entry point: [`catalog_tokens`].
 
-use std::{borrow::Cow, cell::RefCell, collections::HashMap};
+use std::{borrow::Cow, cell::Cell};
 
 use serde::ser::{self, Serialize};
 
@@ -314,12 +314,14 @@ enum StringField {
 
 /// Schema names are fixed by the serializer. Runtime string values and
 /// definition references depend on the value and the content pack.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy)]
 enum TokenPath {
     Name(&'static str),
     Variant(&'static str, &'static str),
     Close(&'static str, Option<&'static str>),
 }
+
+type PathKey = (u8, *const str, *const str);
 
 impl TokenPath {
     fn spelling(self) -> Cow<'static, str> {
@@ -332,16 +334,47 @@ impl TokenPath {
     }
 
     fn value(self) -> i32 {
-        thread_local! {
-            static VALUES: RefCell<HashMap<TokenPath, i32>> = RefCell::default();
-        }
-        let value = VALUES.with_borrow_mut(|values| {
-            *values
-                .entry(self)
-                .or_insert_with(|| name_value(&self.spelling()))
-        });
+        let value = match self {
+            Self::Name("[") => 1_884_094_343,
+            Self::Close("[", None) => 942_127_386,
+            Self::Name("CardDefId") => 2_034_002_179,
+            Self::Close("CardDefId", None) => 943_596_842,
+            Self::Name(name) => self.cached_value((0, name, "")),
+            Self::Variant(name, variant) => self.cached_value((1, name, variant)),
+            Self::Close(name, None) => self.cached_value((2, name, "")),
+            Self::Close(name, Some(variant)) => self.cached_value((3, name, variant)),
+        };
         debug_assert_eq!(value, name_value(&self.spelling()));
         value
+    }
+
+    // Only static slices reach this cache. Equal strings at distinct addresses
+    // may miss, but a hit requires both addresses, both lengths and the path kind.
+    fn cached_value(self, key: PathKey) -> i32 {
+        const SLOTS: usize = 512;
+        // Keep the table out of static TLS so Linux can dlopen the Python extension.
+        type Cache = Box<[Cell<Option<(PathKey, i32)>>; SLOTS]>;
+        const _: () = assert!(std::mem::size_of::<Cache>() <= 64);
+        thread_local! {
+            static VALUES: Cache = Box::new([const { Cell::new(None) }; SLOTS]);
+        }
+        let (tag, name, variant) = key;
+        let address = name.cast::<u8>() as usize
+            ^ (variant.cast::<u8>() as usize).rotate_left(16)
+            ^ (usize::from(tag) << 8);
+        let index =
+            address.wrapping_mul(0x9e3779b97f4a7c15_u64 as usize) >> (usize::BITS - SLOTS.ilog2());
+        VALUES.with(|values| {
+            let slot = &values[index];
+            match slot.get() {
+                Some((path, value)) if path == key => value,
+                _ => {
+                    let value = name_value(&self.spelling());
+                    slot.set(Some((key, value)));
+                    value
+                }
+            }
+        })
     }
 }
 
@@ -363,6 +396,14 @@ pub(crate) struct TokenWriter<'p, N = ()> {
 }
 
 impl<'p> TokenWriter<'p> {
+    pub(crate) fn reserve(&mut self, additional: usize) {
+        self.tokens.reserve(additional);
+    }
+
+    pub(crate) fn append_static_text(&mut self, value: i32) {
+        self.push(TokenKind::Text, value);
+    }
+
     pub(crate) fn new(pack: &'p ContentPack) -> Self {
         Self::with_names(pack, ())
     }
@@ -498,10 +539,6 @@ impl<'p, N: TokenNames> TokenWriter<'p, N> {
     fn named(&mut self, kind: TokenKind, path: TokenPath) {
         self.names.record(kind, || path.spelling().into_owned());
         self.push(kind, path.value());
-    }
-
-    pub(crate) fn append_static_text(&mut self, text: &'static str) {
-        self.named(TokenKind::Text, TokenPath::Name(text));
     }
 
     fn open(&mut self, name: &'static str) {
@@ -913,6 +950,28 @@ mod tests {
         writer.push(TokenKind::Integer, -1);
         writer.push(TokenKind::Null, 1);
         writer.into_rules_tokens();
+    }
+
+    #[test]
+    fn static_paths_preserve_spelling_across_shared_prefixes_and_delimiters() {
+        use TokenPath::*;
+        let name = "CardDefId";
+        let prefix = &name[..4];
+        let paths = [
+            Name("["),
+            Close("[", None),
+            Name(name),
+            Close(name, None),
+            Name(prefix),
+            Variant(prefix, name),
+            Variant(prefix, prefix),
+            Close(prefix, None),
+            Close(prefix, Some("")),
+            Close(prefix, Some(name)),
+        ];
+        for path in paths.into_iter().chain(paths) {
+            assert_eq!(path.value(), name_value(&path.spelling()));
+        }
     }
 
     #[test]

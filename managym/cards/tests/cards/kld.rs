@@ -1839,3 +1839,13 @@ fn torrential_gearhulk_free_cast_still_pays_additional_costs() {
     s.assert_life(1, 18);
     assert_eq!(zone_of(&s, now(&s, fling)), Some(ZoneType::Exile));
 }
+
+#[test]
+fn botanical_sanctum_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Botanical Sanctum", "GU");
+}
+
+#[test]
+fn botanical_sanctum_simultaneous_entry_ignores_other_entering_lands() {
+    crate::support::play::check_simultaneous_fastlands(&["Botanical Sanctum", "Botanical Sanctum"]);
+}

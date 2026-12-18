@@ -1473,3 +1473,166 @@ pub fn next_precombat_main_of(s: &mut Scenario, player: usize) {
     );
     settle(s);
 }
+
+/// CR 614.1c counts only lands already under this player's control.
+pub fn check_fastland(name: &str, colors: &str) {
+    for (mine, theirs) in [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (0, 3)] {
+        let mut s = five_color_setup(&[name]);
+        force_lands(&mut s, 0, "Forest", mine);
+        force_lands(&mut s, 1, "Plains", theirs);
+        let land = play_land(&mut s, name);
+        assert_eq!(
+            tapped(&s, land),
+            mine > 2,
+            "{name}: {mine} mine, {theirs} theirs"
+        );
+    }
+    check_dual_mana(name, colors, 0);
+}
+
+/// CR 614.12 counts the battlefield before Genesis Wave puts the lands in together.
+pub fn check_simultaneous_fastlands(names: &[&str]) {
+    use crate::game::pin_top;
+
+    let mut deck = names.to_vec();
+    deck.push("Genesis Wave");
+    for existing in [0, 2, 3] {
+        let mut s = five_color_setup(&deck);
+        force_lands(&mut s, 0, "Forest", existing);
+        s.set_player_mana_pool(0, &format!("{}GGG", names.len()));
+        let top = pin_top(&mut s, names);
+        let wave = move_to_hand(&mut s, "Genesis Wave");
+        cast_card(&mut s, wave);
+        choose_mode(&mut s, names.len());
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        for card in top {
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        for &name in names {
+            let entered = s.battlefield_permanents_named(0, name);
+            assert_eq!(entered.len(), names.iter().filter(|&&n| n == name).count());
+            for land in entered {
+                assert_eq!(tapped(&s, land), existing > 2, "{name} with {existing}");
+            }
+        }
+    }
+}
+
+pub fn check_horizon_land(name: &str, colors: &str) {
+    check_dual_mana(name, colors, 1);
+    horizon_land_cost_edges(name);
+
+    let mut s = five_color_setup(&[name]);
+    let land = s.force_permanent_on_battlefield(0, name);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, land, 1);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    assert!(s.game().state.permanents[land].is_none());
+    s.assert_life(0, 20);
+}
+
+fn check_dual_mana(name: &str, colors: &str, life_cost: i32) {
+    use managym::state::mana::Mana;
+    for (mode, color) in colors.chars().enumerate() {
+        let mut s = five_color_unfunded_setup(&[name]);
+        s.allow_priority_floats();
+        let land = play_land(&mut s, name);
+        activate(&mut s, land, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            Mana::parse(&color.to_string())
+        );
+        s.assert_life(0, 20 - life_cost);
+    }
+
+    for (color, spell, basic) in [
+        ('W', "Healer's Hawk", "Plains"),
+        ('U', "Spectral Sailor", "Island"),
+        ('B', "Typhoid Rats", "Swamp"),
+        ('R', "Raging Goblin", "Mountain"),
+        ('G', "Llanowar Elves", "Forest"),
+    ] {
+        let mut s = five_color_unfunded_setup(&[name, spell]);
+        let land = s.force_permanent_on_battlefield(0, name);
+        let id = move_to_hand(&mut s, spell);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        assert_eq!(
+            castable(&mut s, id),
+            colors.contains(color),
+            "{name} for {color}"
+        );
+        if !colors.contains(color) {
+            continue;
+        }
+        let mut alone = s.clone();
+        cast_card(&mut alone, id);
+        settle(&mut alone);
+        assert!(tapped(&alone, land), "{name} pays {color}");
+        alone.assert_life(0, 20 - life_cost);
+
+        if life_cost == 0 {
+            continue;
+        }
+        // Automatic payment saves life. Manual payment keeps both choices.
+        let basic_land = s.force_permanent_on_battlefield(0, basic);
+        let mut auto = s.clone();
+        cast_card(&mut auto, id);
+        settle(&mut auto);
+        assert!(tapped(&auto, basic_land), "auto prefers {basic}");
+        assert!(!tapped(&auto, land));
+        auto.assert_life(0, 20);
+
+        s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        cast_card(&mut s, id);
+        for source in [land, basic_land] {
+            assert!(
+                has_action(&s, |a| matches!(
+                    a,
+                    Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
+                        if *permanent == source
+                )),
+                "manual payment offers {source:?} for {color}"
+            );
+        }
+    }
+}
+
+/// Horizon-land edge cases: `{T}, Pay 1 life` needs 1 life to spare (CR 119.4,
+/// 119.8: Platinum Angel keeps its controller in the game at 0), and
+/// `{1}, {T}, Sacrifice` cannot be paid by the land itself.
+fn horizon_land_cost_edges(name: &str) {
+    let mut s = five_color_unfunded_setup(&[name, "Platinum Angel"]);
+    let land = s.force_permanent_on_battlefield(0, name);
+    s.force_permanent_on_battlefield(0, "Platinum Angel");
+    s.allow_priority_floats();
+    s.game_mut().state.players[0].life = 1;
+    assert!(offers_ability(&mut s, land, 0), "{name} at 1 life");
+    activate(&mut s, land, 0);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), 0);
+    assert!(!s.game().is_game_over());
+
+    let mut s = five_color_unfunded_setup(&[name, "Platinum Angel"]);
+    let land = s.force_permanent_on_battlefield(0, name);
+    s.force_permanent_on_battlefield(0, "Platinum Angel");
+    s.allow_priority_floats();
+    s.game_mut().state.players[0].life = 0;
+    assert!(!offers_ability(&mut s, land, 0), "{name} at 0 life");
+
+    let mut s = five_color_unfunded_setup(&[name, "Mountain"]);
+    let land = s.force_permanent_on_battlefield(0, name);
+    assert!(
+        !offers_ability(&mut s, land, 1),
+        "{name} cannot pay {{1}} itself"
+    );
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert!(
+        offers_ability(&mut s, land, 1),
+        "{name} with another source"
+    );
+}

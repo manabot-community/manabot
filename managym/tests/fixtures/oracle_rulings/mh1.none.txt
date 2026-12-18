@@ -1,8 +1,12 @@
+mh1.deep_forest_hermit
+mh1.fiery_islet
 mh1.force_of_negation
+mh1.force_of_vigor
 mh1.goblin_oriflamme
 mh1.good_fortune_unicorn
+mh1.nurturing_peatland
 mh1.prismatic_vista
 mh1.ravenous_giant
+mh1.silent_clearing
 mh1.sunbaked_canyon
-mh1.force_of_vigor
-mh1.deep_forest_hermit
+mh1.waterlogged_grove

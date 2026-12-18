@@ -3614,6 +3614,41 @@ impl PaymentModel<'_> {
             })
     }
 
+    // CR 602.2b. On independent activation-only boards, reserving a
+    // source cannot change the direct (pool and fixed mana) answer.
+    // Defer the reservation until we know whether the witness uses it.
+    fn deferred_reservation(
+        &self,
+        query: &PaymentQuery<'_>,
+        obligations: &[Obligation],
+    ) -> Option<PermanentId> {
+        let [Some(SourceReservation::Owed {
+            permanent,
+            tap: true,
+            leaves: true,
+        }), None] = query.reservations
+        else {
+            return None;
+        };
+        (self.cache.is_some()
+            && self.coupled.is_none()
+            && query.pin.is_none()
+            && query.counted.is_none()
+            && matches!(
+                obligations,
+                [Obligation::Pay {
+                    taps: Taps::None,
+                    ..
+                }]
+            )
+            && self.sources.iter().all(|source| source.fixed.is_none())
+            && self
+                .sources
+                .iter()
+                .any(|source| source.permanent != permanent && !source.abilities.is_empty()))
+        .then_some(permanent)
+    }
+
     fn exact_payable(
         &self,
         query: &PaymentQuery<'_>,
@@ -3629,7 +3664,12 @@ impl PaymentModel<'_> {
             model
         };
         let share = !verify && self.can_ignore_reservation(query, obligations);
-        let mut model = if share {
+        let deferred = if verify || share {
+            None
+        } else {
+            self.deferred_reservation(query, obligations)
+        };
+        let mut model = if share || deferred.is_some() {
             self.clone()
         } else {
             reserved_model()
@@ -3742,11 +3782,31 @@ impl PaymentModel<'_> {
             }
             #[cfg(feature = "benchmark")]
             crate::benchmark_payments::begin_plan(model.sources.len());
-            let path = model.cached_search(query.pool.clone(), obligations.to_vec(), query.policy);
+            let search = |board: &Self| {
+                board.cached_search(query.pool.clone(), obligations.to_vec(), query.policy)
+            };
+            let mut path = search(model);
+            if let Some(owed) = deferred {
+                let independent = path.as_ref().is_some_and(|steps| {
+                    steps.iter().all(|step| match step {
+                        PaymentStep::Fixed(id) | PaymentStep::Activate(id, _) => *id != owed,
+                        PaymentStep::Spend
+                        | PaymentStep::Output(_)
+                        | PaymentStep::PayLife(_)
+                        | PaymentStep::PayLifeToAddMana => true,
+                        PaymentStep::Choose(_)
+                        | PaymentStep::Waterbend(_)
+                        | PaymentStep::Convoke(_) => false,
+                    })
+                });
+                if !independent {
+                    path = search(&reserved_model());
+                }
+            }
             #[cfg(feature = "benchmark")]
             crate::benchmark_payments::end_plan(&path);
             #[cfg(debug_assertions)]
-            if share {
+            if share || deferred.is_some() {
                 debug_assert_eq!(
                     path,
                     reserved_model().search(query.pool.clone(), obligations.to_vec(), query.policy)

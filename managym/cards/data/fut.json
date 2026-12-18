@@ -119,6 +119,36 @@
     "text_box": "{T}: Add {C}.\n{T}: Add {R} or {G}. Each opponent gains 1 life."
   },
   {
+    "key": "fut.horizon_canopy",
+    "scryfall_id": "d5dfc25d-a17b-4ead-9484-e8a18b8fa176",
+    "name": "Horizon Canopy",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life: Add {G} or {W}.\n{1}, {T}, Sacrifice this land: Draw a card."
+  },
+  {
     "key": "fut.magus_of_the_moon",
     "scryfall_id": "c06a4443-6851-4873-8fb8-2ef76c9d6d2c",
     "name": "Magus of the Moon",
