@@ -3131,6 +3131,9 @@ fn run(
         {
             continue;
         }
+        let selection = elemental_selection::STATES
+            .iter()
+            .any(|s| s.name == recipe.state);
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
             ("taste-exile" | "jar-hands", "settled")
@@ -3141,6 +3144,7 @@ fn run(
                 && !private
                 && !split
                 && recipe.state != "trawler-triggers"
+                && !selection
                 && (recipe.state.as_str(), checkpoint) != ("granted-wish", "outside-game")
         {
             continue;
@@ -3360,11 +3364,12 @@ fn run(
                 }
                 #[cfg(feature = "python")]
                 "policy-viewers" => {
-                    let layouts: &[bool] = if split || recipe.state == "trawler-triggers" {
-                        &[false, true]
-                    } else {
-                        &[true]
-                    };
+                    let layouts: &[bool] =
+                        if split || selection || recipe.state == "trawler-triggers" {
+                            &[false, true]
+                        } else {
+                            &[true]
+                        };
                     for &frames in layouts {
                         for viewer in 0..2 {
                             black_box(env.policy_input_for_player(viewer, 512, frames).unwrap());
@@ -3409,7 +3414,10 @@ fn run(
                         scores: scores.scores,
                     }
                 }
-                "step:choice" if recipe.state == "relic-charges" && checkpoint == "colors" => {
+                "step:choice"
+                    if matches!(recipe.state.as_str(), "relic-charges" | "rockets-split")
+                        && checkpoint == "colors" =>
+                {
                     for _ in 0..recipe.size {
                         env.step(0).unwrap();
                     }
