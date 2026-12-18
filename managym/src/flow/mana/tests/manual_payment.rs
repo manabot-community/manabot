@@ -3457,20 +3457,26 @@ fn modal_activation_discount_applies_to_the_required_pair() {
 fn rockets_bounds_nested_filters_and_replays_large_splits() {
     use crate::decision::Command;
     let player = PlayerId(0);
-    for (copies, lands, floating) in [
-        (2, 2, false),
-        (1, 0, false),
-        (1, 2, true),
-        (1, 4, false),
-        (1, 8, false),
-        (1, 16, false),
-        (1, 12, false),
+    for (copies, lands, floating, charges) in [
+        (2, 2, false, &[][..]),
+        (1, 0, false, &[][..]),
+        (1, 2, true, &[]),
+        (1, 4, false, &[][..]),
+        (1, 8, false, &[][..]),
+        (1, 16, false, &[][..]),
+        (1, 12, false, &[][..]),
+        (1, 0, false, &[0, 2, 4, 6]),
     ] {
         let mut env = Env::new(351, false, false);
         env.reset(vec![
             PlayerConfig::new(
                 "payer",
-                [("Mountain".into(), 36), ("Wizard's Rockets".into(), 4)].into(),
+                [
+                    ("Mountain".into(), 32),
+                    ("Wizard's Rockets".into(), 4),
+                    ("Pentad Prism".into(), 4),
+                ]
+                .into(),
             ),
             PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
         ])
@@ -3490,16 +3496,25 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
             game.scenario_force_battlefield(player, "Mountain", true)
                 .unwrap();
         }
-        let max_x = if floating {
+        let mut prisms = Vec::new();
+        let mut max_x = lands;
+        for &count in charges {
+            let id = game
+                .scenario_force_battlefield(player, "Pentad Prism", true)
+                .unwrap();
+            game.state.change_counters(id, CounterKind::Charge, count);
+            assert!(game.tap_permanent(id, false));
+            prisms.push(id);
+            max_x += count as usize;
+        }
+        if floating {
             let tapped = game
                 .scenario_force_battlefield(player, "Mountain", true)
                 .unwrap();
             assert!(game.tap_permanent(tapped, false));
             *game.state.mana_pool_mut(player) = Mana::parse("UU").into();
-            lands + 2
-        } else {
-            lands
-        };
+            max_x += 2;
+        }
         game.scenario_refresh_priority().unwrap();
         let models = game.payment_cache.borrow().coupled.source_models;
         let before = game.payment_cache.borrow().coupled.searches;
@@ -3547,7 +3562,7 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
             );
             continue;
         }
-        if lands != 12 {
+        if max_x != 12 {
             continue;
         }
         let replay = |env: &mut Env, action| {
@@ -3567,11 +3582,29 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
                 restored.state_digest().unwrap()
             );
         };
-        replay(&mut env, mode(lands));
-        step_action(env.fixture_game_mut(), Action::PayCost { player }).unwrap();
+        replay(&mut env, mode(max_x));
+        let game = env.fixture_game_mut();
+        if prisms.is_empty() {
+            step_action(game, Action::PayCost { player }).unwrap();
+        }
+        for (id, &count) in prisms.into_iter().zip(charges) {
+            for _ in 0..count {
+                let activate = Action::ActivateAbility {
+                    player,
+                    permanent: id,
+                    ability_index: 0,
+                };
+                assert_eq!(game.action_space().unwrap().actions.first(), Some(&activate));
+                step_action(game, activate).unwrap();
+                step_action(game, mode(0)).unwrap();
+            }
+            assert_eq!(
+                game.live_permanent(id).counter_count(CounterKind::Charge),
+                0
+            );
+        }
         // An ordered witness must skip prefixes that cannot leave six
         // green units. Measure native search states, independent of timing.
-        let game = env.fixture_game_mut();
         let model = game.payment_model(player, None);
         let states = || game.payment_cache.borrow().coupled.states;
         let before = states();
@@ -3584,9 +3617,9 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
         );
         assert!(path.is_some());
         let visited = states() - before;
-        assert!(visited <= 5 * lands + 2, "{visited} states");
+        assert!(visited <= 5 * max_x + 2, "{visited} states");
 
-        for pick in 0..lands {
+        for pick in 0..max_x {
             let game = env.fixture_game_mut();
             assert_eq!(game.action_space().unwrap().actions.len(), 5);
             if pick == 1 {

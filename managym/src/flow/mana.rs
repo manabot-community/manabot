@@ -8339,7 +8339,8 @@ impl Game {
 
     /// CR 602.2b, 601.2b, 601.2f–h: with no enclosing bill, the split
     /// happens after the fee and cannot help pay it. The model has already
-    /// reserved the producer, so independent taps fund every X from one total.
+    /// reserved the producer, so independent taps and counter costs
+    /// fund a contiguous range.
     fn fixed_mana_x_range(
         &self,
         player: PlayerId,
@@ -8373,10 +8374,6 @@ impl Game {
             || activation.graveyard_exile != 0
             || !activation.suffix.is_empty()
             || self.life_to_mana_permission(player).is_some()
-            || model
-                .sources
-                .iter()
-                .any(|source| !source.abilities.is_empty())
         {
             return None;
         }
@@ -8401,8 +8398,43 @@ impl Game {
         if mana_has_classes(&supply) {
             return None;
         }
+        let mut units = usize::from(supply.total());
+        let mut resources = None;
+        for (index, source) in model.sources.iter().enumerate() {
+            if source.abilities.is_empty() {
+                continue;
+            }
+            // CR 122.6. Only one consumer of this permanent's counters,
+            // with no other costs or effects that can change later uses.
+            let [producer] = source.abilities.as_slice() else {
+                return None;
+            };
+            let ManaActivationKind::Activated(slot) = producer.kind else {
+                return None;
+            };
+            let definition = board.view(source.permanent).activated_abilities.get(slot)?;
+            if producer.counter_cost.is_none()
+                || definition.costs.len() != 1
+                || definition.mana_cost.mana_value != 0
+                || definition.mana_cost.x != 0
+                || !definition.cost_modifications.is_empty()
+                || !definition.restrictions.is_none()
+                || definition.has_dynamic_mana_output()
+                || !matches!(definition.mana_parts(), Some((_, [])))
+                || board.arithmetic.reads().counters
+                || board.arithmetic.counter_or_zone_replacements
+                || producer.outputs.is_empty()
+                || producer
+                    .outputs
+                    .iter()
+                    .any(|m| m.total() != 1 || mana_has_classes(m))
+            {
+                return None;
+            }
+            units += model.uses(resources.get_or_insert_with(|| model.resources()), index, 0);
+        }
         // As in mana_x_cost, the entire fee must fit in a u8.
-        let budget = supply.total().min(u16::from(u8::MAX)) as u8;
+        let budget = units.min(usize::from(u8::MAX)) as u8;
         let max = budget.checked_div(activation.mana_cost.x)?;
         Some(usize::from(ability.x_min)..=usize::from(max))
     }
