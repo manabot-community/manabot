@@ -9146,6 +9146,177 @@ fn rockets_projects_announcement_fee_and_partial_output() {
 }
 
 #[test]
+fn monarch_replay_keeps_the_player_held_return_until_combat_damage() {
+    use crate::{agent::env::Env, state::ability::LinkedExile};
+    let [holder, challenger] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture_with_decklists(
+        &[
+            "Palace Jailer",
+            "Unsummon",
+            "Gray Ogre",
+            "Forth Eorlingas!",
+            "Plains",
+            "Mountain",
+        ],
+        DecklistMode::Open,
+    );
+    let jailer = hand_card(&mut game, holder, "Palace Jailer");
+    let bounce = hand_card(&mut game, holder, "Unsummon");
+    let forth = hand_card(&mut game, challenger, "Forth Eorlingas!");
+    for land in ["Plains", "Mountain", "Island"] {
+        game.scenario_force_battlefield(challenger, land, true)
+            .unwrap();
+    }
+    let ogre = game
+        .scenario_force_battlefield(challenger, "Gray Ogre", true)
+        .unwrap();
+    let card = game
+        .state
+        .card_id(game.permanent_object(ogre).unwrap())
+        .unwrap();
+    *game.state.mana_pool_mut(holder) = Mana::parse("WWUUU").into();
+    game.scenario_refresh_priority().unwrap();
+    let mut env = Env::new(161, false, false);
+    env.game = Some(game.clone());
+    let mut cold = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    let replay = cold.fixture_game_mut();
+    let cast = |id| move |a: &Action| matches!(a, Action::CastSpell {object, ..} if *object == id);
+    assert_eq!(game.state.monarch, None);
+    check_views(&game, |input| {
+        assert!(!input
+            .nodes
+            .iter()
+            .any(|node| node.programs.contains(&vec![TextTerm::Monarch.word()])));
+    });
+    replay_choice(&mut game, replay, cast(jailer));
+    replay_resolution(&mut game, replay);
+    replay_choice(&mut game, replay, |a| {
+        matches!(a, Action::ChooseTrigger { .. })
+    });
+    replay_choice(
+        &mut game,
+        replay,
+        |a| matches!(a, Action::ChooseTarget {target: Target::Permanent(id), ..} if *id == ogre),
+    );
+    replay_resolution(&mut game, replay);
+    replay_resolution(&mut game, replay);
+    replay_choice(&mut game, replay, cast(bounce));
+    // The Jailer is the only creature left.
+    replay_choice(&mut game, replay, |a| {
+        matches!(a, Action::ChooseTarget { .. })
+    });
+    replay_resolution(&mut game, replay);
+    for _ in 0..40 {
+        if game.can_cast_sorceries(challenger) {
+            break;
+        }
+        replay_choice(&mut game, replay, pass_priority);
+    }
+    replay_choice(&mut game, replay, cast(forth));
+    replay_choice(&mut game, replay, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
+    replay_resolution(&mut game, replay);
+    for _ in 0..30 {
+        if game.state.stack_objects.len() == 2 {
+            break;
+        }
+        replay_choice(&mut game, replay, |a| {
+            pass_priority(a)
+                || matches!(
+                    a,
+                    Action::DeclareAttacker {
+                        attack: Some(_),
+                        ..
+                    }
+                )
+        });
+    }
+    // APNAP puts the monarch's inherent trigger above Forth's delayed trigger.
+    assert_eq!(game.state.stack_objects.len(), 2);
+    let exiled = game.state.object_of(card);
+    let duration = program(&LinkedExile::UntilOpponentBecomesMonarch).unwrap();
+    let check_pending = |branch: &Game| {
+        assert_eq!(branch.state.monarch, Some(holder));
+        assert_eq!(branch.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+        check_views(branch, |input| {
+            let mut links = answers(input, "exiled_object");
+            let link = links.next().unwrap();
+            assert!(links.next().is_none());
+            let player = &input.nodes[link.source];
+            assert!(
+                matches!(&player.data, NodeData::Player(p) if p.is_viewer == i32::from(input.viewer == holder))
+            );
+            assert!(player.programs.contains(&vec![TextTerm::Monarch.word()]));
+            assert!(input.nodes[link.target].programs.contains(&duration));
+        });
+    };
+    check_pending(replay);
+    check_pending(&game.fork_observed());
+    for viewer in [holder, challenger] {
+        let mut world = game.fork_observed();
+        world.determinize(viewer, 7).unwrap();
+        check_pending(&world);
+    }
+    replay_resolution(&mut game, replay);
+    assert_eq!(game.state.monarch, Some(challenger));
+    let returned = game.state.object_of(card);
+    assert_ne!(returned, exiled);
+    assert_eq!(
+        game.state.zones.zone_of(returned),
+        Some(ZoneType::Battlefield)
+    );
+    replay_resolution(&mut game, replay);
+    assert_eq!(game.state.object_of(card), returned);
+    check_views(&game, |input| {
+        assert!(answers(input, "exiled_object").next().is_none())
+    });
+}
+
+#[test]
+fn monarch_and_source_less_draw_are_public_in_both_layouts() {
+    let mut game = priority_fixture_with_decklists(&["Gray Ogre"], DecklistMode::Open);
+    let active = PlayerId(0);
+    game.enable_presentation();
+    game.become_monarch(active);
+    game.emit(GameEvent::StepStarted {
+        step: crate::flow::turn::StepKind::End,
+    });
+    game.process_game_events();
+    assert!(game.flush_triggers().is_none());
+    game.refresh_priority_actions(active);
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let mut crowns = input
+            .nodes
+            .iter()
+            .filter(|node| node.programs.contains(&vec![TextTerm::Monarch.word()]));
+        assert!(matches!(&crowns.next().unwrap().data, NodeData::Player(p) if p.is_viewer == 1));
+        assert!(crowns.next().is_none());
+        let (index, draw) = input.nodes.iter().enumerate().find(|(_, node)| {
+            matches!(&node.data, NodeData::Effect(effect) if effect.stack_depth == 1)
+        }).unwrap();
+        assert_eq!(draw.definition, None);
+        assert!(!draw.programs.is_empty());
+        assert!(!input
+            .edges
+            .iter()
+            .any(|edge| { edge.source == index && edge.kind == EdgeKind::Source.word() }));
+    }
+    for viewer in [active, PlayerId(1)] {
+        let facts = game.presentation_facts(viewer);
+        assert!(facts.iter().flat_map(|fact| &fact.lines).any(|line| {
+            matches!(&line.kind, crate::experience::PresentationKind::Monarch { player } if player.0 == 0)
+        }));
+        let mut world = game.fork_observed();
+        world.determinize(viewer, 7).unwrap();
+        let view = Observation::for_player(&world, viewer);
+        assert_eq!(view.agent.monarch, viewer == active);
+        assert_eq!(view.opponent.monarch, viewer != active);
+    }
+}
+
+#[test]
 fn fastbond_projects_the_next_land_play_in_both_payment_modes() {
     let me = PlayerId(0);
     let pack = default_content_pack();

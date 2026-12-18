@@ -54,6 +54,7 @@ struct HistoryFold {
     completed: [u32; 2],
     step: Option<StepKind>,
     active_drew: bool,
+    monarch: Option<PlayerId>,
     day_night: Option<DayNight>,
     life: [Option<i32>; 2],
     turn: TurnHistory,
@@ -127,6 +128,13 @@ impl HistoryFold {
                     StepKind::End => history[active.0].end_steps += 1,
                     _ => {}
                 }
+            }
+            GameEvent::MonarchChanged { from, to } => {
+                equal("MonarchChanged.from", &self.monarch, &from)?;
+                if from == Some(to) {
+                    return Err("no-op MonarchChanged".into());
+                }
+                self.monarch = Some(to);
             }
             GameEvent::DayNightChanged { from, to } => {
                 equal("DayNightChanged.from", &self.day_night, &from)?;
@@ -377,6 +385,7 @@ impl HistoryFold {
             &self.completed,
             &turn.turns_completed,
         )?;
+        equal("monarch", &self.monarch, &game.state.monarch)?;
         equal("turn.day_night", &self.day_night, &turn.day_night)?;
         equal(
             "turn.active_drew_this_step",

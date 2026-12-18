@@ -1555,6 +1555,7 @@ impl Game {
                         }
                     }
                     self.speed_triggers(event);
+                    self.monarch_triggers(event);
                     self.decayed_triggers(event);
                     self.presentation_triggers(event, waiting);
                 }
@@ -2688,7 +2689,7 @@ impl Game {
             .collect()
     }
 
-    fn permanent_or_lki(&self, object: ObjectId) -> Option<PermanentId> {
+    pub(super) fn permanent_or_lki(&self, object: ObjectId) -> Option<PermanentId> {
         self.state
             .permanent_of(object)
             .or_else(|| self.object_lki(object).map(|lki| lki.permanent))

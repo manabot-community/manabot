@@ -2008,8 +2008,12 @@ impl Game {
             for exiled_object in linked_exiles {
                 if self.state.zones.zone_of(exiled_object) == Some(ZoneType::Exile) {
                     let ability_set = self.linked_to_printed(object_id).set;
-                    self.state
-                        .link_exile(object_id, ability_set, exiled_object, None);
+                    self.state.link_exile(
+                        object_id,
+                        ability_set,
+                        exiled_object,
+                        crate::flow::trigger::ExileReturn::Never,
+                    );
                 }
             }
             self.push_effects(carried);
@@ -2428,28 +2432,38 @@ impl Game {
 
         // "Until this creature leaves the battlefield" durations end now:
         // linked exiled cards return under their owners' control.
-        let departs = |link: &crate::flow::trigger::ExileLink| {
-            link.source == departing_object && link.return_to.is_some()
-        };
-        let ended: Vec<_> = if self.state.exile_links.iter().any(departs) {
-            let links = self.state.exile_links_mut();
-            let (ended, kept) = std::mem::take(links).into_iter().partition(departs);
-            *links = kept;
-            ended
-        } else {
-            Vec::new()
-        };
+        self.collect_exile_returns(followups, |link| {
+            link.source == departing_object && link.returns_when_source_leaves()
+        });
+    }
+
+    /// Consume the whole duration before any returning object can ask an entry question.
+    pub(super) fn collect_exile_returns(
+        &mut self,
+        followups: &mut Vec<ProposedEvent>,
+        ended: impl Fn(&crate::flow::trigger::ExileLink) -> bool,
+    ) {
+        use crate::flow::trigger::ExileReturn;
+        if !self.state.exile_links.iter().any(&ended) {
+            return;
+        }
+        let ended: Vec<_> = self
+            .state
+            .exile_links_mut()
+            .extract_if(.., |link| ended(link))
+            .collect();
         for link in ended {
-            let Ok(exiled_object) = self.state.object(link.exiled_object) else {
-                continue;
+            let to = match link.returns {
+                ExileReturn::Never => continue,
+                ExileReturn::UntilSourceLeaves { to }
+                | ExileReturn::UntilOpponentBecomesMonarch { to, .. } => to,
             };
-            let owner = exiled_object.owner;
-            let exiled = link.exiled_object;
-            if let Some(zone) = link
-                .return_to
-                .filter(|_| self.state.zones.contains(exiled, ZoneType::Exile, owner))
-            {
-                followups.push(self.zone_move_proposal(exiled, zone, ZoneEntry::default()));
+            if self.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile) {
+                followups.push(self.zone_move_proposal(
+                    link.exiled_object,
+                    to,
+                    ZoneEntry::default(),
+                ));
             }
         }
     }

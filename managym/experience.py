@@ -715,6 +715,7 @@ class LegacyPlayerView(ProtocolModel):
     )
     enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
     citys_blessing: bool = Field(default=False, exclude_if=lambda value: not value)
+    monarch: bool = Field(default=False, exclude_if=lambda value: not value)
     speed: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     venture_marker: tuple[UInt8, UInt8] | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -784,16 +785,6 @@ class LegacyPlayerView(ProtocolModel):
     )
     additional_end_steps: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     hexproof: bool = Field(default=False, exclude_if=lambda value: not value)
-    no_maximum_hand_size: bool = Field(
-        default=False, exclude_if=lambda value: not value
-    )
-    enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
-    citys_blessing: bool = Field(default=False, exclude_if=lambda value: not value)
-    speed: UInt8 = Field(default=0, exclude_if=lambda value: not value)
-    venture_marker: tuple[UInt8, UInt8] | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    completed_dungeons: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     effects: list[ContinuousEffectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -1195,6 +1186,11 @@ class ExiledPresentation(ProtocolModel):
     objects: list[ObjectRenderId]
 
 
+class MonarchPresentation(ProtocolModel):
+    kind: Literal["monarch"]
+    player: UInt8
+
+
 class DayNightPresentation(ProtocolModel):
     kind: Literal["day_night"]
     to: Literal["day", "night"]
@@ -1250,6 +1246,7 @@ PresentationKind: TypeAlias = Annotated[
     | LostPresentation
     | LifePresentation
     | ExiledPresentation
+    | MonarchPresentation
     | DayNightPresentation
     | TokenCreatedPresentation
     | PtChangedPresentation

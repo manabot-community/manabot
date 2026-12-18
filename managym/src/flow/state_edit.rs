@@ -858,7 +858,9 @@ impl Game {
         self.state.delayed_triggers_mut().retain(|trigger| {
             !matches!(trigger.event, DelayedTriggerEvent::Leaves { watched, .. } if watched == object)
         });
-        self.state.exile_links.retain(|link| link.source != object);
+        self.state
+            .exile_links
+            .retain(|link| !link.held_by_source() || link.source != object);
         policy_history::expire_links(self, id, Some(alias));
 
         if physical_card {
