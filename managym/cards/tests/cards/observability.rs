@@ -3753,6 +3753,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
         LinkedExile::WithSource,
         LinkedExile::UntilSourceLeaves,
         LinkedExile::Champion,
+        LinkedExile::UntilOpponentBecomesMonarch,
     ] {
         let effect = Effect::exile_linked(ObjectSelector::This, linked);
         let name = format!("LinkedExile::{linked:?}");

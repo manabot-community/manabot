@@ -22,7 +22,7 @@ use crate::{
         game::Game,
         proposed_event::ZoneEntry,
         statistics::{reduce_capture, Statistics},
-        trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent, ExileLink},
+        trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent, ExileLink, ExileReturn},
     },
     state::{
         ability::{AbilitySet, DelayedExpiry, DelayedFrequency},
@@ -426,7 +426,9 @@ fn automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum() {
         ability_set,
         exiled_object: linked,
         turn: 0,
-        return_to: Some(crate::state::zone::ZoneType::Battlefield),
+        returns: ExileReturn::UntilSourceLeaves {
+            to: crate::state::zone::ZoneType::Battlefield,
+        },
     });
 
     let definition = game.state[known].definition_id;
@@ -802,7 +804,9 @@ fn quiet_move_preserves_exile_cards_and_defers_an_unattached_aura() {
         ability_set,
         exiled_object: exiled,
         turn: 0,
-        return_to: Some(crate::state::zone::ZoneType::Battlefield),
+        returns: ExileReturn::UntilSourceLeaves {
+            to: crate::state::zone::ZoneType::Battlefield,
+        },
     });
 
     game.edit_game_state(&[MovePermanent {
@@ -834,7 +838,9 @@ fn quiet_exile_departure_prefers_unlinked_cards_and_clears_consumed_links() {
         ability_set: AbilitySet::Printed(game.state[source].definition_id),
         exiled_object: exiled,
         turn: 0,
-        return_to: Some(crate::state::zone::ZoneType::Battlefield),
+        returns: ExileReturn::UntilSourceLeaves {
+            to: crate::state::zone::ZoneType::Battlefield,
+        },
     };
     game.state.exile_links.push(link.clone());
     let unlinked = game.move_object(
@@ -1342,4 +1348,91 @@ fn card_edits_move_a_known_library_card_to_hand_or_graveyard() {
         .known_hand
         .contains_key(&definition));
     assert_eq!(to_hand.state.players[HERO.0].known_hand[&definition], 1);
+}
+
+#[test]
+fn monarch_duration_preserves_existing_link_digest() {
+    let mut game = game();
+    let light = put_on_board(&mut game, HERO, "Banishing Light");
+    let source = game.permanent_object(light).unwrap();
+    // WithSource and Champion both leave a non-returning link.
+    for returns in [
+        ExileReturn::Never,
+        ExileReturn::Never,
+        ExileReturn::UntilSourceLeaves {
+            to: ZoneType::Battlefield,
+        },
+        ExileReturn::UntilSourceLeaves { to: ZoneType::Hand },
+    ] {
+        let ogre = outside_battlefield(&game, OPPONENT, "Gray Ogre");
+        let ogre = game.move_object(
+            ogre,
+            match returns {
+                ExileReturn::UntilSourceLeaves { to } => to,
+                _ => ZoneType::Hand,
+            },
+        );
+        let exiled = game.move_object(ogre, ZoneType::Exile);
+        game.state.link_exile(
+            source,
+            AbilitySet::Printed(game.state[source].definition_id),
+            exiled,
+            returns,
+        );
+    }
+    assert_eq!(
+        game.state_digest_over(default_content_pack()),
+        "0fc38c99255c1e807940afd77faee2ae9bf03d992d706d476f08c500debb26c3"
+    );
+}
+
+#[test]
+fn monarch_link_survives_quiet_source_removal_and_ignores_a_new_exile_appearance() {
+    let mut game = game();
+    let light = put_on_board(&mut game, HERO, "Banishing Light");
+    let source = game.permanent_object(light).unwrap();
+    let ogre = put_on_board(&mut game, OPPONENT, "Gray Ogre");
+    let exiled = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Exile);
+    let set = AbilitySet::Printed(game.state[source].definition_id);
+    let has_link = |game: &Game| {
+        Observation::for_player(game, HERO)
+            .agent_permanents
+            .iter()
+            .find(|p| p.id == observed_id(game, light))
+            .unwrap()
+            .has_exile_link
+    };
+    game.state
+        .link_exile(source, set, exiled, ExileReturn::Never);
+    assert!(has_link(&game));
+    game.state.exile_links_mut().clear();
+    game.state.link_exile(
+        source,
+        set,
+        exiled,
+        ExileReturn::UntilOpponentBecomesMonarch {
+            holder: HERO,
+            to: ZoneType::Battlefield,
+        },
+    );
+    assert!(!has_link(&game));
+    game.edit_game_state(&[MovePermanent {
+        permanent: observed_id(&game, light),
+        to: Exile,
+    }])
+    .unwrap();
+    game.state.release_resolved_forms();
+    assert_eq!(game.state.exile_links.len(), 1);
+
+    let mut stale = game.clone();
+    let hand = stale.move_object(exiled, ZoneType::Hand);
+    let again = stale.move_object(hand, ZoneType::Exile);
+    assert!(stale.become_monarch(OPPONENT).is_none());
+    assert!(stale.state.zones.contains(again, ZoneType::Exile, OPPONENT));
+    assert!(stale.state.exile_links.is_empty());
+
+    let batch = game.become_monarch(OPPONENT).unwrap();
+    game.complete_immediate_batch(batch);
+    assert!(game.state.permanent_of(game.state.now(exiled)).is_some());
+    assert!(game.state.exile_links.is_empty());
 }

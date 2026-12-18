@@ -4437,6 +4437,8 @@ pub enum LinkedExile {
     /// Champion (CR 702.72a): exiled with the source like `WithSource`, and
     /// the exile is also a championing of that permanent (CR 702.72c).
     Champion,
+    /// CR 610.3. Wait for a new designation, even if an opponent is already monarch.
+    UntilOpponentBecomesMonarch,
 }
 
 /// Who chooses the card an `ExileLinked` effect exiles.

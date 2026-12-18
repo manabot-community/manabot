@@ -3870,7 +3870,9 @@ fn coupled_colors_include_an_island_returned_by_sacrifice() {
         ability_set,
         exiled_object,
         turn: 1,
-        return_to: Some(ZoneType::Battlefield),
+        returns: crate::flow::trigger::ExileReturn::UntilSourceLeaves {
+            to: ZoneType::Battlefield,
+        },
     });
     game.scenario_refresh_priority().unwrap();
     assert!(cast_offer(&game, spell).is_some());

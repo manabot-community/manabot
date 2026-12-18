@@ -145,7 +145,7 @@ pub struct GameState {
     /// Delayed triggered abilities (CR 603.7) waiting for their events, in
     /// creation order; public, and observed as continuation frames.
     pub delayed_triggers: Vec<DelayedTrigger>,
-    /// "Exiled until [source] leaves the battlefield" linkages (Jailer).
+    /// Linked abilities and one-shot returns from exile (CR 607, 610.3).
     pub exile_links: Vec<ExileLink>,
     /// Counters on objects off the battlefield (CR 122.1: "exile it with a
     /// stash counter on it"), by exact appearance; a permanent's are on its
@@ -1687,7 +1687,8 @@ impl TrackedState {
             let zones = &self.state.zones;
             self.state.exile_links.retain(|link| {
                 zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
-                    && (zones.zone_of(link.source) == Some(ZoneType::Battlefield)
+                    && (!link.held_by_source()
+                        || zones.zone_of(link.source) == Some(ZoneType::Battlefield)
                         || still_watched(link.source))
             });
             if released || self.state.exile_links.len() != links_before {
@@ -2044,7 +2045,7 @@ impl TrackedState {
         source: ObjectId,
         ability_set: crate::state::ability::AbilitySet,
         exiled_object: ObjectId,
-        return_to: Option<ZoneType>,
+        returns: crate::flow::trigger::ExileReturn,
     ) {
         let turn = self.turn.turn_number;
         self.exile_links_mut()
@@ -2053,7 +2054,7 @@ impl TrackedState {
                 ability_set,
                 exiled_object,
                 turn,
-                return_to,
+                returns,
             });
     }
 

@@ -5511,6 +5511,7 @@ impl Game {
                 }
                 suspended.frame.batch = Some(self.discard_batch(
                     EventBinding::Moved {
+                        holder: None,
                         linked: None,
                         shuffle: false,
                         library_end: None,
@@ -5720,6 +5721,7 @@ impl Game {
                 });
                 suspended.frame.batch = Some(self.event_batch(
                     EventBinding::Moved {
+                        holder: None,
                         linked: None,
                         shuffle: false,
                         library_end: None,
@@ -8622,6 +8624,7 @@ mod event_result_tests {
             };
             let discarded = results[1].arrivals().next().unwrap();
             batch.binding = EventBinding::Moved {
+                holder: None,
                 linked: None,
                 shuffle: false,
                 library_end: None,

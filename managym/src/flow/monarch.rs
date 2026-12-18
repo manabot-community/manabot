@@ -1,7 +1,13 @@
 //! CR 726 (2026-11-06). In a two-seat game lethal damage ends the game
 //! at state-based actions before a transfer can resolve (CR 104.2a).
 //! There is no continuing game for the departure rule in CR 726.4.
-use super::{event::GameEvent, game::Game, turn::StepKind};
+use super::{
+    event::GameEvent,
+    game::Game,
+    proposed_event::{EventBatch, EventBinding},
+    trigger::ExileReturn,
+    turn::StepKind,
+};
 use crate::state::{
     ability::{
         Actor, Effect, EffectValue, InlineTrigger, Per, PlayerSelector, TriggerCarrier,
@@ -12,13 +18,22 @@ use crate::state::{
 };
 
 impl Game {
-    pub(crate) fn become_monarch(&mut self, to: PlayerId) {
+    pub(crate) fn become_monarch(&mut self, to: PlayerId) -> Option<EventBatch> {
         let from = self.state.monarch;
         if from == Some(to) {
-            return;
+            return None;
         }
         self.state.set_monarch(to);
         self.emit(GameEvent::MonarchChanged { from, to });
+        // CR 610.3. Return as part of this resolution, before its next instruction.
+        let mut moves = Vec::new();
+        self.collect_exile_returns(&mut moves, |link| {
+            matches!(
+                link.returns,
+                ExileReturn::UntilOpponentBecomesMonarch { holder, .. } if holder != to
+            )
+        });
+        (!moves.is_empty()).then(|| self.event_batch(EventBinding::None, moves))
     }
 
     /// CR 726.2 and 113.8. The monarch controls both source-less triggers.

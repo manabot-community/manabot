@@ -5641,7 +5641,9 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
         turn: 0,
-        return_to: Some(crate::state::zone::ZoneType::Battlefield),
+        returns: crate::flow::trigger::ExileReturn::UntilSourceLeaves {
+            to: crate::state::zone::ZoneType::Battlefield,
+        },
     });
     game.state.players[player.0].mana_pool = Mana::parse("R").into();
     game.state.suspended_decision = Some(SuspendedResolution {
@@ -5966,7 +5968,9 @@ fn retained_batch_state_based_departure_retains_linked_entry_and_lki() {
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
         turn: 0,
-        return_to: Some(crate::state::zone::ZoneType::Battlefield),
+        returns: crate::flow::trigger::ExileReturn::UntilSourceLeaves {
+            to: crate::state::zone::ZoneType::Battlefield,
+        },
     });
     game.state.permanents[source].as_mut().unwrap().damage = 2;
     assert_eq!(game.perform_state_based_actions(), SbaProgress::Pending);
@@ -6405,7 +6409,9 @@ fn hidden_selection_merchant_bottoms_source_before_linked_return_and_shuffles_af
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
         turn: 0,
-        return_to: Some(crate::state::zone::ZoneType::Battlefield),
+        returns: crate::flow::trigger::ExileReturn::UntilSourceLeaves {
+            to: crate::state::zone::ZoneType::Battlefield,
+        },
     });
     let Ability::Triggered {
         program: Program::Effects(effects),
@@ -12554,4 +12560,107 @@ fn monarch_transfer_reads_current_control_or_the_departed_creatures_last_control
     assert_eq!(blink.live_permanent(new_id).controller, owner);
     blink.resolve_top_of_stack();
     assert_eq!(blink.state.monarch, Some(defender));
+}
+
+#[test]
+fn monarch_exile_waits_for_a_new_opponent_designation_even_after_source_departure() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::ability::{LinkedExile, PlayerSelector},
+    };
+    let holder = PlayerId(0);
+    let opponent = PlayerId(1);
+    for leave_first in [false, true] {
+        let (mut game, target, _) = fixture(holder);
+        let jailer = game
+            .scenario_force_battlefield(holder, "Gray Ogre", true)
+            .unwrap();
+        let source = game.permanent_object(jailer).unwrap();
+        let object = game.permanent_object(target).unwrap();
+        game.become_monarch(opponent);
+        let mut frame = EffectFrame::new(
+            holder,
+            vec![Effect::exile_linked(
+                ObjectSelector::Triggering,
+                LinkedExile::UntilOpponentBecomesMonarch,
+            )],
+        );
+        frame.bind_source(Some(source), Some(source));
+        frame.context = Some(Target::Permanent(target));
+        if leave_first {
+            game.move_object(source, ZoneType::Graveyard);
+        }
+        game.run_frame(frame);
+        if !leave_first {
+            game.move_object(source, ZoneType::Graveyard);
+        }
+        game.state.release_resolved_forms();
+        let exiled = game.state.now(object);
+        assert!(game.state.zones.contains(exiled, ZoneType::Exile, opponent));
+        assert!(game.become_monarch(opponent).is_none());
+        assert!(game.become_monarch(holder).is_none());
+        assert_eq!(game.state.exile_links.len(), 1);
+        game.run_frame(EffectFrame::new(
+            opponent,
+            vec![Effect::BecomeMonarch {
+                player: PlayerSelector::You,
+            }],
+        ));
+        let arrival = game.state.now(object);
+        let id = game.state.permanent_of(arrival).unwrap();
+        assert_eq!(
+            game.state.permanents[id].as_ref().unwrap().controller,
+            opponent
+        );
+        assert!(game.state.exile_links.is_empty());
+        assert!(game.become_monarch(holder).is_none());
+        assert!(game.become_monarch(opponent).is_none());
+        assert_eq!(game.state.now(object), arrival);
+    }
+}
+
+#[test]
+fn monarch_return_suspends_for_entry_before_the_next_instruction() {
+    use crate::{
+        flow::{decision::EffectFrame, trigger::ExileReturn},
+        state::ability::{AbilitySet, PlayerSelector},
+    };
+    let player = PlayerId(0);
+    let (mut game, source, _) = fixture(player);
+    counter_replacement_drivers(&mut game, player);
+    let source = game.permanent_object(source).unwrap();
+    let returned = exiled_counter_entry(&mut game, player);
+    game.state.link_exile(
+        source,
+        AbilitySet::Printed(game.state[source].definition_id),
+        game.state.now(returned),
+        ExileReturn::UntilOpponentBecomesMonarch {
+            holder: PlayerId(1),
+            to: ZoneType::Battlefield,
+        },
+    );
+    let life = game.state.players[player.0].life;
+    game.run_frame(EffectFrame::new(
+        player,
+        vec![
+            Effect::BecomeMonarch {
+                player: PlayerSelector::You,
+            },
+            Effect::gain_life(3),
+        ],
+    ));
+    assert_eq!(game.state.monarch, Some(player));
+    assert!(game.state.exile_links.is_empty());
+    assert_eq!(game.state.players[player.0].life, life);
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    checked_command(&mut game, Action::ChooseMode { player, mode: 1 });
+    let id = game.state.permanent_of(game.state.now(returned)).unwrap();
+    assert_eq!(
+        game.state.permanents[id]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne),
+        3
+    );
+    assert_eq!(game.state.players[player.0].life, life + 3);
 }

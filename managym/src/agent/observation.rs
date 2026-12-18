@@ -2490,7 +2490,8 @@ impl Observation {
             cant_be_blocked_this_turn,
             is_animated: characteristics.is_animated,
             has_exile_link: game.state.exile_links.iter().any(|link| {
-                link.source == permanent.object
+                link.held_by_source()
+                    && link.source == permanent.object
                     && game.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
             }),
             counters: if permanent.counters.is_empty() {

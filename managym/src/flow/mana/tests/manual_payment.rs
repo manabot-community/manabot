@@ -2825,7 +2825,12 @@ fn static_mana_choices_share_sources_until_a_tap_or_rule_change() {
         let set = AbilitySet::Printed(untapped.state[object].definition_id);
         let unlinked = untapped.shared_payment_sources(player);
         let mut linked = untapped.fork_unobserved();
-        linked.state.link_exile(object, set, exiled, None);
+        linked.state.link_exile(
+            object,
+            set,
+            exiled,
+            crate::flow::trigger::ExileReturn::Never,
+        );
         let with_link = linked.shared_payment_sources(player);
         assert!(!std::ptr::eq(unlinked, with_link));
         let mut next = linked.fork_unobserved();

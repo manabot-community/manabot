@@ -6,10 +6,14 @@ use super::{
 use crate::{
     agent::{action::Action, observation::visit_visible_cards},
     cards::content_pack::{accesses_outside_game, default_content_pack},
-    flow::decision::{Decision, SelectionOrigin},
+    flow::{
+        decision::{Decision, SelectionOrigin},
+        trigger::ExileReturn,
+    },
     state::{
+        ability::LinkedExile,
         card::{CardDefId, Keywords, PrintedCharacteristics},
-        game_object::{Object, ObjectId, ObjectKind, PlayerId},
+        game_object::{Object, ObjectId, ObjectKind, PlayerId, Target},
         permanent::CounterKind,
         zone::ZoneType,
     },
@@ -89,15 +93,31 @@ impl Projection<'_> {
             }
         }
         for link in &game.state.exile_links {
-            if game.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile) {
-                if let Some(&holder) = self.cards.get(&link.source) {
-                    self.object_edge(
-                        holder,
-                        link.exiled_object,
-                        answer(AnswerLabel::ExiledObject),
-                    );
-                }
+            if game.state.zones.zone_of(link.exiled_object) != Some(ZoneType::Exile) {
+                continue;
             }
+            let holder = match link.returns {
+                ExileReturn::UntilOpponentBecomesMonarch { holder, .. } => {
+                    let Some(&node) = self.cards.get(&link.exiled_object) else {
+                        continue;
+                    };
+                    self.nodes[node]
+                        .programs
+                        .push(program(&LinkedExile::UntilOpponentBecomesMonarch)?);
+                    self.targets[&Target::Player(holder)]
+                }
+                ExileReturn::Never | ExileReturn::UntilSourceLeaves { .. } => {
+                    let Some(&node) = self.cards.get(&link.source) else {
+                        continue;
+                    };
+                    node
+                }
+            };
+            self.object_edge(
+                holder,
+                link.exiled_object,
+                answer(AnswerLabel::ExiledObject),
+            );
         }
         for (node, object, source) in preparations {
             self.nodes[node]

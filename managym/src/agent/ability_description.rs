@@ -3009,6 +3009,9 @@ fn move_description(
                 Some(LinkedExile::UntilSourceLeaves) => {
                     text.push_str(" until this leaves the battlefield")
                 }
+                Some(LinkedExile::UntilOpponentBecomesMonarch) => {
+                    text.push_str(" until an opponent becomes the monarch")
+                }
                 None => {}
             }
             text

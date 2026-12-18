@@ -17,6 +17,7 @@ use crate::state::{
     game_object::{AbilitySource, ObjectId, PlayerId},
     predicate::CardPredicate,
     stack_object::TriggerOccurrence,
+    zone::ZoneType,
 };
 
 /// Stable occurrence identity; never a strategic ordering preference.
@@ -208,12 +209,44 @@ impl DelayedTriggerEvent {
     }
 }
 
-/// A card exiled with an exact `source` object (CR 607.2a). "Until [source]
-/// leaves the battlefield" (Earth Kingdom Jailer): when it leaves, the
-/// exiled card returns immediately — no trigger, no stack (CR 610.3).
-/// Otherwise ("exiled with this creature", Boiling Rock Rioter) the card
-/// stays linked for abilities of the departed source. A later incarnation of the same physical
-/// card is not the source.
+/// CR 610.3. Only source-held durations end when the source leaves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExileReturn {
+    Never,
+    UntilSourceLeaves { to: ZoneType },
+    UntilOpponentBecomesMonarch { holder: PlayerId, to: ZoneType },
+}
+
+// Preserve existing digest bytes. Battlefield returns omit the field entirely.
+impl serde::Serialize for ExileReturn {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Never => serializer.serialize_bool(false),
+            Self::UntilSourceLeaves { to } => to.serialize(serializer),
+            Self::UntilOpponentBecomesMonarch { holder, to } => {
+                use serde::ser::SerializeStruct;
+                let mut row = serializer.serialize_struct("UntilOpponentBecomesMonarch", 2)?;
+                row.serialize_field("until_opponent_becomes_monarch", holder)?;
+                row.serialize_field("to", to)?;
+                row.end()
+            }
+        }
+    }
+}
+
+impl ExileReturn {
+    fn returns_to_battlefield(&self) -> bool {
+        matches!(
+            self,
+            Self::UntilSourceLeaves {
+                to: ZoneType::Battlefield
+            }
+        )
+    }
+}
+
+/// A source-held link (CR 607.2a) or a player-held duration (CR 610.3).
+/// The latter survives even when no ability watches the original source.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ExileLink {
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -228,38 +261,27 @@ pub struct ExileLink {
     pub exiled_object: ObjectId,
     /// The turn the card was exiled ("exiled with ... this turn").
     pub turn: u32,
-    /// "Until [source] leaves the battlefield": the card returns to the zone
-    /// it was exiled from (CR 610.3) as the source leaves. `None` stays
-    /// exiled, linked for the departed source's abilities.
-    #[serde(
-        rename = "returns",
-        skip_serializing_if = "returns_to_battlefield",
-        serialize_with = "serialize_return_to"
-    )]
-    pub return_to: Option<crate::state::zone::ZoneType>,
+    #[serde(skip_serializing_if = "ExileReturn::returns_to_battlefield")]
+    pub returns: ExileReturn,
 }
 
 impl ExileLink {
+    pub fn held_by_source(&self) -> bool {
+        !matches!(
+            self.returns,
+            ExileReturn::UntilOpponentBecomesMonarch { .. }
+        )
+    }
+
+    pub fn returns_when_source_leaves(&self) -> bool {
+        matches!(self.returns, ExileReturn::UntilSourceLeaves { .. })
+    }
+
     pub fn linked_source(&self) -> crate::state::ability::LinkedAbilitySource {
         crate::state::ability::LinkedAbilitySource {
             creator: self.source,
             set: self.ability_set,
         }
-    }
-}
-
-fn returns_to_battlefield(zone: &Option<crate::state::zone::ZoneType>) -> bool {
-    *zone == Some(crate::state::zone::ZoneType::Battlefield)
-}
-
-/// A card that stays exiled keeps the bare `false` bytes of earlier states.
-fn serialize_return_to<S: serde::Serializer>(
-    zone: &Option<crate::state::zone::ZoneType>,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    match zone {
-        None => serializer.serialize_bool(false),
-        Some(zone) => serde::Serialize::serialize(zone, serializer),
     }
 }
 

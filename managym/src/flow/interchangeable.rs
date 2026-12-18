@@ -485,7 +485,7 @@ impl<'a> ReferenceCensus<'a> {
                 source,
                 ability_set,
                 exiled_object,
-                return_to: _,
+                returns: _,
                 turn: _,
             } = link;
             self.mark_object(*source);
@@ -1812,6 +1812,7 @@ impl<'a> ReferenceCensus<'a> {
             EventBinding::Exploit { exploiter } => self.mark_object(*exploiter),
             EventBinding::Moved {
                 linked,
+                holder: _,
                 shuffle: _,
                 library_end: _,
                 reveal: _,

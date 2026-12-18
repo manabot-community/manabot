@@ -3745,6 +3745,7 @@ impl Game {
                     EventBinding::Exploit { exploiter }
                 } else if *who == PlayerSelector::You {
                     EventBinding::Moved {
+                        holder: None,
                         linked: None,
                         shuffle: false,
                         library_end: None,
@@ -3941,6 +3942,8 @@ impl Game {
                 frame.batch = Some(
                     self.event_batch(
                         EventBinding::Moved {
+                            holder: (*linked == Some(LinkedExile::UntilOpponentBecomesMonarch))
+                                .then(|| frame.effect_controller()),
                             linked: linked.and_then(|linked| {
                                 self.linked_ability_source(frame)
                                     .map(|source| (source, linked))
@@ -4867,6 +4870,7 @@ impl Game {
                 });
                 frame.batch = Some(self.event_batch(
                     EventBinding::Moved {
+                        holder: None,
                         linked: None,
                         shuffle: false,
                         library_end: None,
@@ -5232,8 +5236,12 @@ impl Game {
                 let link_source = linked.then(|| self.linked_ability_source(frame)).flatten();
                 if let Some(source) = link_source {
                     for &object in &exiled {
-                        self.state
-                            .link_exile(source.creator, source.set, object, None);
+                        self.state.link_exile(
+                            source.creator,
+                            source.set,
+                            object,
+                            crate::flow::trigger::ExileReturn::Never,
+                        );
                     }
                 }
                 let (selected, rest) = match &**until {
@@ -6647,7 +6655,7 @@ impl Game {
             }
             Effect::BecomeMonarch { player } => {
                 let who = self.selected_player(player, frame)?;
-                self.become_monarch(who);
+                frame.batch = self.become_monarch(who);
                 None
             }
             Effect::ChangeSpeed {

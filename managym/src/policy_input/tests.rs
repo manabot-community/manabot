@@ -9111,3 +9111,39 @@ fn rockets_projects_announcement_fee_and_partial_output() {
         }
     }
 }
+
+#[test]
+fn monarch_exile_projects_the_holder_after_the_source_leaves() {
+    use crate::{flow::trigger::ExileReturn, state::ability::LinkedExile};
+    let holder = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let id = game
+        .scenario_force_battlefield(holder, "Gray Ogre", true)
+        .unwrap();
+    let source = game.permanent_object(id).unwrap();
+    let set = game.printed_ability_set(source);
+    let target = hand_card(&mut game, PlayerId(1), "Gray Ogre");
+    let exiled = game.move_object(target, ZoneType::Exile);
+    game.state.link_exile(
+        source,
+        set,
+        exiled,
+        ExileReturn::UntilOpponentBecomesMonarch {
+            holder,
+            to: ZoneType::Battlefield,
+        },
+    );
+    game.move_object(source, ZoneType::Graveyard);
+    game.state.release_resolved_forms();
+    game.refresh_priority_actions(holder);
+
+    let duration = program(&LinkedExile::UntilOpponentBecomesMonarch).unwrap();
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let mut links = answers(&input, "exiled_object");
+        let link = links.next().unwrap();
+        assert!(links.next().is_none());
+        assert!(matches!(&input.nodes[link.source].data, NodeData::Player(p) if p.is_viewer == 1));
+        assert!(input.nodes[link.target].programs.contains(&duration));
+    }
+}
