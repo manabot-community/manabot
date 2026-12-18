@@ -26,3 +26,9 @@ lea.wall_of_stone
 lea.war_mammoth
 lea.red_elemental_blast
 lea.birds_of_paradise
+lea.black_lotus
+lea.mox_emerald
+lea.mox_jet
+lea.mox_pearl
+lea.mox_ruby
+lea.mox_sapphire

@@ -599,3 +599,22 @@ mod spellbombs {
         assert_eq!(hand(&s, 0).len(), cards + 1);
     }
 }
+
+/// Talisman of Progress: {C} costs nothing, {W} or {U} deals 1 damage to you.
+#[test]
+fn talisman_of_progress_offers_white_or_blue_with_a_ping() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode},
+    };
+    use managym::state::mana::Mana;
+    for (mode, color) in [(0, "W"), (1, "U")] {
+        let mut s = five_color_unfunded_setup(&["Talisman of Progress"]);
+        s.allow_priority_floats();
+        let talisman = s.force_permanent_on_battlefield(0, "Talisman of Progress");
+        activate(&mut s, talisman, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
+        assert_eq!(s.life(0), 19);
+    }
+}

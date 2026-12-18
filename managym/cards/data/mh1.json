@@ -1126,6 +1126,56 @@
     "text_box": "Equipped creature gets +2/+2 and has protection from black and from red.\nWhenever equipped creature deals combat damage to a player, destroy up to one target planeswalker and up to one target artifact.\nEquip {2}"
   },
   {
+    "key": "mh1.talisman_of_conviction",
+    "scryfall_id": "71148fd3-0c2c-459e-b8f5-735a0a8dd87f",
+    "name": "Talisman of Conviction",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {R} or {W}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mh1.talisman_of_creativity",
+    "scryfall_id": "4d9dbadd-c1b6-44fe-92ac-6f69d7178342",
+    "name": "Talisman of Creativity",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {U} or {R}. This artifact deals 1 damage to you."
+  },
+  {
     "key": "mh1.unsettled_mariner",
     "scryfall_id": "eaea2e54-ee50-47b9-a2a5-e3353831248c",
     "name": "Unsettled Mariner",

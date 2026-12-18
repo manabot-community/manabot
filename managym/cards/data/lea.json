@@ -348,6 +348,35 @@
     "text_box": "Flying\n{T}: Add one mana of any color."
   },
   {
+    "key": "lea.black_lotus",
+    "scryfall_id": "b0faa7f2-b547-42c4-a810-839da50dadfe",
+    "name": "Black Lotus",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}{W}{W}"}],
+              [{"effect": "AddMana", "mana": "{U}{U}{U}"}],
+              [{"effect": "AddMana", "mana": "{B}{B}{B}"}],
+              [{"effect": "AddMana", "mana": "{R}{R}{R}"}],
+              [{"effect": "AddMana", "mana": "{G}{G}{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this artifact: Add three mana of any one color."
+  },
+  {
     "key": "lea.channel",
     "scryfall_id": "c1862c47-71cc-45a3-8805-a5ddc62e55ea",
     "name": "Channel",
@@ -784,6 +813,51 @@
     "subtypes": ["Mountain"],
     "mana_abilities": [{"mana": "{R}"}],
     "text_box": "({T}: Add {R}.)"
+  },
+  {
+    "key": "lea.mox_emerald",
+    "scryfall_id": "b0e1427c-05cd-465b-be59-97ed6e39f7ba",
+    "name": "Mox Emerald",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "{T}: Add {G}."
+  },
+  {
+    "key": "lea.mox_jet",
+    "scryfall_id": "92bcd1ce-19b1-4d78-8b09-95242ca08d76",
+    "name": "Mox Jet",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{B}"}],
+    "text_box": "{T}: Add {B}."
+  },
+  {
+    "key": "lea.mox_pearl",
+    "scryfall_id": "8ebe4be7-e12a-4596-a899-fbd5b152e879",
+    "name": "Mox Pearl",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{W}"}],
+    "text_box": "{T}: Add {W}."
+  },
+  {
+    "key": "lea.mox_ruby",
+    "scryfall_id": "8945585f-4773-493d-a0fe-d707db910b38",
+    "name": "Mox Ruby",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{R}"}],
+    "text_box": "{T}: Add {R}."
+  },
+  {
+    "key": "lea.mox_sapphire",
+    "scryfall_id": "82da0972-b17b-4600-9efd-e9430a0db04b",
+    "name": "Mox Sapphire",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{U}"}],
+    "text_box": "{T}: Add {U}."
   },
   {
     "key": "lea.plains",

@@ -801,3 +801,89 @@ fn time_warp_gives_the_extra_turn_to_the_target_player() {
         }
     }
 }
+
+/// Lotus Petal sacrifices itself as a cost for one mana of any color.
+#[test]
+fn lotus_petal_adds_one_mana_of_any_color_and_is_sacrificed() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode},
+    };
+    use managym::state::mana::Mana;
+    for (mode, color) in "WUBRG".chars().enumerate() {
+        let mut s = five_color_unfunded_setup(&["Lotus Petal"]);
+        s.allow_priority_floats();
+        let petal = s.force_permanent_on_battlefield(0, "Lotus Petal");
+        activate(&mut s, petal, 0);
+        assert_eq!(s.action_space().actions.len(), 5);
+        choose_mode(&mut s, mode);
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            Mana::parse(&color.to_string())
+        );
+        assert!(s.battlefield_permanents_named(0, "Lotus Petal").is_empty());
+    }
+}
+
+/// Wasteland destroys only nonbasic lands: a basic Forest is not a target, a
+/// nonbasic land is, and Wasteland is sacrificed as a cost.
+#[test]
+fn wasteland_targets_only_nonbasic_lands() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Wasteland", "Strip Mine", "Forest"]);
+    let wasteland = s.force_permanent_on_battlefield(0, "Wasteland");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let mine = s.force_permanent_on_battlefield(1, "Strip Mine");
+    activate(&mut s, wasteland, 0);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(mine)));
+    assert!(!targets.contains(&Target::Permanent(forest)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Strip Mine").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Forest").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Wasteland").is_empty());
+}
+
+/// Tolarian Academy counts Lotus Petal only while the Petal is still on the
+/// battlefield (CR 605.3a): tapping the Academy first adds {U}, but
+/// sacrificing the Petal first leaves the Academy nothing to count.
+#[test]
+fn tolarian_academy_counts_lotus_petal_only_before_it_is_sacrificed() {
+    use crate::support::{game::five_color_unfunded_setup, play::{activate, choose_mode, tap_for_mana}};
+    const BLUE: usize = 1;
+
+    let setup = || {
+        let mut s = five_color_unfunded_setup(&["Tolarian Academy", "Lotus Petal"]);
+        let academy = s.force_permanent_on_battlefield(0, "Tolarian Academy");
+        let petal = s.force_permanent_on_battlefield(0, "Lotus Petal");
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, academy, petal)
+    };
+
+    let (mut s, academy, petal) = setup();
+    tap_for_mana(&mut s, academy);
+    assert_eq!(s.game().state.players[0].mana_pool.mana[BLUE], 1);
+    activate(&mut s, petal, 0);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.game().state.players[0].mana_pool.mana[BLUE], 1);
+
+    let (mut s, academy, petal) = setup();
+    activate(&mut s, petal, 0);
+    choose_mode(&mut s, 1);
+    assert_eq!(s.game().state.players[0].mana_pool.mana[BLUE], 1);
+    tap_for_mana(&mut s, academy);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana[BLUE],
+        1,
+        "the Academy added nothing"
+    );
+}
