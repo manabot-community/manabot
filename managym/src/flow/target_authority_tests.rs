@@ -4489,3 +4489,81 @@ fn triggering_player_chooses_and_binds_counts_through_retarget_and_resolution() 
         );
     }
 }
+
+#[test]
+fn oath_of_druids_replays_upkeep_players_target_and_reveal() {
+    use crate::agent::continuation::kind;
+    let oath = "Oath of Druids";
+    let (mut env, controller) =
+        replayable_announcement(&[(oath, 8), ("Crystal Barricade", 16), ("Forest", 16)]);
+    let active = 1 - controller;
+    env.edit_game_state([
+        ready_permanent(controller, oath),
+        ready_permanent(controller, "Crystal Barricade"),
+    ])
+    .unwrap();
+    for _ in 0..32 {
+        if env
+            .decision_observation()
+            .unwrap()
+            .action_space
+            .action_space_type
+            == ActionSpaceKind::ChooseTarget
+        {
+            break;
+        }
+        execute_offer(&mut env, |offer| {
+            matches!(
+                offer.verb,
+                DecisionVerb::PassPriority | DecisionVerb::Decline
+            )
+        });
+    }
+    for (verb, choices) in [
+        (DecisionVerb::ChooseTarget, 1),
+        (DecisionVerb::ChooseMode, 2),
+    ] {
+        let frame = env.semantic_decision_frame().unwrap();
+        assert_eq!(frame.actor as usize, active);
+        assert_eq!(frame.offers.len(), choices);
+        assert!(frame.offers.iter().all(|offer| offer.verb == verb));
+        let obs = env.decision_observation().unwrap();
+        if verb == DecisionVerb::ChooseTarget {
+            let placing = obs
+                .continuation
+                .iter()
+                .find(|f| f.kind == kind::PLACING_TRIGGER)
+                .unwrap();
+            assert_eq!(placing.controller, controller);
+        } else {
+            assert_eq!(obs.action_space.actions[0].mode_index, Some(0));
+        }
+        let waiting = env.observation_for_player(controller).unwrap();
+        assert!(waiting.action_space.actions.is_empty());
+        assert!(waiting
+            .continuation
+            .iter()
+            .all(|frame| matches!(frame.kind, kind::TRIGGERED_ABILITY | kind::OPENING)));
+        let mut restored = cold_restore(&env);
+        let mut fork = env.fork().unwrap();
+        crate::policy_input::tests::check_oath_decision(
+            env.fork().unwrap().fixture_game_mut(),
+            PlayerId(active),
+            choices,
+        );
+        let command = offer_command(&frame, &frame.offers[0]);
+        for branch in [&mut env, &mut restored, &mut fork] {
+            branch.execute_semantic_command(&command).unwrap();
+        }
+        assert_eq!(
+            env.state_digest().unwrap(),
+            restored.state_digest().unwrap()
+        );
+        assert_eq!(env.state_digest().unwrap(), fork.state_digest().unwrap());
+        if verb == DecisionVerb::ChooseTarget {
+            for _ in 0..2 {
+                execute_offer(&mut env, |offer| offer.verb == DecisionVerb::PassPriority);
+            }
+        }
+    }
+}

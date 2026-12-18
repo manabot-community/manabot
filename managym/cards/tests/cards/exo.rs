@@ -1,8 +1,17 @@
 //! Tests for cards filed in `src/exo.rs`, in card order.
 
 use crate::support::{
-    game::five_color_setup,
-    play::{cast_owned, settle},
+    game::{five_color_setup, pin_library_top, response_priority_setup, Scenario},
+    inspect::{library_top, offered_targets, zone_of},
+    play::{cast, cast_owned, choose_mode, resolve_top, settle},
+};
+use managym::{
+    agent::action::ActionSpaceKind,
+    flow::turn::StepKind,
+    state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    },
 };
 
 /// The sacrifice is an additional cost, so the creature is gone before the mana is added.
@@ -59,4 +68,134 @@ fn city_of_traitors_ignores_a_land_put_onto_the_battlefield_without_playing_it()
         1
     );
     assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+}
+
+const OATH: &str = "Oath of Druids";
+
+fn before_upkeep(active: usize, skip: bool) -> Scenario {
+    let cards = &[
+        OATH,
+        "Gray Ogre",
+        "Hill Giant",
+        "Crystal Barricade",
+        "Teferi's Protection",
+    ];
+    let mut s = if skip {
+        response_priority_setup(cards)
+    } else {
+        five_color_setup(cards)
+    };
+    if active == 0 {
+        s.advance_to_active_step(1, StepKind::Main);
+    }
+    s
+}
+
+/// The upkeep player chooses only their opponent, even when that opponent
+/// controls Oath. The library, graveyard and creature follow the upkeep player.
+#[test]
+fn oath_of_druids_upkeep_player_chooses_opponent_and_may_reveal() {
+    for active in [0, 1] {
+        for skip in [false, true] {
+            let mut s = before_upkeep(active, skip);
+            s.force_permanent_on_battlefield(0, OATH);
+            s.force_permanent_on_battlefield(1 - active, "Gray Ogre");
+            let top = pin_library_top(&mut s, active, &["Forest", "Hill Giant", "Plains"]);
+            s.advance_to_active_step(active, StepKind::Upkeep);
+            if !skip {
+                let target = Target::Player(PlayerId(1 - active));
+                assert_eq!(s.action_space().player, Some(PlayerId(active)));
+                assert_eq!(offered_targets(&s), [target]);
+                assert!(s.choose_target(target));
+            }
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            assert_eq!(s.game().state.stack_objects[0].controller(), PlayerId(0));
+            resolve_top(&mut s);
+            assert_eq!(s.action_space().player, Some(PlayerId(active)));
+            choose_mode(&mut s, usize::from(skip));
+            if skip {
+                assert_eq!(library_top(&s, active), top[0]);
+            } else {
+                assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+                assert_eq!(s.zone_size(active, ZoneType::Graveyard), 1);
+                assert_eq!(
+                    s.battlefield_permanents_named(active, "Hill Giant").len(),
+                    1
+                );
+                assert_eq!(library_top(&s, active), top[2]);
+            }
+        }
+    }
+}
+
+#[test]
+fn oath_of_druids_requires_strictly_more_creatures_at_placement() {
+    for (mine, theirs) in [(0, 0), (1, 1), (1, 0)] {
+        let mut s = before_upkeep(1, false);
+        s.force_permanent_on_battlefield(0, OATH);
+        for (seat, count) in [(1, mine), (0, theirs)] {
+            for _ in 0..count {
+                s.force_permanent_on_battlefield(seat, "Gray Ogre");
+            }
+        }
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+}
+
+#[test]
+fn oath_of_druids_rechecks_creature_counts_before_offering_reveal() {
+    let mut s = before_upkeep(1, false);
+    s.force_permanent_on_battlefield(0, OATH);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let top = library_top(&s, 1);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(library_top(&s, 1), top);
+}
+
+#[test]
+fn oath_of_druids_checks_player_protection_against_ability_controller() {
+    for (active, protected) in [(0, false), (1, false), (1, true)] {
+        let mut s = before_upkeep(active, false);
+        if protected {
+            // Put Oath and the creature down after phasing out.
+            cast(&mut s, "Teferi's Protection");
+            settle(&mut s);
+        }
+        s.force_permanent_on_battlefield(0, OATH);
+        s.force_permanent_on_battlefield(1 - active, "Crystal Barricade");
+        s.advance_to_active_step(active, StepKind::Upkeep);
+        if active == 1 && !protected {
+            assert_eq!(offered_targets(&s), [Target::Player(PlayerId(0))]);
+        } else {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            assert!(s.game().state.stack_objects.is_empty());
+        }
+    }
+}
+
+#[test]
+fn oath_of_druids_without_a_creature_reveals_the_whole_library() {
+    let mut s = five_color_setup(&[OATH, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, OATH);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for object in crate::support::inspect::library(&s, 1) {
+        if s.game().state[object].name == "Gray Ogre" {
+            crate::support::game::move_card(&mut s, object, ZoneType::Exile);
+        }
+    }
+    crate::support::game::shorten_library(&mut s, 1, 2);
+    let count = s.zone_size(1, ZoneType::Library);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.zone_size(1, ZoneType::Library), 0);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), count);
 }
