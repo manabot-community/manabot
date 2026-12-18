@@ -1843,7 +1843,7 @@ impl Game {
                 rebind(selected.iter_mut(), &rebinding.objects);
                 let slots = slots.as_deref();
                 let max_total_mana_value = *max_total_mana_value;
-                let eligible = |pool: &[ObjectId], source: &ZoneSelection| {
+                let eligible = |pool: &[ObjectId], predicate: &CardPredicate| {
                     pool.iter()
                         .copied()
                         .filter(|&object| {
@@ -1857,7 +1857,7 @@ impl Game {
                                 }),
                                 None => self.object_matches_predicate(
                                     object,
-                                    &source.predicate,
+                                    predicate,
                                     Asker::SourceNotKept,
                                 ),
                             };
@@ -1880,14 +1880,10 @@ impl Game {
                         }) =>
                     {
                         *pool = domain
-                            .whole_zones()
-                            .iter()
-                            .flat_map(|source| {
-                                self.selection_zone_objects(source.owner, source.zone)
-                            })
+                            .whole_zone_objects(self)
                             .filter(|&object| self.state.card_of(object).is_some())
                             .collect();
-                        *candidates = eligible(pool, &domain.whole_zones()[0]);
+                        *candidates = eligible(pool, domain.predicate());
                     }
                     Some(
                         SelectionDomain::LibraryTop(source) | SelectionDomain::LibraryPool(source),
@@ -1895,7 +1891,7 @@ impl Game {
                         // A resampled inspected prefix holds different cards:
                         // re-read which qualify, declining when none does.
                         rebind(pool.iter_mut(), &rebinding.objects);
-                        *candidates = eligible(pool, source);
+                        *candidates = eligible(pool, &source.predicate);
                         *min = (*min).min(candidates.len());
                     }
                     _ => {

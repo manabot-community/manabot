@@ -595,20 +595,15 @@ shuffle clears positional order as usual.
 A card whose printing is public as it enters
 a hidden zone likewise keeps that knowledge at its destination: bouncing a
 face-up creature or a manifested permanent (CR 708.9) to hand increments its
-owner's `known_hand` minimum by one, and putting a single card into a library
-records its placed position in `known_library`. When two or more cards are
-placed together on the top or bottom of a library in any order (CR 401.4 — from
-the library, from a public zone such as the graveyard, or a mix of both, as with
-Doomsday or Stillness in Motion), their positions stay private to the owner:
-`known_decklist` retains every public-zone entrant's printing, public
-`known_library` entries for the placed cards clear before `OrderLibrary` opens
-(so mid-order observations and sampled worlds reveal no card's rank), and only
-the owner's private `known_library` records the chosen order. A shuffle or an
-unspecified private reorder forgets the affected order while `known_decklist`
-retains any revealed printing.
-Public and private maps independently retain ten
-positions: eight nearest the top and two nearest the bottom among known facts.
-The owner reads their union, so private retention cannot erase a public fact.
+owner's `known_hand` minimum by one. A single public card entering a library
+keeps its known position. When the owner orders several cards together
+(CR 401.4), clear their public and opponent-known positions before opening
+`OrderLibrary`. Only the owner learns the final order. As with a shuffle,
+`known_decklist` retains revealed printings.
+
+Public and private maps each retain ten known positions, eight nearest the
+top and two nearest the bottom. The owner reads their union, so private
+retention cannot erase a public fact.
 
 Curator of Destinies lets its controller look at the top five cards and
 assign each one to a pile. Either pile can be empty. When the split is
@@ -2195,66 +2190,6 @@ checks reject `PlayerSelector::You` inside `ZoneOf` and `LibraryTopOf`.
 
 [Angel of Finality definition](../managym/cards/data/c13.json) · [Cloak and Dagger, Entwined definition](../managym/cards/data/msh.json)
 
-### Multi-zone search and library ordering
-
-Use `ObjectSelector::Union` over `Zone` or `ZoneOf` members inside
-`Effect::SelectObjects` (`"SelectCards"`) for one search spanning multiple
-zones (CR 701.23, CR 608.2). For example, Doomsday searches your library and
-graveyard under one shared five-card quota, exiles the rest, orders the chosen
-cards on top of your library without shuffling, and then makes you lose half
-your life rounded up:
-
-```jsonc
-// Doomsday: one combined search across library and graveyard, public exile of
-// unchosen cards from both zones, private CR 401.4 top order, then life loss.
-{
-  "effect": "SelectCards",
-  "from": {"Union": [{"Zone": "Library"}, {"Zone": "Graveyard"}]},
-  "min": 5,
-  "max": 5,
-  "effects": [
-    {"effect": "Move", "what": "Unselected", "to": "Exile"},
-    {"effect": "Move", "what": "Selected", "to": "Library", "library_end": "Top"}
-  ]
-},
-{
-  "effect": "LoseLife",
-  "player": "You",
-  "amount": {
-    "value": "Arithmetic",
-    "op": "DivUp",
-    "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
-    "right": 2
-  }
-}
-```
-
-With seven cards split across your library and graveyard (including duplicate
-card identities in both zones) and 19 life, resolving Doomsday emits one
-`LibrarySearched` event, lets you pick five exact cards from the combined pool
-(keeping mid-search picks from both zones private from your opponent), exiles
-the two unchosen cards publicly, opens `OrderLibrary` for the five chosen cards
-without shuffling, sets them as your next five draws in the chosen order while
-leaving every rank unknown to your opponent, and drops your life total to 9
-(`20 -> 10`, `19 -> 9`, `1 -> 0`).
-
-- **Short and empty pools.** With `1..=4` cards across both zones, `min` clamps
-  to the combined count so every card is chosen and nothing is exiled;
-  `OrderLibrary` opens only when at least two cards are placed (a lone graveyard
-  card entering an empty library keeps its public top position). With `0` cards
-  across both zones, `SelectCards` skips `effects`, still emits one
-  `LibrarySearched` event (CR 701.23a/f), and `LoseLife` still resolves.
-- **Mixed-zone `library_end` ordering (CR 401.4).** When `Effect::Move` places
-  cards at `LibraryEnd::Top` or `LibraryEnd::Bottom` and at least one card
-  arrives from another zone (such as Doomsday's mixed selection or Stillness in
-  Motion's five graveyard cards), surviving arrivals and in-library cards join
-  one per-owner `OrderLibrary` decision after the move batch finishes, clearing
-  public library positions before ordering opens.
-- **Outside-game unions.** A union containing `OutsideGame` (such as Turtles
-  Forever) is not a pure zone union and stays on the library/outside-game path.
-
-[Doomsday definition](../managym/cards/data/wth.json) · [Stillness in Motion definition](../managym/cards/data/tdm.json)
-
 Historical checkpoints map `ObjectSelector::You` and
 `ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`, and map
 `ObjectSelector::TargetPlayersZone` and `ObjectSelector::ClausePlayersZone`
@@ -2267,6 +2202,23 @@ row. Likewise, `TriggerCondition::ActiveIf` and
 `Effect::Modal` maps to `Effect::ChooseOne`, `TriggerProgram::Modes` and
 `Effect::TriggerModes` map to `Program::Modes`, and `PlayerSelector::Owner`
 maps to `EntersUnder::Owner`. [Token renames](../managym/src/cards/token_renames.rs)
+
+### Multi-zone search and library ordering
+
+In `SelectCards`, use a `Union` of `Zone` or `ZoneOf` selectors for one search
+with a shared quota (CR 701.23). A union containing `OutsideGame` follows
+the separate library and outside-game rules.
+
+[Doomsday](../managym/cards/data/wth.json) searches the library and graveyard
+for five cards. If fewer remain, the player takes all of them (CR 608.2).
+`Unselected` covers the rest of both zones. Even an empty search emits one
+`LibrarySearched` event and proceeds to the life loss.
+
+For a move to the top or bottom of a library, finish zone changes before
+ordering the surviving arrivals together with cards already in the library.
+The owner orders two or more cards privately (CR 401.4). This also covers
+[Stillness in Motion](../managym/cards/data/tdm.json), where every card
+comes from the graveyard.
 
 ### Conditions
 
@@ -5301,22 +5253,12 @@ the graveyard. The first pick stays revealed and marked until the split
 commits. Then the chosen lands go to the graveyard and the unchosen lands
 enter tapped.
 
-When a search spans multiple zones including a library (such as Doomsday's
-library and graveyard union), the chooser sees both zones under one remaining
-`(min, max)` quota — library cards in printing order alongside public graveyard
-cards — and the policy graph encodes each searched zone with a deduplicated
-owner edge. Because the search inspects a hidden library, the opponent sees
-neither library contents nor which graveyard cards have been picked mid-search
-in observations, continuation projections, policy inputs, or sampled worlds.
-Search control and replacement effects such as Opposition Agent match the
-library member of the union: Opposition Agent controls the search across both
-zones and exiles every found card from either zone with play permission, while
-`Unselected` still exiles the remainder without play permission and subsequent
-instructions (such as Doomsday's life loss) still resolve. When the chosen
-cards move to the top or bottom of the library together (CR 401.4), public
-library positions for those cards clear before `OrderLibrary` opens, so
-opponent observations and determinization reveal no card's position during or
-after ordering.
+In a [multi-zone search](#multi-zone-search-and-library-ordering), the policy
+graph records each zone, one edge per owner and one remaining quota. During
+a library and graveyard search, even graveyard picks stay private.
+Opposition Agent controls the entire search and grants play permission for
+the cards it exiles from either zone. Cards exiled by Doomsday's
+`Unselected` instruction receive no such permission.
 
 When Yuyan Archers enters, the graph shows that the chooser is selecting from
 their own hand. Each offered card carries the discard and draw instructions.

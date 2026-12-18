@@ -9434,19 +9434,9 @@ fn stillness_in_motion_rebuilds_an_emptied_library() {
         check_private(&s);
         let mut draws = library(&s, 0);
         draws.rotate_left(1);
-        let order = draws
-            .iter()
-            .map(|&object| managym::experience::ObjectRenderId {
-                entity: s.game().state[object].id.0,
-                incarnation: object.generation(),
-            })
-            .collect();
-        s.game_mut()
-            .submit(
-                None,
-                &managym::flow::decision_group::DecisionChoice::OrderLibrary { order },
-            )
-            .unwrap();
+        for &card in &draws {
+            select_card(&mut s, card);
+        }
         check_private(&s);
         assert_eq!(library(&s, 0).into_iter().rev().collect::<Vec<_>>(), draws);
         assert_eq!(on_field(&s, 0, "Stillness in Motion"), 0);

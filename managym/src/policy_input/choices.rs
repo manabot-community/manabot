@@ -1648,7 +1648,7 @@ impl<'game> Projection<'game> {
                                     sources.iter().map(|source| source.zone).collect(),
                                 ),
                             };
-                            (zones, &sources[0].predicate)
+                            (zones, domain.predicate())
                         }),
                         min.saturating_sub(selected.len()),
                         max - selected.len(),

@@ -1188,8 +1188,7 @@ pub enum LibraryLook {
     Revealed,
 }
 
-/// The zone a card selection draws from and the predicate its candidates
-/// were read with.
+/// The sources of a card selection and their shared candidate predicate.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SelectionDomain {
     /// A privately inspected prefix. Resampling only re-reads its pool.
@@ -1223,6 +1222,19 @@ impl SelectionDomain {
             Self::LibraryTop(_) | Self::LibraryPool(_) => &[],
             _ => self.sources(),
         }
+    }
+
+    pub(crate) fn predicate(&self) -> &CardPredicate {
+        &self.sources()[0].predicate
+    }
+
+    pub(crate) fn whole_zone_objects<'a>(
+        &'a self,
+        game: &'a Game,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        self.whole_zones()
+            .iter()
+            .flat_map(|source| game.selection_zone_objects(source.owner, source.zone))
     }
 
     pub fn library_zone(&self) -> Option<&ZoneSelection> {
