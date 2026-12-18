@@ -1296,3 +1296,18 @@ fn fractured_identity_token_copy_fires_etb() {
     fracture(&mut s, wall);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// CR 614.1c and 707.2: the token is a copy that enters, so the copied
+/// permanent's "enters with a +1/+1 counter" applies even though the exiled
+/// original (placed without entering) had none.
+#[test]
+fn fractured_identity_token_copy_enters_with_its_counter() {
+    use crate::support::inspect::counters_of;
+    let mut s = five_color_setup(&["Fractured Identity", "Dockworker Drone"]);
+    let drone = s.force_permanent_on_battlefield(1, "Dockworker Drone");
+    assert_eq!(counters_of(&s, drone, CounterKind::PlusOnePlusOne), 0);
+    fracture(&mut s, drone);
+    let token = s.battlefield_permanents_named(0, "Dockworker Drone")[0];
+    assert_eq!(counters_of(&s, token, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.game().characteristics(token).pt(), (2, 2));
+}

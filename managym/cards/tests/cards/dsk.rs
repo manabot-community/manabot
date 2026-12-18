@@ -2492,3 +2492,49 @@ fn ghost_vacuum_exiles_graveyard_cards_then_returns_the_creatures_as_flying_one_
     assert!(crate::support::inspect::keywords(&s, spirit).has(managym::state::card::Keyword::Flying));
     assert_eq!(zone_of(&s, plains), Some(ZoneType::Graveyard));
 }
+
+/// CR 611.2e: the returned creature enters already a 1/1 Spirit, so a trigger
+/// watching for power 2 or less fires for it, and CR 400.7 means bouncing it
+/// forgets the flying counter, Spirit type and 1/1 size.
+#[test]
+fn ghost_vacuum_returns_creatures_as_one_one_spirits_on_entry_and_bouncing_resets_them() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{counters_of, permanent_named},
+        play::{activate_named, cast, cast_card, next_precombat_main_of, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&["Ghost Vacuum", "Craw Wurm", "Mentor of the Meek", "Unsummon"]);
+    s.force_permanent_on_battlefield(0, "Ghost Vacuum");
+    s.force_permanent_on_battlefield(0, "Mentor of the Meek");
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    activate_named(&mut s, "Ghost Vacuum", 0);
+    assert!(s.choose_target(Target::GraveyardCard(wurm)));
+    resolve_top(&mut s);
+    next_precombat_main_of(&mut s, 0);
+    s.set_player_mana_pool(0, "6");
+    activate_named(&mut s, "Ghost Vacuum", 1);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "Mentor of the Meek sees a power 1 creature enter"
+    );
+    settle(&mut s);
+
+    let spirit = permanent_named(&s, "Craw Wurm");
+    assert_eq!(counters_of(&s, spirit, CounterKind::Flying), 1);
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(spirit)));
+    settle(&mut s);
+    let again = force_new_card_in_hand(&mut s, 0, "Craw Wurm");
+    s.set_player_mana_pool(0, "4GG");
+    cast_card(&mut s, again);
+    settle(&mut s);
+    let wurms = s.battlefield_permanents_named(0, "Craw Wurm");
+    let fresh = wurms[0];
+    assert_eq!(s.game().characteristics(fresh).pt(), (6, 4));
+    assert!(!s.game().characteristics(fresh).has_subtype("Spirit"));
+    assert_eq!(counters_of(&s, fresh, CounterKind::Flying), 0);
+}

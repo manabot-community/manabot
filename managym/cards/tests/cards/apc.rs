@@ -129,3 +129,87 @@ fn life_death_is_one_combined_card_and_only_the_chosen_half_is_cast() {
     assert_eq!(spell.colors(), [Color::Green].into());
     let _ = now(&s, card);
 }
+
+/// CR 302.6: a land animated by Life is a creature, so one played this turn is
+/// summoning-sick and can neither tap for mana nor attack, while one controlled
+/// since the turn began can (ade5778724f8).
+#[test]
+fn life_animates_lands_that_obey_summoning_sickness() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, move_to_hand},
+        inspect::can_cast,
+        play::{cast_profile, offers_attack, play_land, settle},
+    };
+    use managym::state::card::SpellProfile;
+    for ready in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Life // Death", "Sol Ring", "Forest"]);
+        let ring = move_to_hand(&mut s, "Sol Ring");
+        let land = if ready {
+            let land = s.force_permanent_on_battlefield(0, "Forest");
+            clear_summoning_sickness(&mut s, land);
+            land
+        } else {
+            let land = play_land(&mut s, "Forest");
+            s.game_mut().state.permanents[land].as_mut().unwrap().tapped = false;
+            land
+        };
+        let card = move_to_hand(&mut s, "Life // Death");
+        s.set_player_mana_pool(0, "G");
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert!(s.game().characteristics(land).is_creature());
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, ring), ready, "tapping for mana");
+        assert_eq!(offers_attack(&mut s, land), ready, "attacking");
+    }
+}
+
+/// CR 707.10 and 709.3b: copying a split half spell copies that half only, so
+/// Fork's copy of Life is Life and animates the lands again.
+#[test]
+fn a_copy_of_a_cast_half_is_that_half() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::top_spell,
+        play::{cast, cast_profile},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target};
+    let mut s = five_color_unfunded_setup(&["Life // Death", "Fork"]);
+    let card = move_to_hand(&mut s, "Life // Death");
+    s.set_player_mana_pool(0, "G");
+    cast_profile(&mut s, card, SpellProfile::SplitLeft);
+    let life = top_spell(&s).object;
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(life)));
+    s.pass_priority();
+    s.pass_priority();
+    let copy = &s.game().state[top_spell(&s).object];
+    assert!(!copy.is_card());
+    assert_eq!(copy.name, "Life");
+    assert_eq!(copy.mana_value_with_x(0), 1);
+    assert!(copy.split_halves().is_none());
+}
+
+/// CR 608.2h: Death's life loss uses the returned card's mana value as it last
+/// existed in the graveyard, so a Clone that copies a six-drop still costs 4.
+#[test]
+fn death_returning_a_clone_loses_life_equal_to_clones_graveyard_mana_value() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, plant_in_graveyard},
+        play::{cast_profile, pay_rest, resolve_top, settle},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target};
+    let mut s = five_color_setup(&["Life // Death", "Clone", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let card = move_to_hand(&mut s, "Life // Death");
+    let clone = plant_in_graveyard(&mut s, 0, "Clone");
+    cast_profile(&mut s, card, SpellProfile::SplitRight);
+    assert!(s.choose_target(Target::GraveyardCard(clone)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+    s.assert_life(0, 20 - 4);
+}
