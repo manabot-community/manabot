@@ -196,9 +196,7 @@ impl AnnouncedCosts {
             if count == 0 {
                 return;
             }
-        } else if !matches!(cost, AnnouncedCost::Splice { revealed: None, .. })
-            && self.entries().contains(&cost)
-        {
+        } else if self.entries().contains(&cost) {
             return;
         }
         std::sync::Arc::make_mut(self.0.get_or_insert_with(Default::default)).push(cost);
@@ -243,18 +241,19 @@ impl AnnouncedCosts {
         }) {
             return self.clone();
         }
-        let mut result = Self::NONE;
-        for entry in self.entries() {
-            match *entry {
-                AnnouncedCost::Printed { .. } => result.record(*entry),
-                AnnouncedCost::Splice { card, .. } => result.record(AnnouncedCost::Splice {
+        let entries: Vec<_> = self
+            .entries()
+            .iter()
+            .filter_map(|&entry| match entry {
+                AnnouncedCost::Printed { .. } => Some(entry),
+                AnnouncedCost::Splice { card, .. } => Some(AnnouncedCost::Splice {
                     card,
                     revealed: None,
                 }),
-                AnnouncedCost::Casualty(_) | AnnouncedCost::Conspire(_) => {}
-            }
-        }
-        result
+                AnnouncedCost::Casualty(_) | AnnouncedCost::Conspire(_) => None,
+            })
+            .collect();
+        Self((!entries.is_empty()).then(|| entries.into()))
     }
 }
 
