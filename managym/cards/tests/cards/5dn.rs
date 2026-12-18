@@ -591,3 +591,37 @@ fn pentad_prism_stays_on_the_battlefield_at_zero_counters() {
         .map(|p| p.counter_count(CounterKind::Charge));
     assert_eq!(counters, Some(0));
 }
+
+/// A two-counter Pentad Prism pays a two-mana cost by removing both counters
+/// in one payment, in manual and automatic modes (CR 602.2, CR 605.3b).
+#[test]
+fn pentad_prism_removes_both_counters_to_pay_one_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::counters_of,
+        play::{activate, cast_card, choose_mode, settle},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&["Pentad Prism", "Talisman of Dominance"]);
+        s.game_mut().mana_payment[0] = payment;
+        let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
+        s.game_mut().state.permanents[prism]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::Charge, 2);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let stone = move_to_hand(&mut s, "Talisman of Dominance");
+        cast_card(&mut s, stone);
+        if payment == ManaPayment::Manual {
+            for _ in 0..2 {
+                activate(&mut s, prism, 0);
+                choose_mode(&mut s, 0);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Talisman of Dominance").len(), 1);
+        assert_eq!(counters_of(&s, prism, CounterKind::Charge), 0);
+    }
+}
