@@ -243,6 +243,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         }
         StaticAbility::Ward(cost) => ward_description(cost),
         StaticAbility::Reconfigure => "Reconfigure".into(),
+        StaticAbility::Fading(n) => format!("Fading {n}"),
         StaticAbility::Vanishing(0) => "Vanishing".into(),
         StaticAbility::Vanishing(counters) => format!("Vanishing {counters}"),
         StaticAbility::LookAtLibraryTop => {

@@ -261,6 +261,7 @@ impl BoardArithmeticProfile {
             | Suspend { .. }
             | Ward(_)
             | Vanishing(_)
+            | Fading(_)
             | Reconfigure
             | LookAtLibraryTop
             | RevealLibraryTop
