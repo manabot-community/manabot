@@ -2857,6 +2857,7 @@ impl ActivatedAbilityDefinition {
                     cost,
                     PaymentCost::ExileFromGraveyardSymbols { .. }
                         | PaymentCost::ExileFromGraveyardCardTypes { .. }
+                        | PaymentCost::CollectEvidence(_)
                 )
             })
             && *predicate == CardPredicate::default())
@@ -4805,8 +4806,11 @@ pub enum AlternativeCost {
     /// Bestow (CR 702.103a): "You may cast this card by paying [cost] rather
     /// than its mana cost." A bestowed cast selects the card's
     /// [`InsetSpell::Bestow`] Aura spell; the card is a creature again if it
-    /// is never attached (CR 702.103e).
-    Bestow(ManaCost),
+    /// is never attached (CR 702.103e). The cost may carry non-mana parts
+    /// (Detective's Phoenix: "Bestow—{R}, Collect evidence 6").
+    #[serde(serialize_with = "serialize_mana_bare")]
+    #[author(mana_bare)]
+    Bestow(PaymentCost),
     /// Impending (CR 702.176a): "You may cast this card by paying [cost]
     /// rather than its mana cost." The permanent enters with time counters
     /// and is not a creature while it has one; both are statics and a
@@ -4879,14 +4883,15 @@ impl AlternativeCost {
     /// alternative that costs no mana.
     pub fn mana(&self) -> ManaCost {
         match self {
-            Self::Pay { cost, .. } | Self::Evoke(cost) => cost.mana().unwrap_or_default(),
+            Self::Pay { cost, .. } | Self::Evoke(cost) | Self::Bestow(cost) => {
+                cost.mana().unwrap_or_default()
+            }
             Self::Emerge { cost, .. } => cost.clone(),
             Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
             | Self::Overload(cost)
-            | Self::Bestow(cost)
             | Self::Impending(cost)
             | Self::Surge(cost) => cost.clone(),
         }
@@ -4908,9 +4913,7 @@ impl AlternativeCost {
                 attached_to_source: false,
             })),
             Self::Sneak(_) => Some(Self::creature_return()),
-            Self::Pay { cost, .. } | Self::Evoke(cost) if cost.mana().is_none() => {
-                Some(cost.clone())
-            }
+            Self::Pay { cost, .. } | Self::Evoke(cost) | Self::Bestow(cost) => cost.without_mana(),
             _ => None,
         }
     }
@@ -4963,12 +4966,11 @@ impl AlternativeCost {
             .sum()
     }
 
-    /// The text change this alternative comes with, and its mana price.
-    pub fn text_swap(&self) -> Option<(TextSwap, &ManaCost)> {
+    pub fn text_swap(&self) -> Option<TextSwap> {
         match self {
-            Self::Cleave(cost) => Some((TextSwap::Cleave, cost)),
-            Self::Overload(cost) => Some((TextSwap::Overload, cost)),
-            Self::Bestow(cost) => Some((TextSwap::Bestow, cost)),
+            Self::Cleave(_) => Some(TextSwap::Cleave),
+            Self::Overload(_) => Some(TextSwap::Overload),
+            Self::Bestow(_) => Some(TextSwap::Bestow),
             _ => None,
         }
     }
@@ -4999,14 +5001,15 @@ impl AlternativeCost {
     pub fn may_spend_mana(&self) -> bool {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
-            Self::Pay { cost, .. } | Self::Evoke(cost) => cost.may_spend_mana(),
+            Self::Pay { cost, .. } | Self::Evoke(cost) | Self::Bestow(cost) => {
+                cost.may_spend_mana()
+            }
             Self::Emerge { cost, .. } => spends(cost),
             Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
             | Self::Overload(cost)
-            | Self::Bestow(cost)
             | Self::Impending(cost)
             | Self::Surge(cost) => spends(cost),
         }
@@ -5910,7 +5913,7 @@ impl AdditionalCost {
             Self::Bargain => ("bargained", "bargain"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::FlashSurcharge(_) | Self::Offspring(_) | Self::Pay(_) | Self::Replicate(_) => {
-                return None
+                return None;
             }
         })
     }
@@ -6059,11 +6062,10 @@ impl PrintedCharacteristics {
 
     /// The cost paid rather than the mana cost when the `keyword` text is
     /// cast (CR 702.96a, 702.148a).
-    pub fn text_swap_cost(&self, keyword: TextSwap) -> Option<&ManaCost> {
+    pub fn text_swap_alternative(&self, keyword: TextSwap) -> Option<&AlternativeCost> {
         self.alternative_costs
             .iter()
-            .filter_map(AlternativeCost::text_swap)
-            .find_map(|(word, cost)| (word == keyword).then_some(cost))
+            .find(|cost| cost.text_swap() == Some(keyword))
     }
 
     /// The required "waterbend [cost]" additional cost, if printed, with
@@ -6350,6 +6352,34 @@ fn plain_mana_tap_requires_only_a_tap_and_unrestricted_fixed_mana() {
     ] {
         assert_eq!(ability.plain_mana_tap(), None);
     }
+}
+
+#[cfg(feature = "authoring")]
+#[test]
+fn bestow_round_trips_bare_mana_and_compound_costs() {
+    use crate::authoring::{Authoring, Json, Path};
+
+    for text in [
+        r#"{"Bestow":"{1}{G}"}"#,
+        r#"{"Bestow":{"All":[{"Mana":"{R}"},{"CollectEvidence":6}]}}"#,
+    ] {
+        let json = Json::parse(text).unwrap();
+        let cost = AlternativeCost::from_json(json.clone(), &mut Path::default()).unwrap();
+        assert_eq!(cost.to_json(), json);
+    }
+}
+
+#[test]
+fn bestow_separates_mana_from_evidence() {
+    let mana = PaymentCost::Mana(ManaCost::parse("{R}"));
+    assert_eq!(AlternativeCost::Bestow(mana.clone()).nonmana(), None);
+    let cost = AlternativeCost::Bestow(PaymentCost::All(vec![
+        mana,
+        PaymentCost::waterbend(2),
+        PaymentCost::CollectEvidence(6),
+    ]));
+    assert_eq!(cost.mana(), ManaCost::parse("{2}{R}"));
+    assert_eq!(cost.nonmana(), Some(PaymentCost::CollectEvidence(6)));
 }
 
 #[cfg(test)]

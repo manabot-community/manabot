@@ -3336,10 +3336,12 @@ plays. Cycling and suspend still require a card in hand.
   source leaves (CR 702.75a, 406.3).
   [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 - **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
-  cleaved or overloaded casts. It admits either split half, subject to that
+  cleaved, overloaded, or bestowed casts. It admits either split half, subject to that
   half's casting restrictions. `TransformedBack` admits the back face of a transforming
-  card. Only `PlayCost::Normal` allows another alternative cost, including
-  cleave (CR 118.9a). A card without a mana cost needs a payable alternative.
+  card, `AdventureOnly` admits only an Adventure face, and `BestowOnly` admits only
+  a card's bestowed Aura profile (`SpellProfile::Swapped(TextSwap::Bestow)`).
+  Only `PlayCost::Normal` allows another alternative cost, including
+  cleave and bestow (CR 118.9a). A card without a mana cost needs a payable alternative.
   A hand-only casting restriction still permits non-hand land plays.
 - **Split cards and aftermath.** Author two spell faces as
   `inset: {"Split": {"left": ..., "right": ...}}`. The catalog compiles the
@@ -3517,16 +3519,18 @@ its trigger active — including on stack copies.
 - **Alternative costs (`alternative_costs: Vec<AlternativeCost>`, CR 118.9).**
   Mutually exclusive replacements for the mana cost:
   `Pay { cost: PaymentCost, condition: Option<Condition> }` (Force of Negation,
-  Blasphemous Edict), `Evoke(ManaCost)`, `Sneak(ManaCost)`,
-  `WebSlinging(ManaCost)`, `Dash(ManaCost)`, `Cleave(ManaCost)`, and `Overload(ManaCost)`. The
-  last two also change the spell's text (CR 702.148a, 702.96a): the card
-  authors that text as `inset: {"Cleave" | "Overload": ...}`, and the offer
-  that selects it takes the cost. Battlefield statics grant
-  alternative costs to other spells with
+  Blasphemous Edict), `Evoke(PaymentCost)`, `Bestow(PaymentCost)`,
+  `Sneak(ManaCost)`, `WebSlinging(ManaCost)`, `Dash(ManaCost)`,
+  `Cleave(ManaCost)`, and `Overload(ManaCost)`. `Cleave`, `Overload`, and
+  `Bestow` also change the spell's text (CR 702.148a, 702.96a, 702.103a): the card
+  authors that text as `inset: {"Cleave" | "Overload" | "Bestow": ...}`, and the offer
+  that selects it takes the cost. `Bestow` keeps bare-mana shorthand (`{"Bestow": "{1}{G}"}`)
+  for mana-only costs and accepts any `PaymentCost` for compound costs. Battlefield
+  statics grant alternative costs to other spells with
   `StaticAbility::SpellsHaveAlternative { predicate, cost }` (for example,
   Amazing Spider-Man granting `AlternativeCost::WebSlinging({G}{W}{U})` to
   colored legendary spells). Once any alternative is chosen — printed, granted,
-  permission (`PlayCost`), `Warp`, `Cleave`, `Overload`, or `Free` — no second alternative
+  permission (`PlayCost`), `Warp`, `Cleave`, `Overload`, `Bestow`, or `Free` — no second alternative
   is offered (CR 118.9a).
 - **Mode costs (`Modes.costs`, CR 700.2h).** One additional cost per bullet,
   paid even on a free cast. Tiered chooses exactly one (CR 702.183); spree is
@@ -3619,6 +3623,30 @@ its trigger active — including on stack copies.
   improvise taps commit on selection, while delve reserves chosen graveyard
   cards and exiles them together in one batch when payment completes
   ([delve exile batching](#delve-exile-batching)).
+
+#### Bestow and collect evidence
+
+Put the same bestow cost on the front face and `inset.Bestow`. For
+[Detective's Phoenix](../managym/cards/data/mh3.json), both use
+`{"Bestow": {"All": [{"Mana": "{R}"}, {"CollectEvidence": 6}]}}`.
+Its graveyard permission restricts the spell profile with
+`"terms": {"face": "BestowOnly"}`. Omit `keyword` because selecting the Aura
+profile already records `PlayKeyword::Bestow`. A separate permission such as
+Yawgmoth's Will can still allow the normal creature cast.
+
+Before offering bestow, the engine checks graveyard mana value with
+`object_mana_value`, excluding the spell itself (CR 601.2a, 202.3), and uses
+the graveyard-payment lookahead so mana abilities that sacrifice cards during
+casting can supply the required evidence (CR 601.2g–h). The offer shows both
+parts of the price. After mana abilities, the payer can select any unreserved
+card in their graveyard, including lands. At six or more mana value, they can
+choose `Action::PayCost` or add more cards (CR 701.59a–b). Payment records the
+reserved cards on the payment receipt and [exiles the batch
+together](#delve-exile-batching).
+
+Bestow changes the spell into an Aura without changing its mana value.
+If the target becomes illegal, the spell resolves as an enchantment creature.
+If the Aura later detaches, it becomes a creature in place (CR 702.103e–f).
 
 #### Splice
 
@@ -5936,8 +5964,9 @@ each reserved counter with its kind.
 Choosing a card for delve reserves it on the receipt and closes the
 mana-ability window. The card stays in the graveyard and cannot pay again.
 A discard or sacrifice can supply another card during payment. In either
-selection order, all reserved graveyard cards leave in one `EventBatch`
-when payment completes (CR 702.66a, 601.2h). Delving seven cards for
+selection order, all reserved graveyard cards — including delve, forage,
+collect evidence, and printed graveyard exile costs — leave in one `EventBatch`
+when payment completes (CR 702.66a, 701.59a, 601.2h). Delving seven cards for
 Treasure Cruise therefore triggers Laelia, the Blade Reforged once
 (CR 603.2c).
 

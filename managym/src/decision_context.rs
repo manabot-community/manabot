@@ -950,6 +950,10 @@ impl Game {
                     "additional_cost",
                     "Choose cards in your graveyard to exile as a cost, one at a time. Once the chosen cards hold the required mana symbols you may finish paying or choose more. Chosen cards are reserved and exiled together, in one event, as the payment completes.",
                 ),
+                CostComponent::CollectEvidence { .. } => (
+                    "additional_cost",
+                    "Choose cards from your graveyard one at a time. Once their total mana value reaches the required amount, finish or choose more. The chosen cards are exiled together when payment completes.",
+                ),
                 CostComponent::ExileFromGraveyardCardTypes { .. } => (
                     "additional_cost",
                     "Choose cards in your graveyard to exile as a cost, one at a time. Once the chosen cards hold the required number of card types you may finish paying or choose more. Chosen cards are reserved and exiled together, in one event, as the payment completes.",

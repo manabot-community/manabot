@@ -62,12 +62,12 @@ fn model(game: &Game, tapped_return: Option<TappedReturn>) -> PaymentModel<'_> {
         PLAYER,
         None,
         Help::default(),
-        Some(GraveyardExile {
-            predicate: Box::default(),
-            count: 0,
-            source: None,
-            excluded: None,
-        }),
+        Some(GraveyardExile::count(
+            CardPredicate::default(),
+            0,
+            None,
+            None,
+        )),
         tapped_return,
         false,
     )
@@ -794,12 +794,7 @@ fn non_delve_coupled_plan_respects_forage_graveyard_reservations() {
         player: PLAYER,
         payment: Box::new(payment),
     });
-    let need = GraveyardExile {
-        predicate: Box::new(CardPredicate::default()),
-        count: 1,
-        source: None,
-        excluded: None,
-    };
+    let need = GraveyardExile::count(CardPredicate::default(), 1, None, None);
     let root = game.payment_model_with_help(PLAYER, None, Help::default(), Some(need), None, false);
     let coupled = root.coupled.as_deref().unwrap();
     // Only one card is in the graveyard and it is already reserved for forage,

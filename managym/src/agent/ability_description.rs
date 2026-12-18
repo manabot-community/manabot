@@ -3614,6 +3614,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             predicate_description(predicate, "cards"),
             color_word(*color)
         ),
+        PaymentCost::CollectEvidence(n) => format!("collect evidence {n}"),
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -3868,6 +3869,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             predicate_description(predicate, "cards"),
             color_word(*color)
         ),
+        PaymentCost::CollectEvidence(n) => format!("collect evidence {n}"),
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
