@@ -2236,6 +2236,7 @@ card or gained the life. The ability still belongs to its source controller.
 | `Compare` over `EffectValue::PermanentsEnteredThisTurn` | Use `{"if": "Compare", "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}}, "op": "Ge", "right": 1}` for a land entering under your control this turn. Set `"another": true` on the value to exclude the source, or raise `"right"` for thresholds such as Spider-UK’s two creatures. |
 | `PermanentLeftThisTurn` and `WarpedThisTurn` | For Void, use `AnyPlayer` on both reads and require a nonland departure or a committed Warp cast. Use last battlefield characteristics for the departure. Phasing doesn't count, and countering a warped spell doesn't undo the cast. Use an intervening condition on end-step triggers a price-lock condition on cost reductions, and a resolution condition on spell effects. |
 | `Compare` over `EffectValue::AttackedThisTurn` | Use `{"if": "Compare", "left": {"value": "AttackedThisTurn"}, "op": "Ge", "right": 1}` for unrestricted Raid (“you attacked this turn”). Add predicate fields such as `"subtype": "Spacecraft"` to the value to filter attackers. |
+| `Compare` over `EffectValue::X` (cast / ETB `intervening_if`) | Available in `intervening_if` on `YouCastThis` and `EntersTheBattlefield { subject: This }` triggers (`ValueNeeds::ANNOUNCED_X`), reading the spell's announced X when the trigger fires and again from the trigger's recorded X at resolution (CR 107.3m, 603.4). Static abilities and `While { holds }` conditions still reject `EffectValue::X`. |
 | `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Omit `"whose"` or `"predicate"` when only one restriction applies. |
 
 [Condition definitions](../managym/state/src/ability.rs) · [Checkpoint token mappings](../managym/src/cards/token_renames.rs)
@@ -2596,6 +2597,39 @@ Slumbering Trudge uses `EntersWithCounters.tapped_if` to set tap state in the
 same replacement, before any later counter modifier. A counter modifier checks
 who controls the recipient (`controlled_by`, default `You`) separately from who
 places the counters.
+
+Ravenous (CR 702.156a) composes `EntersWithCounters` with an `EntersTheBattlefield`
+trigger whose `intervening_if` compares announced `X` rather than adding a
+dedicated keyword bit, so ability removal (`Dress Down`, `Humility`), trigger
+countering (`Stifle`), and policy program tokens work through the shared rules:
+
+```jsonc
+// Jacked Rabbit (Ravenous: CR 702.156a, 107.3m, 603.4)
+{
+  "mana_cost": "{X}{1}{W}",
+  "replacement_effects": [
+    {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+  ],
+  "abilities": [
+    {
+      "Triggered": {
+        "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+        "intervening_if": {"if": "Compare", "left": "X", "op": "Ge", "right": 5},
+        "program": [{"effect": "DrawCards", "count": 1}]
+      }
+    }
+  ]
+}
+```
+
+Casting Jacked Rabbit with `X = 4` enters with four +1/+1 counters and does not
+trigger the draw, even if a counter doubler gives it eight counters; casting it
+with `X = 5` enters with five counters and draws a card even if counters are
+prevented, halved, or removed — or Jacked Rabbit leaves the battlefield — before
+the trigger resolves. A copy of the spell on the stack carries `X` onto its
+token permanent and triggers when `X >= 5` (CR 707.10), while non-cast entries
+(reanimation, flicker) and battlefield copies enter with `X = 0` (zero counters
+and no draw).
 [Orb of Dreams](../managym/cards/data/bok.json) ·
 [Authority of the Consuls](../managym/cards/data/kld.json) ·
 [Radiant Restraints](../managym/cards/data/vow.json) ·
@@ -3513,6 +3547,61 @@ its trigger active — including on stack copies.
   costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
   those payments from the spell's announcement, including when a copy of that
   spell becomes a permanent (CR 707.10).
+  Optional or alternative costs whose payment includes `{X}` (such as variable
+  kicker `{"Kicker": {"Mana": "{X}"}}`) open `AnnounceX` after cast-cost choices
+  settle, leaving pre-cost `AnnounceX` unchanged for printed `{X}`, mandatory
+  additional X, and `Replicate`. Set `"x_min"` on a face (default `0`, omitted
+  from JSON when zero) to enforce a minimum X announcement (CR 107.3a);
+  `x_min > 0` requires the face to carry an X cost and cannot be combined with
+  `Replicate`.
+
+  ```jsonc
+  // Thieving Skydiver (variable kicker with X >= 1: CR 107.3a, 601.2b, 702.33a)
+  {
+    "mana_cost": "{1}{U}",
+    "additional_costs": [{"Kicker": {"Mana": "{X}"}}],
+    "x_min": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "Kicked",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1,
+                "max_mana_value": "X"
+              },
+              "effects": [
+                {"effect": "GainControl", "player": "You", "what": "Target", "duration": "Indefinite"},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"subtype": "Equipment"}},
+                  "then": [{"effect": "Attach", "attachment": "Target", "what": "This"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+  ```
+
+  With only `{1}{U}` available and no cost reduction, kicker is not offered
+  because `X = 0` is illegal and no `X >= 1` is affordable. With `{2}{U}` (or
+  with `{1}{U}` under a `{1}` reduction, or `{1}` under a free-cast waiver,
+  CR 118.9d), choosing kicker opens `AnnounceX` starting at `1`, keeps the
+  spell's mana value at `2` on the stack (CR 202.3e), and sets
+  `has_announced_x = true` (surfacing the announced X on the stack spell and
+  its copies across observations and policy input) while un-kicked casts stay
+  `has_announced_x = false`. When the
+  kicked creature enters, the trigger uses the announced `X` to bound artifact
+  targets at both selection and resolution (CR 608.2b) and attaches an
+  Equipment target to Skydiver when legal.
   `StaticAbility::SpellsHaveCasualty { predicate, power }` grants Casualty
   to matching spells (Silverquill, the Disputant). Like Conspire, each paid
   instance triggers only if the same granting object and static ability
@@ -5741,6 +5830,10 @@ resolution if the cost goes unpaid.
 The graph prices each offer using the same `CastCostPrompt::answer` transition
 as casting. With five Mountains and no modifiers, Burst Lightning shows
 `{4}{R}` for paying kicker and `{R}` for declining before targets are chosen.
+When an optional additional cost introduces an unannounced `{X}` (such as
+variable kicker `Kicker {X}`), the Pay offer retains the `{X}` pip (for
+example, `{1}{U}{X}` vs `{1}{U}` for Decline) instead of collapsing `{X}` to
+zero.
 The stack shows the choice so an opponent can distinguish four damage from two.
 When a temporary free-cast grant covers a spell with kicker (such as World War
 Hulk with Goblin Bushwhacker), the graph first shows the free-cast choice pricing
