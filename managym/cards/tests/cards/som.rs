@@ -1723,171 +1723,51 @@ fn mox_opal_legend_rule_leaves_no_window_to_tap_either() {
     assert_eq!(on_battlefield, 1, "exactly one Mox Opal remains");
 }
 
-/// A fastland enters untapped with up to two other lands and tapped with
-/// three or more (CR 614.1c); the opponent's lands never count.
-fn fastland_enters_tapped(name: &str, mine: usize, theirs: usize) -> bool {
-    use crate::support::{game::five_color_setup, inspect::tapped, play::play_land};
-    let mut s = five_color_setup(&[name]);
-    for basic in ["Forest", "Island", "Swamp", "Mountain"].iter().take(mine) {
-        s.force_permanent_on_battlefield(0, basic);
-    }
-    for _ in 0..theirs {
-        s.force_permanent_on_battlefield(1, "Plains");
-    }
-    let land = play_land(&mut s, name);
-    tapped(&s, land)
-}
-
-/// A fastland taps for either printed color through one choice ability.
-fn fastland_taps_for(name: &str, mode: usize, color: &str) {
-    use crate::support::{
-        game::five_color_setup,
-        play::{activate, choose_mode, play_land},
-    };
-    use managym::state::mana::Mana;
-    let mut s = five_color_setup(&[name]);
-    s.allow_priority_floats();
-    let land = play_land(&mut s, name);
-    s.set_player_mana_pool(0, "");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    activate(&mut s, land, 0);
-    choose_mode(&mut s, mode);
-    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
-}
-
 #[test]
 fn blackcleave_cliffs_enters_untapped_with_up_to_two_other_lands() {
-    for others in 0..=2 {
-        assert!(
-            !fastland_enters_tapped("Blackcleave Cliffs", others, 0),
-            "{others} other lands"
-        );
-    }
-    assert!(fastland_enters_tapped("Blackcleave Cliffs", 3, 0));
-    assert!(fastland_enters_tapped("Blackcleave Cliffs", 4, 0));
-    // Only your own lands count.
-    assert!(!fastland_enters_tapped("Blackcleave Cliffs", 0, 3));
-    fastland_taps_for("Blackcleave Cliffs", 0, "B");
-    fastland_taps_for("Blackcleave Cliffs", 1, "R");
+    crate::support::play::check_fastland("Blackcleave Cliffs", "BR");
 }
 
 #[test]
 fn copperline_gorge_enters_untapped_with_up_to_two_other_lands() {
-    for others in 0..=2 {
-        assert!(
-            !fastland_enters_tapped("Copperline Gorge", others, 0),
-            "{others} other lands"
-        );
-    }
-    assert!(fastland_enters_tapped("Copperline Gorge", 3, 0));
-    assert!(fastland_enters_tapped("Copperline Gorge", 4, 0));
-    // Only your own lands count.
-    assert!(!fastland_enters_tapped("Copperline Gorge", 0, 3));
-    fastland_taps_for("Copperline Gorge", 0, "R");
-    fastland_taps_for("Copperline Gorge", 1, "G");
+    crate::support::play::check_fastland("Copperline Gorge", "RG");
 }
 
 #[test]
 fn darkslick_shores_enters_untapped_with_up_to_two_other_lands() {
-    for others in 0..=2 {
-        assert!(
-            !fastland_enters_tapped("Darkslick Shores", others, 0),
-            "{others} other lands"
-        );
-    }
-    assert!(fastland_enters_tapped("Darkslick Shores", 3, 0));
-    assert!(fastland_enters_tapped("Darkslick Shores", 4, 0));
-    // Only your own lands count.
-    assert!(!fastland_enters_tapped("Darkslick Shores", 0, 3));
-    fastland_taps_for("Darkslick Shores", 0, "U");
-    fastland_taps_for("Darkslick Shores", 1, "B");
+    crate::support::play::check_fastland("Darkslick Shores", "UB");
 }
 
 #[test]
 fn razorverge_thicket_enters_untapped_with_up_to_two_other_lands() {
-    for others in 0..=2 {
-        assert!(
-            !fastland_enters_tapped("Razorverge Thicket", others, 0),
-            "{others} other lands"
-        );
-    }
-    assert!(fastland_enters_tapped("Razorverge Thicket", 3, 0));
-    assert!(fastland_enters_tapped("Razorverge Thicket", 4, 0));
-    // Only your own lands count.
-    assert!(!fastland_enters_tapped("Razorverge Thicket", 0, 3));
-    fastland_taps_for("Razorverge Thicket", 0, "G");
-    fastland_taps_for("Razorverge Thicket", 1, "W");
+    crate::support::play::check_fastland("Razorverge Thicket", "GW");
 }
 
 #[test]
 fn seachrome_coast_enters_untapped_with_up_to_two_other_lands() {
-    for others in 0..=2 {
-        assert!(
-            !fastland_enters_tapped("Seachrome Coast", others, 0),
-            "{others} other lands"
-        );
-    }
-    assert!(fastland_enters_tapped("Seachrome Coast", 3, 0));
-    assert!(fastland_enters_tapped("Seachrome Coast", 4, 0));
-    // Only your own lands count.
-    assert!(!fastland_enters_tapped("Seachrome Coast", 0, 3));
-    fastland_taps_for("Seachrome Coast", 0, "W");
-    fastland_taps_for("Seachrome Coast", 1, "U");
+    crate::support::play::check_fastland("Seachrome Coast", "WU");
 }
 
-/// Lands entering together do not count each other (CR 614.12): Genesis Wave
-/// puts three fastlands onto the battlefield at once, and the existing lands
-/// alone decide whether they enter tapped.
 #[test]
 fn fastlands_simultaneous_entry_ignores_other_entering_lands() {
-    use crate::support::{
-        game::{five_color_setup, move_to_hand, pin_top},
-        inspect::{has_action, tapped},
-        play::{cast_card, choose, choose_mode, pass_until, select_card, settle, spend_colorless},
-    };
-    use managym::agent::action::{Action, ActionSpaceKind};
-    let fastlands = ["Blackcleave Cliffs", "Copperline Gorge", "Darkslick Shores"];
-    for (existing, tapped_expected) in [(0, false), (2, false), (3, true)] {
-        let mut s = five_color_setup(&[
-            "Genesis Wave",
-            "Blackcleave Cliffs",
-            "Copperline Gorge",
-            "Darkslick Shores",
-        ]);
-        for basic in ["Forest", "Island", "Swamp"].iter().take(existing) {
-            s.force_permanent_on_battlefield(0, basic);
-        }
-        s.set_player_mana_pool(0, "3GGG");
-        let top = pin_top(&mut s, &fastlands);
-        let wave = move_to_hand(&mut s, "Genesis Wave");
-        cast_card(&mut s, wave);
-        choose_mode(&mut s, 3);
-        spend_colorless(&mut s);
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        for card in top {
-            select_card(&mut s, card);
-        }
-        if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        }
-        settle(&mut s);
-        for name in fastlands {
-            let [land] = s.battlefield_permanents_named(0, name)[..] else {
-                panic!("{name} entered with {existing} existing lands")
-            };
-            assert_eq!(tapped(&s, land), tapped_expected, "{name} with {existing}");
-        }
-    }
+    use crate::support::play::check_simultaneous_fastlands;
+    check_simultaneous_fastlands(&["Blackcleave Cliffs", "Copperline Gorge", "Darkslick Shores"]);
+    check_simultaneous_fastlands(&["Razorverge Thicket", "Seachrome Coast"]);
 }
 
 #[test]
-fn fastlands_pay_either_printed_color_for_a_real_spell_but_not_both() {
-    use crate::support::play::fastland_pays_real_spell;
-    fastland_pays_real_spell("Blackcleave Cliffs", "BR", Some("Terminate"));
-    fastland_pays_real_spell("Copperline Gorge", "RG", None);
-    fastland_pays_real_spell("Darkslick Shores", "UB", None);
-    fastland_pays_real_spell("Razorverge Thicket", "GW", None);
-    fastland_pays_real_spell("Seachrome Coast", "WU", None);
+fn blackcleave_cliffs_cannot_pay_both_colors_of_terminate() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::castable,
+    };
+    let mut s = five_color_unfunded_setup(&["Blackcleave Cliffs", "Terminate", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Blackcleave Cliffs");
+    let spell = move_to_hand(&mut s, "Terminate");
+    assert!(!castable(&mut s, spell));
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert!(castable(&mut s, spell));
 }
 
 /// CR 614.12 / 613.1f: Magus of the Moon removes Blackcleave Cliffs's abilities

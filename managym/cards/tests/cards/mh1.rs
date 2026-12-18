@@ -2349,67 +2349,22 @@ fn fallen_shinobi_exiled_cards_keep_their_timing_and_stay_exiled() {
     }
 }
 
-/// Horizon-land check: `{T}, Pay 1 life` adds either printed color; `{1}, {T},
-/// Sacrifice` draws a card.
-fn horizon_land_pays_life_for_color_and_sacrifices_to_draw(name: &str, colors: [&str; 2]) {
-    use crate::support::{
-        game::five_color_setup,
-        play::{activate, choose_mode, settle},
-    };
-    use managym::state::{mana::Mana, zone::ZoneType};
-    for (mode, color) in colors.iter().enumerate() {
-        let mut s = five_color_setup(&[name]);
-        s.allow_priority_floats();
-        let land = s.force_permanent_on_battlefield(0, name);
-        s.set_player_mana_pool(0, "");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        activate(&mut s, land, 0);
-        choose_mode(&mut s, mode);
-        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
-        s.assert_life(0, 19);
-    }
-    let mut s = five_color_setup(&[name]);
-    s.allow_priority_floats();
-    let land = s.force_permanent_on_battlefield(0, name);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    let hand = s.zone_size(0, ZoneType::Hand);
-    activate(&mut s, land, 1);
-    settle(&mut s);
-    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
-    assert!(s.game().state.permanents[land].is_none());
-    s.assert_life(0, 20);
+#[test]
+fn fiery_islet_pays_life_for_mana_and_sacrifices_to_draw() {
+    crate::support::play::check_horizon_land("Fiery Islet", "UR");
 }
 
 #[test]
-fn fiery_islet_pays_life_for_either_color_and_sacrifices_to_draw() {
-    horizon_land_pays_life_for_color_and_sacrifices_to_draw("Fiery Islet", ["U", "R"]);
+fn nurturing_peatland_pays_life_for_mana_and_sacrifices_to_draw() {
+    crate::support::play::check_horizon_land("Nurturing Peatland", "BG");
 }
 
 #[test]
-fn nurturing_peatland_pays_life_for_either_color_and_sacrifices_to_draw() {
-    horizon_land_pays_life_for_color_and_sacrifices_to_draw("Nurturing Peatland", ["B", "G"]);
+fn silent_clearing_pays_life_for_mana_and_sacrifices_to_draw() {
+    crate::support::play::check_horizon_land("Silent Clearing", "WB");
 }
 
 #[test]
-fn silent_clearing_pays_life_for_either_color_and_sacrifices_to_draw() {
-    horizon_land_pays_life_for_color_and_sacrifices_to_draw("Silent Clearing", ["W", "B"]);
-}
-
-#[test]
-fn waterlogged_grove_pays_life_for_either_color_and_sacrifices_to_draw() {
-    horizon_land_pays_life_for_color_and_sacrifices_to_draw("Waterlogged Grove", ["G", "U"]);
-}
-
-#[test]
-fn mh1_horizon_lands_pay_real_spells_and_respect_life_and_self_payment_limits() {
-    use crate::support::play::{horizon_land_cost_edges, horizon_land_pays_real_spell};
-    for (name, colors) in [
-        ("Fiery Islet", "UR"),
-        ("Nurturing Peatland", "BG"),
-        ("Silent Clearing", "WB"),
-        ("Waterlogged Grove", "GU"),
-    ] {
-        horizon_land_pays_real_spell(name, colors);
-        horizon_land_cost_edges(name);
-    }
+fn waterlogged_grove_pays_life_for_mana_and_sacrifices_to_draw() {
+    crate::support::play::check_horizon_land("Waterlogged Grove", "GU");
 }

@@ -1840,88 +1840,12 @@ fn torrential_gearhulk_free_cast_still_pays_additional_costs() {
     assert_eq!(zone_of(&s, now(&s, fling)), Some(ZoneType::Exile));
 }
 
-/// A fastland enters untapped with up to two other lands and tapped with
-/// three or more (CR 614.1c); the opponent's lands never count.
-fn fastland_enters_tapped(name: &str, mine: usize, theirs: usize) -> bool {
-    use crate::support::{game::five_color_setup, inspect::tapped, play::play_land};
-    let mut s = five_color_setup(&[name]);
-    for basic in ["Forest", "Island", "Swamp", "Mountain"].iter().take(mine) {
-        s.force_permanent_on_battlefield(0, basic);
-    }
-    for _ in 0..theirs {
-        s.force_permanent_on_battlefield(1, "Plains");
-    }
-    let land = play_land(&mut s, name);
-    tapped(&s, land)
-}
-
-/// A fastland taps for either printed color through one choice ability.
-fn fastland_taps_for(name: &str, mode: usize, color: &str) {
-    use crate::support::{
-        game::five_color_setup,
-        play::{activate, choose_mode, play_land},
-    };
-    use managym::state::mana::Mana;
-    let mut s = five_color_setup(&[name]);
-    s.allow_priority_floats();
-    let land = play_land(&mut s, name);
-    s.set_player_mana_pool(0, "");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    activate(&mut s, land, 0);
-    choose_mode(&mut s, mode);
-    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
-}
-
 #[test]
 fn botanical_sanctum_enters_untapped_with_up_to_two_other_lands() {
-    for others in 0..=2 {
-        assert!(
-            !fastland_enters_tapped("Botanical Sanctum", others, 0),
-            "{others} other lands"
-        );
-    }
-    assert!(fastland_enters_tapped("Botanical Sanctum", 3, 0));
-    assert!(fastland_enters_tapped("Botanical Sanctum", 4, 0));
-    // Only your own lands count.
-    assert!(!fastland_enters_tapped("Botanical Sanctum", 0, 3));
-    fastland_taps_for("Botanical Sanctum", 0, "G");
-    fastland_taps_for("Botanical Sanctum", 1, "U");
+    crate::support::play::check_fastland("Botanical Sanctum", "GU");
 }
 
-/// Botanical Sanctum entering with another land at once ignores that land
-/// (CR 614.12): two existing lands keep both copies untapped.
 #[test]
 fn botanical_sanctum_simultaneous_entry_ignores_other_entering_lands() {
-    use crate::support::{
-        game::{move_to_hand, pin_top},
-        inspect::has_action,
-        play::{cast_card, choose, choose_mode, pass_until, select_card},
-    };
-    use managym::agent::action::{Action, ActionSpaceKind};
-    let mut s = five_color_setup(&["Genesis Wave", "Botanical Sanctum"]);
-    for basic in ["Forest", "Island"] {
-        s.force_permanent_on_battlefield(0, basic);
-    }
-    s.set_player_mana_pool(0, "2GGG");
-    let top = pin_top(&mut s, &["Botanical Sanctum", "Botanical Sanctum"]);
-    let wave = move_to_hand(&mut s, "Genesis Wave");
-    cast_card(&mut s, wave);
-    choose_mode(&mut s, 2);
-    spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    for card in top {
-        select_card(&mut s, card);
-    }
-    if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
-        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    }
-    settle(&mut s);
-    let sanctums = s.battlefield_permanents_named(0, "Botanical Sanctum");
-    assert_eq!(sanctums.len(), 2);
-    assert!(sanctums.into_iter().all(|land| !tapped(&s, land)));
-}
-
-#[test]
-fn botanical_sanctum_pays_either_printed_color_for_a_real_spell() {
-    crate::support::play::fastland_pays_real_spell("Botanical Sanctum", "GU", None);
+    crate::support::play::check_simultaneous_fastlands(&["Botanical Sanctum", "Botanical Sanctum"]);
 }
