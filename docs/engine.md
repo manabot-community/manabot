@@ -3206,6 +3206,42 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   the stack.
 - **Foretell.** `StaticAbility::Foretell` is a hand special action that grants
   a later cast from exile.
+- **Madness** (CR 702.35). Author printed madness as
+  `StaticAbility::Madness(ManaCost)` in `"statics"` (functioning in hand only,
+  so hand priority casting never offers the madness cost directly):
+
+  ```jsonc
+  // Fiery Temper (tor.json): Madness {R}
+  // Blazing Rootwalla (mh2.json) and Basking Rootwalla (tor.json): Madness {0}
+  "statics": [{"Madness": "{R}"}]
+  ```
+
+  When you discard Fiery Temper to pay for Thrill of Possibility, Madness exiles
+  it face up instead of putting it into your graveyard, keeps the discard event,
+  paid cost, and turn discard count intact, and stacks its triggered ability
+  (`TriggerCarrier::Madness`) above Thrill of Possibility. Resolving that
+  trigger opens `Decision::CastDuringResolution` (`Effect::MayCast` with
+  `PlayCost::Mana` and `PlayKeyword::Madness`) to cast that exact exiled card
+  for `{R}` targeting any legal target—preserving its printed mana value,
+  applying cost modifiers, additional costs, cast triggers, and spell
+  prohibitions, and marking `cast_with: "Madness"` (`"cast with madness"` in
+  text observations, `madness` in Academy). Declining, being unable to pay or
+  target, or facing a casting prohibition moves that exact exiled object into
+  its owner's graveyard through normal replacements (so under Necrodominance it
+  stays in exile). Discarding Blazing Rootwalla or Basking Rootwalla during an
+  effect such as Faithless Looting waits until that spell finishes resolving,
+  and discarding during cleanup grants cleanup priority and an extra cleanup
+  step (CR 514.3a), then offers casting the `{0}` creature spell onto the stack.
+  Only genuine hand discards trigger Madness—non-discard hand moves and mill do
+  not—and countering the trigger or moving the card out of exile early leaves no
+  later cast permission. Madness competes with graveyard replacements such as
+  Necrodominance or Dryad Militant in `Decision::OrderReplacement`
+  (CR 616.1e–f): choosing Madness makes graveyard-destination replacements
+  inapplicable, while choosing Necrodominance first still leaves a discard of
+  that card so Madness applies on the next pass and triggers. Plain mana costs
+  only (`OfferedMana` rejects hybrid or `{X}` madness costs).
+  [Blazing Rootwalla](../managym/cards/data/mh2.json) ·
+  [Basking Rootwalla and Fiery Temper](../managym/cards/data/tor.json)
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Catalog validation limits `CastWindow.cost` to the costs available during
@@ -4314,7 +4350,8 @@ pub fn card_of(&self, object: ObjectId) -> Option<CardId>
 
 `GameState::live(id)` returns the id while it still names an object in a zone,
 and `ZoneManager::successor(id)` returns the object `id` became by its one next
-zone change while that object is still there (CR 400.7e, j). `GameState::card_id`
+zone change while that object is still there (CR 400.7e, j, and k when gated by
+`GameState::madness_fallbacks`). `GameState::card_id`
 reads which card an object is or was without checking that the object still
 exists. It serves a card outside the game (a sideboard is no zone), viewer
 captures of departed objects and stale cast grants; rules code that acts on a
@@ -4405,6 +4442,7 @@ crosses a zone change only as a field of it, with the rule that allows it:
 | CR 400.7g, h | a permission to cast a card, and the effect that granted it, find the spell on the stack | the grant holds the exact `ObjectId` in its permitted zone; casting returns the spell's `ObjectId`, and the spell records the zone it was cast from (`SpellOnStack.cast_from`) |
 | CR 400.7i | an effect that lets a land be played finds the land on the battlefield | the effect frame binds the arrivals when the entry batch completes, including after a replacement choice |
 | CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | follow the arrival through a result binding (`Moved`, `CreatedThisWay`), an exile link, or `Paid(How::Exiled)` for an exile cost. `ObjectSelector::This` does not follow a move made by its own ability. |
+| CR 400.7k | an effect, cost, or trigger that caused a Madness card to be discarded still finds it after the Madness trigger's fallback moves it from exile into a public zone | discard triggers bind the exiled arrival (`Target::ExiledCard`); `GameState::madness_fallbacks` records the fallback's face-up public-zone arrival (cleared when it departs), so `ZoneManager::successor` resolves that one hop for triggering-card and paid-discard readers (for example, Currency Converter exiling a declined Fiery Temper from the graveyard) and stops if the card was cast, redirected to a hidden zone, or moved again |
 | CR 716.3d | resolving an Adventure can give its caster permission to cast the permanent spell from exile | the selected Adventure replacement grants access to the exact exile successor. Bilbo’s competing exile replacement creates no grant. |
 | [Tarkir: Dragonstorm release notes](https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-release-notes) | an Omen uses its own characteristics while casting and on the stack | Vizier permits Twinmaw Stormbrood from the library. Charring Bite resolves into its owner’s library and shuffles it. A counter or loss of its only target sends it to the graveyard. |
 | CR 111.12, 608.3f | a copy of a permanent spell becomes a token | the new object's kind |
@@ -4594,7 +4632,7 @@ type or color for that incarnation.
 
 CR 400.7a to c (effects and prevention applied to a permanent spell continuing
 on the permanent) carry nothing, because no supported effect applies to a
-spell. Madness and stickers (CR 400.7k, m) are not modeled.
+spell. Stickers (CR 400.7m) are not modeled.
 
 Each id handed across is itself an `ObjectId` and goes stale on the next move.
 A creature exiled "until this leaves the battlefield" that leaves exile and is
@@ -4640,8 +4678,11 @@ exile cost (`Toward::Delve`, `Toward::Forage`, or `Toward::GraveyardExile`),
 `PaymentReceipt` keeps the paying graveyard appearance before and after commit;
 `ObjectSelector::Paid` and post-cast `"Paid with:"` text follow that paying
 appearance to its immediate successor in exile through `Game::paid_appearance`
-(CR 400.7j). Otherwise `ObjectSelector::Paid` uses the paying appearance while
-still in a zone.
+(CR 400.7j). For a paid discard of a Madness card whose trigger's fallback
+moved it from exile into a public zone, paid-discard readers follow the exiled
+appearance one further hop through `ZoneManager::successor` gated by
+`GameState::madness_fallbacks` (CR 400.7k). Otherwise `ObjectSelector::Paid`
+uses the paying appearance while still in a zone.
 
 #### Names
 

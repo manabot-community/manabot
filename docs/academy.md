@@ -936,8 +936,8 @@ The rail flows from the past into the present:
   the latest moves stay visible), each entry with its card, who controls it, and
   any cast-provenance badge when a spell was cast via a keyword alternative or
   special permission (such as `flashback`, `foretold`, `escape`, `warp`,
-  `evoke`, `harmonize`, `beam me up`, `disturb`, `adventure`, `mayhem`, `dash`,
-  `suspend`, `sneak`, or `prepare spell`);
+  `evoke`, `harmonize`, `beam me up`, `disturb`, `adventure`, `mayhem`,
+  `madness`, `dash`, `suspend`, `sneak`, or `prepare spell`);
   an ability quotes its whole recorded text ("“Dragon Token — Whenever this
   attacks: add one {R}”", in its controller's words, with that controller
   beneath it; hover a cut-off row for all of it) and shows its source while
