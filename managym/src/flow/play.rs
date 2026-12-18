@@ -1824,7 +1824,6 @@ impl Game {
     ) -> Result<(), AgentError> {
         if self.cast_needs_x_before_costs(object, &cast) {
             self.pending_choice = Some(PendingChoice::AnnounceX {
-                after_costs: false,
                 player,
                 object,
                 cast,
@@ -2635,7 +2634,6 @@ impl Game {
         x: usize,
     ) -> Result<(), AgentError> {
         let Some(PendingChoice::AnnounceX {
-            after_costs,
             player: chooser,
             object,
             ref cast,
@@ -2655,7 +2653,7 @@ impl Game {
         let cast = cast.clone();
         self.pending_choice = None;
         let cast = self.announced(object, cast, x);
-        if after_costs {
+        if self.cast_needs_x_after_costs(object, &cast) {
             self.offer_splice(player, object, cast)
         } else {
             self.begin_cast_cost_choice(player, object, cast, CastChoiceStep::Alternative(0))
@@ -2677,7 +2675,6 @@ impl Game {
                     player,
                     object,
                     cast,
-                    after_costs: true,
                 });
                 Ok(())
             }
@@ -2839,10 +2836,9 @@ impl Game {
         step: CastChoiceStep,
     ) -> Option<CastChoices> {
         match self.settle_cast_cost_choice(player, object, cast, step) {
-            SettledChoice::Fixed(cast) => {
-                let open = self.splice_options(player, object, &cast).next().is_some();
-                (!open && !self.cast_needs_x_after_costs(object, &cast)).then_some(cast)
-            }
+            SettledChoice::Fixed(cast) => (!self.cast_needs_x_after_costs(object, &cast)
+                && self.splice_options(player, object, &cast).next().is_none())
+            .then_some(cast),
             SettledChoice::Ask { .. } => None,
         }
     }
@@ -3014,22 +3010,19 @@ impl Game {
         cast: &CastChoices,
     ) -> Option<ManaCost> {
         let spell = cast.spell(&self.state[object]);
+        // Splice choices follow announcement, so they must pay the chosen X.
+        let spliced = cast.announced_costs.spliced().next().is_some();
         let announced;
-        let cast = if self.cast_needs_x_after_costs(object, cast) {
+        let cast = if !spliced && self.cast_needs_x_after_costs(object, cast) {
             let x = self
-                .legal_x_values(
-                    player,
-                    object,
-                    cast,
-                    XAnnouncements::Scan(spell.x_min..=u8::MAX),
-                )
+                .legal_x_values(player, object, cast, XAnnouncements::Scan(0..=u8::MAX))
                 .next()?;
             announced = self.announced(object, cast.clone(), x);
             &announced
         } else {
             cast
         };
-        if (!spell.spell_effects.is_empty() || cast.announced_costs.spliced().next().is_some())
+        if (!spell.spell_effects.is_empty() || spliced)
             && !self.spell_targets_available(
                 player,
                 object,

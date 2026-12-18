@@ -1357,14 +1357,10 @@ alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
 announcement order, deduplicated by value (CR 118.9a, 601.2b). Accepting an
 alternative skips the rest. Printed choices follow in `(tail_choice_rank, slot)`
-order, then Casualty and Conspire; when a chosen optional or alternative cost
-introduces `{X}` (such as `AdditionalCost::Kicker(PaymentCost::Mana("{X}"))`),
-`PendingChoice::AnnounceX { after_costs: true }` opens after cast-cost choices
-settle, bounded below by `PrintedCharacteristics.x_min` (default `0`, omitted
-from JSON when zero; required to be payable before offering the branch), before
-Splice choices (CR 702.47a) collect eligible hand cards. Stack `has_announced_x`
-follows the same chosen-cost predicate (printed X, `Replicate`, or a paid
-additional/alternative cost carrying X) rather than testing `x > 0`. For indexed choices,
+order, then Casualty and Conspire. If a chosen cost introduces X, offer
+`AnnounceX` before Splice (CR 702.47a). The branch must admit a payable X
+at or above `PrintedCharacteristics.x_min`. Stack `has_announced_x` follows
+the costs even when the announced value is zero. For indexed choices,
 `Game::cast_cost_prompt` resolves the current index once. Both the policy input
 and casting use `CastCostPrompt::answer` to get the updated choices and next
 step. Splice uses a separate `PendingChoice::Splice` to collect physical cards

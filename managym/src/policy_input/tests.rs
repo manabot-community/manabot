@@ -10360,3 +10360,43 @@ fn announced_x_survives_cold_replay_in_both_policy_layouts() {
         }
     }
 }
+
+#[test]
+fn splice_must_fit_beside_the_announced_kicker() {
+    use crate::state::{ability::PaymentCost, card::AdditionalCost};
+
+    let player = PlayerId(0);
+    let names = ["Otherworldly Journey", "Through the Breach", "Gray Ogre"];
+    let mut game = priority_fixture(&names);
+    let journey = hand_card(&mut game, player, names[0]);
+    let breach = hand_card(&mut game, player, names[1]);
+    game.scenario_force_battlefield(player, names[2], true)
+        .unwrap();
+    game.state[journey]
+        .additional_costs
+        .push(AdditionalCost::Kicker(PaymentCost::Mana(ManaCost::parse(
+            "{X}",
+        ))));
+    // Journey costs {1}{W} and Breach splices for {2}{R}{R}.
+    *game.state.mana_pool_mut(player) = Mana::parse("4WRR").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == journey),
+    );
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    for x in [1, 2] {
+        let mut branch = game.clone();
+        step_offer(
+            &mut branch,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
+        );
+        let offered = branch
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == breach));
+        assert_eq!(offered, x == 1);
+    }
+}

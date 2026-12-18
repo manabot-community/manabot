@@ -961,8 +961,6 @@ pub enum PendingChoice {
         object: ObjectId,
         #[serde(flatten)]
         cast: CastChoices,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        after_costs: bool,
     },
     /// Use a temporary alternative cost before announcing X or kicker.
     FreeCastChoice {

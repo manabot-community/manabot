@@ -2598,38 +2598,12 @@ same replacement, before any later counter modifier. A counter modifier checks
 who controls the recipient (`controlled_by`, default `You`) separately from who
 places the counters.
 
-Ravenous (CR 702.156a) composes `EntersWithCounters` with an `EntersTheBattlefield`
-trigger whose `intervening_if` compares announced `X` rather than adding a
-dedicated keyword bit, so ability removal (`Dress Down`, `Humility`), trigger
-countering (`Stifle`), and policy program tokens work through the shared rules:
+[Jacked Rabbit](../managym/cards/data/blc.json) implements Ravenous with
+`EntersWithCounters(X)` and a self-entry draw trigger (CR 702.156a).
+The trigger checks `X >= 5` on entry and again at resolution. Doubling four
+counters to eight still leaves X at four. A spell copy keeps X, while a
+battlefield copy or reanimated Rabbit enters with X equal to zero.
 
-```jsonc
-// Jacked Rabbit (Ravenous: CR 702.156a, 107.3m, 603.4)
-{
-  "mana_cost": "{X}{1}{W}",
-  "replacement_effects": [
-    {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
-  ],
-  "abilities": [
-    {
-      "Triggered": {
-        "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-        "intervening_if": {"if": "Compare", "left": "X", "op": "Ge", "right": 5},
-        "program": [{"effect": "DrawCards", "count": 1}]
-      }
-    }
-  ]
-}
-```
-
-Casting Jacked Rabbit with `X = 4` enters with four +1/+1 counters and does not
-trigger the draw, even if a counter doubler gives it eight counters; casting it
-with `X = 5` enters with five counters and draws a card even if counters are
-prevented, halved, or removed — or Jacked Rabbit leaves the battlefield — before
-the trigger resolves. A copy of the spell on the stack carries `X` onto its
-token permanent and triggers when `X >= 5` (CR 707.10), while non-cast entries
-(reanimation, flicker) and battlefield copies enter with `X = 0` (zero counters
-and no draw).
 [Orb of Dreams](../managym/cards/data/bok.json) ·
 [Authority of the Consuls](../managym/cards/data/kld.json) ·
 [Radiant Restraints](../managym/cards/data/vow.json) ·
@@ -3551,61 +3525,15 @@ its trigger active — including on stack copies.
   costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
   those payments from the spell's announcement, including when a copy of that
   spell becomes a permanent (CR 707.10).
-  Optional or alternative costs whose payment includes `{X}` (such as variable
-  kicker `{"Kicker": {"Mana": "{X}"}}`) open `AnnounceX` after cast-cost choices
-  settle, leaving pre-cost `AnnounceX` unchanged for printed `{X}`, mandatory
-  additional X, and `Replicate`. Set `"x_min"` on a face (default `0`, omitted
-  from JSON when zero) to enforce a minimum X announcement (CR 107.3a);
-  `x_min > 0` requires the face to carry an X cost and cannot be combined with
-  `Replicate`.
-
-  ```jsonc
-  // Thieving Skydiver (variable kicker with X >= 1: CR 107.3a, 601.2b, 702.33a)
-  {
-    "mana_cost": "{1}{U}",
-    "additional_costs": [{"Kicker": {"Mana": "{X}"}}],
-    "x_min": 1,
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "intervening_if": "Kicked",
-          "program": [
-            {
-              "effect": "TargetClause",
-              "requirement": {
-                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
-                "min": 1,
-                "max": 1,
-                "max_mana_value": "X"
-              },
-              "effects": [
-                {"effect": "GainControl", "player": "You", "what": "Target", "duration": "Indefinite"},
-                {
-                  "effect": "If",
-                  "condition": {"if": "TargetMatches", "predicate": {"subtype": "Equipment"}},
-                  "then": [{"effect": "Attach", "attachment": "Target", "what": "This"}]
-                }
-              ]
-            }
-          ]
-        }
-      }
-    ]
-  }
-  ```
-
-  With only `{1}{U}` available and no cost reduction, kicker is not offered
-  because `X = 0` is illegal and no `X >= 1` is affordable. With `{2}{U}` (or
-  with `{1}{U}` under a `{1}` reduction, or `{1}` under a free-cast waiver,
-  CR 118.9d), choosing kicker opens `AnnounceX` starting at `1`, keeps the
-  spell's mana value at `2` on the stack (CR 202.3e), and sets
-  `has_announced_x = true` (surfacing the announced X on the stack spell and
-  its copies across observations and policy input) while un-kicked casts stay
-  `has_announced_x = false`. When the
-  kicked creature enters, the trigger uses the announced `X` to bound artifact
-  targets at both selection and resolution (CR 608.2b) and attaches an
-  Equipment target to Skydiver when legal.
+  If a chosen optional or alternative cost introduces X, announce it after
+  cost choices and before splice. Printed X, mandatory X and Replicate still
+  prompt before cost choices. Set `x_min` on a face with an X cost to require
+  a minimum announcement (default zero, incompatible with Replicate).
+  [Thieving Skydiver](../managym/cards/data/znr.json) pairs
+  `{"Kicker": {"Mana": "{X}"}}` with `"x_min": 1`. Offer kicker only if at
+  least one legal X is payable after reductions or a base-cost waiver. The
+  spell's mana value stays two. Its entry trigger checks the artifact's mana
+  value against X at target selection and resolution (CR 608.2b).
   `StaticAbility::SpellsHaveCasualty { predicate, power }` grants Casualty
   to matching spells (Silverquill, the Disputant). Like Conspire, each paid
   instance triggers only if the same granting object and static ability

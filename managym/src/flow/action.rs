@@ -2268,7 +2268,6 @@ impl Game {
                 })
             }
             PendingChoice::AnnounceX {
-                after_costs: _,
                 player,
                 object,
                 cast,
@@ -3611,7 +3610,6 @@ mod identity_tests {
         assert!(game.execute_action(&play).is_err());
         game.state.priority.holder = player;
         game.pending_choice = Some(PendingChoice::AnnounceX {
-            after_costs: false,
             player,
             object: land,
             cast: Default::default(),
