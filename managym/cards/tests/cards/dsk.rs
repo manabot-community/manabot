@@ -2392,3 +2392,24 @@ fn razorkin_needlehead_has_first_strike_on_your_turn_and_pings_each_opponent_dra
     s.assert_life(1, 19);
     s.assert_life(0, 20);
 }
+
+/// An opponent putting a card into their hand without drawing it does not
+/// trigger Razorkin Needlehead (CR 121.1).
+#[test]
+fn razorkin_needlehead_ignores_an_opponent_returning_a_card_to_hand() {
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Razorkin Needlehead", "Gray Ogre", "Unsummon"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Razorkin Needlehead");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.assert_life(1, 19);
+    let bounce = crate::support::game::force_new_card_in_hand(&mut s, 1, "Unsummon");
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    s.assert_life(1, 19);
+}
