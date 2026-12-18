@@ -1753,6 +1753,26 @@ def test_an_effect_outlives_the_spell_that_exiled_itself() -> None:
     assert f"\n{effect[1]} — Morningtide's Light." in text
 
 
+def test_yawgmoths_will_names_the_graveyard_holder_after_exiling_itself() -> None:
+    env = priority_root(("Yawgmoth's Will",), ("Swamp",) * 3)
+    for wording in ("Cast", "Pass priority", "Pass priority"):
+        _choose(env, wording)
+
+    for holder in ("You", "Opponent"):
+        text = capture_text_decision(env).text
+        [source] = re.findall(r"^(D\d+) — Yawgmoth's Will\.", text, re.M)
+        effects = re.findall(r"^Effect \d+: until end of turn: (.*)$", text, re.M)
+        assert {line.split(" (from ")[0] for line in effects} == {
+            "may play cards from your graveyard",
+            "If a card would be put into your graveyard from anywhere, exile it instead",
+        }
+        for line in effects:
+            assert f"(from {source})" in line
+            assert f"controller {holder}; affects {holder} " in line
+        if holder == "You":
+            _choose(env, "Pass priority")
+
+
 def test_a_departed_attacking_token_stays_named_in_combat_history() -> None:
     env = priority_root(
         ("Join the Dance", "Pyroclasm"), ("Plains", "Forest", "Mountain") * 2
