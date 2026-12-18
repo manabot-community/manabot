@@ -964,3 +964,195 @@ fn glimpse_of_nature_and_its_spell_copy_each_draw() {
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, 2);
 }
+
+const BREACH: &str = "Through the Breach";
+const VENGEANCE: &str = "Goryo's Vengeance";
+const AZUSA: &str = "Azusa, Lost but Seeking";
+
+#[test]
+fn through_the_breach_and_goryos_vengeance_splice_ordered_reveal_payment() {
+    use crate::support::{
+        game::move_card,
+        inspect::{offered_cards, permanent_of, top_spell},
+        play::{pay_rest, select_card},
+    };
+    use managym::state::player::ManaPayment;
+
+    for payment in [ManaPayment::Auto, ManaPayment::Manual] {
+        for lose_target in [false, true] {
+            let mut s = five_color_unfunded_setup(&[
+                "Otherworldly Journey",
+                BREACH,
+                VENGEANCE,
+                AZUSA,
+                "Gray Ogre",
+                "Hill Giant",
+            ]);
+            s.game_mut().mana_payment[0] = payment;
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let original = card_of(&s, ogre);
+            let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+            let legend = plant_in_graveyard(&mut s, 0, AZUSA);
+            let vengeance = force_new_card_in_hand(&mut s, 0, VENGEANCE);
+            let breach = force_new_card_in_hand(&mut s, 0, BREACH);
+            let known = |s: &Scenario, id: ObjectId| {
+                s.game().state.players[0].known_hand.contains_key(
+                    &s.game().state[crate::support::inspect::now(s, id)].definition_id,
+                )
+            };
+            s.set_player_mana_pool(0, "5WRRB");
+            cast(&mut s, "Otherworldly Journey");
+            select_card(&mut s, breach);
+            assert!(!known(&s, breach));
+            assert_eq!(offered_cards(&s), [vengeance]);
+            select_card(&mut s, vengeance);
+            assert!(known(&s, breach) && known(&s, vengeance) && !known(&s, giant));
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            assert!(s.choose_target(Target::GraveyardCard(legend)));
+            if payment == ManaPayment::Manual {
+                pay_rest(&mut s);
+            }
+            assert_eq!(pool(&s, 0).total(), 0);
+            assert_eq!(
+                top_spell(&s)
+                    .announced_costs
+                    .spliced()
+                    .filter_map(|(_, id)| id)
+                    .collect::<Vec<_>>(),
+                [breach, vengeance]
+            );
+            move_card(&mut s, vengeance, ZoneType::Graveyard);
+            assert!(!known(&s, vengeance));
+            if lose_target {
+                move_card(&mut s, legend, ZoneType::Hand);
+            }
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, original), Some(ZoneType::Exile));
+            assert_eq!(
+                zone_of(&s, legend),
+                Some(if lose_target {
+                    ZoneType::Hand
+                } else {
+                    ZoneType::Graveyard
+                })
+            );
+            select_card(&mut s, giant);
+            settle(&mut s);
+            assert_eq!(
+                s.game().state.delayed_triggers.len(),
+                if lose_target { 2 } else { 3 }
+            );
+            for card in [giant, legend]
+                .into_iter()
+                .take(if lose_target { 1 } else { 2 })
+            {
+                assert!(s
+                    .game()
+                    .characteristics(permanent_of(&s, card).unwrap())
+                    .keywords
+                    .has(Keyword::Haste));
+            }
+            assert_eq!(zone_of(&s, breach), Some(ZoneType::Hand));
+            s.advance_to_active_step(1, StepKind::Upkeep);
+            assert_eq!(zone_of(&s, original), Some(ZoneType::Battlefield));
+            assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+            assert_eq!(
+                zone_of(&s, legend),
+                Some(if lose_target {
+                    ZoneType::Hand
+                } else {
+                    ZoneType::Exile
+                })
+            );
+        }
+    }
+}
+
+#[test]
+fn through_the_breach_can_decline_splice_and_creature_or_put_a_creature_that_reenters() {
+    use crate::support::{game::move_card, inspect::offered_cards, play::select_card};
+    for put in [true, false] {
+        let mut s = five_color_setup(&[BREACH, "Gray Ogre"]);
+        let other = force_new_card_in_hand(&mut s, 0, BREACH);
+        let creature = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let main = force_new_card_in_hand(&mut s, 0, BREACH);
+        cast_card(&mut s, main);
+        let remaining = [other, main]
+            .into_iter()
+            .filter(|&id| zone_of(&s, id) == Some(ZoneType::Hand))
+            .collect::<Vec<_>>();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(offered_cards(&s), remaining);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(offered_cards(&s), [creature]);
+        if put {
+            select_card(&mut s, creature);
+            settle(&mut s);
+            assert_eq!(s.game().state.delayed_triggers.len(), 1);
+            let bounced = move_card(&mut s, creature, ZoneType::Hand);
+            move_card(&mut s, bounced, ZoneType::Battlefield);
+            s.advance_to_active_step(1, StepKind::Upkeep);
+            assert_eq!(zone_of(&s, creature), Some(ZoneType::Battlefield));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            settle(&mut s);
+            assert!(s.game().state.delayed_triggers.is_empty());
+            assert_eq!(zone_of(&s, creature), Some(ZoneType::Hand));
+        }
+    }
+}
+
+#[test]
+fn spliced_through_the_breach_declined_leaves_only_journeys_delayed_trigger() {
+    use crate::support::play::select_card;
+    use managym::state::player::ManaPayment;
+    let mut s =
+        five_color_unfunded_setup(&["Otherworldly Journey", BREACH, "Gray Ogre", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    let breach = force_new_card_in_hand(&mut s, 0, BREACH);
+    s.set_player_mana_pool(0, "3WRR");
+    cast(&mut s, "Otherworldly Journey");
+    select_card(&mut s, breach);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+}
+
+#[test]
+fn through_the_breach_splice_requires_arcane_and_legal_targets() {
+    use crate::support::{game::move_card, inspect::offered_cards, play::select_card};
+    let mut s = five_color_setup(&[BREACH, VENGEANCE, AZUSA, "Gray Ogre", "Lightning Bolt"]);
+    let breach = force_new_card_in_hand(&mut s, 0, BREACH);
+    let vengeance = force_new_card_in_hand(&mut s, 0, VENGEANCE);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 1, AZUSA);
+    assert!(!castable(&mut s, vengeance));
+    cast(&mut s, "Lightning Bolt");
+    assert!(offered_cards(&s).is_empty());
+    target_opponent(&mut s);
+    settle(&mut s);
+    let creature = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, breach);
+    assert!(offered_cards(&s).is_empty());
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let legend = plant_in_graveyard(&mut s, 0, AZUSA);
+    cast(&mut s, BREACH);
+    select_card(&mut s, vengeance);
+    assert!(s.choose_target(Target::GraveyardCard(legend)));
+    spend_colorless(&mut s);
+    move_card(&mut s, legend, ZoneType::Exile);
+    resolve_top(&mut s);
+    assert!(offered_cards(&s).is_empty());
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Hand));
+    assert!(s.game().state.delayed_triggers.is_empty());
+}

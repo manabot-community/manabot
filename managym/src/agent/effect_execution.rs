@@ -1015,7 +1015,7 @@ impl<'a> Projection<'a> {
         let visible = self.visible;
         for cost in costs.entries() {
             let (label, name, grant) = match cost {
-                AnnouncedCost::Printed { .. } => continue,
+                AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { .. } => continue,
                 AnnouncedCost::Casualty(grant) => (field::CASUALTY_GRANTOR, "Casualty", grant),
                 AnnouncedCost::Conspire(grant) => (field::CONSPIRE_GRANTOR, "Conspire", grant),
             };
@@ -1054,7 +1054,7 @@ impl<'a> Projection<'a> {
                         harmonize,
                         emerge: None,
                         x: spell.x,
-                        announced_costs: cast.announced_costs.without_grants(),
+                        announced_costs: cast.announced_costs.for_copy(),
                         ..cast.clone()
                     },
                 );
@@ -1167,8 +1167,14 @@ impl<'a> Projection<'a> {
                 Operation::Spell { object, cast, .. } => {
                     let spell = spell.expect("checked announced spell");
                     spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
-                        ContextRead::PaidCost
-                            .in_effects(face.spell_effects.in_modes(&spell.chosen_modes))
+                        ContextRead::PaidCost.in_effects(
+                            crate::flow::spell_program::SpellProgram::new(
+                                face,
+                                &spell.chosen_modes,
+                                &cast.announced_costs,
+                            )
+                            .instructions(),
+                        )
                     })
                 }
                 Operation::Activation {
@@ -2280,9 +2286,12 @@ impl Game {
                 crate::flow::resolution::stacked_trigger_rule(ability).reads(read)
             }
             StackObject::Spell(spell) => read.in_effects(
-                self.state[spell.object]
-                    .spell_effects
-                    .in_modes(&spell.chosen_modes),
+                crate::flow::spell_program::SpellProgram::new(
+                    &self.state[spell.object],
+                    &spell.chosen_modes,
+                    &spell.announced_costs,
+                )
+                .instructions(),
             ),
         }
     }

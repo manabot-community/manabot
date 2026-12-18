@@ -955,6 +955,14 @@ pub enum PendingChoice {
         object: ObjectId,
         cast: CastChoices,
     },
+    /// Ordered picks stay private until the caster finishes (CR 702.47b).
+    Splice {
+        player: PlayerId,
+        #[serde(rename = "card")]
+        object: ObjectId,
+        #[serde(flatten)]
+        cast: CastChoices,
+    },
     /// Which creature a harmonize cast taps, if any (CR 702.180b): chosen
     /// after the other cost announcements and before targets.
     HarmonizeTap {
@@ -1078,6 +1086,7 @@ impl PendingChoice {
             | Self::FreeCastChoice { player, .. }
             | Self::CastCostChoice { player, .. }
             | Self::AdditionalCost { player, .. }
+            | Self::Splice { player, .. }
             | Self::HarmonizeTap { player, .. }
             | Self::EmergeSacrifice { player, .. }
             | Self::ActivationX { player, .. }
