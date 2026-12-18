@@ -57,17 +57,12 @@ use execution_note::{
     counted_counters, keyword_and_counter_facts, lki_characteristics_description, ExecutionNote,
 };
 
-const KEPT_ON_TOP: &str = "kept on top";
-const CHOSEN_INSTRUCTION: &str = "chosen instruction";
-
-const CHOSEN_MODES: &str = "chosen modes";
-
 /// Printed indices in the selected spell program. A single mode already has
 /// a catalog join in the frame header.
 #[cfg(test)]
 pub(crate) fn chosen_spell_modes(frame: &ContinuationFrame) -> impl Iterator<Item = usize> + '_ {
     use crate::cards::tokens::{name_value, TokenKind};
-    let label = (TokenKind::Text as u16, name_value(CHOSEN_MODES));
+    let label = (TokenKind::Text as u16, field::CHOSEN_MODES.value);
     let tokens = &frame.effect_execution;
     let list = (TokenKind::Structure as u16, name_value("["));
     tokens
@@ -79,265 +74,306 @@ pub(crate) fn chosen_spell_modes(frame: &ContinuationFrame) -> impl Iterator<Ite
         .filter_map(|&(_, value)| usize::try_from(value).ok())
 }
 
-/// Names emitted by the retained-execution projection, including its return points.
-/// Keep this vocabulary beside the writer: fresh catalog policies reject unknown tokens.
-pub(crate) const EXECUTION_TEXT: &[&str] = &[
-    "X",
-    "connive",
-    "power as it left the graveyard",
-    "toughness as it left the graveyard",
-    "conniving creature",
-    "ability",
-    "activation source",
-    "accepted instructions",
-    "amassed",
-    "can proliferate",
-    "cards drawn this way",
-    "payments made this way",
-    "chosen resolution value",
-    "chosen to proliferate",
-    "counters removed this way",
-    "countered this way",
-    "destruction cause",
-    "entering Aura",
-    "legal attachment",
-    "life bid passes",
-    "life bid totals",
-    "pending destruction",
-    "player counter placement",
-    "players accepting",
-    "revealed cards",
-    "chosen revealed cards",
-    "revealed choices remaining",
-    "card type to choose",
-    "chosen so far",
-    "chosen by earlier players",
-    "players still to choose",
-    "after selection",
-    "applied replacements",
-    "attach to",
-    "batch",
-    "bind moved",
-    "bind moved attacking",
-    "bind moved attacking player",
-    "bind result",
-    "caller frame",
-    "captured activation",
-    "cascade exiled",
-    "spell mana value limit",
-    "cast choices",
-    "cycling",
-    "quota type",
-    "cast from exile",
-    "cast from hand",
-    "cast from graveyard",
-    "exile instants and sorceries",
-    "cast from library",
-    "cast predicate",
-    "cast owner",
-    "cards to exile remaining",
-    "choice",
-    "copy entry counters",
-    CHOSEN_INSTRUCTION,
-    "chosen object",
-    "commit completion event",
-    "contribution",
-    "controller",
-    "copy definition",
-    "copy overrides faces",
-    "copy exceptions",
-    "spell being copied",
-    "stack object being copied",
-    "ordered copy recipients",
-    "remaining copy recipients",
-    "copy front face",
-    "counter on decline",
-    "counter placement",
-    "counter recipient",
-    "counters remaining",
-    "creatures chosen to tap",
-    "permanent chosen for counter removal",
-    "create tokens",
-    "created",
-    "current characteristics",
-    "damage",
-    "damage source",
-    "damage target",
-    "damaged",
-    "damaged player",
-    "discard from hand",
-    "draw",
-    "mill",
-    "begin extra turn",
-    "discards remaining",
-    "effect execution",
-    "end batch",
-    "end the turn",
-    "attacked defender",
-    "entering card",
-    "entering definition",
-    "enters attached to",
-    "enters blocking",
-    "enters back face up",
-    "enters face down",
-    "enters tapped",
-    "enters transformed",
-    "entry X",
-    "entry controller",
-    "entry cast from",
-    "creature type choice",
-    "chosen creature type",
-    "entry counters",
-    "riot choices remaining",
-    "entry modifications",
-    "entry choice",
-    "chosen on entry",
-    "event",
-    "event ordinal",
-    "excess damage",
-    "DamageEvent::Amount",
-    "excluded",
-    "execution holder",
-    "exiled with",
-    "finish ability",
-    "finish spell",
-    "finish state-based actions",
-    "grant index",
-    "grantor",
-    "harmonize tap",
-    "face-up pile",
-    "first pile",
-    "second pile",
-    "revealed library cards",
-    "unassigned permanents",
-    "face-down pile size",
-    "if declined",
-    "discard cost",
-    "if none selected",
-    "if paid",
-    "inherited definition",
-    "inspected",
-    "instructions",
-    "iteration instructions",
-    KEPT_ON_TOP,
-    "last known attacking",
-    "last known characteristics",
-    "last known creature",
-    "last known in combat",
-    "last known land",
-    "last known tapped",
-    "last known saddled",
-    "last known entered this turn",
-    "last known attachment",
-    "last known definition",
-    "last known spell",
-    "last known spell profile",
-    "last known spell X",
-    "last known kicker",
-    "sacrifice at next cleanup",
-    "legend group",
-    "legends kept",
-    "library end",
-    "library order",
-    "life change",
-    "life lost this way",
-    "life paid",
-    "linked exile",
-    "linked return",
-    "linked source",
-    "meld component",
-    "mana spent",
-    "spending option",
-    "cost sacrifice",
-    "maximum total mana value",
-    "remaining total mana value",
-    "one card per slot, slots",
-    "maximum total power",
-    "may copy",
-    CHOSEN_MODES,
-    "mode",
-    "moved",
-    "moving object",
-    "named search",
-    "inherited target",
-    "new target",
-    "normal combat damage",
-    "once each turn ability",
-    "once each turn source",
-    "optional",
-    "ordered prefix",
-    "paid activation",
-    "paid announcement",
-    "resume discard payment",
-    "discard cause",
-    "discard controller",
-    "resolving controller",
-    "discard source",
-    "shuffle library after move",
-    "countered by",
-    "paid by",
-    "paid source",
-    "turn face up",
-    "take companion",
-    "paid spell",
-    "pay casting costs",
-    "payer",
-    "placed on bottom",
-    "placement",
-    "pre-event object",
-    "combat damage source",
-    "another damage step",
-    "first-strike participant",
-    "minimum assignment",
-    "last blocker",
-    "assigned combat damage",
-    "remaining",
-    "remaining instructions",
-    "remaining iteration subjects",
-    "remaining payment",
-    "remaining target",
-    "replacement",
-    "replacement option",
-    "replacement source",
-    "retarget",
-    "retargeted stack object",
-    "return",
-    "returns remaining",
-    "sacrificed object",
-    "sacrifices remaining",
-    "sacrificing player",
-    "exploiter",
-    "saved decision",
-    "selected",
-    "selected for discard",
-    "selected for graveyard",
-    "selected so far",
-    "selection",
-    "selection domain",
-    "selection limits",
-    "snapshot",
-    "source after cost",
-    "source transforms",
-    "spell",
-    "target",
-    "target clauses",
-    "target divisions",
-    "target eligibility",
-    "this way",
-    "token definition",
-    "added token definition",
-    "added tokens",
-    "triggering player",
-    "turn action",
-    "zone move",
-    "resume payment after its costs",
-    "delve",
-    "choose the next conniver",
-    "still to connive",
-    "cast with",
-    "conspire grantor",
-    "casualty grantor",
-];
+#[derive(Clone, Copy)]
+struct ExecutionField {
+    name: &'static str,
+    value: i32,
+}
+
+impl std::fmt::Display for ExecutionField {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name)
+    }
+}
+
+// Keep the catalog and projection on the same spelling. The test below checks
+// every precomputed value against the wire format, including rare return points.
+macro_rules! execution_fields {
+    ($($id:ident, $name:literal, $value:literal;)*
+     @uncatalogued $($other:ident, $text:literal, $hash:literal;)*) => {
+        pub(crate) const EXECUTION_TEXT: &[&str] = &[$(field::$id.name),*];
+        mod field {
+            use super::ExecutionField;
+            $(pub(super) const $id: ExecutionField = ExecutionField { name: $name, value: $value };)*
+            $(pub(super) const $other: ExecutionField = ExecutionField { name: $text, value: $hash };)*
+        }
+
+        #[test]
+        fn execution_field_values_match_the_catalog() {
+            for field in [$(field::$id,)* $(field::$other),*] {
+                assert_eq!(field.value, crate::cards::tokens::name_value(field.name), "{field}");
+            }
+        }
+    };
+}
+
+execution_fields! {
+    X, "X", 1_416_018_423;
+    CONNIVE, "connive", 811_026_396;
+    POWER_AS_IT_LEFT_THE_GRAVEYARD, "power as it left the graveyard", 1_515_549_180;
+    TOUGHNESS_AS_IT_LEFT_THE_GRAVEYARD, "toughness as it left the graveyard", 2_061_292_433;
+    CONNIVING_CREATURE, "conniving creature", 1_509_130_976;
+    ABILITY, "ability", 687_399_194;
+    ACTIVATION_SOURCE, "activation source", 627_959_056;
+    ACCEPTED_INSTRUCTIONS, "accepted instructions", 1_131_403_936;
+    AMASSED, "amassed", 1_421_372_949;
+    CAN_PROLIFERATE, "can proliferate", 1_236_595_475;
+    CARDS_DRAWN_THIS_WAY, "cards drawn this way", 1_171_226_580;
+    PAYMENTS_MADE_THIS_WAY, "payments made this way", 400_286_482;
+    CHOSEN_RESOLUTION_VALUE, "chosen resolution value", 1_651_915_742;
+    CHOSEN_TO_PROLIFERATE, "chosen to proliferate", 1_864_079_695;
+    COUNTERS_REMOVED_THIS_WAY, "counters removed this way", 739_612_772;
+    COUNTERED_THIS_WAY, "countered this way", 1_251_270_980;
+    DESTRUCTION_CAUSE, "destruction cause", 336_786_948;
+    ENTERING_AURA, "entering Aura", 997_343_113;
+    LEGAL_ATTACHMENT, "legal attachment", 1_180_798_175;
+    LIFE_BID_PASSES, "life bid passes", 1_693_471_976;
+    LIFE_BID_TOTALS, "life bid totals", 257_214_430;
+    PENDING_DESTRUCTION, "pending destruction", 791_348_722;
+    PLAYER_COUNTER_PLACEMENT, "player counter placement", 1_200_986_306;
+    PLAYERS_ACCEPTING, "players accepting", 1_056_021_894;
+    REVEALED_CARDS, "revealed cards", 60_802_283;
+    CHOSEN_REVEALED_CARDS, "chosen revealed cards", 1_080_414_221;
+    REVEALED_CHOICES_REMAINING, "revealed choices remaining", 1_426_029_656;
+    CARD_TYPE_TO_CHOOSE, "card type to choose", 793_427_075;
+    CHOSEN_SO_FAR, "chosen so far", 1_868_745_638;
+    CHOSEN_BY_EARLIER_PLAYERS, "chosen by earlier players", 1_399_316_420;
+    PLAYERS_STILL_TO_CHOOSE, "players still to choose", 2_121_124_200;
+    AFTER_SELECTION, "after selection", 58_680_377;
+    APPLIED_REPLACEMENTS, "applied replacements", 286_797_758;
+    ATTACH_TO, "attach to", 1_205_783_538;
+    BATCH, "batch", 672_086_082;
+    BIND_MOVED, "bind moved", 1_610_940_006;
+    BIND_MOVED_ATTACKING, "bind moved attacking", 1_024_383_196;
+    BIND_MOVED_ATTACKING_PLAYER, "bind moved attacking player", 2_057_102_767;
+    BIND_RESULT, "bind result", 68_528_113;
+    CALLER_FRAME, "caller frame", 512_991_507;
+    CAPTURED_ACTIVATION, "captured activation", 259_203_746;
+    CASCADE_EXILED, "cascade exiled", 999_481_238;
+    SPELL_MANA_VALUE_LIMIT, "spell mana value limit", 1_258_357_728;
+    CAST_CHOICES, "cast choices", 1_985_290_549;
+    CYCLING, "cycling", 2_120_832_838;
+    QUOTA_TYPE, "quota type", 990_727_569;
+    CAST_FROM_EXILE, "cast from exile", 60_313_789;
+    CAST_FROM_HAND, "cast from hand", 385_969_815;
+    CAST_FROM_GRAVEYARD, "cast from graveyard", 874_320_271;
+    EXILE_INSTANTS_AND_SORCERIES, "exile instants and sorceries", 2_124_639_223;
+    CAST_FROM_LIBRARY, "cast from library", 1_085_385_024;
+    CAST_PREDICATE, "cast predicate", 1_373_304_680;
+    CAST_OWNER, "cast owner", 303_808_930;
+    CARDS_TO_EXILE_REMAINING, "cards to exile remaining", 1_489_930_007;
+    CHOICE, "choice", 1_676_827_681;
+    COPY_ENTRY_COUNTERS, "copy entry counters", 1_069_870_485;
+    CHOSEN_INSTRUCTION, "chosen instruction", 1_676_167_807;
+    CHOSEN_OBJECT, "chosen object", 973_018_515;
+    COMMIT_COMPLETION_EVENT, "commit completion event", 1_958_049_211;
+    CONTRIBUTION, "contribution", 1_480_204_602;
+    CONTROLLER, "controller", 1_490_102_004;
+    COPY_DEFINITION, "copy definition", 1_332_332_666;
+    COPY_OVERRIDES_FACES, "copy overrides faces", 2_010_541_554;
+    COPY_EXCEPTIONS, "copy exceptions", 977_038_998;
+    SPELL_BEING_COPIED, "spell being copied", 1_356_547_751;
+    STACK_OBJECT_BEING_COPIED, "stack object being copied", 1_461_004_115;
+    ORDERED_COPY_RECIPIENTS, "ordered copy recipients", 1_009_522_817;
+    REMAINING_COPY_RECIPIENTS, "remaining copy recipients", 942_916_965;
+    COPY_FRONT_FACE, "copy front face", 284_157_325;
+    COUNTER_ON_DECLINE, "counter on decline", 358_373_152;
+    COUNTER_PLACEMENT, "counter placement", 1_693_174_707;
+    COUNTER_RECIPIENT, "counter recipient", 1_530_699_146;
+    COUNTERS_REMAINING, "counters remaining", 1_654_644_067;
+    CREATURES_CHOSEN_TO_TAP, "creatures chosen to tap", 1_792_742_496;
+    PERMANENT_CHOSEN_FOR_COUNTER_REMOVAL, "permanent chosen for counter removal", 1_618_368_386;
+    CREATE_TOKENS, "create tokens", 778_320_601;
+    CREATED, "created", 136_528_616;
+    CURRENT_CHARACTERISTICS, "current characteristics", 1_843_583_266;
+    DAMAGE, "damage", 1_841_585_586;
+    DAMAGE_SOURCE, "damage source", 1_657_327_564;
+    DAMAGE_TARGET, "damage target", 1_963_797_481;
+    DAMAGED, "damaged", 822_073_886;
+    DAMAGED_PLAYER, "damaged player", 1_604_928_483;
+    DISCARD_FROM_HAND, "discard from hand", 546_424_192;
+    DRAW, "draw", 1_510_210_239;
+    MILL, "mill", 2_145_892_915;
+    BEGIN_EXTRA_TURN, "begin extra turn", 1_002_546_514;
+    DISCARDS_REMAINING, "discards remaining", 230_249_988;
+    EFFECT_EXECUTION, "effect execution", 1_051_013_090;
+    END_BATCH, "end batch", 1_158_243_276;
+    END_THE_TURN, "end the turn", 1_469_538_377;
+    ATTACKED_DEFENDER, "attacked defender", 77_088_198;
+    ENTERING_CARD, "entering card", 704_694_794;
+    ENTERING_DEFINITION, "entering definition", 1_347_440_180;
+    ENTERS_ATTACHED_TO, "enters attached to", 1_018_646_517;
+    ENTERS_BLOCKING, "enters blocking", 1_470_779_636;
+    ENTERS_BACK_FACE_UP, "enters back face up", 1_865_255_980;
+    ENTERS_FACE_DOWN, "enters face down", 2_123_497_937;
+    ENTERS_TAPPED, "enters tapped", 1_056_554_125;
+    ENTERS_TRANSFORMED, "enters transformed", 1_613_979_499;
+    ENTRY_X, "entry X", 1_911_424_623;
+    ENTRY_CONTROLLER, "entry controller", 1_697_464_720;
+    ENTRY_CAST_FROM, "entry cast from", 125_583_671;
+    CREATURE_TYPE_CHOICE, "creature type choice", 1_698_501_689;
+    CHOSEN_CREATURE_TYPE, "chosen creature type", 1_918_039_437;
+    ENTRY_COUNTERS, "entry counters", 1_097_446_062;
+    RIOT_CHOICES_REMAINING, "riot choices remaining", 1_267_328_888;
+    ENTRY_MODIFICATIONS, "entry modifications", 872_976_224;
+    ENTRY_CHOICE, "entry choice", 1_109_138_806;
+    CHOSEN_ON_ENTRY, "chosen on entry", 120_372_457;
+    EVENT, "event", 2_081_010_413;
+    EVENT_ORDINAL, "event ordinal", 67_256_667;
+    EXCESS_DAMAGE, "excess damage", 175_437_631;
+    DAMAGEEVENT_AMOUNT, "DamageEvent::Amount", 1_537_435_414;
+    EXCLUDED, "excluded", 2_096_275_163;
+    EXECUTION_HOLDER, "execution holder", 2_101_849_078;
+    EXILED_WITH, "exiled with", 2_025_131_488;
+    FINISH_ABILITY, "finish ability", 675_027_272;
+    FINISH_SPELL, "finish spell", 2_114_043_914;
+    FINISH_STATE_BASED_ACTIONS, "finish state-based actions", 1_283_992_189;
+    GRANT_INDEX, "grant index", 2_134_150_561;
+    GRANTOR, "grantor", 659_121_847;
+    HARMONIZE_TAP, "harmonize tap", 1_798_441_349;
+    FACE_UP_PILE, "face-up pile", 1_217_692_922;
+    FIRST_PILE, "first pile", 1_378_798_877;
+    SECOND_PILE, "second pile", 2_040_031_840;
+    REVEALED_LIBRARY_CARDS, "revealed library cards", 364_958_569;
+    UNASSIGNED_PERMANENTS, "unassigned permanents", 1_336_705_049;
+    FACE_DOWN_PILE_SIZE, "face-down pile size", 894_763_339;
+    IF_DECLINED, "if declined", 1_836_063_412;
+    DISCARD_COST, "discard cost", 849_022_575;
+    IF_NONE_SELECTED, "if none selected", 500_517_468;
+    IF_PAID, "if paid", 1_104_236_141;
+    INHERITED_DEFINITION, "inherited definition", 120_505_360;
+    INSPECTED, "inspected", 1_810_257_133;
+    INSTRUCTIONS, "instructions", 1_814_839_660;
+    ITERATION_INSTRUCTIONS, "iteration instructions", 1_591_582_524;
+    KEPT_ON_TOP, "kept on top", 1_358_880_866;
+    LAST_KNOWN_ATTACKING, "last known attacking", 291_356_214;
+    LAST_KNOWN_CHARACTERISTICS, "last known characteristics", 275_208_217;
+    LAST_KNOWN_CREATURE, "last known creature", 485_536_019;
+    LAST_KNOWN_IN_COMBAT, "last known in combat", 362_194_292;
+    LAST_KNOWN_LAND, "last known land", 1_296_186_920;
+    LAST_KNOWN_TAPPED, "last known tapped", 1_123_505_023;
+    LAST_KNOWN_SADDLED, "last known saddled", 1_685_521_732;
+    LAST_KNOWN_ENTERED_THIS_TURN, "last known entered this turn", 1_538_641_806;
+    LAST_KNOWN_ATTACHMENT, "last known attachment", 350_068_897;
+    LAST_KNOWN_DEFINITION, "last known definition", 852_200_331;
+    LAST_KNOWN_SPELL, "last known spell", 1_342_248_655;
+    LAST_KNOWN_SPELL_PROFILE, "last known spell profile", 1_585_884_021;
+    LAST_KNOWN_SPELL_X, "last known spell X", 1_585_135_825;
+    LAST_KNOWN_KICKER, "last known kicker", 866_802_889;
+    SACRIFICE_AT_NEXT_CLEANUP, "sacrifice at next cleanup", 2_055_918_412;
+    LEGEND_GROUP, "legend group", 938_699_282;
+    LEGENDS_KEPT, "legends kept", 2_049_538_763;
+    LIBRARY_END, "library end", 399_465_666;
+    LIBRARY_ORDER, "library order", 416_184_193;
+    LIFE_CHANGE, "life change", 449_538_432;
+    LIFE_LOST_THIS_WAY, "life lost this way", 128_606_339;
+    LIFE_PAID, "life paid", 826_230_075;
+    LINKED_EXILE, "linked exile", 829_105_856;
+    LINKED_RETURN, "linked return", 980_134_413;
+    LINKED_SOURCE, "linked source", 817_497_472;
+    MELD_COMPONENT, "meld component", 1_161_088_071;
+    MANA_SPENT, "mana spent", 200_555_410;
+    SPENDING_OPTION, "spending option", 688_047_778;
+    COST_SACRIFICE, "cost sacrifice", 548_174_427;
+    MAXIMUM_TOTAL_MANA_VALUE, "maximum total mana value", 1_961_896_528;
+    REMAINING_TOTAL_MANA_VALUE, "remaining total mana value", 261_058_109;
+    ONE_CARD_PER_SLOT_SLOTS, "one card per slot, slots", 892_143_337;
+    MAXIMUM_TOTAL_POWER, "maximum total power", 201_847_237;
+    MAY_COPY, "may copy", 1_426_132_161;
+    CHOSEN_MODES, "chosen modes", 1_573_880_061;
+    MODE, "mode", 758_274_956;
+    MOVED, "moved", 1_318_186_577;
+    MOVING_OBJECT, "moving object", 1_339_559_140;
+    NAMED_SEARCH, "named search", 1_482_568_625;
+    INHERITED_TARGET, "inherited target", 1_626_979_872;
+    NEW_TARGET, "new target", 936_106_148;
+    NORMAL_COMBAT_DAMAGE, "normal combat damage", 1_348_895_604;
+    ONCE_EACH_TURN_ABILITY, "once each turn ability", 567_946_088;
+    ONCE_EACH_TURN_SOURCE, "once each turn source", 257_733_169;
+    OPTIONAL, "optional", 214_280_224;
+    ORDERED_PREFIX, "ordered prefix", 2_088_504_136;
+    PAID_ACTIVATION, "paid activation", 367_232_875;
+    PAID_ANNOUNCEMENT, "paid announcement", 320_502_079;
+    RESUME_DISCARD_PAYMENT, "resume discard payment", 1_376_729_180;
+    DISCARD_CAUSE, "discard cause", 461_056_160;
+    DISCARD_CONTROLLER, "discard controller", 594_406_261;
+    RESOLVING_CONTROLLER, "resolving controller", 2_087_038_947;
+    DISCARD_SOURCE, "discard source", 2_090_931_957;
+    SHUFFLE_LIBRARY_AFTER_MOVE, "shuffle library after move", 525_586_047;
+    COUNTERED_BY, "countered by", 1_350_019_195;
+    PAID_BY, "paid by", 672_119_637;
+    PAID_SOURCE, "paid source", 1_904_956_607;
+    TURN_FACE_UP, "turn face up", 57_314_913;
+    TAKE_COMPANION, "take companion", 2_125_495_068;
+    PAID_SPELL, "paid spell", 1_038_706_772;
+    PAY_CASTING_COSTS, "pay casting costs", 436_156_142;
+    PAYER, "payer", 894_201_549;
+    PLACED_ON_BOTTOM, "placed on bottom", 472_569_541;
+    PLACEMENT, "placement", 2_110_913_539;
+    PRE_EVENT_OBJECT, "pre-event object", 436_258_701;
+    COMBAT_DAMAGE_SOURCE, "combat damage source", 1_877_961_499;
+    ANOTHER_DAMAGE_STEP, "another damage step", 457_402_328;
+    FIRST_STRIKE_PARTICIPANT, "first-strike participant", 2_102_834_135;
+    MINIMUM_ASSIGNMENT, "minimum assignment", 30_696_166;
+    LAST_BLOCKER, "last blocker", 497_586_067;
+    ASSIGNED_COMBAT_DAMAGE, "assigned combat damage", 363_407_067;
+    REMAINING, "remaining", 93_778_303;
+    REMAINING_INSTRUCTIONS, "remaining instructions", 1_118_020_988;
+    REMAINING_ITERATION_SUBJECTS, "remaining iteration subjects", 700_894_380;
+    REMAINING_PAYMENT, "remaining payment", 513_060_930;
+    REMAINING_TARGET, "remaining target", 699_643_464;
+    REPLACEMENT, "replacement", 1_495_880_582;
+    REPLACEMENT_OPTION, "replacement option", 823_916_392;
+    REPLACEMENT_SOURCE, "replacement source", 1_830_729_329;
+    RETARGET, "retarget", 1_270_396_411;
+    RETARGETED_STACK_OBJECT, "retargeted stack object", 261_490_605;
+    RETURN, "return", 1_413_446_917;
+    RETURNS_REMAINING, "returns remaining", 1_450_512_911;
+    SACRIFICED_OBJECT, "sacrificed object", 1_305_105_883;
+    SACRIFICES_REMAINING, "sacrifices remaining", 1_821_725_106;
+    SACRIFICING_PLAYER, "sacrificing player", 630_667_238;
+    EXPLOITER, "exploiter", 138_129_775;
+    SAVED_DECISION, "saved decision", 1_381_462_770;
+    SELECTED, "selected", 981_281_525;
+    SELECTED_FOR_DISCARD, "selected for discard", 1_898_573_872;
+    SELECTED_FOR_GRAVEYARD, "selected for graveyard", 92_509_674;
+    SELECTED_SO_FAR, "selected so far", 644_754_180;
+    SELECTION, "selection", 1_653_876_681;
+    SELECTION_DOMAIN, "selection domain", 2_024_829_995;
+    SELECTION_LIMITS, "selection limits", 94_613_034;
+    SNAPSHOT, "snapshot", 529_405_485;
+    SOURCE_AFTER_COST, "source after cost", 1_248_424_556;
+    SOURCE_TRANSFORMS, "source transforms", 980_167_927;
+    SPELL, "spell", 276_576_197;
+    TARGET, "target", 1_435_709_439;
+    TARGET_CLAUSES, "target clauses", 1_787_582_750;
+    TARGET_DIVISIONS, "target divisions", 536_753_211;
+    TARGET_ELIGIBILITY, "target eligibility", 783_934_009;
+    THIS_WAY, "this way", 1_919_055_770;
+    TOKEN_DEFINITION, "token definition", 1_401_054_199;
+    ADDED_TOKEN_DEFINITION, "added token definition", 635_172_815;
+    ADDED_TOKENS, "added tokens", 632_852_821;
+    TRIGGERING_PLAYER, "triggering player", 1_064_204_930;
+    TURN_ACTION, "turn action", 160_466_498;
+    ZONE_MOVE, "zone move", 1_496_800_004;
+    RESUME_PAYMENT_AFTER_ITS_COSTS, "resume payment after its costs", 1_422_211_860;
+    DELVE, "delve", 1_050_698_786;
+    CHOOSE_THE_NEXT_CONNIVER, "choose the next conniver", 1_571_216_428;
+    STILL_TO_CONNIVE, "still to connive", 1_417_995_020;
+    CAST_WITH, "cast with", 156_978_266;
+    CONSPIRE_GRANTOR, "conspire grantor", 1_083_936_172;
+    CASUALTY_GRANTOR, "casualty grantor", 1_425_093_643;
+
+    // Keep these existing emissions outside the catalog and subject to the
+    // same registration assertion until the vocabulary changes.
+    @uncatalogued
+    GIFT_RECIPIENT, "gift recipient", 6_776_687;
+    EXHAUST, "exhaust", 1_889_181_533;
+    EMERGE_SACRIFICE, "emerge sacrifice", 1_780_721_448;
+    CANT_BE_REGENERATED, "can't be regenerated", 1_440_999_723;
+    LINKED_CHAMPION, "linked champion", 399_775_843;
+    COUNTERS_MOVED_THIS_WAY, "counters moved this way", 783_780_741;
+}
 
 /// The text products of a walk: every fact in `name: value` form for the LLM
 /// view, and the plain-language pending summaries Academy shows.
@@ -456,16 +492,15 @@ impl<'a> Projection<'a> {
     /// values delimit themselves, so no tuple wrapper is needed. The first
     /// fact opens the occurrence with a marker that separates it from the
     /// frame's captured program, which shares the fact id.
-    fn field<T: Serialize + ExecutionNote>(&mut self, name: &'static str, value: &T) {
-        self.field_tokens(name, value);
-        self.note(|| format!("{name}: {}", value.note()));
+    fn field<T: Serialize + ExecutionNote>(&mut self, name: ExecutionField, value: &T) {
+        self.field_with_note(name, value, || value.note());
     }
 
     /// [`Self::field`] for words the value cannot own: an anonymous tuple, or
     /// text naming a visible reference.
     fn field_with_note<T: Serialize>(
         &mut self,
-        name: &'static str,
+        name: ExecutionField,
         value: &T,
         note: impl FnOnce() -> String,
     ) {
@@ -473,23 +508,31 @@ impl<'a> Projection<'a> {
         self.note(|| format!("{name}: {}", note()));
     }
 
-    fn field_tokens<T: Serialize>(&mut self, name: &'static str, value: &T) {
+    fn field_tokens<T: Serialize>(&mut self, name: ExecutionField, value: &T) {
         self.field_name(name);
         self.tokens
             .append_rules(value)
             .expect("projected rules tokens");
     }
 
-    fn field_name(&mut self, name: &'static str) {
+    fn text_field(&mut self, name: ExecutionField, text: ExecutionField) {
+        self.field_name(name);
+        self.tokens.append_static_text(text.value);
+        self.note(|| format!("{name}: {text}"));
+    }
+
+    fn field_name(&mut self, field: ExecutionField) {
+        let name = field.name;
         debug_assert!(
             EXECUTION_TEXT.contains(&name),
             "unregistered execution field: {name}"
         );
         if !self.started {
+            self.tokens.reserve(16);
             self.started = true;
-            self.field("effect execution", &true);
+            self.field(field::EFFECT_EXECUTION, &true);
         }
-        self.tokens.append_static_text(name);
+        self.tokens.append_static_text(field.value);
     }
 
     fn reference_slot(&mut self, reference: VisibleReference) -> usize {
@@ -503,7 +546,7 @@ impl<'a> Projection<'a> {
             })
     }
 
-    fn reference(&mut self, name: &'static str, reference: VisibleReference) {
+    fn reference(&mut self, name: ExecutionField, reference: VisibleReference) {
         let slot = self.reference_slot(reference);
         self.field(name, &slot);
         self.note(|| format!("{name}: E{slot}"));
@@ -523,15 +566,15 @@ impl<'a> Projection<'a> {
             .unwrap_or_else(|| "an unrevealed object".into())
     }
 
-    fn object(&mut self, name: &'static str, object: ObjectId) {
+    fn object(&mut self, name: ExecutionField, object: ObjectId) {
         self.reference(name, self.visible.reference(object));
         self.retained_object(object);
     }
 
     fn once_each_turn(&mut self, key: Option<crate::state::ability::AbilityKey>) {
         if let Some(key) = key {
-            self.object("once each turn source", key.source);
-            self.field("once each turn ability", &key.slot.index());
+            self.object(field::ONCE_EACH_TURN_SOURCE, key.source);
+            self.field(field::ONCE_EACH_TURN_ABILITY, &key.slot.index());
         }
     }
 
@@ -574,7 +617,7 @@ impl<'a> Projection<'a> {
                 }) {
                     self.division(ability.targets(), ability.target_divisions());
                     for target in ability.targets() {
-                        self.target("target", *target);
+                        self.target(field::TARGET, *target);
                     }
                 }
             }
@@ -595,10 +638,10 @@ impl<'a> Projection<'a> {
     /// trigger reading "that spell" will see after it is countered.
     fn spell_lki(&mut self, spell: &SpellLki) {
         let definition = VisibleReference::definition(Some(spell.definition_id));
-        self.reference("pre-event object", definition);
-        self.field("last known definition", &spell.definition_id);
+        self.reference(field::PRE_EVENT_OBJECT, definition);
+        self.field(field::LAST_KNOWN_DEFINITION, &spell.definition_id);
         self.field_with_note(
-            "last known spell",
+            field::LAST_KNOWN_SPELL,
             &(spell.mana_value, &spell.colors, spell.spent.total()),
             || {
                 format!(
@@ -610,10 +653,10 @@ impl<'a> Projection<'a> {
             },
         );
         if spell.x != 0 {
-            self.field("last known spell X", &spell.x);
+            self.field(field::LAST_KNOWN_SPELL_X, &spell.x);
         }
         if !spell.profile.is_front() {
-            self.field("last known spell profile", &spell.profile);
+            self.field(field::LAST_KNOWN_SPELL_PROFILE, &spell.profile);
         }
         let game = self.visible.game;
         self.summary(|| {
@@ -636,27 +679,27 @@ impl<'a> Projection<'a> {
 
     fn copiable_spell(&mut self, copy: &CopiableSpell) {
         let spell = &copy.spell;
-        self.field("X", &spell.x);
+        self.field(field::X, &spell.x);
         self.field(
-            "last known kicker",
+            field::LAST_KNOWN_KICKER,
             &spell.announced_costs.has_optional_additional_cost(),
         );
         if spell.flash_cleanup_sacrifice {
-            self.field("sacrifice at next cleanup", &true);
+            self.field(field::SACRIFICE_AT_NEXT_CLEANUP, &true);
         }
         if let Some(recipient) = spell.gift_recipient {
-            self.field("gift recipient", &recipient);
+            self.field(field::GIFT_RECIPIENT, &recipient);
         }
         self.spell_modes(&spell.chosen_modes);
         self.division(&spell.answers.chosen, &spell.answers.divisions);
-        self.field("target clauses", &spell.answers.clauses);
+        self.field(field::TARGET_CLAUSES, &spell.answers.clauses);
         for target in &spell.answers.chosen {
-            self.target("target", *target);
+            self.target(field::TARGET, *target);
         }
     }
 
     /// An attachment names its object, or the enchanted player's seat.
-    fn attachment(&mut self, name: &'static str, attachment: AttachmentTarget) {
+    fn attachment(&mut self, name: ExecutionField, attachment: AttachmentTarget) {
         self.attachment_reference(name, attachment);
         if let Some(object) = attachment.object() {
             self.retained_object(object);
@@ -664,7 +707,7 @@ impl<'a> Projection<'a> {
     }
 
     /// An attachment's reference without retaining its object.
-    fn attachment_reference(&mut self, name: &'static str, attachment: AttachmentTarget) {
+    fn attachment_reference(&mut self, name: ExecutionField, attachment: AttachmentTarget) {
         let reference = match attachment {
             AttachmentTarget::Permanent(object) | AttachmentTarget::Card(object) => {
                 self.visible.reference(object)
@@ -674,15 +717,15 @@ impl<'a> Projection<'a> {
         self.reference(name, reference);
     }
 
-    fn object_id(&mut self, name: &'static str, object_id: ObjectId) {
+    fn object_id(&mut self, name: ExecutionField, object_id: ObjectId) {
         self.reference(name, self.visible.object_reference(object_id));
     }
 
-    fn target(&mut self, name: &'static str, target: Target) {
+    fn target(&mut self, name: ExecutionField, target: Target) {
         self.reference(name, self.visible.target(target).reference);
     }
 
-    fn objects(&mut self, name: &'static str, objects: &[ObjectId]) {
+    fn objects(&mut self, name: ExecutionField, objects: &[ObjectId]) {
         if objects.is_empty() {
             return;
         }
@@ -703,7 +746,7 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn object_ids(&mut self, name: &'static str, object_ids: &[ObjectId]) {
+    fn object_ids(&mut self, name: ExecutionField, object_ids: &[ObjectId]) {
         if object_ids.is_empty() {
             return;
         }
@@ -721,7 +764,7 @@ impl<'a> Projection<'a> {
         self.object_id_fields(name, object_ids);
     }
 
-    fn object_id_fields(&mut self, name: &'static str, object_ids: &[ObjectId]) {
+    fn object_id_fields(&mut self, name: ExecutionField, object_ids: &[ObjectId]) {
         if object_ids.is_empty() {
             return;
         }
@@ -731,7 +774,7 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn effects(&mut self, name: &'static str, effects: &[Effect]) {
+    fn effects(&mut self, name: ExecutionField, effects: &[Effect]) {
         if !effects.is_empty() {
             if let Some(text) = &mut self.text {
                 let description = format!("{name}: {}", effects_description(effects));
@@ -745,15 +788,15 @@ impl<'a> Projection<'a> {
     fn decision_instructions(&mut self, decision: &Decision) {
         for (branch, effects) in decision.instructions() {
             let label = match branch {
-                DecisionBranch::Chosen => CHOSEN_INSTRUCTION,
-                DecisionBranch::Selected => "after selection",
-                DecisionBranch::NoneSelected => "if none selected",
-                DecisionBranch::Paid => "if paid",
-                DecisionBranch::Declined => "if declined",
-                DecisionBranch::Accepted => "accepted instructions",
+                DecisionBranch::Chosen => field::CHOSEN_INSTRUCTION,
+                DecisionBranch::Selected => field::AFTER_SELECTION,
+                DecisionBranch::NoneSelected => field::IF_NONE_SELECTED,
+                DecisionBranch::Paid => field::IF_PAID,
+                DecisionBranch::Declined => field::IF_DECLINED,
+                DecisionBranch::Accepted => field::ACCEPTED_INSTRUCTIONS,
                 DecisionBranch::Mode(index) => {
-                    self.field("mode", &index);
-                    "instructions"
+                    self.field(field::MODE, &index);
+                    field::INSTRUCTIONS
                 }
             };
             self.effects(label, effects);
@@ -772,7 +815,7 @@ impl<'a> Projection<'a> {
         // join that holder even for focus-free choices with no source/targets,
         // so continuation-to-action context can read the retained program.
         self.reference(
-            "execution holder",
+            field::EXECUTION_HOLDER,
             VisibleReference::player(frame.controller),
         );
         let tokens = self.tokens.into_rules_tokens();
@@ -793,44 +836,50 @@ impl<'a> Projection<'a> {
         // A standalone root frame returning to priority retains nothing.
         match completion {
             FrameCompletion::Priority => {}
-            FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
-            FrameCompletion::TakeCompanion(card) => {
-                self.object_id("take companion", self.visible.game.state.object_of(*card))
-            }
+            FrameCompletion::TurnFaceUp(object) => self.object_id(field::TURN_FACE_UP, *object),
+            FrameCompletion::TakeCompanion(card) => self.object_id(
+                field::TAKE_COMPANION,
+                self.visible.game.state.object_of(*card),
+            ),
             FrameCompletion::Continue | FrameCompletion::PlayLand { .. } => {
-                self.field("return", &"turn action")
+                self.text_field(field::RETURN, field::TURN_ACTION)
             }
             FrameCompletion::EndTurn => {
                 self.summary(|| {
                     "The turn is ending. Cleanup follows the state-based actions.".into()
                 });
-                self.field("return", &"end the turn");
+                self.text_field(field::RETURN, field::END_THE_TURN);
             }
             FrameCompletion::StateBased { next } => {
                 self.summary(|| "Finish the pending state-based actions before priority.".into());
-                self.field("return", &"finish state-based actions");
+                self.text_field(field::RETURN, field::FINISH_STATE_BASED_ACTIONS);
                 self.completion(next)?;
             }
             FrameCompletion::Connive { remaining, .. } => {
-                self.objects("still to connive", remaining);
+                self.objects(field::STILL_TO_CONNIVE, remaining);
             }
             FrameCompletion::Frame(_)
             | FrameCompletion::Selection(_)
             | FrameCompletion::Pass(_)
-            | FrameCompletion::ResolutionPayment(_) => self.field("return", &"caller frame"),
-            FrameCompletion::Decision(_) => self.field("return", &"saved decision"),
+            | FrameCompletion::ResolutionPayment(_) => {
+                self.text_field(field::RETURN, field::CALLER_FRAME)
+            }
+            FrameCompletion::Decision(_) => self.text_field(field::RETURN, field::SAVED_DECISION),
             FrameCompletion::ManaOutput(output) => {
                 self.summary(|| "Produce the mana after the remaining costs.".into());
-                self.field("return", &"paid activation");
-                self.field("payer", &output.player);
+                self.text_field(field::RETURN, field::PAID_ACTIVATION);
+                self.field(field::PAYER, &output.player);
                 if let Some(source) = output.source {
-                    self.object_id("activation source", source);
+                    self.object_id(field::ACTIVATION_SOURCE, source);
                 }
                 if let Some(chosen) = &output.chosen {
-                    self.field("entry choice", chosen.as_ref());
+                    self.field(field::ENTRY_CHOICE, chosen.as_ref());
                 }
-                self.effects("captured activation", std::slice::from_ref(&output.output));
-                self.effects("remaining instructions", &output.suffix);
+                self.effects(
+                    field::CAPTURED_ACTIVATION,
+                    std::slice::from_ref(&output.output),
+                );
+                self.effects(field::REMAINING_INSTRUCTIONS, &output.suffix);
             }
             FrameCompletion::Event { event, .. } => {
                 self.summary(|| {
@@ -839,7 +888,7 @@ impl<'a> Projection<'a> {
                         completion_event_words(event)
                     )
                 });
-                self.field("return", &"commit completion event");
+                self.text_field(field::RETURN, field::COMMIT_COMPLETION_EVENT);
                 // These are precisely the operation events retained by
                 // complete_with_event, not arbitrary serialized game events.
                 match event {
@@ -849,7 +898,7 @@ impl<'a> Projection<'a> {
                     | GameEvent::Connived { player }
                     | GameEvent::Investigated { player }
                     | GameEvent::LibrarySearched { player } => {
-                        self.field_with_note("event", event, || {
+                        self.field_with_note(field::EVENT, event, || {
                             format!("{} by {}", completion_event_words(event), player.note())
                         });
                     }
@@ -857,26 +906,26 @@ impl<'a> Projection<'a> {
                 }
             }
             FrameCompletion::Ability(id) => {
-                self.field("return", &"finish ability");
-                self.target("ability", Target::StackAbility(*id));
+                self.text_field(field::RETURN, field::FINISH_ABILITY);
+                self.target(field::ABILITY, Target::StackAbility(*id));
             }
             FrameCompletion::Spell {
                 object: object_id,
                 attach_to,
             } => {
-                self.field("return", &"finish spell");
-                self.object_id("spell", *object_id);
+                self.text_field(field::RETURN, field::FINISH_SPELL);
+                self.object_id(field::SPELL, *object_id);
                 if let Some(attachment) = attach_to {
-                    self.attachment("attach to", *attachment);
+                    self.attachment(field::ATTACH_TO, *attachment);
                 }
             }
             FrameCompletion::DiscardDuringResolution(_) => {
-                self.field("return", &"resume discard payment")
+                self.text_field(field::RETURN, field::RESUME_DISCARD_PAYMENT)
             }
             FrameCompletion::CostStep { payment, delve } => {
-                self.field("return", &"resume payment after its costs");
+                self.text_field(field::RETURN, field::RESUME_PAYMENT_AFTER_ITS_COSTS);
                 if let Some(object) = delve {
-                    self.object_id("delve", *object);
+                    self.object_id(field::DELVE, *object);
                 }
                 self.announced_receipt(payment)?;
                 self.payment(payment)?;
@@ -887,8 +936,8 @@ impl<'a> Projection<'a> {
                 if !payment.receipt.is_empty() {
                     self.announced_receipt(payment)?;
                 }
-                self.field("return", &"paid announcement");
-                self.field("payer", player);
+                self.text_field(field::RETURN, field::PAID_ANNOUNCEMENT);
+                self.field(field::PAYER, player);
                 self.payment(payment)?;
             }
             FrameCompletion::Activated {
@@ -898,29 +947,29 @@ impl<'a> Projection<'a> {
                 exhaust,
             } => {
                 self.paid_summary();
-                self.field("return", &"paid activation");
+                self.text_field(field::RETURN, field::PAID_ACTIVATION);
                 if *cycling {
-                    self.field("cycling", cycling);
+                    self.field(field::CYCLING, cycling);
                 }
                 if *exhaust {
-                    self.field("exhaust", exhaust);
+                    self.field(field::EXHAUST, exhaust);
                 }
-                self.object("activation source", ability.source_object());
-                self.field("controller", &ability.controller);
-                self.field("ability", &ability.ability_index);
-                self.field("X", &ability.x);
-                self.field("source transforms", &ability.source_transforms);
-                self.field("inherited definition", &ability.inherited_from);
-                self.effects("captured activation", &ability.effects);
+                self.object(field::ACTIVATION_SOURCE, ability.source_object());
+                self.field(field::CONTROLLER, &ability.controller);
+                self.field(field::ABILITY, &ability.ability_index);
+                self.field(field::X, &ability.x);
+                self.field(field::SOURCE_TRANSFORMS, &ability.source_transforms);
+                self.field(field::INHERITED_DEFINITION, &ability.inherited_from);
+                self.effects(field::CAPTURED_ACTIVATION, &ability.effects);
                 for target in &ability.answers.chosen {
-                    self.target("target", *target);
+                    self.target(field::TARGET, *target);
                 }
                 if let Some(grant) = ability.acquired.and_then(|grant| grant.attachment) {
-                    self.object("grantor", grant.grantor);
-                    self.field("grant index", &grant.index);
+                    self.object(field::GRANTOR, grant.grantor);
+                    self.field(field::GRANT_INDEX, &grant.index);
                 }
                 if let Some(object_id) = source_after_cost {
-                    self.object_id("source after cost", *object_id);
+                    self.object_id(field::SOURCE_AFTER_COST, *object_id);
                 }
             }
         }
@@ -929,9 +978,9 @@ impl<'a> Projection<'a> {
 
     fn spell_modes(&mut self, chosen: &[usize]) {
         if chosen.len() > 1 {
-            self.field(CHOSEN_MODES, &chosen);
+            self.field(field::CHOSEN_MODES, &chosen);
         } else {
-            self.field("mode", &chosen.first());
+            self.field(field::MODE, &chosen.first());
         }
     }
 
@@ -946,7 +995,7 @@ impl<'a> Projection<'a> {
         if !divisions.iter().any(|&amount| amount > 0) {
             return;
         }
-        self.field("target divisions", &divisions);
+        self.field(field::TARGET_DIVISIONS, &divisions);
         let visible = self.visible;
         self.summary(|| division_description(visible, targets, divisions));
     }
@@ -964,8 +1013,8 @@ impl<'a> Projection<'a> {
         for cost in costs.entries() {
             let (label, name, grant) = match cost {
                 AnnouncedCost::Printed { .. } => continue,
-                AnnouncedCost::Casualty(grant) => ("casualty grantor", "Casualty", grant),
-                AnnouncedCost::Conspire(grant) => ("conspire grantor", "Conspire", grant),
+                AnnouncedCost::Casualty(grant) => (field::CASUALTY_GRANTOR, "Casualty", grant),
+                AnnouncedCost::Conspire(grant) => (field::CONSPIRE_GRANTOR, "Conspire", grant),
             };
             self.object(label, grant.source);
             self.summary(|| {
@@ -979,7 +1028,7 @@ impl<'a> Projection<'a> {
         match &payment.operation {
             Operation::Spell { object, cast, .. } => {
                 let spell = self.visible.game.announced_spell(*object)?;
-                self.object_id("paid spell", *object);
+                self.object_id(field::PAID_SPELL, *object);
                 self.cost_grantors(&spell.announced_costs);
                 // Storage keys identify the chosen permission only within the game.
                 // The payment already gives its cost. Project a quota source as a
@@ -987,16 +1036,16 @@ impl<'a> Projection<'a> {
                 // The creature tapped for harmonize is a reference for the same reason.
                 let harmonize = match cast.harmonize {
                     HarmonizeTap::Creature(creature) => {
-                        self.object("harmonize tap", creature);
+                        self.object(field::HARMONIZE_TAP, creature);
                         HarmonizeTap::Unchosen
                     }
                     unpaid => unpaid,
                 };
                 if let Some(permanent) = cast.emerge {
-                    self.object("emerge sacrifice", permanent);
+                    self.object(field::EMERGE_SACRIFICE, permanent);
                 }
                 self.field(
-                    "cast choices",
+                    field::CAST_CHOICES,
                     &CastChoices {
                         route: None,
                         harmonize,
@@ -1012,17 +1061,17 @@ impl<'a> Projection<'a> {
                     ..
                 }) = cast.route
                 {
-                    self.object("grantor", source);
-                    self.field("quota type", &kind);
+                    self.object(field::GRANTOR, source);
+                    self.field(field::QUOTA_TYPE, &kind);
                 }
                 if spell.flash_cleanup_sacrifice {
-                    self.field("sacrifice at next cleanup", &true);
+                    self.field(field::SACRIFICE_AT_NEXT_CLEANUP, &true);
                 }
                 self.spell_modes(&spell.chosen_modes);
-                self.field("target clauses", &spell.answers.clauses);
+                self.field(field::TARGET_CLAUSES, &spell.answers.clauses);
                 self.division(&spell.answers.chosen, &spell.answers.divisions);
                 for target in &spell.answers.chosen {
-                    self.target("target", *target);
+                    self.target(field::TARGET, *target);
                 }
             }
             Operation::Activation {
@@ -1035,17 +1084,17 @@ impl<'a> Projection<'a> {
             } => {
                 match source {
                     ActivationSource::Permanent(id) => {
-                        self.target("paid source", Target::Permanent(*id))
+                        self.target(field::PAID_SOURCE, Target::Permanent(*id))
                     }
                     ActivationSource::Card(card) => {
-                        self.object_id("paid source", self.visible.game.state.object_of(*card))
+                        self.object_id(field::PAID_SOURCE, self.visible.game.state.object_of(*card))
                     }
                 }
-                self.field("ability", ability_index);
-                self.field("X", x);
+                self.field(field::ABILITY, ability_index);
+                self.field(field::X, x);
                 self.activation_answers(chosen_modes, answers);
                 for target in &answers.chosen {
-                    self.target("target", *target);
+                    self.target(field::TARGET, *target);
                 }
             }
         }
@@ -1070,11 +1119,11 @@ impl<'a> Projection<'a> {
             self.mana_spent(spent);
         }
         if spent.life() > 0 {
-            self.field("life paid", &spent.life());
+            self.field(field::LIFE_PAID, &spent.life());
             self.summary(|| format!("Life paid: {}.", spent.life()));
         }
         if let Some(keyword) = spent.cast_keyword() {
-            self.field("cast with", &keyword);
+            self.field(field::CAST_WITH, &keyword);
             self.summary(|| format!("Cast with {}.", keyword.note()));
         }
         let mut shown = shown_contributions(spent, source).peekable();
@@ -1084,10 +1133,10 @@ impl<'a> Projection<'a> {
         let reads_paid = reads_paid();
         for paid in shown {
             let visible = self.visible;
-            self.field_with_note("contribution", &(paid.how, paid.toward), || {
+            self.field_with_note(field::CONTRIBUTION, &(paid.how, paid.toward), || {
                 contribution_phrase(visible, paid, pending)
             });
-            self.reference("paid by", self.visible.reference(paid.object));
+            self.reference(field::PAID_BY, self.visible.reference(paid.object));
             if reads_paid {
                 self.retained_object(paid.object);
             }
@@ -1131,7 +1180,7 @@ impl<'a> Projection<'a> {
 
     fn mana_spent(&mut self, spent: &PaymentReceipt) {
         let facts = ManaSpent::of(spent);
-        self.field("mana spent", &facts);
+        self.field(field::MANA_SPENT, &facts);
         self.summary(|| {
             let mana = mana_description(&Mana {
                 mana: facts.amounts,
@@ -1180,7 +1229,7 @@ impl<'a> Projection<'a> {
             return;
         }
         let reference = self.visible.reference(lki.object);
-        self.reference("pre-event object", reference);
+        self.reference(field::PRE_EVENT_OBJECT, reference);
         // While the exact object still has this view, its ordinary object row
         // and catalog already carry the snapshot. After departure or a changed
         // view, retain the non-identity facts explicitly.
@@ -1191,7 +1240,7 @@ impl<'a> Projection<'a> {
             .as_ref()
             == Some(lki)
         {
-            self.field("snapshot", &"current characteristics");
+            self.text_field(field::SNAPSHOT, field::CURRENT_CHARACTERISTICS);
             return;
         }
         self.summary(|| {
@@ -1214,38 +1263,38 @@ impl<'a> Projection<'a> {
             )
         });
         if lki.was_land() {
-            self.field("last known land", &true);
+            self.field(field::LAST_KNOWN_LAND, &true);
         }
         if lki.was_creature() {
-            self.field("last known creature", &true);
+            self.field(field::LAST_KNOWN_CREATURE, &true);
         }
         if lki.battlefield.attacking {
-            self.field("last known attacking", &true);
+            self.field(field::LAST_KNOWN_ATTACKING, &true);
         }
         if lki.battlefield.in_combat {
-            self.field("last known in combat", &true);
+            self.field(field::LAST_KNOWN_IN_COMBAT, &true);
         }
         if lki.battlefield.tapped {
-            self.field("last known tapped", &true);
+            self.field(field::LAST_KNOWN_TAPPED, &true);
         }
         if lki.saddled {
-            self.field("last known saddled", &true);
+            self.field(field::LAST_KNOWN_SADDLED, &true);
         }
         if lki
             .battlefield
             .entered_this_turn(self.visible.game.state.turn.turn_number)
         {
-            self.field("last known entered this turn", &true);
+            self.field(field::LAST_KNOWN_ENTERED_THIS_TURN, &true);
         }
         if let Some(attached) = lki.attached_to {
-            self.attachment_reference("last known attachment", attached);
+            self.attachment_reference(field::LAST_KNOWN_ATTACHMENT, attached);
         }
-        self.field("last known definition", &lki.definition_id);
+        self.field(field::LAST_KNOWN_DEFINITION, &lki.definition_id);
         if let Some(values) = &lki.copiable {
             self.copiable_values(values, &[], reference.definition.map(CardDefId));
             self.note(|| format!("Last copiable form: {}.", values.definition.name));
         }
-        const FIELD: &str = "last known characteristics";
+        const FIELD: ExecutionField = field::LAST_KNOWN_CHARACTERISTICS;
         if let Some(departure) = departure {
             let encode = || {
                 crate::cards::tokens::rules_tokens(
@@ -1285,7 +1334,10 @@ impl<'a> Projection<'a> {
             .or(values.definition_id)
             .filter(|id| Some(*id) != shown_referenced)
         {
-            self.reference("copy definition", VisibleReference::definition(Some(id)));
+            self.reference(
+                field::COPY_DEFINITION,
+                VisibleReference::definition(Some(id)),
+            );
         }
         if catalog_row.is_none() {
             self.tokens
@@ -1295,12 +1347,12 @@ impl<'a> Projection<'a> {
         if let Some(faces) = values.faces.as_ref().filter(|faces| faces.back_up) {
             let (front, _) = &faces.front;
             self.reference(
-                "copy front face",
+                field::COPY_FRONT_FACE,
                 VisibleReference::definition(Some(*front)),
             );
         }
         if values.copy_overrides_faces {
-            self.field("copy overrides faces", &true);
+            self.field(field::COPY_OVERRIDES_FACES, &true);
         }
         // The full definition already includes the inherited exceptions.
         let inherited = catalog_row
@@ -1308,7 +1360,7 @@ impl<'a> Projection<'a> {
             .map_or(&[][..], |copy| copy.exceptions.as_slice());
         let exceptions: Vec<_> = inherited.iter().chain(extra_exceptions).collect();
         if !exceptions.is_empty() {
-            self.field("copy exceptions", &exceptions);
+            self.field(field::COPY_EXCEPTIONS, &exceptions);
         }
     }
 
@@ -1317,7 +1369,7 @@ impl<'a> Projection<'a> {
         // preserving the same defaults instead of repeating six zero values
         // for every member of a simultaneous token group.
         if let Some(choice) = &entry.chosen {
-            self.field("chosen on entry", choice);
+            self.field(field::CHOSEN_ON_ENTRY, choice);
         }
         if let Some(cause) = entry.discard {
             use crate::flow::proposed_event::DiscardCause;
@@ -1327,62 +1379,62 @@ impl<'a> Projection<'a> {
                 ..
             } = cause
             {
-                self.object("discard source", source);
+                self.object(field::DISCARD_SOURCE, source);
             }
-            self.field("discard cause", &kind);
+            self.field(field::DISCARD_CAUSE, &kind);
             if let Some(player) = controller {
-                self.field("discard controller", &player);
+                self.field(field::DISCARD_CONTROLLER, &player);
             }
         }
         if let Some(reveal) = entry.shuffle_library {
-            self.field("shuffle library after move", &reveal);
+            self.field(field::SHUFFLE_LIBRARY_AFTER_MOVE, &reveal);
         }
         if let Some(end) = entry.library_end {
-            self.field("library end", &end);
+            self.field(field::LIBRARY_END, &end);
         }
         if let Some(zone) = entry.cast_from {
-            self.field("entry cast from", &zone);
+            self.field(field::ENTRY_CAST_FROM, &zone);
         }
         if entry.tapped {
-            self.field("enters tapped", &true);
+            self.field(field::ENTERS_TAPPED, &true);
         }
         if let Some(attacker) = entry.blocked_attacker {
-            self.object("enters blocking", attacker);
+            self.object(field::ENTERS_BLOCKING, attacker);
         }
         if !entry.counters.is_empty() {
             let counters: Vec<_> = entry.counters.iter().collect();
-            self.field("entry counters", &counters);
+            self.field(field::ENTRY_COUNTERS, &counters);
         }
         if let Some(entry) = &entry.entry_modifications {
-            self.field("entry modifications", &entry.modifications);
+            self.field(field::ENTRY_MODIFICATIONS, &entry.modifications);
         }
         if let Some(spell) = entry.spell.as_ref().filter(|spell| spell.x != 0) {
-            self.field("entry X", &spell.x);
+            self.field(field::ENTRY_X, &spell.x);
         }
         if let Some(controller) = entry.controller {
-            self.field("entry controller", &controller);
+            self.field(field::ENTRY_CONTROLLER, &controller);
         }
         if entry.is_face_down() {
-            self.field("enters face down", &true);
+            self.field(field::ENTERS_FACE_DOWN, &true);
         }
         match entry.face {
-            EntryFace::Transformed => self.field("enters transformed", &true),
-            EntryFace::ModalBack => self.field("enters back face up", &true),
+            EntryFace::Transformed => self.field(field::ENTERS_TRANSFORMED, &true),
+            EntryFace::ModalBack => self.field(field::ENTERS_BACK_FACE_UP, &true),
             EntryFace::Front | EntryFace::FaceDown | EntryFace::Melded { .. } => {}
         }
         if let Some(attachment) = entry.attached_to {
-            self.attachment("enters attached to", attachment);
+            self.attachment(field::ENTERS_ATTACHED_TO, attachment);
         }
         if let Some(subject) = entry
             .attack_target
             .and_then(|t| self.visible.game.attack_target_subject(t))
         {
-            self.target("attacked defender", subject);
+            self.target(field::ATTACKED_DEFENDER, subject);
         }
     }
 
     fn batch(&mut self, batch: &EventBatch) {
-        self.field_with_note("batch", &(batch.cursor, batch.events.len()), || {
+        self.field_with_note(field::BATCH, &(batch.cursor, batch.events.len()), || {
             format!(
                 "{} proposed events; {} replacements completed",
                 batch.events.len(),
@@ -1390,7 +1442,7 @@ impl<'a> Projection<'a> {
             )
         });
         for pending in &batch.events {
-            self.field("event ordinal", &pending.ordinal);
+            self.field(field::EVENT_ORDINAL, &pending.ordinal);
             match &pending.event {
                 ProposedEvent::Damage {
                     source,
@@ -1400,20 +1452,20 @@ impl<'a> Projection<'a> {
                     cant_be_prevented,
                 } => {
                     if *cant_be_prevented {
-                        self.field_tokens("damage", &(amount, combat, cant_be_prevented));
+                        self.field_tokens(field::DAMAGE, &(amount, combat, cant_be_prevented));
                         self.note(|| "This damage can’t be prevented".into());
                     } else {
-                        self.field_tokens("damage", &(amount, combat));
+                        self.field_tokens(field::DAMAGE, &(amount, combat));
                     }
                     if let Some(source) = source {
-                        self.object("damage source", *source);
+                        self.object(field::DAMAGE_SOURCE, *source);
                     }
                     match target {
                         ProposedDamageTarget::Player(player) => {
-                            self.field("damaged player", player)
+                            self.field(field::DAMAGED_PLAYER, player)
                         }
                         ProposedDamageTarget::Object(object) => {
-                            self.object("damage target", *object)
+                            self.object(field::DAMAGE_TARGET, *object)
                         }
                     }
                     self.note(|| {
@@ -1430,7 +1482,7 @@ impl<'a> Projection<'a> {
                     ..
                 } => {
                     self.field_with_note(
-                        "player counter placement",
+                        field::PLAYER_COUNTER_PLACEMENT,
                         &(player, kind, delta),
                         || {
                             let counters = counted_counters(*kind, i64::from(*delta));
@@ -1439,12 +1491,12 @@ impl<'a> Projection<'a> {
                     );
                 }
                 ProposedEvent::LifeChange { player, delta, .. } => {
-                    self.field_with_note("life change", &(player, delta), || {
+                    self.field_with_note(field::LIFE_CHANGE, &(player, delta), || {
                         format!("{} {delta:+}", player.note())
                     });
                 }
                 ProposedEvent::Draw { player, draw_step } => {
-                    self.field_with_note("draw", &(player, draw_step), || {
+                    self.field_with_note(field::DRAW, &(player, draw_step), || {
                         let step = if *draw_step {
                             " in their draw step"
                         } else {
@@ -1455,13 +1507,13 @@ impl<'a> Projection<'a> {
                     self.summary(|| format!("Pending: player {} draws a card.", player.0));
                 }
                 ProposedEvent::BeginExtraTurn { player } => {
-                    self.field_with_note("begin extra turn", player, || {
+                    self.field_with_note(field::BEGIN_EXTRA_TURN, player, || {
                         format!("{} begins an extra turn", player.note())
                     });
                     self.summary(|| format!("Pending: player {} begins an extra turn.", player.0));
                 }
                 ProposedEvent::Mill { player, count } => {
-                    self.field_with_note("mill", &(player, count), || {
+                    self.field_with_note(field::MILL, &(player, count), || {
                         format!("{} mills {count}", player.note())
                     });
                     self.summary(|| {
@@ -1473,8 +1525,8 @@ impl<'a> Projection<'a> {
                     conniver,
                     controller,
                 } => {
-                    self.object("conniving creature", *conniver);
-                    self.field("connive", &controller);
+                    self.object(field::CONNIVING_CREATURE, *conniver);
+                    self.field(field::CONNIVE, &controller);
                     let visible = self.visible;
                     self.summary(|| {
                         format!(
@@ -1490,9 +1542,9 @@ impl<'a> Projection<'a> {
                     delta,
                     by,
                 } => {
-                    self.object("counter recipient", *target);
+                    self.object(field::COUNTER_RECIPIENT, *target);
                     self.field_with_note(
-                        "counter placement",
+                        field::COUNTER_PLACEMENT,
                         &(kind, delta, by, provenance),
                         || {
                             format!(
@@ -1519,10 +1571,10 @@ impl<'a> Projection<'a> {
                     entry,
                 } => {
                     if from.is_some() {
-                        self.object("moving object", *object_id);
+                        self.object(field::MOVING_OBJECT, *object_id);
                     } else {
                         self.reference(
-                            "entering definition",
+                            field::ENTERING_DEFINITION,
                             VisibleReference {
                                 definition: self
                                     .visible
@@ -1536,7 +1588,7 @@ impl<'a> Projection<'a> {
                             },
                         );
                     }
-                    self.field_with_note("zone move", &(from, to), || {
+                    self.field_with_note(field::ZONE_MOVE, &(from, to), || {
                         let from = from.map_or_else(|| "nowhere".into(), |zone| zone.note());
                         format!("{from} to {}", to.note())
                     });
@@ -1549,7 +1601,7 @@ impl<'a> Projection<'a> {
                     added,
                     entry,
                 } => {
-                    self.field_with_note("create tokens", &(controller, count), || {
+                    self.field_with_note(field::CREATE_TOKENS, &(controller, count), || {
                         format!("{count} for {}", controller.note())
                     });
                     self.entry(entry);
@@ -1562,7 +1614,7 @@ impl<'a> Projection<'a> {
                         TokenSource::Registered { key, .. } => {
                             let content = default_content_pack();
                             self.reference(
-                                "token definition",
+                                field::TOKEN_DEFINITION,
                                 VisibleReference {
                                     definition: content.token_id(key).map(|id| id.0),
                                     ..Default::default()
@@ -1613,13 +1665,13 @@ impl<'a> Projection<'a> {
                         };
                         let content = default_content_pack();
                         self.reference(
-                            "added token definition",
+                            field::ADDED_TOKEN_DEFINITION,
                             VisibleReference {
                                 definition: content.token_id(key).map(|id| id.0),
                                 ..Default::default()
                             },
                         );
-                        self.field("added tokens", extra_count);
+                        self.field(field::ADDED_TOKENS, extra_count);
                         self.summary(|| {
                             format!(
                                 "Also creating: {}.",
@@ -1638,10 +1690,10 @@ impl<'a> Projection<'a> {
                     cause,
                     cant_regenerate,
                 } => {
-                    self.object("pending destruction", *target);
-                    self.field("destruction cause", cause);
+                    self.object(field::PENDING_DESTRUCTION, *target);
+                    self.field(field::DESTRUCTION_CAUSE, cause);
                     if *cant_regenerate {
-                        self.field("can't be regenerated", cant_regenerate);
+                        self.field(field::CANT_BE_REGENERATED, cant_regenerate);
                     }
                     let visible = self.visible;
                     self.summary(|| {
@@ -1654,8 +1706,8 @@ impl<'a> Projection<'a> {
                 ProposedEvent::Sacrifice { .. } => unreachable!("normalized batch"),
             }
             if let Some((object_id, controller)) = pending.sacrifice {
-                self.object_id("sacrificed object", object_id);
-                self.field("sacrificing player", &controller);
+                self.object_id(field::SACRIFICED_OBJECT, object_id);
+                self.field(field::SACRIFICING_PLAYER, &controller);
             }
             // One ordered rules record per identity, reusing visible source
             // slots. Empty means no replacement has applied; it needs no tokens.
@@ -1668,7 +1720,7 @@ impl<'a> Projection<'a> {
                         (source, identity.definition_index, identity.static_ability)
                     })
                     .collect();
-                self.field_with_note("applied replacements", &applied, || {
+                self.field_with_note(field::APPLIED_REPLACEMENTS, &applied, || {
                     let sources: Vec<_> = applied
                         .iter()
                         .map(|(slot, ..)| format!("E{slot}"))
@@ -1677,10 +1729,10 @@ impl<'a> Projection<'a> {
                 });
             }
             if pending.riot_owed > 0 {
-                self.field("riot choices remaining", &pending.riot_owed);
+                self.field(field::RIOT_CHOICES_REMAINING, &pending.riot_owed);
             }
             for &(kind, count) in pending.copy_counters.iter().flat_map(|c| c.iter()) {
-                self.field_with_note("copy entry counters", &(kind, count), || {
+                self.field_with_note(field::COPY_ENTRY_COUNTERS, &(kind, count), || {
                     counted_counters(kind, count as i64)
                 });
             }
@@ -1688,14 +1740,14 @@ impl<'a> Projection<'a> {
         match &batch.binding {
             EventBinding::Countered { by, .. } => {
                 self.field(
-                    "bind result",
+                    field::BIND_RESULT,
                     &EventBinding::Countered {
                         by: None,
                         exiled: Vec::new(),
                     },
                 );
                 if let Some(source) = by {
-                    self.object("countered by", *source);
+                    self.object(field::COUNTERED_BY, *source);
                 }
             }
             EventBinding::Moved {
@@ -1705,7 +1757,7 @@ impl<'a> Projection<'a> {
                 reveal,
                 attacking,
             } => {
-                self.field_with_note("bind moved", &(shuffle, library_end, reveal), || {
+                self.field_with_note(field::BIND_MOVED, &(shuffle, library_end, reveal), || {
                     format!(
                         "shuffle: {shuffle}; library end: {}; reveal: {reveal}",
                         library_end.note()
@@ -1714,21 +1766,21 @@ impl<'a> Projection<'a> {
                 match attacking {
                     None => {}
                     Some(crate::flow::proposed_event::AttackingDestination::AnyDefender) => {
-                        self.field("bind moved attacking", &true);
+                        self.field(field::BIND_MOVED_ATTACKING, &true);
                     }
                     Some(crate::flow::proposed_event::AttackingDestination::Player(player)) => {
-                        self.field("bind moved attacking", &true);
-                        self.field("bind moved attacking player", player);
+                        self.field(field::BIND_MOVED_ATTACKING, &true);
+                        self.field(field::BIND_MOVED_ATTACKING_PLAYER, player);
                     }
                 }
                 if let Some((linked_source, linked_exile)) = linked {
-                    self.object("linked source", linked_source.creator);
+                    self.object(field::LINKED_SOURCE, linked_source.creator);
                     self.field(
-                        "linked return",
+                        field::LINKED_RETURN,
                         &(*linked_exile == crate::state::ability::LinkedExile::UntilSourceLeaves),
                     );
                     self.field(
-                        "linked champion",
+                        field::LINKED_CHAMPION,
                         &(*linked_exile == crate::state::ability::LinkedExile::Champion),
                     );
                 }
@@ -1747,13 +1799,13 @@ impl<'a> Projection<'a> {
                     until: *until,
                     terms: terms.clone(),
                 };
-                self.field("bind result", &rules);
+                self.field(field::BIND_RESULT, &rules);
                 if let Some(source) = source {
-                    self.object("linked source", *source);
+                    self.object(field::LINKED_SOURCE, *source);
                 }
             }
             EventBinding::Exploit { exploiter } => {
-                self.object("exploiter", *exploiter);
+                self.object(field::EXPLOITER, *exploiter);
             }
             EventBinding::Draw {
                 owed,
@@ -1765,7 +1817,7 @@ impl<'a> Projection<'a> {
                     start: *start,
                     applied: Vec::new(),
                 };
-                self.field("bind result", &rules);
+                self.field(field::BIND_RESULT, &rules);
                 if !applied.is_empty() {
                     let applied: Vec<_> = applied
                         .iter()
@@ -1780,7 +1832,7 @@ impl<'a> Projection<'a> {
                             )
                         })
                         .collect();
-                    self.field_with_note("applied replacements", &applied, || {
+                    self.field_with_note(field::APPLIED_REPLACEMENTS, &applied, || {
                         let sources: Vec<_> = applied
                             .iter()
                             .map(|(player, slot, ..)| format!("E{slot} for {}", player.note()))
@@ -1790,9 +1842,9 @@ impl<'a> Projection<'a> {
                 }
             }
             // These variants contain only rules values and player identities.
-            binding => self.field("bind result", binding),
+            binding => self.field(field::BIND_RESULT, binding),
         }
-        self.field("end batch", &true);
+        self.field(field::END_BATCH, &true);
     }
 }
 
@@ -1982,24 +2034,24 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
     let required = payment.owed.first();
     match required {
         Some(CostComponent::RemoveCounters { remaining, .. }) => {
-            out.field("counters remaining", remaining);
+            out.field(field::COUNTERS_REMAINING, remaining);
             out.summary(|| match remaining {
                 1 => "1 counter left to remove.".into(),
                 n => format!("{n} counters left to remove."),
             });
         }
         Some(CostComponent::TapPower { selected, .. }) => {
-            out.object_ids("creatures chosen to tap", selected);
+            out.object_ids(field::CREATURES_CHOSEN_TO_TAP, selected);
         }
         _ => {}
     }
     match payment.reserved_remaining() {
         Some((How::Sacrificed, count)) => {
-            out.field("sacrifices remaining", &count);
+            out.field(field::SACRIFICES_REMAINING, &count);
             out.summary(|| format!("{count} still to sacrifice."));
         }
         Some((How::Returned, count)) => {
-            out.field("returns remaining", &count);
+            out.field(field::RETURNS_REMAINING, &count);
             out.summary(|| format!("{count} still to return to hand."));
         }
         _ => {}
@@ -2013,14 +2065,14 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
         _ => None,
     };
     if let Some(remaining) = exiles {
-        out.field("cards to exile remaining", &remaining);
+        out.field(field::CARDS_TO_EXILE_REMAINING, &remaining);
         out.summary(|| match remaining {
             1 => "1 more graveyard card to choose; chosen cards are exiled together.".into(),
             n => format!("{n} more graveyard cards to choose; chosen cards are exiled together."),
         });
     }
     if let Some(cost @ CostComponent::DiscardMatching(predicate)) = required {
-        out.field("discard cost", cost);
+        out.field(field::DISCARD_COST, cost);
         out.summary(|| {
             format!(
                 "Discard a {} to pay.",
@@ -2048,7 +2100,7 @@ impl Game {
         for frame in frames {
             let mut out = Projection::new(&visible, text);
             if frame.trigger_damage > 0 {
-                out.field("DamageEvent::Amount", &frame.trigger_damage);
+                out.field(field::DAMAGEEVENT_AMOUNT, &frame.trigger_damage);
             }
             match frame.kind {
                 kind::SPELL..=kind::TRIGGERED_ABILITY => {
@@ -2264,14 +2316,14 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
             .filter(|counters| !counters.is_empty())
         {
             let counters: Vec<_> = extra.iter().collect();
-            out.field("entry counters", &counters);
+            out.field(field::ENTRY_COUNTERS, &counters);
             out.summary(|| format!("Additional entry counters: {}.", counters.note()));
         }
     }
     if let Some(spent) = super::continuation::stack_receipt(object) {
         if game.stack_object_reads(object, ContextRead::SpellManaSources) {
             for origin in spent.mana_sources() {
-                out.object("paid source", origin.object);
+                out.object(field::PAID_SOURCE, origin.object);
             }
         }
         out.receipt(spent, object.source_object(), false, || {
@@ -2330,7 +2382,7 @@ fn project_frame(
 ) -> Result<(), AgentError> {
     let game = out.visible.game;
     if let Some(controller) = effect.resolving_controller {
-        out.field("resolving controller", &controller);
+        out.field(field::RESOLVING_CONTROLLER, &controller);
     }
     // Source/trigger quantities can read departed characteristics after another
     // instruction has suspended. Their definition join alone cannot carry LKI.
@@ -2350,66 +2402,71 @@ fn project_frame(
         out.retained_target(target.target, None);
     }
     if !effect.queue.is_empty() {
-        out.field("remaining instructions", &effect.queue);
+        out.field(field::REMAINING_INSTRUCTIONS, &effect.queue);
         out.summary(|| format!("After this choice: {}", effect.queue.note()));
     }
-    out.objects("selected", &effect.selected);
-    out.objects("moved", &effect.moved);
+    out.objects(field::SELECTED, &effect.selected);
+    out.objects(field::MOVED, &effect.moved);
     for departure in effect.moved_from.iter() {
         if let Some(lki) = out.visible.game.object_lki(departure.object) {
             out.lki(lki, Some(departure));
         }
     }
     for departed in effect.departed_pt.iter() {
-        out.field("power as it left the graveyard", &departed.power);
-        out.field("toughness as it left the graveyard", &departed.toughness);
+        out.field(field::POWER_AS_IT_LEFT_THE_GRAVEYARD, &departed.power);
+        out.field(
+            field::TOUGHNESS_AS_IT_LEFT_THE_GRAVEYARD,
+            &departed.toughness,
+        );
     }
-    out.objects("this way", &effect.this_way);
-    out.objects("damaged", &effect.damaged);
-    out.objects("created", &effect.created);
+    out.objects(field::THIS_WAY, &effect.this_way);
+    out.objects(field::DAMAGED, &effect.damaged);
+    out.objects(field::CREATED, &effect.created);
     if let Some(army) = effect.amassed {
-        out.objects("amassed", &[army]);
+        out.objects(field::AMASSED, &[army]);
     }
     if let Some(source) = &effect.selected_from {
-        out.field("selection domain", source);
+        out.field(field::SELECTION_DOMAIN, source);
     }
     if effect.triggering_amount != 0 {
-        out.field("DamageEvent::Amount", &effect.triggering_amount);
+        out.field(field::DAMAGEEVENT_AMOUNT, &effect.triggering_amount);
     }
     if effect.excess_damage != 0 {
-        out.field("excess damage", &effect.excess_damage);
+        out.field(field::EXCESS_DAMAGE, &effect.excess_damage);
     }
     if let Some(choice) = &effect.chosen_value {
-        out.field("chosen resolution value", choice.as_ref());
+        out.field(field::CHOSEN_RESOLUTION_VALUE, choice.as_ref());
     }
     if effect.accepting.iter().any(|&accepted| accepted) {
-        out.field("players accepting", &effect.accepting);
+        out.field(field::PLAYERS_ACCEPTING, &effect.accepting);
     }
     if effect.damaged_players.iter().any(|&damaged| damaged) {
-        out.field("damaged player", &effect.damaged_players);
+        out.field(field::DAMAGED_PLAYER, &effect.damaged_players);
     }
     if let Some(split) = &effect.mana_split {
-        out.field_with_note("chosen so far", &(split.selected, split.remaining), || {
-            split.progress()
-        });
+        out.field_with_note(
+            field::CHOSEN_SO_FAR,
+            &(split.selected, split.remaining),
+            || split.progress(),
+        );
     }
     if effect.times_paid != 0 {
-        out.field("payments made this way", &effect.times_paid);
+        out.field(field::PAYMENTS_MADE_THIS_WAY, &effect.times_paid);
     }
     if effect.cards_drawn != 0 {
-        out.field("cards drawn this way", &effect.cards_drawn);
+        out.field(field::CARDS_DRAWN_THIS_WAY, &effect.cards_drawn);
     }
     if effect.life_lost != 0 {
-        out.field("life lost this way", &effect.life_lost);
+        out.field(field::LIFE_LOST_THIS_WAY, &effect.life_lost);
     }
     if effect.counters_removed != 0 {
-        out.field("counters removed this way", &effect.counters_removed);
+        out.field(field::COUNTERS_REMOVED_THIS_WAY, &effect.counters_removed);
     }
     if effect.counters_moved != 0 {
-        out.field("counters moved this way", &effect.counters_moved);
+        out.field(field::COUNTERS_MOVED_THIS_WAY, &effect.counters_moved);
     }
     if effect.countered != 0 {
-        out.field("countered this way", &effect.countered);
+        out.field(field::COUNTERED_THIS_WAY, &effect.countered);
     }
     let source_definition = effect
         .source()
@@ -2420,7 +2477,7 @@ fn project_frame(
             .is_some_and(|read| read.sources)
         {
             for origin in effect.spent.mana_sources() {
-                out.object("paid source", origin.object);
+                out.object(field::PAID_SOURCE, origin.object);
             }
         }
         out.receipt(&effect.spent, effect.source(), false, || {
@@ -2428,24 +2485,27 @@ fn project_frame(
         });
     }
     if let Some(player) = effect.triggering_player {
-        out.field("triggering player", &player);
+        out.field(field::TRIGGERING_PLAYER, &player);
     }
     if let Some(key) = effect.ability_key {
-        out.field("ability", &key.slot.index());
+        out.field(field::ABILITY, &key.slot.index());
     }
     if let Some(object) = effect.chosen {
-        out.object("chosen object", object);
+        out.object(field::CHOSEN_OBJECT, object);
     }
     if let Some(object) = effect.grantor {
-        out.object("grantor", object);
+        out.object(field::GRANTOR, object);
     }
     if let Some(iteration) = &effect.iteration {
-        out.field("remaining iteration subjects", &iteration.remaining.len());
+        out.field(
+            field::REMAINING_ITERATION_SUBJECTS,
+            &iteration.remaining.len(),
+        );
         for target in &iteration.remaining {
             out.retained_target(target.target, None);
-            out.target("remaining target", target.target);
+            out.target(field::REMAINING_TARGET, target.target);
             out.field_with_note(
-                "target eligibility",
+                field::TARGET_ELIGIBILITY,
                 &(target.requirement, target.legal),
                 || {
                     let legal = if target.legal { "legal" } else { "illegal" };
@@ -2453,7 +2513,7 @@ fn project_frame(
                 },
             );
         }
-        out.effects("iteration instructions", &iteration.effects);
+        out.effects(field::ITERATION_INSTRUCTIONS, &iteration.effects);
     }
     out.completion(&effect.completion)?;
     if let Some(batch) = &effect.batch {
@@ -2473,7 +2533,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             spent,
             completion,
         } => {
-            out.field("mana spent", &ManaSpent::of(spent));
+            out.field(field::MANA_SPENT, &ManaSpent::of(spent));
             out.summary(|| {
                 format!(
                     "Mana already spent in this payment: {}.",
@@ -2484,10 +2544,10 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 )
             });
             for (mode, choice) in game.mana_spend_choices(*player, cost).iter().enumerate() {
-                out.field("mode", &mode);
-                out.field("spending option", &choice.unit);
+                out.field(field::MODE, &mode);
+                out.field(field::SPENDING_OPTION, &choice.unit);
                 if let Some(origin) = game.mana_spend_origin(*player, choice) {
-                    out.object("paid source", origin.object);
+                    out.object(field::PAID_SOURCE, origin.object);
                 }
             }
             match completion.as_ref() {
@@ -2499,7 +2559,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                         .filter_map(|object| game.state.permanent_of(object))
                     {
                         out.target(
-                            "cost sacrifice",
+                            field::COST_SACRIFICE,
                             crate::state::game_object::Target::Permanent(permanent),
                         );
                     }
@@ -2513,7 +2573,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 SpendCompletion::Foretell(card)
                 | SpendCompletion::Suspend(card)
                 | SpendCompletion::Plot(card) => {
-                    out.object_id("cast from hand", game.state.object_of(*card))
+                    out.object_id(field::CAST_FROM_HAND, game.state.object_of(*card))
                 }
                 SpendCompletion::Upfront(_) => {}
             }
@@ -2529,35 +2589,35 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             ..
         } => {
             if let Some(limit) = max_total_mana_value {
-                out.field("maximum total mana value", limit);
+                out.field(field::MAXIMUM_TOTAL_MANA_VALUE, limit);
                 out.field(
-                    "remaining total mana value",
+                    field::REMAINING_TOTAL_MANA_VALUE,
                     &game.remaining_selection_mana_value(*limit, selected),
                 );
             }
             if let Some(slots) = slots {
-                out.field("one card per slot, slots", &slots.as_ref());
+                out.field(field::ONE_CARD_PER_SLOT_SLOTS, &slots.as_ref());
             }
             if decision.library_look().is_some() {
-                out.object_ids("inspected", pool);
+                out.object_ids(field::INSPECTED, pool);
             }
             if let Some(walk) = walk {
                 if let Some(card_type) = walk.card_type {
-                    out.field("card type to choose", &card_type);
-                    out.objects("chosen so far", &walk.chosen);
+                    out.field(field::CARD_TYPE_TO_CHOOSE, &card_type);
+                    out.objects(field::CHOSEN_SO_FAR, &walk.chosen);
                 } else {
-                    out.objects("chosen by earlier players", &walk.chosen);
+                    out.objects(field::CHOSEN_BY_EARLIER_PLAYERS, &walk.chosen);
                 }
-                out.field("players still to choose", &walk.waiting);
+                out.field(field::PLAYERS_STILL_TO_CHOOSE, &walk.waiting);
                 if walk.discard_in_place {
-                    out.field("bind result", &EventBinding::ThisWay);
+                    out.field(field::BIND_RESULT, &EventBinding::ThisWay);
                 }
                 if let Some(limit) = walk.max_total_power {
-                    out.field("maximum total power", &limit);
+                    out.field(field::MAXIMUM_TOTAL_POWER, &limit);
                 }
             }
-            out.objects("selected so far", selected);
-            out.field_with_note("selection limits", &(min, max), || {
+            out.objects(field::SELECTED_SO_FAR, selected);
+            out.field_with_note(field::SELECTION_LIMITS, &(min, max), || {
                 format!("at least {min}, at most {max}")
             });
             out.summary(|| {
@@ -2571,14 +2631,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
         Decision::ChooseConniver {
             candidates, others, ..
         } => {
-            out.objects("choose the next conniver", candidates);
-            out.objects("still to connive", others);
+            out.objects(field::CHOOSE_THE_NEXT_CONNIVER, candidates);
+            out.objects(field::STILL_TO_CONNIVE, others);
         }
         Decision::OrderMeldedCards { cards, .. } => {
             for (mode, card) in cards.iter().enumerate() {
                 let definition = game.state.cards[*card].definition;
                 out.reference(
-                    "meld component",
+                    field::MELD_COMPONENT,
                     VisibleReference::definition(Some(definition)),
                 );
                 out.note(|| {
@@ -2603,27 +2663,27 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             assigned,
             ..
         } => {
-            out.object("combat damage source", *attacker);
-            out.object("target", *blocker);
+            out.object(field::COMBAT_DAMAGE_SOURCE, *attacker);
+            out.object(field::TARGET, *blocker);
             out.field(
-                "another damage step",
+                field::ANOTHER_DAMAGE_STEP,
                 &matches!(pass, crate::flow::game::CombatDamagePass::FirstStrike),
             );
             if let Some(combat) = &game.state.combat {
                 for &id in &combat.first_strikers {
                     if let Some(object) = game.permanent_object(id) {
-                        out.object("first-strike participant", object);
+                        out.object(field::FIRST_STRIKE_PARTICIPANT, object);
                     }
                 }
             }
-            out.field("minimum assignment", minimum);
-            out.field("remaining", remaining);
-            out.field("last blocker", last);
-            out.field("assigned combat damage", assigned);
+            out.field(field::MINIMUM_ASSIGNMENT, minimum);
+            out.field(field::REMAINING, remaining);
+            out.field(field::LAST_BLOCKER, last);
+            out.field(field::ASSIGNED_COMBAT_DAMAGE, assigned);
         }
         Decision::OrderEntryChoices { questions, .. } => {
             for q in questions {
-                out.object_id("entering card", q.entrant());
+                out.object_id(field::ENTERING_CARD, q.entrant());
             }
         }
         Decision::NameCard {
@@ -2631,7 +2691,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             ..
         } => {
             if let Some(object) = question.object {
-                out.object_id("entering card", object);
+                out.object_id(field::ENTERING_CARD, object);
             }
         }
         Decision::ChooseEntryValue {
@@ -2641,10 +2701,10 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             ..
         } => {
             if let Some(object) = question.object {
-                out.object_id("entering card", object);
+                out.object_id(field::ENTERING_CARD, object);
             }
             out.field_with_note(
-                "entry choice",
+                field::ENTRY_CHOICE,
                 &(&question.kind, scope.start, scope.end),
                 || {
                     let kind = question.kind.note();
@@ -2652,15 +2712,15 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 },
             );
             if let Some(bid) = bid {
-                out.field("life bid totals", &bid.totals);
-                out.field("life bid passes", &bid.passes);
+                out.field(field::LIFE_BID_TOTALS, &bid.totals);
+                out.field(field::LIFE_BID_PASSES, &bid.passes);
             }
         }
         Decision::OrderReplacement { candidates, .. } => {
             for (index, candidate) in candidates.iter().enumerate() {
-                out.field("replacement option", &index);
-                out.object("replacement source", candidate.source());
-                out.field_tokens("replacement", &candidate.effect);
+                out.field(field::REPLACEMENT_OPTION, &index);
+                out.object(field::REPLACEMENT_SOURCE, candidate.source());
+                out.field_tokens(field::REPLACEMENT, &candidate.effect);
                 out.note(|| candidate.description());
             }
         }
@@ -2671,17 +2731,17 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             bottom,
             ..
         } => {
-            out.object_ids("inspected", looked);
-            out.object_ids("remaining", remaining);
-            out.object_ids(KEPT_ON_TOP, top);
-            out.object_ids("placed on bottom", bottom);
+            out.object_ids(field::INSPECTED, looked);
+            out.object_ids(field::REMAINING, remaining);
+            out.object_ids(field::KEPT_ON_TOP, top);
+            out.object_ids(field::PLACED_ON_BOTTOM, bottom);
         }
-        Decision::ManifestDread { looked, .. } => out.object_ids("inspected", looked),
+        Decision::ManifestDread { looked, .. } => out.object_ids(field::INSPECTED, looked),
         Decision::Surveil {
             looked, graveyard, ..
         } => {
-            out.object_ids("inspected", looked);
-            out.object_ids("selected for graveyard", graveyard);
+            out.object_ids(field::INSPECTED, looked);
+            out.object_ids(field::SELECTED_FOR_GRAVEYARD, graveyard);
         }
         Decision::OrderLibrary {
             object_ids,
@@ -2689,9 +2749,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             end,
             ..
         } => {
-            out.object_ids("library order", object_ids);
-            out.field("ordered prefix", next);
-            out.field("library end", end);
+            out.object_ids(field::LIBRARY_ORDER, object_ids);
+            out.field(field::ORDERED_PREFIX, next);
+            out.field(field::LIBRARY_END, end);
         }
         Decision::OrderSpellCopies {
             spell,
@@ -2700,14 +2760,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             next,
             ..
         } => {
-            out.target("spell being copied", *spell);
+            out.target(field::SPELL_BEING_COPIED, *spell);
             if !exceptions.is_empty() {
-                out.field("copy exceptions", exceptions);
+                out.field(field::COPY_EXCEPTIONS, exceptions);
             }
             // The acting view renders the committed prefix with the live
             // offer aliases. Keep the existing policy field and reference order.
-            out.object_id_fields("ordered copy recipients", &recipients[..*next]);
-            out.object_ids("remaining copy recipients", &recipients[*next..]);
+            out.object_id_fields(field::ORDERED_COPY_RECIPIENTS, &recipients[..*next]);
+            out.object_ids(field::REMAINING_COPY_RECIPIENTS, &recipients[*next..]);
         }
         Decision::Payment(progress) | Decision::Behold(progress) => {
             // Only the front component can retain selections made so far.
@@ -2720,7 +2780,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                         toward,
                         selected,
                     } if index == 0 && !selected.is_empty() => {
-                        out.object_ids("creatures chosen to tap", selected);
+                        out.object_ids(field::CREATURES_CHOSEN_TO_TAP, selected);
                         owed.to_mut()[index] = CostComponent::TapPower {
                             power: *power,
                             toward: *toward,
@@ -2735,7 +2795,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     } if choosing_from.is_some() => {
                         if index == 0 {
                             if let Some(object) = choosing_from {
-                                out.object_id("permanent chosen for counter removal", *object);
+                                out.object_id(field::PERMANENT_CHOSEN_FOR_COUNTER_REMOVAL, *object);
                             }
                         }
                         owed.to_mut()[index] = CostComponent::RemoveCounters {
@@ -2748,12 +2808,12 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     _ => {}
                 }
             }
-            out.field("remaining payment", &owed);
+            out.field(field::REMAINING_PAYMENT, &owed);
             out.receipt(&progress.receipt, None, true, || false);
             out.decision_instructions(decision);
             out.once_each_turn(progress.spends);
             if let Some(target) = progress.counters_on_decline {
-                out.target("counter on decline", target);
+                out.target(field::COUNTER_ON_DECLINE, target);
             }
         }
         Decision::ChoosePaymentX { .. } | Decision::ChooseOption { .. } => {
@@ -2765,13 +2825,13 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             optional,
             ..
         } => {
-            out.field_with_note("choice", &(clause, optional), || {
+            out.field_with_note(field::CHOICE, &(clause, optional), || {
                 let optional = if *optional { " (optional)" } else { "" };
                 format!("{}{optional}", clause.note())
             });
             out.decision_instructions(decision);
             for id in excluded {
-                out.target("excluded", Target::Permanent(*id));
+                out.target(field::EXCLUDED, Target::Permanent(*id));
             }
         }
         Decision::DistributeCounters {
@@ -2786,7 +2846,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     counted_counters(*kind, *remaining as i64)
                 )
             });
-            out.field_with_note("counters remaining", &(kind, remaining), || {
+            out.field_with_note(field::COUNTERS_REMAINING, &(kind, remaining), || {
                 counted_counters(*kind, *remaining as i64)
             });
             for &(object, amount) in allocations {
@@ -2798,8 +2858,8 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                         Projection::focus_label(visible, object)
                     )
                 });
-                out.object("counter recipient", object);
-                out.field_with_note("selected so far", &(kind, amount), || {
+                out.object(field::COUNTER_RECIPIENT, object);
+                out.field_with_note(field::SELECTED_SO_FAR, &(kind, amount), || {
                     format!("assigned {}", counted_counters(*kind, i64::from(amount)))
                 });
             }
@@ -2815,7 +2875,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 .as_deref()
                 .and_then(|name| default_content_pack().catalog_name(name));
             let name = name.as_deref().unwrap_or("undefined name");
-            out.field_tokens("named search", &(owner, known, remaining));
+            out.field_tokens(field::NAMED_SEARCH, &(owner, known, remaining));
             out.note(|| match remaining {
                 Some(limit) => {
                     format!("named search: {name} (seat {}, up to {limit})", owner.0 + 1)
@@ -2837,25 +2897,25 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
         } => {
             if *outcome == PileOutcome::SacrificeChosen {
                 // Battlefield permanents are public.
-                out.object_ids("unassigned permanents", &looked[*next..]);
-                out.object_ids("first pile", face_up);
+                out.object_ids(field::UNASSIGNED_PERMANENTS, &looked[*next..]);
+                out.object_ids(field::FIRST_PILE, face_up);
                 out.object_ids(
-                    "second pile",
+                    field::SECOND_PILE,
                     &pile_members(&looked[..*next], face_up, 1).collect::<Vec<_>>(),
                 );
                 return Ok(());
             }
             if *public {
-                out.object_ids("revealed library cards", &looked[*next..]);
-                out.object_ids("first pile", face_up);
+                out.object_ids(field::REVEALED_LIBRARY_CARDS, &looked[*next..]);
+                out.object_ids(field::FIRST_PILE, face_up);
                 out.object_ids(
-                    "second pile",
+                    field::SECOND_PILE,
                     &pile_members(&looked[..*next], face_up, 1).collect::<Vec<_>>(),
                 );
             } else if game.shares_information(visible.viewer, *player) {
-                out.object_ids("inspected", looked);
-                out.object_ids("face-up pile", face_up);
-                out.field("ordered prefix", next);
+                out.object_ids(field::INSPECTED, looked);
+                out.object_ids(field::FACE_UP_PILE, face_up);
+                out.field(field::ORDERED_PREFIX, next);
             }
         }
         Decision::ChoosePile {
@@ -2865,14 +2925,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             ..
         } => {
             if *public {
-                out.object_ids("first pile", face_up);
+                out.object_ids(field::FIRST_PILE, face_up);
                 out.object_ids(
-                    "second pile",
+                    field::SECOND_PILE,
                     &pile_members(looked, face_up, 1).collect::<Vec<_>>(),
                 );
             } else {
-                out.object_ids("face-up pile", face_up);
-                out.field("face-down pile size", &(looked.len() - face_up.len()));
+                out.object_ids(field::FACE_UP_PILE, face_up);
+                out.field(field::FACE_DOWN_PILE_SIZE, &(looked.len() - face_up.len()));
             }
         }
         Decision::OpponentSplitsRevealed {
@@ -2882,11 +2942,13 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             remaining,
             ..
         } => {
-            out.object_ids("revealed cards", revealed);
-            out.object_ids("chosen revealed cards", chosen);
-            out.field_with_note("revealed choices remaining", &(owner, remaining), || {
-                format!("{remaining} by {}", owner.note())
-            });
+            out.object_ids(field::REVEALED_CARDS, revealed);
+            out.object_ids(field::CHOSEN_REVEALED_CARDS, chosen);
+            out.field_with_note(
+                field::REVEALED_CHOICES_REMAINING,
+                &(owner, remaining),
+                || format!("{remaining} by {}", owner.note()),
+            );
             out.decision_instructions(decision);
         }
         Decision::DiscardFromRevealedHand {
@@ -2895,56 +2957,56 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             optional,
             ..
         } => {
-            out.field_with_note("discard from hand", &(owner, predicate), || {
+            out.field_with_note(field::DISCARD_FROM_HAND, &(owner, predicate), || {
                 format!("{} from {}'s hand", predicate.note(), owner.note())
             });
-            out.field("optional", optional);
+            out.field(field::OPTIONAL, optional);
         }
         Decision::Discard {
             remaining,
             selected,
             ..
         } => {
-            out.field("discards remaining", remaining);
-            out.object_ids("selected for discard", selected);
+            out.field(field::DISCARDS_REMAINING, remaining);
+            out.object_ids(field::SELECTED_FOR_DISCARD, selected);
         }
         Decision::AttachOnEntry {
             aura, candidates, ..
         } => {
-            out.object_id("entering Aura", *aura);
+            out.object_id(field::ENTERING_AURA, *aura);
             for &target in candidates {
-                out.target("legal attachment", target);
+                out.target(field::LEGAL_ATTACHMENT, target);
             }
         }
         Decision::EachPlayerMay { accepting, .. } => {
-            out.field("players accepting", accepting);
+            out.field(field::PLAYERS_ACCEPTING, accepting);
             out.decision_instructions(decision);
         }
         Decision::Proliferate {
             candidates, chosen, ..
         } => {
             for &target in candidates {
-                out.target("can proliferate", target);
+                out.target(field::CAN_PROLIFERATE, target);
             }
             for &target in chosen {
-                out.target("chosen to proliferate", target);
+                out.target(field::CHOSEN_TO_PROLIFERATE, target);
             }
         }
         Decision::LegendRule { groups, keep, .. } => {
             for group in groups {
-                out.object_ids("legend group", group);
+                out.object_ids(field::LEGEND_GROUP, group);
             }
-            out.object_ids("legends kept", keep);
+            out.object_ids(field::LEGENDS_KEPT, keep);
         }
-        Decision::EnterAttacking { object, .. } => out.object_id("entering card", *object),
+        Decision::EnterAttacking { object, .. } => out.object_id(field::ENTERING_CARD, *object),
         Decision::EnterAsCopy {
             object_id,
             candidates,
             ..
         } => {
-            out.object_id("entering card", *object_id);
+            out.object_id(field::ENTERING_CARD, *object_id);
             for target in candidates {
-                out.target("may copy", *target);
+                out.target(field::MAY_COPY, *target);
             }
         }
         Decision::Retarget {
@@ -2955,18 +3017,18 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
         } => {
             match object {
                 crate::flow::retarget::Retargeted::Stack(target) => {
-                    out.target("retargeted stack object", *target)
+                    out.target(field::RETARGETED_STACK_OBJECT, *target)
                 }
                 crate::flow::retarget::Retargeted::Copy(copy) => {
-                    out.target("stack object being copied", copy.original())
+                    out.target(field::STACK_OBJECT_BEING_COPIED, copy.original())
                 }
             }
-            out.field_with_note("retarget", &(chosen.len(), may_keep), || {
+            out.field_with_note(field::RETARGET, &(chosen.len(), may_keep), || {
                 let keep = if *may_keep { "may" } else { "may not" };
                 format!("{} chosen; {keep} keep the old target", chosen.len())
             });
             for target in chosen {
-                out.target("new target", *target);
+                out.target(field::NEW_TARGET, *target);
             }
             if !chosen.is_empty() {
                 out.summary(|| {
@@ -2978,7 +3040,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 });
             }
             if let Some(target) = game.inherited_target(object, chosen.len()) {
-                out.target("inherited target", target);
+                out.target(field::INHERITED_TARGET, target);
             }
         }
         Decision::ExileLinked {
@@ -2993,7 +3055,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             ..
         } => {
             out.field_with_note(
-                "linked exile",
+                field::LINKED_EXILE,
                 &(owner, zone, predicate, up_to, until, terms, grantee),
                 || {
                     let limit = if *up_to { "up to " } else { "" };
@@ -3009,7 +3071,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 },
             );
             if let Some(source) = source {
-                out.object("linked source", *source);
+                out.object(field::LINKED_SOURCE, *source);
             }
         }
         Decision::CastDuringResolution { offer, spends, .. } => {
@@ -3018,47 +3080,47 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 state::zone::ZoneType,
             };
             out.field(
-                "pay casting costs",
+                field::PAY_CASTING_COSTS,
                 &(offer.cost != PlayCost::WithoutPayingManaCost),
             );
             match &offer.cards {
                 OfferedCards::Zone(ZoneType::Graveyard) => {
-                    out.field("cast from graveyard", &offer.predicate)
+                    out.field(field::CAST_FROM_GRAVEYARD, &offer.predicate)
                 }
-                OfferedCards::Zone(_) => out.field("cast from hand", &offer.predicate),
+                OfferedCards::Zone(_) => out.field(field::CAST_FROM_HAND, &offer.predicate),
                 OfferedCards::Objects(objects) => {
                     for (object, zone) in game.live_cast_objects(objects) {
                         let field = if zone == ZoneType::Exile {
-                            "cast from exile"
+                            field::CAST_FROM_EXILE
                         } else {
-                            "cast from graveyard"
+                            field::CAST_FROM_GRAVEYARD
                         };
                         out.object_id(field, object);
                     }
                 }
                 OfferedCards::Library(objects) => {
                     for object in objects {
-                        out.object_id("cast from library", *object);
+                        out.object_id(field::CAST_FROM_LIBRARY, *object);
                     }
                 }
                 OfferedCards::ExiledWith { source, owner } => {
-                    out.object("exiled with", source.creator);
-                    out.field("cast predicate", &offer.predicate);
+                    out.object(field::EXILED_WITH, source.creator);
+                    out.field(field::CAST_PREDICATE, &offer.predicate);
                     if !owner.is_any() {
-                        out.field("cast owner", owner);
+                        out.field(field::CAST_OWNER, owner);
                     }
                 }
             }
             if offer.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {
-                out.field("exile instants and sorceries", &true);
+                out.field(field::EXILE_INSTANTS_AND_SORCERIES, &true);
             }
             for limit in [offer.below, offer.budget].into_iter().flatten() {
-                out.field("spell mana value limit", &limit);
+                out.field(field::SPELL_MANA_VALUE_LIMIT, &limit);
             }
             out.decision_instructions(decision);
             if let Leftover::Bottom(exiled) = &offer.leftover {
                 for exiled in exiled {
-                    out.object_id("cascade exiled", *exiled);
+                    out.object_id(field::CASCADE_EXILED, *exiled);
                 }
             }
             out.once_each_turn(*spends);
@@ -4234,7 +4296,7 @@ mod tests {
             .contains(&label("last known characteristics")));
         assert!(obligation
             .effect_execution
-            .contains(&label(CHOSEN_INSTRUCTION)));
+            .contains(&label("chosen instruction")));
 
         let context = game.decision_context(viewer).unwrap();
         assert!(context.pending.iter().any(|line| {

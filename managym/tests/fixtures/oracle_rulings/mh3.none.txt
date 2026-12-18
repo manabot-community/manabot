@@ -1,4 +1,10 @@
+mh3.bountiful_landscape
+mh3.deceptive_landscape
+mh3.foreboding_landscape
 mh3.furnace_hellkite
-mh3.warren_soultrader
 mh3.malevolent_rumble
 mh3.psychic_frog
+mh3.sheltering_landscape
+mh3.tranquil_landscape
+mh3.twisted_landscape
+mh3.warren_soultrader
