@@ -1253,15 +1253,16 @@ impl ReplacementEffect {
     /// Whether this is a skip that makes `player` pass over `what`, with `who`
     /// read against `you`.
     pub fn skips(&self, you: PlayerId, player: PlayerId, what: Skipped) -> bool {
-        matches!(self, Self::Skip { who, what: skipped }
-            if *skipped == what && who.includes(you, player))
+        matches!(self, Self::Skip { who, what: skipped, optional: false, then }
+            if then.is_empty() && *skipped == what && who.includes(you, player))
     }
 
     /// A "you may" replacement, which its affected player can decline.
     pub fn is_optional(&self) -> bool {
         matches!(
             self,
-            Self::ReplaceTokenCreation { optional: true, .. }
+            Self::Skip { optional: true, .. }
+                | Self::ReplaceTokenCreation { optional: true, .. }
                 | Self::DiscardedInstead { optional: true, .. }
         )
     }
@@ -1939,6 +1940,12 @@ pub enum ReplacementEffect {
     Skip {
         who: super::ability::Actor,
         what: Skipped,
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        then: Vec<Effect>,
     },
     /// Matching permanents enter the battlefield untapped (CR 614.1d).
     EntersUntapped {

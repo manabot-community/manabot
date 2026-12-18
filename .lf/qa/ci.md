@@ -10,7 +10,7 @@ Read when CI fails, a test fails locally, or the change touches CI or test timin
   live history.
 - CI's Rust job stops at the first failing test, so a red run names one
   failure and hides the rest. Before declaring it fixed, run the workspace
-  locally in debug with `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path
+  locally in debug with `CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" cargo nextest run --manifest-path
   managym/Cargo.toml --workspace --test-threads 2 --no-fail-fast` (about
   100 s of tests after the build). `gh run view <run> --log-failed | grep -E
   "FAIL \[|panicked at"` lists each earlier run's first failure.

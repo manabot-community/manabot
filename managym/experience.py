@@ -895,9 +895,18 @@ class CombatView(ProtocolModel):
     after_main: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
+class SkippedTurnActionView(ProtocolModel):
+    player_index: UInt32
+    source_id: UInt32
+    description: str
+
+
 class ScheduleView(ProtocolModel):
     """Committed native scheduling, in execution order within each domain."""
 
+    skipped_turn_actions: list[SkippedTurnActionView] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     extra_turns: list[UInt32]
     resume_with: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None

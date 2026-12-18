@@ -4,7 +4,7 @@ Read when the change touches engine rules, action offers, payments, observations
 
 - Validate Rust changes in debug mode so every `debug_assert!` runs:
   ```sh
-  CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter
+  CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter
   ```
 - For an empty or wrong choice-space bug, play seeded random `managym.Env` games with decks of the affected cards (both `ManaPayment` modes, via `GameSetup`) on the fix and on a base wheel under `.runs/`. A clean sweep counts only if the base one fails.
   When the fix only removes offers, have base decline them without drawing from the

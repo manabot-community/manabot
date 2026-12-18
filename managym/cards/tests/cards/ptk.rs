@@ -102,6 +102,8 @@ fn empty_city_ruse_skips_the_opponents_next_combat_phases() {
         s.game().player_effects(PlayerId(1)).any(|effect| {
             effect.modification
                 == Modification::replacement(ReplacementEffect::Skip {
+                    optional: false,
+                    then: Vec::new(),
                     who: Actor::You,
                     what: Skipped::CombatPhases,
                 })

@@ -119,6 +119,8 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 PlayerId(0),
                 [Affected::Player(PlayerId(1))],
                 Modification::replacement(ReplacementEffect::Skip {
+                    optional: false,
+                    then: Vec::new(),
                     who: Actor::You,
                     what: Skipped::Turn,
                 }),

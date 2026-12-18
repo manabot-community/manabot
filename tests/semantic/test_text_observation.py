@@ -3514,6 +3514,20 @@ def _play_until(env: managym.Env, picks: tuple[str, ...], marker: str) -> TextDe
     raise AssertionError(f"never reached {marker!r}")
 
 
+def test_chained_turn_skip_names_the_vault_queued_to_untap() -> None:
+    env = priority_root((), ("Time Vault", "Time Vault"))
+    decision = _play_until(
+        env,
+        ("(Time Vault)", "(Time Vault)", "Skip this turn"),
+        "skipped turn action",
+    )
+    text = render_decision(decision.capture_json).text
+    [line] = [row for row in text.splitlines() if "skipped turn action" in row]
+    assert "(Time Vault)" in line
+    assert "action 1 as the next turn begins" in line
+    assert "Untap this" in line
+
+
 def test_full_throttle_queued_combats_state_no_intervening_main_phase() -> None:
     env = priority_root(("Full Throttle",), ("Mountain",) * 6)
     decision = _play_until(env, ("(Full Throttle)",), "no intervening main phase")
