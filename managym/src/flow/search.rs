@@ -376,12 +376,28 @@ impl Game {
             self.hypothesized_for,
             viewer.0,
         )?;
-        self.require_visible_command_zone(viewer)
+        self.require_visible_non_deck_inputs(viewer)
     }
 
     // Conspiracies and their secret names are outside the deck hypothesis
     // (CR 315.1–315.3, 702.106a–c, 702.106e).
-    pub(crate) fn require_visible_command_zone(&self, viewer: PlayerId) -> Result<(), AgentError> {
+    pub(crate) fn require_visible_non_deck_inputs(
+        &self,
+        viewer: PlayerId,
+    ) -> Result<(), AgentError> {
+        if let Some(packs) = &self.state.sealed_packs {
+            if let crate::state::player::SealedPacks::Packs { seats } = packs.source.as_ref() {
+                if seats
+                    .iter()
+                    .zip(packs.opened)
+                    .any(|(queue, opened)| opened < queue.len())
+                {
+                    return Err(AgentError(
+                        "cannot sample with unopened literal packs".into(),
+                    ));
+                }
+            }
+        }
         for seat in [PlayerId(0), PlayerId(1)] {
             for &object in self
                 .state

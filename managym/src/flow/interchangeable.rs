@@ -301,6 +301,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_game_state(&mut self, state: &GameState) {
         let GameState {
             procedure,
+            sealed_packs: _,      // physical card ids only
             format: _,            // immutable starting rules without object ids
             disclosure: _,        // decklist visibility enum, no ids
             minimum_deck_size: _, // event deck floor, no ids

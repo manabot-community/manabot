@@ -103,8 +103,16 @@ impl LossCauses {
     }
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub(crate) struct SealedPackState {
+    pub source: Arc<crate::state::player::SealedPacks>,
+    pub opened: [usize; 2],
+    pub open: Vec<CardId>,
+}
+
 #[derive(Debug)]
 pub struct GameState {
+    pub(crate) sealed_packs: Option<Box<SealedPackState>>,
     pub format: Option<std::sync::Arc<crate::state::player::FormatRules>>,
     pub procedure: GameProcedure,
     pub disclosure: crate::state::player::DecklistDisclosure,
@@ -180,6 +188,7 @@ impl GameState {
     pub(crate) fn clone_with_events(&self, keep_observation_events: bool) -> Self {
         let Self {
             procedure,
+            sealed_packs,
             format,
             disclosure,
             minimum_deck_size,
@@ -218,6 +227,7 @@ impl GameState {
         } = self;
         Self {
             procedure: procedure.clone(),
+            sealed_packs: sealed_packs.clone(),
             format: format.clone(),
             disclosure: disclosure.clone(),
             minimum_deck_size: *minimum_deck_size,

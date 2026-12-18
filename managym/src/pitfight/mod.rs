@@ -269,6 +269,7 @@ impl Fight {
         let (second, b) = seat(1)?;
         Ok(GameSetup {
             decklists: options.decklists.into(),
+            sealed_packs: None,
             format: Some(
                 FormatRules {
                     starting_life: 10,
