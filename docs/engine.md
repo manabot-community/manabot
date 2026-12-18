@@ -1350,6 +1350,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   current cast and `"nth"` (CR 108.2, 601.1a). [Prosper, Tome-Bound](../managym/cards/data/afc.json)
   combines this restriction with `PlaysLand` in `AnyOf` so either kind of card
   played from exile creates a Treasure and a cast copy creates none.
+  For `PlaysLand.min_nth`, see [Land-play allowances](#land-play-allowances).
 
   `SpellTargetFilter::TargetsMatching` reads every announced target on
   the cast event and accepts a matching player or permanent. Danitha, Sword
@@ -3670,6 +3671,26 @@ starting at seven. Necrodominance sets the limit to five, Inspired Idea adjusts
 a finite limit by −3, and Proft's Eidetic Memory makes it unlimited. A later
 setting establishes a new finite limit. The engine clamps the final finite
 result at zero.
+
+### Land-play allowances
+
+Use `PlayerHas` for a permanent's static grant or `ApplyContinuous` on players
+for a temporary grant. Each `AdditionalLandPlay` adds one to the normal limit
+of one land per turn. `UnlimitedLandPlays` removes the limit while it applies.
+Compare **all** plays this turn with the current limit (CR 305.2a–b). If you
+lose Fastbond while keeping Exploration, you can still play a second land if
+you've played one, but you can't play a third if you've played two.
+
+Timing, turn ownership and zone permissions still apply (CR 305.1, 305.3).
+Putting a land onto the battlefield, blinking it or creating a land token
+neither counts as a play nor triggers `PlaysLand` (CR 305.4).
+
+[Fastbond](../managym/cards/data/lea.json) pairs `UnlimitedLandPlays` with
+`{"when": "PlaysLand", "who": "You", "min_nth": 2}`. The optional minimum
+matches the second and every later play, including plays allowed by other
+effects. The play number is fixed at the event (CR 603.4). Removing Fastbond
+in response leaves its trigger on the stack to deal 1 preventable damage
+using last known information (CR 113.7a).
 
 ### Layer 6 keyword timestamps
 

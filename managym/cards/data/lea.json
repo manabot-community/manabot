@@ -463,6 +463,23 @@
     "text_box": "Destroy target artifact or enchantment."
   },
   {
+    "key": "lea.fastbond",
+    "scryfall_id": "a575a9af-e1de-4a1d-91d8-440585377e4f",
+    "name": "Fastbond",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "PlaysLand", "who": "You", "min_nth": 2},
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": "UnlimitedLandPlays"}],
+    "text_box": "You may play any number of lands on each of your turns.\nWhenever you play a land, if it wasn't the first land you played this turn, this enchantment deals 1 damage to you."
+  },
+  {
     "key": "lea.fire_elemental",
     "scryfall_id": "da237992-2919-4e37-8f56-2164095f59b5",
     "name": "Fire Elemental",

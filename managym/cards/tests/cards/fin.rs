@@ -18843,6 +18843,7 @@ fn hideaway_with_legends(count: usize, exile: &str) -> (Scenario, PermanentId, O
         "Crossroads Village",
         "Choco-Comet",
         "Zell Dincht",
+        "Fastbond",
     ]);
     let top = pin_top(&mut s, &[exile, "Gray Ogre", "Elixir", "Forest"]);
     let entered = crate::support::inspect::library_card(&mut s, 0, "Clive's Hideaway");
@@ -18906,6 +18907,24 @@ fn hideaway_land_offered(s: &mut Scenario, hideaway: PermanentId, card: ObjectId
         .actions
         .iter()
         .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == exiled))
+}
+
+#[test]
+fn clives_hideaway_plays_a_second_land_with_fastbond_during_resolution() {
+    let (mut s, hideaway, card) = hideaway_with_legends(4, "Forest");
+    s.force_permanent_on_battlefield(0, "Fastbond");
+    s.advance_to_active_step(0, StepKind::Main);
+    crate::support::play::play_land(&mut s, "Island");
+    assert!(hideaway_land_offered(&mut s, hideaway, card));
+    let exiled = now(&s, card);
+    command(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, route: None, .. } if *object == exiled),
+    );
+    assert_eq!(s.game().state.turn.lands_played, 2);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+    settle(&mut s);
+    s.assert_life(0, 19);
 }
 
 #[test]

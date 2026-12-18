@@ -2963,6 +2963,7 @@ impl Game {
                         let land = self.state.object_of(card);
                         if self.state.zones.zone_of(land) == Some(ZoneType::Battlefield) {
                             self.emit_trigger_event(GameEvent::LandPlayed {
+                                nth_this_turn: self.state.turn.lands_played,
                                 player: frame.controller,
                                 land,
                                 from,
