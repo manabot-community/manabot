@@ -2168,4 +2168,85 @@ mod rise_of_extus {
             Some(ZoneType::Exile)
         );
     }
+
+    /// Drive the cast to the point where Rise of Extus is on the stack, with
+    /// the creature target and `graveyard_target` (if any) chosen.
+    fn cast_targeting(
+        s: &mut crate::support::game::Scenario,
+        ogre: managym::state::game_object::PermanentId,
+        graveyard_target: Option<managym::state::game_object::ObjectId>,
+    ) {
+        use crate::support::play::pass_until;
+        use managym::{
+            agent::action::ActionSpaceKind,
+            state::game_object::Target,
+        };
+        cast(s, "Rise of Extus");
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        // With no instant or sorcery card in a graveyard there is nothing to ask.
+        if let Some(card) = graveyard_target {
+            pass_until(s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::GraveyardCard(card)));
+        }
+        // Pay each hybrid {W/B} with the first offered color.
+        while s.action_space().kind == ActionSpaceKind::Modal && s.action_space().focus.is_empty() {
+            crate::support::play::choose_mode(s, 0);
+        }
+    }
+
+    /// The optional second target takes instant and sorcery cards only.
+    #[test]
+    fn exiles_an_instant_from_a_graveyard_but_never_a_creature_card() {
+        use crate::support::{game::plant_in_graveyard, play::pass_until};
+        use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+        let mut s = five_color_setup(&["Rise of Extus", "Gray Ogre", "Lightning Bolt", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        cast(&mut s, "Rise of Extus");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(!s.choose_target(Target::GraveyardCard(giant)));
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, crate::support::inspect::now(&s, bolt)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    }
+
+    /// Learn follows the exiles: the Learn decision is offered.
+    #[test]
+    fn learns_after_exiling() {
+        use crate::support::play::pass_until;
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&["Rise of Extus", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_targeting(&mut s, ogre, None);
+        pass_until(&mut s, ActionSpaceKind::Learn);
+    }
+
+    /// With its only creature target gone and no graveyard target chosen, the
+    /// spell has no legal target on resolution and does nothing, Learn included
+    /// (CR 608.2b).
+    #[test]
+    fn fizzles_without_learning_when_the_creature_leaves() {
+        use crate::support::{game::move_card, inspect::card_of};
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&["Rise of Extus", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        cast_targeting(&mut s, ogre, None);
+        move_card(&mut s, card, ZoneType::Hand);
+        for _ in 0..8 {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::Learn);
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert!(s.game().state.stack_objects.is_empty());
+    }
 }
