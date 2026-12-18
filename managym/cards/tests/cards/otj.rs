@@ -1507,6 +1507,139 @@ fn caustic_bronco_reads_x_as_zero_and_split_cards_as_both_halves() {
     }
 }
 
+/// CR 702.170a, 116.2k, 118.7b: Doc Aurlock reduces only the generic part of
+/// a plot cost, and plotting stays a special action.
+#[test]
+fn doc_aurlock_reduces_the_generic_part_of_a_plot_cost() {
+    use crate::support::inspect::offer_labels;
+    let mut s = five_color_unfunded_setup(&["Doc Aurlock, Grizzled Genius", "Slickshot Show-Off"]);
+    let bird = in_hand(&mut s, 0, "Slickshot Show-Off");
+    let mana_value = s.game().state[bird].mana_value_with_x(0);
+    let plottable = |s: &mut Scenario, mana: &str| {
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        offer_labels(s)
+            .iter()
+            .any(|label| label.starts_with("Plot"))
+    };
+    assert!(
+        !plottable(&mut s, "R"),
+        "Plot {{1}}{{R}} costs two without Doc"
+    );
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    assert!(!plottable(&mut s, "1"), "colored mana is not reduced");
+    assert!(plottable(&mut s, "R"));
+    assert!(offer_labels(&s)
+        .iter()
+        .any(|label| label == "Plot Slickshot Show-Off {R}"));
+    crate::support::play::choose(
+        &mut s,
+        |action| matches!(action, Action::Plot { object, .. } if *object == bird),
+    );
+    assert_eq!(pool(&s, 0), 0);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, bird), Some(ZoneType::Exile));
+    assert_eq!(
+        s.game().state[now(&s, bird)].mana_value_with_x(0),
+        mana_value
+    );
+}
+
+/// Doc Aurlock's first ability reduces only the generic part of a spell cast
+/// from a graveyard, and never a spell cast from hand.
+#[test]
+fn doc_aurlock_reduces_graveyard_casts_but_not_hand_casts() {
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard},
+        play::castable_with_pool,
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Doc Aurlock, Grizzled Genius", "Bulk Up", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    let hand_copy = move_to_hand(&mut s, "Bulk Up");
+    assert!(
+        !castable_with_pool(&mut s, "R", hand_copy),
+        "hand: {{1}}{{R}}"
+    );
+    assert!(castable_with_pool(&mut s, "1R", hand_copy));
+    let flashback = plant_in_graveyard(&mut s, 0, "Bulk Up");
+    assert!(
+        !castable_with_pool(&mut s, "1RR", flashback),
+        "{{2}}{{R}}{{R}} is four"
+    );
+    assert!(
+        !castable_with_pool(&mut s, "2R", flashback),
+        "colored mana is not reduced"
+    );
+    assert!(castable_with_pool(&mut s, "2RR", flashback));
+}
+
+/// Doc Aurlock's first ability covers spells cast from exile too: an airbent
+/// creature costs {2}, so Doc makes it free, and without Doc it costs {2}.
+#[test]
+fn doc_aurlock_reduces_spells_cast_from_exile() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast, castable_with_pool, settle},
+    };
+    use managym::state::game_object::Target;
+    for doc in [false, true] {
+        let mut s = five_color_setup(&[
+            "Doc Aurlock, Grizzled Genius",
+            "Airbending Lesson",
+            "Gray Ogre",
+        ]);
+        if doc {
+            s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+        }
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        cast(&mut s, "Airbending Lesson");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "");
+        let card = now(&s, card);
+        assert_eq!(castable_with_pool(&mut s, "", card), doc, "doc={doc}");
+        assert!(castable_with_pool(&mut s, "2", card));
+    }
+}
+
+/// CR 702.170b: plotting is a special action, not an activated ability, so
+/// Zirda's activation reduction never touches a plot cost, with or without Doc.
+#[test]
+fn activation_cost_reducers_do_not_reduce_plot_costs() {
+    use crate::support::inspect::offer_labels;
+    let mut s = five_color_unfunded_setup(&[
+        "Doc Aurlock, Grizzled Genius",
+        "Zirda, the Dawnwaker",
+        "Slickshot Show-Off",
+    ]);
+    in_hand(&mut s, 0, "Slickshot Show-Off");
+    s.force_permanent_on_battlefield(0, "Zirda, the Dawnwaker");
+    let plottable = |s: &mut Scenario, mana: &str| {
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        offer_labels(s)
+            .iter()
+            .any(|label| label.starts_with("Plot"))
+    };
+    assert!(
+        !plottable(&mut s, "R"),
+        "Zirda leaves Plot {{1}}{{R}} at two"
+    );
+    assert!(plottable(&mut s, "1R"));
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    assert!(plottable(&mut s, "R"), "Doc still takes off {{2}}");
+    assert!(
+        !plottable(&mut s, ""),
+        "Zirda adds no further reduction to a plot cost"
+    );
+}
+
 /// Outlaw is not a creature type, so no effect can choose it.
 #[test]
 fn outlaw_is_no_creature_type() {

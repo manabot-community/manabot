@@ -1432,3 +1432,90 @@ fn magda_triggers_only_on_an_actual_untapped_to_tapped_change() {
         );
     }
 }
+
+/// CR 702.142a: a boast ability needs this creature to have attacked this
+/// turn and may be activated once each turn; Dragons reduce only its generic
+/// cost (CR 601.2f, 118.7b).
+#[test]
+fn dragonkin_berserker_boasts_once_after_attacking() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, offers_ability},
+    };
+    let mut s = five_color_setup(&["Dragonkin Berserker"]);
+    let berserker = s.force_permanent_on_battlefield(0, "Dragonkin Berserker");
+    clear_summoning_sickness(&mut s, berserker);
+    s.set_player_mana_pool(0, "4R");
+    assert!(
+        !offers_ability(&mut s, berserker, 0),
+        "boast needs an attack"
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, berserker);
+    s.advance_to_step(StepKind::DeclareBlockers);
+    s.set_player_mana_pool(0, "3R");
+    assert!(
+        !offers_ability(&mut s, berserker, 0),
+        "{{4}}{{R}} needs five mana"
+    );
+    s.set_player_mana_pool(0, "4R");
+    assert!(offers_ability(&mut s, berserker, 0));
+    activate(&mut s, berserker, 0);
+    // Costs are paid at announcement, so no player acts before the ability is on the stack.
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Dragon Token").len(), 1);
+    s.set_player_mana_pool(0, "4R");
+    assert!(!offers_ability(&mut s, berserker, 0), "once each turn");
+}
+
+#[test]
+fn dragonkin_berserker_dragons_reduce_only_generic_boast_cost() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, offers_ability},
+    };
+    let mut s = five_color_setup(&["Dragonkin Berserker", "Shivan Dragon"]);
+    let berserker = s.force_permanent_on_battlefield(0, "Dragonkin Berserker");
+    clear_summoning_sickness(&mut s, berserker);
+    s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, berserker);
+    s.advance_to_step(StepKind::DeclareBlockers);
+    s.set_player_mana_pool(0, "1R");
+    assert!(
+        !offers_ability(&mut s, berserker, 0),
+        "two Dragons leave {{2}}{{R}}"
+    );
+    s.set_player_mana_pool(0, "2R");
+    assert!(offers_ability(&mut s, berserker, 0));
+}
+
+#[test]
+fn dragonkin_berserker_does_not_reduce_other_activated_abilities() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::permanent_named,
+        play::{enter_and_settle, offers_ability},
+    };
+    let mut s = five_color_setup(&[
+        "Dragonkin Berserker",
+        "Shivan Dragon",
+        "Reckoner Bankbuster",
+    ]);
+    let berserker = s.force_permanent_on_battlefield(0, "Dragonkin Berserker");
+    clear_summoning_sickness(&mut s, berserker);
+    s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    enter_and_settle(&mut s, "Reckoner Bankbuster");
+    let bank = permanent_named(&s, "Reckoner Bankbuster");
+    s.game_mut().state.permanents[bank].as_mut().unwrap().tapped = false;
+    s.set_player_mana_pool(0, "0");
+    assert!(
+        !offers_ability(&mut s, bank, 0),
+        "Bankbuster's {{2}} is not a boast cost"
+    );
+    s.set_player_mana_pool(0, "2");
+    assert!(offers_ability(&mut s, bank, 0));
+}

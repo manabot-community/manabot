@@ -2071,3 +2071,183 @@ fn sparring_regimen_counters_and_untaps_an_attacker_that_stays_attacking() {
     assert!(p.attacking, "still attacking");
     assert_eq!(crate::support::inspect::counters(&s, wurm), 1);
 }
+
+mod lorehold_command {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::pt_modifications,
+        play::{cast, choose_mode, select_card, settle, spend_colorless},
+    };
+
+    #[test]
+    fn modes_resolve_in_printed_order_so_the_new_spirit_gets_the_buff() {
+        let mut s = five_color_setup(&["Lorehold Command"]);
+        cast(&mut s, "Lorehold Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        let spirit = s.battlefield_permanents_named(0, "Spirit Token");
+        assert_eq!(spirit.len(), 1);
+        assert_eq!(pt_modifications(&s, spirit[0]), (1, 0));
+    }
+
+    /// Ruling 2021-04-16: modes one and four resolve in order, so the Spirit the
+    /// first mode creates can be the permanent the fourth mode sacrifices.
+    #[test]
+    fn the_new_spirit_can_be_the_sacrificed_permanent() {
+        let mut s = five_color_setup(&["Lorehold Command", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+        cast(&mut s, "Lorehold Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 3);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        let spirit = s.battlefield_permanents_named(0, "Spirit Token")[0];
+        let spirit_object = s.game().state.permanents[spirit].as_ref().unwrap().object;
+        select_card(&mut s, spirit_object);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Spirit Token").is_empty());
+        assert!(s.game().state.permanents[ogre].is_some(), "the Ogre stays");
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Hand),
+            hand + 2
+        );
+    }
+
+    /// Ruling 2021-04-16: when every target of the third mode is illegal on
+    /// resolution, the whole spell does nothing, including its other mode.
+    #[test]
+    fn it_does_nothing_when_the_damage_and_life_targets_are_both_illegal() {
+        use managym::state::game_object::{PlayerId, Target};
+        let mut s = five_color_setup(&["Lorehold Command", "Teferi's Protection"]);
+        let protection =
+            crate::support::game::force_new_card_in_hand(&mut s, 1, "Teferi's Protection");
+        cast(&mut s, "Lorehold Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        spend_colorless(&mut s);
+        let mut legal = s.clone();
+        settle(&mut legal);
+        assert_eq!(
+            legal.battlefield_permanents_named(0, "Spirit Token").len(),
+            1
+        );
+        s.set_player_mana_pool(1, "2W");
+        s.pass_priority();
+        crate::support::play::cast_card(&mut s, protection);
+        settle(&mut s);
+        s.assert_life(1, 20);
+        assert!(
+            s.battlefield_permanents_named(0, "Spirit Token").is_empty(),
+            "the whole spell is removed from the stack without effect"
+        );
+    }
+}
+
+mod rise_of_extus {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn exiles_the_target_creature() {
+        let mut s = five_color_setup(&["Rise of Extus", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = crate::support::inspect::card_of(&s, ogre);
+        cast(&mut s, "Rise of Extus");
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Exile)
+        );
+    }
+
+    /// Drive the cast to the point where Rise of Extus is on the stack, with
+    /// the creature target and `graveyard_target` (if any) chosen.
+    fn cast_targeting(
+        s: &mut crate::support::game::Scenario,
+        ogre: managym::state::game_object::PermanentId,
+        graveyard_target: Option<managym::state::game_object::ObjectId>,
+    ) {
+        use crate::support::play::pass_until;
+        use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+        cast(s, "Rise of Extus");
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        // With no instant or sorcery card in a graveyard there is nothing to ask.
+        if let Some(card) = graveyard_target {
+            pass_until(s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::GraveyardCard(card)));
+        }
+        // Pay each hybrid {W/B} with the first offered color.
+        while s.action_space().kind == ActionSpaceKind::Modal && s.action_space().focus.is_empty() {
+            crate::support::play::choose_mode(s, 0);
+        }
+    }
+
+    /// The optional second target takes instant and sorcery cards only.
+    #[test]
+    fn exiles_an_instant_from_a_graveyard_but_never_a_creature_card() {
+        use crate::support::{game::plant_in_graveyard, play::pass_until};
+        use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+        let mut s =
+            five_color_setup(&["Rise of Extus", "Gray Ogre", "Lightning Bolt", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        cast(&mut s, "Rise of Extus");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(!s.choose_target(Target::GraveyardCard(giant)));
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, bolt)),
+            Some(ZoneType::Exile)
+        );
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    }
+
+    /// Learn follows the exiles: the Learn decision is offered.
+    #[test]
+    fn learns_after_exiling() {
+        use crate::support::play::pass_until;
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&["Rise of Extus", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_targeting(&mut s, ogre, None);
+        pass_until(&mut s, ActionSpaceKind::Learn);
+    }
+
+    /// With its only creature target gone and no graveyard target chosen, the
+    /// spell has no legal target on resolution and does nothing, Learn included
+    /// (CR 608.2b).
+    #[test]
+    fn fizzles_without_learning_when_the_creature_leaves() {
+        use crate::support::{game::move_card, inspect::card_of};
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&["Rise of Extus", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        cast_targeting(&mut s, ogre, None);
+        move_card(&mut s, card, ZoneType::Hand);
+        for _ in 0..8 {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::Learn);
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+}

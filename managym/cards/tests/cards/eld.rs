@@ -3139,3 +3139,414 @@ fn robber_of_the_rich_exiles_the_card_face_up_for_both_seats() {
         assert!(!exiled[0].face_down, "viewer {viewer:?}");
     }
 }
+
+mod rankle_master_of_pranks {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::{attack_with, choose_mode, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+    #[test]
+    fn the_life_and_draw_mode_affects_each_player() {
+        let mut s = combat_priority_setup(&["Rankle, Master of Pranks"]);
+        let rankle = s.force_permanent_on_battlefield(0, "Rankle, Master of Pranks");
+        clear_summoning_sickness(&mut s, rankle);
+        let lives = [
+            s.game().state.players[0].life,
+            s.game().state.players[1].life,
+        ];
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, rankle);
+        s.advance_to_step(StepKind::CombatDamage);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].life, lives[0] - 1);
+        assert_eq!(s.game().state.players[1].life, lives[1] - 3 - 1);
+    }
+
+    use crate::support::{game::force_new_card_in_hand, inspect::zone_of};
+    use managym::{
+        agent::action::{Action, ActionSpaceKind as Kind},
+        state::{
+            game_object::{ObjectId, PlayerId},
+            zone::ZoneType,
+        },
+    };
+
+    /// Rankle attacks into an opponent with a Spider, with one extra card in
+    /// each hand, and stops at the mode choice.
+    fn at_modes() -> (crate::support::game::Scenario, ObjectId, ObjectId) {
+        let mut s =
+            combat_priority_setup(&["Rankle, Master of Pranks", "Gray Ogre", "Giant Spider"]);
+        let rankle = s.force_permanent_on_battlefield(0, "Rankle, Master of Pranks");
+        clear_summoning_sickness(&mut s, rankle);
+        let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let theirs = force_new_card_in_hand(&mut s, 1, "Giant Spider");
+        force_new_card_in_hand(&mut s, 0, "Giant Spider");
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, rankle);
+        s.advance_to_step(StepKind::CombatDamage);
+        pass_until(&mut s, Kind::Modal);
+        (s, mine, theirs)
+    }
+
+    fn decline(s: &mut crate::support::game::Scenario) {
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .unwrap();
+        s.step_action(i);
+    }
+
+    /// Ruling 2019-10-04: you may choose zero modes.
+    #[test]
+    fn choosing_zero_modes_does_nothing() {
+        let (mut s, mine, theirs) = at_modes();
+        let lives = [
+            s.game().state.players[0].life,
+            s.game().state.players[1].life,
+        ];
+        decline(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Hand));
+        assert_eq!(s.game().state.players[0].life, lives[0]);
+        assert_eq!(s.game().state.players[1].life, lives[1]);
+    }
+
+    /// Ruling 2019-10-04: a mode cannot be chosen twice, and the chosen modes
+    /// are offered only while unchosen ones remain.
+    #[test]
+    fn a_chosen_mode_is_not_offered_again() {
+        let (mut s, _, _) = at_modes();
+        choose_mode(&mut s, 1);
+        let again = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        assert!(!again);
+    }
+
+    /// Ruling 2019-10-04: the first mode is a simultaneous hidden discard
+    /// (the turn player picks first, then the other player, then both cards
+    /// are discarded together).
+    #[test]
+    fn each_player_picks_a_discard_before_either_card_is_discarded() {
+        let (mut s, mine, theirs) = at_modes();
+        choose_mode(&mut s, 0);
+        decline(&mut s);
+        pass_until(&mut s, Kind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        crate::support::play::select_card(&mut s, mine);
+        // The opponent now chooses; nothing has been discarded yet.
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand));
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        crate::support::play::select_card(&mut s, theirs);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+    }
+
+    /// Rulings 2019-10-04: chosen modes run in printed order, each completely
+    /// before the next, and a mode is performed even when some players are
+    /// unaffected (here the opponent controls no creature to sacrifice).
+    #[test]
+    fn modes_run_in_printed_order_discard_before_sacrifice() {
+        let (mut s, mine, theirs) = at_modes();
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, Kind::LookAndSelect);
+        // Discard (printed first) is asked before the sacrifice.
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Rankle, Master of Pranks")
+                .len(),
+            1
+        );
+        crate::support::play::select_card(&mut s, mine);
+        crate::support::play::select_card(&mut s, theirs);
+        settle(&mut s);
+        // The sacrifice mode still ran: Rankle is the turn player's only
+        // creature and the opponent has none to sacrifice.
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+        assert!(s
+            .battlefield_permanents_named(0, "Rankle, Master of Pranks")
+            .is_empty());
+    }
+
+    /// Ruling 2019-10-04: players choose creatures to sacrifice in turn
+    /// order and all chosen creatures are sacrificed at once.
+    #[test]
+    fn sacrifice_mode_lets_each_player_pick_before_any_creature_is_sacrificed() {
+        let mut s =
+            combat_priority_setup(&["Rankle, Master of Pranks", "Gray Ogre", "Giant Spider"]);
+        let rankle = s.force_permanent_on_battlefield(0, "Rankle, Master of Pranks");
+        clear_summoning_sickness(&mut s, rankle);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spider = s.force_permanent_on_battlefield(1, "Giant Spider");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (ogre, spider) = (
+            crate::support::inspect::card_of(&s, ogre),
+            crate::support::inspect::card_of(&s, spider),
+        );
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, rankle);
+        s.advance_to_step(StepKind::CombatDamage);
+        pass_until(&mut s, Kind::Modal);
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, Kind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        crate::support::play::select_card(&mut s, ogre);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        crate::support::play::select_card(&mut s, spider);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, spider), Some(ZoneType::Graveyard));
+    }
+}
+
+mod food_cards {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, counters_of, zone_of},
+        play::{activate, enter_and_settle, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    fn foods(s: &crate::support::game::Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Food Token").len()
+    }
+
+    #[test]
+    fn gilded_goose_makes_food_and_sacrifices_it_for_mana() {
+        let mut s = five_color_setup(&["Gilded Goose"]);
+        enter_and_settle(&mut s, "Gilded Goose");
+        assert_eq!(foods(&s), 1);
+        let goose = s.battlefield_permanents_named(0, "Gilded Goose")[0];
+        crate::support::game::clear_summoning_sickness(&mut s, goose);
+        s.set_player_mana_pool(0, "");
+        let second = crate::support::game::move_to_hand(&mut s, "Gilded Goose");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            crate::support::inspect::can_cast(&s, second),
+            "the first Goose pays {{G}} by sacrificing its Food"
+        );
+    }
+
+    #[test]
+    fn gilded_goose_pays_for_food_with_its_second_ability() {
+        let mut s = five_color_setup(&["Gilded Goose"]);
+        enter_and_settle(&mut s, "Gilded Goose");
+        let goose = s.battlefield_permanents_named(0, "Gilded Goose")[0];
+        crate::support::game::clear_summoning_sickness(&mut s, goose);
+        activate(&mut s, goose, 0);
+        settle(&mut s);
+        assert_eq!(foods(&s), 2);
+    }
+
+    #[test]
+    fn witch_s_oven_makes_two_foods_for_toughness_four_or_more() {
+        let mut s = five_color_setup(&["Witch's Oven", "Gray Ogre", "Serra Angel"]);
+        let oven = s.force_permanent_on_battlefield(0, "Witch's Oven");
+        s.force_permanent_on_battlefield(0, "Serra Angel");
+        activate(&mut s, oven, 0);
+        settle(&mut s);
+        assert_eq!(foods(&s), 2, "Serra Angel has toughness 4");
+    }
+
+    #[test]
+    fn witch_s_oven_makes_one_food_for_a_small_creature() {
+        let mut s = five_color_setup(&["Witch's Oven", "Gray Ogre", "Serra Angel"]);
+        let oven = s.force_permanent_on_battlefield(0, "Witch's Oven");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        activate(&mut s, oven, 0);
+        settle(&mut s);
+        assert_eq!(foods(&s), 1);
+    }
+
+    #[test]
+    fn trail_of_crumbs_makes_food_when_it_enters() {
+        let mut s = five_color_setup(&["Trail of Crumbs"]);
+        enter_and_settle(&mut s, "Trail of Crumbs");
+        assert_eq!(foods(&s), 1);
+    }
+
+    #[test]
+    fn trail_of_crumbs_pays_one_to_take_a_permanent_from_the_top_two() {
+        use crate::support::{game::pin_top, play::select_card};
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = five_color_setup(&["Trail of Crumbs", "Lightning Bolt", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Trail of Crumbs");
+        let top = pin_top(&mut s, &["Lightning Bolt", "Gray Ogre"]);
+        let food = s.battlefield_permanents_named(0, "Food Token")[0];
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, food, 0);
+        // Both players pass to resolve the Food ability, then pay the Trail's {1}.
+        s.step_action(0);
+        s.step_action(0);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        s.step_action(0);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert!(offered.contains(&top[1]), "Gray Ogre is a permanent card");
+        assert!(!offered.contains(&top[0]), "Lightning Bolt is not");
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    }
+
+    /// Ruling 2019-10-04: the {1} is paid once per trigger; it cannot be paid again
+    /// to look at more cards.
+    #[test]
+    fn trail_of_crumbs_cannot_pay_one_repeatedly_to_see_more_cards() {
+        use crate::support::{game::pin_top, play::select_card};
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = five_color_setup(&[
+            "Trail of Crumbs",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        enter_and_settle(&mut s, "Trail of Crumbs");
+        let top = pin_top(&mut s, &["Lightning Bolt", "Gray Ogre", "Hill Giant"]);
+        let food = s.battlefield_permanents_named(0, "Food Token")[0];
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, food, 0);
+        s.step_action(0);
+        s.step_action(0);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        s.step_action(0);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            !offered.contains(&top[2]),
+            "only the top two cards are looked at"
+        );
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+    }
+
+    #[test]
+    fn wicked_wolf_fights_and_grows_by_sacrificing_food() {
+        let mut s = five_color_setup(&["Wicked Wolf", "Gilded Goose", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Gilded Goose");
+        let bears = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let bears_card = card_of(&s, bears);
+        crate::support::play::enter_until_target(&mut s, "Wicked Wolf");
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(bears)));
+        settle(&mut s);
+        let wolf = s.battlefield_permanents_named(0, "Wicked Wolf")[0];
+        assert_eq!(zone_of(&s, bears_card), Some(ZoneType::Graveyard));
+        assert_eq!(foods(&s), 1);
+        activate(&mut s, wolf, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, wolf, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(foods(&s), 0);
+    }
+
+    /// Ruling 2019-10-04: the sacrifice ability can be activated any number of
+    /// times while the fight is on the stack, even when the Wolf is already tapped.
+    #[test]
+    fn wicked_wolf_can_grow_repeatedly_while_its_fight_is_on_the_stack() {
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&["Wicked Wolf", "Gilded Goose", "Hill Giant"]);
+        enter_and_settle(&mut s, "Gilded Goose");
+        let goose = s.battlefield_permanents_named(0, "Gilded Goose")[0];
+        crate::support::game::clear_summoning_sickness(&mut s, goose);
+        activate(&mut s, goose, 0);
+        settle(&mut s);
+        assert_eq!(foods(&s), 2);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        crate::support::play::cast(&mut s, "Wicked Wolf");
+        crate::support::play::spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(giant)));
+        let wolf = s.battlefield_permanents_named(0, "Wicked Wolf")[0];
+        for _ in 0..2 {
+            activate(&mut s, wolf, 0);
+            crate::support::play::select_cost_cards(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(counters_of(&s, wolf, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(foods(&s), 0);
+    }
+
+    /// Ruling 2019-10-04: an illegal target means the fight does not happen, and
+    /// without the Wolf on the battlefield the target neither deals nor takes
+    /// damage.
+    #[test]
+    fn wicked_wolf_does_not_fight_an_illegal_target_or_without_the_wolf() {
+        use managym::state::{game_object::Target, zone::ZoneType};
+        for wolf_leaves in [false, true] {
+            let mut s = five_color_setup(&["Wicked Wolf", "Hill Giant"]);
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            let giant_card = card_of(&s, giant);
+            let wolf_card = crate::support::play::enter_until_target(&mut s, "Wicked Wolf");
+            assert!(s.choose_target(Target::Permanent(giant)));
+            if wolf_leaves {
+                crate::support::game::move_card(&mut s, wolf_card, ZoneType::Graveyard);
+            } else {
+                crate::support::game::until_end_of_turn(
+                    &mut s,
+                    giant,
+                    crate::support::game::protection(
+                        managym::state::card::SourceQuality::Everything,
+                    ),
+                );
+            }
+            settle(&mut s);
+            let giant_now = crate::support::inspect::now(&s, giant_card);
+            assert_eq!(zone_of(&s, giant_now), Some(ZoneType::Battlefield));
+            assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
+            if !wolf_leaves {
+                let wolf = s.battlefield_permanents_named(0, "Wicked Wolf")[0];
+                assert_eq!(s.game().state.permanents[wolf].as_ref().unwrap().damage, 0);
+            }
+        }
+    }
+
+    /// Ruling 2019-10-04: no player may act between announcing Witch's Oven and
+    /// sacrificing the creature, so the sacrifice is chosen inside the activation.
+    #[test]
+    fn witch_s_oven_chooses_its_sacrifice_before_anyone_can_respond() {
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&["Witch's Oven", "Gray Ogre", "Serra Angel"]);
+        let oven = s.force_permanent_on_battlefield(0, "Witch's Oven");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Serra Angel");
+        activate(&mut s, oven, 0);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(s.action_space().player.unwrap().0, 0);
+        assert!(foods(&s) == 0, "nothing has resolved yet");
+        crate::support::play::select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(foods(&s), 1);
+    }
+}
