@@ -1361,6 +1361,7 @@ fn second_draw_listeners_share_the_ordinal_and_resolve_independently() {
             managym::flow::event::GameEvent::CardDrawn {
                 player: PlayerId(0),
                 nth_this_turn,
+                ..
             } => Some(*nth_this_turn),
             _ => None,
         })

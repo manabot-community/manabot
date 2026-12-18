@@ -1102,6 +1102,13 @@ impl TurnState {
         }
     }
 
+    /// Would this be the active player's first actual draw this draw step?
+    pub(crate) fn first_draw_in_draw_step(&self, player: PlayerId) -> bool {
+        player == self.active_player
+            && !self.active_drew_this_step
+            && self.current_step_kind() == StepKind::Draw
+    }
+
     pub fn current_step_kind(&self) -> StepKind {
         PHASE_STEPS[self.current_phase][self.current_step]
     }

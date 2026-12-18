@@ -7682,6 +7682,30 @@ fn play_grant_ends_at_cleanup_or_when_control_is_lost_even_if_regained() {
 }
 
 #[test]
+fn orcish_bowmasters_target_offers_keep_the_draw_private() {
+    let mut game = priority_fixture(&["Orcish Bowmasters"]);
+    let controller = PlayerId(0);
+    let opponent = PlayerId(1);
+    game.scenario_force_battlefield(controller, "Orcish Bowmasters", true)
+        .unwrap();
+    game.draw_cards(opponent, 1);
+    step_offer(&mut game, pass_priority);
+    let space = game.action_space().unwrap();
+    assert_eq!(space.player, Some(controller));
+    assert_eq!(space.actions.len(), 3);
+    assert!(space
+        .actions
+        .iter()
+        .all(|action| matches!(action, Action::ChooseTarget { .. })));
+    check_views(&game, |view| {
+        assert_eq!(
+            zone_definitions(view, ZoneType::Hand).len(),
+            usize::from(view.viewer == opponent)
+        );
+    });
+}
+
+#[test]
 fn turned_face_up_trigger_is_admitted_in_both_layouts() {
     use crate::agent::record_vocabulary::missing_program_tokens;
     use crate::state::ability::{Ability, Modes, TriggerCondition, TriggerSubject};

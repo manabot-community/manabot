@@ -1489,3 +1489,184 @@ fn flame_of_anor_must_choose_a_bullet_and_its_damage_bullet_never_targets_player
     assert!(!s.choose_target(Target::Player(PlayerId(0))));
     assert!(!s.choose_target(Target::Player(PlayerId(1))));
 }
+
+mod orcish_bowmasters {
+    use super::*;
+    use crate::support::{
+        game::{move_card, move_from_library, Scenario},
+        inspect::{card_of, counters, offered_targets},
+        play::{enter_and_settle, enter_until_target, pass_until, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, mana::Color},
+    };
+
+    const BOW: &str = "Orcish Bowmasters";
+    const ARMY: &str = "Orc Army Token";
+    const OPPONENT: Target = Target::Player(PlayerId(1));
+
+    fn ping(s: &mut Scenario) {
+        let before = s.life(1);
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(OPPONENT));
+        settle(s);
+        assert_eq!(s.life(1), before - 1);
+    }
+
+    #[test]
+    fn flash_entry_targets_and_amasses() {
+        let mut s = five_color_setup(&[BOW, "Gray Ogre", "Liliana of the Veil"]);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let walker = s.force_permanent_on_battlefield(1, "Liliana of the Veil");
+        crate::support::game::set_counters(
+            &mut s,
+            walker,
+            managym::state::permanent::CounterKind::Loyalty,
+            3,
+        );
+        s.set_player_mana_pool(0, "2BB");
+        s.pass_priority();
+        cast(&mut s, BOW);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let bow = s.battlefield_permanents_named(0, BOW)[0];
+        let targets = offered_targets(&s);
+        assert_eq!(targets.len(), 5);
+        for target in [
+            Target::Player(PlayerId(0)),
+            OPPONENT,
+            Target::Permanent(ogre),
+            Target::Permanent(walker),
+            Target::Permanent(bow),
+        ] {
+            assert!(targets.contains(&target));
+        }
+        ping(&mut s);
+        let [army] = s.battlefield_permanents_named(0, ARMY)[..] else {
+            panic!("one Orc Army")
+        };
+        let token = &s.game().state[card_of(&s, army)];
+        assert_eq!((token.power, token.toughness), (Some(0), Some(0)));
+        let view = s.game().characteristics(army);
+        assert!(view.has_subtype("Orc") && view.has_subtype("Army"));
+        assert_eq!(view.colors, [Color::Black].into());
+        assert_eq!(view.pt(), (1, 1));
+        assert_eq!(counters(&s, army), 1);
+    }
+
+    #[test]
+    fn the_army_enters_before_it_gets_a_counter() {
+        let mut s = five_color_setup(&[BOW, "Mentor of the Meek", "Anthem of Champions"]);
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Anthem of Champions");
+        }
+        s.force_permanent_on_battlefield(0, "Mentor of the Meek");
+        // Bowmasters enters as a 3/3. Only the 0/0 Army enters small enough
+        // for Mentor, even though it too is 3/3 by the time Mentor resolves.
+        enter_until_target(&mut s, BOW);
+        assert!(s.choose_target(OPPONENT));
+        resolve_top(&mut s);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::PayOrNot,
+            "Mentor offers payment".into(),
+        );
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        let army = s.battlefield_permanents_named(0, ARMY)[0];
+        assert_eq!(s.game().characteristics(army).pt(), (3, 3));
+    }
+
+    #[test]
+    fn upkeep_is_not_the_draw_step_and_only_opponent_draws_count() {
+        let mut s = five_color_setup(&[BOW, "Forest"]);
+        s.force_permanent_on_battlefield(0, BOW);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        move_from_library(&mut s, 1, "Forest", ZoneType::Hand);
+        s.game_mut().draw_cards(PlayerId(0), 1);
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        s.game_mut().draw_cards(PlayerId(1), 1);
+        ping(&mut s);
+        s.advance_to_active_step(1, StepKind::Draw);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(s.game().state.turn.history[1].cards_drawn, 2);
+        s.game_mut().draw_cards(PlayerId(1), 1);
+        ping(&mut s);
+        s.advance_to_active_step(0, StepKind::Draw);
+        s.game_mut().draw_cards(PlayerId(1), 1);
+        ping(&mut s);
+        assert_eq!(s.life(1), 17);
+        assert_eq!(counters(&s, s.battlefield_permanents_named(0, ARMY)[0]), 3);
+    }
+
+    #[test]
+    fn replacing_the_draw_with_exile_preserves_the_exception() {
+        let eruth = "Eruth, Tormented Prophet";
+        let mut s = five_color_setup(&[BOW, eruth]);
+        s.force_permanent_on_battlefield(0, BOW);
+        let prophet = s.force_permanent_on_battlefield(1, eruth);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.game_mut().draw_cards(PlayerId(1), 1);
+        s.advance_to_active_step(1, StepKind::Draw);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 4);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        let object = card_of(&s, prophet);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        s.game_mut().draw_cards(PlayerId(1), 1);
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(s.current_step(), StepKind::Draw);
+        s.game_mut().draw_cards(PlayerId(1), 1);
+        ping(&mut s);
+        assert_eq!(s.life(1), 19);
+    }
+
+    #[test]
+    fn replacing_the_turn_draw_with_two_draws_triggers_once() {
+        let spock = "Mr. Spock, Science Officer";
+        let mut s = five_color_setup(&[BOW, spock]);
+        s.force_permanent_on_battlefield(0, BOW);
+        s.force_permanent_on_battlefield(1, spock);
+        s.advance_to_active_step(1, StepKind::Draw);
+        assert_eq!(s.game().state.turn.history[1].cards_drawn, 2);
+        ping(&mut s);
+        assert_eq!(counters(&s, s.battlefield_permanents_named(0, ARMY)[0]), 1);
+    }
+
+    #[test]
+    fn illegal_target_prevents_amass() {
+        let mut s = five_color_setup(&[BOW, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_until_target(&mut s, BOW);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let object = card_of(&s, ogre);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, ARMY).is_empty());
+    }
+
+    #[test]
+    fn only_the_chosen_army_grows_and_becomes_an_orc() {
+        let mut s = five_color_setup(&[BOW, "Goblin-town Flunkies", "Taurean Mauler"]);
+        enter_and_settle(&mut s, "Goblin-town Flunkies");
+        let goblins = s.battlefield_permanents_named(0, "Goblin Army Token")[0];
+        let mauler = s.force_permanent_on_battlefield(0, "Taurean Mauler");
+        enter_until_target(&mut s, BOW);
+        assert!(s.choose_target(OPPONENT));
+        resolve_top(&mut s);
+        for chosen in [goblins, mauler] {
+            let mut branch = s.clone();
+            select_card(&mut branch, card_of(&s, chosen));
+            settle(&mut branch);
+            assert_eq!(counters(&branch, goblins), 1 + i32::from(chosen == goblins));
+            assert_eq!(counters(&branch, mauler), i32::from(chosen == mauler));
+            branch.advance_to_active_step(1, StepKind::Upkeep);
+            let view = branch.game().characteristics(goblins);
+            assert!(view.has_subtype("Goblin") && view.has_subtype("Army"));
+            assert_eq!(view.has_subtype("Orc"), chosen == goblins);
+            assert!(branch.battlefield_permanents_named(0, ARMY).is_empty());
+        }
+    }
+}

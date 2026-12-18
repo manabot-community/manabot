@@ -238,6 +238,9 @@ pub enum GameEvent {
     /// this turn (resets each turn).
     CardDrawn {
         player: PlayerId,
+        /// Captured before later draws in the same resolution (CR 121.2).
+        #[serde(skip)]
+        first_in_draw_step: bool,
         nth_this_turn: u32,
     },
     /// A permanent transitioned from untapped to tapped.

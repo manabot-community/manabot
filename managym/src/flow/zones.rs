@@ -758,7 +758,7 @@ impl Game {
         let drawn = self.put_library_top_in_hand(appearance);
         self.capture_drawing = None;
         let drawn = drawn?;
-        let nth_this_turn = self.state.record_draw(player);
+        let (nth_this_turn, first_in_draw_step) = self.state.record_draw(player);
         if self
             .history_reads()
             .reads(super::history_reads::HistoryReads::DRAWN)
@@ -766,6 +766,7 @@ impl Game {
             self.state.record_drawn_card(drawn.arrival.id());
         }
         self.emit(GameEvent::CardDrawn {
+            first_in_draw_step,
             player,
             nth_this_turn,
         });
