@@ -2717,7 +2717,7 @@ fn fixed_sources_survive_step_and_opponent_tap_in_a_fork() {
     let scan = game.shared_payment_sources(player);
     let other = game.shared_payment_sources(opponent);
     let mut fork = game.fork_unobserved();
-    fork.state.advance_step_from(0, &mut Default::default());
+    fork.state.advance_step_from(0);
     fork.state.begin_combat();
     fork.state.finish_combat();
     *fork.state.life_mut(player).unwrap() -= 1;
@@ -2786,7 +2786,7 @@ fn fixed_sources_follow_layer_reads_across_zone_moves() {
     let mut fork = game.fork_unobserved();
     let card = fork.state.zones.zone_objects(ZoneType::Library, player)[0];
     let drawn = fork.move_object(card, ZoneType::Hand);
-    fork.state.advance_step_from(0, &mut Default::default());
+    fork.state.advance_step_from(0);
     assert!(std::ptr::eq(scan, fork.shared_payment_sources(player)));
     fork.move_object(drawn, ZoneType::Graveyard);
     assert!(!std::ptr::eq(scan, fork.shared_payment_sources(player)));
@@ -2834,7 +2834,7 @@ fn static_mana_choices_share_sources_until_a_tap_or_rule_change() {
         let with_link = linked.shared_payment_sources(player);
         assert!(!std::ptr::eq(unlinked, with_link));
         let mut next = linked.fork_unobserved();
-        next.state.advance_step_from(0, &mut Default::default());
+        next.state.advance_step_from(0);
         assert!(!std::ptr::eq(
             with_link,
             next.shared_payment_sources(player)
@@ -2881,7 +2881,7 @@ fn mana_activation_use_and_step_invalidate_sources_at_equal_revisions() {
     assert!(!blue(&fork));
     assert!(blue(&game));
     let mut fork = game.clone();
-    fork.state.advance_step_from(0, &mut Default::default());
+    fork.state.advance_step_from(0);
     assert!(!blue(&fork));
     // Only the step moved: the layer board's other inputs didn't.
     let mut stepped = game.state.revisions();

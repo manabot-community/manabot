@@ -1072,11 +1072,22 @@ pub struct PlayerControlView {
     pub effective: bool,
 }
 
+/// Public action due at the start of the next turn that occurs (CR 614.10b).
+#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SkippedTurnActionView {
+    pub player_index: u32,
+    pub source_id: u32,
+    pub description: String,
+}
+
 /// Public committed scheduling only; absent on historical projections that
 /// did not record it. Order is execution order, independently in each domain.
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScheduleView {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_turn_actions: Vec<SkippedTurnActionView>,
     pub extra_turns: Vec<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume_with: Option<u32>,

@@ -7,7 +7,7 @@ use crate::support::{
     },
     inspect::{
         can_play_land, card_of, counters_of, current_object, library_card, library_top, now,
-        offered_targets, permanent_named, permanent_of, zone_of,
+        offered_targets, permanent_named, permanent_of, tapped, zone_of,
     },
     play::{
         activate_named, cast, cast_card, cast_clone_as, choose, enter_and_settle, play_land,
@@ -2639,6 +2639,223 @@ fn a_basic_land_search_does_not_offer_a_dual_land() {
 #[test]
 fn taiga_pays_red_or_green() {
     crate::support::cards::untapped_dual_land_pays_either_color("Taiga", "RG");
+}
+
+fn vault_boundary(s: &mut Scenario, player: usize) {
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::Modal,
+        "expected a turn replacement".into(),
+    );
+    assert_eq!(s.action_space().player, Some(PlayerId(player)));
+    assert_eq!(s.current_step(), StepKind::Cleanup);
+}
+
+#[test]
+fn time_vault_decline_keeps_it_tapped_until_another_effect_untaps_it() {
+    let mut s = five_color_setup(&["Time Vault", "Tezzeret, Cruel Captain"]);
+    let object = enter_and_settle(&mut s, "Time Vault");
+    let vault = permanent_of(&s, object).unwrap();
+    assert!(tapped(&s, vault));
+    vault_boundary(&mut s, 0);
+    assert_eq!(s.game().state.turn.turn_number, 2);
+    assert!(matches!(
+        s.action_space().actions.as_slice(),
+        [Action::ChooseMode { mode: 0, .. }, Action::Decline { .. }]
+    ));
+    s.assert_exact_restore(|s| answer(s, false));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, vault));
+    enter_and_settle(&mut s, "Tezzeret, Cruel Captain");
+    activate_named(&mut s, "Tezzeret, Cruel Captain", 0);
+    assert!(s.choose_target(Target::Permanent(vault)));
+    settle(&mut s);
+    assert!(!tapped(&s, vault));
+    for _ in 0..48 {
+        if s.game().state.turn.turn_number == 5 {
+            break;
+        }
+        assert!(!offered_replacement(&s));
+        s.pass_priority();
+    }
+    assert_eq!(s.game().state.turn.turn_number, 5);
+    assert_eq!(s.active_player(), 0);
+}
+
+#[test]
+fn time_vault_uses_control_after_cleanup() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+    let mut s = five_color_setup(&["Time Vault"]);
+    let object = move_from_library(&mut s, 1, "Time Vault", ZoneType::Battlefield);
+    let vault = permanent_of(&s, object).unwrap();
+    until_end_of_turn(&mut s, vault, Modification::Control);
+    assert_eq!(s.game().effects_on(vault).count(), 1);
+    vault_boundary(&mut s, 1);
+    assert_eq!(s.game().effects_on(vault).count(), 0);
+    assert_eq!(s.game().state.turn.turn_number, 1);
+    s.assert_exact_restore(|s| answer(s, true));
+    assert_eq!(s.active_player(), 0);
+    assert_eq!(s.game().state.turn.turn_number, 2);
+    assert!(!tapped(&s, vault));
+}
+
+#[test]
+fn time_vault_activations_resolve_lifo_without_forcing_skips() {
+    use managym::flow::turn::ExtraTurn;
+    let mut s = five_color_setup(&["Time Vault", "Tezzeret, Cruel Captain"]);
+    let vault = s.force_permanent_on_battlefield(0, "Time Vault");
+    s.game_mut()
+        .state
+        .turn
+        .extra_turns
+        .push(ExtraTurn::plain(PlayerId(1)));
+    activate_named(&mut s, "Time Vault", 0);
+    settle(&mut s);
+    assert!(tapped(&s, vault));
+    enter_and_settle(&mut s, "Tezzeret, Cruel Captain");
+    activate_named(&mut s, "Tezzeret, Cruel Captain", 0);
+    assert!(s.choose_target(Target::Permanent(vault)));
+    settle(&mut s);
+    activate_named(&mut s, "Time Vault", 0);
+    settle(&mut s);
+    vault_boundary(&mut s, 0);
+    assert!(matches!(
+        s.action_space().actions.as_slice(),
+        [Action::ChooseMode { mode: 0, .. }, Action::Decline { .. }]
+    ));
+    answer(&mut s, false);
+    assert_eq!(s.game().state.turn.extra_turns_begun, [1, 0]);
+    vault_boundary(&mut s, 0);
+    assert_eq!(s.game().state.turn.extra_turns_begun, [1, 0]);
+    answer(&mut s, false);
+    assert_eq!(s.game().state.turn.extra_turns_begun, [2, 0]);
+    s.advance_until(
+        |s| s.game().state.turn.turn_number == 5,
+        "ordinary rotation".into(),
+    );
+    assert_eq!(s.game().state.turn.extra_turns_begun, [2, 1]);
+    assert_eq!(s.active_player(), 1);
+    assert_eq!(s.game().state.turn.turn_number, 5);
+    assert!(tapped(&s, vault));
+}
+
+#[test]
+fn time_vault_skips_wait_for_the_next_turn_before_its_scheduled_effects() {
+    use managym::{
+        flow::{event::GameEvent, turn::ExtraTurn},
+        state::{
+            ability::{Effect, ObjectSelector},
+            game_object::AbilitySource,
+        },
+    };
+    let mut s = five_color_setup(&["Time Vault"]);
+    let objects =
+        [0, 1].map(|player| move_from_library(&mut s, player, "Time Vault", ZoneType::Battlefield));
+    let [first, second] = objects.map(|object| permanent_of(&s, object).unwrap());
+    // The surviving extra turn taps the first Vault again. The skipped
+    // extra turn would untap it too early if its instructions ran.
+    let source = Some(AbilitySource::exact(objects[0]));
+    s.game_mut().state.turn.extra_turns.extend([
+        ExtraTurn {
+            player: PlayerId(0),
+            source,
+            during: vec![Effect::tap(ObjectSelector::This)],
+        },
+        ExtraTurn::plain(PlayerId(1)),
+        ExtraTurn {
+            player: PlayerId(0),
+            source,
+            during: vec![Effect::untap(ObjectSelector::This)],
+        },
+    ]);
+    vault_boundary(&mut s, 0);
+    answer(&mut s, true);
+    vault_boundary(&mut s, 1);
+    answer(&mut s, true);
+    vault_boundary(&mut s, 0);
+    assert!(tapped(&s, first) && tapped(&s, second));
+    assert_eq!(s.game().state.turn.turn_number, 1);
+    assert_eq!(s.game().state.turn.extra_turns_begun, [0, 0]);
+    s.drain_events();
+    answer(&mut s, false);
+    let events = s.drain_events();
+    let started = events
+        .iter()
+        .position(|e| matches!(e, GameEvent::TurnStarted { turn_number: 2, .. }))
+        .unwrap();
+    let step = events
+        .iter()
+        .position(|e| matches!(e, GameEvent::StepStarted { .. }))
+        .unwrap();
+    let untaps: Vec<_> = events[started + 1..step]
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::PermanentUntapped { permanent } => Some(*permanent),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(untaps, [first, second], "{events:?}");
+    assert!(tapped(&s, first) && !tapped(&s, second));
+    assert_eq!(s.game().state.turn.turns_completed, [1, 0]);
+    assert_eq!(s.game().state.turn.extra_turns_begun, [1, 0]);
+}
+
+#[test]
+fn time_vault_competes_with_mandatory_skips_without_decline() {
+    use crate::support::{game::set_counters, play::activate};
+    use managym::flow::turn::ExtraTurn;
+    for mandatory in ["Trouble in Pairs", "Ral Zarek, Guest Lecturer"] {
+        let mut s = five_color_setup(&["Time Vault", mandatory, "Edgar, King of Figaro"]);
+        let object = move_from_library(&mut s, 1, "Time Vault", ZoneType::Battlefield);
+        let vault = permanent_of(&s, object).unwrap();
+        if mandatory == "Trouble in Pairs" {
+            s.force_permanent_on_battlefield(0, mandatory);
+            s.game_mut()
+                .state
+                .turn
+                .extra_turns
+                .push(ExtraTurn::plain(PlayerId(1)));
+        } else {
+            s.force_permanent_on_battlefield(0, "Edgar, King of Figaro");
+            let object = enter_and_settle(&mut s, mandatory);
+            let ral = permanent_of(&s, object).unwrap();
+            set_counters(&mut s, ral, CounterKind::Loyalty, 7);
+            activate(&mut s, ral, 3);
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            settle(&mut s);
+        }
+        vault_boundary(&mut s, 1);
+        let obs = Observation::for_player(s.game(), PlayerId(1));
+        let actions = &obs.action_space.actions;
+        assert_eq!(actions.len(), 2);
+        assert!(!offered_replacement(&s));
+        let snapshot = s.snapshot();
+        for name in ["Time Vault", mandatory] {
+            s.restore(&snapshot);
+            let slot = actions
+                .iter()
+                .position(|a| {
+                    a.description
+                        .as_deref()
+                        .is_some_and(|d| d.starts_with(name))
+                })
+                .unwrap();
+            s.step_action(slot);
+            if mandatory == "Trouble in Pairs" {
+                // The ordinary turn still follows the skipped extra turn.
+                vault_boundary(&mut s, 1);
+                assert!(tapped(&s, vault));
+                answer(&mut s, false);
+            } else {
+                assert_eq!(s.active_player(), 0);
+                assert_eq!(
+                    s.game().player_effects(PlayerId(1)).count(),
+                    if name == mandatory { 4 } else { 5 }
+                );
+            }
+            assert_eq!(tapped(&s, vault), name == mandatory);
+        }
+    }
 }
 
 #[test]
