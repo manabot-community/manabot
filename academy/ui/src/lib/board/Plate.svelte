@@ -24,6 +24,7 @@
     CantCastOrActivateNonmana: "Can't cast spells or activate nonmana abilities",
     HandRevealed: 'Hand revealed',
     AdditionalLandPlay: 'May play an additional land each turn',
+    UnlimitedLandPlays: 'May play any number of lands each turn',
     CantLoseAndOpponentsCantWin: "Can't lose the game and opponents can't win",
     DamageLifeFloor: 'Damage that would reduce life below 1 reduces it to 1 instead',
     FirstCoinFlipWins: 'Wins the first coin flip each turn',

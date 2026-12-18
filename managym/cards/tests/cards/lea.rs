@@ -7,8 +7,8 @@ use crate::support::{
         permanent_named, permanent_of, zone_of,
     },
     play::{
-        activate_named, cast, cast_card, cast_clone_as, choose, enter_and_settle, resolve_top,
-        select_card, settle, spend_colorless,
+        activate_named, cast, cast_card, cast_clone_as, choose, enter_and_settle, play_land,
+        resolve_top, select_card, settle, spend_colorless,
     },
 };
 use managym::{
@@ -1300,6 +1300,50 @@ fn disenchant_destroys_its_target_even_if_it_switches_types() {
         settle(&mut s);
         assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
     }
+}
+
+#[test]
+fn fastbond_triggers_for_each_land_after_the_first() {
+    let mut s = five_color_setup(&["Fastbond"]);
+    s.force_permanent_on_battlefield(0, "Fastbond");
+    play_land(&mut s, "Forest");
+    assert!(s.game().state.stack_objects.is_empty());
+    for life in [20, 19, 18] {
+        play_land(&mut s, "Forest");
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        s.assert_life(0, life);
+        resolve_top(&mut s);
+        s.assert_life(0, life - 1);
+        s.assert_life(1, 20);
+    }
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    play_land(&mut s, "Forest");
+    assert!(s.game().state.stack_objects.is_empty());
+    s.assert_life(0, 17);
+}
+
+#[test]
+fn fastbond_counts_earlier_plays_and_its_trigger_survives_disenchant() {
+    use crate::support::{game::move_to_hand, inspect::can_play_land};
+
+    let mut s = five_color_setup(&["Fastbond", "Exploration", "Disenchant"]);
+    s.force_permanent_on_battlefield(0, "Exploration");
+    play_land(&mut s, "Forest");
+    let fastbond = s.force_permanent_on_battlefield(0, "Fastbond");
+    play_land(&mut s, "Island");
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(fastbond)));
+    resolve_top(&mut s);
+    s.assert_life(0, 20);
+    resolve_top(&mut s);
+    s.assert_life(0, 19);
+
+    // Exploration's two plays have both been used (CR 305.2a).
+    let third = move_to_hand(&mut s, "Mountain");
+    assert!(!can_play_land(&s, third));
 }
 
 #[test]

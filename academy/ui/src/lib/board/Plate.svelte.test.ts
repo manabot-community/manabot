@@ -32,6 +32,7 @@ it.each([
   ['NextSpellCost', 'the next spell costs {1} less', 'the next spell costs {1} less'],
   ['ModifyDamage', 'Prevent the next damage', 'Prevent the next damage'],
   ['AdditionalLandPlay', undefined, 'May play an additional land each turn'],
+  ['UnlimitedLandPlays', undefined, 'May play any number of lands each turn'],
 ] as const)('counts stacked %s effects visibly and in the target name', (modification, description, status) => {
   const grant = { modification, duration: 'EndOfTurn', description };
   const player: PlayerState = {

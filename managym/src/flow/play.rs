@@ -732,11 +732,14 @@ impl Game {
     /// Whether the turn's land-play allowance is unspent (CR 305.2), apart
     /// from timing: a resolving instruction supplies its own (CR 305.3).
     pub(crate) fn land_play_available(&self, player: PlayerId) -> bool {
-        self.state.turn.lands_played < 1 + self.additional_land_plays(player)
+        let played = self.state.turn.lands_played;
+        played == 0
+            || self.player_has(player, &Modification::UnlimitedLandPlays)
+            || played <= self.additional_land_plays(player)
     }
 
     fn additional_land_plays(&self, player: PlayerId) -> u32 {
-        let land_play = crate::state::effect::Modification::AdditionalLandPlay;
+        let land_play = Modification::AdditionalLandPlay;
         let granted = self
             .player_effects(player)
             .filter(|effect| effect.modification == land_play)
