@@ -1105,6 +1105,27 @@ fn through_the_breach_can_decline_splice_and_creature_or_put_a_creature_that_ree
 }
 
 #[test]
+fn spliced_through_the_breach_declined_leaves_only_journeys_delayed_trigger() {
+    use crate::support::play::select_card;
+    use managym::state::player::ManaPayment;
+    let mut s =
+        five_color_unfunded_setup(&["Otherworldly Journey", BREACH, "Gray Ogre", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    let breach = force_new_card_in_hand(&mut s, 0, BREACH);
+    s.set_player_mana_pool(0, "3WRR");
+    cast(&mut s, "Otherworldly Journey");
+    select_card(&mut s, breach);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+}
+
+#[test]
 fn through_the_breach_splice_requires_arcane_and_legal_targets() {
     use crate::support::{game::move_card, inspect::offered_cards, play::select_card};
     let mut s = five_color_setup(&[BREACH, VENGEANCE, AZUSA, "Gray Ogre", "Lightning Bolt"]);
