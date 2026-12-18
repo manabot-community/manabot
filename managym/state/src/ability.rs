@@ -1252,6 +1252,10 @@ pub enum Condition {
     /// The gift was promised as the spell or the spell that became this
     /// permanent was cast (CR 702.174a).
     GiftPromised,
+    /// The spell or the spell that became this permanent was bargained: an
+    /// artifact, enchantment, or token was sacrificed as it was cast (CR
+    /// 702.166b). A copy of a bargained spell is bargained (CR 707.10).
+    Bargained,
     /// The spell or the spell that became this permanent was cast and paid
     /// part of its cost toward `Toward` (web-slinging, CR 702.188a). A copy
     /// was never cast, so it paid nothing (CR 707.10).
@@ -1878,7 +1882,7 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
-            Self::Kicked | Self::OffspringPaid | Self::GiftPromised => {
+            Self::Kicked | Self::OffspringPaid | Self::GiftPromised | Self::Bargained => {
                 read == ContextRead::SourceCastPayment
             }
             Self::SpellManaFrom(_) => matches!(
@@ -1967,6 +1971,7 @@ impl Condition {
             Self::Kicked
             | Self::OffspringPaid
             | Self::GiftPromised
+            | Self::Bargained
             | Self::PaidToward(_)
             | Self::CastWithKeyword(_)
             | Self::OwnsMeldPair { .. }
