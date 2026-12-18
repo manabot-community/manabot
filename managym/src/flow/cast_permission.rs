@@ -457,9 +457,9 @@ impl Game {
         self.state.priority.holder == player
             && self.can_cast_sorceries(player)
             && self.state.zones.contains(object, ZoneType::Hand, player)
-            && self.state[object]
-                .plot()
-                .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+            && self.state[object].plot().is_some_and(|cost| {
+                self.can_pay_mana_cost(player, &self.price_plot_cost(player, cost.clone()))
+            })
     }
 
     pub(super) fn plot(&mut self, player: PlayerId, object: ObjectId) -> Result<(), AgentError> {
@@ -471,6 +471,7 @@ impl Game {
             .filter(|_| self.can_plot(player, object))
             .ok_or_else(|| AgentError("card cannot be plotted now".into()))?
             .clone();
+        let cost = self.price_plot_cost(player, cost);
         let card = self
             .state
             .card_of(object)

@@ -1506,3 +1506,42 @@ fn caustic_bronco_reads_x_as_zero_and_split_cards_as_both_halves() {
         assert_eq!(s.life(0), 20 - mana_value, "{card}");
     }
 }
+
+/// CR 702.170a, 116.2k, 118.7b: Doc Aurlock reduces only the generic part of
+/// a plot cost, and plotting stays a special action.
+#[test]
+fn doc_aurlock_reduces_the_generic_part_of_a_plot_cost() {
+    use crate::support::inspect::offer_labels;
+    let mut s = five_color_unfunded_setup(&["Doc Aurlock, Grizzled Genius", "Slickshot Show-Off"]);
+    let bird = in_hand(&mut s, 0, "Slickshot Show-Off");
+    let mana_value = s.game().state[bird].mana_value_with_x(0);
+    let plottable = |s: &mut Scenario, mana: &str| {
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        offer_labels(s)
+            .iter()
+            .any(|label| label.starts_with("Plot"))
+    };
+    assert!(
+        !plottable(&mut s, "R"),
+        "Plot {{1}}{{R}} costs two without Doc"
+    );
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    assert!(!plottable(&mut s, "1"), "colored mana is not reduced");
+    assert!(plottable(&mut s, "R"));
+    assert!(offer_labels(&s)
+        .iter()
+        .any(|label| label == "Plot Slickshot Show-Off {R}"));
+    crate::support::play::choose(
+        &mut s,
+        |action| matches!(action, Action::Plot { object, .. } if *object == bird),
+    );
+    assert_eq!(pool(&s, 0), 0);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, bird), Some(ZoneType::Exile));
+    assert_eq!(
+        s.game().state[now(&s, bird)].mana_value_with_x(0),
+        mana_value
+    );
+}

@@ -533,7 +533,10 @@ impl Game {
             Action::TakeCompanion { object, .. } => {
                 Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
             }
-            Action::Plot { object, .. } => Some(format!("Plot {} {}", self.state[*object].name, cost_description(self.state[*object].plot()?))),
+            Action::Plot { player, object } => {
+                let cost = self.price_plot_cost(*player, self.state[*object].plot()?.clone());
+                Some(format!("Plot {} {}", self.state[*object].name, cost_description(&cost)))
+            }
             Action::Foretell {
                 object: object_id, ..
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
@@ -1642,9 +1645,12 @@ impl Game {
                         }
                         if sorcery_timing
                             && self.state.priority.holder == player
-                            && definition
-                                .plot()
-                                .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+                            && definition.plot().is_some_and(|cost| {
+                                self.can_pay_mana_cost(
+                                    player,
+                                    &self.price_plot_cost(player, cost.clone()),
+                                )
+                            })
                         {
                             plots.push(Action::Plot { player, object });
                         }

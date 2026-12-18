@@ -2147,6 +2147,8 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
     fn supported(modifier: &Value, own_ability: bool) -> bool {
         let subject = &modifier["subject"];
         let own = subject == "This";
+        // Plotting is priced by generic reductions and taxes (CR 702.170a).
+        let plot = subject == "Plot";
         let spells = subject.get("Spells").is_some();
         let activated = subject.get("Activated").or(subject.get("ThisActivated"));
         let equip = activated.is_some_and(|subject| subject["ability"] == "Equip");
@@ -2161,6 +2163,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
             let generic = reduce["amount"].get("Generic").is_some();
             let floor = reduce.get("minimum_mana").is_some();
             return match (own, spells, activated.is_some(), target) {
+                (false, false, false, None) if plot => generic,
                 (true, _, _, None) | (false, false, true, None) => generic || !floor,
                 (false, true, _, None) => !floor,
                 (true, _, _, Some(_)) => matching && if own_ability { generic } else { !floor },
@@ -2175,7 +2178,8 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
                 && increase.get("Generic").is_some()
                 && target.is_some_and(|target| target["Matching"].get("per").is_none());
             return !own_ability
-                && (targeted || (target.is_none() && (own || spells || activated.is_some())));
+                && (targeted
+                    || (target.is_none() && (own || plot || spells || activated.is_some())));
         }
         target.is_none()
             && !own_ability

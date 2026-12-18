@@ -2483,6 +2483,7 @@ impl ActivatedAbilityDefinition {
             ActivatedKind::Equip => self.equip,
             ActivatedKind::PowerUp => self.restrictions.power_up,
             ActivatedKind::Exhaust => self.restrictions.exhaust,
+            ActivatedKind::Boast => self.restrictions.boast,
         }
     }
 
@@ -3499,6 +3500,11 @@ pub struct ActivationRestrictions {
     /// object may activate it only once.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub power_up: bool,
+    /// Boast (CR 702.142a): marks the ability for boast cost modifiers. The
+    /// attack and once-each-turn requirements are the ordinary `condition`
+    /// and `once_each_turn` restrictions.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub boast: bool,
 }
 
 impl ActivationRestrictions {

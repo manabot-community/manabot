@@ -5241,11 +5241,13 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         any_player_may_activate,
         exhaust,
         power_up,
+        boast,
     } = restrictions;
 
     let prefix: String = [
         (*exhaust, "Exhaust — "),
         (*power_up, "Power-up — "),
+        (*boast, "Boast — "),
         (*equip, "Equip — "),
         (*cycling, "Cycling — "),
         (*ninjutsu, "Ninjutsu — "),

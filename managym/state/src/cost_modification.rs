@@ -233,6 +233,8 @@ pub enum CostSubject {
     /// "This Equipment's equip abilities": activations of this permanent's
     /// own abilities, only those of `ability` when given.
     ThisActivated { ability: Option<ActivatedKind> },
+    /// Plotting a card from hand, a special action (CR 116.2k, 702.170a).
+    Plot,
 }
 
 /// A keyword activated ability that cost effects name.
@@ -254,6 +256,8 @@ pub enum ActivatedKind {
     PowerUp,
     /// Exhaust (CR 702.177a), mana abilities included.
     Exhaust,
+    /// Boast (CR 702.142a).
+    Boast,
 }
 
 impl CostSubject {
