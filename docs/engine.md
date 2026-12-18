@@ -2016,9 +2016,10 @@ permanent you control", set `"zones": ["Battlefield"]` and
 `Each` can also visit graveyards and exile (for matching cards in a player's
 graveyard, set `"zones": ["Graveyard"]` and `"whose": {"owned_by": ...}`).
 A `BoundController` narrows the battlefield matches to
-permanents controlled by the target player, the chosen player, or a player
-dealt combat damage by the source this turn. Cards in graveyards and exile
-have no controller and cannot match that restriction.
+permanents controlled by the target player, the triggering player (in
+triggered abilities), the chosen player, or a player dealt combat damage by
+the source this turn. Cards in graveyards and exile have no controller and
+cannot match that restriction.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
 
 ### Player selectors in object slots
@@ -2324,12 +2325,12 @@ Only the spell's own permission creates a delayed trigger to sacrifice the
 resulting permanent at the next cleanup (CR 603.7a, 603.7g). The cleanup
 trigger opens priority and causes a repeat cleanup (CR 514.3a).
 
-`TargetRequirement` sets the count, dynamic bounds, division, and relations to
-earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
-trigger bounds mana value by her power. The engine reads `max_mana_value`
-at announcement, copying, retargeting, and resolution, using the bound
-`X` and live power, last known battlefield power for a departed source, or
-printed power for a pending spell. An arithmetic expression in the bound uses
+`TargetRequirement` sets the count, chooser, player-target condition, dynamic
+bounds, division, and relations to earlier clauses. A minimum of zero offers a
+decline. Alesha's reanimation trigger bounds mana value by her power. The engine
+reads `max_mana_value` at announcement, copying, retargeting, and resolution,
+using the bound `X` and live power, last known battlefield power for a departed
+source, or printed power for a pending spell. An arithmetic expression in the bound uses
 the same property read. The division total is set at announcement and is not
 recalculated at resolution. For a single target moved directly from a graveyard
 to the battlefield, the ability description includes the bound in the move
@@ -2410,6 +2411,93 @@ one or two to the first and the second gets the remainder. With one or three
 targets, the split is forced. After placing the counters, the spell doubles
 the +1/+1 counters on each legal target.
 [Biogenic Upgrade definition](../managym/cards/data/rna.json)
+
+`TargetRequirement.chooser` (`TargetChooser`) sets who chooses a clause's
+targets, and `TargetRequirement.condition` adds a per-candidate predicate to a
+players-only first targeting clause. For example, Oath of Druids triggers on
+each player's upkeep (`"when": "BeginningOf", "step": "Upkeep", "whose":
+"AnyPlayer"`) and lets that upkeep player choose a target player who controls
+more creatures than they do:
+
+```jsonc
+// Oath of Druids: each upkeep player chooses a target player who controls more
+// creatures than they do, then may reveal until a creature card.
+{
+  "effect": "TargetClause",
+  "requirement": {
+    "spec": {"players": "AnyPlayer"},
+    "min": 1,
+    "max": 1,
+    "chooser": "TriggeringPlayer",
+    "condition": {
+      "if": "Compare",
+      "left": {
+        "value": "Objects",
+        "of": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "controller": "TargetPlayer"
+        }
+      },
+      "op": "Gt",
+      "right": {
+        "value": "Objects",
+        "of": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "controller": "TriggeringPlayer"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "effect": "ForPlayer",
+      "player": "TriggeringPlayer",
+      "effects": [
+        {
+          "effect": "May",
+          "effects": [
+            {
+              "effect": "RevealUntil",
+              "predicate": {"card_type": "Creature"},
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+At announcement, the engine resolves the chooser from `TargetChooser`
+(`Controller` by default, `Opponent` on any spell or ability, or
+`TriggeringPlayer` on a triggered ability) and evaluates `condition` in the
+announcement frame with each candidate player bound as `TargetPlayer`. Under
+the strict `Gt` comparison above, the upkeep player is never offered
+themselves; if no player controls more creatures than they do, the trigger has
+no legal target and leaves the stack (CR 603.3d). When the acting chooser is
+not the trigger's controller, that chooser receives the placing-trigger
+continuation frame (`PLACING_TRIGGER`) while the waiting viewer sees no
+private continuation frames. Target legality (hexproof, protection, shroud)
+and `"You"` remain relative to the spell or ability's controller, not the
+chooser (CR 109.5, 702.11b, 702.16b): if Oath of Druids's controller has
+hexproof during an opponent's upkeep, the opponent can still target that
+controller, whereas protection from everything prevents targeting. Both
+target changes (CR 115.7) and resolution rechecks (CR 608.2b) evaluate
+`condition` against the trigger's original triggering player; if creature
+counts change before resolution so the target no longer qualifies, the trigger
+fizzles without offering the optional reveal.
+
+In authored JSON and serialized definitions, `TargetChooser` uses one engine
+field with preserved spellings: omit it for `Controller`, write
+`"opponent_chooses": true` for `Opponent` (as on
+[Diaochan, Artful Beauty](../managym/cards/data/ptk.json)), and write
+`"chooser": "TriggeringPlayer"` for `TriggeringPlayer`.
 
 | Object selector | Legal announced slots it reads |
 | --- | --- |
@@ -2497,10 +2585,17 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
-- `TargetRequirement.opponent_chooses` works on spells, triggered abilities,
-  and activated abilities (CR 601.2c, 603.3d): the opponent chooses the target
-  while target legality and "you" stay relative to the spell or ability's
-  controller (CR 109.5, 702.11b).
+- `TargetRequirement.chooser` (`TargetChooser`) works on spells, triggered
+  abilities, and activated abilities for `Controller` (default, omitted) and
+  `Opponent` (authored and serialized as `"opponent_chooses": true`), and on
+  triggered abilities only for `TriggeringPlayer` (`"chooser":
+  "TriggeringPlayer"`), alongside `BoundController::TriggeringPlayer`
+  (CR 601.2c, 603.3d). In every mode, target legality and "you" stay relative
+  to the spell or ability's controller (CR 109.5, 702.11b).
+- `TargetRequirement.condition` requires a players-only `TargetSpec` on the
+  program's first targeting clause; each candidate is bound as `TargetPlayer`
+  in the announcement frame at announcement, retargeting (CR 115.7), and
+  resolution (CR 608.2b).
 
 ### Static and entry scopes
 
