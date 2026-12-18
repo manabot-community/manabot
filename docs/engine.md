@@ -3985,7 +3985,8 @@ trigger resolves. The seven `CreatureRule` variants are `AttacksDespiteDefender`
 per-creature `ApplyContinuous` record, e.g. Bill the Pony),
 `AssignDamageWithAbsolutePower`,
 `StationWithToughnessWhenGreater`, `CrewSaddleWithToughness`, and
-`CrewSaddlePowerBonus(n)` (which stacks across instances).
+`CrewSaddlePowerBonus(n)` (which stacks across instances), and
+`CrewPowerBonus(n)` (crewing only, never saddling).
 [Cloudspire Captain](../managym/cards/data/dft.json) · [Ancient Lumberknot](../managym/cards/data/vow.json) · [The Kingpin of Crime](../managym/cards/data/msh.json)
 
 ## Objects and zones

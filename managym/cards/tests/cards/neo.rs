@@ -1504,3 +1504,75 @@ fn otawara_channel_discards_as_cost_and_returns_a_nonland_permanent() {
     cheap.game_mut().scenario_refresh_priority().unwrap();
     assert!(!has_action(&cheap, channel_for(otawara)));
 }
+
+mod reckoner_bankbuster {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, permanent_named},
+        play::{activate, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn enters_with_three_charge_counters_and_pays_out_on_the_last() {
+        let mut s = five_color_setup(&["Reckoner Bankbuster"]);
+        enter_and_settle(&mut s, "Reckoner Bankbuster");
+        let bank = permanent_named(&s, "Reckoner Bankbuster");
+        assert_eq!(counters_of(&s, bank, CounterKind::Charge), 3);
+        for left in [2, 1, 0] {
+            s.game_mut().state.permanents[bank].as_mut().unwrap().tapped = false;
+            s.game_mut().scenario_refresh_priority().unwrap();
+            activate(&mut s, bank, 0);
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(counters_of(&s, bank, CounterKind::Charge), left);
+            let tokens = s.game().state.permanents.iter().flatten()
+                .filter(|p| s.game().state[p.object].name == "Pilot Token").count();
+            assert_eq!(tokens, usize::from(left == 0));
+        }
+        // The Pilot alone (power 1 + 2) pays Crew 3.
+        assert!(crate::support::play::offers_ability(&mut s, bank, 1));
+    }
+}
+
+mod tameshi_reality_architect {
+    use crate::support::{
+        game::{five_color_setup, put_onto_battlefield},
+        inspect::hand,
+        play::{move_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn noncreature_bounces_draw_once_each_turn_and_creatures_do_not() {
+        let mut s = five_color_setup(&["Tameshi, Reality Architect", "Sol Ring", "Gray Ogre"]);
+        put_onto_battlefield(&mut s, 0, "Tameshi, Reality Architect");
+        let ring = put_onto_battlefield(&mut s, 0, "Sol Ring");
+        let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let ring_obj = crate::support::inspect::card_of(&s, ring);
+        let ogre_obj = crate::support::inspect::card_of(&s, ogre);
+        let before = hand(&s, 0).len();
+        move_and_settle(&mut s, ogre_obj, ZoneType::Hand);
+        assert_eq!(hand(&s, 0).len(), before, "creatures do not trigger Tameshi");
+        move_and_settle(&mut s, ring_obj, ZoneType::Hand);
+        settle(&mut s);
+        // The bounced Sol Ring plus one drawn card.
+        assert_eq!(hand(&s, 0).len(), before + 2);
+        let island = put_onto_battlefield(&mut s, 0, "Island");
+        let island_obj = crate::support::inspect::card_of(&s, island);
+        move_and_settle(&mut s, island_obj, ZoneType::Hand);
+        assert_eq!(hand(&s, 0).len(), before + 3, "only the land, no second draw");
+    }
+
+    #[test]
+    fn cards_returned_from_other_zones_do_not_trigger_it() {
+        let mut s = five_color_setup(&["Tameshi, Reality Architect", "Sol Ring"]);
+        put_onto_battlefield(&mut s, 0, "Tameshi, Reality Architect");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let ring = crate::support::game::plant_in_graveyard(&mut s, 0, "Sol Ring");
+        let before = hand(&s, 0).len();
+        move_and_settle(&mut s, ring, ZoneType::Hand);
+        assert_eq!(hand(&s, 0).len(), before + 1);
+    }
+}

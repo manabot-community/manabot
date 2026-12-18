@@ -7573,6 +7573,10 @@ fn creature_rule_description(rule: crate::state::card::CreatureRule, singular: b
             verb("saddles", "saddle"),
             verb("crews", "crew")
         ),
+        CreatureRule::CrewPowerBonus(bonus) => format!(
+            "{} Vehicles as though power were {bonus} greater",
+            verb("crews", "crew")
+        ),
     }
 }
 

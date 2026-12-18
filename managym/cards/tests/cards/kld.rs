@@ -1839,3 +1839,84 @@ fn torrential_gearhulk_free_cast_still_pays_additional_costs() {
     s.assert_life(1, 18);
     assert_eq!(zone_of(&s, now(&s, fling)), Some(ZoneType::Exile));
 }
+
+mod combustible_gearhulk {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{hand, library},
+        play::{choose_mode, enter_until_target, pass_until, settle, target_opponent},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    fn enter_and_target(s: &mut crate::support::game::Scenario) {
+        enter_until_target(s, "Combustible Gearhulk");
+        target_opponent(s);
+        pass_until(s, ActionSpaceKind::Modal);
+        // The targeted opponent is the chooser, not the Gearhulk's controller.
+        assert_eq!(s.action_space().player, Some(managym::state::game_object::PlayerId(1)));
+    }
+
+    #[test]
+    fn opponent_choosing_draw_gives_the_controller_three_cards() {
+        let mut s = five_color_setup(&["Combustible Gearhulk"]);
+        let before = hand(&s, 0).len();
+        let foe = hand(&s, 1).len();
+        enter_and_target(&mut s);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 3);
+        assert_eq!(hand(&s, 1).len(), foe);
+    }
+
+    #[test]
+    fn opponent_choosing_mill_damages_them_for_the_total_mana_value() {
+        let mut s = five_color_setup(&["Combustible Gearhulk", "Gray Ogre", "Sol Ring", "Mountain"]);
+        pin_library_top(&mut s, 0, &["Gray Ogre", "Sol Ring", "Mountain"]);
+        let life = s.game().state.players[1].life;
+        let before = library(&s, 0).len();
+        enter_and_target(&mut s);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), before - 4); // the Gearhulk and three milled cards
+        // Gray Ogre 3 + Sol Ring 1 + Mountain 0.
+        assert_eq!(s.game().state.players[1].life, life - 4);
+    }
+
+    #[test]
+    fn the_chosen_branch_finishes_before_anyone_gets_priority() {
+        let mut s = five_color_setup(&["Combustible Gearhulk"]);
+        let before = hand(&s, 0).len();
+        enter_and_target(&mut s);
+        choose_mode(&mut s, 0);
+        // No pass happened between the choice and the draw (2016-09-20).
+        assert_eq!(hand(&s, 0).len(), before + 3);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    #[test]
+    fn opponent_may_pick_draw_with_a_short_library_and_the_controller_loses() {
+        let mut s = five_color_setup(&["Combustible Gearhulk"]);
+        enter_until_target(&mut s, "Combustible Gearhulk");
+        while library(&s, 0).len() > 2 {
+            let top = crate::support::inspect::library_top(&s, 0);
+            crate::support::game::move_card(&mut s, top, managym::state::zone::ZoneType::Exile);
+        }
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert!(s.game().is_game_over());
+    }
+
+    #[test]
+    fn x_in_a_milled_cards_mana_cost_counts_as_zero() {
+        let mut s = five_color_setup(&["Combustible Gearhulk", "Dread Summons", "Sol Ring", "Mountain"]);
+        pin_library_top(&mut s, 0, &["Dread Summons", "Sol Ring", "Mountain"]);
+        let life = s.game().state.players[1].life;
+        enter_and_target(&mut s);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        // {X}{B}{B} is 2, Sol Ring 1, Mountain 0.
+        assert_eq!(s.game().state.players[1].life, life - 3);
+    }
+}

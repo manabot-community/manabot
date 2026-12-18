@@ -142,6 +142,57 @@
     "text_box": "Flying\nWhen this creature enters, you gain 2 life and draw two cards."
   },
   {
+    "key": "kld.combustible_gearhulk",
+    "scryfall_id": "e0f43147-4552-48fd-be0a-0629b9a0ad69",
+    "name": "Combustible Gearhulk",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["first_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {
+                      "effect": "ChooseOne",
+                      "options": [
+                        [{"effect": "DrawCards", "who": "ResolvingController", "count": 3}],
+                        [
+                          {"effect": "MillCards", "player": "ResolvingController", "count": 3},
+                          {
+                            "effect": "DealDamage",
+                            "amount": {
+                              "value": "Property",
+                              "of": "CardsThisWay",
+                              "property": "ManaValue"
+                            },
+                            "what": {"Players": "You"}
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "First strike\nWhen this creature enters, target opponent may have you draw three cards. If the player doesn't, you mill three cards, then this creature deals damage to that player equal to the total mana value of those cards."
+  },
+  {
     "key": "kld.cultivators_caravan",
     "scryfall_id": "b46b3726-4bc8-4e3a-bc6d-402c81663712",
     "name": "Cultivator's Caravan",

@@ -3762,6 +3762,9 @@ pub enum CreatureRule {
     /// "Saddles Mounts and crews Vehicles as though its power were N greater."
     /// Instances stack.
     CrewSaddlePowerBonus(i32),
+    /// "Crews Vehicles as though its power were N greater" (CR 702.122a);
+    /// unlike `CrewSaddlePowerBonus`, it adds nothing toward saddling.
+    CrewPowerBonus(i32),
 }
 
 /// Which triggered abilities trigger an additional time (CR 603.2d), with
