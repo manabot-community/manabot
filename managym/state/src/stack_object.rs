@@ -38,6 +38,8 @@ pub enum AnnouncedCost {
         #[serde(skip_serializing_if = "is_one")]
         count: u8,
     },
+    /// The chosen alternative contains X, even when announced as zero.
+    AlternativeX,
     Casualty(CostGrant),
     Conspire(CostGrant),
     Splice {
@@ -82,6 +84,32 @@ impl AnnouncedCosts {
             AnnouncedCost::Printed { slot, kind, count } => Some((slot, kind, count)),
             _ => None,
         })
+    }
+
+    pub fn printed_payments<'a>(
+        &'a self,
+        spell: &'a PrintedCharacteristics,
+    ) -> impl Iterator<Item = &'a crate::ability::PaymentCost> {
+        self.printed().flat_map(|(slot, _, count)| {
+            spell
+                .additional_costs
+                .get(slot)
+                .and_then(AdditionalCost::payment)
+                .into_iter()
+                .flat_map(move |cost| std::iter::repeat_n(cost, usize::from(count)))
+        })
+    }
+
+    pub fn has_announced_x(&self, spell: &PrintedCharacteristics) -> bool {
+        spell.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
+            || spell.replicate().is_some()
+            || spell
+                .payment_costs()
+                .any(crate::ability::PaymentCost::announces_x)
+            || self.entries().contains(&AnnouncedCost::AlternativeX)
+            || self
+                .printed_payments(spell)
+                .any(crate::ability::PaymentCost::announces_x)
     }
 
     pub fn record_additional(&mut self, slot: usize, cost: &AdditionalCost, count: u8) {
@@ -218,7 +246,9 @@ impl AnnouncedCosts {
 
     pub fn grants(&self) -> impl Iterator<Item = CostGrant> + '_ {
         self.entries().iter().filter_map(|cost| match cost {
-            AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { .. } => None,
+            AnnouncedCost::AlternativeX
+            | AnnouncedCost::Printed { .. }
+            | AnnouncedCost::Splice { .. } => None,
             AnnouncedCost::Casualty(grant) | AnnouncedCost::Conspire(grant) => Some(*grant),
         })
     }
@@ -236,7 +266,9 @@ impl AnnouncedCosts {
         if self.entries().iter().all(|e| {
             matches!(
                 e,
-                AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { revealed: None, .. }
+                AnnouncedCost::AlternativeX
+                    | AnnouncedCost::Printed { .. }
+                    | AnnouncedCost::Splice { revealed: None, .. }
             )
         }) {
             return self.clone();
@@ -245,7 +277,7 @@ impl AnnouncedCosts {
             .entries()
             .iter()
             .filter_map(|&entry| match entry {
-                AnnouncedCost::Printed { .. } => Some(entry),
+                AnnouncedCost::AlternativeX | AnnouncedCost::Printed { .. } => Some(entry),
                 AnnouncedCost::Splice { card, .. } => Some(AnnouncedCost::Splice {
                     card,
                     revealed: None,

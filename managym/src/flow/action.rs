@@ -1578,7 +1578,7 @@ impl Game {
                 if let Action::CastSpell { object, .. } = action {
                     let spell = cast.spell(&self.state[object]);
                     spell_spends = mana_value > 0
-                        || self.cast_needs_x_announcement(object, cast)
+                        || self.cast_needs_x_before_costs(object, cast)
                         || spell
                             .additional_costs
                             .iter()
@@ -2268,6 +2268,7 @@ impl Game {
                 })
             }
             PendingChoice::AnnounceX {
+                after_costs: _,
                 player,
                 object,
                 cast,
@@ -3610,6 +3611,7 @@ mod identity_tests {
         assert!(game.execute_action(&play).is_err());
         game.state.priority.holder = player;
         game.pending_choice = Some(PendingChoice::AnnounceX {
+            after_costs: false,
             player,
             object: land,
             cast: Default::default(),

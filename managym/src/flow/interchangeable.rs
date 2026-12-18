@@ -1309,6 +1309,7 @@ impl<'a> ReferenceCensus<'a> {
             PendingChoice::ActivationMode(targeting)
             | PendingChoice::ActivatedTarget(targeting) => self.walk_activated_targeting(targeting),
             PendingChoice::AnnounceX {
+                after_costs: _,
                 player: _,
                 object,
                 cast,

@@ -10126,3 +10126,133 @@ fn booster_tutor_projects_only_the_open_pack_to_both_viewers() {
         }
     }
 }
+
+#[test]
+fn variable_kicker_requires_a_payable_positive_x_and_quotes_the_open_pip() {
+    use crate::state::{ability::PaymentCost, card::AdditionalCost, stack_object::StackObject};
+    let player = PlayerId(0);
+    let mut base = priority_fixture(&["Goblin Bushwhacker"]);
+    let card = hand_card(&mut base, player, "Goblin Bushwhacker");
+    base.state[card].mana_cost = Some(ManaCost::parse("{1}{U}"));
+    base.state[card].additional_costs = vec![AdditionalCost::Kicker(PaymentCost::Mana(
+        ManaCost::parse("{X}"),
+    ))];
+    base.state[card].x_min = 1;
+    let cast = |mana| {
+        let mut game = base.clone();
+        game.state.players[0]
+            .mana_pool
+            .add(&Mana::parse(mana), None);
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+        );
+        game
+    };
+    let check = |game: &Game, x: u8| {
+        let Some(StackObject::Spell(spell)) = game.state.stack_objects.last() else {
+            panic!()
+        };
+        assert_eq!(spell.spent.mana().len(), 2 + usize::from(x));
+        assert_eq!(spell.announced_costs.was_kicked(), x != 0);
+        let view = Observation::for_player(game, PlayerId(1));
+        let item = &view.stack_objects[0];
+        let seen = item.spell.as_ref().unwrap();
+        assert_eq!(seen.has_announced_x, x != 0);
+        assert_eq!(seen.effective_mana_value, 2);
+        assert_eq!(item.x, i32::from(x));
+        for frames in [false, true] {
+            let input = admitted_input(game, frames);
+            let stack = input.nodes.iter().find_map(|node| match &node.data {
+                NodeData::Object(o) if o.zone == ZoneType::Stack as i32 + 1 => {
+                    Some((o.x, o.kicked))
+                }
+                _ => None,
+            });
+            assert_eq!(stack, Some((i32::from(x), i32::from(x != 0))));
+        }
+    };
+    check(&cast("1U"), 0);
+    let mut game = cast("4U");
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert_eq!(
+            offers(&input)
+                .map(|edge| edge
+                    .literal
+                    .windows(2)
+                    .any(|w| w[0] == field("x") && w[1].1 == 1))
+                .collect::<Vec<_>>(),
+            [true, false]
+        );
+    }
+    let mut declined = game.clone();
+    step_offer(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    check(&declined, 0);
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(
+        game.action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .map(|a| match a {
+                Action::ChooseMode { mode, .. } => *mode,
+                _ => panic!(),
+            })
+            .collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    assert!(game.announce_x_action(player, 0).is_err());
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 2, .. })
+    });
+    check(&game, 2);
+}
+
+#[test]
+fn variable_kicker_and_alternative_keep_zero_distinct_from_no_announcement() {
+    use crate::state::{
+        ability::PaymentCost,
+        card::{AdditionalCost, AlternativeCost},
+    };
+    for kicker in [true, false] {
+        let mut game = priority_fixture(&["Gray Ogre"]);
+        let player = PlayerId(0);
+        let card = hand_card(&mut game, player, "Gray Ogre");
+        let cost = PaymentCost::Mana(ManaCost::parse("{X}"));
+        if kicker {
+            game.state[card]
+                .additional_costs
+                .push(AdditionalCost::Kicker(cost));
+        } else {
+            game.state[card]
+                .alternative_costs
+                .push(AlternativeCost::Pay {
+                    cost,
+                    condition: None,
+                });
+        }
+        game.state.players[0]
+            .mana_pool
+            .add(&Mana::parse("2R"), None);
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+        );
+        step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+        step_offer(&mut game, |a| {
+            matches!(a, Action::ChooseMode { mode: 0, .. })
+        });
+        let view = Observation::public(&game);
+        assert!(
+            view.stack_objects[0]
+                .spell
+                .as_ref()
+                .unwrap()
+                .has_announced_x
+        );
+        assert_eq!(view.stack_objects[0].x, 0);
+    }
+}

@@ -3586,6 +3586,17 @@ pub enum PaymentCost {
 }
 
 impl PaymentCost {
+    pub fn announces_x(&self) -> bool {
+        match self {
+            Self::Mana(cost) => cost.x > 0,
+            Self::Waterbend { x, .. } => *x > 0,
+            Self::LifeValue(value) => matches!(**value, EffectValue::X),
+            Self::BlightX { .. } | Self::SacrificeX(_) => true,
+            Self::AnyOf(parts) | Self::All(parts) => parts.iter().any(Self::announces_x),
+            _ => false,
+        }
+    }
+
     /// Whether paying this could move a card to or from a library (CR 605.1a).
     /// Exhaustive so a new cost must be classified.
     pub(crate) fn moves_library_card(&self) -> bool {
