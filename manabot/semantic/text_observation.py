@@ -173,6 +173,7 @@ _STAGES = frozenset(
         "discard",
         "select_milled",
         "select_cards",
+        "sealed_pack",
         "vote",
         "as_enters_exile",
         "as_enters_sacrifice",

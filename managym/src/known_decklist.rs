@@ -402,7 +402,27 @@ impl KnownDecklist {
     }
 
     fn admit(&self, source: &Game, deck: &Deck) -> Result<(), HypothesisError> {
-        if let Some(issue) = admit_deck(deck).into_iter().next() {
+        // Setup limits and companion conditions apply to the starting deck.
+        // Hidden slots and the viewer's evidence include every later pick.
+        let content = default_content_pack();
+        let mut starting = std::borrow::Cow::Borrowed(deck);
+        if let Some(packs) = &source.state.sealed_packs {
+            for &id in &packs.picks[self.opponent.0] {
+                let name = &content
+                    .definition(id)
+                    .ok_or_else(|| AgentError("unknown booster pick definition".into()))?
+                    .name;
+                let main = &mut starting.to_mut().main;
+                let count = main.get_mut(name).filter(|n| **n > 0).ok_or_else(|| {
+                    HypothesisError::InvalidDeck(format!("main missing booster pick {name}"))
+                })?;
+                *count -= 1;
+                if *count == 0 {
+                    main.remove(name);
+                }
+            }
+        }
+        if let Some(issue) = admit_deck(&starting).into_iter().next() {
             return Err(HypothesisError::InvalidDeck(issue.message));
         }
         for (section, counts, minimums, size) in [
@@ -429,7 +449,6 @@ impl KnownDecklist {
                 )));
             }
         }
-        let content = default_content_pack();
         let card = |name: &str| {
             content
                 .definition(content.definition_id(name).expect("admitted name"))
@@ -437,7 +456,7 @@ impl KnownDecklist {
         };
         let accepts = |condition: &crate::state::card::CompanionCondition| {
             condition.accepts(
-                deck.main.iter().flat_map(|(name, &count)| {
+                starting.main.iter().flat_map(|(name, &count)| {
                     std::iter::repeat_n(card(name).printed.as_ref(), count)
                 }),
                 usize::from(source.state.minimum_deck_size),
@@ -627,7 +646,7 @@ impl Game {
         if *known != KnownDecklist::from_evidence(self, known.viewer, &evidence)? {
             return Err(HypothesisError::StaleSource);
         }
-        self.require_visible_command_zone(known.viewer)?;
+        self.require_visible_non_deck_inputs(known.viewer)?;
         self.require_sampleable_prompt(known.viewer)?;
         known.admit(self, deck)?;
         let visible = VisibleDeck::new(self, opponent, evidence);

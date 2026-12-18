@@ -1256,6 +1256,7 @@ impl TargetAudit {
                 | Effect::CopyTriggeringObject
                 | Effect::Paradigm
                 | Effect::ChangeTarget { .. }
+                | Effect::OpenSealedPack
                 | Effect::Learn
                 | Effect::LookAt { .. }
                 | Effect::CounterUnlessPays { .. }

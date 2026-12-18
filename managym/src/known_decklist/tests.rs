@@ -1472,3 +1472,82 @@ fn sampled_grist_in_library_shows_its_off_battlefield_face() {
     assert_eq!((card.power, card.toughness), (Some(1), Some(1)));
     assert!(card.subtypes.iter().any(|t| t == "Insect"));
 }
+
+#[test]
+fn shuffled_booster_pick_survives_sampling_without_changing_companion_eligibility() {
+    use crate::possible_worlds::{MaterializeMode, PossibleWorldSpace};
+    use crate::state::player::SealedPacks;
+
+    let companion = "Kaheera, the Orphanguard";
+    let sideboard = counts(&[(companion, 1)]);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("viewer", counts(&[("Forest", 30)])),
+        PlayerConfig::new("owner", counts(&[("Forest", 30)])).with_sideboard(sideboard.clone()),
+    ])
+    .with_sealed_packs(SealedPacks::Cube {
+        pool: vec!["Gray Ogre".into(), "Opt".into()],
+    });
+    setup.decklists = DecklistDisclosure::Closed.into();
+    let mut game = Game::new(setup, 7, false);
+    choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
+    game.keep_opening_hands();
+    assert!(game.state.players[OWNER.0].companion.is_some());
+    game.run_frame(EffectFrame::new(OWNER, vec![Effect::OpenSealedPack]));
+    game.tick().unwrap();
+    let pick = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find_map(|action| match action {
+            Action::SelectCard { object, .. } if game.state[*object].name == "Gray Ogre" => {
+                Some(*object)
+            }
+            _ => None,
+        })
+        .unwrap();
+    let card = game.state.card_id(pick).unwrap();
+    choose(
+        &mut game,
+        |act| matches!(act, Action::SelectCard { object, .. } if *object == pick),
+    );
+    game.move_object(game.state.object_of(card), ZoneType::Library);
+    game.shuffle_library(OWNER);
+
+    let known = game.known_decklist(VIEWER).unwrap();
+    assert_eq!(known.known_main, counts(&[("Gray Ogre", 1)]));
+    let deck = Deck::new(
+        counts(&[("Forest", 30), ("Gray Ogre", 1)]),
+        sideboard.clone(),
+    );
+    let invalid = Deck::new(counts(&[("Forest", 29), ("Gray Ogre", 2)]), sideboard);
+    assert!(
+        matches!(known.admit(&game, &invalid), Err(HypothesisError::InvalidDeck(reason)) if reason.contains("companion"))
+    );
+    let closed = game.hypothesize_decklist(&known, &deck, 19).unwrap();
+    game.state.disclosure = DecklistDisclosure::Open;
+    for mut branch in [closed, game] {
+        branch.determinize(VIEWER, 17).unwrap();
+        let space = PossibleWorldSpace::for_viewer(&branch, VIEWER);
+        let exact = space
+            .materialize_index(&branch, 0, 7, MaterializeMode::RefreshOpponentCommitment)
+            .unwrap();
+        for sample in [&branch, &exact] {
+            assert_eq!(sample.roster_deck(OWNER), deck);
+            sample
+                .known_decklist(VIEWER)
+                .unwrap()
+                .admit(sample, &deck)
+                .unwrap();
+            let hidden = [ZoneType::Hand, ZoneType::Library]
+                .into_iter()
+                .flat_map(|zone| sample.state.zones.zone_objects(zone, OWNER).iter());
+            assert_eq!(
+                hidden
+                    .filter(|&&id| sample.state[id].name == "Gray Ogre")
+                    .count(),
+                1
+            );
+        }
+    }
+}
