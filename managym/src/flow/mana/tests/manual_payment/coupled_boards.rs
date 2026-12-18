@@ -3580,6 +3580,39 @@ fn filtered_exile_can_use_a_chosen_discard_or_sacrifice() {
     assert!(game.pay_with_object(PAYER, creature).is_err());
 }
 
+#[track_caller]
+fn compare_color_offers(
+    game: &mut Game,
+    target: PermanentId,
+    spell: ObjectId,
+    payable: bool,
+    case: impl std::fmt::Debug,
+) -> Game {
+    // An inert type change forces the reference through exact search.
+    let mut exact = game.clone();
+    exact.apply_continuous(
+        None,
+        PAYER,
+        [exact.affected_permanent(target).unwrap()],
+        Modification::AddTypes(vec![]),
+        EffectDuration::Indefinite,
+    );
+    let before = game.payment_cache.borrow().coupled.states;
+    game.scenario_refresh_priority().unwrap();
+    exact.scenario_refresh_priority().unwrap();
+    assert_eq!(game.action_space(), exact.action_space(), "{case:?}");
+    assert_eq!(cast_offer(game, spell).is_some(), payable, "{case:?}");
+    if !payable {
+        assert!(exact.payment_cache.borrow().coupled.states > 0, "{case:?}");
+        assert_eq!(
+            game.payment_cache.borrow().coupled.states,
+            before,
+            "{case:?}"
+        );
+    }
+    exact
+}
+
 #[test]
 fn coupled_delve_colors() {
     for mode in [ManaPayment::Auto, ManaPayment::Manual] {
@@ -3640,23 +3673,9 @@ fn coupled_delve_colors() {
                 if payable {
                     put(&mut game, "Island");
                 }
-                // An inert continuous record forces the reference through exact search.
-                let mut exact = game.clone();
-                exact.apply_continuous(
-                    None,
-                    PAYER,
-                    [exact.affected_permanent(teval).unwrap()],
-                    Modification::AddTypes(vec![]),
-                    EffectDuration::Indefinite,
-                );
-                let before = game.payment_cache.borrow().coupled.states;
-                game.scenario_refresh_priority().unwrap();
-                exact.scenario_refresh_priority().unwrap();
-                assert_eq!(game.action_space(), exact.action_space());
-                assert_eq!(cast_offer(&game, spell).is_some(), payable, "{name}");
+                let mut exact =
+                    compare_color_offers(&mut game, teval, spell, payable, (name, mode));
                 if !payable {
-                    assert!(exact.payment_cache.borrow().coupled.states > 0);
-                    assert_eq!(game.payment_cache.borrow().coupled.states, before, "{name}");
                     continue;
                 }
                 let mut replay = game.clone();
@@ -3812,34 +3831,7 @@ fn coupled_fixed_colors_match_exact_search() {
                 }
                 game.state.mana_pool_mut(PAYER).add(&Mana::parse("U"), None);
             }
-            let mut exact = game.clone();
-            exact.apply_continuous(
-                None,
-                PAYER,
-                [exact.affected_permanent(ozai).unwrap()],
-                Modification::AddTypes(vec![]),
-                EffectDuration::Indefinite,
-            );
-            let before = game.payment_cache.borrow().coupled.states;
-            game.scenario_refresh_priority().unwrap();
-            exact.scenario_refresh_priority().unwrap();
-            assert_eq!(game.action_space(), exact.action_space());
-            assert_eq!(
-                cast_offer(&game, spell).is_some(),
-                payable,
-                "{land} {opponent}"
-            );
-            if !payable {
-                assert!(
-                    exact.payment_cache.borrow().coupled.states > 0,
-                    "{land} {opponent}"
-                );
-                assert_eq!(
-                    game.payment_cache.borrow().coupled.states,
-                    before,
-                    "{land} {opponent}"
-                );
-            }
+            compare_color_offers(&mut game, ozai, spell, payable, (land, opponent, delve));
         }
     }
 }

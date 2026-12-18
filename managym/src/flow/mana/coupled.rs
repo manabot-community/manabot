@@ -288,6 +288,8 @@ impl<'a> CoupledPayment<'a> {
         if self.game.state.suspended_decision.is_some()
             || self.game.pending_choice.is_some()
             || self.game.life_to_mana_permission(self.player).is_some()
+            // Pending production is absent from both the pool and remaining sources.
+            || obligations.iter().any(|o| matches!(o, Obligation::Output { .. }))
         {
             return false;
         }
@@ -295,13 +297,6 @@ impl<'a> CoupledPayment<'a> {
             if self.waterbend_shortfall(sources, pool, helped) {
                 return true;
             }
-        }
-        // Pending production is absent from both the pool and remaining sources.
-        if obligations
-            .iter()
-            .any(|o| matches!(o, Obligation::Output { .. }))
-        {
-            return false;
         }
         obligations.iter().any(|obligation| {
             let cost = match obligation {
@@ -313,28 +308,45 @@ impl<'a> CoupledPayment<'a> {
                 _ => return false,
             };
             Self::color_shortfall(sources, pool, cost)
-        }) && self.fixed_sources(|ability| {
-            let Some((output, suffix)) = ability.mana_parts() else {
-                return true;
-            };
-            // The scan includes gross outputs before activation fees. Timing
-            // and usage limits cannot open a new tap during this payment.
-            (is_payment_inert_mana_suffix(suffix)
-                || matches!(
-                    suffix,
-                    [Effect::LoseLife { .. } | Effect::DealDamage { .. } | Effect::GainLife { .. }]
-                ))
-                && ability.taps_source()
-                && ability.restrictions.condition.is_none()
-                // Layers materialize fixed entry choices before scanning sources.
-                && (!ability.has_dynamic_mana_output() || matches!(output,
-                    Effect::AddOneColorManaValue { amount: EffectValue::Fixed(_), .. }))
-                && ability.cost_modifications.is_empty()
-                && ability.costs.iter().all(|cost| matches!(cost,
-                    PaymentCost::Life(_) | PaymentCost::Object {
-                        what: ObjectSelector::This, how: How::Tapped | How::Sacrificed
-                    }))
-        })
+        }) && self.fixed_sources(Self::fixed_mana_ability)
+    }
+
+    fn fixed_mana_ability(ability: &ActivatedAbilityDefinition) -> bool {
+        let Some((output, suffix)) = ability.mana_parts() else {
+            return true;
+        };
+        // Layers materialize fixed entry choices before scanning sources.
+        let fixed_output = !ability.has_dynamic_mana_output()
+            || matches!(
+                output,
+                Effect::AddOneColorManaValue {
+                    amount: EffectValue::Fixed(_),
+                    ..
+                }
+            );
+        let safe_suffix = is_payment_inert_mana_suffix(suffix)
+            || matches!(
+                suffix,
+                [Effect::LoseLife { .. } | Effect::DealDamage { .. } | Effect::GainLife { .. }]
+            );
+
+        // The scan includes gross outputs before activation fees. Timing
+        // and usage limits cannot open a new tap during this payment.
+        fixed_output
+            && safe_suffix
+            && ability.taps_source()
+            && ability.restrictions.condition.is_none()
+            && ability.cost_modifications.is_empty()
+            && ability.costs.iter().all(|cost| {
+                matches!(
+                    cost,
+                    PaymentCost::Life(_)
+                        | PaymentCost::Object {
+                            what: ObjectSelector::This,
+                            how: How::Tapped | How::Sacrificed
+                        }
+                )
+            })
     }
 
     /// CR 601.2g-h, 702.66a, 702.126a, 701.67. Delve, improvise and
