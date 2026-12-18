@@ -1718,9 +1718,12 @@ impl Game {
                     )
                 })
             }
-            CostComponent::CollectEvidence { min_value, value } => {
-                self.graveyard_has_evidence(player, reserved, min_value.saturating_sub(*value))
-            }
+            // CR 601.2a. A spell cast from the graveyard cannot pay for itself.
+            CostComponent::CollectEvidence { min_value, value } => self.has_evidence(
+                self.graveyard_objects(player)
+                    .filter(|&id| Some(id) != reserved),
+                min_value.saturating_sub(*value),
+            ),
             // Chosen after mana abilities, which can add cards: checked with
             // the mana (`graveyard_shortfall`).
             CostComponent::ExileFromGraveyard { .. } => true,
@@ -3910,19 +3913,6 @@ impl Game {
                 self.advance_payment(player, payment)
             }
         }
-    }
-
-    pub(super) fn graveyard_has_evidence(
-        &self,
-        player: PlayerId,
-        excluded: Option<ObjectId>,
-        needed: u16,
-    ) -> bool {
-        self.has_evidence(
-            self.graveyard_objects(player)
-                .filter(|&id| Some(id) != excluded),
-            needed,
-        )
     }
 
     fn has_evidence(&self, cards: impl IntoIterator<Item = ObjectId>, mut needed: u16) -> bool {

@@ -1330,10 +1330,7 @@ layers:
   `Condition::not(Condition::YourTurn)`; Blasphemous Edict uses
   `AlternativeCost::Pay` with `PaymentCost::Mana({B})` and a 13-creature
   condition; Leonardo, Leader in Blue uses `AlternativeCost::Sneak({3}{W}{W})`
-  and checks `Condition::CastWithKeyword(PlayKeyword::Sneak)`; Detective's
-  Phoenix uses `AlternativeCost::Bestow` with `{R}` and
-  `PaymentCost::CollectEvidence(6)` paired with a `PlayFace::BestowOnly`
-  graveyard permission.
+  and checks `Condition::CastWithKeyword(PlayKeyword::Sneak)`.
 - **`additional_costs: Vec<AdditionalCost>` (CR 118.8)** — mandatory and
   optional additive costs (`Pay`, `Kicker`, `Optional`, `FlashSurcharge`,
   `Replicate`, `Bargain`, `Gift`) that still compose with any chosen
@@ -1371,16 +1368,13 @@ last known information and permanent entry project announced costs via
 `for_copy()`, which drops Casualty and Conspire grants and keeps spliced cards
 with `revealed: None` (CR 707.10).
 
-`AlternativeCost` answers `mana()`, `nonmana()`, `condition()`, and
-`keyword()` (matching `PlayCost::nonmana()` for permission-granted alternatives
-such as graveyard sneak), and `Game::chosen_alternative` resolves both
-`CastAlternative::Cost` and `CastAlternative::TextSwap` through the same
-`AlternativeCost` value, so casting flow never branches on printed keyword
-variants. `Game::spell_cost_branches` compiles cost components including
+`Game::chosen_alternative` resolves indexed costs and text swaps to an
+`AlternativeCost`, which supplies `mana()`, `nonmana()`, `condition()`, and
+`keyword()`. `Game::spell_cost_branches` compiles cost components including
 chosen alternative non-mana costs (`PaymentCost::ExileFromHand`,
 `PaymentCost::CollectEvidence`, `web_slinging_return()`, `sneak_return()`),
-permission extras, mandatory
-`AdditionalCost::Pay`, announced printed additional costs iterated from
+permission extras, mandatory `AdditionalCost::Pay`, announced printed
+additional costs iterated from
 `AnnouncedCosts::printed()`, matched `CostGrant` entries for casualty and
 conspire, and splice costs. For each entry in `AnnouncedCosts::spliced()`,
 the engine reads the first functioning splice ability on that hand object
@@ -1404,9 +1398,7 @@ mandatory or optional additional costs (`AdditionalCost::Pay`, `Kicker`,
 `Optional`) share the `PaymentCost` vocabulary an activation uses: "sacrifice a
 creature" is `Sacrifice`, "exile a blue card from your hand" is
 `ExileFromHand` (excluding the spell being cast), "collect evidence N" is
-`CollectEvidence(n)` (reserving graveyard cards other than the spell being cast
-until their combined mana value reaches `n`, allowing extra cards before
-`Action::PayCost`, and exiling the reserved batch together), "discard a
+`CollectEvidence(n)`, "discard a
 card" is `Discard` (every card in hand but the spell being cast), "waterbend
 {X}" is `Waterbend { x: 1, .. }` with its {X} announced with the spell's,
 "pay X life" is `LifeValue(Box::new(EffectValue::X))`, owed and announced

@@ -2295,12 +2295,6 @@ impl Game {
         life: u32,
         extra: &[CostComponent],
     ) -> bool {
-        if extra.iter().any(|part| {
-            matches!(part, CostComponent::CollectEvidence { min_value, .. }
-            if !self.graveyard_has_evidence(player, Some(object), *min_value))
-        }) {
-            return false;
-        }
         // CR 601.2a: the spell cannot exile itself, so the card types it
         // needs come from the other cards in the graveyard.
         if let Some((predicate, min_types)) = extra.iter().find_map(|component| match component {
