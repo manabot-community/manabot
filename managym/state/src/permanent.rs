@@ -166,6 +166,8 @@ pub enum CounterKind {
     Rev,
     /// Level up adds these and level symbols count them (CR 702.87, CR 711).
     Level,
+    /// Fading (CR 702.32a).
+    Fade,
 }
 
 impl CounterKind {
@@ -244,6 +246,7 @@ impl CounterKind {
             CounterKind::Influence => "influence",
             CounterKind::Silver => "silver",
             CounterKind::Level => "level",
+            CounterKind::Fade => "fade",
         }
     }
 
@@ -282,7 +285,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 72] = [
+    pub const ALL: [CounterKind; 73] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -355,6 +358,7 @@ impl CounterKind {
         CounterKind::Silver,
         CounterKind::Rev,
         CounterKind::Level,
+        CounterKind::Fade,
     ];
 }
 

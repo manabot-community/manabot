@@ -18,6 +18,73 @@
     "text_box": "You may return an Island you control to its owner's hand rather than pay this spell's mana cost.\nCounter target spell unless its controller pays {1}."
   },
   {
+    "key": "nem.parallax_wave",
+    "scryfall_id": "cef789e8-e4cc-4f61-bc15-debc2487777f",
+    "name": "Parallax Wave",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": "ExiledWithSource", "to": "Battlefield", "under": "Owner"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "fade", "count": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "to": "Exile",
+            "linked": "WithSource"
+          }
+        ]
+      }
+    ],
+    "statics": [{"Fading": 5}],
+    "text_box": "Fading 5 (This enchantment enters with five fade counters on it. At the beginning of your upkeep, remove a fade counter from it. If you can't, sacrifice it.)\nRemove a fade counter from this enchantment: Exile target creature.\nWhen this enchantment leaves the battlefield, each player returns to the battlefield all cards they own exiled with it."
+  },
+  {
+    "key": "nem.tangle_wire",
+    "scryfall_id": "ad62f313-8a8a-4ffa-ada2-b12b76288729",
+    "name": "Tangle Wire",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "untapped": true,
+                  "card_types_any": ["Artifact", "Creature", "Land"]
+                }
+              },
+              "own": true,
+              "chooser": "TriggeringPlayer",
+              "min": {"value": "Property", "of": "This", "property": {"Counters": "fade"}},
+              "max": {"value": "Property", "of": "This", "property": {"Counters": "fade"}},
+              "effects": [{"effect": "Tap", "what": "Selected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Fading": 4}],
+    "text_box": "Fading 4 (This artifact enters with four fade counters on it. At the beginning of your upkeep, remove a fade counter from it. If you can't, sacrifice it.)\nAt the beginning of each player's upkeep, that player taps an untapped artifact, creature, or land they control for each fade counter on this artifact."
+  },
+  {
     "key": "nem.terrain_generator",
     "scryfall_id": "e6fe66a2-8e70-414f-bedb-8f1f85f1d2d9",
     "name": "Terrain Generator",
