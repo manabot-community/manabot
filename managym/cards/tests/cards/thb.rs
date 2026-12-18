@@ -1027,7 +1027,11 @@ fn thassas_oracle_counts_a_blue_aura_you_control_on_an_opponents_permanent() {
     cast(&mut s, "Witness Protection");
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Witness Protection").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Witness Protection")
+            .len(),
+        1
+    );
     let oracle = move_to_hand(&mut s, "Thassa's Oracle");
     shorten_library(&mut s, 0, 3);
     cast_card(&mut s, oracle);

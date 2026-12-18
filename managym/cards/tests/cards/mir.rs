@@ -847,7 +847,10 @@ fn tutors_shuffle_and_place_in_one_effect() {
         assert_eq!(text.matches("ShuffleAndPlace").count(), 1, "{name}");
         assert!(text.contains(r#""end":"Top""#), "{name}");
         // Failing to find still shuffles, and only then.
-        assert!(text.contains(r#""if_declined":["ShuffleLibrary"]"#), "{name}");
+        assert!(
+            text.contains(r#""if_declined":["ShuffleLibrary"]"#),
+            "{name}"
+        );
         assert_eq!(text.matches("ShuffleLibrary").count(), 1, "{name}");
         assert!(!text.contains("library_end"), "{name}");
     }

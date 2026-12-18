@@ -565,7 +565,13 @@ fn mana_drain_with_an_illegal_target_fizzles_and_adds_no_mana_later() {
     s.set_player_mana_pool(1, "UU");
     s.pass_priority();
     choose(&mut s, |a| {
-        matches!(a, Action::CastSpell { player: PlayerId(1), .. })
+        matches!(
+            a,
+            Action::CastSpell {
+                player: PlayerId(1),
+                ..
+            }
+        )
     });
     assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
     settle(&mut s);

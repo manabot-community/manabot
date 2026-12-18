@@ -451,7 +451,10 @@
             },
             "to": "Battlefield",
             "with_counters": [{"kind": "flying"}],
-            "entry_modifications": [{"SetBasePt": {"power": 1, "toughness": 1}}, {"AddSubtypes": ["Spirit"]}]
+            "entry_modifications": [
+              {"SetBasePt": {"power": 1, "toughness": 1}},
+              {"AddSubtypes": ["Spirit"]}
+            ]
           }
         ]
       }

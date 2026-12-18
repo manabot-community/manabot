@@ -190,7 +190,6 @@
     "types": ["Instant"],
     "spell_effects": {
       "Modes": {
-        "min": 1,
         "modes": [
           [
             {
@@ -228,6 +227,7 @@
             }
           ]
         ],
+        "min": 1,
         "up_to": {
           "value": "Arithmetic",
           "op": "Add",

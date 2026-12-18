@@ -2489,7 +2489,9 @@ fn ghost_vacuum_exiles_graveyard_cards_then_returns_the_creatures_as_flying_one_
         ),
         1
     );
-    assert!(crate::support::inspect::keywords(&s, spirit).has(managym::state::card::Keyword::Flying));
+    assert!(
+        crate::support::inspect::keywords(&s, spirit).has(managym::state::card::Keyword::Flying)
+    );
     assert_eq!(zone_of(&s, plains), Some(ZoneType::Graveyard));
 }
 
@@ -2504,7 +2506,12 @@ fn ghost_vacuum_returns_creatures_as_one_one_spirits_on_entry_and_bouncing_reset
         play::{activate_named, cast, cast_card, next_precombat_main_of, resolve_top, settle},
     };
     use managym::state::{game_object::Target, permanent::CounterKind};
-    let mut s = five_color_setup(&["Ghost Vacuum", "Craw Wurm", "Mentor of the Meek", "Unsummon"]);
+    let mut s = five_color_setup(&[
+        "Ghost Vacuum",
+        "Craw Wurm",
+        "Mentor of the Meek",
+        "Unsummon",
+    ]);
     s.force_permanent_on_battlefield(0, "Ghost Vacuum");
     s.force_permanent_on_battlefield(0, "Mentor of the Meek");
     let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");

@@ -1474,11 +1474,7 @@ fn flame_of_anor_keeps_two_modes_if_wizard_leaves_in_response() {
 /// bullets), and its damage bullet targets creatures only.
 #[test]
 fn flame_of_anor_must_choose_a_bullet_and_its_damage_bullet_never_targets_players() {
-    use crate::support::{
-        game::force_new_card_in_hand,
-        inspect::has_action,
-        play::choose_mode,
-    };
+    use crate::support::{game::force_new_card_in_hand, inspect::has_action, play::choose_mode};
     use managym::agent::action::{Action, ActionSpaceKind};
     use managym::state::game_object::PlayerId;
 
