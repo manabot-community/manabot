@@ -241,3 +241,58 @@ fn mishras_workshop_mana_cannot_pay_a_resolving_cost() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
     assert_eq!(s.action_space().actions.len(), 1, "only declining is offered");
 }
+
+/// Ruling 2004-10-04: Workshop mana pays a cost printed in the artifact
+/// spell's own text, here Walking Ballista's `{X}{X}` with X = 1.
+#[test]
+fn mishras_workshop_pays_the_x_cost_printed_in_an_artifact_spells_text() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{counters_of, permanent_named},
+        play::{cast_card, choose_mode},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&["Mishra's Workshop", "Walking Ballista"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Mishra's Workshop");
+    let ballista = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
+    cast_card(&mut s, ballista);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let ballista = permanent_named(&s, "Walking Ballista");
+    assert_eq!(counters_of(&s, ballista, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Ruling 2004-10-04: Workshop mana pays additional costs of an artifact
+/// spell, such as the {1} tax of Thalia, Guardian of Thraben on Pentad Prism.
+#[test]
+fn mishras_workshop_pays_a_cost_increase_on_an_artifact_spell() {
+    use crate::support::{game::force_new_card_in_hand, play::castable};
+
+    let mut s = five_color_unfunded_setup(&["Mishra's Workshop", "Pentad Prism"]);
+    s.force_permanent_on_battlefield(0, "Mishra's Workshop");
+    let prism = force_new_card_in_hand(&mut s, 0, "Pentad Prism");
+    assert!(castable(&mut s, prism), "{{2}} is covered by three mana");
+    let mut s = five_color_unfunded_setup(&["Mishra's Workshop", "Pentad Prism", "Thalia, Guardian of Thraben"]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    s.force_permanent_on_battlefield(0, "Mishra's Workshop");
+    let prism = force_new_card_in_hand(&mut s, 0, "Pentad Prism");
+    assert!(castable(&mut s, prism), "the taxed {{3}} is still covered");
+}
+
+/// CR 106.6: Workshop mana cannot pay Relic of Sauron's `{3}, {T}` ability, so
+/// with only Workshop mana the loot ability is not offered.
+#[test]
+fn mishras_workshop_mana_cannot_activate_an_artifact_ability() {
+    use managym::agent::action::Action;
+
+    let mut s = five_color_unfunded_setup(&["Mishra's Workshop", "Relic of Sauron"]);
+    s.force_permanent_on_battlefield(0, "Mishra's Workshop");
+    let relic = s.force_permanent_on_battlefield(0, "Relic of Sauron");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let loot = s.action_space().actions.iter().any(|a| {
+        matches!(a, Action::ActivateAbility { permanent, ability_index: 1, .. } if *permanent == relic)
+    });
+    assert!(!loot, "Workshop mana is restricted to artifact spells");
+}
