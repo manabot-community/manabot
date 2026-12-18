@@ -2770,6 +2770,14 @@ mod emberheart_challenger {
         settle(s);
     }
 
+    /// Prowess and Valiant trigger together on a noncreature spell: take the
+    /// first offered order.
+    fn order_triggers(s: &mut Scenario) {
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+    }
+
     fn exiled(s: &Scenario, card: ObjectId) -> bool {
         zone_of(s, card) == Some(ZoneType::Exile)
     }
@@ -2843,15 +2851,20 @@ mod emberheart_challenger {
         let (mut s, challenger, top) = setup();
         cast(&mut s, "Giant Growth");
         assert!(s.choose_target(Target::Permanent(challenger)));
-        assert_eq!(s.game().state.stack_objects.len(), 2, "spell and trigger");
+        order_triggers(&mut s);
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            3,
+            "spell, Valiant and Prowess"
+        );
         assert!(!exiled(&s, top[0]));
-        s.pass_priority();
-        s.pass_priority();
-        assert!(exiled(&s, top[0]));
+        while !exiled(&s, top[0]) {
+            s.pass_priority();
+        }
         assert_eq!(top_spell(&s).controller, PlayerId(0), "Giant Growth waits");
-        assert_eq!(s.game().characteristics(challenger).pt(), (2, 2));
+        assert!(s.game().characteristics(challenger).pt().0 < 5);
         settle(&mut s);
-        assert_eq!(s.game().characteristics(challenger).pt(), (5, 5));
+        assert_eq!(s.game().characteristics(challenger).pt(), (6, 6));
     }
 
     /// XMage ValiantTest: targeting recorded before a control change counts
@@ -3027,12 +3040,27 @@ mod emberheart_challenger {
         let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre"]);
         cast(&mut s, "Giant Growth");
         assert!(s.choose_target(Target::Permanent(ogre)));
-        let growth = s.game().state.stack_objects.last().unwrap().as_target();
+        order_triggers(&mut s);
+        let growth = s
+            .game()
+            .state
+            .stack_objects
+            .iter()
+            .find(|object| {
+                matches!(object, managym::state::stack_object::StackObject::Spell(_))
+            })
+            .unwrap()
+            .as_target();
         s.set_player_mana_pool(0, "RR");
         cast(&mut s, "Fork");
         assert!(s.choose_target(growth));
         assert!(!exiled(&s, top[0]), "the original never targeted Challenger");
-        resolve_top(&mut s);
+        while s.action_space().kind != ActionSpaceKind::ChooseTarget {
+            order_triggers(&mut s);
+            if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+                resolve_top(&mut s);
+            }
+        }
         assert!(s.choose_target(Target::Permanent(challenger)));
         settle(&mut s);
         assert!(exiled(&s, top[0]), "the copy's new target triggers Valiant");
