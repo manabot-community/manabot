@@ -1312,6 +1312,8 @@ class _Renderer:
                 lines.append("Has no maximum hand size for the rest of the game.")
             if player.enduring_story:
                 lines.append("Has an enduring story for the rest of the game.")
+            if player.monarch:
+                lines.append("Is the monarch.")
             if player.citys_blessing:
                 lines.append("Has the city's blessing for the rest of the game.")
             if player.speed:

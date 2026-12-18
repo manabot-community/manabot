@@ -213,4 +213,5 @@ input_words!(TextTerm {
     Battlefield => variant("ZoneType::Battlefield"),
     Exert => variant("Action::Exert"),
     CitysBlessing => field("citys_blessing"),
+    Monarch => field("monarch"),
 });

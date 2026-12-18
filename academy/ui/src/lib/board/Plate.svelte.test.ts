@@ -242,18 +242,23 @@ describe('the command zone', () => {
   });
 });
 
-it('shows the city’s blessing only for the player who has it', () => {
+it('shows the monarch and city’s blessing independently', () => {
   const player: PlayerState = {
     id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
     hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
     citys_blessing: true,
+    monarch: true,
   };
   const props = {
     player, name: 'You', caption: null, offers: [], live: true, side: 'you' as const,
     onactivate: () => {}, onzone: () => {},
   };
   const { body } = render(Plate, { props });
-  expect(body).toContain('aria-label="You, 20 life, city’s blessing"');
+  expect(body).toContain('aria-label="You, 20 life, monarch, city’s blessing"');
+  expect(body).toContain('data-testid="player-monarch">Monarch</span>');
+  const former = render(Plate, { props: { ...props, player: { ...player, monarch: false } } }).body;
+  expect(former).not.toContain('player-monarch');
+  expect(former).toContain('aria-label="You, 20 life, city’s blessing"');
   expect(body).toContain('data-testid="player-citys-blessing">City’s blessing</span>');
   expect(render(Plate, { props: { ...props, player: { ...player, citys_blessing: false } } }).body)
     .not.toContain('player-citys-blessing');

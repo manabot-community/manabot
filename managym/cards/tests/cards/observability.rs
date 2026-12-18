@@ -3944,6 +3944,7 @@ fn life_mana_turn_schedule_and_history_stay_with_their_player() {
     player.mana_pool = Mana::parse("R").into();
     player.enduring_story = true;
     player.citys_blessing = true;
+    game.state.monarch = Some(PlayerId(0));
     let turn = &mut game.state.turn;
     turn.turn_number += 1;
     turn.day_night = Some(DayNight::Night);
@@ -3975,6 +3976,8 @@ fn life_mana_turn_schedule_and_history_stay_with_their_player() {
         assert_eq!(player.mana, [0, 0, 0, 1, 0, 0]);
         assert!(player.enduring_story);
         assert!(player.citys_blessing);
+        assert!(player.monarch);
+        assert!(!other.monarch);
         assert_eq!(player.turn_history, game.state.turn.history[0]);
         assert_eq!(other.turn_history, before.opponent.turn_history);
         assert_eq!(

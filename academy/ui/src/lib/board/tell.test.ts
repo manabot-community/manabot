@@ -266,6 +266,13 @@ describe('tell', () => {
       .toBe('An ability did not resolve · illegal targets');
   });
 
+  it('names the new monarch from either seat', () => {
+    expect(segmentText(tell(event(1, { kind: 'monarch', player: 0 }), EMPTY, PLAYERS)))
+      .toBe('You became the monarch');
+    expect(segmentText(tell(event(2, { kind: 'monarch', player: 1 }), EMPTY, PLAYERS)))
+      .toBe('Heuristic became the monarch');
+  });
+
   it('words day and night changes', () => {
     expect(segmentText(tell(event(1, { kind: 'day_night', to: 'night' }), EMPTY, PLAYERS)))
       .toBe('It became night');

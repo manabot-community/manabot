@@ -9147,3 +9147,46 @@ fn monarch_exile_projects_the_holder_after_the_source_leaves() {
         assert!(input.nodes[link.target].programs.contains(&duration));
     }
 }
+
+#[test]
+fn monarch_and_source_less_draw_are_public_in_both_layouts() {
+    let mut game = priority_fixture_with_decklists(&["Gray Ogre"], DecklistMode::Open);
+    let active = PlayerId(0);
+    game.enable_presentation();
+    game.become_monarch(active);
+    game.emit(GameEvent::StepStarted {
+        step: crate::flow::turn::StepKind::End,
+    });
+    game.process_game_events();
+    assert!(game.flush_triggers().is_none());
+    game.refresh_priority_actions(active);
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let mut crowns = input
+            .nodes
+            .iter()
+            .filter(|node| node.programs.contains(&vec![TextTerm::Monarch.word()]));
+        assert!(matches!(&crowns.next().unwrap().data, NodeData::Player(p) if p.is_viewer == 1));
+        assert!(crowns.next().is_none());
+        let (index, draw) = input.nodes.iter().enumerate().find(|(_, node)| {
+            matches!(&node.data, NodeData::Effect(effect) if effect.stack_depth == 1)
+        }).unwrap();
+        assert_eq!(draw.definition, None);
+        assert!(!draw.programs.is_empty());
+        assert!(!input
+            .edges
+            .iter()
+            .any(|edge| { edge.source == index && edge.kind == EdgeKind::Source.word() }));
+    }
+    for viewer in [active, PlayerId(1)] {
+        let facts = game.presentation_facts(viewer);
+        assert!(facts.iter().flat_map(|fact| &fact.lines).any(|line| {
+            matches!(&line.kind, crate::experience::PresentationKind::Monarch { player } if player.0 == 0)
+        }));
+        let mut world = game.fork_observed();
+        world.determinize(viewer, 7).unwrap();
+        let view = Observation::for_player(&world, viewer);
+        assert_eq!(view.agent.monarch, viewer == active);
+        assert_eq!(view.opponent.monarch, viewer != active);
+    }
+}
