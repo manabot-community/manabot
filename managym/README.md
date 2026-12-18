@@ -1515,9 +1515,10 @@ Mana offers and waterbend affordability ask whether payment can finish.
 Automatic production uses an executable witness from `flow/mana.rs`.
 A mana source is reserved while its printed
 upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
-and frame. Only after that obligation finishes do its tap/life/sacrifice costs
-commit and its output become a visible color decision. Mana abilities do not
-create stack objects. A delayed mana trigger such as Molten Tide joins the
+and frame. [Choose X](#manual-mana-sources) before paying an inline mana
+ability's upfront cost. Once payment finishes, tap, life and sacrifice costs
+commit and the player chooses the output colors.
+Mana abilities do not create stack objects. A delayed mana trigger such as Molten Tide joins the
 same planner and production path through cleanup. The initial fixed-source witness keeps source order;
 [automatic source preference](#automatic-source-preference) selects the taps.
 A nested automatic prefix considers concrete pool remainders and the parent's
@@ -2304,6 +2305,31 @@ there is no reflexive trigger.
 Wildborn Preserver offers X from zero through three. Paying zero still creates
 the reflexive trigger.
 
+With Wizard's Rockets and two Mountains untapped at priority, activating
+Rockets offers `X = 0`, `X = 1` and `X = 2` in order. Rockets stays untapped
+until you pay the chosen amount (CR 601.2b, 601.2f–h, 605.3a).
+
+- At `X = 0`, tap and sacrifice Rockets. Its draw trigger goes on the stack
+  immediately, with no color choice.
+- At `X = 2`, pay `{2}`, tap and sacrifice Rockets, then choose two colors
+  in WUBRG order. Picking `Choose {U} (2 remaining)` leaves blue through green
+  available, so each combination appears once. Picking green adds `{U}{G}`
+  together before the draw trigger goes on the stack (CR 605.3b, 603.3, 117.5).
+
+Fixed combinations such as Cascading Cataracts still offer complete outputs.
+
+During another spell's or ability's payment, the upfront X prompt lists only
+affordable values that leave the enclosing cost payable. Casting a `{U}{G}`
+spell with untapped Wizard's Rockets, Island, and Mountain under
+`mana_payment="manual"` offers `X = 1` and `X = 2` (omitting `X = 0`, which
+cannot pay `{U}{G}`, and `X = 3`, which is unaffordable), and filters the
+subsequent color split to completions of `{U}{G}`. With two Mountains and
+Wizard's Rockets under `mana_payment="auto"`, casting that `{U}{G}` spell
+selects `X = 2` and `{U}{G}` automatically, taps both Mountains, sacrifices
+Wizard's Rockets, finishes casting the spell, and puts the draw trigger on the
+stack above it. Deliberate priority activations still leave both `X` and color
+picks to the player under `mana_payment="auto"`.
+
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
 [asks for it](#mana-taps-at-priority-and-during-payment).
@@ -2379,8 +2405,10 @@ or phase, as any floating mana does. There is no undo.
   stays in the pool for the priority that follows. A cost whose mana is {0}
   from the start never opens its mana step.
 - **Automatic payments.** Once the player accepts a cost, the engine selects
-  the sources, their outputs, any waterbend contributions and the units to
-  spend. The player still chooses X, optional costs and spell targets.
+  the sources, their outputs (including `X` and colors on inline `{X}` mana
+  abilities), any waterbend contributions and the units to spend. The player
+  still chooses X for spells, non-mana abilities and deliberate priority
+  activations, as well as optional costs and spell targets.
 - **Skipped decisions.** With floats off, a priority window offering only
   a pass is skipped. With all floats, any legal mana activation can open the
   window. With usable floats, a sacrifice or tap trigger can open it even

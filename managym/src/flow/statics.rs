@@ -1880,7 +1880,10 @@ impl Game {
                 } else {
                     cost
                 };
-            let output = if ability.has_dynamic_mana_output() && ability.mana_exile().is_none() {
+            let output = if ability.mana_cost.x == 0
+                && ability.has_dynamic_mana_output()
+                && ability.mana_exile().is_none()
+            {
                 let mut frame = EffectFrame::new(permanent.controller, Vec::new());
                 frame.bind_source(Some(permanent.object), Some(permanent.object));
                 ability.mana_parts().and_then(|(output, _)| {
