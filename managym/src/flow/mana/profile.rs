@@ -62,6 +62,16 @@ pub(in crate::flow) fn keywords_payment_inert(keywords: Keywords) -> bool {
     })
 }
 
+// CR 602.5, 701.21a, 122.6. Removing a restriction during payment
+// can make an unavailable mana ability payable.
+fn restricts_payment(kind: &crate::state::card::Restriction) -> bool {
+    use crate::state::card::Restriction::*;
+    matches!(
+        kind,
+        CantActivateAbilities | CantBeSacrificed | CantHaveCountersPutOnIt
+    )
+}
+
 impl BoardArithmeticProfile {
     pub(in crate::flow) fn of(view: &Characteristics, replacements: &[ReplacementEffect]) -> Self {
         let mut profile = Self {
@@ -202,6 +212,12 @@ impl BoardArithmeticProfile {
                 profile.writes_non_pt = !keyword;
                 profile.dynamic_writes_non_pt = !keyword;
             }
+            Restriction(rule) if restricts_payment(&rule.kind) => {
+                reads.scope(&rule.scope, rule.unless.as_ref());
+                profile.writes_non_pt = true;
+                profile.dynamic_writes_non_pt =
+                    rule.unless.is_some() || !static_scope_reads_only_types(&rule.scope);
+            }
             HasActivatedAbilitiesOf { predicate, .. } => {
                 reads.inherited_abilities(predicate);
                 profile.writes_non_pt = true;
@@ -319,7 +335,7 @@ impl BoardArithmeticProfile {
             .merge(seed.keyword_reads.graveyard);
     }
 
-    fn add_static_modification<N>(&mut self, modification: &Modification<N>) {
+    pub(super) fn add_static_modification<N>(&mut self, modification: &Modification<N>) {
         use Modification::*;
 
         match modification {
@@ -349,7 +365,7 @@ impl BoardArithmeticProfile {
                 use crate::state::card::Restriction::*;
 
                 self.writes_non_pt |=
-                    matches!(kind, CantActivateAbilities | CantActivateNonmanaAbilities);
+                    restricts_payment(kind) || matches!(kind, CantActivateNonmanaAbilities);
             }
             Copy(_) | HasAbilitiesOfSource => {
                 self.writes_non_pt = true;
@@ -428,12 +444,14 @@ impl BoardArithmeticProfile {
 
     /// The shortcut callers also rule out mana abilities that read board
     /// characteristics. Ordinary P/T and keyword effects leave their taps fixed.
-    pub(super) fn static_allows_independent_taps(ability: &StaticAbility) -> bool {
-        let profile = Self::for_static(ability).unwrap_or_default();
-        !profile.writes_non_pt
-            && !profile.damage_replacements
-            && !profile.life_replacements
-            && !profile.counter_or_zone_replacements
+    pub(super) fn allows_independent_taps(self) -> bool {
+        !self.writes_non_pt
+            && !self.mana_multipliers
+            && !self.damage_replacements
+            && !self.life_replacements
+            && !self.counter_or_zone_replacements
+            && !self.reads.life
+            && self.reads.history == HistoryReads::default()
     }
 
     pub(in crate::flow) fn add_replacement(&mut self, replacement: &ReplacementEffect) {
@@ -1084,5 +1102,25 @@ fn every_board_read_mana_output_reports_its_own_payment_reads() {
                 row.printed.name
             );
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn coupled_colors_depend_on_payment_restrictions() {
+    use crate::state::card::{Restriction::*, StaticScope};
+
+    for (kind, independent) in [
+        (CantActivateAbilities, false),
+        (CantBeSacrificed, false),
+        (CantHaveCountersPutOnIt, false),
+        (DoesntUntap, true),
+    ] {
+        let mut printed = BoardArithmeticProfile::default();
+        printed.add_static(&StaticAbility::restriction(StaticScope::This, kind));
+        let mut applied = BoardArithmeticProfile::default();
+        applied.add_static_modification(&Modification::<i32>::Restriction(kind));
+        assert_eq!(printed.allows_independent_taps(), independent, "{kind:?}");
+        assert_eq!(applied.allows_independent_taps(), independent, "{kind:?}");
     }
 }

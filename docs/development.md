@@ -481,20 +481,27 @@ records (`managym/cards/src/printings/<set>.tsv`) and the line-per-printing Scry
 Scryfall, and rulings checks:
 
 ```bash
+uv run python scripts/build_managym_extension.py
 uv run python scripts/cards/refresh_printings.py
 uv run python scripts/refresh_card_fixture.py --bulk .cache/scryfall/default-cards.jsonl.gz
 ```
 
-(`refresh_printings.py` downloads `.cache/scryfall/default-cards.jsonl.gz` when
-absent; pass a path explicitly to override, or omit `--bulk` on
-`refresh_card_fixture.py` to fetch live via batched Scryfall
-`/cards/collection`.) Printing records, the Scryfall snapshot and rulings
-ledgers use per-set files. The printing refresh appends newly admitted cards.
-Local `lf sync` union-merges additions within a set. GitHub can require
-that sync when two PRs insert into the same gap. Readers accept any line order
-and reject duplicate keys. Adding unrelated cards leaves Academy fixtures,
-conformance receipts, tactics admissions, and `.lf/wave/coverage/review.jsonl`
-untouched.
+`refresh_printings.py` compares each card’s `key` and `scryfall_id` in
+`managym/cards/data/` with the compiled `world` catalog. If they differ, it
+reports the affected keys and the rebuild command before downloading bulk
+data or touching the printing shards. A missing extension also stops the
+refresh and prints the rebuild command.
+
+By default the script downloads `.cache/scryfall/default-cards.jsonl.gz` if
+absent. Pass a local path to override it. Omit `--bulk` on
+`refresh_card_fixture.py` to fetch live via batched Scryfall `/cards/collection`.
+
+Printing records, the Scryfall snapshot and rulings ledgers use per-set files. The
+printing refresh appends newly admitted cards. Local `lf sync` union-merges
+additions within a set. GitHub can require that sync when two PRs insert into
+the same gap. Readers accept any line order and reject duplicate keys. Adding
+unrelated cards leaves Academy fixtures, conformance receipts, tactics
+admissions, and `.lf/wave/coverage/review.jsonl` untouched.
 
 Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
 

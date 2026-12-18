@@ -3279,9 +3279,7 @@ impl PaymentModel<'_> {
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::begin_plan(self.sources.len());
         let path = match &self.coupled {
-            Some(coupled) if coupled.waterbend_shortfall(&self.sources, &pool, &obligations) => {
-                None
-            }
+            Some(coupled) if coupled.payment_shortfall(&self.sources, &pool, &obligations) => None,
             Some(coupled) => coupled.plan(pool, obligations, policy, None),
             None => self.cached_plan(pool, obligations, policy),
         };
@@ -3746,7 +3744,7 @@ impl PaymentModel<'_> {
         }
         let payable = |model: &Self| {
             if let Some(coupled) = &model.coupled {
-                return !coupled.waterbend_shortfall(&model.sources, query.pool, obligations)
+                return !coupled.payment_shortfall(&model.sources, query.pool, obligations)
                     && coupled.payable(query.pool.clone(), obligations.to_vec(), query.policy);
             }
             if verify {
