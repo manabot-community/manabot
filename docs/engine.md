@@ -3565,6 +3565,55 @@ If the entry choice was suppressed (CR 607.2d), binding drops only the
 chosen-type predicates. Fixed alternatives still apply. If none remain,
 the ability produces mana that cannot be spent.
 
+### Priority-only mana abilities
+
+An activated mana ability with an activation-timing restriction
+(`"instant_timing": true` for "Activate only as an instant", CR 602.5e, or
+`"sorcery_timing": true` for sorcery timing, CR 602.5d) requires actual
+priority and cannot be activated while paying a cost. Lion's Eye Diamond
+([`managym/cards/data/mir.json`](../managym/cards/data/mir.json)) pairs
+`"instant_timing": true` with `"DiscardHand"` and self-sacrifice:
+
+```json
+{
+  "costs": [
+    "DiscardHand",
+    {"cost": "Object", "what": "This", "how": "Sacrificed"}
+  ],
+  "mana_cost": "{0}",
+  "restrictions": {"instant_timing": true},
+  "effects": [{"effect": "AddOneColorManaValue", "amount": 3}]
+}
+```
+
+When its controller holds priority — on either player's turn and with an empty
+or nonempty stack — activating the ability discards the entire hand (including
+an empty hand) to the graveyard and sacrifices Lion's Eye Diamond as costs,
+prompts for one color, and adds three mana of that color directly to the pool
+without using the stack (CR 304.5, 602.5e, 605.1a, 605.3a–b). Because it
+remains a mana ability, non-mana activation locks (such as Sorcerous Spyglass)
+and non-mana activation triggers ignore it, while general activation locks stop
+it and discard or sacrifice triggers queue before priority returns.
+
+- **Payment-window exclusion.** Any mana ability with `instant_timing` or
+  `sorcery_timing` (`ActivationRestrictions::requires_priority()`) is omitted
+  from payment sources, so it never enters spell or ability affordability
+  checks, manual in-payment offers, automatic payment planning, mana-upfront
+  fees, or resolution-time payments (such as Flash or ward/"unless pays").
+- **Priority offers and serialization.** Because priority is its sole legal
+  window, a priority-only mana ability is offered at priority after
+  `PassPriority` across every `mana_floats` mode (`"off"`, `"usable"`, `"all"`)
+  and both `mana_payment` settings (`"manual"`, `"auto"`), with
+  `Action.is_mana_ability` still `True` (see
+  [Mana taps at priority and during payment](../managym/README.md#mana-taps-at-priority-and-during-payment)).
+  `instant_timing` omits when `false`, keeping existing card JSON and policy
+  tokens unchanged.
+- **Inline whole-hand discard.** `PaymentCost::DiscardHand` runs inline on mana
+  abilities that also consume a finite resource (such as sacrificing the
+  source). Because discarding an empty hand is always legal, `"DiscardHand"`
+  alone does not bound activations; chosen-card discard costs (`Discard`,
+  `DiscardMatching`, `DiscardAtRandom`) remain outside inline mana execution.
+
 ### Mana producers in payment receipts
 
 When a spell or a live cast trigger checks where the spell's mana came from,

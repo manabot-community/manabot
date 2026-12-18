@@ -2387,6 +2387,27 @@ keeps priority and is offered the remaining Forest; casting then spends the
 floating mana first. Unspent mana empties with the pool at the end of the step
 or phase, as any floating mana does. There is no undo.
 
+Mana abilities with a timing restriction ("Activate only as an instant" or
+sorcery timing, CR 602.5d–e) cannot be activated during a payment window, so
+they are excluded from cast affordability, manual payment prompts, automatic
+payment, and resolution payments. Because priority is their sole legal window,
+they are offered after `PassPriority` under every `mana_floats` mode —
+including the default `"off"` — and under both `"manual"` and `"auto"` payment.
+With Lion's Eye Diamond on the battlefield and a `{2}{U}` flashback spell in
+the graveyard (no lands), the spell is not yet castable, so priority under
+`mana_floats="off"` offers:
+
+```text
+0  PassPriority
+1  ActivateAbility  Activate ability: Lion's Eye Diamond
+```
+
+Taking action 1 discards the entire hand (including an empty hand) and
+sacrifices Lion's Eye Diamond as costs, prompts for one color even under
+`mana_payment="auto"`, and adds three mana of that color without using the
+stack; choosing blue floats `{U}{U}{U}` and makes the flashback spell castable
+in the same step.
+
 - **The space only grows at its end.** Every action offered without the option
   keeps its index, `PassPriority` included; taps follow in battlefield order,
   one per equivalence class (eight identical untapped Forests are one action; a
@@ -2410,10 +2431,12 @@ or phase, as any floating mana does. There is no undo.
   still chooses X for spells, non-mana abilities and deliberate priority
   activations, as well as optional costs and spell targets.
 - **Skipped decisions.** With floats off, a priority window offering only
-  a pass is skipped. With all floats, any legal mana activation can open the
-  window. With usable floats, a sacrifice or tap trigger can open it even
-  without a listed spend. `Env.skip_trivial_count()` includes forced passes,
-  other skipped single choices and internal automatic payment actions.
+  a pass is skipped, while a legal priority-only mana ability still opens the
+  window. With all floats, any legal mana activation can open the
+  window. With usable floats, a sacrifice, tap trigger, or priority-only mana
+  ability can open it even without a listed spend. `Env.skip_trivial_count()`
+  includes forced passes, other skipped single choices and internal automatic
+  payment actions.
 - **Seat order and replay.** Both settings follow the chooser. Fixed-source
   taps and direct taps use the `TapForCost` policy action with the
   permanent as focus, told apart by `pays_directly`.
