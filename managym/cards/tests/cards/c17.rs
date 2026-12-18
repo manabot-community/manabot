@@ -5,7 +5,7 @@ use crate::support::{
         clear_summoning_sickness, five_color_setup, force_new_card_in_hand, move_card, protection,
         set_counters, Scenario,
     },
-    inspect::{card_of, zone_of},
+    inspect::{card_of, counters_of, zone_of},
     play::{
         attack_with, attack_with_group, cast, cast_card, offers_ability, pass_until, settle,
         spend_colorless,
@@ -1189,4 +1189,110 @@ fn inalla_triggers_for_each_other_wizard_entering_with_it() {
         2,
         "one trigger per other Wizard that entered with Inalla"
     );
+}
+
+/// Fractured Identity exiles the target and the other player, not its
+/// controller, creates a token copy of it (CR 707.2).
+#[test]
+fn fractured_identity_exiles_and_gives_the_other_player_a_token_copy() {
+    use crate::support::play::resolve_everything;
+
+    let mut s = five_color_setup(&["Fractured Identity", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let card = force_new_card_in_hand(&mut s, 0, "Fractured Identity");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+}
+
+fn names_of(s: &Scenario, player: usize) -> Vec<String> {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Battlefield, PlayerId(player))
+        .iter()
+        .map(|object| s.game().state[*object].name.to_string())
+        .collect()
+}
+
+fn fracture(s: &mut Scenario, target: managym::state::game_object::PermanentId) {
+    use crate::support::play::resolve_everything;
+    let card = force_new_card_in_hand(s, 0, "Fractured Identity");
+    cast_card(s, card);
+    assert!(s.choose_target(Target::Permanent(target)));
+    spend_colorless(s);
+    resolve_everything(s);
+}
+
+/// CR 707.2: the token copies only copiable values, not counters, tapped
+/// state or non-copy effects.
+#[test]
+fn fractured_identity_ignores_counters_tapped_state_and_noncopy_effects() {
+    let mut s = five_color_setup(&["Fractured Identity", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    fracture(&mut s, ogre);
+    let token = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(s.game().characteristics(token).pt(), (2, 2));
+    assert!(!s.game().state.permanents[token].as_ref().unwrap().tapped);
+}
+
+/// CR 707.2: copying a permanent that is copying something copies what it
+/// copies.
+#[test]
+fn fractured_identity_copies_clone_copiable_values() {
+    use crate::support::play::cast_clone_as;
+    let mut s = five_color_setup(&["Fractured Identity", "Gray Ogre", "Clone"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let clone = cast_clone_as(&mut s, ogre);
+    let clone = crate::support::inspect::permanent_of(&s, clone).unwrap();
+    fracture(&mut s, clone);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 2);
+    assert!(s.battlefield_permanents_named(1, "Clone").is_empty());
+}
+
+/// CR 202.3e, 707.2: a copied {X} permanent has X = 0, so Walking Ballista
+/// enters with no counters and dies.
+#[test]
+fn fractured_identity_treats_x_as_zero_on_token_copy() {
+    let mut s = five_color_setup(&["Fractured Identity", "Walking Ballista"]);
+    let ballista = s.force_permanent_on_battlefield(1, "Walking Ballista");
+    set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 3);
+    fracture(&mut s, ballista);
+    assert!(s
+        .battlefield_permanents_named(0, "Walking Ballista")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Walking Ballista")
+        .is_empty());
+}
+
+/// CR 707.2, 111.3: copying an exiled token copies the characteristics the
+/// token was created with.
+#[test]
+fn fractured_identity_copies_exiled_token_characteristics() {
+    let mut s = five_color_setup(&["Fractured Identity"]);
+    let soldier = s
+        .game_mut()
+        .create_token("token.soldier", PlayerId(1))
+        .unwrap();
+    fracture(&mut s, soldier);
+    let tokens: Vec<_> = s.battlefield_permanents_named(0, "Soldier Token");
+    assert_eq!(tokens.len(), 1);
+    assert_eq!(s.game().characteristics(tokens[0]).pt(), (2, 2));
+}
+
+/// CR 603.6a: enters-the-battlefield triggers of the copied permanent fire
+/// for the created token.
+#[test]
+fn fractured_identity_token_copy_fires_etb() {
+    let mut s = five_color_setup(&["Fractured Identity", "Wall of Omens"]);
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Omens");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    fracture(&mut s, wall);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }

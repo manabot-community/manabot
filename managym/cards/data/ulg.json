@@ -80,8 +80,7 @@
       },
       {
         "effect": "SelectCards",
-        "from": {"Zone": "Battlefield"},
-        "predicate": {"card_type": "Land"},
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
         "max": 3,
         "effects": [{"effect": "Untap", "what": "Selected"}]
       }

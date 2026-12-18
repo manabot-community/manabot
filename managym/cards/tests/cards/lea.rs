@@ -2965,6 +2965,29 @@ fn time_walk_takes_an_extra_turn_after_this_one() {
     }
 }
 
+/// CR 500.7: two Time Walks give two consecutive extra turns before the
+/// opponent's turn.
+#[test]
+fn time_walk_extra_turns_take_most_recent_first() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Time Walk"]);
+    for _ in 0..2 {
+        let card = force_new_card_in_hand(&mut s, 0, "Time Walk");
+        cast_card(&mut s, card);
+        settle(&mut s);
+    }
+    let mut turn = s.game().state.turn.turn_number;
+    for expected in [0, 0, 1] {
+        s.advance_until(
+            |s| s.game().state.turn.turn_number > turn && s.current_step() == StepKind::Upkeep,
+            "next turn".into(),
+        );
+        turn = s.game().state.turn.turn_number;
+        assert_eq!(s.active_player(), expected);
+    }
+}
+
 /// CR 701.9a: both hands are discarded, then each player draws seven.
 #[test]
 fn wheel_of_fortune_discards_each_hand_then_draws_seven() {

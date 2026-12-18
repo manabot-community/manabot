@@ -703,7 +703,30 @@ fn time_spiral_shuffles_hands_and_graveyards_in_and_both_players_draw_seven() {
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, 7);
     s.assert_zone_size(1, ZoneType::Hand, 7);
-    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+}
+
+/// Time Spiral's untap clause is chosen at resolution without targeting, and
+/// reaches the opponent's lands too (CR 608.2d, 701.26a).
+#[test]
+fn time_spiral_untaps_opponents_lands_without_targeting() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{cast_owned, resolve_top, select_card, settle},
+    };
+
+    let mut s = five_color_setup(&["Time Spiral", "Island"]);
+    let land = s.force_permanent_on_battlefield(1, "Island");
+    s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+    let card = card_of(&s, land);
+    s.set_player_mana_pool(0, "4UU");
+    cast_owned(&mut s, "Time Spiral");
+    resolve_top(&mut s);
+    select_card(&mut s, card);
+    settle(&mut s);
+    assert!(!s.game().state.permanents[land].as_ref().unwrap().tapped);
 }
 
 #[test]

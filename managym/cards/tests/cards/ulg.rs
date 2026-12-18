@@ -714,3 +714,40 @@ fn tinker_sacrifices_an_artifact_to_put_an_artifact_from_the_library_onto_the_ba
     assert_eq!(zone_of(&s, mox), Some(ZoneType::Graveyard));
     assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
 }
+
+/// Frantic Search's lands are chosen at resolution without targeting and may
+/// be the opponent's (CR 608.2d).
+#[test]
+fn frantic_search_untaps_opponents_lands_without_targeting() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, resolve_top, select_cost_cards, settle},
+    };
+
+    let mut s = five_color_setup(&["Frantic Search", "Island"]);
+    let land = s.force_permanent_on_battlefield(1, "Island");
+    s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+    s.set_player_mana_pool(0, "2U");
+    cast_owned(&mut s, "Frantic Search");
+    resolve_top(&mut s);
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    assert!(!s.game().state.permanents[land].as_ref().unwrap().tapped);
+}
+
+/// CR 608.2c: the draw and the discard happen during resolution; the only
+/// decision after the draw is the discard itself, never priority.
+#[test]
+fn frantic_search_draws_and_discards_before_priority_or_triggers() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Frantic Search"]);
+    s.set_player_mana_pool(0, "2U");
+    cast_owned(&mut s, "Frantic Search");
+    resolve_top(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
+}

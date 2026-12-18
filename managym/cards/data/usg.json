@@ -342,6 +342,7 @@
     "mana_cost": "{4}{U}{U}",
     "types": ["Sorcery"],
     "spell_effects": [
+      {"effect": "Move", "what": "This", "to": "Exile"},
       {
         "effect": "ShuffleIntoLibrary",
         "player": "EachPlayer",
@@ -350,8 +351,7 @@
       {"effect": "DrawCards", "who": "EachPlayer", "count": 7},
       {
         "effect": "SelectCards",
-        "from": {"Zone": "Battlefield"},
-        "predicate": {"card_type": "Land"},
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
         "max": 6,
         "effects": [{"effect": "Untap", "what": "Selected"}]
       }

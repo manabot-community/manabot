@@ -1411,3 +1411,61 @@ fn wizards_rockets_under_nyxbloom_funds_a_seven_mana_spell() {
         "without the tripler one land funds at most {{2}}"
     );
 }
+
+/// CR 700.2: without a Wizard Flame of Anor chooses exactly one bullet; the
+/// second is never offered.
+#[test]
+fn flame_of_anor_offers_one_bullet_without_a_wizard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{choose_mode, resolve_everything},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Flame of Anor"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Flame of Anor");
+    crate::support::play::cast_card(&mut s, card);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
+/// CR 700.2, 601.2b: with a Wizard the caster may choose two bullets, and
+/// losing the Wizard afterwards leaves both chosen bullets to resolve.
+#[test]
+fn flame_of_anor_keeps_two_modes_if_wizard_leaves_in_response() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        inspect::{card_of, zone_of},
+        play::{choose_mode, resolve_everything},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&[
+        "Flame of Anor",
+        "Thassa's Oracle",
+        "Grindstone",
+        "Gray Ogre",
+    ]);
+    let wizard = s.force_permanent_on_battlefield(0, "Thassa's Oracle");
+    let artifact = s.force_permanent_on_battlefield(1, "Grindstone");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let artifact_card = card_of(&s, artifact);
+    let card = force_new_card_in_hand(&mut s, 0, "Flame of Anor");
+    crate::support::play::cast_card(&mut s, card);
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 2);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(artifact)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    let wizard_card = card_of(&s, wizard);
+    move_card(&mut s, wizard_card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, artifact_card), Some(ZoneType::Graveyard));
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
