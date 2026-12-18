@@ -1779,3 +1779,66 @@ fn lavaspur_boots_grant_power_haste_and_ward() {
         assert_eq!(permanent(&s, wurm).damage, if equip { 0 } else { 3 });
     }
 }
+
+/// Forsaken Miner can't block, and when its controller commits a crime it may
+/// pay {B} to return itself from the graveyard to the battlefield.
+#[test]
+fn forsaken_miner_returns_from_the_graveyard_for_b_when_you_commit_a_crime() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{pass_until, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Forsaken Miner", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let miner = plant_in_graveyard(&mut s, 0, "Forsaken Miner");
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert_eq!(zone_of(&declined, miner), Some(ZoneType::Graveyard));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, miner), Some(ZoneType::Battlefield));
+}
+
+/// Duelist of the Mind's power is the number of cards its controller has drawn
+/// this turn; its first crime each turn may loot, and only the first.
+#[test]
+fn duelist_of_the_mind_loots_once_per_turn_on_a_crime_and_grows_with_draws() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::{choose_mode, pass_until, select_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Duelist of the Mind", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let duelist = s.force_permanent_on_battlefield(0, "Duelist of the Mind");
+    let power = |s: &Scenario| s.game().characteristics(duelist).power;
+    let base = power(&s);
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    if s.action_space().kind == ActionSpaceKind::Discard {
+        let card = hand(&s, 0)[0];
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert_eq!(power(&s), base + 1, "one card drawn this turn");
+    assert_eq!(hand(&s, 0).len(), 0, "the drawn card was discarded");
+    let second_bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
+    let library_before = library(&s, 0).len();
+    cast_card(&mut s, second_bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        library(&s, 0).len(),
+        library_before,
+        "no second loot this turn"
+    );
+    assert_eq!(power(&s), base + 1);
+}

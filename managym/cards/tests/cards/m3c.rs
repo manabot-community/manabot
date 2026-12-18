@@ -368,3 +368,39 @@ mod goyfs {
         let _ = permanent_named(&s, "Pyrogoyf");
     }
 }
+
+/// Bloodbraid Challenger has haste and escape: it needs three other cards to
+/// exile from the graveyard, and casting it that way exiles them.
+#[test]
+fn bloodbraid_challenger_escapes_by_exiling_three_other_cards() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{cast_card, castable, pay_rest, select_cost_cards},
+    };
+    let mut s = five_color_setup(&[
+        "Bloodbraid Challenger",
+        "Gray Ogre",
+        "Hill Giant",
+        "Llanowar Elves",
+    ]);
+    let challenger = plant_in_graveyard(&mut s, 0, "Bloodbraid Challenger");
+    let fodder = ["Gray Ogre", "Hill Giant"].map(|name| plant_in_graveyard(&mut s, 0, name));
+    assert!(
+        !castable(&mut s, challenger),
+        "two other cards are not enough"
+    );
+    let third = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    assert!(castable(&mut s, challenger));
+    cast_card(&mut s, challenger);
+    select_cost_cards(&mut s);
+    pay_rest(&mut s);
+    for card in fodder.into_iter().chain([third]) {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    let on_battlefield = s.force_permanent_on_battlefield(0, "Bloodbraid Challenger");
+    assert!(s
+        .game()
+        .characteristics(on_battlefield)
+        .keywords
+        .has(managym::state::card::Keyword::Haste));
+}

@@ -2454,3 +2454,60 @@ fn razorkin_needlehead_ignores_an_opponent_returning_a_card_to_hand() {
     assert!(s.game().state.permanents[ogre].is_none());
     s.assert_life(1, 19);
 }
+
+/// Cast Overlord of the Mistmoors for `impending` ({2}{W}{W}) or its mana cost
+/// and resolve it and its enters trigger.
+fn cast_mistmoors(
+    impending: bool,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
+    let mut s = five_color_setup(&["Overlord of the Mistmoors"]);
+    let card = move_to_hand(&mut s, "Overlord of the Mistmoors");
+    cast_card(&mut s, card);
+    if impending {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    } else {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let overlord = permanent_of(&s, card).expect("overlord entered");
+    (s, overlord)
+}
+
+/// Overlord of the Mistmoors makes two 2/1 flying Insects on entering, also
+/// when cast for impending 4 (a non-creature enchantment with four time
+/// counters), and two more each time it attacks once it is a creature.
+#[test]
+fn overlord_of_the_mistmoors_makes_two_flying_insects_entering_and_attacking() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let (s, overlord) = cast_mistmoors(true);
+    assert_eq!(counters_of(&s, overlord, CounterKind::Time), 4);
+    assert!(!s.game().characteristics(overlord).is_creature());
+    let insects = s.battlefield_permanents_named(0, "Insect Token");
+    assert_eq!(insects.len(), 2);
+    for insect in insects {
+        let view = s.game().characteristics(insect);
+        assert_eq!((view.power, view.toughness), (2, 1));
+        assert!(view.keywords.has(managym::state::card::Keyword::Flying));
+    }
+
+    let (mut s, overlord) = cast_mistmoors(false);
+    assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 2);
+    let view = s.game().characteristics(overlord);
+    assert_eq!((view.power, view.toughness), (6, 6));
+    clear_summoning_sickness(&mut s, overlord);
+    s.advance_to_active_step(1, StepKind::End);
+    s.advance_to_active_step(0, StepKind::Main);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, overlord);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 4);
+}

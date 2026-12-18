@@ -852,3 +852,69 @@ fn gleeful_demolition_cannot_destroy_an_indestructible_artifact() {
         3
     );
 }
+
+/// Cankerbloom sacrifices itself for {1} to destroy an artifact or an
+/// enchantment, or to proliferate.
+#[test]
+fn cankerbloom_destroys_an_artifact_or_enchantment_or_proliferates() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::{card_of, counters_of, zone_of},
+        play::{activate, choose_mode, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, permanent::CounterKind, player::ManaPayment, zone::ZoneType},
+    };
+    for (mode, victim_name) in [(0, "Sol Ring"), (1, "Underworld Breach")] {
+        let mut s = five_color_setup(&["Cankerbloom", "Sol Ring", "Underworld Breach"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let bloom = s.force_permanent_on_battlefield(0, "Cankerbloom");
+        let bloom_card = card_of(&s, bloom);
+        let victim = s.force_permanent_on_battlefield(1, victim_name);
+        let victim_card = card_of(&s, victim);
+        activate(&mut s, bloom, 0);
+        choose_mode(&mut s, mode);
+        spend_colorless(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bloom_card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            zone_of(&s, victim_card),
+            Some(ZoneType::Graveyard),
+            "{victim_name}"
+        );
+    }
+
+    let mut s = five_color_setup(&["Cankerbloom", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let bloom = s.force_permanent_on_battlefield(0, "Cankerbloom");
+    clear_summoning_sickness(&mut s, bloom);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    activate(&mut s, bloom, 0);
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    settle_proliferate(&mut s, ogre);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
+
+fn settle_proliferate(
+    s: &mut crate::support::game::Scenario,
+    chosen: managym::state::game_object::PermanentId,
+) {
+    use managym::{agent::action::Action, state::game_object::Target};
+    crate::support::play::resolve_top(s);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(chosen)));
+    }
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. }))
+    {
+        crate::support::play::choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+    crate::support::play::settle(s);
+}

@@ -3065,9 +3065,15 @@ impl Game {
         let source_permanent = || source_id().and_then(|id| self.state.permanents[id].as_ref());
         let announced_costs = || match frame {
             Some(frame) => Some(&frame.announced_costs),
-            None => source
-                .and_then(|object| self.state.spell_entry(object))
-                .map(|entry| &entry.announced_costs),
+            None => source.and_then(|object| {
+                self.spell_on_stack(object)
+                    .map(|spell| &spell.announced_costs)
+                    .or_else(|| {
+                        self.state
+                            .spell_entry(object)
+                            .map(|entry| &entry.announced_costs)
+                    })
+            }),
         };
         let asker = frame
             .filter(|frame| frame.source().is_some())

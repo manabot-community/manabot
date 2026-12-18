@@ -1298,3 +1298,44 @@ mod third_path_iconoclast {
         assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
     }
 }
+
+/// Scrapwork Mutt: its enters trigger may discard a card to draw one, and
+/// unearth returns it with haste to be exiled at the next end step.
+#[test]
+fn scrapwork_mutt_loots_on_entering_and_unearths_with_haste() {
+    use crate::support::{
+        game::{move_to_hand, put_onto_battlefield},
+        inspect::{hand, library_top, now},
+        play::{choose_mode, select_card, settle},
+    };
+    for accept in [true, false] {
+        let mut s = five_color_setup(&["Scrapwork Mutt", "Hill Giant"]);
+        let giant = move_to_hand(&mut s, "Hill Giant");
+        let top = library_top(&s, 0);
+        put_onto_battlefield(&mut s, 0, "Scrapwork Mutt");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, if accept { 0 } else { 1 });
+        if s.action_space().kind == ActionSpaceKind::Discard {
+            select_card(&mut s, giant);
+        }
+        settle(&mut s);
+        if accept {
+            assert_eq!(zone_of(&s, now(&s, giant)), Some(ZoneType::Graveyard));
+            assert_eq!(hand(&s, 0), vec![now(&s, top)]);
+        } else {
+            assert_eq!(hand(&s, 0), vec![giant]);
+        }
+    }
+
+    let mut s = five_color_setup(&["Scrapwork Mutt"]);
+    let mutt = plant_in_graveyard(&mut s, 0, "Scrapwork Mutt");
+    s.set_player_mana_pool(0, "1R");
+    activate_card(&mut s, mutt, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mutt), Some(ZoneType::Battlefield));
+    let perm = permanent_named(&s, "Scrapwork Mutt");
+    assert!(s.game().characteristics(perm).keywords.has(Keyword::Haste));
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mutt), Some(ZoneType::Exile));
+}
