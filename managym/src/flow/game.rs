@@ -147,6 +147,8 @@ pub struct GameState {
     pub delayed_triggers: Vec<DelayedTrigger>,
     /// Linked abilities and one-shot returns from exile (CR 607, 610.3).
     pub exile_links: Vec<ExileLink>,
+    /// CR 400.7k. Only live public arrivals of a declined or impossible madness cast.
+    pub(crate) madness_fallbacks: Option<Box<BTreeSet<ObjectId>>>,
     /// Counters on objects off the battlefield (CR 122.1: "exile it with a
     /// stash counter on it"), by exact appearance; a permanent's are on its
     /// `Permanent`. A zone change ends the appearance and its counters (CR
@@ -204,6 +206,7 @@ impl GameState {
             trigger_placement,
             delayed_triggers,
             exile_links,
+            madness_fallbacks,
             object_counters,
             effects,
             cast_permissions,
@@ -245,6 +248,7 @@ impl GameState {
             trigger_placement: trigger_placement.clone(),
             delayed_triggers: delayed_triggers.clone(),
             exile_links: exile_links.clone(),
+            madness_fallbacks: madness_fallbacks.clone(),
             object_counters: object_counters.clone(),
             effects: effects.clone(),
             cast_permissions: cast_permissions.clone(),
@@ -337,6 +341,22 @@ impl GameState {
     /// `object` while it still names an object in a zone (CR 400.7).
     pub fn live(&self, object: ObjectId) -> Option<ObjectId> {
         self.zones.zone_of(object).map(|_| object)
+    }
+
+    /// CR 400.7k. A discard trigger binds the exile arrival. A cost receipt
+    /// holds the hand appearance, whose immediate successor may already be stale.
+    pub(crate) fn discarded_card_now(&self, exiled: ObjectId) -> Option<ObjectId> {
+        self.live(exiled).or_else(|| {
+            let arrivals = self.madness_fallbacks.as_ref()?;
+            self.zones
+                .successor(exiled)
+                .filter(|id| arrivals.contains(id))
+        })
+    }
+
+    pub(crate) fn paid_discard(&self, hand: ObjectId) -> Option<ObjectId> {
+        self.live(hand)
+            .or_else(|| self.discarded_card_now(ZoneManager::successor_id(hand)?))
     }
 
     /// The current appearance of a physical card. A card outside the game
@@ -2074,6 +2094,38 @@ impl TrackedState {
         self.note_write();
         self.revisions.graveyard_and_exile += 1;
         &mut self.state.exile_links
+    }
+
+    /// CR 400.7k: record a face-up public arrival of an uncast Madness fallback.
+    /// Read only by trigger/cost-receipt lookups and viewer projection, not
+    /// layer statics or mana sources.
+    pub(crate) fn record_madness_fallback(&mut self, object: ObjectId) {
+        self.note_turn_or_stack_write();
+        self.state
+            .madness_fallbacks
+            .get_or_insert_default()
+            .insert(object);
+    }
+
+    /// CR 400.7k: clear a Madness fallback arrival once it leaves its zone.
+    /// Keeps an immutable fast path so non-Madness moves never touch
+    /// `TrackedState::DerefMut` or layer/payment caches.
+    #[inline]
+    pub(crate) fn clear_madness_fallback(&mut self, object: ObjectId) {
+        if self
+            .state
+            .madness_fallbacks
+            .as_ref()
+            .is_none_or(|arrivals| !arrivals.contains(&object))
+        {
+            return;
+        }
+        if let Some(arrivals) = self.state.madness_fallbacks.as_mut() {
+            if arrivals.remove(&object) && arrivals.is_empty() {
+                self.state.madness_fallbacks = None;
+            }
+        }
+        self.note_turn_or_stack_write();
     }
 
     /// Library order is read by draws, scry and search, never by layered

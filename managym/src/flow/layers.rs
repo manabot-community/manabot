@@ -5016,6 +5016,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::FlashWithCleanupSacrifice
         | StaticAbility::CastOnlyIf(_)
         | StaticAbility::Foretell(_)
+        | StaticAbility::Madness(_)
         | StaticAbility::Plot(_)
         | StaticAbility::Morph(_)
         | StaticAbility::Suspend { .. }

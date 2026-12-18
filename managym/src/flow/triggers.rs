@@ -2814,6 +2814,12 @@ impl Game {
                 to: ZoneType::Graveyard,
                 ..
             } => Some(Target::GraveyardCard(*object_id)),
+            GameEvent::CardMoved {
+                object_id,
+                to: ZoneType::Exile,
+                discarded: true,
+                ..
+            } => Some(Target::ExiledCard(*object_id)),
             GameEvent::AttackersDeclared { attackers, .. } if attackers.len() == 1 => {
                 Some(Target::Permanent(attackers[0]))
             }

@@ -146,6 +146,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Splice { .. }
         | StaticAbility::OpeningHandReveal { .. }
         | StaticAbility::Foretell(_)
+        | StaticAbility::Madness(_)
         | StaticAbility::Plot(_)
         | StaticAbility::Morph(_)
         | StaticAbility::Suspend { .. } => FunctionZones::InZone(ZoneType::Hand),

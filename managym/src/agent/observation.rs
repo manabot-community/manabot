@@ -5033,6 +5033,7 @@ mod tests {
                     to,
                     controller: owner,
                     discarded: false,
+                    madness_fallback: false,
                     face_down,
                     public_source: false,
                     visible: false,

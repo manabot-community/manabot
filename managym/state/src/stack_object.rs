@@ -870,6 +870,7 @@ impl TriggerOccurrence {
             Some(TriggerCarrier::Condition(_)) => AbilitySet::Acquired(self.acquired?),
             Some(
                 TriggerCarrier::Delayed
+                | TriggerCarrier::Madness
                 | TriggerCarrier::Reflexive
                 | TriggerCarrier::DungeonRoom(..),
             ) => return None,

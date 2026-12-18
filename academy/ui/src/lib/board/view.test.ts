@@ -1161,7 +1161,7 @@ describe('stack provenance', () => {
   it.each([
     ['Warp', 'warp'], ['Evoke', 'evoke'], ['Escape', 'escape'], ['Foretold', 'foretold'],
     ['Harmonize', 'harmonize'], ['Surge', 'surge'], ['BeamMeUp', 'beam me up'], ['Disturb', 'disturb'],
-    ['Dash', 'dash'], ['Suspend', 'suspend'], ['Mayhem', 'mayhem'], ['Adventure', 'adventure'],
+    ['Dash', 'dash'], ['Suspend', 'suspend'], ['Mayhem', 'mayhem'], ['Madness', 'madness'], ['Adventure', 'adventure'],
     ['Sneak', 'sneak'], ['Prepared', 'prepare spell'], ['Flashback', 'flashback'],
   ])('names %s from cast provenance alone', (cast_with, label) => {
     expect(stackProvenance({ ...spell, cast_with })).toEqual([label]);

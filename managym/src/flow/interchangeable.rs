@@ -327,6 +327,7 @@ impl<'a> ReferenceCensus<'a> {
             trigger_placement,
             delayed_triggers,
             exile_links,
+            madness_fallbacks,
             object_counters,
             effects,
             cast_permissions,
@@ -493,6 +494,11 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_object(*exiled_object);
         }
 
+        if let Some(arrivals) = madness_fallbacks {
+            for &object in arrivals.iter() {
+                self.mark_object(object);
+            }
+        }
         for &object in object_counters.keys() {
             self.mark_object(object);
         }
@@ -1859,6 +1865,7 @@ impl<'a> ReferenceCensus<'a> {
         let ZoneEntry {
             chosen: _,
             discard,
+            madness: _,
             cast_from: _,
             resolving_adventure: _,
             resolved_spell: _,
