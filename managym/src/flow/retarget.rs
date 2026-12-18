@@ -517,7 +517,7 @@ impl Game {
                 // it was never cast (CR 707.10) and does not inherit flashback's
                 // exit replacement (CR 702.34a) or spell-bound entry counters.
                 spell.cast_from = None;
-                spell.announced_costs = spell.announced_costs.without_grants();
+                spell.announced_costs = spell.announced_costs.for_copy();
                 spell.spent = spell.spent.without_mana();
                 spell
                     .spent

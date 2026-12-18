@@ -225,3 +225,43 @@ fn modal_activated_limits_and_history_follow_the_slot() {
         }
     }
 }
+
+#[test]
+fn goryos_vengeance_exiles_only_the_returned_appearance() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::offered_cards,
+    };
+    use managym::state::card::Keyword;
+    for reenter in [false, true] {
+        let mut s =
+            five_color_setup(&["Goryo's Vengeance", "Azusa, Lost but Seeking", "Gray Ogre"]);
+        let legend = plant_in_graveyard(&mut s, 0, "Azusa, Lost but Seeking");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast(&mut s, "Goryo's Vengeance");
+        assert!(offered_cards(&s).is_empty());
+        assert!(!s.choose_target(Target::GraveyardCard(ogre)));
+        assert!(s.choose_target(Target::GraveyardCard(legend)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let entered = permanent_of(&s, legend).unwrap();
+        assert!(s
+            .game()
+            .characteristics(entered)
+            .keywords
+            .has(Keyword::Haste));
+        if reenter {
+            let grave = move_card(&mut s, legend, ZoneType::Graveyard);
+            move_card(&mut s, grave, ZoneType::Battlefield);
+        }
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(
+            zone_of(&s, legend),
+            Some(if reenter {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Exile
+            })
+        );
+    }
+}

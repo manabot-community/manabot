@@ -1017,17 +1017,17 @@ impl Game {
             entries
                 .chain(revealed)
                 .chain(opening_reveals)
-                .chain(self.beheld_hand_objects())
+                .chain(self.stack_revealed_hand_objects())
                 .chain(miracles),
         )
     }
 
-    /// Hand cards beheld to pay for a spell on the stack. A card revealed
+    /// Hand cards revealed for behold or splice. A card revealed
     /// to pay a cost stays revealed until the spell leaves the stack (CR
-    /// 701.20a); the spell's own payment receipt is the record, so the
+    /// 701.20a); the spell holds the reveal references, so the
     /// reveal ends with the spell or once the card leaves the hand. A
     /// beheld permanent was never hidden, and a copy paid nothing.
-    fn beheld_hand_objects(&self) -> impl Iterator<Item = ObjectId> + '_ {
+    fn stack_revealed_hand_objects(&self) -> impl Iterator<Item = ObjectId> + '_ {
         self.state
             .stack_objects
             .iter()
@@ -1039,6 +1039,7 @@ impl Game {
                 spell
                     .spent
                     .paid_as(How::Beheld)
+                    .chain(spell.announced_costs.spliced().filter_map(|(_, id)| id))
                     .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Hand))
             })
     }

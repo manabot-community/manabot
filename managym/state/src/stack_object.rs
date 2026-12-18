@@ -40,6 +40,11 @@ pub enum AnnouncedCost {
     },
     Casualty(CostGrant),
     Conspire(CostGrant),
+    Splice {
+        card: CardDefId,
+        #[serde(serialize_with = "crate::game_object::exact")]
+        revealed: Option<ObjectId>,
+    },
 }
 
 /// Choices made during announcement, in order. Ordinary spells allocate nothing.
@@ -213,25 +218,42 @@ impl AnnouncedCosts {
 
     pub fn grants(&self) -> impl Iterator<Item = CostGrant> + '_ {
         self.entries().iter().filter_map(|cost| match cost {
-            AnnouncedCost::Printed { .. } => None,
+            AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { .. } => None,
             AnnouncedCost::Casualty(grant) | AnnouncedCost::Conspire(grant) => Some(*grant),
         })
     }
 
-    /// A copy was never cast, so it cannot trigger either granting ability.
-    pub fn without_grants(&self) -> Self {
-        if self.grants().next().is_none() {
+    pub fn spliced(&self) -> impl DoubleEndedIterator<Item = (CardDefId, Option<ObjectId>)> + '_ {
+        self.entries().iter().filter_map(|entry| match *entry {
+            AnnouncedCost::Splice { card, revealed } => Some((card, revealed)),
+            _ => None,
+        })
+    }
+
+    /// Copies keep appended text in order, including duplicate definitions,
+    /// but neither trigger grants nor keep the original hand cards revealed.
+    pub fn for_copy(&self) -> Self {
+        if self.entries().iter().all(|e| {
+            matches!(
+                e,
+                AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { revealed: None, .. }
+            )
+        }) {
             return self.clone();
         }
-        if self.printed().next().is_none() {
-            return Self::NONE;
-        }
-        let mut result = self.clone();
-        if let Some(entries) = &mut result.0 {
-            std::sync::Arc::make_mut(entries)
-                .retain(|e| matches!(e, AnnouncedCost::Printed { .. }));
-        }
-        result
+        let entries: Vec<_> = self
+            .entries()
+            .iter()
+            .filter_map(|&entry| match entry {
+                AnnouncedCost::Printed { .. } => Some(entry),
+                AnnouncedCost::Splice { card, .. } => Some(AnnouncedCost::Splice {
+                    card,
+                    revealed: None,
+                }),
+                AnnouncedCost::Casualty(_) | AnnouncedCost::Conspire(_) => None,
+            })
+            .collect();
+        Self((!entries.is_empty()).then(|| entries.into()))
     }
 }
 
