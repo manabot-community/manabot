@@ -39,7 +39,7 @@ from manabot.verify.text_observation import (
     target_payment_branches,
 )
 import managym
-from managym._managym import _policy_input
+from managym._managym import _observation_for_player_with_events, _policy_input
 from managym.academy.attempts import AttemptStore
 from managym.academy.server import GameSession
 from managym.academy.trace import GameConfig
@@ -6502,3 +6502,105 @@ def test_fae_of_wishes_opponent_sees_the_companion_but_not_the_sideboard() -> No
     opponent_text = capture_text_decision(env).text
     assert companion in opponent_text
     assert not re.search(r"\bOpt\b", opponent_text)
+
+
+def test_energy_cast_payment_and_reflexive_target_replay() -> None:
+    env = managym.Env(seed=23)
+    deck = {"Plains": 6, "Mountain": 6, "Guide of Souls": 4, "Amped Raptor": 4}
+    setup = managym.GameSetup(
+        [managym.PlayerConfig("a", deck), managym.PlayerConfig("b", {"Island": 20})],
+        decklists="closed",
+        mana_payment=("auto", "auto"),
+    )
+    assert reset_to_first_main(env, setup) == 0
+
+    def replay(stage: str, wording: str, energy: int, remaining: int) -> None:
+        decision = capture_text_decision(env)
+        [choice] = [a for a in decision.actions if wording in a.description]
+        assert choice.description in decision.text
+        context = decision_surface_view(env, 0)["decision_context"]
+        assert context["stage"] == stage
+        waiting = decision_surface_view(env, 1)["decision_context"]
+        assert waiting["instruction"].startswith("Waiting for Seat 1")
+        assert not waiting.get("pending") and not waiting["targets"]
+        # Only public events occurred since the last command.
+        events = [
+            json.loads(_observation_for_player_with_events(env, seat).toJSON())[
+                "recent_events"
+            ]
+            for seat in (0, 1)
+        ]
+        assert events[0] == events[1]
+        if stage != "trigger_targets":
+            assert events[0]
+        for frames in (False, True):
+            graph = _policy_input(env, viewer=0, card_frames=frames)
+            offers = offer_edges(graph)
+            assert len(offers) == len(decision.actions)
+            assert not offer_edges(_policy_input(env, viewer=1, card_frames=frames))
+            if stage == "trigger_targets":
+                assert len(offers) == 3
+                continue
+            assert len(offers) == 2
+            if stage == "resolution_cast":
+                assert word("variant", "PlayCost::PayCountersManaValue") in ask_text(
+                    graph
+                )
+                cost = offers[decision.actions.index(choice)].literal
+            else:
+                assert "pay 3 energy counters" in decision.text
+                cost = ask_text(graph)
+            assert word("variant", "CounterKind::energy") in cost
+            assert (TOKEN_KINDS["integer"], energy - remaining) in cost
+
+        restored = managym.GameSnapshot.from_replay_json(
+            env.snapshot().to_replay_json()
+        ).restore()
+        command = resolve_action(decision, choice.reference)
+        for seat, side in enumerate(("agent", "opponent")):
+            assert (
+                decision_surface_view(env, seat)[side]["counters"]["energy"] == energy
+            )
+            assert restored.semantic_observation_json(
+                seat
+            ) == env.semantic_observation_json(seat)
+        submit_response(env, decision, choice.reference)
+        restored.execute_semantic_command_json(command.to_json())
+        assert restored.state_digest() == env.state_digest()
+        for seat, side in enumerate(("agent", "opponent")):
+            assert (
+                decision_surface_view(env, seat)[side]["counters"]["energy"]
+                == remaining
+            )
+
+    for action in (
+        "(Plains)",
+        "(Guide of Souls)",
+        "Pass priority",
+        "Pass priority",
+        "(Mountain)",
+        "(Amped Raptor)",
+        "(Amped Raptor)",
+    ):
+        _choose(env, action)
+    replay("resolution_cast", "Cast Amped Raptor by paying 2 energy counters", 3, 1)
+    # The second Raptor entered from exile. Wait until both Raptors can attack.
+    for action in (
+        "(Amped Raptor)",
+        "Do not attack",
+        "Pass priority",
+        "Pass priority",
+        "(Mountain)",
+        "Pass priority",
+        "Attack with",
+        "Attack with",
+        "Attack with",
+    ):
+        _choose(env, action)
+    replay("resolution_payment", "Pay the offered cost", 4, 1)
+    replay("trigger_targets", "(Guide of Souls)", 1, 1)
+    for seat, side in enumerate(("agent", "opponent")):
+        battlefield = decision_surface_view(env, seat)[side]["battlefield"]
+        [guide] = [card for card in battlefield if card["name"] == "Guide of Souls"]
+        assert guide["plus1_counters"] == 2
+        assert guide["counters"]["flying"] == 1
