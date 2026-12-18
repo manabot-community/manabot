@@ -594,7 +594,9 @@ def pool_league(
             for field_name in Counts.model_fields:
                 setattr(counts, field_name, getattr(restored_counts, field_name))
             rng.bit_generator.state = payload["rng"]
-            numerics.restore_rng(payload["numerics_rng"].to(numerics.device))
+            numerics.restore_rng(
+                payload["numerics_rng"].to(device="cpu", dtype=torch.uint8)
+            )
             next_lag_slot = int(payload.get("next_lag_slot", 0))
             for entry, saved_entry in zip(
                 entries, payload.get("entries", ()), strict=False
@@ -1172,7 +1174,9 @@ def coevolution_league(
             for field_name in Counts.model_fields:
                 setattr(counts, field_name, getattr(restored_counts, field_name))
             rng.bit_generator.state = payload["rng"]
-            numerics.restore_rng(payload["numerics_rng"].to(numerics.device))
+            numerics.restore_rng(
+                payload["numerics_rng"].to(device="cpu", dtype=torch.uint8)
+            )
             for pair, saved_pair in zip(pairs, payload.get("pairs", ()), strict=False):
                 pair.winrate_a_ema = float(saved_pair["winrate_a_ema"])
                 pair.games = int(saved_pair["games"])
