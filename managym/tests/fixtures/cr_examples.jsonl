@@ -35,7 +35,7 @@
 {"rule":"201.2b","n":1,"status":"tested","test":"cards::m19::cr_201_2b_contract_excludes_a_nameless_demon","summary":"An unnamed Demon cannot provide the fourth distinct name for Liliana's Contract."}
 {"rule":"201.4a","n":1,"status":"tested","test":"cards::akh::cr_201_4a_dispossess_names_printed_artifacts","summary":"Dispossess accepts an artifact card name regardless of format legality or effects on battlefield objects."}
 {"rule":"201.5a","n":1,"status":"needs","needs":["creator-linked-token-cda"],"summary":"A Gutter Grime token counts counters only on the enchantment that made it."}
-{"rule":"201.5b","n":1,"status":"needs","needs":["quicksilver-elemental","skithiryx-the-blight-dragon"],"summary":"A gained self-referencing regeneration ability refers to Quicksilver Elemental."}
+{"rule":"201.5b","n":1,"status":"needs","needs":["quicksilver-elemental"],"summary":"A gained self-referencing regeneration ability refers to Quicksilver Elemental."}
 {"rule":"201.5b","n":2,"status":"needs","needs":["splice"],"summary":"Damage from a spliced Glacial Ray comes from the spell carrying it."}
 {"rule":"201.5b","n":3,"status":"tested","test":"cards::dmc::cr_201_5b_dane_keeps_its_self_reference_as_a_copy","summary":"The Dane's retained self-reference follows the object through a name change."}
 {"rule":"202.2a","n":1,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_2a_colored_pips_define_default_colors","summary":"Colored pips determine the object's colors in the absence of another color definition."}

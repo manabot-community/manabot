@@ -816,25 +816,15 @@ impl ContentPack {
         })
     }
 
-    /// The object's copiable characteristics and kind, as serialized in copy
-    /// records and canonical state. A copy covering both faces hides the back.
+    /// Runtime rows carry the shown characteristics. Transforming faces live separately.
     pub fn object_row(&self, object: &Object) -> ObjectDefinition {
-        Self::object_row_with_faces(object, self.transforming_faces(object).as_ref())
-    }
-
-    fn object_row_with_faces(
-        object: &Object,
-        faces: Option<&TransformingFaces>,
-    ) -> ObjectDefinition {
         ObjectDefinition {
             key: "",
             label: None,
             scryfall_id: None,
             printed: object.copiable_definition(),
             kind: object.kind(),
-            back_face: faces
-                .filter(|faces| !faces.back_up && !object.copy_overrides_faces())
-                .map(|faces| faces.back.1.name.clone()),
+            back_face: None,
         }
     }
 
@@ -852,7 +842,7 @@ impl ContentPack {
         };
         CopiableValues {
             definition_id: object.definition_id.catalog_id(),
-            definition: Self::object_row_with_faces(object, faces.as_ref()),
+            definition: self.object_row(object),
             faces,
             copy_overrides_faces,
             copy: object.copy().cloned(),
@@ -871,14 +861,18 @@ impl ContentPack {
                 let Some(row) = self.row(id) else {
                     return false;
                 };
-                // A catalog back face and a single-faced copy of it both
-                // lack a back_face field, but only the former has another face.
-                if row.definition.back_face != values.definition.back_face
-                    || (values.faces.is_none()
-                        && matches!(
+                // A single-faced copy of either face cannot transform (CR 712.7).
+                if values.faces.is_none()
+                    && (row.definition.back_face.is_some()
+                        || matches!(
                             row.kind,
                             DefinitionKind::BackFace | DefinitionKind::TokenBackFace
                         ))
+                {
+                    return false;
+                }
+                if !values.copy_overrides_faces
+                    && values.exposed_back_face() != self.back_face_row(id).map(|(back, _)| back)
                 {
                     return false;
                 }
@@ -913,10 +907,11 @@ impl ContentPack {
         if let Some(values) = lki.copiable.as_deref() {
             return values.clone();
         }
-        let definition = self
+        let mut definition = self
             .definition(lki.definition_id)
             .expect("catalog copy source")
             .clone();
+        definition.back_face = None;
         CopiableValues {
             definition_id: Some(lki.definition_id),
             faces: self.catalog_faces(lki.definition_id, &definition.printed),

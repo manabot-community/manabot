@@ -421,6 +421,13 @@ choice and trivial-skipping settings. `GameSnapshot.state_digest` and
 hashes use `MATCH_STATE_HASH_VERSION`, stable card keys and the definitions
 referenced by the state, including runtime tokens.
 
+For a front-face-up transforming token, the digest records the exposed back
+face by stable card key in `back_definition_id`. A single-faced copy of that
+front omits the field. Stored copy effects, departure records and pending
+token copies keep both faces in `faces`. Earlier version 61 recordings that
+included a printed back-face name in these runtime rows can fail digest
+verification at the affected position.
+
 Version 26
 records each life gain's ordinal when it happens.
 Printed ability counts serialize in

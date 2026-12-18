@@ -10,7 +10,7 @@ use crate::{
     cards::{
         content_pack::default_content_pack,
         names::{NameOption, NameScope, NameVocabulary},
-        tokens::{definition_tokens_unchecked, name_value, TokenKind},
+        tokens::{copiable_definition_tokens_unchecked, name_value, TokenKind},
     },
     flow::{
         decision::{AfterNaming, Decision, EffectFrame, FrameCompletion},
@@ -81,7 +81,7 @@ fn token_program(source: &TokenSource) -> Result<Program, PolicyInputError> {
             let printed = values.definition_id.and_then(|d| pack.definition(d));
             if printed.is_none_or(|node| node.printed != values.definition.printed) {
                 text.extend(
-                    definition_tokens_unchecked(&values.definition, pack)
+                    copiable_definition_tokens_unchecked(values, pack)
                         .map_err(|e| PolicyInputError::projection(e.to_string()))?
                         .into_iter()
                         .map(|(k, v)| (k as u16, v)),

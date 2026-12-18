@@ -1152,13 +1152,15 @@ fn spell_copies_are_not_redirected_by_graveyard_replacements() {
     }
 }
 
-/// Fork's copy of a counterspell may target the original counterspell. The
-/// copy counters it (Force of Negation exiles it), and Lightning Bolt resolves.
+/// XMage CounterspellTest.java::testCopyCounterToCounter{,Graveyard,Exile}.
+/// Fork's copy targets the original (CR 707.10). The counterspell determines
+/// where the original goes (CR 701.6a, 614.1a), leaving Bolt to resolve.
 #[test]
 fn fork_copy_of_a_counterspell_counters_the_original() {
     use crate::support::{game::force_new_card_in_hand, inspect::top_spell, play::target_opponent};
     for (counter, mana, zone) in [
         ("Counterspell", "UU", ZoneType::Graveyard),
+        ("Memory Lapse", "1U", ZoneType::Library),
         ("Force of Negation", "UUU", ZoneType::Exile),
     ] {
         let mut s = five_color_setup(&["Lightning Bolt", "Fork", counter]);
@@ -1179,11 +1181,23 @@ fn fork_copy_of_a_counterspell_counters_the_original() {
         s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
         cast(&mut s, "Fork");
         assert!(s.choose_target(Target::StackSpell(original)));
+        let fork = top_spell(&s).object;
         resolve_top(&mut s);
         assert!(s.choose_target(Target::StackSpell(original)));
         settle(&mut s);
 
         assert_eq!(zone_of(&s, original), Some(zone), "{counter}");
+        if zone == ZoneType::Library {
+            assert_eq!(library_top(&s, 1), now(&s, original), "{counter}");
+        }
+        let graveyard = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(0));
+        assert!(graveyard.contains(now(&s, bolt)), "{counter}");
+        assert!(graveyard.contains(now(&s, fork)), "{counter}");
+        assert!(s.game().state.stack_objects.is_empty(), "{counter}");
         s.assert_life(1, 17);
         s.assert_life(0, 20);
     }
