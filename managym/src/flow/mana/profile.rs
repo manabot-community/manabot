@@ -186,7 +186,10 @@ impl BoardArithmeticProfile {
             }
             CostModification(modifier) => {
                 let never_mana = |kind: &Option<ActivatedKind>| {
-                    matches!(kind, Some(ActivatedKind::Equip | ActivatedKind::PowerUp))
+                    matches!(
+                        kind,
+                        Some(ActivatedKind::Equip | ActivatedKind::PowerUp | ActivatedKind::Boast)
+                    )
                 };
                 let (source, keyword) = match &modifier.subject {
                     CostSubject::Activated {
@@ -196,7 +199,9 @@ impl BoardArithmeticProfile {
                         ..
                     } => (Some(source), *non_mana || never_mana(ability)),
                     CostSubject::ThisActivated { ability } => (None, never_mana(ability)),
-                    CostSubject::This | CostSubject::Spells { .. } => return None,
+                    CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => {
+                        return None
+                    }
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;

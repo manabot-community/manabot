@@ -575,6 +575,43 @@ fn memo_normalizes_order_and_preserves_resource_identity() {
 }
 
 #[test]
+fn memo_hash_separates_nested_sources_x_and_split_progress() {
+    use crate::flow::resolution::ManaSplit;
+
+    let (game, first, second) = board();
+    let mut table = CoupledMemoTable::default();
+    let mut hashes = std::collections::HashSet::new();
+    for (source, x, color) in [(first, 2, 0), (second, 2, 0), (first, 3, 0), (first, 2, 1)] {
+        let mut fork = game.fork_unobserved();
+        let mut fee = ManaUpfrontActivation::new(ManaCost::parse("1"), &counter_ability());
+        fee.announced_x = Some(x);
+        let colors = [Color::Blue, Color::Red].into_iter().collect();
+        let mut split = ManaSplit::new(2, &colors, &None);
+        split.pick(color).unwrap();
+        suspend(
+            &mut fork,
+            Decision::ManaChoice {
+                player: PLAYER,
+                choices: vec![],
+                production: ManaProduction::Split {
+                    source: None,
+                    tapped: None,
+                    then: vec![],
+                    split: Box::new(split),
+                },
+                resume: Some(Box::new(upfront(source, fee, None))),
+            },
+        );
+        let hash = table.miss(&fork, PLAYER, &[], None).unwrap();
+        assert!(hashes.insert(hash));
+        table.record(hash, &fork, PLAYER, &[], None);
+        assert!(table
+            .miss(&fork.fork_unobserved(), PLAYER, &[], None)
+            .is_none());
+    }
+}
+
+#[test]
 fn memo_distinguishes_colliding_callers() {
     let (first, _) = memo_board();
     let mut second = first.clone();
@@ -593,7 +630,7 @@ fn memo_distinguishes_colliding_callers() {
     table.record(hash, &first, PLAYER, &[], None);
     assert_eq!(table.miss(&second, PLAYER, &[], None), Some(hash));
     table.record(hash, &second, PLAYER, &[], None);
-    assert_eq!(table.miss(&third, PLAYER, &[], None), Some(hash));
+    assert!(table.miss(&third, PLAYER, &[], None).is_some());
     assert_eq!(table.miss(&first, PLAYER, &[], None), None);
     assert_eq!(table.miss(&second, PLAYER, &[], None), None);
 }

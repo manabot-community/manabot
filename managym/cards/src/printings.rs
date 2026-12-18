@@ -170,6 +170,18 @@ mod tests {
         let catalog: BTreeSet<_> = crate::catalog().iter().map(|card| card.key).collect();
         let indexed: BTreeSet<_> = records().iter().map(|row| row.key).collect();
         assert_eq!(catalog, indexed);
+        let scryfall_ids: HashSet<_> = crate::catalog()
+            .iter()
+            .map(|card| card.scryfall_id)
+            .collect();
+        for row in records() {
+            assert!(
+                !scryfall_ids.contains(row.oracle_id),
+                "{}: printing row uses a card Scryfall printing UUID ({}) instead of an Oracle ID; run scripts/cards/refresh_printings.py",
+                row.key,
+                row.oracle_id,
+            );
+        }
         let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/printings");
         let files: BTreeSet<_> = std::fs::read_dir(directory)
             .unwrap()

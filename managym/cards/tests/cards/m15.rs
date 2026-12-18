@@ -128,3 +128,46 @@ fn ensoul_artifact_unattaches_an_equipment_that_becomes_a_creature() {
     settle(&mut s);
     assert!(permanent(&s, hammer).attached_to.is_none());
 }
+
+mod stoke_the_flames {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_to_hand},
+        inspect::can_cast,
+        play::{cast, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    #[test]
+    fn it_deals_four_damage_to_a_player() {
+        let mut s = five_color_setup(&["Stoke the Flames"]);
+        let life = s.game().state.players[1].life;
+        cast(&mut s, "Stoke the Flames");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].life, life - 4);
+    }
+
+    #[test]
+    fn four_creatures_with_two_red_convoke_it() {
+        let mut s = five_color_unfunded_setup(&[
+            "Stoke the Flames",
+            "Gray Ogre",
+            "Hill Giant",
+            "Fire Elemental",
+        ]);
+        let card = move_to_hand(&mut s, "Stoke the Flames");
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, card));
+        s.force_permanent_on_battlefield(0, "Fire Elemental");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, card));
+    }
+}
