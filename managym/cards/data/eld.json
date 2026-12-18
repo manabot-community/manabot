@@ -1110,6 +1110,67 @@
     "text_box": "Double strike (This creature deals both first-strike and regular combat damage.)"
   },
   {
+    "key": "eld.rankle_master_of_pranks",
+    "scryfall_id": "93c2c11d-dfc3-4ba9-8c0f-a98114090396",
+    "name": "Rankle, Master of Pranks",
+    "mana_cost": "{2}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying", "haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "kind": "Combat",
+            "source": "This",
+            "to": {"Player": "AnyPlayer"}
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "EachPlayerChooses",
+                    "from": {"Zone": "Hand"},
+                    "own": true,
+                    "chooser": "EachPlayer",
+                    "min": 1,
+                    "max": 1,
+                    "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+                  }
+                ],
+                [
+                  {"effect": "LoseLife", "player": "EachPlayer", "amount": 1},
+                  {"effect": "DrawCards", "who": "EachPlayer", "count": 1}
+                ],
+                [
+                  {
+                    "effect": "EachPlayerChooses",
+                    "from": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                    },
+                    "own": true,
+                    "chooser": "EachPlayer",
+                    "min": 1,
+                    "max": 1,
+                    "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+                  }
+                ]
+              ],
+              "up_to": 3
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flying, haste\nWhenever Rankle deals combat damage to a player, choose any number —\n• Each player discards a card.\n• Each player loses 1 life and draws a card.\n• Each player sacrifices a creature of their choice."
+  },
+  {
     "key": "eld.realm_cloaked_giant",
     "scryfall_id": "7d764af5-dd94-4874-a69b-c2a657a7d07b",
     "name": "Realm-Cloaked Giant",

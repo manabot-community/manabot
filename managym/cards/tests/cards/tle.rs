@@ -1604,3 +1604,54 @@ mod smellerbee {
         let _ = clear_summoning_sickness;
     }
 }
+
+mod cracked_earth_technique {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, pass_until, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, target::Target},
+    };
+
+    fn cast_on(
+        first: usize,
+        second: usize,
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::PermanentId>,
+        i32,
+    ) {
+        let mut s = five_color_setup(&["Cracked Earth Technique"]);
+        let lands = vec![
+            s.force_permanent_on_battlefield(0, "Forest"),
+            s.force_permanent_on_battlefield(0, "Mountain"),
+        ];
+        let life = s.game().state.players[0].life;
+        cast(&mut s, "Cracked Earth Technique");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(lands[first])));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(lands[second])));
+        settle(&mut s);
+        (s, lands, life)
+    }
+
+    #[test]
+    fn two_different_lands_each_get_three_counters() {
+        let (s, lands, life) = cast_on(0, 1);
+        assert_eq!(counters_of(&s, lands[0], CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(counters_of(&s, lands[1], CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(s.game().state.players[0].life, life + 3);
+    }
+
+    #[test]
+    fn the_same_land_can_be_earthbent_twice() {
+        let (s, lands, _) = cast_on(0, 0);
+        assert_eq!(counters_of(&s, lands[0], CounterKind::PlusOnePlusOne), 6);
+        assert_eq!(counters_of(&s, lands[1], CounterKind::PlusOnePlusOne), 0);
+    }
+}

@@ -2071,3 +2071,45 @@ fn sparring_regimen_counters_and_untaps_an_attacker_that_stays_attacking() {
     assert!(p.attacking, "still attacking");
     assert_eq!(crate::support::inspect::counters(&s, wurm), 1);
 }
+
+mod lorehold_command {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::pt_modifications,
+        play::{cast, choose_mode, settle},
+    };
+
+    #[test]
+    fn modes_resolve_in_printed_order_so_the_new_spirit_gets_the_buff() {
+        let mut s = five_color_setup(&["Lorehold Command"]);
+        cast(&mut s, "Lorehold Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        let spirit = s.battlefield_permanents_named(0, "Spirit Token");
+        assert_eq!(spirit.len(), 1);
+        assert_eq!(pt_modifications(&s, spirit[0]), (1, 0));
+    }
+}
+
+mod rise_of_extus {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn exiles_the_target_creature() {
+        let mut s = five_color_setup(&["Rise of Extus", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = crate::support::inspect::card_of(&s, ogre);
+        cast(&mut s, "Rise of Extus");
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Exile)
+        );
+    }
+}

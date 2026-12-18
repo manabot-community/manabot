@@ -408,3 +408,14 @@ fn vaultborn_tyrant_token_copies_printed_values_and_what_it_copied() {
         2
     );
 }
+
+mod bristlebud_farmer {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+
+    #[test]
+    fn entering_creates_two_food_tokens() {
+        let mut s = five_color_setup(&["Bristlebud Farmer"]);
+        enter_and_settle(&mut s, "Bristlebud Farmer");
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+    }
+}

@@ -1526,8 +1526,14 @@ mod reckoner_bankbuster {
             spend_colorless(&mut s);
             settle(&mut s);
             assert_eq!(counters_of(&s, bank, CounterKind::Charge), left);
-            let tokens = s.game().state.permanents.iter().flatten()
-                .filter(|p| s.game().state[p.object].name == "Pilot Token").count();
+            let tokens = s
+                .game()
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| s.game().state[p.object].name == "Pilot Token")
+                .count();
             assert_eq!(tokens, usize::from(left == 0));
         }
         // The Pilot alone (power 1 + 2) pays Crew 3.
@@ -1554,7 +1560,11 @@ mod tameshi_reality_architect {
         let ogre_obj = crate::support::inspect::card_of(&s, ogre);
         let before = hand(&s, 0).len();
         move_and_settle(&mut s, ogre_obj, ZoneType::Hand);
-        assert_eq!(hand(&s, 0).len(), before, "creatures do not trigger Tameshi");
+        assert_eq!(
+            hand(&s, 0).len(),
+            before,
+            "creatures do not trigger Tameshi"
+        );
         move_and_settle(&mut s, ring_obj, ZoneType::Hand);
         settle(&mut s);
         // The bounced Sol Ring plus one drawn card.
@@ -1562,7 +1572,11 @@ mod tameshi_reality_architect {
         let island = put_onto_battlefield(&mut s, 0, "Island");
         let island_obj = crate::support::inspect::card_of(&s, island);
         move_and_settle(&mut s, island_obj, ZoneType::Hand);
-        assert_eq!(hand(&s, 0).len(), before + 3, "only the land, no second draw");
+        assert_eq!(
+            hand(&s, 0).len(),
+            before + 3,
+            "only the land, no second draw"
+        );
     }
 
     #[test]
@@ -1574,5 +1588,61 @@ mod tameshi_reality_architect {
         let before = hand(&s, 0).len();
         move_and_settle(&mut s, ring, ZoneType::Hand);
         assert_eq!(hand(&s, 0).len(), before + 1);
+    }
+}
+
+mod ao_the_dawn_sky {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::counters_of,
+        play::{choose_mode, pass_until},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, state::permanent::CounterKind, state::zone::ZoneType,
+    };
+
+    #[test]
+    fn dying_can_put_counters_on_creatures_and_noncreature_vehicles() {
+        let mut s = five_color_setup(&["Ao, the Dawn Sky", "Gray Ogre", "Reckoner Bankbuster"]);
+        let ao = s.force_permanent_on_battlefield(0, "Ao, the Dawn Sky");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let bank = s.force_permanent_on_battlefield(0, "Reckoner Bankbuster");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = crate::support::inspect::card_of(&s, ao);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        crate::support::play::settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(counters_of(&s, bank, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(counters_of(&s, foe, CounterKind::PlusOnePlusOne), 0);
+    }
+}
+
+mod junji_the_midnight_sky {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, move_card},
+        inspect::hand,
+        play::{choose_mode, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    #[test]
+    fn dying_can_make_each_opponent_discard_two_and_lose_two() {
+        let mut s = five_color_setup(&["Junji, the Midnight Sky", "Gray Ogre"]);
+        let junji = s.force_permanent_on_battlefield(0, "Junji, the Midnight Sky");
+        clear_hand(&mut s, 1);
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let life = s.game().state.players[1].life;
+        let card = crate::support::inspect::card_of(&s, junji);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 1).len(), 0);
+        assert_eq!(s.game().state.players[1].life, life - 2);
     }
 }

@@ -1853,7 +1853,10 @@ mod combustible_gearhulk {
         target_opponent(s);
         pass_until(s, ActionSpaceKind::Modal);
         // The targeted opponent is the chooser, not the Gearhulk's controller.
-        assert_eq!(s.action_space().player, Some(managym::state::game_object::PlayerId(1)));
+        assert_eq!(
+            s.action_space().player,
+            Some(managym::state::game_object::PlayerId(1))
+        );
     }
 
     #[test]
@@ -1870,7 +1873,8 @@ mod combustible_gearhulk {
 
     #[test]
     fn opponent_choosing_mill_damages_them_for_the_total_mana_value() {
-        let mut s = five_color_setup(&["Combustible Gearhulk", "Gray Ogre", "Sol Ring", "Mountain"]);
+        let mut s =
+            five_color_setup(&["Combustible Gearhulk", "Gray Ogre", "Sol Ring", "Mountain"]);
         pin_library_top(&mut s, 0, &["Gray Ogre", "Sol Ring", "Mountain"]);
         let life = s.game().state.players[1].life;
         let before = library(&s, 0).len();
@@ -1878,7 +1882,7 @@ mod combustible_gearhulk {
         choose_mode(&mut s, 1);
         settle(&mut s);
         assert_eq!(library(&s, 0).len(), before - 4); // the Gearhulk and three milled cards
-        // Gray Ogre 3 + Sol Ring 1 + Mountain 0.
+                                                      // Gray Ogre 3 + Sol Ring 1 + Mountain 0.
         assert_eq!(s.game().state.players[1].life, life - 4);
     }
 
@@ -1910,7 +1914,12 @@ mod combustible_gearhulk {
 
     #[test]
     fn x_in_a_milled_cards_mana_cost_counts_as_zero() {
-        let mut s = five_color_setup(&["Combustible Gearhulk", "Dread Summons", "Sol Ring", "Mountain"]);
+        let mut s = five_color_setup(&[
+            "Combustible Gearhulk",
+            "Dread Summons",
+            "Sol Ring",
+            "Mountain",
+        ]);
         pin_library_top(&mut s, 0, &["Dread Summons", "Sol Ring", "Mountain"]);
         let life = s.game().state.players[1].life;
         enter_and_target(&mut s);
@@ -1918,5 +1927,48 @@ mod combustible_gearhulk {
         settle(&mut s);
         // {X}{B}{B} is 2, Sol Ring 1, Mountain 0.
         assert_eq!(s.game().state.players[1].life, life - 3);
+    }
+}
+
+mod cataclysmic_gearhulk {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn each_player_keeps_one_creature_and_sacrifices_the_rest() {
+        let mut s = five_color_setup(&["Cataclysmic Gearhulk", "Gray Ogre", "Craw Wurm"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let foe_a = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let foe_b = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let (ogre_card, a_card, b_card) =
+            (card_of(&s, ogre), card_of(&s, foe_a), card_of(&s, foe_b));
+        let card = crate::support::inspect::library_card(&s, 0, "Cataclysmic Gearhulk");
+        crate::support::game::move_card(&mut s, card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        select_card(&mut s, ogre_card);
+        select_card(&mut s, b_card);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, ogre_card)),
+            Some(ZoneType::Battlefield)
+        );
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, a_card)),
+            Some(ZoneType::Graveyard)
+        );
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, b_card)),
+            Some(ZoneType::Battlefield)
+        );
     }
 }

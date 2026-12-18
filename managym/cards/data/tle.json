@@ -300,6 +300,44 @@
     "text_box": "When this enchantment enters, return up to one target instant or sorcery card from your graveyard to your hand.\nWhenever you cast an instant or sorcery spell, draw a card. Then discard a card unless there are three or more Lesson cards in your graveyard."
   },
   {
+    "key": "tle.cracked_earth_technique",
+    "scryfall_id": "cfcd77b0-0081-4146-880f-71c51e78bfad",
+    "name": "Cracked Earth Technique",
+    "mana_cost": "{4}{G}",
+    "types": ["Sorcery"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Land"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "Earthbend", "count": 3, "what": "Target"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Land"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "Earthbend", "count": 3, "what": "Target"}]
+      },
+      {"effect": "GainLife", "amount": 3}
+    ],
+    "text_box": "Earthbend 3, then earthbend 3. You gain 3 life. (To earthbend 3, target land you control becomes a 0/0 creature with haste that's still a land. Put three +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)"
+  },
+  {
     "key": "tle.deer_dog",
     "scryfall_id": "54ec5233-6b27-4655-b68c-4c1aaf64d89b",
     "name": "Deer-Dog",

@@ -74,6 +74,40 @@
     "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)"
   },
   {
+    "key": "kld.cataclysmic_gearhulk",
+    "scryfall_id": "7b10947b-c276-41c4-b72c-efcddd94d13b",
+    "name": "Cataclysmic Gearhulk",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+              },
+              "own": true,
+              "chooser": "EachPlayer",
+              "min": 1,
+              "max": 1,
+              "card_types": ["Artifact", "Creature", "Enchantment", "Planeswalker"],
+              "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Unselected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhen this creature enters, each player chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest."
+  },
+  {
     "key": "kld.chandra_torch_of_defiance",
     "scryfall_id": "ff8086cd-b868-4f4e-823e-2635ad7ebc07",
     "name": "Chandra, Torch of Defiance",

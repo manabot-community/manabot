@@ -3139,3 +3139,30 @@ fn robber_of_the_rich_exiles_the_card_face_up_for_both_seats() {
         assert!(!exiled[0].face_down, "viewer {viewer:?}");
     }
 }
+
+mod rankle_master_of_pranks {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::{attack_with, choose_mode, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+    #[test]
+    fn the_life_and_draw_mode_affects_each_player() {
+        let mut s = combat_priority_setup(&["Rankle, Master of Pranks"]);
+        let rankle = s.force_permanent_on_battlefield(0, "Rankle, Master of Pranks");
+        clear_summoning_sickness(&mut s, rankle);
+        let lives = [
+            s.game().state.players[0].life,
+            s.game().state.players[1].life,
+        ];
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, rankle);
+        s.advance_to_step(StepKind::CombatDamage);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].life, lives[0] - 1);
+        assert_eq!(s.game().state.players[1].life, lives[1] - 3 - 1);
+    }
+}

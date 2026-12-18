@@ -1,5 +1,80 @@
 [
   {
+    "key": "neo.ao_the_dawn_sky",
+    "scryfall_id": "8d2c4063-7322-4041-a870-b95598a03e29",
+    "name": "Ao, the Dawn Sky",
+    "mana_cost": "{3}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Spirit"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"LibraryTop": 7},
+                    "predicate": {
+                      "card_types_any": [
+                        "Artifact",
+                        "Battle",
+                        "Creature",
+                        "Enchantment",
+                        "Planeswalker"
+                      ]
+                    },
+                    "max_total_mana_value": 4,
+                    "max": 7,
+                    "effects": [
+                      {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                      {
+                        "effect": "Move",
+                        "library_end": "BottomRandom",
+                        "what": "Unselected",
+                        "to": "Library"
+                      }
+                    ],
+                    "if_declined": [
+                      {
+                        "effect": "Move",
+                        "library_end": "BottomRandom",
+                        "what": "Unselected",
+                        "to": "Library"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "PutCounters",
+                    "on": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "any_of": [{"card_type": "Creature"}, {"subtype": "Vehicle"}]
+                      }
+                    },
+                    "kind": "plus_one_plus_one",
+                    "amount": 2
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance\nWhen Ao dies, choose one —\n• Look at the top seven cards of your library. Put any number of nonland permanent cards with total mana value 4 or less from among them onto the battlefield. Put the rest on the bottom of your library in a random order.\n• Put two +1/+1 counters on each permanent you control that's a creature or Vehicle."
+  },
+  {
     "key": "neo.atsushi_the_blazing_sky",
     "scryfall_id": "73b64c17-8a52-4d9d-a28b-7e0e945be059",
     "name": "Atsushi, the Blazing Sky",
@@ -261,6 +336,54 @@
       }
     ],
     "text_box": "If a creature attacking causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
+  },
+  {
+    "key": "neo.junji_the_midnight_sky",
+    "scryfall_id": "9033cf27-d9e6-49b8-8ee1-c1f38c9680b9",
+    "name": "Junji, the Midnight Sky",
+    "mana_cost": "{3}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Spirit"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying", "menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {"effect": "Discard", "who": "EachOpponent", "count": 2},
+                  {"effect": "LoseLife", "player": "EachOpponent", "amount": 2}
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Graveyard"],
+                        "none_of": [{"subtype": "Dragon"}],
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {"effect": "Move", "what": "Target", "to": "Battlefield"},
+                      {"effect": "LoseLife", "player": "You", "amount": 2}
+                    ]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flying, menace\nWhen Junji dies, choose one —\n• Each opponent discards two cards and loses 2 life.\n• Put target non-Dragon creature card from a graveyard onto the battlefield under your control. You lose 2 life."
   },
   {
     "key": "neo.kyodai_soul_of_kamigawa",
