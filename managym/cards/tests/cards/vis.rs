@@ -477,3 +477,25 @@ fn natural_order_cannot_be_cast_without_a_green_creature_to_sacrifice() {
     let order = force_new_card_in_hand(&mut s, 0, "Natural Order");
     assert!(!castable(&mut s, order));
 }
+
+#[test]
+fn natural_order_sacrifice_is_paid_before_anyone_can_respond() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, select_card, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Natural Order", "Llanowar Elves", "Craw Wurm"]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let elves = card_of(&s, elves);
+    cast(&mut s, "Natural Order");
+    select_card(&mut s, elves);
+    spend_colorless(&mut s);
+    assert_eq!(
+        zone_of(&s, elves),
+        Some(ZoneType::Graveyard),
+        "the sacrifice is a cost, paid while Natural Order is still being cast"
+    );
+    assert_eq!(s.zone_size(0, ZoneType::Stack), 1);
+}

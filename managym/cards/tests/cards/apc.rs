@@ -100,3 +100,32 @@ fn death_returns_a_creature_card_and_loses_life_equal_to_its_mana_value() {
     assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
     s.assert_life(0, 20 - 6);
 }
+
+#[test]
+fn life_death_is_one_combined_card_and_only_the_chosen_half_is_cast() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{now, top_spell},
+        play::{cast_profile, cast_profiles},
+    };
+    use managym::state::card::{CardType, SpellProfile};
+    use managym::state::mana::Color;
+    let mut s = five_color_setup(&["Life // Death"]);
+    let card = move_to_hand(&mut s, "Life // Death");
+    let combined = &s.game().state[card];
+    assert_eq!(combined.mana_value_with_x(0), 3);
+    assert_eq!(combined.colors(), [Color::Green, Color::Black].into());
+    assert!(combined.types.types.contains(&CardType::Sorcery));
+    let names = managym::cards::content_pack::default_content_pack().name_candidates();
+    let has_name = |name| names.iter().any(|candidate| candidate.name == name);
+    assert!(has_name("Life") && has_name("Death"));
+    assert!(!has_name("Life // Death"));
+    let profiles = cast_profiles(&mut s, card);
+    assert!(profiles.contains(&SpellProfile::SplitLeft));
+    cast_profile(&mut s, card, SpellProfile::SplitLeft);
+    let spell = &s.game().state[top_spell(&s).object];
+    assert_eq!(spell.name, "Life");
+    assert_eq!(spell.mana_value_with_x(0), 1);
+    assert_eq!(spell.colors(), [Color::Green].into());
+    let _ = now(&s, card);
+}
