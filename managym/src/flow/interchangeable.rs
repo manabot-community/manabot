@@ -1464,6 +1464,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Forage { .. }
             | CostComponent::ExileFromGraveyard { .. }
             | CostComponent::ExileFromGraveyardSymbols { .. }
+            | CostComponent::CollectEvidence { .. }
             | CostComponent::ExileFromGraveyardCardTypes { .. }
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)

@@ -270,6 +270,11 @@ pub enum CostComponent {
     TapGrantor(ObjectId),
     /// CR 119.7: an opponent gains life as the payment completes.
     OpponentGainsLife(u32),
+    /// CR 701.59a. Reserve cards until the payer finishes at or above the threshold.
+    CollectEvidence {
+        min_value: u16,
+        value: u16,
+    },
 }
 
 impl CostComponent {
@@ -287,6 +292,9 @@ impl CostComponent {
             } => (types.len() >= usize::from(*min_types))
                 .then_some(())
                 .ok_or("more card types are owed"),
+            Self::CollectEvidence { min_value, value } => (value >= min_value)
+                .then_some(())
+                .ok_or("more mana value is owed"),
             _ => Err("the current cost cannot be completed"),
         }
     }
@@ -352,6 +360,7 @@ impl CostComponent {
             Self::ExileFromGraveyardCardTypes { min_types, .. } => {
                 format!("Exile cards from your graveyard with {min_types} card types")
             }
+            Self::CollectEvidence { min_value, .. } => format!("Collect evidence {min_value}"),
             _ => "Pay cost".into(),
         }
     }
@@ -478,6 +487,10 @@ impl CostComponent {
                 predicate: predicate.clone(),
                 min_types: *min_types,
                 types: CardTypeSet::default(),
+            }],
+            PaymentCost::CollectEvidence(min_value) => vec![Self::CollectEvidence {
+                min_value: *min_value,
+                value: 0,
             }],
             PaymentCost::AnyOf(parts) => {
                 vec![Self::AnyOf(
@@ -1598,6 +1611,9 @@ impl Game {
             | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => self
                 .graveyard_exile_matches(player, source, None, predicate)
                 .collect(),
+            CostComponent::CollectEvidence { .. } => self
+                .graveyard_exile_matches(player, source, None, &CardPredicate::default())
+                .collect(),
             CostComponent::Behold { predicate, .. } => self
                 .behold_candidates(player, source, predicate)
                 .filter(|object| {
@@ -1701,6 +1717,9 @@ impl Game {
                         Asker::if_present(Some(source)),
                     )
                 })
+            }
+            CostComponent::CollectEvidence { min_value, value } => {
+                self.graveyard_has_evidence(player, reserved, min_value.saturating_sub(*value))
             }
             // Chosen after mana abilities, which can add cards: checked with
             // the mana (`graveyard_shortfall`).
@@ -1957,6 +1976,10 @@ impl Game {
                     .sum();
                 available + u32::from(*symbols) >= u32::from(*min_symbols)
             }
+            CostComponent::CollectEvidence { min_value, value } => self.has_evidence(
+                self.cost_objects(player, source, frame, component, receipt),
+                min_value.saturating_sub(*value),
+            ),
             CostComponent::ExileFromGraveyardCardTypes {
                 min_types, types, ..
             } => {
@@ -2591,6 +2614,7 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> Vec<ObjectId> {
+        let any = CardPredicate::default();
         let (predicate, remaining) = match &payment.owed[0] {
             CostComponent::ExileFromGraveyard {
                 predicate,
@@ -2598,6 +2622,7 @@ impl Game {
             } => (predicate, *remaining),
             CostComponent::ExileFromGraveyardSymbols { predicate, .. }
             | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => (predicate, 0),
+            CostComponent::CollectEvidence { .. } => (&any, 0),
             _ => return Vec::new(),
         };
         self.graveyard_choices(
@@ -2986,6 +3011,7 @@ impl Game {
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
                         | CostComponent::ExileFromGraveyardCardTypes { .. }
+                        | CostComponent::CollectEvidence { .. }
                 ) || component.is_tapped_return()
             });
         owed.extend(chosen);
@@ -3066,6 +3092,7 @@ impl Game {
                         CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
                         | CostComponent::ExileFromGraveyardCardTypes { .. }
+                        | CostComponent::CollectEvidence { .. }
                         | CostComponent::DiscardHand => after_mana.push(component),
                         component if component.is_tapped_return() => after_mana.push(component),
                         component => owed.push(component),
@@ -3239,6 +3266,7 @@ impl Game {
                     CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
                         | CostComponent::ExileFromGraveyardCardTypes { .. }
+                        | CostComponent::CollectEvidence { .. }
                 ) || component.is_tapped_return()
             })
         {
@@ -3742,6 +3770,14 @@ impl Game {
                     types,
                 };
             }
+            CostComponent::CollectEvidence { min_value, value } => {
+                reserve_exile(&mut payment)?;
+                let gained = u16::from(self.object_mana_value(object));
+                payment.owed[0] = CostComponent::CollectEvidence {
+                    min_value,
+                    value: value.saturating_add(gained),
+                };
+            }
             component @ CostComponent::RemoveCounters {
                 choosing_from: None,
                 ..
@@ -3874,6 +3910,29 @@ impl Game {
                 self.advance_payment(player, payment)
             }
         }
+    }
+
+    pub(super) fn graveyard_has_evidence(
+        &self,
+        player: PlayerId,
+        excluded: Option<ObjectId>,
+        needed: u16,
+    ) -> bool {
+        self.has_evidence(
+            self.graveyard_objects(player)
+                .filter(|&id| Some(id) != excluded),
+            needed,
+        )
+    }
+
+    fn has_evidence(&self, cards: impl IntoIterator<Item = ObjectId>, mut needed: u16) -> bool {
+        for object in cards {
+            needed = needed.saturating_sub(u16::from(self.object_mana_value(object)));
+            if needed == 0 {
+                return true;
+            }
+        }
+        needed == 0
     }
 
     /// `color` mana symbols in the mana cost of the graveyard card `object`

@@ -171,6 +171,7 @@ struct RouteCast {
 #[derive(PartialEq, Eq)]
 pub(crate) struct CastPrice {
     pub mana: Option<ManaCost>,
+    /// Includes nonmana text-swap costs (CR 118.9) alongside additional costs.
     pub additional: Vec<crate::state::ability::PaymentCost>,
     pub spending: Option<ManaSpending>,
     pub waterbend: bool,
@@ -576,6 +577,11 @@ impl Game {
         price
             .additional
             .splice(0..0, spell.payment_costs().chain(surcharge).cloned());
+        if matches!(cast.alternative, Some(CastAlternative::TextSwap(_))) {
+            price
+                .additional
+                .extend(self.chosen_alternative(object, &cast)?.nonmana());
+        }
         Some(price)
     }
 
@@ -1008,6 +1014,9 @@ impl Game {
             ),
             PlayFace::TransformedBack => transforming_back,
             PlayFace::AdventureOnly => profile == SpellProfile::Adventure,
+            PlayFace::BestowOnly => {
+                profile == SpellProfile::Swapped(crate::state::card::TextSwap::Bestow)
+            }
         };
         permitted_face
             && !self.aftermath_prohibits(object, face)
@@ -1339,7 +1348,9 @@ impl Game {
             // CR 702.96a, 702.148a: the keyword's cost replaces the mana cost
             // wherever the card is cast from; face admission refuses other
             // alternatives.
-            Some(CastAlternative::TextSwap(keyword)) => spell.text_swap_cost(keyword).cloned(),
+            Some(CastAlternative::TextSwap(keyword)) => spell
+                .text_swap_alternative(keyword)
+                .map(AlternativeCost::mana),
             // CR 702.37c, 708.4: casting face down costs {3}.
             Some(CastAlternative::FaceDown) => Some(ManaCost::parse("{3}")),
             Some(CastAlternative::Cost(index)) => self
@@ -2284,6 +2295,12 @@ impl Game {
         life: u32,
         extra: &[CostComponent],
     ) -> bool {
+        if extra.iter().any(|part| {
+            matches!(part, CostComponent::CollectEvidence { min_value, .. }
+            if !self.graveyard_has_evidence(player, Some(object), *min_value))
+        }) {
+            return false;
+        }
         // CR 601.2a: the spell cannot exile itself, so the card types it
         // needs come from the other cards in the graveyard.
         if let Some((predicate, min_types)) = extra.iter().find_map(|component| match component {
@@ -3351,6 +3368,10 @@ impl Game {
         cast: &CastChoices,
     ) -> Option<AlternativeCost> {
         match cast.alternative? {
+            CastAlternative::TextSwap(keyword) => cast
+                .spell(&self.state[object])
+                .text_swap_alternative(keyword)
+                .cloned(),
             CastAlternative::Cost(index) => {
                 self.alternative_costs(object, cast).into_iter().nth(index)
             }
@@ -3365,13 +3386,10 @@ impl Game {
             return cast.window_keyword;
         }
         match cast.alternative {
-            Some(CastAlternative::Cost(_)) => self
+            Some(CastAlternative::Cost(_) | CastAlternative::TextSwap(_)) => self
                 .chosen_alternative(object, cast)
                 .and_then(|cost| cost.keyword()),
             Some(CastAlternative::Warp) => Some(PlayKeyword::Warp),
-            Some(CastAlternative::TextSwap(crate::state::card::TextSwap::Bestow)) => {
-                Some(PlayKeyword::Bestow)
-            }
             _ => self
                 .cast_play_permission(object, cast)
                 .as_ref()
@@ -5469,7 +5487,7 @@ impl Game {
                     return Ok(());
                 }
                 ModeSelection::Impossible => {
-                    return Err(AgentError("no legal activation modes".into()))
+                    return Err(AgentError("no legal activation modes".into()));
                 }
                 ModeSelection::Complete => {}
             }

@@ -718,7 +718,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
         WhileControllingSource, WhileSourceOnBattlefield, WhileSourceFunctions, WhileInExileAfterThisTurn,
     );
-    witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack, AdventureOnly);
+    witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack, AdventureOnly, BestowOnly);
     witnesses!(out, PlayCost;
         Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
         Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue,
@@ -816,6 +816,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             min_symbols: 15,
             symbols: 1,
         },
+        CollectEvidence { min_value: 6, value: 2 },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4, types: Default::default() },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
@@ -878,6 +879,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Loyalty(LoyaltyCost::MinusX),
         ExileFromGraveyard { predicate: creature(), count: 1 },
         ExileFromGraveyardSymbols { predicate: creature(), color: Color::Black, min_symbols: 15 },
+        CollectEvidence(6),
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
     );
     register_rules(
