@@ -309,7 +309,6 @@ const CARD_NAME_FIELDS: [&str; 4] = ["back_face", "partner", "fronts", "result"]
 
 enum StringField {
     Named(&'static str),
-    BackFaceId,
     ChosenCardName,
 }
 
@@ -571,7 +570,7 @@ impl<'a, 'p, N: TokenNames> ser::Serializer for &'a mut TokenWriter<'p, N> {
         self.integer(value.into())
     }
     fn serialize_u32(self, value: u32) -> Result<(), ContentError> {
-        if matches!(self.field, Some(StringField::BackFaceId)) {
+        if matches!(self.field, Some(StringField::Named("back_face"))) {
             let id = CardDefId(value);
             if self.pack.definition(id).is_none() {
                 return Err(ContentError(format!("back face {id:?} is not in the pack")));
@@ -656,10 +655,6 @@ impl<'a, 'p, N: TokenNames> ser::Serializer for &'a mut TokenWriter<'p, N> {
         name: &'static str,
         value: &T,
     ) -> Result<(), ContentError> {
-        // A runtime back face occupies the same single token as a catalog name.
-        if name == "CardDefId" && matches!(self.field, Some(StringField::Named("back_face"))) {
-            return self.field_value(StringField::BackFaceId, value);
-        }
         self.open(name);
         let outer = std::mem::replace(&mut self.in_definition_id, name == "CardDefId");
         let written = value.serialize(&mut *self);

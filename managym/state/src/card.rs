@@ -5361,20 +5361,13 @@ impl ObjectDefinition {
     }
 }
 
-#[derive(serde::Serialize)]
-#[serde(untagged)]
-enum WireBackFace<'a> {
-    Name(&'a str),
-    Id(CardDefId),
-}
-
 /// The serialized row, field for field as the content digest, learning
 /// tokens and match-state hashes have always read it (struct name included):
 /// printed characteristics with token status between `color_override` and
 /// `replacement_effects`, and the back face by catalog name or runtime id.
 #[derive(serde::Serialize)]
 #[serde(rename = "CardDefinition")]
-struct DefinitionWire<'a> {
+struct DefinitionWire<'a, Back> {
     #[serde(skip_serializing_if = "Option::is_none")]
     adventure: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5424,7 +5417,7 @@ struct DefinitionWire<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     loyalty: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    back_face: Option<WireBackFace<'a>>,
+    back_face: Option<Back>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     modal_back: bool,
 }
@@ -5604,11 +5597,11 @@ impl PrintedCharacteristics {
             .collect();
     }
 
-    fn wire<'a>(
-        &'a self,
+    fn wire<Back>(
+        &self,
         kind: crate::game_object::ObjectKind,
-        back_face: Option<WireBackFace<'a>>,
-    ) -> DefinitionWire<'a> {
+        back_face: Option<Back>,
+    ) -> DefinitionWire<'_, Back> {
         DefinitionWire {
             adventure: self
                 .inset_definition(SpellProfile::Adventure)
@@ -5670,14 +5663,14 @@ impl PrintedCharacteristics {
 
 impl ObjectDefinition {
     pub fn with_back_face(&self, back: Option<CardDefId>) -> impl serde::Serialize + '_ {
-        self.printed.wire(self.kind, back.map(WireBackFace::Id))
+        self.printed.wire(self.kind, back.map(|id| id.0))
     }
 }
 
 impl serde::Serialize for ObjectDefinition {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.printed
-            .wire(self.kind, self.back_face.as_deref().map(WireBackFace::Name))
+            .wire(self.kind, self.back_face.as_deref())
             .serialize(serializer)
     }
 }
@@ -5685,7 +5678,7 @@ impl serde::Serialize for ObjectDefinition {
 /// Copiable values alone, in the row's shape: not a token, no back face.
 impl serde::Serialize for PrintedCharacteristics {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.wire(crate::game_object::ObjectKind::Card, None)
+        self.wire(crate::game_object::ObjectKind::Card, None::<&str>)
             .serialize(serializer)
     }
 }
