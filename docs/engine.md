@@ -2219,6 +2219,7 @@ your life rounded up:
 },
 {
   "effect": "LoseLife",
+  "player": "You",
   "amount": {
     "value": "Arithmetic",
     "op": "DivUp",

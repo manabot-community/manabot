@@ -1,1 +1,3 @@
+{"card":"wth.doomsday","published_at":"2018-03-16","ruling_hash":"b98e63369274","status":"tested","test":"cards::wth::doomsday_orders_five_from_one_search","summary":"The search requires five cards across both zones."}
+{"card":"wth.doomsday","published_at":"2018-03-16","ruling_hash":"c5016b207e17","status":"tested","test":"cards::wth::doomsday_keeps_every_card_in_short_pools","summary":"All available cards return to the library when fewer than five exist."}
 {"card":"wth.fervor","published_at":"2012-07-01","ruling_hash":"5cc0af7d36d0","status":"tested","test":"cards::wth::fervor_lets_a_new_creature_attack_at_once","summary":"Losing haste after declaring an attacker does not remove it from combat."}
