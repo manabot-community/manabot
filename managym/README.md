@@ -1090,7 +1090,7 @@ for a keyless meld result in the full sweep. Each ability has a status:
 - **`applied` / `never_applied`** — replacement and prevention effects, which
   never use the stack.
 
-Keywords and ordinary statics are listed. Ward and vanishing's generated
+Keywords and ordinary statics are listed. Ward, vanishing and fading's generated
 triggers count toward their printed keyword static slot. A static replacement can be
 `applied` or `never_applied`. A static that grants a tracked ability receives
 that ability's counts. Unused grants read `never_reached` for resolution or

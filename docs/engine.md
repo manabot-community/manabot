@@ -1240,7 +1240,7 @@ a strict JSON serialization of `managym-state`'s types:
   the engine.
 - **Strict validation and canonical formatting.** Unknown fields, duplicate
   keys, invalid mana strings, mismatched `<set>.` key prefixes, invalid CDAs,
-  and manually duplicated Ward/Vanishing triggers fail `cargo check -p managym-cards`
+  and manually duplicated Ward/Vanishing/Fading triggers fail `cargo check -p managym-cards`
   with the file, card key, and JSON path. Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
   from `managym/` to rewrite edited data files in canonical key and card order.
 - **Catalog invariants (`--test catalog`).** [`definitions.rs`](../managym/cards/tests/cards/definitions.rs)
@@ -3067,6 +3067,75 @@ control, without using the stack (CR 610.3). Entry choices can pause resolution.
 Both viewers see `Player.monarch` across forks, replay and sampled worlds.
 Observation JSON and Experience v1 omit false values, and older captures
 default to false. Games without a monarch keep their existing state digests.
+
+### Fading
+
+Under [Comprehensive Rules §702.32a](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+(November 6, 2026), `{"Fading": N}` in `statics` expands into two rules pieces
+without duplicating the upkeep trigger in `abilities`: an entry replacement
+that puts `N` `"fade"` counters (`CounterKind::Fade`) on the permanent (none
+when `N == 0`, with no bare `"Fading"` form) and an unconditional
+controller-upkeep trigger that removes one fade counter or sacrifices the
+permanent if it cannot. Unlike `Vanishing`, removing the last fade counter—at
+upkeep, as a cost, or by another effect—leaves the permanent on the battlefield
+at zero fade counters until its next upkeep trigger fails to remove one.
+
+```jsonc
+// Parallax Wave: Fading 5, remove a fade counter to exile a creature, return all on LTB.
+"statics": [{"Fading": 5}],
+"activated_abilities": [
+  {
+    "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "fade", "count": 1}],
+    "mana_cost": "{0}",
+    "effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Exile",
+        "linked": "WithSource"
+      }
+    ]
+  }
+],
+"abilities": [
+  {
+    "Triggered": {
+      "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+      "program": [
+        {"effect": "Move", "what": "ExiledWithSource", "to": "Battlefield", "under": "Owner"}
+      ]
+    }
+  }
+]
+```
+
+Casting Parallax Wave puts it on the battlefield with five fade counters.
+Activating it five times exiles five creatures and leaves Parallax Wave alive
+at zero fade counters; on its controller’s next upkeep, the fading trigger
+cannot remove a counter and sacrifices Parallax Wave, and its
+leaves-the-battlefield trigger returns every surviving exiled card under its
+owner’s control. Because `"linked": "WithSource"` records `ExileReturn::Never`,
+an activation resolving after Parallax Wave leaves still exiles its target
+permanently, and blinking Parallax Wave creates a new appearance with five fade
+counters and independent links (CR 400.7).
+
+Tangle Wire pairs `{"Fading": 4}` with an upkeep trigger for each player
+(`{"when": "BeginningOf", "step": "Upkeep"}`) that uses `EachPlayerChooses`
+(`chooser: "TriggeringPlayer"`, `own: true`) with `min` and `max` reading
+`{"value": "Property", "of": "This", "property": {"Counters": "fade"}}` to tap
+that many untapped artifacts, creatures, or lands—including Tangle Wire
+itself—in one batch. On its controller’s upkeep, the controller orders both
+triggers (fading first yields three taps; Tangle Wire first yields four). If
+Tangle Wire leaves before its trigger resolves, the count reads its last known
+fade counters (CR 608.2h); at zero fade counters, no tap choice is offered.
+
+Entry counters run through the normal replacement pipeline (so copies enter
+with fade counters and counter modifiers apply), and Layer 6 ability grants or
+removals add or drop the upkeep trigger automatically. Fade counters travel
+through sparse permanent counter maps (`"fade"`), `"Fading N"` descriptions,
+and sparse counter programs in both `card_frames` policy-input layouts with no
+new columns and unchanged state digests for games without fading.
+[Nemesis definitions](../managym/cards/data/nem.json)
 
 ### Play permissions
 
