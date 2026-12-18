@@ -373,9 +373,8 @@ fn orcish_lumberjack_offers_every_red_green_combination() {
 
 /// Orcish Lumberjack's three mana plus the sacrificed Forest's own {G} pay a
 /// four-mana cost: the Forest taps for mana before it is sacrificed.
-/// Open: the cast is not offered (affordability misses the Forest's own mana).
+/// The Forest taps for its own mana before the Lumberjack sacrifices it.
 #[test]
-#[ignore = "cube-staples-8: Lumberjack + sacrificed Forest 4-mana cast is not offered"]
 fn orcish_lumberjack_and_its_forest_pay_for_a_four_mana_spell() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_unfunded_setup, move_to_hand},

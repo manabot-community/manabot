@@ -1287,8 +1287,9 @@ impl CoupledSearch<'_, '_> {
             .iter()
             .flat_map(|s| &s.abilities)
             .any(|a| a.facts.sacrifices && a.facts.rule_source);
-        // A creature can produce mana before being exiled. Keep that order
-        // available on the fork even when its own activation is otherwise pure.
+        // A permanent can produce mana before a cost exiles or sacrifices it
+        // (CR 118.3, 602.2b). Keep that order available on the fork even when
+        // its own activation is otherwise pure.
         let exile_payers: FastHashSet<_> = model
             .sources
             .iter()
@@ -1297,7 +1298,7 @@ impl CoupledSearch<'_, '_> {
                 ability
                     .chosen
                     .as_ref()
-                    .filter(|cost| cost.how == How::Exiled)
+                    .filter(|cost| matches!(cost.how, How::Exiled | How::Sacrificed))
             })
             .flat_map(|cost| cost.candidates.iter().copied())
             .collect();
