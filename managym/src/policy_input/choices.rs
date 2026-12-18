@@ -972,7 +972,12 @@ impl<'game> Projection<'game> {
         };
         let source = ActivationSource::Permanent(permanent);
         let text = self.activation_program(source, &terms, None)?;
-        let node = self.announce_activation(player, source, text, 0);
+        let node = self.announce_activation(
+            player,
+            source,
+            text,
+            activation.announced_x.map_or(0, i32::from),
+        );
         self.cost_objects(node, &activation.chosen)?;
         for object in activation.sacrificed() {
             self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
@@ -999,6 +1004,9 @@ impl<'game> Projection<'game> {
         };
         self.upfront_subject(*player, *permanent, activation)?;
         self.interrupted_payment(*player, suspended, resume.as_deref())?;
+        if activation.needs_x() {
+            return self.announce_x(actions);
+        }
         if *tap_remaining > 0 {
             let tap = activation.tap_cost.as_ref().expect("counted tap cost");
             return self.tap_cost(actions, &tap.predicate, *tap_remaining, Toward::Printed);
@@ -1115,7 +1123,7 @@ impl<'game> Projection<'game> {
         };
         self.ask_term = Some(AskTerm::AddMana);
         let source = match production {
-            ManaProduction::Output { source, .. } => *source,
+            ManaProduction::Output { source, .. } | ManaProduction::Split { source, .. } => *source,
             ManaProduction::Bonus {
                 source,
                 tapped,

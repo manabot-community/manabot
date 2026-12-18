@@ -12303,3 +12303,47 @@ fn mana_combination_paths_match_fixed_outputs_before_one_replaced_draw() {
         }
     }
 }
+
+#[test]
+fn inline_mana_split_commits_the_complete_replaced_output_once() {
+    use crate::flow::{
+        decision::{EffectFrame, PendingManaOutput, TappedForMana},
+        knowledge::Announcement,
+    };
+    use crate::state::mana::{Color, Colors, Mana};
+
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    game.begin_announcement(Announcement::Mana);
+    game.complete_mana_output(PendingManaOutput {
+        announced_x: Some(12),
+        player,
+        source: None,
+        tapped: Some(TappedForMana {
+            matched: vec![],
+            permanent: None,
+            multiplier: 2,
+        }),
+        spent: Default::default(),
+        chosen: None,
+        output: Effect::AddManaCombination {
+            amount: EffectValue::X,
+            colors: Colors::from(Color::COLORS),
+            restriction: None,
+        },
+        suffix: vec![],
+        caller: EffectFrame::new(player, vec![]),
+        resume: None,
+    });
+    let first = game.suspended_decision_action_space().unwrap();
+    assert_eq!(first.actions.len(), 5);
+    game.execute_decision_action(&first.actions[1]).unwrap();
+    assert_eq!(game.state.players[0].mana_pool.total(), 0);
+    let second = game.suspended_decision_action_space().unwrap();
+    assert_eq!(second.actions.len(), 4);
+    game.execute_decision_action(&second.actions[3]).unwrap();
+    assert!(game.state.suspended_decision.is_none());
+    let mut expected = Mana::parse("UU");
+    expected.mana[Color::Green as usize] = 22;
+    assert_eq!(game.state.players[0].mana_pool.mana(), &expected);
+}

@@ -9048,3 +9048,66 @@ fn wrenn_and_six_emblem_retrace_admits_in_both_frame_layouts() {
         admitted_input(&game, card_frames);
     }
 }
+
+#[test]
+fn rockets_projects_announcement_fee_and_partial_output() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Wizard's Rockets"]);
+    game.mana_floats[0] = crate::state::player::ManaFloats::All;
+    game.mana_payment[0] = ManaPayment::Manual;
+    let source = game
+        .scenario_force_battlefield(player, "Wizard's Rockets", true)
+        .unwrap();
+    for _ in 0..2 {
+        game.scenario_force_battlefield(player, "Island", true)
+            .unwrap();
+    }
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == source),
+    );
+    let announcement = game.fork_unobserved();
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 2, .. })
+    });
+    let fee = game.fork_unobserved();
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
+    for viewer in [player, PlayerId(1)] {
+        for frames in [false, true] {
+            let project = |game: &Game| {
+                let input = project_for_player(game, viewer, 64, frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                assert_eq!(
+                    offers(&input).count(),
+                    if viewer == player {
+                        game.action_space().unwrap().actions.len()
+                    } else {
+                        0
+                    }
+                );
+                input
+            };
+            let x = project(&announcement);
+            assert_eq!(ask_text(&x), [AskTerm::X.word()]);
+            let paid = project(&fee);
+            if viewer == player {
+                assert_eq!(ask_text(&paid).first(), Some(&AskTerm::Mana.word()));
+            } else {
+                let mut expected = vec![AskTerm::X.word()];
+                expected.extend(number(2));
+                assert_eq!(ask_text(&paid), expected);
+            }
+            let split = project(&game);
+            let mut expected = vec![AskTerm::AddMana.word()];
+            expected.extend(program(&Mana::parse("U")).unwrap());
+            expected.extend(number(1));
+            assert_eq!(ask_text(&split), expected);
+        }
+    }
+}

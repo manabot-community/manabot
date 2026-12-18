@@ -1061,7 +1061,7 @@ fn selects_scoped_partition(what: &ObjectSelector) -> bool {
 /// CR 106.1, 608.2d. Pick a multiset in color order. Only the complete
 /// output enters the pool, before the next instruction runs.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub(crate) struct ManaSplit {
+pub struct ManaSplit {
     pub(crate) remaining: u8,
     colors: Colors,
     restriction: Option<ManaRestriction>,
@@ -1069,6 +1069,15 @@ pub(crate) struct ManaSplit {
 }
 
 impl ManaSplit {
+    pub(super) fn new(amount: i32, colors: &Colors, restriction: &Option<ManaRestriction>) -> Self {
+        Self {
+            remaining: amount.clamp(0, u8::MAX as i32) as u8,
+            colors: colors.clone(),
+            restriction: restriction.clone(),
+            selected: [0; 6],
+        }
+    }
+
     fn output(&self, amounts: [u8; 6]) -> Mana {
         match &self.restriction {
             Some(r) => Mana::restricted_to(r.clone(), amounts),
@@ -1104,18 +1113,31 @@ impl ManaSplit {
         text
     }
 
-    pub(super) fn advance(mut self: Box<Self>, frame: &mut EffectFrame) -> Option<Decision> {
-        if self.remaining == 0 || self.colors.len() <= 1 {
-            if let Some(color) = self.colors.first() {
-                self.selected[*color as usize] += self.remaining;
-            }
-            frame.queue.push_front(Effect::add_mana(self.chosen_mana()));
+    pub(super) fn step_choices(&self) -> impl Iterator<Item = Mana> + '_ {
+        self.colors
+            .iter()
+            .map(|&color| self.output(Mana::single(color).mana))
+    }
+
+    pub(super) fn completed(&self) -> Option<Mana> {
+        if self.remaining > 0 && self.colors.len() > 1 {
+            return None;
+        }
+        let mut amounts = self.selected;
+        if let Some(color) = self.colors.first() {
+            amounts[*color as usize] += self.remaining;
+        }
+        Some(self.output(amounts))
+    }
+
+    pub(super) fn advance(self: Box<Self>, frame: &mut EffectFrame) -> Option<Decision> {
+        if let Some(mana) = self.completed() {
+            frame.queue.push_front(Effect::add_mana(mana));
             return None;
         }
         let options = self
-            .colors
-            .iter()
-            .map(|&color| vec![Effect::add_mana(self.output(Mana::single(color).mana))])
+            .step_choices()
+            .map(|mana| vec![Effect::add_mana(mana)])
             .collect();
         frame.mana_split = Some(self);
         Some(Decision::ChooseOption {
@@ -6964,12 +6986,11 @@ impl Game {
                 amount,
                 colors,
                 restriction,
-            } => Box::new(ManaSplit {
-                remaining: self.effect_value(amount, frame).clamp(0, u8::MAX as i32) as u8,
-                colors: colors.clone(),
-                restriction: restriction.clone(),
-                selected: [0; 6],
-            })
+            } => Box::new(ManaSplit::new(
+                self.effect_value(amount, frame),
+                colors,
+                restriction,
+            ))
             .advance(frame),
             Effect::AddOneColorManaValue { .. }
             | Effect::AddManaPerColor { .. }

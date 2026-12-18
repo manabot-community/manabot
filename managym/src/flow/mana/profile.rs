@@ -582,7 +582,8 @@ impl BoardArithmeticProfile {
 
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
         let reads = self.reads();
-        facts.chosen_exile
+        facts.announces_x
+            || facts.chosen_exile
             || facts.exhaust_closes_reuse
             || facts.funded_tap_cost
             || facts.counters
@@ -613,6 +614,7 @@ pub(super) struct ActivationFacts {
     pub(super) counters: bool,
     pub(super) life: bool,
     pub(super) sacrifices: bool,
+    pub(super) announces_x: bool,
     pub(super) chosen_exile: bool,
     pub(super) rule_source: bool,
     /// Another mana ability's output or activation condition may read the departing source.
@@ -631,6 +633,7 @@ impl ActivationFacts {
             counters: self.counters || other.counters,
             life: self.life || other.life,
             sacrifices: self.sacrifices || other.sacrifices,
+            announces_x: self.announces_x || other.announces_x,
             chosen_exile: self.chosen_exile || other.chosen_exile,
             rule_source: self.sacrifices && self.rule_source
                 || other.sacrifices && other.rule_source,

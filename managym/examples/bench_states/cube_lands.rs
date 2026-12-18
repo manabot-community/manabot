@@ -2,9 +2,29 @@ use super::{
     advance_to, before_resolution, follow, msh::choose, Action, ActionSpaceKind, Env, Recipe, Seat,
     State,
 };
-use managym::state::player::ManaPayment;
+use managym::state::{mana::Mana, player::ManaPayment};
 
 pub(super) const STATES: &[State] = &[
+    State::new(
+        "horizon-mana",
+        "Cosmic Spider-Man with N Horizon lands and one Mountain",
+    ),
+    State::new(
+        "fastlands-two",
+        "Splendid Reclamation returns N fastlands beside two Forests",
+    ),
+    State::new(
+        "fastlands-three",
+        "Splendid Reclamation returns N fastlands beside three Forests",
+    ),
+    State::new(
+        "landscape-cycling",
+        "N Landscapes in hand with WUBRG and a land play",
+    ),
+    State::new(
+        "landscape-search",
+        "Bountiful Landscape finds N basics among N misses and fixed Plains",
+    ),
     State::new(
         "triome-dual-mana",
         "Cosmic Spider-Man with N untapped tri-lands and N original duals",
@@ -23,6 +43,15 @@ pub(super) const STATES: &[State] = &[
     ),
 ];
 
+const LANDSCAPES: &[&str] = &[
+    "Bountiful Landscape",
+    "Deceptive Landscape",
+    "Foreboding Landscape",
+    "Sheltering Landscape",
+    "Tranquil Landscape",
+    "Twisted Landscape",
+];
+
 const TRIOMES: &[&str] = &[
     "Indatha Triome",
     "Ketria Triome",
@@ -39,6 +68,55 @@ const TRIOMES: &[&str] = &[
 pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     let seat = &mut seats[0];
     match name {
+        "horizon-mana" => {
+            seat.add("Mountain", 1); // Keep WUBRG payable even at N=4.
+            seat.cycle(
+                &[
+                    "Horizon Canopy",
+                    "Fiery Islet",
+                    "Nurturing Peatland",
+                    "Silent Clearing",
+                    "Waterlogged Grove",
+                ],
+                n,
+            );
+            seat.hand.push("Cosmic Spider-Man".into());
+        }
+        "fastlands-two" | "fastlands-three" => {
+            seat.add("Forest", if name == "fastlands-two" { 2 } else { 3 });
+            seat.hand.push("Splendid Reclamation".into());
+            seat.graveyard = [
+                "Blackcleave Cliffs",
+                "Copperline Gorge",
+                "Darkslick Shores",
+                "Razorverge Thicket",
+                "Seachrome Coast",
+                "Botanical Sanctum",
+            ]
+            .into_iter()
+            .cycle()
+            .take(n)
+            .map(String::from)
+            .collect();
+        }
+        "landscape-cycling" => {
+            seat.cycle(&["Plains", "Island", "Swamp", "Mountain", "Forest"], 5);
+            seat.hand = LANDSCAPES
+                .iter()
+                .cycle()
+                .take(n)
+                .map(|s| s.to_string())
+                .collect();
+        }
+        "landscape-search" => {
+            seat.add("Bountiful Landscape", 1);
+            for i in 0..n {
+                seat.library_top.extend([
+                    ["Forest", "Island", "Mountain"][i % 3].into(),
+                    ["Savannah", "Ketria Triome", "Plains", "Swamp"][i % 4].into(),
+                ]);
+            }
+        }
         "triome-dual-mana" => {
             seat.cycle(TRIOMES, n);
             seat.cycle(
@@ -100,26 +178,49 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
         }
         _ => unreachable!(),
     }
-    if matches!(name, "fetch-typed-library" | "fetch-surveil-triggers") {
+    if matches!(
+        name,
+        "landscape-search"
+            | "fastlands-two"
+            | "fastlands-three"
+            | "fetch-typed-library"
+            | "fetch-surveil-triggers"
+    ) {
         seats[1].add("Mountain", 1);
         seats[1].hand.push("Lightning Bolt".into());
     }
 }
 
-pub(super) fn prepare(_: &Recipe, env: &mut Env) {
-    env.fixture_game_mut().mana_payment[0] = ManaPayment::Auto;
+pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
+    let game = env.fixture_game_mut();
+    game.mana_payment[0] = ManaPayment::Auto;
+    let pool = match recipe.state.as_str() {
+        "fastlands-two" => "GG",
+        "fastlands-three" => "G",
+        _ => return,
+    };
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse(pool), None);
 }
 
 pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut rows = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
-        "triome-dual-mana" => {
+        "horizon-mana" | "triome-dual-mana" => {
             let mut manual = root.fork().unwrap();
             manual.fixture_game_mut().mana_payment[0] = ManaPayment::Manual;
             rows.push(("payment".into(), follow(&manual, &[("cast", 0)])));
         }
-        "fetch-typed-library" | "fetch-surveil-triggers" => {
-            let search = recipe.state == "fetch-typed-library";
+        "landscape-search"
+        | "fastlands-two"
+        | "fastlands-three"
+        | "fetch-typed-library"
+        | "fetch-surveil-triggers" => {
+            let search = matches!(
+                recipe.state.as_str(),
+                "fetch-typed-library" | "landscape-search"
+            );
             let start = if search { "activate" } else { "cast" };
             let resolution = before_resolution(follow(root, &[(start, 0)]), false);
             rows.push(("resolution".into(), resolution.fork().unwrap()));
@@ -128,7 +229,7 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                     "search".into(),
                     advance_to(resolution, ActionSpaceKind::LookAndSelect),
                 ));
-            } else {
+            } else if recipe.state == "fetch-surveil-triggers" {
                 let order = advance_to(resolution, ActionSpaceKind::OrderTriggers);
                 rows.push(("order".into(), order.fork().unwrap()));
                 let mut look = advance_to(order, ActionSpaceKind::LookAndSelect);
@@ -140,7 +241,7 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 rows.push(("last-surveil".into(), look));
             }
         }
-        "triome-cycling-hand" => {}
+        "landscape-cycling" | "triome-cycling-hand" => {}
         _ => unreachable!(),
     }
     rows
@@ -154,12 +255,17 @@ fn land_choices_track_copies_and_distinct_sources() {
             for (label, mut env) in checkpoints(&super::build(&recipe), &recipe) {
                 let offers = super::actions(&mut env);
                 match (state.name, label.as_str()) {
-                    ("triome-cycling-hand", "priority") => {
+                    ("landscape-cycling" | "triome-cycling-hand", "priority") => {
+                        let lands = if state.name == "landscape-cycling" {
+                            LANDSCAPES
+                        } else {
+                            TRIOMES
+                        };
                         let raw = super::benchmark_layers::actions(
                             env.fixture_game_mut(),
                             super::PlayerId(0),
                         );
-                        for (choices, count) in [(&raw, n), (&offers, n.min(TRIOMES.len()))] {
+                        for (choices, count) in [(&raw, n), (&offers, n.min(lands.len()))] {
                             assert_eq!(
                                 choices
                                     .iter()
@@ -185,10 +291,48 @@ fn land_choices_track_copies_and_distinct_sources() {
                     ),
                     (_, "order") => assert_eq!(offers.len(), n),
                     (_, "first-surveil" | "last-surveil") => assert_eq!(offers.len(), 2),
-                    (_, "payment") => assert_eq!(offers.len(), n.min(TRIOMES.len()) + n.min(6) + 1),
+                    ("triome-dual-mana", "payment") => {
+                        assert_eq!(offers.len(), n.min(TRIOMES.len()) + n.min(6) + 1)
+                    }
                     _ => {}
                 }
             }
         }
     }
+}
+
+#[test]
+fn horizon_draw_offers_replay_after_the_fixed_payer_is_spent() {
+    use managym::agent::RestoreOptions;
+    let mut live = follow(
+        &super::build(&super::recipe("horizon-mana", 8)),
+        &[("activate", 0)],
+    );
+    let mut replay = live
+        .snapshot()
+        .unwrap()
+        .restore(RestoreOptions::exact(None))
+        .unwrap();
+    let offers = super::actions(&mut live);
+    assert_eq!(offers, super::actions(&mut replay));
+    assert_eq!(
+        super::benchmark_layers::actions(live.fixture_game_mut(), super::PlayerId(0))
+            .iter()
+            .filter(|action| matches!(action, Action::ActivateAbility { .. }))
+            .count(),
+        7
+    );
+    #[cfg(feature = "python")]
+    for viewer in 0..2 {
+        for frames in [false, true] {
+            assert_eq!(
+                live.policy_input_for_player(viewer, 512, frames).unwrap(),
+                replay.policy_input_for_player(viewer, 512, frames).unwrap()
+            );
+        }
+    }
+    let index = super::first_action(&mut live, "activate").unwrap() as i64;
+    live.step(index).unwrap();
+    replay.step(index).unwrap();
+    assert_eq!(live.state_digest().unwrap(), replay.state_digest().unwrap());
 }
