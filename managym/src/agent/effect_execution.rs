@@ -194,6 +194,7 @@ execution_fields! {
     DISCARD_FROM_HAND, "discard from hand", 546_424_192;
     DRAW, "draw", 1_510_210_239;
     MILL, "mill", 2_145_892_915;
+    BEGIN_TURN, "begin turn", 39_815_173;
     BEGIN_EXTRA_TURN, "begin extra turn", 1_002_546_514;
     DISCARDS_REMAINING, "discards remaining", 230_249_988;
     EFFECT_EXECUTION, "effect execution", 1_051_013_090;
@@ -1506,11 +1507,17 @@ impl<'a> Projection<'a> {
                     });
                     self.summary(|| format!("Pending: player {} draws a card.", player.0));
                 }
-                ProposedEvent::BeginExtraTurn { player } => {
-                    self.field_with_note(field::BEGIN_EXTRA_TURN, player, || {
-                        format!("{} begins an extra turn", player.note())
+                ProposedEvent::BeginTurn(next) => {
+                    let (field, turn) = if next.extra {
+                        (field::BEGIN_EXTRA_TURN, "an extra turn")
+                    } else {
+                        (field::BEGIN_TURN, "a turn")
+                    };
+                    let player = &next.player;
+                    self.field_with_note(field, player, || {
+                        format!("{} begins {turn}", player.note())
                     });
-                    self.summary(|| format!("Pending: player {} begins an extra turn.", player.0));
+                    self.summary(|| format!("Pending: player {} begins {turn}.", player.0));
                 }
                 ProposedEvent::Mill { player, count } => {
                     self.field_with_note(field::MILL, &(player, count), || {
