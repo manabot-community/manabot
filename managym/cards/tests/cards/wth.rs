@@ -43,11 +43,26 @@ fn check_private_order(s: &Scenario) {
         .opponent
         .known_library
         .is_empty());
-    for seed in [13, 51, 93] {
+    let actual = library(s, 0);
+    let mut varied = vec![false; actual.len()];
+    for seed in 0..12 {
         let mut world = s.game().clone();
         world.determinize(opponent, seed).unwrap();
         assert!(world.state.players[0].known_library.public.is_empty());
+        let sampled = world
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0));
+        assert_eq!(sampled.len(), actual.len());
+        for (rank, &card) in sampled.iter().enumerate() {
+            varied[rank] |=
+                world.state[card].definition_id != s.game().state[actual[rank]].definition_id;
+        }
     }
+    assert!(
+        varied.iter().all(|&changed| changed),
+        "varied ranks {varied:?}"
+    );
 }
 
 #[test]
@@ -83,6 +98,7 @@ fn doomsday_orders_five_from_one_search() {
     assert_eq!(offered_cards(&s).len(), 5);
     check_private_order(&s);
     select_card(&mut s, pool[4]);
+    check_private_order(&s);
     let mut other = s.clone();
     for i in [0, 2, 5, 3] {
         select_card(&mut other, pool[i]);
