@@ -34,6 +34,29 @@
     "text_box": "Choose one —\n• Untap target permanent.\n• Destroy target non-Aura enchantment.\n• Target creature loses flying until end of turn."
   },
   {
+    "key": "vis.fireblast",
+    "scryfall_id": "b1eb5b2c-1f02-48a6-a287-88eb189d6780",
+    "name": "Fireblast",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {"Pay": {"cost": {"cost": "Sacrifice", "count": 2, "predicate": {"subtype": "Mountain"}}}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "You may sacrifice two Mountains rather than pay this spell's mana cost.\nFireblast deals 4 damage to any target."
+  },
+  {
     "key": "vis.man_o_war",
     "scryfall_id": "4dbf9bf9-75cd-4b25-a3a1-43b7e029700b",
     "name": "Man-o'-War",

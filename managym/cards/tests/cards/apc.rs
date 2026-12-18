@@ -37,3 +37,25 @@ fn mystic_snake_counters_target_spell() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     assert_eq!(s.battlefield_permanents_named(0, "Mystic Snake").len(), 1);
 }
+
+#[test]
+fn vindicate_destroys_any_permanent_including_a_land() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Vindicate", "Gray Ogre", "Forest"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let victims = [card_of(&s, ogre), card_of(&s, forest)];
+    for (i, victim) in victims.into_iter().enumerate() {
+        let _ = i;
+        cast(&mut s, "Vindicate");
+        s.choose_target_named(if i == 0 { "Gray Ogre" } else { "Forest" });
+        settle(&mut s);
+        assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+        s.force_card_in_hand(0, "Vindicate");
+    }
+}

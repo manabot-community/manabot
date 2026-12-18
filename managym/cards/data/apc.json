@@ -43,5 +43,16 @@
       }
     ],
     "text_box": "At the beginning of your upkeep, you draw a card and lose 1 life."
+  },
+  {
+    "key": "apc.vindicate",
+    "scryfall_id": "2a1bfefd-dae8-49e9-9d56-cc852e3dc93b",
+    "name": "Vindicate",
+    "mana_cost": "{1}{W}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Destroy", "what": {"select": "Target", "zones": ["Battlefield"]}}
+    ],
+    "text_box": "Destroy target permanent."
   }
 ]

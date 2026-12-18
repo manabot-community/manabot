@@ -284,3 +284,16 @@ fn mana_tithe_counters_unless_one_is_paid() {
         ActionType::DeclineChoice
     );
 }
+
+#[test]
+fn damnation_destroys_every_creature_without_regeneration() {
+    let mut s = five_color_setup(&["Damnation", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let victims = [card_of(&s, mine), card_of(&s, theirs)];
+    cast(&mut s, "Damnation");
+    settle(&mut s);
+    for victim in victims {
+        assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+    }
+}

@@ -421,3 +421,25 @@ fn relentless_assault_follows_the_active_players_main_phase_and_only_untaps_in_c
         }
     }
 }
+
+#[test]
+fn fireblast_deals_four_and_can_sacrifice_two_mountains_instead_of_paying() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_unfunded_setup(&["Fireblast", "Mountain"]);
+    let m1 = s.force_permanent_on_battlefield(0, "Mountain");
+    let m2 = s.force_permanent_on_battlefield(0, "Mountain");
+    let mountains = [card_of(&s, m1), card_of(&s, m2)];
+    s.set_player_mana_pool(0, "");
+    cast(&mut s, "Fireblast");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 16);
+    for mountain in mountains {
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Graveyard));
+    }
+}
