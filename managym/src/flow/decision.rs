@@ -90,6 +90,10 @@ pub struct ManaUpfrontActivation {
 }
 
 impl ManaUpfrontActivation {
+    pub(crate) fn needs_x(&self) -> bool {
+        self.mana_cost.x > 0
+    }
+
     pub(crate) fn new(mana_cost: ManaCost, raw: &ActivatedAbilityDefinition) -> Self {
         let (output, suffix) = raw.mana_parts().expect("announced mana ability");
         Self {
@@ -3559,9 +3563,12 @@ impl Game {
                 player,
                 tap_remaining,
                 departure_remaining,
+                activation,
                 ..
             } => {
-                let (kind, actions) = if *tap_remaining > 0 || *departure_remaining > 0 {
+                let (kind, actions) = if activation.needs_x() {
+                    (ActionSpaceKind::Modal, self.mana_x_actions(*player))
+                } else if *tap_remaining > 0 || *departure_remaining > 0 {
                     (
                         ActionSpaceKind::LookAndSelect,
                         self.mana_chosen_cost_actions(*player, None),
@@ -4345,6 +4352,21 @@ impl Game {
             }
         }
         match (&suspended.decision, action) {
+            (
+                Decision::ManaUpfront {
+                    player, activation, ..
+                },
+                action,
+            ) if activation.needs_x() => {
+                if !self.mana_x_actions(*player).contains(action) {
+                    return Err(AgentError("unpayable X".into()));
+                }
+                let Action::ChooseMode { mode, .. } = action else {
+                    unreachable!()
+                };
+                self.apply_mana_upfront_x(*mode)?;
+                return self.advance_mana_upfront();
+            }
             (
                 Decision::ManaUpfront {
                     player,

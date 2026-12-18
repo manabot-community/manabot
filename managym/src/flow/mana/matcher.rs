@@ -528,6 +528,17 @@ impl SupplyIndex {
         }
     }
 
+    /// Unallocated units of a single mana combination share a color domain.
+    /// They have no permanent identity and cannot be tapped for another cost.
+    pub(super) fn add_split(&mut self, choices: &[Mana], remaining: u8) {
+        let mut supply = TapSupply::default();
+        for choice in choices {
+            supply.free.include_colors(choice);
+        }
+        supply.free.normalize();
+        self.classes.push((supply, u32::from(remaining)));
+    }
+
     /// Remove one independent tap. Rebuild lazily if removing the first
     /// representative moves its class behind the next class in source order.
     pub(super) fn without_tap(&mut self, sources: &[ManaSource], permanent: PermanentId) -> bool {

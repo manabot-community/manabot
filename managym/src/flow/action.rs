@@ -68,7 +68,7 @@ impl Game {
             matches!(
                 s.decision,
                 Decision::ChoosePaymentX { .. } | Decision::AssignCombatDamage { .. }
-            )
+            ) || matches!(&s.decision, Decision::ManaUpfront {activation,..} if activation.needs_x())
         })
     }
 
@@ -1037,7 +1037,9 @@ impl Game {
             }
         }
         let current = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
-            Some(Decision::ManaUpfront { activation, .. }) => Some(&activation.mana_cost),
+            Some(Decision::ManaUpfront { activation, .. }) if !activation.needs_x() => {
+                Some(&activation.mana_cost)
+            }
             Some(Decision::Payment(payment)) => match payment.current() {
                 Some(CostComponent::Mana { cost, .. }) => Some(cost),
                 _ => None,

@@ -4349,6 +4349,7 @@ impl Game {
                         if ability.zone != ActivationZone::Battlefield {
                             continue;
                         }
+                        source.x = i32::from(ability.mana_cost.x > 0);
                         for effect in ability.effects.all_effects() {
                             self.add_producible_types(
                                 effect,
@@ -5179,6 +5180,13 @@ impl Game {
                             .filter(|mana| seen.insert(mana.clone()))
                             .collect();
                         (!outputs.is_empty()).then_some(outputs)
+                    } else if ability.mana_cost.x > 0 {
+                        // Only the color domain is known until the fork announces X.
+                        reads = None;
+                        let mut frame = EffectFrame::new(player, Vec::new());
+                        frame.bind_source(Some(source.object), Some(source.object));
+                        frame.x = 1;
+                        Some(self.concrete_mana_outputs(output, &frame, source.chosen.as_deref()))
                     } else {
                         mana_output_choices(output)
                     };
@@ -5239,6 +5247,7 @@ impl Game {
                         sacrifices: source_departure.is_some()
                             || ability.sacrifice().is_some()
                             || ability.mana_exile().is_some(),
+                        announces_x: ability.mana_cost.x > 0,
                         chosen_exile: ability.mana_exile().is_some(),
                         rule_source,
                         read_source: source_departure.is_some()
@@ -5625,15 +5634,19 @@ impl Game {
                     ..
                 } => {
                     let source = self.state.permanents[*permanent].as_ref();
-                    let mut outputs = source.map_or_else(Vec::new, |source| {
-                        self.upfront_mana_outputs(
-                            player,
-                            Some(source.object),
-                            &activation.output,
-                            source.chosen.as_deref(),
-                            activation.chosen.clone(),
-                        )
-                    });
+                    // Coupled search replays this activation directly. Never
+                    // enumerate the X-color multisets for its obligation prefix.
+                    let mut outputs = source
+                        .filter(|_| !activation.needs_x() && activation.announced_x.is_none())
+                        .map_or_else(Vec::new, |source| {
+                            self.upfront_mana_outputs(
+                                player,
+                                Some(source.object),
+                                &activation.output,
+                                source.chosen.as_deref(),
+                                activation.chosen.clone(),
+                            )
+                        });
                     if source.is_some() && activation.tap_source {
                         let board = self.layer_board();
                         let bonuses = self.tap_bonuses(
@@ -5988,6 +6001,15 @@ impl Game {
         // Whether convoke, improvise or delve may pay part of this mana step.
         let helped = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::Payment(progress)) if !progress.can_decline() => false,
+            Some(Decision::ManaUpfront {
+                activation, resume, ..
+            }) if activation.needs_x() => {
+                return Ok(if resume.is_some() || self.pending_choice.is_some() {
+                    space.actions.first().cloned()
+                } else {
+                    None
+                });
+            }
             Some(Decision::ManaUpfront { .. }) => false,
             // The most specific unit that can pay goes first, so mana only
             // this kind of cost can use is not left floating beside
@@ -8081,6 +8103,103 @@ impl Game {
         taps.chain(sacrifices).chain(exile)
     }
 
+    fn mana_x_cost(&self, mode: usize) -> Option<ManaCost> {
+        let Decision::ManaUpfront {
+            permanent,
+            ability_index,
+            activation,
+            ..
+        } = &self.state.suspended_decision.as_ref()?.decision
+        else {
+            return None;
+        };
+        let x = u8::try_from(mode).ok()?;
+        let cost = &activation.mana_cost;
+        cost.mana_value.checked_add(cost.x.checked_mul(x)?)?;
+        let board = self.layer_board();
+        let ability = board
+            .view(*permanent)
+            .activated_abilities
+            .get(*ability_index)?;
+        (activation.needs_x() && x >= ability.x_min)
+            .then(|| self.price_activation_cost(&board, *permanent, ability, cost.with_x(x)))
+    }
+
+    fn mana_x_range(
+        &self,
+        player: PlayerId,
+        model: &PaymentModel,
+    ) -> std::ops::RangeInclusive<usize> {
+        // Bound the priced fee by gross supply after reserving the source.
+        // Other variable outputs or life payments need the native witness.
+        let (gross, _) = model.source_bounds(
+            &model.resources(),
+            None,
+            |_, mana| (u64::from(mana.total()), 0),
+            |_, _, ability| {
+                (
+                    if ability.facts.announces_x {
+                        255
+                    } else {
+                        max_output(&ability.outputs)
+                    },
+                    0,
+                )
+            },
+            |_| false,
+            |total, _| total >= 255,
+        );
+        let supply = gross + u64::from(self.pooled_mana(player).total());
+        let max = if self.life_to_mana_permission(player).is_some() {
+            255
+        } else {
+            (0..=255)
+                .take_while(|&mode| {
+                    self.mana_x_cost(mode)
+                        .is_none_or(|cost| u64::from(cost.mana_value) <= supply)
+                })
+                .last()
+                .unwrap_or(0)
+        };
+        0..=max
+    }
+
+    pub(super) fn mana_x_actions(&self, player: PlayerId) -> Vec<Action> {
+        let model = self.payment_model(player, None);
+        let Some(coupled) = &model.coupled else {
+            return Vec::new();
+        };
+        let obligations = self.payment_obligations_for(player, &model);
+        self.mana_x_range(player, &model)
+            .filter(|&mode| {
+                coupled.payable_after(
+                    self.pooled_mana(player),
+                    obligations.clone(),
+                    PaymentCandidate::Mode(mode),
+                )
+            })
+            .map(|mode| Action::ChooseMode { player, mode })
+            .collect()
+    }
+
+    pub(super) fn apply_mana_upfront_x(&mut self, mode: usize) -> Result<(), AgentError> {
+        let cost = self
+            .mana_x_cost(mode)
+            .ok_or_else(|| AgentError("invalid mana X".into()))?;
+        let Decision::ManaUpfront { activation, .. } = &mut self
+            .state
+            .suspended_decision_mut()
+            .as_mut()
+            .unwrap()
+            .decision
+        else {
+            unreachable!()
+        };
+        activation.announced_x = Some(mode as u8);
+        activation.mana_cost = cost;
+        Ok(())
+    }
+
     pub(super) fn mana_upfront_actions(&self, player: PlayerId) -> Vec<Action> {
         let model = self.payment_model(player, None);
         let mut actions = self.mana_ability_actions_with(&model, player, true);
@@ -8176,7 +8295,7 @@ impl Game {
         else {
             return Ok(());
         };
-        if tap_remaining > 0 || departure_remaining > 0 {
+        if activation.needs_x() || tap_remaining > 0 || departure_remaining > 0 {
             return Ok(());
         }
         // With taps on, a mana-costed activation waits for the payer's taps
@@ -8248,7 +8367,17 @@ impl Game {
             }) if activation.mana_cost.mana_value == 0
         ) {
             let caller = self.state.suspended_decision_mut().take().unwrap();
+            let announced = matches!(&caller.decision, Decision::ManaUpfront {activation,..} if activation.announced_x.is_some());
             self.complete_mana_upfront(caller);
+            // X = 0 produces no color decision even with trivial choices visible.
+            if announced
+                && matches!(self.state.suspended_decision.as_ref().map(|s| &s.decision),
+                Some(Decision::ManaChoice {choices, production: ManaProduction::Output {..}, ..}) if choices.len() == 1)
+            {
+                let output = self.state.suspended_decision_mut().take().unwrap();
+                self.apply_mana_choice(output, 0)?;
+                return self.resume_after_mana_production(player);
+            }
             return Ok(());
         }
         let Some(path) = self.automatic_upfront_path(player) else {

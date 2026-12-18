@@ -544,6 +544,7 @@ fn upfront_mutates(
             || activation.mana_cost.has_phyrexian()
             || !super::is_payment_inert_mana_suffix(&activation.suffix),
         sacrifices: activation.source_departure.is_some() || activation.sacrifice.is_some(),
+        announces_x: activation.needs_x() || activation.announced_x.is_some(),
         chosen_exile: activation.exile.is_some(),
         // A chosen sacrifice may take any candidate's rules with it.
         rule_source: activation.sacrifice.is_some()
@@ -797,6 +798,14 @@ impl CoupledSearch<'_, '_> {
                     obligations = Cow::Owned(PaymentModel::substitute_life(&obligations, payment));
                 }
             }
+            PaymentCandidate::Mode(mode)
+                if matches!(
+                    game.state.suspended_decision.as_ref().map(|s| &s.decision),
+                    Some(Decision::ManaUpfront { .. })
+                ) =>
+            {
+                game.apply_mana_upfront_x(mode).ok()?;
+            }
             PaymentCandidate::Mode(mode) => {
                 let caller = game.state.suspended_decision_mut().take()?;
                 match caller.decision {
@@ -1008,6 +1017,28 @@ impl CoupledSearch<'_, '_> {
                     if self.policy == SourcePolicy::FixedOnly {
                         return None;
                     }
+                    if self.mode == SearchMode::Feasibility && self.policy == SourcePolicy::All {
+                        if let ManaProduction::Split {
+                            split,
+                            tapped,
+                            then,
+                            ..
+                        } = production
+                        {
+                            if then.is_empty()
+                                && tapped.as_ref().is_none_or(|tap| {
+                                    tap.multiplier == 1
+                                        && game.production_bonuses(player, tap).is_empty()
+                                })
+                            {
+                                if let Some(payable) =
+                                    self.split_payable(game, obligations, choices, split)
+                                {
+                                    return payable.then(Vec::new);
+                                }
+                            }
+                        }
+                    }
                     // Try missing colors before activating more sources. Witnesses
                     // must keep the printed output order.
                     let modes = if self.mode == SearchMode::Feasibility {
@@ -1043,6 +1074,20 @@ impl CoupledSearch<'_, '_> {
                     departure_remaining,
                     ..
                 } => {
+                    if activation.needs_x() {
+                        if self.prefix_taps.is_some() {
+                            return None;
+                        }
+                        let (model, _) = self.reserved_model(game, obligations);
+                        return game.mana_x_range(player, &model).find_map(|mode| {
+                            self.after(
+                                fork_for_payment(game),
+                                obligations,
+                                PaymentCandidate::Mode(mode),
+                            )
+                            .map(|path| prepend(PaymentStep::Output(mode), path))
+                        });
+                    }
                     let choice = game
                         .upfront_object_costs(
                             player,
@@ -1432,6 +1477,44 @@ impl CoupledSearch<'_, '_> {
             Obligation::Exile(_) => self.visit_board(input, tail, None),
             Obligation::Output { .. } => unreachable!("the native activation owns its output"),
         }
+    }
+
+    /// With independent taps, the remaining colors form one capacity
+    /// in the payment graph. A witness still needs the actual sequence.
+    fn split_payable(
+        &self,
+        game: &Game,
+        obligations: &[Obligation],
+        choices: &[Mana],
+        split: &crate::flow::resolution::ManaSplit,
+    ) -> Option<bool> {
+        let player = self.payment.player;
+        if self.payment.graveyard.is_some()
+            || self.payment.tapped_return.is_some()
+            || game.life_to_mana_permission(player).is_some()
+            || game.state.suspended_decision.as_ref()?.decisions().count() != 1
+        {
+            return None;
+        }
+        let (model, profile) = self.reserved_model(game, obligations);
+        if profile.stateful_tap()
+            || profile.reads().mana
+            || profile.dynamic_writes_non_pt
+            || any_activation_mutates(&model.sources, profile, self.payment.help)
+        {
+            return None;
+        }
+        let demand = Demand::new(model.life, obligations, self.policy, model.life_colors)?;
+        let mut pool = game.pooled_mana(player);
+        pool.add(&split.chosen_mana());
+        let mut index = SupplyIndex::projected(
+            model
+                .sources
+                .iter()
+                .map(|source| (source, true, source.abilities.iter())),
+        );
+        index.add_split(choices, split.remaining);
+        index.payable(&pool, &demand, [None; 3], None)
     }
 
     fn mana_output(
