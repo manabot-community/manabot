@@ -12806,7 +12806,7 @@ fn madness_fixture() -> (Game, PlayerId, ObjectId) {
 }
 
 #[test]
-fn madness_and_necrodominance_preserve_the_discard_in_both_orders() {
+fn only_madness_first_triggers_when_necrodominance_also_replaces_the_discard() {
     use crate::flow::{
         decision::EffectFrame,
         proposed_event::{DiscardCause, EventBinding},
@@ -12820,13 +12820,30 @@ fn madness_and_necrodominance_preserve_the_discard_in_both_orders() {
     let orders = game.suspended_decision_action_space().unwrap();
     assert_eq!(orders.player, Some(player));
     assert_eq!(orders.actions.len(), 2);
-    for order in orders.actions {
+    for first in ["Gray Ogre", "Necrodominance"] {
+        let order = orders
+            .actions
+            .iter()
+            .find(|order| game.action_description(order).unwrap().starts_with(first))
+            .unwrap();
         let mut branch = game.clone();
-        branch.execute_decision_action(&order).unwrap();
+        branch.execute_decision_action(order).unwrap();
         let exiled = branch.state.now(card);
         assert_eq!(branch.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+        assert_eq!(branch.state.turn.history[player.0].cards_discarded, 1);
         assert!(branch.flush_triggers().is_none());
+        if first == "Necrodominance" {
+            assert_eq!(branch.state.stacked_triggers().count(), 0);
+            assert!(branch.suspended_decision_action_space().is_none());
+            assert!(branch.state.madness_fallbacks.is_none());
+            continue;
+        }
         assert_eq!(branch.state.stacked_triggers().count(), 1);
+        let trigger = branch.state.stacked_triggers().next().unwrap();
+        assert!(matches!(
+            crate::flow::resolution::stacked_trigger_rule(trigger).event,
+            TriggerCarrier::Madness
+        ));
         branch.resolve_top_of_stack();
         branch
             .execute_decision_action(&Action::Decline { player })

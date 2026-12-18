@@ -3245,9 +3245,11 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   not—and countering the trigger or moving the card out of exile early leaves no
   later cast permission. Madness competes with graveyard replacements such as
   Necrodominance or Dryad Militant in `Decision::OrderReplacement`
-  (CR 616.1e–f): choosing Madness makes graveyard-destination replacements
-  inapplicable, while choosing Necrodominance first still leaves a discard of
-  that card so Madness applies on the next pass and triggers. Plain mana costs
+  (CR 616.1e–f). Both orders exile the card and count as a discard.
+  Madness triggers only if it applies first. If Necrodominance applies
+  first, the discard is no longer headed for the graveyard, so Madness
+  no longer applies. Other discard abilities such as Currency Converter
+  trigger in either order. Madness supports plain mana costs
   only (`OfferedMana` rejects hybrid or `{X}` madness costs).
   [Blazing Rootwalla](../managym/cards/data/mh2.json) ·
   [Basking Rootwalla and Fiery Temper](../managym/cards/data/tor.json)

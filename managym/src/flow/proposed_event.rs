@@ -4978,9 +4978,9 @@ impl Game {
                 self.functioning_replacements(None)
             }));
         }
-        // CR 702.35a, 616.1f. Redirecting the destination can leave
-        // the discard intact. Only the first application exiles this way.
-        if from == Some(ZoneType::Hand) && entry.discard.is_some() && entry.madness.is_none() {
+        // CR 702.35a, 616.1f. Madness replaces only the graveyard move
+        // of a discard, even when another replacement preserves the discard.
+        if to == ZoneType::Graveyard && from == Some(ZoneType::Hand) && entry.discard.is_some() {
             let face = self.state[object].retained_base().1;
             if face.madness_cost().is_some() {
                 candidates.push(ReplacementCandidate::declared(

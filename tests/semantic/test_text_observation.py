@@ -1666,16 +1666,24 @@ def test_currency_converter_tracks_fiery_temper_after_declining_madness() -> Non
     check_context(None)
 
 
-def test_madness_replacement_order_is_visible_to_the_discarder() -> None:
+@pytest.mark.parametrize("first", ["Exile with madness", "Necrodominance"])
+def test_madness_replacement_order_is_visible_to_the_discarder(first: str) -> None:
     env = priority_root(
-        ("Thrill of Possibility", "Blazing Rootwalla", "Island"),
-        ("Mountain", "Mountain", "Necrodominance"),
+        ("Thrill of Possibility", "Fiery Temper", "Island"),
+        ("Mountain",) * 3 + ("Currency Converter", "Necrodominance"),
     )
     _choose(env, "Thrill of Possibility")
-    _choose(env, "Blazing Rootwalla")
+    _choose(env, "Fiery Temper")
     _assert_madness_choices(env)
-    _choose(env, "Exile with madness")
-    assert "Madness" in _stack_and_continuation(env)[0]
+    _choose(env, first)
+    madness_first = first == "Exile with madness"
+    if madness_first:
+        _choose(env, "next P4 (Currency Converter)")
+    stack = decision_surface_view(env, 0)["stack_objects"]
+    triggers = [obj["label"] for obj in stack if obj["kind"] == "triggered_ability"]
+    assert sum("Currency Converter" in label for label in triggers) == 1
+    assert sum("Madness" in label for label in triggers) == int(madness_first)
+    assert "— event: Fiery Temper (object " in capture_text_decision(env).text
 
 
 def test_cleanup_madness_public_stack_and_cold_replay() -> None:
