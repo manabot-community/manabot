@@ -3954,7 +3954,9 @@ impl Game {
                 } => {
                     let view = self.characteristics(permanent);
                     let ability = &view.activated_abilities[ability_index];
-                    if ability.mana_activation_has_side_effects() {
+                    if ability.restrictions.requires_priority()
+                        || ability.mana_activation_has_side_effects()
+                    {
                         return true;
                     }
                     if !ability.taps_source() {

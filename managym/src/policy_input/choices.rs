@@ -930,6 +930,9 @@ impl<'game> Projection<'game> {
         if activation.tap_source {
             costs.push(PaymentCost::source(How::Tapped));
         }
+        if activation.discard_hand {
+            costs.push(PaymentCost::DiscardHand);
+        }
         if activation.exert_source {
             costs.push(PaymentCost::source(How::Exerted));
         }

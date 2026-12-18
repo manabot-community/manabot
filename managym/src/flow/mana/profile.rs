@@ -588,6 +588,7 @@ impl BoardArithmeticProfile {
             || facts.exhaust_closes_reuse
             || facts.funded_tap_cost
             || facts.counters
+            || facts.discards_hand
             || facts.unverified_suffix
             || facts.life
                 && (reads.life
@@ -620,6 +621,7 @@ pub(super) struct ActivationFacts {
     pub(super) rule_source: bool,
     /// Another mana ability's output or activation condition may read the departing source.
     pub(super) read_source: bool,
+    pub(super) discards_hand: bool,
     pub(super) unverified_suffix: bool,
     pub(super) reads: bool,
 }
@@ -640,6 +642,7 @@ impl ActivationFacts {
                 || other.sacrifices && other.rule_source,
             read_source: self.sacrifices && self.read_source
                 || other.sacrifices && other.read_source,
+            discards_hand: self.discards_hand || other.discards_hand,
             unverified_suffix: self.unverified_suffix || other.unverified_suffix,
             reads: self.reads || other.reads,
         }

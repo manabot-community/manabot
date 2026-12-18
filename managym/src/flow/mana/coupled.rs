@@ -642,6 +642,7 @@ fn upfront_mutates(
     };
     let facts = ActivationFacts {
         funded_tap_cost: activation.tap_cost.is_some() && activation.mana_cost.mana_value > 0,
+        discards_hand: activation.discard_hand,
         counters: activation.add_counters.is_some() || activation.remove_counters.is_some(),
         life: activation.life.amount > 0
             || activation.mana_cost.has_phyrexian()

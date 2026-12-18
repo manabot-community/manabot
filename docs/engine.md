@@ -3586,6 +3586,26 @@ If the entry choice was suppressed (CR 607.2d), binding drops only the
 chosen-type predicates. Fixed alternatives still apply. If none remain,
 the ability produces mana that cannot be spent.
 
+### Priority-only mana abilities
+
+Both `instant_timing` and `sorcery_timing` require priority (CR 602.5d–e).
+`ActivationRestrictions::requires_priority()` keeps these abilities out of
+payment sources, so affordability checks, manual prompts and automatic plans
+all exclude them, even during resolution. The engine offers them at
+[priority](../managym/README.md#mana-taps-at-priority-and-during-payment)
+under every float setting. Omitting `instant_timing` when false preserves
+existing card JSON and policy tokens.
+
+[Lion's Eye Diamond](../managym/cards/data/mir.json) uses `"instant_timing": true`.
+Its controller can activate it on either turn, even with spells on the stack.
+It remains a mana ability (CR 605.1a, 605.3b), so restrictions and triggers
+specific to nonmana abilities ignore it. Discard and sacrifice triggers wait
+until the mana is in the pool.
+
+An empty hand can pay `DiscardHand`, so inline mana execution requires another
+cost that limits activations, such as sacrificing the source. Single-card
+discards, chosen or random, remain outside inline mana execution.
+
 ### Mana producers in payment receipts
 
 When a spell or a live cast trigger checks where the spell's mana came from,

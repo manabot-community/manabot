@@ -38,7 +38,10 @@ pub(super) fn permanent_mana_colors(p: &PermanentData) -> u8 {
     projected(p)
         .iter()
         .filter(|a| {
-            a.zone == ActivationZone::Battlefield && a.taps_source() && a.mana_cost.mana_value == 0
+            a.zone == ActivationZone::Battlefield
+                && !a.restrictions.requires_priority()
+                && a.taps_source()
+                && a.mana_cost.mana_value == 0
         })
         .filter_map(|ability| ability.mana_choices())
         .flatten()

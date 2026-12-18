@@ -5240,6 +5240,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
     } = ability;
     let ActivationRestrictions {
         sorcery_timing,
+        instant_timing,
         own_turn_only,
         before_attackers,
         condition,
@@ -5302,6 +5303,9 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
     }
     if *sorcery_timing {
         riders.push("Activate only as a sorcery".into());
+    }
+    if *instant_timing {
+        riders.push("Activate only as an instant".into());
     }
     if *own_turn_only {
         riders.push("Activate only during your turn".into());
