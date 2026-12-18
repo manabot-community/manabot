@@ -6,7 +6,7 @@ use crate::{
     agent::{action::Action, observation::Observation},
     cards::{
         content_pack::default_content_pack,
-        tokens::{name_value, TokenKind},
+        tokens::{definition_tokens_unchecked, name_value, TokenKind},
     },
     flow::{
         cast_permission::PlayRoute,
@@ -1886,6 +1886,132 @@ fn green_mana_tap() -> crate::state::card::ActivatedAbilityDefinition {
         )],
         effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
         ..Default::default()
+    }
+}
+
+#[test]
+fn exposed_back_face_in_temporary_copies_and_pending_token_creation() {
+    use crate::flow::{
+        decision::{Decision, EffectFrame, SuspendedResolution},
+        proposed_event::{ProposedEvent, TokenSource, ZoneEntry},
+    };
+
+    let player = PlayerId(0);
+    let names = ["Cecil, Dark Knight", "Delver of Secrets", "Gray Ogre"];
+    let mut game = priority_fixture(&names);
+    let [cecil, delver, ogre] = names.map(|name| {
+        let permanent = game.scenario_force_battlefield(player, name, true).unwrap();
+        game.permanent_object(permanent).unwrap()
+    });
+    let mut values = default_content_pack().copiable_values(&game.state[cecil]);
+    let back = values.exposed_back_face().unwrap();
+    let pair = [
+        field("back_face"),
+        (TokenKind::DefinitionRef as u16, back.0 as i32),
+    ];
+    let mut single = game.clone();
+    let mut front_only = values.clone();
+    front_only.faces = None;
+    for (branch, copy) in [(&mut game, values.clone()), (&mut single, front_only)] {
+        branch.apply_continuous(
+            Some(cecil),
+            player,
+            [Affected::Object(delver)],
+            Modification::Copy(copy.into()),
+            EffectDuration::EndOfTurn,
+        );
+    }
+    assert_ne!(
+        game.state.deterministic_hash(),
+        single.state.deterministic_hash()
+    );
+    let state = game.state.deterministic_hash_value();
+    let copy = &state["effects"][0]["modification"]["Copy"];
+    assert!(copy["faces"].is_object());
+    assert!(!copy["definition"]
+        .as_object()
+        .unwrap()
+        .contains_key("back_face"));
+
+    game.apply_continuous(
+        Some(cecil),
+        player,
+        [Affected::Object(ogre)],
+        Modification::Copy(values.clone().into()),
+        EffectDuration::EndOfTurn,
+    );
+    game.scenario_refresh_priority().unwrap();
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert_eq!(
+            input
+                .nodes
+                .iter()
+                .filter(|node| matches!(node.data, NodeData::Effect(_))
+                    && node
+                        .programs
+                        .iter()
+                        .any(|text| text.windows(2).any(|w| w == pair)))
+                .count(),
+            2
+        );
+    }
+
+    // Modified printed power forces the proposed token to inline its definition.
+    std::sync::Arc::make_mut(&mut values.definition.printed).power = Some(7);
+    let mut frame = EffectFrame::new(player, vec![]);
+    frame.batch = Some(game.event_batch(
+        EventBinding::Created { attacking: false },
+        [ProposedEvent::CreateTokens {
+            definition: Box::new(TokenSource::Copy {
+                values,
+                exceptions: vec![],
+            }),
+            controller: player,
+            count: 1,
+            added: None,
+            entry: ZoneEntry::default(),
+        }],
+    ));
+    game.state.suspended_decision = Some(SuspendedResolution {
+        frame,
+        decision: Decision::ChooseOption {
+            player,
+            options: vec![vec![], vec![Effect::gain_life(2)]],
+        },
+    });
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert!(ask_text(&input).windows(2).any(|w| w == pair));
+    }
+}
+
+#[test]
+fn exposed_back_face_is_hidden_on_a_manifest_for_both_viewers() {
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Cecil, Dark Knight"]);
+    let card = hand_card(&mut game, owner, "Cecil, Dark Knight");
+    let back = default_content_pack()
+        .transforming_faces(&game.state[card])
+        .unwrap()
+        .back
+        .0;
+    game.manifest(card, owner);
+    for viewer in [owner, PlayerId(1)] {
+        game.publish_action_space(game.priority_action_space(viewer));
+        for frames in [false, true] {
+            let input = admitted_input(&game, frames);
+            assert!(input
+                .nodes
+                .iter()
+                .all(|node| node.definition != Some(back.0)
+                    && node
+                        .programs
+                        .iter()
+                        .flatten()
+                        .all(|&word| word != (TokenKind::DefinitionRef as u16, back.0 as i32))));
+        }
     }
 }
 
@@ -8833,7 +8959,7 @@ fn liliana_permanent_piles_admit_in_both_frame_layouts() {
 /// `DefinitionKind::TokenBackFace`) reports `is_token: true` in its public
 /// definition and admits cleanly across both policy-input frame layouts.
 #[test]
-fn incubator_back_face_projects_as_token_in_both_frame_layouts() {
+fn exposed_back_face_of_incubator_in_both_frame_layouts() {
     let mut game = priority_fixture(&["Sunfall"]);
     let frame = crate::flow::decision::EffectFrame::new(
         PlayerId(0),
@@ -8850,6 +8976,25 @@ fn incubator_back_face_projects_as_token_in_both_frame_layouts() {
             game.state[object].name == "Incubator Token"
         })
         .expect("Incubator token on battlefield");
+    game.scenario_refresh_priority().unwrap();
+    for frames in [false, true] {
+        admitted_input(&game, frames);
+    }
+    let back = default_content_pack()
+        .transforming_faces(&game.state[game.permanent_object(incubator).unwrap()])
+        .unwrap()
+        .back
+        .0;
+    game.create_token("token.zombie", PlayerId(0)).unwrap();
+    let state = game.state.deterministic_hash_value();
+    let backs: Vec<_> = state["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|card| card.get("back_definition_id"))
+        .collect();
+    assert_eq!(backs, [&serde_json::json!(back)]);
+
     // Transform the Incubator token to its Phyrexian Token back face.
     let object = game.state.permanents[incubator].as_ref().unwrap().object;
     game.transform_permanent(incubator, crate::flow::zones::TransformCause::Instruction);

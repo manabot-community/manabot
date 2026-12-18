@@ -1289,7 +1289,7 @@ impl<'a> Projection<'a> {
         }
         if catalog_row.is_none() {
             self.tokens
-                .append_definition(&values.definition)
+                .append_copiable_definition(values)
                 .expect("copiable definition tokens");
         }
         if let Some(faces) = values.faces.as_ref().filter(|faces| faces.back_up) {
@@ -3563,7 +3563,7 @@ mod tests {
     }
 
     #[test]
-    fn double_faced_copy_rows_only_name_an_exposed_back_face() {
+    fn double_faced_copy_rows_use_the_shown_catalog_face() {
         let pack = default_content_pack();
         let player = PlayerId(0);
         let cards = [
@@ -3600,17 +3600,35 @@ mod tests {
             &[],
         );
         for control in [cecil, &token] {
+            let values = pack.copiable_values(control);
+            assert_eq!(values.definition.back_face, None);
             assert_eq!(
-                pack.object_row(control).back_face.as_deref(),
-                Some("Cecil, Redeemed Paladin")
+                values.exposed_back_face(),
+                Some(game.state[back].definition_id)
             );
         }
+
+        let mut modified = pack.copiable_values(cecil);
+        std::sync::Arc::make_mut(&mut modified.definition.printed).name = "Modified Cecil".into();
+        let frame = projected_frame(&game, |out| out.copiable_values(&modified, &[], None));
+        assert!(frame.effect_execution.windows(2).any(|pair| pair
+            == [
+                (TokenKind::Field as u16, name_value("back_face")),
+                (
+                    TokenKind::DefinitionRef as u16,
+                    game.state[back].definition_id.0 as i32
+                )
+            ]));
+        assert_eq!(
+            missing_program_tokens(&frame.effect_execution),
+            Default::default()
+        );
 
         for (target, catalog) in [
             (assistant, Some(game.state[assistant].definition_id)),
             (zombie, Some(game.state[zombie].definition_id)),
             (manifest, None),
-            (front, None),
+            (front, Some(cecil.definition_id)),
             (back, Some(game.state[back].definition_id)),
         ] {
             for (host, duration) in [
@@ -3649,6 +3667,11 @@ mod tests {
 
                 let batch = token_copy_batch(&game, &game.copiable_object(object), vec![]);
                 let pending = projected_frame(&game, |out| out.batch(&batch));
+                if target == front {
+                    assert!(!pending
+                        .effect_execution
+                        .contains(&(TokenKind::Structure as u16, name_value("CardDefinition"))));
+                }
                 let departed = departing_copy_frame(&mut game, object);
                 assert!(!pending.effect_execution.contains(&label("copy front face")));
                 for frame in [pending, turned, departed] {

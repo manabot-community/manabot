@@ -339,6 +339,12 @@ pub struct CopiableValues {
     pub copy: Option<crate::effect::CopyEffect>,
 }
 
+impl CopiableValues {
+    pub fn exposed_back_face(&self) -> Option<CardDefId> {
+        self.faces.as_ref()?.exposed_back(self.copy_overrides_faces)
+    }
+}
+
 /// Effective characteristics and permanent status used by battlefield predicates.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct BattlefieldFacts {
@@ -785,6 +791,11 @@ pub struct TransformingFaces {
 }
 
 impl TransformingFaces {
+    /// A copy supplying both faces hides the physical back (CR 707.9b).
+    pub fn exposed_back(&self, copy_overrides_faces: bool) -> Option<CardDefId> {
+        (!self.back_up && !copy_overrides_faces).then_some(self.back.0)
+    }
+
     /// One copy effect supplies both faces (CR 707.8a).
     pub fn both(face: Face, back_up: bool) -> Self {
         Self {
