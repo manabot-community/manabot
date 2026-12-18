@@ -1017,6 +1017,7 @@ impl ManaActivation {
             && self.chosen.is_none()
             && self.source_departure.is_none()
             && !self.limited
+            && self.counter_cost.is_none()
             && self.life_cost == 0
             && self.life_delta == 0
     }
@@ -1259,6 +1260,10 @@ struct PaymentResources {
     /// Per-source bitmasks for limited abilities (`ability < 64`). Empty until
     /// the first limited use, so ordinary transitions allocate nothing.
     used_masks: Vec<u64>,
+    /// Counters removed so far as activation costs (CR 602.2), by source and
+    /// kind, sorted. Empty until the first removal, so counter-free payments
+    /// allocate nothing; abilities of one kind on one source share its pool.
+    removed: Vec<(usize, CounterKind, u32)>,
 }
 
 impl std::hash::Hash for PaymentResources {
@@ -1279,6 +1284,12 @@ impl std::hash::Hash for PaymentResources {
         for &mask in &self.used_masks {
             state.write_u64(mask);
         }
+        state.write_usize(self.removed.len());
+        for &(source, kind, amount) in &self.removed {
+            state.write_usize(source);
+            kind.hash(state);
+            state.write_u32(amount);
+        }
     }
 }
 
@@ -1296,6 +1307,22 @@ impl PaymentResources {
         })
     }
 
+    /// Counters of `kind` already removed from `source`.
+    fn removed_counters(&self, source: usize, kind: CounterKind) -> u32 {
+        self.removed
+            .iter()
+            .find(|&&(s, k, _)| s == source && k == kind)
+            .map_or(0, |&(_, _, amount)| amount)
+    }
+
+    fn removed_from(&self, source: usize) -> impl Iterator<Item = (CounterKind, u32)> + '_ {
+        let start = self.removed.partition_point(|&(s, ..)| s < source);
+        self.removed[start..]
+            .iter()
+            .take_while(move |&&(s, ..)| s == source)
+            .map(|&(_, kind, amount)| (kind, amount))
+    }
+
     #[inline]
     fn source_state(&self, index: usize) -> (bool, bool, u64) {
         (
@@ -1305,11 +1332,25 @@ impl PaymentResources {
         )
     }
 
+    fn same_source_state(&self, a: usize, b: usize) -> bool {
+        self.source_state(a) == self.source_state(b) && self.removed_from(a).eq(self.removed_from(b))
+    }
+
+    fn remove_counters(&mut self, source: usize, kind: CounterKind, amount: u16) {
+        let at = self.removed.partition_point(|&(s, k, _)| (s, k) < (source, kind));
+        match self.removed.get_mut(at) {
+            Some((s, k, total)) if (*s, *k) == (source, kind) => *total += u32::from(amount),
+            _ => self.removed.insert(at, (source, kind, u32::from(amount))),
+        }
+    }
+
     /// Allocation-free O(1) total order over one source's resource state for
     /// canonicalizing interchangeable sources.
     #[inline]
     fn cmp_source(&self, a: usize, b: usize) -> std::cmp::Ordering {
-        self.source_state(a).cmp(&self.source_state(b))
+        self.source_state(a)
+            .cmp(&self.source_state(b))
+            .then_with(|| self.removed_from(a).cmp(self.removed_from(b)))
     }
 
     fn use_ability(&mut self, source: usize, ability: usize) {
@@ -1476,11 +1517,10 @@ impl SearchEquivalence {
         if group_id == u32::MAX {
             return false;
         }
-        let target = resources.source_state(index);
         self.groups[group_id as usize]
             .iter()
             .take_while(|&&prev| prev < index)
-            .any(|&prev| resources.source_state(prev) == target)
+            .any(|&prev| resources.same_source_state(prev, index))
     }
 
     /// Sort interchangeable source groups in `resources`. Returns `None` when
@@ -1509,6 +1549,15 @@ impl SearchEquivalence {
                 if has_masks {
                     dst.used_masks[to] = resources.used_masks[from];
                 }
+            }
+            // Move each permuted source's removed counters to its new slot.
+            if !resources.removed.is_empty() {
+                dst.removed.retain(|&(s, ..)| !group.contains(&s));
+                for (&to, &from) in group.iter().zip(self.order_buf.iter()) {
+                    dst.removed
+                        .extend(resources.removed_from(from).map(|(k, n)| (to, k, n)));
+                }
+                dst.removed.sort_unstable_by_key(|&(s, k, _)| (s, k));
             }
         }
         permuted
@@ -2511,6 +2560,7 @@ impl PaymentModel<'_> {
             present: vec![true; self.sources.len()],
             untapped: self.sources.iter().map(|source| source.untapped).collect(),
             used_masks: Vec::new(),
+            removed: Vec::new(),
         }
     }
 
@@ -2552,7 +2602,9 @@ impl PaymentModel<'_> {
         // CR 602.2: each activation removes `amount` counters, so the counters
         // on the source bound how many times it activates.
         if let Some(cost) = &ability.counter_cost {
-            cap = cap.min(cost.available.max(0) as usize / usize::from(cost.amount.max(1)));
+            let left = (cost.available.max(0) as usize)
+                .saturating_sub(resources.removed_counters(index, cost.kind) as usize);
+            cap = cap.min(left / usize::from(cost.amount.max(1)));
         }
         // Only a chosen-object cost reads the board, and only as far as `cap`
         // activations need: a repeatable cost counts every candidate for its
@@ -2921,6 +2973,9 @@ impl PaymentModel<'_> {
                         }
                         if ability.limited {
                             next.resources.use_ability(index, ability_index);
+                        }
+                        if let Some(cost) = &ability.counter_cost {
+                            next.resources.remove_counters(index, cost.kind, cost.amount);
                         }
                         if let Some(mut path) = self.witness(next, policy, visited) {
                             path.insert(0, ability.kind.step(source.permanent));
