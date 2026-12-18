@@ -3390,9 +3390,11 @@ plays. Cycling and suspend still require a card in hand.
   resolution (`Normal`, `OwnManaCost`, `WithoutPayingManaCost`, `Mana`,
   `Miracle`, `PayCountersManaValue`).
 
-  For example, [Amped Raptor](../managym/cards/data/mh3.json) exiles cards from
-  the top of its controller's library until a nonland card is exiled (when cast
-  from hand) and opens a `PayCountersManaValue` cast window for `{E}`:
+  [Amped Raptor](../managym/cards/data/mh3.json) gives its controller `{E}{E}`
+  on entry. If they cast it from their hand, they also exile cards from the
+  top of their library until they exile a nonland card. The trigger records
+  the cast origin so `Condition::CastFrom` still works if Raptor leaves before
+  resolution. The following program opens the cast window for that card.
 
   ```jsonc
   {
@@ -3414,11 +3416,11 @@ plays. Cycling and suspend still require a card in hand.
   enough counters to pay — including adventures, spell back faces of modal
   DFCs, split halves, prototype profiles (CR 719.3b), and no-mana-cost spells
   at `0` counters — while blocking land faces and second alternative costs
-  (CR 118.9a), fixing `{X}` at `0` (CR 107.3b), and still requiring mandatory
-  or optional additional costs and mana taxes. In the policy graph and text
-  observations, the resolution-cast prompt records the `PayCountersManaValue`
-  cost and each cast offer shows the chosen face's counter payment alongside
-  any nonzero mana tax.
+  (CR 118.9a) and fixing `{X}` at `0` (CR 107.3b). Mandatory additional costs
+  and mana taxes still apply. The caster can also choose optional costs such
+  as kicker. The text offer names the face and its energy price. The policy
+  graph records `PayCountersManaValue` in the prompt and includes any nonzero
+  fixed mana tax alongside the counter payment in the offer.
 
   Use `CastFrom::Objects` for exact cards in exile or a graveyard. The graph and
   execution text read each card's live zone. For linked exile (CR 607),
