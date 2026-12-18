@@ -382,7 +382,9 @@ fn councils_judgment_skips_forced_votes_but_records_both() {
     let ring = card_of(&s, ring);
     s.game_mut().skip_trivial = true;
     cast(&mut s, JUDGMENT);
+    let before = s.game().skip_trivial_count;
     resolve_top(&mut s);
+    assert_eq!(s.game().skip_trivial_count, before + 2);
     let votes: Vec<_> = s
         .drain_events()
         .into_iter()

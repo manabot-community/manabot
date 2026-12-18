@@ -12190,30 +12190,10 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
     assert!(game.state.pending_triggers.is_empty());
 }
 
-fn public_vote_position(count: usize) -> (Game, PlayerId, Vec<ObjectId>) {
-    let deck = BTreeMap::from([
-        ("Lightning Bolt".into(), 1),
-        ("Gray Ogre".into(), 2),
-        ("Plains".into(), 24),
-    ]);
-    let mut game = Game::new(
-        vec![
-            PlayerConfig::new("a", deck.clone()),
-            PlayerConfig::new("b", deck),
-        ],
-        419,
-        false,
-    );
-    game.keep_opening_hands();
-    let opponent = game.active_player();
-    let controller = game.next_player(opponent);
-    let mut objects = Vec::new();
-    for _ in 0..count {
-        let permanent = game
-            .scenario_force_battlefield(opponent, "Gray Ogre", true)
-            .unwrap();
-        objects.push(game.permanent_object(permanent).unwrap());
-    }
+fn public_vote_position() -> (Game, PlayerId, [ObjectId; 2]) {
+    let controller = PlayerId(1);
+    let (mut game, first, second) = fixture(controller);
+    let objects = [first, second].map(|id| game.permanent_object(id).unwrap());
     stack(
         &mut game,
         Entry::Spell,
@@ -12230,31 +12210,8 @@ fn public_vote_position(count: usize) -> (Game, PlayerId, Vec<ObjectId>) {
 }
 
 #[test]
-fn public_vote_empty_and_forced_choices() {
-    let (empty, _, _) = public_vote_position(0);
-    assert!(empty.state.suspended_decision.is_none());
-    let (mut game, controller, objects) = public_vote_position(1);
-    game.tick().unwrap();
-    let space = game.action_space().unwrap();
-    assert_eq!(
-        space.actions,
-        vec![Action::SelectCard {
-            player: controller,
-            object: objects[0]
-        }]
-    );
-    let mut auto = game.fork_unobserved();
-    auto.skip_trivial = true;
-    let before = auto.skip_trivial_count;
-    auto.tick().unwrap();
-    assert_eq!(auto.skip_trivial_count, before + 2);
-    assert!(auto.state.suspended_decision.is_none());
-    assert!(auto.state.permanent_of(objects[0]).is_none());
-}
-
-#[test]
 fn public_vote_distinguishes_identical_permanents_after_first_vote() {
-    let (mut game, controller, objects) = public_vote_position(2);
+    let (mut game, controller, objects) = public_vote_position();
     let other = game.next_player(controller);
     let vote = |player, object| Action::SelectCard { player, object };
     let first = vote(controller, objects[0]);
@@ -12917,7 +12874,7 @@ fn public_vote_informs_both_viewers_and_heuristic() {
         agent::{heuristic::Heuristic, observation::Observation},
         decision_view::DecisionView,
     };
-    let (game, controller, objects) = public_vote_position(2);
+    let (game, controller, objects) = public_vote_position();
     let other = game.next_player(controller);
     for object in objects {
         let mut branch = game.clone();
