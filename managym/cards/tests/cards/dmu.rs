@@ -1203,11 +1203,34 @@ fn tear_asunder_targets_nonland_permanents_only_when_kicked() {
         let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
         s.force_permanent_on_battlefield(1, "Forest");
         cast(&mut s, "Tear Asunder");
+        let prompt = s.game().decision_context(PlayerId(0)).unwrap().pending;
+        assert!(
+            prompt
+                .iter()
+                .any(|line| line.contains("If it was kicked, instead")),
+            "{prompt:?}"
+        );
+        assert!(s
+            .game()
+            .decision_context(PlayerId(1))
+            .unwrap()
+            .pending
+            .is_empty());
         assert!(s.take_action_by_type(if kicked {
             ActionType::PayCost
         } else {
             ActionType::DeclineChoice
         }));
+        // Control: a single selected mode is displayed by index.
+        let context = s.game().decision_context(PlayerId(0)).unwrap();
+        assert_eq!(context.chosen_mode.0, Some(u32::from(kicked)));
+        assert!(!context
+            .pending
+            .iter()
+            .any(|line| line.contains("If it was kicked")));
+        let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(view.continuation[0].mode, Some(usize::from(kicked)));
+        assert!(view.continuation[0].program_description.is_none());
         let mut offered = offered_targets(&s);
         offered.sort();
         let mut expected = vec![Target::Permanent(ring)];
