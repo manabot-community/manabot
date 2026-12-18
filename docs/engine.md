@@ -2979,9 +2979,10 @@ Observations and Experience v1 use the inner rule's name as the entry's
 protection) keep `"GrantStatic"` as their `modification` key and carry the
 granted static's tokens in `effect.program`, so player and permanent statics
 share one token sequence while `description` supplies plain-text wording for
-LLM observations and Academy. Player effects describe the affected player.
-Granted statics use their own wording, such as "Protection from everything"
-or "You may play cards from your graveyard". Historical recordings with the
+LLM observations and Academy. Player-attached granted statics use their own
+wording, such as "Protection from everything" or "You may play cards from your
+graveyard", and player-attached state-based action exemptions describe the
+affected player. Historical recordings with the
 "You: " prefix remain readable. After the source leaves the stack,
 `shared_effects` keeps `source_registry_key` and `source_name` and clears
 `object_id`. The enum contract guards name

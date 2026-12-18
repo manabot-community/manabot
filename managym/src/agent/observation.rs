@@ -1087,8 +1087,10 @@ impl ContinuousEffectData {
             | Modification::GrantEmbalm
             | Modification::TriggersAdditionalTime
             | Modification::GrantActivated(_)
-            | Modification::GrantTriggered(_)
-            | Modification::GrantStatic(_) => {
+            | Modification::GrantTriggered(_) => {
+                data.describe_program(modification, &ObjectSelector::This);
+            }
+            Modification::GrantStatic(_) => {
                 data.describe_program(modification, subject);
             }
             Modification::SetEnchant(_) => {
@@ -1096,7 +1098,7 @@ impl ContinuousEffectData {
                     &Modification::SetEnchant(Box::new(
                         crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
                     )),
-                    subject,
+                    &ObjectSelector::This,
                 );
             }
             Modification::SpellCost(_) | Modification::NextSpellCost(_) => {
@@ -1128,7 +1130,7 @@ impl ContinuousEffectData {
                     MaxHandSize::Adjust(delta) => Some(*delta),
                     MaxHandSize::Unlimited => None,
                 };
-                data.describe_program(modification, subject);
+                data.describe_program(modification, &ObjectSelector::This);
             }
             Modification::Replacement(effect) => {
                 // The pinned object is no rules token; the program reads as
@@ -1172,7 +1174,7 @@ impl ContinuousEffectData {
                 ) {
                     &ObjectSelector::Triggering
                 } else {
-                    subject
+                    &ObjectSelector::This
                 };
                 data.describe_program(modification, affected);
             }
