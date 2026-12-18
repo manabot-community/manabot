@@ -930,3 +930,21 @@ fn hullbreacher_turns_extra_opponent_draws_into_treasures_for_its_controller() {
     assert_eq!(hand(&s, 1).len(), theirs + 1, "a second draw that step");
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
 }
+
+/// Two Hullbreachers each want to replace the same draw, but a draw is replaced
+/// once (CR 616.1, 614.5): the opponent's extra draw yields one Treasure.
+#[test]
+fn two_hullbreachers_make_one_treasure_per_replaced_draw() {
+    use crate::support::{game::five_color_setup, inspect::hand, play::settle};
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    let mut s = five_color_setup(&["Hullbreacher"]);
+    s.force_permanent_on_battlefield(0, "Hullbreacher");
+    s.force_permanent_on_battlefield(0, "Hullbreacher");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    let theirs = hand(&s, 1).len();
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), theirs, "the draw is replaced");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}

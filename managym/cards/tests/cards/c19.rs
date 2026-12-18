@@ -447,6 +447,37 @@ fn anjes_ravager_discards_its_hand_then_draws_three() {
     }
 }
 
+/// Anje's Ravager attacks each combat if able; a summoning-sick or tapped
+/// Ravager cannot attack, so the requirement is ignored and no attack is offered.
+#[test]
+fn anjes_ravager_requirement_is_ignored_when_it_cannot_attack() {
+    use crate::support::play::attack_requirements;
+
+    let mut ready = five_color_setup(&["Anje's Ravager"]);
+    let ravager = ready.force_permanent_on_battlefield(0, "Anje's Ravager");
+    clear_summoning_sickness(&mut ready, ravager);
+    ready.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let (forced, optional) = attack_requirements(&mut ready);
+    assert!(forced.contains(&ravager) && !optional.contains(&ravager));
+
+    let mut sick = five_color_setup(&["Anje's Ravager"]);
+    let ravager = sick.force_permanent_on_battlefield(0, "Anje's Ravager");
+    sick.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let (forced, optional) = attack_requirements(&mut sick);
+    assert!(!forced.contains(&ravager) && !optional.contains(&ravager));
+
+    let mut tapped = five_color_setup(&["Anje's Ravager"]);
+    let ravager = tapped.force_permanent_on_battlefield(0, "Anje's Ravager");
+    clear_summoning_sickness(&mut tapped, ravager);
+    tapped.game_mut().state.permanents[ravager]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    tapped.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let (forced, optional) = attack_requirements(&mut tapped);
+    assert!(!forced.contains(&ravager) && !optional.contains(&ravager));
+}
+
 /// Anje's Ravager discarded to Thrill of Possibility goes to exile and may be
 /// cast for its madness cost {1}{R}; declining puts it into the graveyard.
 #[test]

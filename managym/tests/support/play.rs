@@ -300,6 +300,55 @@ impl Scenario {
     }
 }
 
+/// Returns which creatures are offered an attack but no stay-home option
+/// ("attacks each combat if able"), and which are offered a stay-home option,
+/// then attacks with every forced attacker.
+pub fn attack_requirements(
+    s: &mut Scenario,
+) -> (
+    Vec<PermanentId>,
+    Vec<PermanentId>,
+) {
+    let (mut forced, mut optional) = (Vec::new(), Vec::new());
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        let mut stay = Vec::new();
+        let mut go = Vec::new();
+        for a in &s.action_space().actions {
+            if let Action::DeclareAttacker {
+                permanent, attack, ..
+            } = a
+            {
+                if attack.is_none() {
+                    stay.push(*permanent);
+                } else {
+                    go.push(*permanent);
+                }
+            }
+        }
+        for p in &go {
+            if stay.contains(p) {
+                optional.push(*p);
+            } else {
+                forced.push(*p);
+            }
+        }
+        let attack = s.action_space().actions.iter().position(|a| {
+            matches!(
+                a,
+                Action::DeclareAttacker {
+                    attack: Some(_),
+                    ..
+                }
+            )
+        });
+        match attack {
+            Some(i) => s.step_action(i),
+            None => s.decline_attack(),
+        }
+    }
+    (forced, optional)
+}
+
 /// Attack with `attacker` and decline every other offered attacker.
 pub fn attack_with(s: &mut Scenario, attacker: PermanentId) {
     attack_with_group(s, &[attacker]);
