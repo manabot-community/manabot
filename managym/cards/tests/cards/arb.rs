@@ -131,6 +131,12 @@ fn sen_triplets_opens_the_opponents_hand_to_its_controller() {
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::Main);
     assert!(can_cast(&s, mine), "own hand still castable");
+    let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert!(view
+        .agent
+        .effects
+        .iter()
+        .any(|e| e.description.as_deref() == Some("You may play cards from your opponents' hand")));
     assert!(can_cast(&s, spell), "opponent's hand spell is castable");
     assert!(can_play_land(&s, land), "opponent's hand land is playable");
 }

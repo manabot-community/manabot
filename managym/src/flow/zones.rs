@@ -1906,7 +1906,10 @@ impl Game {
                 .entry(entered_definition)
                 .or_default() += 1;
         }
-        let madness_fallback = entry.madness == Some(MadnessMove::Fallback);
+        // CR 400.7k requires a zone change. Re-exile creates a new object
+        // within the same zone (CR 406.7).
+        let madness_fallback =
+            entry.madness == Some(MadnessMove::Fallback) && old_zone != Some(to_zone);
         if to_zone == ZoneType::Graveyard {
             self.state.record_graveyard_arrival(
                 object_id,
