@@ -2277,6 +2277,8 @@ fn verges_pay_their_second_color_only_with_a_matching_land_type() {
         ("B", "Typhoid Rats"),
         ("R", "Raging Goblin"),
         ("G", "Llanowar Elves"),
+        ("W", "Savannah Lions"),
+        ("U", "Opt"),
     ];
     let cases = [
         (
@@ -2301,6 +2303,42 @@ fn verges_pay_their_second_color_only_with_a_matching_land_type() {
                 ("Mountain", true),
                 ("Forest", true),
                 ("Stomping Ground", true),
+            ],
+        ),
+        (
+            "Floodfarm Verge",
+            "W",
+            "U",
+            [
+                ("Swamp", false),
+                ("Mountain", false),
+                ("Plains", true),
+                ("Island", true),
+                ("Hallowed Fountain", true),
+            ],
+        ),
+        (
+            "Gloomlake Verge",
+            "U",
+            "B",
+            [
+                ("Plains", false),
+                ("Forest", false),
+                ("Island", true),
+                ("Swamp", true),
+                ("Watery Grave", true),
+            ],
+        ),
+        (
+            "Hushwood Verge",
+            "G",
+            "W",
+            [
+                ("Island", false),
+                ("Swamp", false),
+                ("Forest", true),
+                ("Plains", true),
+                ("Temple Garden", true),
             ],
         ),
     ];

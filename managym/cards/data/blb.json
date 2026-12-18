@@ -309,21 +309,14 @@
   },
   {
     "key": "blb.emberheart_challenger",
-    "scryfall_id": "5b4b21ed-c24e-4038-83fb-bd7f3c3426cd",
+    "scryfall_id": "0035082e-bb86-4f95-be48-ffc87fe5286d",
     "name": "Emberheart Challenger",
     "mana_cost": "{1}{R}",
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Mouse",
-      "Knight"
-    ],
+    "types": ["Creature"],
+    "subtypes": ["Mouse", "Knight"],
     "power": 2,
     "toughness": 2,
-    "keywords": [
-      "haste"
-    ],
+    "keywords": ["haste"],
     "abilities": [
       {
         "Triggered": {
@@ -334,20 +327,12 @@
             "first_this_turn": true
           },
           "program": [
-            {
-              "effect": "Move",
-              "what": {
-                "LibraryTop": 1
-              },
-              "to": "Exile"
-            },
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
             {
               "effect": "GrantPlay",
               "what": "Moved",
               "until": "ThisTurn",
-              "terms": {
-                "play_lands": true
-              }
+              "terms": {"play_lands": true}
             }
           ]
         }
