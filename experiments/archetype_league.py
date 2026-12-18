@@ -97,11 +97,17 @@ from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.archetype_cells import (
     ARCHETYPES,
     PROFILE_BY_ARCHETYPE,
+    PROFILE_BY_GUILD,
     PROFILE_NATURAL,
+    STAGE1B_GUILDS,
     ArchetypePartition,
+    GuildCode,
+    GuildPartition,
     MacroArchetype,
     build_archetype_roster,
+    build_guild_roster,
     pool_profiles,
+    standardized_deck_coords,
 )
 from manabot.training.deck_schedule import DeckSchedule, DeckStage
 from manabot.training.decks import UniformDecks
@@ -131,13 +137,19 @@ type Stage1Arm = Literal[
     "s1-specialist-midrange",
     "s1-specialist-control",
 ]
+type Stage1BArm = Literal[
+    "s1-guild-rw",
+    "s1-guild-bu",
+    "s1-guild-bg",
+    "s1-guild-gu",
+]
 type Stage2Arm = Literal[
     "s2-generalist-control",
     "s2-generalist-self-pool",
     "s2-generalist-league",
     "s2-specialist-coev",
 ]
-type Arm = Stage1Arm | Stage2Arm
+type Arm = Stage1Arm | Stage1BArm | Stage2Arm
 
 STAGE1_ARMS: tuple[Stage1Arm, ...] = (
     "s1-generalist-control",
@@ -145,17 +157,29 @@ STAGE1_ARMS: tuple[Stage1Arm, ...] = (
     "s1-specialist-midrange",
     "s1-specialist-control",
 )
+STAGE1B_ARMS: tuple[Stage1BArm, ...] = (
+    "s1-guild-rw",
+    "s1-guild-bu",
+    "s1-guild-bg",
+    "s1-guild-gu",
+)
 STAGE2_ARMS: tuple[Stage2Arm, ...] = (
     "s2-generalist-control",
     "s2-generalist-self-pool",
     "s2-generalist-league",
     "s2-specialist-coev",
 )
-ALL_ARMS: tuple[Arm, ...] = (*STAGE1_ARMS, *STAGE2_ARMS)
+ALL_ARMS: tuple[Arm, ...] = (*STAGE1_ARMS, *STAGE1B_ARMS, *STAGE2_ARMS)
 SPECIALIST_ARCHETYPE: dict[str, MacroArchetype] = {
     "s1-specialist-aggro": "aggro",
     "s1-specialist-midrange": "midrange",
     "s1-specialist-control": "control",
+}
+GUILD_SPECIALIST_CODE: dict[str, GuildCode] = {
+    "s1-guild-rw": "RW",
+    "s1-guild-bu": "BU",
+    "s1-guild-bg": "BG",
+    "s1-guild-gu": "GU",
 }
 
 POPULATIONS: tuple[Population, ...] = (
@@ -212,10 +236,10 @@ STAGE2_COEV_UPDATES = 600
 STAGE2_CHECKPOINT_EVERY = 300
 STAGE2_COEV_CHECKPOINT_EVERY = 200
 
-# Shared Colab G4 packing (4 runs <= 80 GiB usable VRAM on 96 GiB G4; $10 Stage 1 + $15 Stage 2 = $25 cap).
+# Shared Colab G4/L4 packing (4 runs <= 80 GiB usable VRAM on G4; <= 20 GiB on L4; $25 total cap).
 COLAB_LEASE_HOURS = 11.9
 TRAIN_RESOURCES = Resources(vram_gb=18, ram_gb=12, vcpus=2)
-COEV_RESOURCES = Resources(vram_gb=22, ram_gb=14, vcpus=2)
+COEV_RESOURCES = Resources(vram_gb=20, ram_gb=14, vcpus=2)
 STAGE1_MAX_USD = Decimal("2.50")
 STAGE2_MAX_USD = Decimal("3.75")
 TRAIN_MAX_ATTEMPTS = 8
@@ -252,7 +276,7 @@ def _stage1_specialist_input_name(arch: MacroArchetype) -> str:
 
 
 def _arm_updates_and_stride(arm: Arm) -> tuple[int, int]:
-    if arm in STAGE1_ARMS:
+    if arm in STAGE1_ARMS or arm in STAGE1B_ARMS:
         return STAGE1_UPDATES, STAGE1_CHECKPOINT_EVERY
     if arm == "s2-generalist-control":
         return STAGE2_CONTROL_UPDATES, STAGE2_CHECKPOINT_EVERY
@@ -297,6 +321,7 @@ def _fixture_setup(config: Config) -> tuple[SelfPlay, DeckProfileRouting]:
             (0.40, 0.05, 0.05, 0.40, 0.05, 0.05),
             (0.05, 0.40, 0.05, 0.05, 0.40, 0.05),
             (0.05, 0.05, 0.40, 0.05, 0.05, 0.40),
+            (0.25, 0.20, 0.05, 0.25, 0.20, 0.05),
         ),
         same_family_prob=1.0,
         same_group_prob=0.0,
@@ -364,7 +389,9 @@ def _fixture_setup(config: Config) -> tuple[SelfPlay, DeckProfileRouting]:
 
 def _build_9set_settings(
     config: Config,
-) -> tuple[SelfPlay, DeckProfileRouting | None, ArchetypePartition | None]:
+) -> tuple[
+    SelfPlay, DeckProfileRouting | None, ArchetypePartition | GuildPartition | None
+]:
     if config.fixture:
         settings, routing = _fixture_setup(config)
         return settings, routing, None
@@ -401,7 +428,21 @@ def _build_9set_settings(
             same_group_prob=1.0,
         )
         routing: DeckProfileRouting | None = None
-        partition: ArchetypePartition | None = None
+        partition: ArchetypePartition | GuildPartition | None = None
+    elif config.arm in GUILD_SPECIALIST_CODE:
+        source, partition = build_guild_roster(
+            train_by_set, target_guilds=STAGE1B_GUILDS
+        )
+        schedule = None
+        routing = DeckProfileRouting(
+            group_families=partition.group_families,
+            weight_profiles=partition.weight_profiles(
+                target_guilds=STAGE1B_GUILDS, focus=SPECIALIST_FOCUS
+            ),
+            same_family_prob=1.0,
+            same_group_prob=0.0,
+            swap_odd_slots=True,
+        )
     else:
         source, partition = build_archetype_roster(train_by_set)
         schedule = None
@@ -425,7 +466,7 @@ def _build_9set_settings(
         ANCHOR_UPDATE + 1, learner_transitions=ANCHOR_TRANSITIONS
     )
 
-    if config.arm in STAGE1_ARMS:
+    if config.arm in STAGE1_ARMS or config.arm in STAGE1B_ARMS:
         decay_start = STAGE1_DECAY_START
         decay_len = STAGE1_DECAY_LEN
     elif config.arm == "s2-specialist-coev":
@@ -497,13 +538,17 @@ def train(config: Config) -> None:
             )
 
         assert anchor_path is not None
-        if config.arm in SPECIALIST_ARCHETYPE:
-            arch = SPECIALIST_ARCHETYPE[config.arm]
+        if config.arm in SPECIALIST_ARCHETYPE or config.arm in GUILD_SPECIALIST_CODE:
+            learner_profile = (
+                PROFILE_BY_ARCHETYPE[SPECIALIST_ARCHETYPE[config.arm]]
+                if config.arm in SPECIALIST_ARCHETYPE
+                else PROFILE_BY_GUILD[GUILD_SPECIALIST_CODE[config.arm]]
+            )
             pulse_window = 8 if config.fixture else STAGE1_PULSE_WINDOW
             league = PoolLeague(
                 self_play=settings,
                 routing=routing,
-                learner_deck_profile=PROFILE_BY_ARCHETYPE[arch],
+                learner_deck_profile=learner_profile,
                 opponents=(
                     PoolOpponent(
                         name="self",
@@ -636,14 +681,19 @@ def _env_vars(threads: int, *, fixture: bool) -> tuple[Variable, ...]:
             Variable(name="UV_NO_SYNC", value="1"),
             *base,
         )
-    return (Variable(name="TORCHINDUCTOR_COMPILE_THREADS", value="2"), *base)
+    return (
+        Variable(name="TORCHINDUCTOR_COMPILE_THREADS", value="2"),
+        Variable(name="PYTORCH_CUDA_ALLOC_CONF", value="expandable_segments:True"),
+        *base,
+    )
 
 
-def _selected_stage() -> Literal["stage1", "stage2", "all"]:
+def _selected_stage() -> Literal["stage1", "stage1b", "stage2", "all"]:
     raw = os.environ.get("MANABOT_LEAGUE_STAGE", "stage1").strip().lower()
-    if raw not in ("stage1", "stage2", "all"):
+    if raw not in ("stage1", "stage1b", "stage2", "all"):
         raise ValueError(
-            f"MANABOT_LEAGUE_STAGE must be 'stage1', 'stage2', or 'all', got {raw!r}"
+            "MANABOT_LEAGUE_STAGE must be 'stage1', 'stage1b', 'stage2', or 'all', "
+            f"got {raw!r}"
         )
     return raw  # type: ignore[return-value]
 
@@ -658,6 +708,8 @@ def training_jobs(
     arms: tuple[Arm, ...]
     if stage == "stage1":
         arms = STAGE1_ARMS
+    elif stage == "stage1b":
+        arms = STAGE1B_ARMS
     elif stage == "stage2":
         arms = STAGE2_ARMS
     else:
@@ -692,7 +744,11 @@ def training_jobs(
             streams=smoke_streams,
         )
         full = Config(arm=arm, updates=updates, checkpoint_every=stride)
-        max_usd = STAGE1_MAX_USD if arm in STAGE1_ARMS else STAGE2_MAX_USD
+        max_usd = (
+            STAGE1_MAX_USD
+            if (arm in STAGE1_ARMS or arm in STAGE1B_ARMS)
+            else STAGE2_MAX_USD
+        )
         resources = COEV_RESOURCES if arm == "s2-specialist-coev" else TRAIN_RESOURCES
         jobs.append(
             TrainingJob(
@@ -774,6 +830,35 @@ def held_out_archetype_map(
         held = playable_population_pools(pop, "held_out")
         labels = partition.classify(pop, pool_profiles(pop, held))
         result[pop] = {pool.id: label for pool, label in zip(held, labels, strict=True)}
+    return result
+
+
+def held_out_deck_coordinates(
+    populations: Sequence[Population] = POPULATIONS,
+) -> dict[Population, dict[str, dict[str, object]]]:
+    """Map every held-out pool ID to its shared Track 6 `Color (Guild) x Macro` coords."""
+    from manabot.training.guild_curriculum import guild_labels
+
+    train_by_set = {pop: playable_population_pools(pop, "train") for pop in populations}
+    _, macro_partition = build_archetype_roster(train_by_set)
+    result: dict[Population, dict[str, dict[str, object]]] = {}
+    for pop in populations:
+        held = playable_population_pools(pop, "held_out")
+        profiles = pool_profiles(pop, held)
+        macros = macro_partition.classify(pop, profiles)
+        guilds = guild_labels(profiles)
+        color_coords, macro_coords = standardized_deck_coords(profiles)
+        result[pop] = {
+            pool.id: {
+                "macro": macro,
+                "guild": guild,
+                "color_coords": color_coords[i].tolist(),
+                "macro_coords": macro_coords[i].tolist(),
+            }
+            for i, (pool, macro, guild) in enumerate(
+                zip(held, macros, guilds, strict=True)
+            )
+        }
     return result
 
 
@@ -957,7 +1042,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             u0_anchor = checkpoints.get(("s1-generalist-control", "policy", seed, 0))
             if u0_anchor is not None:
                 _, u0_ckpt = u0_anchor
-                for arm in STAGE1_ARMS:
+                for arm in (*STAGE1_ARMS, *STAGE1B_ARMS):
                     end = checkpoints.get((arm, "policy", seed, STAGE1_UPDATES))
                     if end is None:
                         continue
@@ -976,6 +1061,64 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                                 tags=(f"{prefix}-s1-vs-u0",),
                             )
                         )
+
+            # 2b. Stage 1B u800 H2H: each guild specialist vs s1-generalist-control + pairwise.
+            s1_ctrl_end = checkpoints.get(
+                ("s1-generalist-control", "policy", seed, STAGE1_UPDATES)
+            )
+            if s1_ctrl_end is not None:
+                job_ctrl, _ = s1_ctrl_end
+                for guild_arm in STAGE1B_ARMS:
+                    g_entry = checkpoints.get(
+                        (guild_arm, "policy", seed, STAGE1_UPDATES)
+                    )
+                    if g_entry is None:
+                        continue
+                    name = f"{prefix}-s1b-h2h-64-{guild_arm}-vs-s1-generalist-control-{seed}-u{STAGE1_UPDATES}"
+                    if name not in completed:
+                        job_g, ckpt_g = g_entry
+                        jobs.append(
+                            _eval_job(
+                                name,
+                                population,
+                                environment,
+                                ckpt_g,
+                                ENDPOINT_DEALS,
+                                Aligned(
+                                    clock="updates",
+                                    job=job_ctrl,
+                                    seed=seed,
+                                    role="policy",
+                                ),
+                                line_count[job_g, "policy"],
+                                tags=(f"{prefix}-s1b-h2h",),
+                            )
+                        )
+            for left, right in combinations(STAGE1B_ARMS, 2):
+                a_entry = checkpoints.get((left, "policy", seed, STAGE1_UPDATES))
+                b_entry = checkpoints.get((right, "policy", seed, STAGE1_UPDATES))
+                if a_entry is None or b_entry is None:
+                    continue
+                name = (
+                    f"{prefix}-s1b-h2h-64-{left}-vs-{right}-{seed}-u{STAGE1_UPDATES}"
+                )
+                if name not in completed:
+                    job_a, ckpt_a = a_entry
+                    job_b, _ = b_entry
+                    jobs.append(
+                        _eval_job(
+                            name,
+                            population,
+                            environment,
+                            ckpt_a,
+                            ENDPOINT_DEALS,
+                            Aligned(
+                                clock="updates", job=job_b, seed=seed, role="policy"
+                            ),
+                            line_count[job_a, "policy"],
+                            tags=(f"{prefix}-s1b-h2h",),
+                        )
+                    )
 
             # 3. Stage 2 equal-decision (u1200) and equal-time (u1600) generalist H2H.
             s2_generalists = (

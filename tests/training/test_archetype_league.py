@@ -13,8 +13,12 @@ from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.archetype_cells import (
     ARCHETYPES,
     PROFILE_BY_ARCHETYPE,
+    PROFILE_BY_GUILD,
     PROFILE_NATURAL,
+    STAGE1B_GUILDS,
     build_archetype_partition,
+    build_guild_partition,
+    standardized_deck_coords,
 )
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
@@ -290,3 +294,34 @@ def test_coevolution_league_trains_three_specialists_and_resumes(
         assert all(
             "00000002-" in path.name and path.exists() for path in ckpts2.values()
         )
+
+
+def test_guild_partition_and_standardized_deck_coords() -> None:
+    train_profiles = {
+        "FDN": _synthetic_profiles(200, 11),
+        "TLA": _synthetic_profiles(200, 22),
+    }
+    partition = build_guild_partition(train_profiles, target_guilds=STAGE1B_GUILDS)
+    assert partition.populations == ("FDN", "TLA")
+    natural = partition.natural_weights()
+    assert pytest.approx(sum(natural), abs=1e-6) == 1.0
+    fdn_total = sum(
+        w for g, w in zip(partition.groups, natural, strict=True) if g.family == 0
+    )
+    assert pytest.approx(fdn_total, abs=1e-6) == 0.5
+
+    profiles = partition.weight_profiles(target_guilds=STAGE1B_GUILDS, focus=0.80)
+    assert len(profiles) == 1 + len(STAGE1B_GUILDS)
+    for guild in STAGE1B_GUILDS:
+        w = profiles[PROFILE_BY_GUILD[guild]]
+        assert pytest.approx(sum(w), abs=1e-6) == 1.0
+        target_mass = sum(
+            weight
+            for g, weight in zip(partition.groups, w, strict=True)
+            if g.guild == guild
+        )
+        assert pytest.approx(target_mass, abs=1e-6) == 0.80
+
+    color, macro = standardized_deck_coords(train_profiles["FDN"])
+    assert color.shape == (200, COLOR_DIM)
+    assert macro.shape == (200, 7)

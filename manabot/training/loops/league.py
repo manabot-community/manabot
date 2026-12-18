@@ -989,6 +989,8 @@ def pool_league(
                 if league.entropy_pulse is not None
                 else settings.learning
             )
+            if settings.device == "cuda":
+                torch.cuda.empty_cache()
             metrics = update_damped_iteration(
                 learner,
                 batch,
@@ -998,6 +1000,8 @@ def pool_league(
                 learner_transitions=step_transitions,
             )
             del batch
+            if settings.device == "cuda":
+                torch.cuda.empty_cache()
             if ema is not None:
                 update_ema(ema, learner.agent, ema_decay(settings.learning, update - 1))
 
@@ -1556,6 +1560,8 @@ def coevolution_league(
             )
 
             # Sequentially update each specialist on its own strictly on-policy batch.
+            if settings.device == "cuda":
+                torch.cuda.empty_cache()
             row_metrics: dict[str, object] = {}
             total_batch_rows = 0
             opt_steps = 0
@@ -1581,6 +1587,8 @@ def coevolution_league(
                     learner_transitions=step_transitions // k_agents,
                 )
                 del batch
+                if settings.device == "cuda":
+                    torch.cuda.empty_cache()
                 ema_i = emas[idx]
                 if ema_i is not None:
                     update_ema(
