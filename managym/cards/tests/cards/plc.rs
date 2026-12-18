@@ -284,3 +284,35 @@ fn mana_tithe_counters_unless_one_is_paid() {
         ActionType::DeclineChoice
     );
 }
+
+#[test]
+fn damnation_destroys_every_creature_without_regeneration() {
+    let mut s = five_color_setup(&["Damnation", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let victims = [card_of(&s, mine), card_of(&s, theirs)];
+    cast(&mut s, "Damnation");
+    settle(&mut s);
+    for victim in victims {
+        assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+    }
+}
+
+/// A regeneration shield does not save a creature from Damnation (CR 701.19c).
+#[test]
+fn damnation_destroys_a_creature_with_a_regeneration_shield() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{card::ReplacementEffect, effect::Modification};
+
+    let mut s = five_color_setup(&["Damnation", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let victim = card_of(&s, ogre);
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::Replacement(Box::new(ReplacementEffect::Regenerate)),
+    );
+    cast(&mut s, "Damnation");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+}

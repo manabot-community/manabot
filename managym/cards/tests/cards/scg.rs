@@ -382,3 +382,20 @@ fn decree_of_pain_draws_when_the_cycling_trigger_is_countered() {
         "the cycling draw still resolved"
     );
 }
+
+#[test]
+fn tendrils_of_agony_drains_two_and_storm_copies_drain_again() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, settle};
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Tendrils of Agony", "Dark Ritual"]);
+    cast(&mut s, "Dark Ritual");
+    settle(&mut s);
+    cast(&mut s, "Tendrils of Agony");
+    s.choose_target(Target::Player(PlayerId(1)));
+    settle(&mut s);
+    // One spell was cast first, so storm makes one copy aimed at the same player.
+    assert_eq!(s.life(1), 16);
+    assert_eq!(s.life(0), 24);
+}

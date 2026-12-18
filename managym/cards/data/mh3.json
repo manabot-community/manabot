@@ -369,6 +369,77 @@
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Plains, Swamp, or Forest card, put it onto the battlefield tapped, then shuffle.\nCycling {W}{B}{G} ({W}{B}{G}, Discard this card: Draw a card.)"
   },
   {
+    "key": "mh3.detectives_phoenix",
+    "scryfall_id": "e2a01edd-dbc0-4ed4-b827-9b608290e9a1",
+    "name": "Detective's Phoenix",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Phoenix"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying", "haste"],
+    "alternative_costs": [{"Bestow": {"All": [{"Mana": "{R}"}, {"CollectEvidence": 6}]}}],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"AddKeywords": ["flying", "haste"]}
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "AllOf": [{"CastWithKeyword": "Bestow"}, {"if": "AttachedTo", "attachment": "This"}]
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}, {"AddSubtypes": ["Aura"]}]
+      },
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "terms": {"face": "BestowOnly"}
+      }
+    ],
+    "inset": {
+      "Bestow": {
+        "name": "Detective's Phoenix",
+        "mana_cost": "{2}{R}",
+        "types": ["Enchantment"],
+        "subtypes": ["Aura"],
+        "keywords": ["flying", "haste"],
+        "alternative_costs": [{"Bestow": {"All": [{"Mana": "{R}"}, {"CollectEvidence": 6}]}}],
+        "spell_effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          }
+        ],
+        "statics": [
+          {
+            "static": "Continuous",
+            "scope": "Attached",
+            "modifications": [
+              {"ModifyPt": {"power": 2, "toughness": 2}},
+              {"AddKeywords": ["flying", "haste"]}
+            ]
+          },
+          {
+            "static": "PlayPermission",
+            "from": {"ThisCard": "Graveyard"},
+            "who": "You",
+            "terms": {"face": "BestowOnly"}
+          }
+        ],
+        "text_box": "Bestow—{R}, Collect evidence 6. (To pay this bestow cost, pay {R} and exile cards with total mana value 6 or greater from your graveyard.)\nFlying, haste\nEnchanted creature gets +2/+2 and has flying and haste.\nYou may cast this card from your graveyard using its bestow ability."
+      }
+    },
+    "text_box": "Bestow—{R}, Collect evidence 6. (To pay this bestow cost, pay {R} and exile cards with total mana value 6 or greater from your graveyard.)\nFlying, haste\nEnchanted creature gets +2/+2 and has flying and haste.\nYou may cast this card from your graveyard using its bestow ability."
+  },
+  {
     "key": "mh3.disruptor_flute",
     "scryfall_id": "5cad8671-4761-4014-a8a3-af45627e6e79",
     "name": "Disruptor Flute",

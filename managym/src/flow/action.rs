@@ -670,6 +670,7 @@ impl Game {
                         .into(),
                     ),
                     CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::CollectEvidence { .. }
                     | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some("Finish exiling cards".into())
                     }
@@ -764,6 +765,7 @@ impl Game {
                     CostComponent::ReturnToHand(..) => Some(leaving("Return", " to hand")),
                     CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::CollectEvidence { .. }
                     | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
@@ -827,6 +829,7 @@ impl Game {
                             CostComponent::Exile { .. }
                             | CostComponent::ExileFromGraveyard { .. }
                             | CostComponent::ExileFromGraveyardSymbols { .. }
+                            | CostComponent::CollectEvidence { .. }
                             | CostComponent::ExileFromGraveyardCardTypes { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold { exile, .. }) => {
@@ -2598,6 +2601,7 @@ impl Game {
                 Vec::new(),
             ),
             component @ (CostComponent::ExileFromGraveyardSymbols { .. }
+            | CostComponent::CollectEvidence { .. }
             | CostComponent::ExileFromGraveyardCardTypes { .. }) => {
                 let mut actions = select(self.graveyard_exile_objects(player, payment));
                 if component.check_graveyard_threshold().is_ok() {
@@ -3107,11 +3111,14 @@ fn spell_profile_label(profile: SpellProfile, face: &PrintedCharacteristics) -> 
         }
     }
     if let SpellProfile::Swapped(keyword) = profile {
-        if let Some(cost) = face.text_swap_cost(keyword) {
+        if let Some(cost) = face.text_swap_alternative(keyword) {
             return format!(
                 " for its {} cost {}",
                 keyword.word(),
-                cost_description(cost)
+                match cost {
+                    AlternativeCost::Bestow(payment) => payment_description(payment),
+                    _ => cost_description(&cost.mana()),
+                }
             );
         }
     }

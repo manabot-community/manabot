@@ -3163,7 +3163,7 @@ fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
         AlternativeCost::Cleave(ManaCost::parse("{X}{R}{W}")),
         AlternativeCost::Overload(ManaCost::parse("{6}{U}")),
         AlternativeCost::Surge(ManaCost::parse("{1}{R}")),
-        AlternativeCost::Bestow(ManaCost::parse("{1}{G}")),
+        AlternativeCost::Bestow(PaymentCost::Mana(ManaCost::parse("{1}{G}"))),
         AlternativeCost::Impending(ManaCost::parse("{1}{B}")),
         AlternativeCost::Emerge {
             cost: ManaCost::parse("{5}{B}{B}"),
