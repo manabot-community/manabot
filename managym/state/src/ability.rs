@@ -3165,6 +3165,7 @@ pub struct ValueNeeds {
     pub triggering: bool,
     pub affected: bool,
     pub frame: bool,
+    pub announced_x: bool,
 }
 
 impl ValueNeeds {
@@ -3174,6 +3175,7 @@ impl ValueNeeds {
         triggering: false,
         affected: false,
         frame: false,
+        announced_x: false,
     };
     pub const SOURCE: Self = Self {
         source: true,
@@ -3195,7 +3197,14 @@ impl ValueNeeds {
         frame: true,
         ..Self::NONE
     };
-    pub const RESOLUTION: Self = Self::SOURCE.union(Self::TRIGGERING).union(Self::FRAME);
+    pub const ANNOUNCED_X: Self = Self {
+        announced_x: true,
+        ..Self::NONE
+    };
+    pub const RESOLUTION: Self = Self::SOURCE
+        .union(Self::TRIGGERING)
+        .union(Self::FRAME)
+        .union(Self::ANNOUNCED_X);
 
     pub const fn union(self, other: Self) -> Self {
         Self {
@@ -3204,6 +3213,7 @@ impl ValueNeeds {
             triggering: self.triggering || other.triggering,
             affected: self.affected || other.affected,
             frame: self.frame || other.frame,
+            announced_x: self.announced_x || other.announced_x,
         }
     }
 
@@ -3213,6 +3223,7 @@ impl ValueNeeds {
             && (!self.triggering || bindings.triggering)
             && (!self.affected || bindings.affected)
             && (!self.frame || bindings.frame)
+            && (!self.announced_x || bindings.announced_x)
     }
 
     fn predicate(predicate: &CardPredicate) -> Self {
@@ -9662,8 +9673,8 @@ impl EffectValue {
             }
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::CardTypesAmongExiledWithSource => Needs::SOURCE,
-            Self::X
-            | Self::TimesKicked
+            Self::X => Needs::ANNOUNCED_X,
+            Self::TimesKicked
             | Self::TimesPaid
             | Self::ChosenNumber
             | Self::TargetDivision

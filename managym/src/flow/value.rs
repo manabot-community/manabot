@@ -16,7 +16,10 @@ use crate::state::{
 
 /// An event can bind a triggering context without naming a target.
 #[derive(Clone, Copy)]
-pub(crate) struct TriggeringContext(pub Option<Target>);
+pub(crate) struct TriggeringContext {
+    pub target: Option<Target>,
+    pub announced_x: Option<i32>,
+}
 
 /// An unsupported read is `None`. A supported read with no objects or players
 /// is zero, including when the source or target no longer exists.
