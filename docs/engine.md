@@ -3215,42 +3215,23 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   the stack.
 - **Foretell.** `StaticAbility::Foretell` is a hand special action that grants
   a later cast from exile.
-- **Madness** (CR 702.35). Author printed madness as
-  `StaticAbility::Madness(ManaCost)` in `"statics"` (functioning in hand only,
-  so hand priority casting never offers the madness cost directly):
+- **Madness** (CR 702.35). Use `"statics": [{"Madness": "{R}"}]` for Fiery
+  Temper or `"{0}"` for either Rootwalla. Only plain mana costs are supported.
+  Madness replaces a discard from hand to graveyard with face-up exile.
+  The discard still pays costs, counts for the turn and triggers abilities
+  such as Currency Converter. If Necrodominance applies first, the card
+  is already headed to exile and Madness no longer applies (CR 616.1e–f).
 
-  ```jsonc
-  // Fiery Temper (tor.json): Madness {R}
-  // Blazing Rootwalla (mh2.json) and Basking Rootwalla (tor.json): Madness {0}
-  "statics": [{"Madness": "{R}"}]
-  ```
+  When Madness applies, its trigger goes above the spell paid for by the
+  discard, or waits for the discarding effect to finish. During cleanup it
+  creates a priority window and another cleanup step (CR 514.3a).
+  On resolution, `Effect::MayCast` offers that exact card for the madness
+  cost with normal targets, cost adjustments and restrictions. The spell
+  goes on the stack with `cast_with: "Madness"`. If the owner declines or
+  cannot cast, the card goes to their graveyard through normal replacements
+  (CR 400.7k below). Countering the trigger leaves the card in exile.
+  Neither a countered trigger nor a later appearance grants permission to cast.
 
-  When you discard Fiery Temper to pay for Thrill of Possibility, Madness exiles
-  it face up instead of putting it into your graveyard, keeps the discard event,
-  paid cost, and turn discard count intact, and stacks its triggered ability
-  (`TriggerCarrier::Madness`) above Thrill of Possibility. Resolving that
-  trigger opens `Decision::CastDuringResolution` (`Effect::MayCast` with
-  `PlayCost::Mana` and `PlayKeyword::Madness`) to cast that exact exiled card
-  for `{R}` targeting any legal target—preserving its printed mana value,
-  applying cost modifiers, additional costs, cast triggers, and spell
-  prohibitions, and marking `cast_with: "Madness"` (`"cast with madness"` in
-  text observations, `madness` in Academy). Declining, being unable to pay or
-  target, or facing a casting prohibition moves that exact exiled object into
-  its owner's graveyard through normal replacements (so under Necrodominance it
-  stays in exile). Discarding Blazing Rootwalla or Basking Rootwalla during an
-  effect such as Faithless Looting waits until that spell finishes resolving,
-  and discarding during cleanup grants cleanup priority and an extra cleanup
-  step (CR 514.3a), then offers casting the `{0}` creature spell onto the stack.
-  Only genuine hand discards trigger Madness—non-discard hand moves and mill do
-  not—and countering the trigger or moving the card out of exile early leaves no
-  later cast permission. Madness competes with graveyard replacements such as
-  Necrodominance or Dryad Militant in `Decision::OrderReplacement`
-  (CR 616.1e–f). Both orders exile the card and count as a discard.
-  Madness triggers only if it applies first. If Necrodominance applies
-  first, the discard is no longer headed for the graveyard, so Madness
-  no longer applies. Other discard abilities such as Currency Converter
-  trigger in either order. Madness supports plain mana costs
-  only (`OfferedMana` rejects hybrid or `{X}` madness costs).
   [Blazing Rootwalla](../managym/cards/data/mh2.json) ·
   [Basking Rootwalla and Fiery Temper](../managym/cards/data/tor.json)
 - **Resolution casting.** Casting during resolution uses

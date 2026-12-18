@@ -12785,23 +12785,10 @@ fn monarch_return_suspends_for_entry_before_the_next_instruction() {
 }
 
 fn madness_fixture() -> (Game, PlayerId, ObjectId) {
-    use crate::state::{card::StaticAbility, mana::ManaCost, player::GameSetup};
     let player = PlayerId(0);
-    let setup = GameSetup::from(vec![
-        PlayerConfig::new(
-            "owner",
-            BTreeMap::from([("Gray Ogre".into(), 19), ("Necrodominance".into(), 1)]),
-        ),
-        PlayerConfig::new("other", BTreeMap::from([("Mountain".into(), 20)])),
-    ]);
-    let mut game = Game::new(setup, 7, false);
-    game.keep_opening_hands();
-    let card = fixture_card(&game, player, "Gray Ogre");
+    let mut game = preparation_position(&["Basking Rootwalla", "Necrodominance"]);
+    let card = fixture_card(&game, player, "Basking Rootwalla");
     game.state.place_object(card, player, ZoneType::Hand);
-    game.state[card]
-        .statics
-        .push(StaticAbility::Madness(ManaCost::parse("{0}")));
-
     (game, player, card)
 }
 
@@ -12820,7 +12807,7 @@ fn only_madness_first_triggers_when_necrodominance_also_replaces_the_discard() {
     let orders = game.suspended_decision_action_space().unwrap();
     assert_eq!(orders.player, Some(player));
     assert_eq!(orders.actions.len(), 2);
-    for first in ["Gray Ogre", "Necrodominance"] {
+    for first in ["Basking Rootwalla", "Necrodominance"] {
         let order = orders
             .actions
             .iter()
@@ -12881,7 +12868,7 @@ fn madness_offers_only_the_discarded_appearance_during_trigger_resolution() {
     assert_eq!(choices.actions.len(), 2);
     assert_eq!(
         game.action_description(&choices.actions[0]).as_deref(),
-        Some("Cast Gray Ogre with madness for {0}")
+        Some("Cast Basking Rootwalla with madness for {0}")
     );
     let mut decline = game.clone();
     decline
