@@ -704,7 +704,10 @@ mod conclave_tribunal {
         assert!(!can_cast(&s, tribunal), "three creatures pay only {{3}}");
         s.force_permanent_on_battlefield(0, "Serra Angel");
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(can_cast(&s, tribunal), "four creatures including a white one pay all of it");
+        assert!(
+            can_cast(&s, tribunal),
+            "four creatures including a white one pay all of it"
+        );
     }
 
     #[test]

@@ -1682,6 +1682,10 @@ mod chromatic_star {
         settle(&mut s);
         assert_eq!(zone_of(&s, star_card), Some(ZoneType::Graveyard));
         assert_eq!(s.battlefield_permanents_named(0, "Savannah Lions").len(), 1);
-        assert_eq!(hand(&s, 0).len(), before, "Lions left the hand, the Star drew one");
+        assert_eq!(
+            hand(&s, 0).len(),
+            before,
+            "Lions left the hand, the Star drew one"
+        );
     }
 }

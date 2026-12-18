@@ -759,7 +759,12 @@ mod priest_of_forgotten_gods {
 
     #[test]
     fn it_sacrifices_two_others_draws_and_drains_an_opponent_creature() {
-        let mut s = five_color_setup(&["Priest of Forgotten Gods", "Gray Ogre", "Hill Giant", "Craw Wurm"]);
+        let mut s = five_color_setup(&[
+            "Priest of Forgotten Gods",
+            "Gray Ogre",
+            "Hill Giant",
+            "Craw Wurm",
+        ]);
         let priest = s.force_permanent_on_battlefield(0, "Priest of Forgotten Gods");
         clear_summoning_sickness(&mut s, priest);
         let fodder = [
@@ -772,7 +777,10 @@ mod priest_of_forgotten_gods {
         let life = s.game().state.players[1].life;
         let cards = hand(&s, 0).len();
         activate(&mut s, priest, 0);
-        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
         assert!(s.choose_target(managym::state::game_object::Target::Player(
             managym::state::game_object::PlayerId(1)
         )));

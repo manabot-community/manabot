@@ -1618,6 +1618,36 @@ mod ao_the_dawn_sky {
         assert_eq!(counters_of(&s, bank, CounterKind::PlusOnePlusOne), 2);
         assert_eq!(counters_of(&s, foe, CounterKind::PlusOnePlusOne), 0);
     }
+
+    #[test]
+    fn dying_can_put_a_nonland_permanent_from_the_top_seven_but_never_an_artifact_land() {
+        use crate::support::{game::pin_top, inspect::zone_of, play::select_card};
+        use managym::agent::action::Action;
+        let mut s = five_color_setup(&["Ao, the Dawn Sky", "Treasure Vault", "Gray Ogre"]);
+        let ao = s.force_permanent_on_battlefield(0, "Ao, the Dawn Sky");
+        let top = pin_top(&mut s, &["Treasure Vault", "Gray Ogre"]);
+        let card = crate::support::inspect::card_of(&s, ao);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert!(offered.contains(&top[1]), "Gray Ogre is offered");
+        assert!(!offered.contains(&top[0]), "an Artifact Land is a land");
+        select_card(&mut s, top[1]);
+        crate::support::play::settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    }
 }
 
 mod junji_the_midnight_sky {

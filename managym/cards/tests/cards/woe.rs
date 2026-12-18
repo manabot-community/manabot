@@ -2682,8 +2682,16 @@ mod the_goose_mother {
             choose_mode(&mut s, x as usize);
             settle(&mut s);
             let mother = s.battlefield_permanents_named(0, "The Goose Mother")[0];
-            assert_eq!(counters_of(&s, mother, CounterKind::PlusOnePlusOne), x, "X={x}");
-            assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), foods as usize, "X={x}");
+            assert_eq!(
+                counters_of(&s, mother, CounterKind::PlusOnePlusOne),
+                x,
+                "X={x}"
+            );
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Food Token").len(),
+                foods as usize,
+                "X={x}"
+            );
         }
     }
 }

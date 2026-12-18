@@ -153,7 +153,12 @@ mod stoke_the_flames {
 
     #[test]
     fn four_creatures_with_two_red_convoke_it() {
-        let mut s = five_color_unfunded_setup(&["Stoke the Flames", "Gray Ogre", "Hill Giant", "Fire Elemental"]);
+        let mut s = five_color_unfunded_setup(&[
+            "Stoke the Flames",
+            "Gray Ogre",
+            "Hill Giant",
+            "Fire Elemental",
+        ]);
         let card = move_to_hand(&mut s, "Stoke the Flames");
         for _ in 0..2 {
             s.force_permanent_on_battlefield(0, "Gray Ogre");

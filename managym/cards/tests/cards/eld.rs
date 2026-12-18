@@ -3234,6 +3234,39 @@ mod food_cards {
     }
 
     #[test]
+    fn trail_of_crumbs_pays_one_to_take_a_permanent_from_the_top_two() {
+        use crate::support::{game::pin_top, play::select_card};
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = five_color_setup(&["Trail of Crumbs", "Lightning Bolt", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Trail of Crumbs");
+        let top = pin_top(&mut s, &["Lightning Bolt", "Gray Ogre"]);
+        let food = s.battlefield_permanents_named(0, "Food Token")[0];
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, food, 0);
+        // Both players pass to resolve the Food ability, then pay the Trail's {1}.
+        s.step_action(0);
+        s.step_action(0);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        s.step_action(0);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert!(offered.contains(&top[1]), "Gray Ogre is a permanent card");
+        assert!(!offered.contains(&top[0]), "Lightning Bolt is not");
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    }
+
+    #[test]
     fn wicked_wolf_fights_and_grows_by_sacrificing_food() {
         let mut s = five_color_setup(&["Wicked Wolf", "Gilded Goose", "Gray Ogre"]);
         enter_and_settle(&mut s, "Gilded Goose");
