@@ -1,4 +1,5 @@
 mod permanent;
+use crate::flow::spell_program::SpellProgram;
 pub use permanent::{CharacteristicsData, PermanentData};
 
 use crate::cards::names::NameOption;
@@ -2822,7 +2823,12 @@ impl Observation {
                         let mut details = Vec::new();
                         if spell.chosen_modes.len() > 1 {
                             details.push(super::ability_description::effects_description(
-                                &card.spell_effects_for_modes(&spell.chosen_modes),
+                                &SpellProgram::new(
+                                    card,
+                                    &spell.chosen_modes,
+                                    &spell.announced_costs,
+                                )
+                                .effects(),
                             ));
                         }
                         if spell.answers.divisions.iter().any(|&amount| amount > 0) {

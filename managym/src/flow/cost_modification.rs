@@ -475,7 +475,12 @@ impl Game {
                     // Before targets are chosen, a tax applies only when
                     // every candidate would earn it.
                     None => {
-                        let requirements = card_ref.target_requirements();
+                        let requirements = super::spell_program::SpellProgram::new(
+                            card_ref,
+                            &[],
+                            &cast.announced_costs,
+                        )
+                        .requirements();
                         let mut candidates = requirements
                             .iter()
                             .flat_map(|requirement| {

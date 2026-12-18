@@ -12,6 +12,7 @@
 // this card from your graveyard").
 
 use super::history_reads::{HistoryReads, PlayerHistoryFact};
+use crate::flow::spell_program::SpellProgram;
 use crate::state::ability::AbilityKey;
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
 use crate::state::stack_object::TargetAnswers;
@@ -2854,8 +2855,13 @@ impl Game {
         cast: &CastChoices,
     ) -> Option<ManaCost> {
         let spell = cast.spell(&self.state[object]);
-        if !spell.spell_effects.is_empty()
-            && !self.spell_targets_available(player, object, cast, &spell.target_clauses())
+        if (!spell.spell_effects.is_empty() || cast.announced_costs.spliced().next().is_some())
+            && !self.spell_targets_available(
+                player,
+                object,
+                cast,
+                &SpellProgram::new(spell, &[], &cast.announced_costs).clauses(),
+            )
         {
             return None;
         }
@@ -3438,9 +3444,12 @@ impl Game {
         cast: &CastChoices,
         mode: usize,
     ) -> bool {
-        let requirements = cast
-            .spell(&self.state[object])
-            .target_clauses_for_modes(&[mode]);
+        let requirements = SpellProgram::new(
+            cast.spell(&self.state[object]),
+            &[mode],
+            &cast.announced_costs,
+        )
+        .clauses();
         self.spell_targets_available(player, object, cast, &requirements)
     }
 
@@ -5691,7 +5700,7 @@ mod alternative_cost_tests {
         assert_eq!(costs.gift_promised(), Some(GiftKind::Treasure));
         assert!(!costs.was_kicked());
         assert!(!costs.was_optional_paid());
-        let copy = costs.without_grants();
+        let copy = costs.for_copy();
         costs.record_additional(3, &replicate, 3);
         costs.record_additional(3, &replicate, 2);
         assert_eq!(costs.replicate_count(), 2);

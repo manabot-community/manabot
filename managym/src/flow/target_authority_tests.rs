@@ -4373,3 +4373,119 @@ fn scoped_mode_history_follows_the_grant_and_slot_until_its_expiry() {
     choose(&mut game, second, 0, true, &[], 0);
     choose(&mut game, first, 0, false, &[0, 9], 1);
 }
+
+fn splice_hand(game: &mut Game) -> [ObjectId; 2] {
+    let player = PlayerId(1);
+    game.scenario_clear_hand(player);
+    for _ in 0..2 {
+        game.scenario_force_card_in_hand(player, "Lightning Bolt")
+            .unwrap();
+    }
+    game.state
+        .zones
+        .zone_objects(ZoneType::Hand, player)
+        .to_vec()
+        .try_into()
+        .unwrap()
+}
+
+#[test]
+fn splice_copy_keeps_each_clause_and_retargets_without_revealing_again() {
+    use crate::flow::decision::Decision;
+    use crate::state::{
+        ability::GrantKey,
+        game_object::Timestamp,
+        stack_object::{AnnouncedCost, CostGrant, StackObject},
+    };
+
+    // Inject the announcement independently of splice eligibility. Bolt's
+    // inferred target must be independent for every appended text.
+    let (mut game, bolt, ogre, creature, _) = fixture();
+    let card = game.state[bolt].definition_id;
+    let revealed = splice_hand(&mut game);
+    let source = game.announced_spell_mut(ogre).unwrap();
+    source
+        .announced_costs
+        .record(AnnouncedCost::Conspire(CostGrant {
+            source: ogre,
+            key: GrantKey::new(None, Timestamp(1), Some(0)),
+        }));
+    for object in revealed {
+        source.announced_costs.record(AnnouncedCost::Splice {
+            card,
+            revealed: Some(object),
+        });
+    }
+    let a = Target::Player(PlayerId(0));
+    let b = Target::Player(PlayerId(1));
+    source.answers = TargetAnswers {
+        chosen: vec![a, a],
+        clauses: vec![0, 1],
+        divisions: vec![],
+    };
+    let Some(Decision::Retarget { object, .. }) =
+        game.choose_copy_targets(Target::StackSpell(ogre), PlayerId(0), &[], None)
+    else {
+        panic!("copy needs its first target")
+    };
+    let chosen = game.advance_retarget(&object, &[], Some(b), true).unwrap();
+    let Some(Decision::Retarget { object, chosen, .. }) =
+        game.finish_retarget(PlayerId(0), object, chosen, true)
+    else {
+        panic!("copy needs its second target")
+    };
+    let chosen = game
+        .advance_retarget(&object, &chosen, Some(creature), true)
+        .unwrap();
+    assert!(game
+        .finish_retarget(PlayerId(0), object, chosen, true)
+        .is_none());
+    let StackObject::Spell(copy) = game.state.stack_objects.last().unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(
+        copy.announced_costs.spliced().collect::<Vec<_>>(),
+        [(card, None), (card, None)]
+    );
+    assert_eq!(copy.announced_costs.grants().count(), 0);
+    assert_eq!(copy.answers.chosen, [b, creature]);
+    assert_eq!(
+        game.announced_spell(ogre)
+            .unwrap()
+            .announced_costs
+            .grants()
+            .count(),
+        1
+    );
+
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.players[1].life, 17);
+    assert_eq!(game.state.players[0].life, 20);
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.players[0].life, 14);
+}
+
+#[test]
+fn splice_copy_resolves_legal_main_clause_after_appended_target_gains_hexproof() {
+    use crate::state::stack_object::AnnouncedCost;
+    let (mut game, bolt, _, Target::Permanent(creature), _) = fixture() else {
+        unreachable!()
+    };
+    game.resolve_top_of_stack(); // Leave Lightning Bolt on top.
+    let card = game.state[bolt].definition_id;
+    let [revealed, _] = splice_hand(&mut game);
+    let spell = game.announced_spell_mut(bolt).unwrap();
+    spell.announced_costs.record(AnnouncedCost::Splice {
+        card,
+        revealed: Some(revealed),
+    });
+    spell.answers = TargetAnswers {
+        chosen: vec![Target::Player(PlayerId(0)), Target::Permanent(creature)],
+        clauses: vec![0, 1],
+        divisions: vec![],
+    };
+    grant_hexproof(&mut game, creature);
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.players[0].life, 17);
+    assert_eq!(game.state.permanents[creature].as_ref().unwrap().damage, 0);
+}

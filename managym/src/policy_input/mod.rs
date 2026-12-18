@@ -18,6 +18,7 @@ pub(crate) mod slabs;
 pub(crate) mod tests;
 mod words;
 
+use crate::flow::spell_program::SpellProgram;
 use words::{AnswerLabel, AskTerm, TextTerm};
 
 #[cfg(feature = "python")]
@@ -1054,7 +1055,7 @@ impl Projection<'_> {
                         card.definition_id
                     },
                     s.profile,
-                    &card.spell_effects_for_modes(&s.chosen_modes),
+                    &SpellProgram::new(card, &s.chosen_modes, &s.announced_costs).effects(),
                     s.leave_stack,
                 )?;
                 if s.flash_cleanup_sacrifice {

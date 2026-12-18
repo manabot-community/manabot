@@ -3,6 +3,7 @@
 use super::*;
 use crate::agent::ability_description::cost_description;
 use crate::experience::{PooledManaView, SubjectRef};
+use crate::flow::spell_program::SpellProgram;
 use crate::flow::{
     game::{CastChoiceStep, CastChoices},
     payment::CostComponent,
@@ -258,7 +259,12 @@ impl Game {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
                     helped = any_help(&owed);
-                    let requirements = card.target_requirements_for_modes(&targeting.chosen_modes);
+                    let requirements = SpellProgram::new(
+                        card,
+                        &targeting.chosen_modes,
+                        &targeting.cast.announced_costs,
+                    )
+                    .requirements();
                     let completes = targeting.targets.clause + 1 == requirements.len()
                         && targeting.targets.current_count() + 1
                             >= requirements[targeting.targets.clause].max_for(

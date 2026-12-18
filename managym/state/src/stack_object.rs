@@ -40,6 +40,11 @@ pub enum AnnouncedCost {
     },
     Casualty(CostGrant),
     Conspire(CostGrant),
+    Splice {
+        card: CardDefId,
+        #[serde(serialize_with = "crate::game_object::exact")]
+        revealed: Option<ObjectId>,
+    },
 }
 
 /// Choices made during announcement, in order. Ordinary spells allocate nothing.
@@ -191,7 +196,9 @@ impl AnnouncedCosts {
             if count == 0 {
                 return;
             }
-        } else if self.entries().contains(&cost) {
+        } else if !matches!(cost, AnnouncedCost::Splice { revealed: None, .. })
+            && self.entries().contains(&cost)
+        {
             return;
         }
         std::sync::Arc::make_mut(self.0.get_or_insert_with(Default::default)).push(cost);
@@ -213,23 +220,39 @@ impl AnnouncedCosts {
 
     pub fn grants(&self) -> impl Iterator<Item = CostGrant> + '_ {
         self.entries().iter().filter_map(|cost| match cost {
-            AnnouncedCost::Printed { .. } => None,
+            AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { .. } => None,
             AnnouncedCost::Casualty(grant) | AnnouncedCost::Conspire(grant) => Some(*grant),
         })
     }
 
-    /// A copy was never cast, so it cannot trigger either granting ability.
-    pub fn without_grants(&self) -> Self {
-        if self.grants().next().is_none() {
+    pub fn spliced(&self) -> impl DoubleEndedIterator<Item = (CardDefId, Option<ObjectId>)> + '_ {
+        self.entries().iter().filter_map(|entry| match *entry {
+            AnnouncedCost::Splice { card, revealed } => Some((card, revealed)),
+            _ => None,
+        })
+    }
+
+    /// Copies keep appended text in order, including duplicate definitions,
+    /// but neither trigger grants nor keep the original hand cards revealed.
+    pub fn for_copy(&self) -> Self {
+        if self.entries().iter().all(|e| {
+            matches!(
+                e,
+                AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { revealed: None, .. }
+            )
+        }) {
             return self.clone();
         }
-        if self.printed().next().is_none() {
-            return Self::NONE;
-        }
-        let mut result = self.clone();
-        if let Some(entries) = &mut result.0 {
-            std::sync::Arc::make_mut(entries)
-                .retain(|e| matches!(e, AnnouncedCost::Printed { .. }));
+        let mut result = Self::NONE;
+        for entry in self.entries() {
+            match *entry {
+                AnnouncedCost::Printed { .. } => result.record(*entry),
+                AnnouncedCost::Splice { card, .. } => result.record(AnnouncedCost::Splice {
+                    card,
+                    revealed: None,
+                }),
+                AnnouncedCost::Casualty(_) | AnnouncedCost::Conspire(_) => {}
+            }
         }
         result
     }
