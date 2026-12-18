@@ -399,8 +399,7 @@ fn two_generations_copy_only_the_manifested_face() {
                 .entered_face_down
         );
         assert!(managym::cards::content_pack::default_content_pack()
-            .object_row(object)
-            .back_face
+            .transforming_faces(object)
             .is_none());
         for viewer in [PlayerId(0), PlayerId(1)] {
             let view = Observation::for_player(s.game(), viewer);
@@ -653,8 +652,7 @@ fn manifested_cecil_reveals_in_place_between_two_ember_island_copies() {
         let object = s.game().permanent_object(id).unwrap();
         assert_eq!(
             content
-                .object_row(&s.game().state[object])
-                .back_face
+                .transforming_faces(&s.game().state[object])
                 .is_some(),
             !name.is_empty()
         );
