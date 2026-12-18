@@ -10,6 +10,7 @@ use crate::state::{
         AbilityKey, Actor, AdditionalStep, DayNight, Effect, HistoryTurn, KeywordAction,
         PlayerControlDuration, TurnCount, TurnOccurrence,
     },
+    card::{ReplacementEffect, Skipped},
     game_object::{AbilitySource, ObjectId, PlayerId},
     predicate::{CardPredicate, GraveyardArrival},
 };
@@ -1456,6 +1457,14 @@ impl TurnState {
 pub struct NextTurn {
     pub player: PlayerId,
     pub extra: bool,
+}
+
+impl NextTurn {
+    pub(super) fn skipped_by(self, you: PlayerId, effect: &ReplacementEffect) -> bool {
+        matches!(effect, ReplacementEffect::Skip { who, what, .. }
+            if who.includes(you, self.player)
+                && (*what == Skipped::Turn || self.extra && *what == Skipped::ExtraTurn))
+    }
 }
 
 #[cfg(test)]

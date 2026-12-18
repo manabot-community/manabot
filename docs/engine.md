@@ -2798,20 +2798,16 @@ and ability skip effects wrap the same `ReplacementEffect::Skip` in
 }
 ```
 
-When a player would begin an ordinary or extra turn while controlling a tapped
-Time Vault, the engine proposes `ProposedEvent::BeginTurn` at the turn boundary
-(after the previous turn's cleanup step and any expiring `NextTurn` player
-control end) and offers `Decision::OrderReplacement` with Time Vault and
-`Action::Decline`. Declining proceeds into that turn with Time Vault still
-tapped. Choosing Time Vault skips the turn — no beginning step, turn-counter
-increment, or scheduled turn effects (`ExtraTurn.during`,
-`PlayerControlDuration::NextTurn`) occur (CR 500.11, 614.10a) — and queues
-`Untap { what: This }` bound to that exact permanent (`ObjectId`, CR 400.7) to
-run in FIFO order as the first thing that happens in the next turn that
-actually occurs (CR 614.10b), before any `ExtraTurn.during` effects or untap
-step actions. If multiple turns are skipped in a row, all queued actions wait
-for the first unskipped turn; if that permanent has left the battlefield or is
-already untapped by then, the untap does nothing.
+After cleanup and expiring player control end, a tapped Time Vault offers its
+controller a choice before each ordinary or extra turn (`ProposedEvent::BeginTurn`).
+Declining starts the turn with the Vault tapped. Accepting skips the turn
+without advancing turn counters, running `ExtraTurn.during`, or starting
+`PlayerControlDuration::NextTurn` (CR 614.10a).
+
+The next turn that actually begins runs queued `then` actions in skip order,
+before extra-turn instructions or untap step actions (CR 614.10b). Each untap
+uses the original Vault's `ObjectId` (CR 400.7) and does nothing if that
+permanent has left the battlefield or is already untapped.
 
 A skipped step, phase, or turn never begins: no turn-based actions,
 beginning-of-step triggers, or priority windows occur in it (CR 500.11). On turn
@@ -2828,16 +2824,11 @@ precombat main phase (`step_after_passes` reports `PRECOMBAT_MAIN_STEP`).
   well.
 - `{"Step": "Combat"}` skips only the beginning-of-combat step; use
   `"CombatPhases"` to skip entire combat phases.
-- When multiple turn skips apply to the same proposed turn, the affected player
-  chooses through `Decision::OrderReplacement` (CR 616.1, 614.6). `Action::Decline`
-  is offered only when every applicable candidate is optional (declining declines
-  all optional candidates for that proposed turn in one step). If a tapped Time
-  Vault competes with a mandatory `"Turn"` skip record from Ral Zarek, Guest
-  Lecturer or an `"ExtraTurn"` skip from Trouble in Pairs, only the replacement
-  choices appear (no `Decline`): choosing Time Vault untaps it and preserves the
-  mandatory `"Turn"` record for a later turn; choosing Ral Zarek's record spends
-  it and leaves Time Vault tapped. With two tapped Time Vaults, both remain
-  distinct choices alongside `Decline` so the player chooses which Vault untaps.
+- The affected player chooses among competing skips through
+  `Decision::OrderReplacement` (CR 616.1, 614.6). Each tapped Vault is a
+  separate choice. `Decline` passes on all skips for this turn and appears
+  only when all are optional. Choosing a Vault or Trouble in Pairs over Ral
+  Zarek's mandatory skip preserves Ral's record for a later turn.
 
 [Time Vault](../managym/cards/data/lea.json) · [Necrodominance](../managym/cards/data/mh3.json) · [Trouble in Pairs](../managym/cards/data/mkc.json) · [Empty City Ruse](../managym/cards/data/ptk.json) · [Ral Zarek, Guest Lecturer](../managym/cards/data/sos.json)
 
@@ -2869,7 +2860,7 @@ cards from a mill 2.
 | `ProposedEvent::CreateTokens` | Equal `MultiplyTokens` candidates. | Every eligible candidate must be `MultiplyTokens`, `AddTokens`, or a mandatory `ReplaceTokenCreation` naming a registered token; keyed on `multiplier.max(0)`. `AddTokens` and `ReplaceTokenCreation` never fold. |
 | `ProposedEvent::CounterChange`, battlefield `ProposedEvent::ZoneMove` | Equal `ModifyCounters` candidates (on entry, after non-counter entry replacements finish per CR 616.1g). | Every eligible candidate must be `ModifyCounters`; keyed on `(multiplier, additional)` when one counter kind is affected. On `CounterChange` from a cost or turn action, round 1 still folds equal `effects_only: false` copies: applying one marks the event replaced so round 2 collects any newly applicable `effects_only: true` replacement (such as Doubling Season) alongside the remaining copy. On a `ZoneMove` placing more than one positive counter kind, `kind: Option<CounterKind>` joins the key so a wildcard modifier (`kind: None`) stays separate from a single-kind modifier (`kind: Some(k)`). |
 | `ProposedEvent::Mill` | Equal `ModifyMill` candidates. | Every eligible candidate must be `ModifyMill`; keyed on `(multiplier, additional)`. |
-| `ProposedEvent::BeginTurn` | Equal mandatory plain `Skip` kinds (`Skipped::Turn` or `Skipped::ExtraTurn` with `optional: false` and empty `then`). | Every eligible candidate must be `Skip`; keyed on `Skipped` only for mandatory plain skips, so multiple mandatory turn-skip records or multiple mandatory extra-turn skips present one choice per kind, while optional skips or skips with `then` effects (such as multiple tapped Time Vaults) never fold together. |
+| `ProposedEvent::BeginTurn` | Mandatory skips of the same kind (`Turn` or `ExtraTurn`) with empty `then`. | Optional skips and skips with follow-up effects remain distinct. |
 
 Distinct parameters (such as `+1` with `+2`, or `*2` with `*3`) and all other
 replacement variants stay unfolded. Differential conformance inspects every raw

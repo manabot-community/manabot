@@ -17,7 +17,7 @@
 
 use crate::{
     experience::PresentationRule,
-    flow::{game::Game, resolution::TargetingSource},
+    flow::{game::Game, resolution::TargetingSource, turn::NextTurn},
     state::{
         ability::DamageKind,
         card::{
@@ -585,20 +585,13 @@ impl Game {
             .sum()
     }
 
-    pub(super) fn spend_turn_skip_record(&mut self, player: PlayerId, timestamp: Timestamp) {
+    pub(super) fn spend_turn_skip_record(&mut self, next: NextTurn, timestamp: Timestamp) {
         // A single resolution can give both players records with the same timestamp.
         self.state.effects.retain(|record| {
             record.timestamp != timestamp
-                || !(0..2).map(PlayerId).any(|you| {
-                    record.affects_player(you)
-                        && matches!(
-                            &record.modification,
-                            Modification::Replacement(effect) if matches!(
-                                effect.as_ref(),
-                                ReplacementEffect::Skip { who, .. } if who.includes(you, player)
-                            )
-                        )
-                })
+                || !matches!(&record.modification, Modification::Replacement(effect)
+                    if (0..2).map(PlayerId).any(|you|
+                        record.affects_player(you) && next.skipped_by(you, effect)))
         });
     }
 

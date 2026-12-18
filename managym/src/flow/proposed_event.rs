@@ -2999,7 +2999,7 @@ impl Game {
                 if let ProposedEvent::BeginTurn(next) = event {
                     self.commit_skipped_turn();
                     if let Some(timestamp) = pending.applied.last().and_then(|id| id.effect) {
-                        self.spend_turn_skip_record(next.player, timestamp);
+                        self.spend_turn_skip_record(*next, timestamp);
                     }
                 }
                 results.push(EventResult::default());
@@ -4774,14 +4774,8 @@ impl Game {
         })
     }
 
-    pub(super) fn turn_skip_replacements(&self, next: NextTurn) -> Vec<ReplacementCandidate> {
-        let applies = |_, you, effect: &ReplacementEffect| {
-            matches!(
-                effect,
-                ReplacementEffect::Skip { who, what, .. } if who.includes(you, next.player)
-                    && (*what == Skipped::Turn || next.extra && *what == Skipped::ExtraTurn)
-            )
-        };
+    fn turn_skip_replacements(&self, next: NextTurn) -> Vec<ReplacementCandidate> {
+        let applies = |_, you, effect: &ReplacementEffect| next.skipped_by(you, effect);
         let mut skips: Vec<_> = self.matching_replacements(None, applies).collect();
         for you in [PlayerId(0), PlayerId(1)] {
             skips.extend(matching_records(

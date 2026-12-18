@@ -16,9 +16,9 @@ use crate::{
         turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
     },
     state::{
-        ability::TurnStep,
+        ability::{Effect, TurnStep},
         card::Skipped,
-        game_object::{PermanentId, PlayerId},
+        game_object::{AbilitySource, PermanentId, PlayerId},
         permanent::CounterKind,
         zone::ZoneType,
     },
@@ -289,10 +289,9 @@ impl Game {
         if self.state.turn.cleanup_priority {
             // CR 514.3a: repeat cleanup after its priority round finishes.
             self.state.repeat_cleanup_step();
+        } else if step == StepKind::Cleanup {
+            return self.resolve_turn_boundary();
         } else {
-            if step == StepKind::Cleanup && self.resolve_turn_boundary() {
-                return self.suspended_decision_action_space();
-            }
             self.advance_to_next_step();
         }
 
@@ -312,33 +311,32 @@ impl Game {
 
     /// CR 616.1. Leave the turn queued while its player chooses a replacement.
     /// Resume at the end of cleanup after the batch commits the chosen skip.
-    fn resolve_turn_boundary(&mut self) -> bool {
+    fn resolve_turn_boundary(&mut self) -> Option<ActionSpace> {
         if !self.state.turn.player_controls.is_empty() {
             self.state.end_cleanup_control_interval();
         }
         let printed = self.may_have_board_feature(BoardFeature::Skip)
             && self.with_layer_board(|board| board.arithmetic.skip_replacements);
-        if !printed && !self.state.effects.has_replacement() {
-            return false;
-        }
-        loop {
-            let next = self.state.turn.peek_next_turn();
-            if !next.extra && !printed && !self.has_turn_skip_choice() {
+        if !printed {
+            if !self.state.effects.has_replacement() {
+                self.advance_to_next_step();
+                return None;
+            }
+            if self.state.turn.extra_turns.is_empty() && !self.has_turn_skip_choice() {
                 self.skip_ordinary_turns();
-                return false;
-            }
-            if self.turn_skip_replacements(next).is_empty() {
-                return false;
-            }
-            let mut frame = EffectFrame::new(next.player, Vec::new());
-            frame.batch =
-                Some(self.event_batch(EventBinding::None, [ProposedEvent::BeginTurn(next)]));
-            frame.completion = FrameCompletion::Continue;
-            self.run_frame(frame);
-            if self.state.suspended_decision.is_some() {
-                return true;
+                self.advance_to_next_step();
+                return None;
             }
         }
+
+        // An unreplaced proposal advances the step at commit. A skip leaves
+        // cleanup in place for the next proposal.
+        let next = self.state.turn.peek_next_turn();
+        let mut frame = EffectFrame::new(next.player, Vec::new());
+        frame.batch = Some(self.event_batch(EventBinding::None, [ProposedEvent::BeginTurn(next)]));
+        frame.completion = FrameCompletion::Continue;
+        self.run_frame(frame);
+        self.suspended_decision_action_space()
     }
 
     pub(super) fn commit_skipped_turn(&mut self) {
@@ -365,9 +363,6 @@ impl Game {
 
     /// Count once and retire in bulk so a chain of mandatory skips stays linear.
     fn skip_ordinary_turns(&mut self) {
-        if !self.state.effects.has_replacement() {
-            return;
-        }
         let seats = [PlayerId(0), PlayerId(1)];
         let owed = seats.map(|player| self.turn_skip_records(player));
         let mut remaining = owed;
@@ -422,8 +417,8 @@ impl Game {
     fn run_turn_instructions(
         &mut self,
         player: PlayerId,
-        source: Option<crate::state::game_object::AbilitySource>,
-        effects: Vec<crate::state::ability::Effect>,
+        source: Option<AbilitySource>,
+        effects: Vec<Effect>,
     ) {
         let mut frame = EffectFrame::new(player, effects);
         frame.source_identity = source;
@@ -450,10 +445,7 @@ impl Game {
         // turn. The first actual step need not be the untap step.
         if let Some(actions) = self.state.take_skipped_turn_actions() {
             for action in *actions {
-                let source = crate::state::game_object::AbilitySource::new(
-                    action.source,
-                    Some(action.source),
-                );
+                let source = AbilitySource::exact(action.source);
                 self.run_turn_instructions(action.controller, Some(source), action.effects);
             }
         }
