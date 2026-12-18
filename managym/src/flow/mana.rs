@@ -8290,7 +8290,11 @@ impl Game {
     /// CR 602.2b, 601.2b, 601.2f–h: with no enclosing bill, the split
     /// happens after the fee and cannot help pay it. The model has already
     /// reserved the producer, so independent taps fund every X from one total.
-    fn fixed_mana_x_supply(&self, player: PlayerId, model: &PaymentModel<'_>) -> Option<u16> {
+    fn fixed_mana_x_range(
+        &self,
+        player: PlayerId,
+        model: &PaymentModel<'_>,
+    ) -> Option<std::ops::RangeInclusive<usize>> {
         let caller = self.state.suspended_decision.as_ref()?;
         let Decision::ManaUpfront {
             permanent,
@@ -8344,7 +8348,13 @@ impl Game {
             return None;
         }
         let supply = model.fixed_total(&self.pooled_mana(player));
-        (!mana_has_classes(&supply)).then_some(supply.total())
+        if mana_has_classes(&supply) {
+            return None;
+        }
+        // As in mana_x_cost, the entire fee must fit in a u8.
+        let budget = supply.total().min(u16::from(u8::MAX)) as u8;
+        let max = budget.checked_div(activation.mana_cost.x)?;
+        Some(usize::from(ability.x_min)..=usize::from(max))
     }
 
     pub(super) fn mana_x_actions(&self, player: PlayerId) -> Vec<Action> {
@@ -8352,22 +8362,20 @@ impl Game {
         let Some(coupled) = &model.coupled else {
             return Vec::new();
         };
-        let supply = self.fixed_mana_x_supply(player, &model);
-        let obligations = LazyCell::new(|| self.payment_obligations_for(player, &model));
+        let action = |mode| Action::ChooseMode { player, mode };
+        if let Some(modes) = self.fixed_mana_x_range(player, &model) {
+            return modes.map(action).collect();
+        }
+        let obligations = self.payment_obligations_for(player, &model);
         self.mana_x_range(player, &model)
             .filter(|&mode| {
-                if let Some(supply) = supply {
-                    return self
-                        .mana_x_cost(mode)
-                        .is_some_and(|cost| u16::from(cost.mana_value) <= supply);
-                }
                 coupled.payable_after(
                     self.pooled_mana(player),
-                    (*obligations).clone(),
+                    obligations.clone(),
                     PaymentCandidate::Mode(mode),
                 )
             })
-            .map(|mode| Action::ChooseMode { player, mode })
+            .map(action)
             .collect()
     }
 
