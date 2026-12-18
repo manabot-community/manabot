@@ -3646,7 +3646,7 @@ fn coupled_delve_colors() {
                     None,
                     PAYER,
                     [exact.affected_permanent(teval).unwrap()],
-                    Modification::pump(0, 0),
+                    Modification::AddTypes(vec![]),
                     EffectDuration::Indefinite,
                 );
                 let before = game.payment_cache.borrow().coupled.states;
@@ -3739,5 +3739,94 @@ fn coupled_delve_colors_can_open_after_a_tap() {
             "{cost}"
         );
         assert!(game.payment_cache.borrow().coupled.states > 0);
+    }
+}
+
+#[test]
+fn coupled_fixed_colors_match_exact_search() {
+    use crate::state::player::PlayerConfig;
+    let spell_name = "Ovika, Enigma Goliath";
+    for (land, opponent, delve) in [
+        ("Overgrown Tomb", "Forest", true),
+        ("Golgari Guildgate", "Forest", true),
+        ("Forest", "Golgari Guildgate", true),
+        ("Ancient Tomb", "Forest", true),
+        ("Forest", "Ancient Tomb", true),
+        ("Forest", "Forest", false),
+    ] {
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new(
+                    "payer",
+                    [
+                        ("Plains".into(), 36),
+                        (land.into(), 1),
+                        ("Teval, Arbiter of Virtue".into(), 1),
+                        ("Air Nomad Legacy".into(), 1),
+                        ("Ozai, the Phoenix King".into(), 1),
+                        (spell_name.into(), 1),
+                    ]
+                    .into(),
+                ),
+                PlayerConfig::new("opponent", [(opponent.into(), 40)].into()),
+            ],
+            7,
+            false,
+        );
+        game.keep_opening_hands();
+        let spell = only_card_in_main(&mut game, PAYER, spell_name);
+        if delve {
+            put(&mut game, "Teval, Arbiter of Virtue");
+            put_in_graveyard(&mut game, "Plains");
+        }
+        put(&mut game, "Air Nomad Legacy");
+        let ozai = put(&mut game, "Ozai, the Phoenix King");
+        put(&mut game, land);
+        game.scenario_force_battlefield(PlayerId(1), opponent, true)
+            .unwrap();
+        game.create_token("token.treasure", PAYER).unwrap();
+        game.state
+            .mana_pool_mut(PAYER)
+            .add(&Mana::parse("CCCCC"), None);
+        game.apply_continuous(
+            None,
+            PAYER,
+            [game.affected_permanent(ozai).unwrap()],
+            Modification::pump(1, 1),
+            EffectDuration::Indefinite,
+        );
+        for payable in [false, true] {
+            if payable {
+                game.state.mana_pool_mut(PAYER).add(&Mana::parse("U"), None);
+            }
+            let mut exact = game.clone();
+            exact.apply_continuous(
+                None,
+                PAYER,
+                [exact.affected_permanent(ozai).unwrap()],
+                Modification::AddTypes(vec![]),
+                EffectDuration::Indefinite,
+            );
+            let before = game.payment_cache.borrow().coupled.states;
+            game.scenario_refresh_priority().unwrap();
+            exact.scenario_refresh_priority().unwrap();
+            assert_eq!(game.action_space(), exact.action_space());
+            assert_eq!(
+                cast_offer(&game, spell).is_some(),
+                payable,
+                "{land} {opponent}"
+            );
+            if !payable {
+                assert!(
+                    exact.payment_cache.borrow().coupled.states > 0,
+                    "{land} {opponent}"
+                );
+                assert_eq!(
+                    game.payment_cache.borrow().coupled.states,
+                    before,
+                    "{land} {opponent}"
+                );
+            }
+        }
     }
 }
