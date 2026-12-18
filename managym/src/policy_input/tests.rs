@@ -3959,6 +3959,42 @@ fn true_name_nemesis_chosen_player_is_an_answer_edge_to_that_seat() {
 }
 
 #[test]
+fn hexdrinker_keeps_level_counters_under_dress_down_in_both_layouts() {
+    use crate::state::card::SourceQuality;
+
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Hexdrinker", "Dress Down"]);
+    let snake = game
+        .scenario_force_battlefield(player, "Hexdrinker", true)
+        .unwrap();
+    game.change_counters(snake, CounterKind::Level, 8);
+    let counters = program(&(CounterKind::Level, 8)).unwrap();
+    let protection = program(&StaticAbility::Protection(SourceQuality::Everything)).unwrap();
+
+    for suppressed in [false, true] {
+        if suppressed {
+            game.scenario_force_battlefield(player, "Dress Down", true)
+                .unwrap();
+        }
+        game.refresh_priority_actions(player);
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            let node = input
+                .nodes
+                .iter()
+                .find(|node| node.programs.contains(&counters))
+                .expect("eight level counters");
+            let NodeData::Object(row) = &node.data else {
+                panic!("expected a permanent");
+            };
+            let body = if suppressed { (2, 1) } else { (6, 6) };
+            assert_eq!((row.power, row.toughness), body);
+            assert_eq!(node.programs.contains(&protection), !suppressed);
+        }
+    }
+}
+
+#[test]
 fn a_counter_put_this_turn_is_a_input_program_on_the_permanent() {
     let mut game = priority_fixture(&["Gray Ogre"]);
     let ogre = game
@@ -9570,4 +9606,172 @@ fn fastbond_projects_the_next_land_play_in_both_payment_modes() {
         game.state.deterministic_hash()
     });
     assert_eq!(manual, auto);
+}
+
+#[test]
+fn fading_wave_replays_the_cost_and_public_exile_link() {
+    let me = PlayerId(0);
+    let mut game = priority_fixture(&["Parallax Wave", "Gray Ogre", "Hill Giant"]);
+    let wave = game
+        .scenario_force_battlefield(me, "Parallax Wave", true)
+        .unwrap();
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    game.scenario_force_battlefield(me, "Hill Giant", true)
+        .unwrap();
+    game.change_counters(wave, CounterKind::Fade, 5);
+    game.scenario_refresh_priority().unwrap();
+    let mut replay = game.clone();
+    replay_choice(
+        &mut game,
+        &mut replay,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == wave),
+    );
+    replay_choice(
+        &mut game,
+        &mut replay,
+        |a| matches!(a, Action::ChooseTarget {target: Target::Permanent(id), ..} if *id == ogre),
+    );
+    replay_resolution(&mut game, &mut replay);
+    let pack = default_content_pack();
+    let id = pack.definition_id("Parallax Wave").unwrap();
+    assert_eq!(game.state_digest_over(pack), replay.state_digest_over(pack));
+    let printed = definition_tokens_unchecked(pack.definition(id).unwrap(), pack).unwrap();
+    assert!(printed.contains(&variant("StaticAbility::Fading")));
+    check_views(&game, |input| {
+        let mut links = answers(input, "exiled_object");
+        let link = links.next().unwrap();
+        assert!(links.next().is_none());
+        let source = &input.nodes[link.source];
+        assert_eq!(source.definition, Some(id.0));
+        assert!(source
+            .programs
+            .contains(&program(&(CounterKind::Fade, 4)).unwrap()));
+        assert_eq!(
+            input.nodes[link.target].definition,
+            Some(pack.definition_id("Gray Ogre").unwrap().0)
+        );
+    });
+}
+
+#[test]
+fn ravenous_amulet_projects_soul_counters_after_sacrifice() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Ravenous Amulet"]);
+    let amulet = game
+        .scenario_force_battlefield(player, "Ravenous Amulet", true)
+        .unwrap();
+    let source = game.permanent_object(amulet).unwrap();
+    *game.state.mana_pool_mut(player) = Mana::parse("4").into();
+    for count in [1, 3] {
+        let mut branch = game.clone();
+        branch.change_counters(amulet, CounterKind::Soul, count);
+        branch.refresh_priority_actions(player);
+        step_offer(
+            &mut branch,
+            |a| matches!(a, Action::ActivateAbility { permanent, ability_index: 1, .. } if *permanent == amulet),
+        );
+        assert!(branch.state.permanent_of(source).is_none());
+        let soul = program(&(CounterKind::Soul, count)).unwrap();
+        check_views(&branch, |input| {
+            assert!(input
+                .nodes
+                .iter()
+                .any(|node| matches!(node.data, NodeData::Effect(_))
+                    && node.programs.contains(&soul)));
+        });
+    }
+}
+
+#[test]
+fn fading_wire_replays_last_known_count_and_ordered_picks() {
+    use crate::agent::env::Env;
+    let opponent = PlayerId(1);
+    let lands = ["Island", "Mountain", "Swamp", "Forest"];
+    let mut game = priority_fixture(&["Tangle Wire", "Mountain", "Swamp", "Forest"]);
+    let wire = game
+        .scenario_force_battlefield(PlayerId(0), "Tangle Wire", true)
+        .unwrap();
+    let source = game.permanent_object(wire).unwrap();
+    let pool = lands.map(|name| {
+        game.scenario_force_battlefield(opponent, name, true)
+            .unwrap()
+    });
+    game.scenario_refresh_priority().unwrap();
+    for _ in 0..30 {
+        if !game.state.stack_objects.is_empty() {
+            break;
+        }
+        step_offer(&mut game, pass_priority);
+    }
+    assert_eq!(game.state.stack_objects.len(), 1);
+    for count in [1, 3] {
+        let mut branch = game.clone();
+        branch.change_counters(wire, CounterKind::Fade, count);
+        let fade = program(&(CounterKind::Fade, count)).unwrap();
+        check_views(&branch, |input| {
+            assert!(input
+                .nodes
+                .iter()
+                .any(|node| matches!(node.data, NodeData::Object(_))
+                    && node.programs.contains(&fade)));
+        });
+        branch.move_object(source, ZoneType::Graveyard);
+        branch.scenario_refresh_priority().unwrap();
+        check_views(&branch, |input| {
+            assert!(input
+                .nodes
+                .iter()
+                .any(|node| matches!(node.data, NodeData::Effect(_))
+                    && node.programs.contains(&fade)));
+        });
+        let mut env = Env::new(161, false, false);
+        env.game = Some(branch.clone());
+        let mut cold = env.snapshot().unwrap().restore(Default::default()).unwrap();
+        let replay = cold.fixture_game_mut();
+        replay_resolution(&mut branch, replay);
+        for i in 0..count as usize {
+            let expected = pool[i..]
+                .iter()
+                .map(|&id| branch.permanent_object(id).unwrap())
+                .collect::<Vec<_>>();
+            let space = branch.action_space().unwrap();
+            assert_eq!(space.player, Some(opponent));
+            assert_eq!(
+                space.actions,
+                expected
+                    .iter()
+                    .map(|&object| Action::SelectCard {
+                        player: opponent,
+                        object
+                    })
+                    .collect::<Vec<_>>()
+            );
+            check_views(&branch, |input| {
+                if input.viewer == opponent {
+                    assert!(offers(input)
+                        .map(|edge| input.nodes[edge.target].definition)
+                        .eq(expected
+                            .iter()
+                            .map(|&obj| Some(branch.state[obj].definition_id.0))));
+                }
+            });
+            replay_choice(
+                &mut branch,
+                replay,
+                |a| matches!(a, Action::SelectCard {object, ..} if *object == expected[0]),
+            );
+        }
+        for (i, id) in pool.iter().enumerate() {
+            assert_eq!(
+                branch.state.permanents[*id].as_ref().unwrap().tapped,
+                i < count as usize
+            );
+        }
+        assert_eq!(
+            branch.state_digest_over(default_content_pack()),
+            cold.state_digest().unwrap()
+        );
+    }
 }

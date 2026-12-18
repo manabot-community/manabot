@@ -175,6 +175,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CostModification(_)
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
+        | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
         | StaticAbility::RevealLibraryTop
         | StaticAbility::LookAtLibraryTop

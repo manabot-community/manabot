@@ -3457,7 +3457,15 @@ fn modal_activation_discount_applies_to_the_required_pair() {
 fn rockets_bounds_nested_filters_and_replays_large_splits() {
     use crate::decision::Command;
     let player = PlayerId(0);
-    for (copies, lands) in [(2, 2), (1, 12)] {
+    for (copies, lands, floating) in [
+        (2, 2, false),
+        (1, 0, false),
+        (1, 2, true),
+        (1, 4, false),
+        (1, 8, false),
+        (1, 16, false),
+        (1, 12, false),
+    ] {
         let mut env = Env::new(351, false, false);
         env.reset(vec![
             PlayerConfig::new(
@@ -3482,7 +3490,18 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
             game.scenario_force_battlefield(player, "Mountain", true)
                 .unwrap();
         }
+        let max_x = if floating {
+            let tapped = game
+                .scenario_force_battlefield(player, "Mountain", true)
+                .unwrap();
+            assert!(game.tap_permanent(tapped, false));
+            *game.state.mana_pool_mut(player) = Mana::parse("UU").into();
+            lands + 2
+        } else {
+            lands
+        };
         game.scenario_refresh_priority().unwrap();
+        let models = game.payment_cache.borrow().coupled.source_models;
         let before = game.payment_cache.borrow().coupled.searches;
         step_action(
             game,
@@ -3495,12 +3514,20 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
         .unwrap();
         let searches = game.payment_cache.borrow().coupled.searches - before;
         assert!(searches <= lands + 5, "{searches} searches");
+        if copies == 1 {
+            let built = game.payment_cache.borrow().coupled.source_models - models;
+            assert!(built <= 1, "{lands} lands built {built} models");
+        }
         let mode = |mode| Action::ChooseMode { player, mode };
         assert_eq!(
             game.action_space().unwrap().actions,
-            (0..=lands).map(mode).collect::<Vec<_>>()
+            (0..=max_x).map(mode).collect::<Vec<_>>()
         );
-        for invalid in [lands + 1, 256] {
+        for x in 0..=max_x {
+            assert!(game.can_announce_mana_x(player, x));
+        }
+        for invalid in [max_x + 1, 256] {
+            assert!(!game.can_announce_mana_x(player, invalid));
             assert!(game.execute_decision_action(&mode(invalid)).is_err());
         }
         if copies == 2 {
@@ -3518,6 +3545,9 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
                 game.action_space().unwrap().actions,
                 vec![mode(0), mode(1), mode(2)]
             );
+            continue;
+        }
+        if lands != 12 {
             continue;
         }
         let replay = |env: &mut Env, action| {

@@ -1240,7 +1240,7 @@ a strict JSON serialization of `managym-state`'s types:
   the engine.
 - **Strict validation and canonical formatting.** Unknown fields, duplicate
   keys, invalid mana strings, mismatched `<set>.` key prefixes, invalid CDAs,
-  and manually duplicated Ward/Vanishing triggers fail `cargo check -p managym-cards`
+  and manually duplicated Ward/Vanishing/Fading triggers fail `cargo check -p managym-cards`
   with the file, card key, and JSON path. Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
   from `managym/` to rewrite edited data files in canonical key and card order.
 - **Catalog invariants (`--test catalog`).** [`definitions.rs`](../managym/cards/tests/cards/definitions.rs)
@@ -3097,6 +3097,15 @@ control, without using the stack (CR 610.3). Entry choices can pause resolution.
 Both viewers see `Player.monarch` across forks, replay and sampled worlds.
 Observation JSON and Experience v1 omit false values, and older captures
 default to false. Games without a monarch keep their existing state digests.
+
+### Fading
+
+Add `{"Fading": N}` to `statics` ([CR 702.32a](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
+The permanent enters with N fade counters. At the beginning of its controller’s
+upkeep, the generated trigger removes one fade counter. Removing the last
+counter leaves the permanent in play. Only a failed removal by this trigger
+causes a sacrifice. See [Parallax Wave and Tangle Wire](../managym/cards/data/nem.json)
+for a cost that spends fade counters and a trigger that counts them on resolution.
 
 ### Play permissions
 
