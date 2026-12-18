@@ -190,6 +190,7 @@
     "types": ["Instant"],
     "spell_effects": {
       "Modes": {
+        "min": 1,
         "modes": [
           [
             {
@@ -219,7 +220,7 @@
             {
               "effect": "TargetClause",
               "requirement": {
-                "spec": {"players": "AnyPlayer", "zones": ["Battlefield"], "card_type": "Creature"},
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
                 "min": 1,
                 "max": 1
               },

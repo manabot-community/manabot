@@ -2481,4 +2481,14 @@ fn ghost_vacuum_exiles_graveyard_cards_then_returns_the_creatures_as_flying_one_
     let view = s.game().characteristics(spirit);
     assert_eq!(view.pt(), (1, 1));
     assert!(view.has_subtype("Spirit") && view.is_creature());
+    assert_eq!(
+        crate::support::inspect::counters_of(
+            &s,
+            spirit,
+            managym::state::permanent::CounterKind::Flying
+        ),
+        1
+    );
+    assert!(crate::support::inspect::keywords(&s, spirit).has(managym::state::card::Keyword::Flying));
+    assert_eq!(zone_of(&s, plains), Some(ZoneType::Graveyard));
 }

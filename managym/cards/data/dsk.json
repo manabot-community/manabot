@@ -450,19 +450,8 @@
               "predicate": {"card_type": "Creature"}
             },
             "to": "Battlefield",
-            "with_counters": [{"kind": "flying"}]
-          },
-          {
-            "effect": "ApplyContinuous",
-            "affected": "Moved",
-            "modification": {"SetBasePt": {"power": 1, "toughness": 1}},
-            "duration": "Indefinite"
-          },
-          {
-            "effect": "ApplyContinuous",
-            "affected": "Moved",
-            "modification": {"AddSubtypes": ["Spirit"]},
-            "duration": "Indefinite"
+            "with_counters": [{"kind": "flying"}],
+            "entry_modifications": [{"SetBasePt": {"power": 1, "toughness": 1}}, {"AddSubtypes": ["Spirit"]}]
           }
         ]
       }

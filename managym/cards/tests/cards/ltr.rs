@@ -1469,3 +1469,27 @@ fn flame_of_anor_keeps_two_modes_if_wizard_leaves_in_response() {
     assert_eq!(zone_of(&s, artifact_card), Some(ZoneType::Graveyard));
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+/// CR 700.2, 115.1a: Flame of Anor must choose a bullet (no Decline at zero
+/// bullets), and its damage bullet targets creatures only.
+#[test]
+fn flame_of_anor_must_choose_a_bullet_and_its_damage_bullet_never_targets_players() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::has_action,
+        play::choose_mode,
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Flame of Anor", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Flame of Anor");
+    crate::support::play::cast_card(&mut s, card);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
+    choose_mode(&mut s, 2);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(!s.choose_target(Target::Player(PlayerId(0))));
+    assert!(!s.choose_target(Target::Player(PlayerId(1))));
+}

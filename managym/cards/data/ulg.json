@@ -71,13 +71,7 @@
     "types": ["Instant"],
     "spell_effects": [
       {"effect": "DrawCards", "count": 2},
-      {
-        "effect": "SelectCards",
-        "from": {"Zone": "Hand"},
-        "min": 2,
-        "max": 2,
-        "effects": [{"effect": "DiscardCards", "what": "Selected"}]
-      },
+      {"effect": "Discard", "count": 2},
       {
         "effect": "SelectCards",
         "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},

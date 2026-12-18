@@ -957,3 +957,33 @@ fn thassas_oracle_wins_when_devotion_reaches_the_library_size_and_not_otherwise(
         assert_eq!(s.game().is_game_over(), wins, "library {keep}");
     }
 }
+
+/// CR 608.2d: declining to put a looked-at card on top still puts the rest on
+/// the bottom, so none of the X looked-at cards stays on top.
+#[test]
+fn thassas_oracle_declining_sends_every_looked_at_card_to_the_bottom() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, shorten_library},
+        inspect::{library, now},
+        play::{cast_card, choose, pass_until, resolve_top, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_setup(&["Thassa's Oracle"]);
+    let oracle = move_to_hand(&mut s, "Thassa's Oracle");
+    shorten_library(&mut s, 0, 6);
+    let before = library(&s, 0);
+    let (looked, kept) = (before[4..].to_vec(), before[3]);
+    cast_card(&mut s, oracle);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    let after = library(&s, 0);
+    assert_eq!(after.len(), 6);
+    assert_eq!(*after.last().unwrap(), now(&s, kept));
+    let bottom: Vec<_> = after[..2].iter().copied().collect();
+    for card in looked {
+        assert!(bottom.contains(&now(&s, card)));
+    }
+}

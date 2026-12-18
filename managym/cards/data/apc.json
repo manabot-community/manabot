@@ -58,7 +58,7 @@
             {
               "effect": "LoseLife",
               "player": "You",
-              "amount": {"value": "Property", "of": "Moved", "property": "ManaValue"}
+              "amount": {"value": "Property", "of": "Target", "property": "ManaValue"}
             }
           ],
           "text_box": "Return target creature card from your graveyard to the battlefield. You lose life equal to its mana value."
