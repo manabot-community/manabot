@@ -6,6 +6,7 @@
 - Rebuild `managym/_managym*.so` atomically via `uv run python scripts/build_managym_extension.py` (avoids macOS codesign `SIGKILL`).
 - Check Python bindings without linking via `cargo check -p managym --features python` (maturin supplies macOS Python linker flags).
 - Validate Rust in debug (`cargo nextest run --profile ci --ignore-default-filter`); `-j` is test threads, not build jobs.
+- Run `cargo fmt --all -- --check` before publishing.
 - Match Cargo package selection in local release benchmarks: workspace defaults enable `fixtures`, whereas `-p managym` uses package defaults.
 
 ## Decisions, replay, and observations
@@ -33,7 +34,7 @@
 
 ## State, identity, and performance
 
-- Box cold fields (`Option<Box<...>>`) for `size_of` ceilings, never hot tables like `ZoneManager.slots`.
+- Box cold fields (`Option<Box<...>>`) for `size_of` ceilings such as those in `flow/game.rs`, and box large `thread_local!` caches for Linux `dlopen` TLS. Keep hot tables such as `ZoneManager.slots` inline.
 - Hold `ObjectId` for targets/events and `CardId` for ownership/"that card"; facts cross zone changes only via a `CarryOver` field citing CR 400.7, never hand-copied.
 - Use dense `CardDefId`s in hot loops; key external hashes, fixtures, receipts, and replay/model boundaries by stable card key + definitions.
 - Route `flow/` moves through `LatestAppearance` (`move_appearance`/`move_object_with_entry`), cessation through `cease_object` (LKI), and quiet transitions (meld) through `capture_object_move`.
