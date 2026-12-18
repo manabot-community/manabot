@@ -9876,6 +9876,25 @@ pub(crate) fn assert_public_vote(game: &Game, voter: PlayerId, object: ObjectId)
     }
 }
 
+pub(crate) fn check_oath_decision(game: &Game, actor: PlayerId, choices: usize) {
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        for frames in [false, true] {
+            let input = project_for_player(game, viewer, 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(
+                offers(&input).count(),
+                if viewer == actor { choices } else { 0 }
+            );
+            assert!(!input.nodes.iter().any(|node| {
+                matches!(&node.data, NodeData::Object(row) if row.zone == ZoneType::Library as i32 + 1)
+                    && node.definition.is_some()
+            }));
+        }
+    }
+}
+
 #[test]
 fn splice_policy_follows_private_picks_and_public_clauses() {
     let player = PlayerId(0);
@@ -9941,6 +9960,91 @@ fn splice_policy_follows_private_picks_and_public_clauses() {
                 &mut replay,
                 |a| matches!(a, Action::ChooseTarget {target, ..} if *target == expected),
             );
+        }
+    }
+}
+
+#[test]
+fn booster_tutor_projects_only_the_open_pack_to_both_viewers() {
+    use crate::{agent::heuristic::Heuristic, state::player::SealedPacks};
+    let owner = PlayerId(0);
+    let setup = GameSetup::from(vec![
+        PlayerConfig::new("a", BTreeMap::from([("Booster Tutor".into(), 40)])),
+        PlayerConfig::new("b", BTreeMap::from([("Island".into(), 40)])),
+    ])
+    .with_sealed_packs(SealedPacks::Packs {
+        seats: [
+            vec![
+                vec!["Opt".into(), "Swamp".into()],
+                vec!["Dark Ritual".into()],
+            ],
+            vec![],
+        ],
+    });
+    let mut game = Game::new(setup, 161, false);
+    game.keep_opening_hands();
+    while !game.can_cast_sorceries(owner) {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let spell = hand_card(&mut game, owner, "Booster Tutor");
+    game.announce_spell_on_stack(owner, spell, Default::default())
+        .unwrap();
+    game.resolve_top_of_stack();
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert_eq!(game.decision_context(owner).unwrap().stage, "sealed_pack");
+    for viewer in [owner, PlayerId(1)] {
+        let obs = Observation::for_player(&game, viewer);
+        let mut names = obs
+            .agent_sideboard
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect::<Vec<_>>();
+        names.sort();
+        assert_eq!(names, ["Opt", "Swamp"]);
+        let view = game.try_decision_view(viewer).unwrap();
+        assert_eq!(view.board.agent_sideboard, obs.agent_sideboard);
+        let text = game.pending_lines(viewer).unwrap().join(" ");
+        assert!(
+            text.contains("Opt") && text.contains("Swamp") && !text.contains("Dark Ritual"),
+            "{viewer:?} {text}"
+        );
+        if viewer == owner {
+            let index = Heuristic::default().select_action(&view, None).unwrap();
+            let swamp = obs
+                .agent_sideboard
+                .iter()
+                .find(|c| c.name == "Swamp")
+                .unwrap();
+            assert_eq!(
+                obs.action_space.actions[index].focus.first(),
+                Some(&swamp.candidate_id)
+            );
+        }
+        for frames in [false, true] {
+            let input = project_for_player(&game, viewer, 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            for name in ["Opt", "Swamp", "Dark Ritual"] {
+                let id = default_content_pack().definition_id(name).unwrap().0;
+                let mut count = 0;
+                for node in &input.nodes {
+                    if let NodeData::Object(row) = &node.data {
+                        if node.definition == Some(id) {
+                            assert_eq!(row.zone, 0);
+                            if frames {
+                                assert_eq!(row.frame.as_ref().unwrap().outside, 1);
+                            }
+                            count += 1;
+                        }
+                    }
+                }
+                assert_eq!(
+                    count,
+                    usize::from(name != "Dark Ritual"),
+                    "{viewer:?} {name}"
+                );
+            }
         }
     }
 }

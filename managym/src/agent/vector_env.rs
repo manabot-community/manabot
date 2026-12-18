@@ -1353,6 +1353,7 @@ impl VectorEnv {
             let (a, b) = roster.pair(seed);
             GameSetup {
                 players: vec![roster.players[a].clone(), roster.players[b].clone()],
+                sealed_packs: player_configs.sealed_packs.clone(),
                 format: player_configs.format.clone(),
                 decklists: player_configs.decklists,
                 mana_floats: player_configs.mana_floats,

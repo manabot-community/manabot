@@ -1306,6 +1306,14 @@ impl Game {
                     "discard",
                     "Choose a card to discard, or decline when offered.",
                 ),
+                Decision::SelectObjects {
+                    origin: crate::flow::decision::SelectionOrigin::OutsideGame,
+                    look: Some(crate::flow::decision::LibraryLook::Revealed),
+                    ..
+                } => (
+                    "sealed_pack",
+                    "Choose a card from the opened booster pack to put into your hand.",
+                ),
                 Decision::SelectObjects { .. }
                     if suspended.decision.library_look()
                         == Some(crate::flow::decision::LibraryLook::Private) =>
