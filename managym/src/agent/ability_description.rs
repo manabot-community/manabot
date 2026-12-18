@@ -4244,6 +4244,10 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
         None => String::new(),
     };
     let free = match (&window.cost, window.any_number) {
+        (PlayCost::PayCountersManaValue(kind), _) => format!(
+            " by paying {} counters equal to the spell’s mana value instead of its mana cost",
+            counter_description(*kind)
+        ),
         (PlayCost::WithoutPayingManaCost, false) => " without paying its mana cost".into(),
         (PlayCost::WithoutPayingManaCost, true) => " without paying their mana costs".into(),
         (PlayCost::Mana(cost) | PlayCost::Miracle(cost), false) => {

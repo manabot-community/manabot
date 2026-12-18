@@ -4,12 +4,13 @@ use std::any::Any;
 
 use super::{Authoring, AuthoringError, Fields, Json, Object, Path};
 use crate::{
-    ability::{CastWindow, Effect},
+    ability::{CastWindow, Effect, ObjectSelector, PaymentCost},
     card::{
         CardDefinition, EmblemDefinition, MeldResultDefinition, PrintedCharacteristics,
         StaticAbility, StaticContinuous, StaticScope, TokenDefinition,
     },
     mana::{Mana, ManaClass, ManaRestriction, SpendPredicate},
+    permission::{PlayCost, PlayTerms},
     walk::{Visitor, Walk},
 };
 
@@ -155,6 +156,17 @@ fn faces(face: &PrintedCharacteristics) -> Result<(), String> {
                 (effect.characteristic_defining
                     && (effect.scope != StaticScope::This || effect.condition.is_some()))
                 .then_some("a characteristic-defining ability applies to This, without a condition")
+            } else if let Some(terms) = node.downcast_ref::<PlayTerms>() {
+                matches!(terms.cost, PlayCost::PayCountersManaValue(_))
+                    .then_some("counter pricing requires a CastWindow")
+            } else if let Some(PaymentCost::RemoveCounters {
+                from: from @ ObjectSelector::Players(_),
+                kind,
+                ..
+            }) = node.downcast_ref::<PaymentCost>()
+            {
+                (!from.is_you() || kind.is_none())
+                    .then_some("player counter costs require You and a counter kind")
             } else if let Some(window) = node.downcast_ref::<CastWindow>() {
                 (!window.cost.supported_in_cast_window()).then_some("unsupported CastWindow cost")
             } else if let Some(mana) = node.downcast_ref::<Mana>() {

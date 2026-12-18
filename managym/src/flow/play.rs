@@ -427,6 +427,9 @@ impl CastOffer {
             PlayCost::Mana(cost) | PlayCost::Miracle(cost) => {
                 cast.choose_alternative(CastAlternative::Mana(OfferedMana::new(cost)?))?
             }
+            PlayCost::PayCountersManaValue(kind) => {
+                cast.choose_alternative(CastAlternative::PayCountersManaValue(*kind))?
+            }
             // These price a play permission; no resolving instruction states them.
             PlayCost::Sneak(_)
             | PlayCost::BeamMeUp(_)
@@ -595,7 +598,7 @@ impl Game {
                         .additional_costs
                         .iter()
                         .cloned()
-                        .chain(p.life_cost(spell))
+                        .chain(p.mana_value_payment(spell))
                 })
                 .collect(),
             spending: permission.and_then(|p| p.terms().spending),
@@ -1334,7 +1337,9 @@ impl Game {
     ) -> Option<ManaCost> {
         let spell = cast.spell(&self.state[object]);
         match cast.alternative {
-            Some(CastAlternative::Free) => Some(ManaCost::default()),
+            Some(CastAlternative::Free | CastAlternative::PayCountersManaValue(_)) => {
+                Some(ManaCost::default())
+            }
             Some(CastAlternative::Mana(mana)) => Some(mana.cost()),
             // CR 702.96a, 702.148a: the keyword's cost replaces the mana cost
             // wherever the card is cast from; face admission refuses other
@@ -1423,7 +1428,10 @@ impl Game {
                 .additional_costs
                 .iter()
                 .for_each(&mut owe);
-            permission.life_cost(spell).iter().for_each(&mut owe);
+            permission
+                .mana_value_payment(spell)
+                .iter()
+                .for_each(&mut owe);
         }
         if cast.announced_costs.was_bargained() {
             components.extend(CostComponent::resolving_toward(
@@ -3386,6 +3394,11 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Option<crate::state::ability::PaymentCost> {
+        if let Some(CastAlternative::PayCountersManaValue(kind)) = cast.alternative {
+            let card = &self.state[object];
+            return PlayCost::PayCountersManaValue(kind)
+                .mana_value_payment(cast.mana_value(card, cast.spell(card)));
+        }
         match self.chosen_alternative(object, cast) {
             Some(cost) => cost.nonmana(),
             None => self
@@ -5729,7 +5742,8 @@ mod alternative_cost_tests {
     use super::*;
     use crate::state::card::TextSwap;
 
-    const ALL: [CastAlternative; 6] = [
+    const ALL: [CastAlternative; 7] = [
+        CastAlternative::PayCountersManaValue(CounterKind::Energy),
         CastAlternative::Free,
         CastAlternative::Permission,
         CastAlternative::Warp,

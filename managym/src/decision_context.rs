@@ -1405,6 +1405,10 @@ impl Game {
                     "free_cast",
                     "Choose a spell to cast without paying its mana cost, or decline.",
                 ),
+                Decision::CastDuringResolution { offer, .. } if matches!(offer.cost, PlayCost::PayCountersManaValue(_)) => (
+                    "resolution_cast",
+                    "Choose a spell and pay counters equal to its mana value plus any additional costs, or decline.",
+                ),
                 Decision::CastDuringResolution { .. } => (
                     "resolution_cast",
                     "Choose a spell to cast now, paying its costs, or decline.",

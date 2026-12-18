@@ -50,6 +50,7 @@ fn cast_window_accepts_only_costs_available_during_resolution() {
         card.validate()
     };
     for cost in [
+        PlayCost::PayCountersManaValue(CounterKind::Energy),
         PlayCost::Normal,
         PlayCost::OwnManaCost,
         PlayCost::WithoutPayingManaCost,
@@ -70,6 +71,38 @@ fn cast_window_accepts_only_costs_available_during_resolution() {
             validate(cost.clone()).unwrap_err(),
             "unsupported CastWindow cost",
             "{cost:?}"
+        );
+    }
+}
+
+#[test]
+fn counter_prices_require_a_window_and_player_costs_name_your_counters() {
+    use managym::state::{
+        authoring::Definition,
+        permission::{PlayCost, PlayScope, PlayTerms, StaticPlay},
+    };
+    let mut card = catalog_definition("Divination").unwrap().clone();
+    let play = StaticPlay::new(
+        PlayScope::ThisCard(ZoneType::Graveyard),
+        PlayTerms::flashback(PlayCost::PayCountersManaValue(CounterKind::Energy)),
+    );
+    card.printed.statics = vec![StaticAbility::PlayPermission(play.into())];
+    assert_eq!(
+        card.validate().unwrap_err(),
+        "counter pricing requires a CastWindow"
+    );
+    for (payer, kind) in [
+        (PlayerSelector::EachOpponent, Some(CounterKind::Energy)),
+        (PlayerSelector::You, None),
+    ] {
+        card.printed.statics = vec![StaticAbility::Ward(PaymentCost::RemoveCounters {
+            from: ObjectSelector::Players(payer),
+            kind,
+            count: 1,
+        })];
+        assert_eq!(
+            card.validate().unwrap_err(),
+            "player counter costs require You and a counter kind"
         );
     }
 }
