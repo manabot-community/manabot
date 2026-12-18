@@ -37,7 +37,9 @@ use crate::{
     },
     cards::{
         content_pack::default_content_pack,
-        tokens::{definition_tokens_unchecked, name_value, rules_tokens_unchecked, TokenKind},
+        tokens::{
+            copiable_definition_tokens_unchecked, name_value, rules_tokens_unchecked, TokenKind,
+        },
     },
     flow::{
         cast_permission::PlayGrant, decision::Decision, game::PendingChoice,
@@ -839,7 +841,7 @@ impl Projection<'_> {
                 Modification::Copy(values) => {
                     let mut text = vec![TextTerm::Copy.word()];
                     text.extend(
-                        definition_tokens_unchecked(&values.definition, default_content_pack())
+                        copiable_definition_tokens_unchecked(values, default_content_pack())
                             .map_err(|error| PolicyInputError::projection(error.to_string()))?
                             .into_iter()
                             .map(|(kind, value)| (kind as u16, value)),
