@@ -1328,22 +1328,149 @@ fn fastbond_triggers_for_each_land_after_the_first() {
 fn fastbond_counts_earlier_plays_and_its_trigger_survives_disenchant() {
     use crate::support::{game::move_to_hand, inspect::can_play_land};
 
-    let mut s = five_color_setup(&["Fastbond", "Exploration", "Disenchant"]);
-    s.force_permanent_on_battlefield(0, "Exploration");
+    for prevent in [false, true] {
+        let mut s = five_color_setup(&[
+            "Fastbond",
+            "Exploration",
+            "Disenchant",
+            "Morningtide's Light",
+        ]);
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        if prevent {
+            cast(&mut s, "Morningtide's Light");
+            settle(&mut s);
+        }
+        s.force_permanent_on_battlefield(0, "Exploration");
+        play_land(&mut s, "Forest");
+        let fastbond = s.force_permanent_on_battlefield(0, "Fastbond");
+        play_land(&mut s, "Island");
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        cast(&mut s, "Disenchant");
+        assert!(s.choose_target(Target::Permanent(fastbond)));
+        resolve_top(&mut s);
+        assert!(s.game().state.permanents[fastbond].is_none());
+        s.assert_life(0, 20);
+        resolve_top(&mut s);
+        s.assert_life(0, if prevent { 20 } else { 19 });
+
+        // Exploration's two plays have both been used (CR 305.2a).
+        let third = move_to_hand(&mut s, "Mountain");
+        assert!(!can_play_land(&s, third));
+    }
+}
+
+#[test]
+fn fastbond_counts_plays_under_other_allowances_in_either_order() {
+    for extra in ["Exploration", "Azusa, Lost but Seeking"] {
+        for order in [[extra, "Fastbond"], ["Fastbond", extra]] {
+            let mut s = five_color_setup(&order);
+            for name in order {
+                s.force_permanent_on_battlefield(0, name);
+            }
+            play_land(&mut s, "Forest");
+            assert!(s.game().state.stack_objects.is_empty());
+            for life in [19, 18, 17] {
+                play_land(&mut s, "Island");
+                resolve_top(&mut s);
+                s.assert_life(0, life);
+            }
+        }
+    }
+}
+
+#[test]
+fn fastbond_ignores_putting_a_land_onto_the_battlefield_even_with_landfall() {
+    let mut s = five_color_setup(&["Fastbond", "Lotus Cobra"]);
+    s.force_permanent_on_battlefield(0, "Fastbond");
     play_land(&mut s, "Forest");
+    s.force_permanent_on_battlefield(0, "Lotus Cobra");
+    let mana = s.game().state.players[0].mana_pool.total();
+    let island = enter_and_settle(&mut s, "Island");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), mana + 1);
+    let exiled = move_card(&mut s, island, ZoneType::Exile);
+    crate::support::play::move_and_settle(&mut s, exiled, ZoneType::Battlefield);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), mana + 2);
+    s.game_mut()
+        .create_token("token.forest_dryad_1_1_g", PlayerId(0))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), mana + 3);
+    assert_eq!(s.game().state.turn.lands_played, 1);
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn fastbond_control_changes_leave_explorations_remaining_play_intact() {
+    use crate::support::{game::move_to_hand, inspect::can_play_land, play::play_land_as};
+    use managym::state::effect::{EffectDuration, Modification};
+
+    let mut s = five_color_setup(&["Fastbond", "Exploration"]);
+    s.force_permanent_on_battlefield(0, "Exploration");
     let fastbond = s.force_permanent_on_battlefield(0, "Fastbond");
-    play_land(&mut s, "Island");
-    assert_eq!(s.game().state.stack_objects.len(), 1);
-    cast(&mut s, "Disenchant");
-    assert!(s.choose_target(Target::Permanent(fastbond)));
+    play_land(&mut s, "Forest");
+    let affected = s.game().affected_permanent(fastbond).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    play_land(&mut s, "Mountain");
+    assert!(s.game().state.stack_objects.is_empty());
+    let third = move_to_hand(&mut s, "Island");
+    assert!(!can_play_land(&s, third));
+    s.advance_to_active_step(1, StepKind::Main);
+    play_land_as(&mut s, 1, "Forest");
+    play_land_as(&mut s, 1, "Island");
     resolve_top(&mut s);
     s.assert_life(0, 20);
-    resolve_top(&mut s);
-    s.assert_life(0, 19);
+    s.assert_life(1, 19);
+}
 
-    // Exploration's two plays have both been used (CR 305.2a).
-    let third = move_to_hand(&mut s, "Mountain");
-    assert!(!can_play_land(&s, third));
+#[test]
+fn fastbond_triggers_on_a_graveyard_play_beyond_icetill_explorers_allowance() {
+    let mut s = five_color_setup(&["Fastbond", "Icetill Explorer"]);
+    s.force_permanent_on_battlefield(0, "Fastbond");
+    play_land(&mut s, "Forest");
+    play_land(&mut s, "Mountain");
+    resolve_top(&mut s);
+    s.force_permanent_on_battlefield(0, "Icetill Explorer");
+    let buried = crate::support::game::move_from_library(&mut s, 0, "Island", ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::command(
+        &mut s,
+        |a| matches!(a, Action::PlayLand {object, ..} if *object == buried),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, buried)), Some(ZoneType::Battlefield));
+    assert_eq!(s.game().state.turn.lands_played, 3);
+    s.assert_life(0, 18);
+}
+
+#[test]
+fn fastbond_does_not_grant_new_zones_or_timing() {
+    use crate::support::{game::move_to_hand, inspect::can_play_land};
+    let mut s = five_color_setup(&["Fastbond"]);
+    s.force_permanent_on_battlefield(0, "Fastbond");
+    play_land(&mut s, "Forest");
+    let grave = library_card(&s, 0, "Plains");
+    move_card(&mut s, grave, ZoneType::Graveyard);
+    let land = move_to_hand(&mut s, "Mountain");
+    assert!(!can_play_land(&s, grave));
+    assert!(can_play_land(&s, land));
+    play_land(&mut s, "Island");
+    assert!(!can_play_land(&s, land));
+    resolve_top(&mut s);
+    assert!(can_play_land(&s, land));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!can_play_land(&s, land));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(!can_play_land(&s, land));
 }
 
 #[test]
