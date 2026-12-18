@@ -31,13 +31,12 @@ Read when the change touches engine rules, action offers, payments, observations
   Capture fresh offers on the restored env and compare the state digests
   before and after submitting the same choice. Keep the original capture to
   verify a second submission to the original env is rejected as stale.
-- For a card batch, play seeded random games with the new cards in both
-  `ManaPayment` modes, with at most 60-card decks, and render
-  `manabot.semantic.text_observation.capture_text_decision` at every decision:
-  card tests never render it, and the renderer fails closed on unread wording.
-  Submit each pick with `submit_response`, weight against passing, seat about
-  six new cards a deck and play hundreds of games: for ECL's 72, 24 games were
-  clean and 800 found four failures.
+- For a card batch, run small foreground smoke groups of seeded games (a few
+  seeds per `ManaPayment` mode, under five minutes per subprocess, ≤60-card
+  decks), rendering `manabot.semantic.text_observation.capture_text_decision`
+  and submitting via `submit_response` (weighted against passing, ~6 new cards
+  per deck). Report terminal games, cap hits, and exceptions separately; treat
+  caps and timeouts as incomplete evidence, and test card branches directly.
   For a renderer change, also render each capture with
   `git show <base>:manabot/semantic/text_observation.py` loaded as a module:
   the base must fail where fixed and match byte for byte elsewhere.

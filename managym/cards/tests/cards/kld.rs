@@ -1870,6 +1870,7 @@ mod combustible_gearhulk {
         choose_mode(&mut s, 1);
         settle(&mut s);
         assert_eq!(library(&s, 0).len(), before - 4); // the Gearhulk and three milled cards
+
         // Gray Ogre 3 + Sol Ring 1 + Mountain 0.
         assert_eq!(s.game().state.players[1].life, life - 4);
     }
