@@ -3049,31 +3049,72 @@ fn two_leaders_keep_a_departed_conniver_in_the_input() {
 }
 
 #[test]
+fn time_vault_replays_from_opening_hands_through_an_ordinary_skip() {
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new(
+            "active",
+            BTreeMap::from([("Ancient Tomb".to_owned(), 4), ("Time Vault".to_owned(), 4)]),
+        ),
+        PlayerConfig::new("opponent", BTreeMap::from([("Island".to_owned(), 40)])),
+    ]);
+    setup.mana_payment = [ManaPayment::Auto; 2];
+    let [mut game, mut replay] = [(); 2].map(|_| {
+        let mut game = Game::new(setup.clone(), 161, false);
+        game.keep_opening_hands();
+        game
+    });
+    for _ in 0..8 {
+        if game.can_cast_sorceries(PlayerId(0)) {
+            break;
+        }
+        replay_choice(&mut game, &mut replay, pass_priority);
+    }
+    replay_choice(&mut game, &mut replay, |a| {
+        matches!(a, Action::PlayLand { .. })
+    });
+    replay_choice(&mut game, &mut replay, |a| {
+        matches!(a, Action::CastSpell { .. })
+    });
+    for _ in 0..64 {
+        let actions = &game.action_space().unwrap().actions;
+        if matches!(
+            actions.as_slice(),
+            [Action::ChooseMode { mode: 0, .. }, Action::Decline { .. }]
+        ) {
+            break;
+        }
+        // Play the opponent's Island to stay below the cleanup discard limit.
+        let play_land = |a: &Action| matches!(a, Action::PlayLand { .. });
+        if actions.iter().any(play_land) {
+            replay_choice(&mut game, &mut replay, play_land);
+        } else {
+            replay_choice(&mut game, &mut replay, pass_priority);
+        }
+    }
+    assert_eq!(game.action_space().unwrap().player, Some(PlayerId(0)));
+    assert_eq!(game.state.turn.turn_number, 2);
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert!(ask_text(&input).contains(&EventWord::BeginTurn.word()));
+        assert_eq!(offers(&input).count(), 2);
+    }
+    replay_choice(&mut game, &mut replay, |a| {
+        matches!(a, Action::ChooseMode { mode: 0, .. })
+    });
+    assert_eq!(game.active_player(), PlayerId(1));
+    assert_eq!(game.state.turn.turn_number, 3);
+}
+
+#[test]
 fn turn_skip_choice_preserves_source_across_chained_turns() {
-    use crate::{
-        flow::turn::ExtraTurn,
-        state::{
-            ability::{Actor, Condition},
-            card::{ReplacementEffect, Skipped},
-        },
-    };
-    let mut game = priority_fixture(&["Gray Ogre", "Hill Giant"]);
+    use crate::flow::turn::ExtraTurn;
     let player = PlayerId(1);
-    let sources = ["Gray Ogre", "Hill Giant"].map(|name| {
-        let id = game.scenario_force_battlefield(player, name, true).unwrap();
-        let object = game.permanent_object(id).unwrap();
+    let mut game = priority_fixture(&["Time Vault", "Time Vault"]);
+    let sources = [(); 2].map(|_| {
+        let id = game
+            .scenario_force_battlefield(player, "Time Vault", true)
+            .unwrap();
         game.state.permanents[id].as_mut().unwrap().tapped = true;
-        game.state[object]
-            .replacement_effects
-            .push(ReplacementEffect::ActiveIf {
-                active_if: Condition::SourceTapped,
-                effect: Box::new(ReplacementEffect::Skip {
-                    who: Actor::You,
-                    what: Skipped::Turn,
-                    optional: true,
-                    then: vec![Effect::untap(ObjectSelector::This)],
-                }),
-            });
         id
     });
     game.state.turn.extra_turns.push(ExtraTurn::plain(player));
@@ -3082,7 +3123,12 @@ fn turn_skip_choice_preserves_source_across_chained_turns() {
         if game.state.suspended_decision.is_some() {
             break;
         }
-        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        step_offer(&mut game, pass_priority);
+    }
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert!(ask_text(&input).contains(&EventWord::BeginExtraTurn.word()));
+        assert_eq!(offers(&input).count(), 3);
     }
     assert_eq!(game.action_space().unwrap().actions.len(), 3);
     let mut declined = game.fork_observed();
