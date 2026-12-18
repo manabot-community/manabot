@@ -164,5 +164,18 @@
     "types": ["Instant"],
     "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "abilities": {}}}],
     "text_box": "Counter target activated or triggered ability. (Mana abilities can't be targeted.)"
+  },
+  {
+    "key": "scg.tendrils_of_agony",
+    "scryfall_id": "0559352e-95c1-403b-bd8f-d0679717cfa2",
+    "name": "Tendrils of Agony",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Sorcery"],
+    "keywords": ["storm"],
+    "spell_effects": [
+      {"effect": "LoseLife", "player": {"Target": {"players": "AnyPlayer"}}, "amount": 2},
+      {"effect": "GainLife", "amount": 2}
+    ],
+    "text_box": "Target player loses 2 life and you gain 2 life.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)"
   }
 ]

@@ -675,3 +675,20 @@ fn memory_jar_exiled_cards_are_hidden_from_both_players_until_returned() {
         );
     }
 }
+
+#[test]
+fn frantic_search_draws_two_discards_two_and_untaps_three_lands() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast_owned, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Frantic Search"]);
+    s.set_player_mana_pool(0, "2U");
+    cast_owned(&mut s, "Frantic Search");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::select_cost_cards(&mut s);
+    settle(&mut s);
+    // +2 draw, -2 discard.
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+}

@@ -690,3 +690,18 @@ fn two_explorations_allow_two_additional_land_plays() {
     let fourth = move_to_hand(&mut s, "Forest");
     assert!(!can_play_land(&s, fourth));
 }
+
+#[test]
+fn time_spiral_shuffles_hands_and_graveyards_in_and_both_players_draw_seven() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast_owned, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Time Spiral"]);
+    s.set_player_mana_pool(0, "4UU");
+    cast_owned(&mut s, "Time Spiral");
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 7);
+    s.assert_zone_size(1, ZoneType::Hand, 7);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+}

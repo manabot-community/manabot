@@ -793,3 +793,38 @@ fn lions_eye_diamond_cannot_pay_during_flash_resolution() {
         }
     }
 }
+
+#[test]
+fn mystical_tutor_puts_an_instant_or_sorcery_on_top_of_the_library() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::{library_card, library_top};
+    use crate::support::play::{cast_owned, select_card, settle, spend_colorless};
+
+    let mut s = five_color_setup(&["Mystical Tutor", "Dark Ritual"]);
+    let axe = library_card(&s, 0, "Dark Ritual");
+    cast_owned(&mut s, "Mystical Tutor");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    select_card(&mut s, axe);
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), crate::support::inspect::now(&s, axe));
+    assert_eq!(s.life(0), 20);
+}
+
+#[test]
+fn enlightened_tutor_puts_an_artifact_or_enchantment_on_top_of_the_library() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::{library_card, library_top};
+    use crate::support::play::{cast_owned, select_card, settle, spend_colorless};
+
+    let mut s = five_color_setup(&["Enlightened Tutor", "Sol Ring"]);
+    let ring = library_card(&s, 0, "Sol Ring");
+    cast_owned(&mut s, "Enlightened Tutor");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    select_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), crate::support::inspect::now(&s, ring));
+}

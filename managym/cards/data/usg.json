@@ -296,5 +296,28 @@
     "types": ["Enchantment"],
     "statics": [{"static": "PlayerHas", "modification": "SeesOpponentsHands"}],
     "text_box": "Your opponents play with their hands revealed."
+  },
+  {
+    "key": "usg.time_spiral",
+    "scryfall_id": "f3d62dbd-63db-4ac9-950f-9852627f23f2",
+    "name": "Time Spiral",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ShuffleIntoLibrary",
+        "player": "EachPlayer",
+        "what": {"Union": [{"Zone": "Hand"}, {"Zone": "Graveyard"}]}
+      },
+      {"effect": "DrawCards", "who": "EachPlayer", "count": 7},
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Battlefield"},
+        "predicate": {"card_type": "Land"},
+        "max": 6,
+        "effects": [{"effect": "Untap", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Exile Time Spiral. Each player shuffles their hand and graveyard into their library, then draws seven cards. You untap up to six lands."
   }
 ]
