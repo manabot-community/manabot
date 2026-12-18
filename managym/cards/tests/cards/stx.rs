@@ -2177,10 +2177,7 @@ mod rise_of_extus {
         graveyard_target: Option<managym::state::game_object::ObjectId>,
     ) {
         use crate::support::play::pass_until;
-        use managym::{
-            agent::action::ActionSpaceKind,
-            state::game_object::Target,
-        };
+        use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
         cast(s, "Rise of Extus");
         pass_until(s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::Permanent(ogre)));
@@ -2200,7 +2197,8 @@ mod rise_of_extus {
     fn exiles_an_instant_from_a_graveyard_but_never_a_creature_card() {
         use crate::support::{game::plant_in_graveyard, play::pass_until};
         use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
-        let mut s = five_color_setup(&["Rise of Extus", "Gray Ogre", "Lightning Bolt", "Hill Giant"]);
+        let mut s =
+            five_color_setup(&["Rise of Extus", "Gray Ogre", "Lightning Bolt", "Hill Giant"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
         let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
@@ -2211,7 +2209,10 @@ mod rise_of_extus {
         assert!(!s.choose_target(Target::GraveyardCard(giant)));
         assert!(s.choose_target(Target::GraveyardCard(bolt)));
         settle(&mut s);
-        assert_eq!(zone_of(&s, crate::support::inspect::now(&s, bolt)), Some(ZoneType::Exile));
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, bolt)),
+            Some(ZoneType::Exile)
+        );
         assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
     }
 

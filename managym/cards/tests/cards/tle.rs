@@ -1610,7 +1610,8 @@ mod smellerbee {
             play::{attack_with_group, pass_until},
         };
         use managym::agent::action::ActionSpaceKind;
-        let mut s = combat_priority_setup(&["Smellerbee, Rebel Fighter", "Gray Ogre", "Hill Giant"]);
+        let mut s =
+            combat_priority_setup(&["Smellerbee, Rebel Fighter", "Gray Ogre", "Hill Giant"]);
         let bee = s.force_permanent_on_battlefield(0, "Smellerbee, Rebel Fighter");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         clear_summoning_sickness(&mut s, bee);
@@ -1628,7 +1629,10 @@ mod smellerbee {
     /// and Gray Ogre), whatever the hand held.
     #[test]
     fn attacking_may_discard_the_hand_to_draw_per_attacker() {
-        use crate::support::{inspect::hand, play::{choose_mode, settle}};
+        use crate::support::{
+            inspect::hand,
+            play::{choose_mode, settle},
+        };
         use managym::state::zone::ZoneType;
         let mut s = attacking_with_ogre(3);
         choose_mode(&mut s, 0);
@@ -1641,7 +1645,10 @@ mod smellerbee {
     /// attackers still draw.
     #[test]
     fn an_empty_hand_can_still_be_discarded_to_draw() {
-        use crate::support::{inspect::hand, play::{choose_mode, settle}};
+        use crate::support::{
+            inspect::hand,
+            play::{choose_mode, settle},
+        };
         let mut s = attacking_with_ogre(0);
         choose_mode(&mut s, 0);
         settle(&mut s);
@@ -1650,7 +1657,10 @@ mod smellerbee {
 
     #[test]
     fn declining_keeps_the_hand() {
-        use crate::support::{inspect::hand, play::{choose_mode, settle}};
+        use crate::support::{
+            inspect::hand,
+            play::{choose_mode, settle},
+        };
         let mut s = attacking_with_ogre(3);
         choose_mode(&mut s, 1);
         settle(&mut s);
@@ -1768,10 +1778,25 @@ mod water_whip_and_whirlwind_technique {
         assert!(s.choose_target(Target::Permanent(ogre)));
         assert!(s.choose_target(Target::Permanent(giant)));
         loop {
-            if s.action_space().kind == ActionSpaceKind::Priority && s.game().state.stack_objects.is_empty() {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
                 break;
             }
-            let i = s.action_space().actions.iter().position(|a| matches!(a, Action::SelectCard { .. } | Action::ChooseTarget { .. } | Action::PassPriority { .. } | Action::Decline { .. })).unwrap_or(0);
+            let i = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| {
+                    matches!(
+                        a,
+                        Action::SelectCard { .. }
+                            | Action::ChooseTarget { .. }
+                            | Action::PassPriority { .. }
+                            | Action::Decline { .. }
+                    )
+                })
+                .unwrap_or(0);
             s.step_action(i);
         }
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));

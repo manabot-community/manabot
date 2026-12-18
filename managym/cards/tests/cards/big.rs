@@ -476,7 +476,9 @@ mod bristlebud_farmer {
             .actions
             .iter()
             .find_map(|a| match a {
-                Action::SelectCard { object, .. } if s.game().state[*object].name == "Gray Ogre" => {
+                Action::SelectCard { object, .. }
+                    if s.game().state[*object].name == "Gray Ogre" =>
+                {
                     Some(*object)
                 }
                 _ => None,

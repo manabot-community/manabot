@@ -1652,7 +1652,10 @@ mod tameshi_reality_architect {
             .iter()
             .filter(|a| matches!(a, Action::ChooseTarget { .. }))
             .count();
-        assert_eq!(offered, 1, "Reckoner Bankbuster (MV 2) is out of range for X=1");
+        assert_eq!(
+            offered, 1,
+            "Reckoner Bankbuster (MV 2) is out of range for X=1"
+        );
         choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
         while s.action_space().kind != ActionSpaceKind::Priority {
             choose(&mut s, |a| !matches!(a, Action::Decline { .. }));

@@ -1623,9 +1623,14 @@ fn activation_cost_reducers_do_not_reduce_plot_costs() {
         s.set_player_mana_pool(0, mana);
         s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
         s.game_mut().scenario_refresh_priority().unwrap();
-        offer_labels(s).iter().any(|label| label.starts_with("Plot"))
+        offer_labels(s)
+            .iter()
+            .any(|label| label.starts_with("Plot"))
     };
-    assert!(!plottable(&mut s, "R"), "Zirda leaves Plot {{1}}{{R}} at two");
+    assert!(
+        !plottable(&mut s, "R"),
+        "Zirda leaves Plot {{1}}{{R}} at two"
+    );
     assert!(plottable(&mut s, "1R"));
     s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
     assert!(plottable(&mut s, "R"), "Doc still takes off {{2}}");

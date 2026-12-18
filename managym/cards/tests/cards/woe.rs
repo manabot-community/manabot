@@ -2649,8 +2649,8 @@ fn restless_vinestalk_attack_trigger_fires_when_another_effect_animates_it() {
 }
 
 mod lord_skitter {
-    use crate::support::play::settle;
     use crate::support::game::combat_priority_setup;
+    use crate::support::play::settle;
     use managym::flow::turn::StepKind;
 
     #[test]
@@ -2674,11 +2674,8 @@ mod lord_skitter {
             play::pass_until,
         };
         use managym::agent::action::ActionSpaceKind;
-        let mut s = combat_priority_setup(&[
-            "Lord Skitter, Sewer King",
-            "Gray Ogre",
-            "Giant Growth",
-        ]);
+        let mut s =
+            combat_priority_setup(&["Lord Skitter, Sewer King", "Gray Ogre", "Giant Growth"]);
         s.force_permanent_on_battlefield(0, "Lord Skitter, Sewer King");
         let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
         let mine = plant_in_graveyard(&mut s, 0, "Giant Growth");
