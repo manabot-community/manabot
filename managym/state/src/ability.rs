@@ -5197,6 +5197,12 @@ pub enum Effect {
         count: usize,
         effects: Vec<Effect>,
     },
+    /// Public voting in turn order from the controller (CR 701.38).
+    /// All objects tied for most votes become Selected together.
+    Vote {
+        candidates: ObjectSelector,
+        effects: Vec<Effect>,
+    },
     /// "Each player chooses …" (CR 101.4): in turn order from the active
     /// player, or from the resolving player when `starting_with_you`, each
     /// player chooses `min` to `max` (any number when `None`) of the objects
@@ -7543,6 +7549,7 @@ impl Effect {
             | Self::ChooseValue { .. }
             | Self::ChooseDamageSource { .. }
             | Self::OpponentChoosesRevealed { .. }
+            | Self::Vote { .. }
             | Self::EachPlayerChooses { .. }
             | Self::NameAndExileFromTargetPlayer { .. }
             | Self::ExileNamed { .. }
@@ -7717,6 +7724,7 @@ impl Effect {
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
             | Self::Paradigm
+            | Self::Vote { .. }
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
@@ -7865,6 +7873,7 @@ impl Effect {
             | Self::ForPlayer { effects, .. }
             | Self::ForEachColor { effects }
             | Self::EachPlayerMay { effects }
+            | Self::Vote { effects, .. }
             | Self::EachPlayerChooses { effects, .. }
             | Self::OpponentChoosesRevealed { effects, .. }
             | Self::RevealUntil { effects, .. }
@@ -8030,6 +8039,10 @@ impl Effect {
             | Effect::Endure { what: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
+            | Effect::Vote {
+                candidates: selector,
+                ..
+            }
             | Effect::EachPlayerChooses { from: selector, .. }
             | Effect::SearchAndExileNamed {
                 named: selector, ..
@@ -8330,6 +8343,7 @@ impl Effect {
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. }
+            | Self::Vote { .. }
             | Self::AddAnotherCounter { .. } => None,
         }
     }
@@ -8556,6 +8570,7 @@ impl Effect {
             | Self::ChooseValue { .. }
             | Self::ChooseDamageSource { .. }
             | Self::OpponentChoosesRevealed { .. }
+            | Self::Vote { .. }
             | Self::EachPlayerChooses { .. }
             | Self::OptionalManaPaymentX { .. }
             | Self::MayExileTriggeringWithSource

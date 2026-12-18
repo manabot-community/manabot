@@ -386,6 +386,11 @@ pub enum GameEvent {
     Connived {
         player: PlayerId,
     },
+    Voted {
+        player: PlayerId,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+    },
     /// A player flipped a coin and won or lost the flip (CR 705.2).
     CoinFlipped {
         player: PlayerId,
@@ -606,6 +611,7 @@ pub enum EventKind {
     DayNightChanged,
     MonarchChanged,
     LandPlayedOutsideHand,
+    Voted,
 }
 
 impl GameEvent {
@@ -675,6 +681,7 @@ impl GameEvent {
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
+            GameEvent::Voted { .. } => EventKind::Voted,
             GameEvent::CoinFlipped { .. } => EventKind::CoinFlipped,
             GameEvent::DieRolled { .. } => EventKind::DieRolled,
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
