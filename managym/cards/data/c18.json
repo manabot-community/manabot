@@ -1,5 +1,37 @@
 [
   {
+    "key": "c18.retrofitter_foundry",
+    "scryfall_id": "5da578b8-19e6-4068-9336-e7cd33c585f1",
+    "name": "Retrofitter Foundry",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {"mana_cost": "{3}", "effects": [{"effect": "Untap", "what": "This"}]},
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "CreateToken", "token": "token.servo_1_1_c", "count": 1}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"subtype": "Servo"}}
+        ],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 1}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"subtype": "Thopter"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.construct_4_4_c", "count": 1}]
+      }
+    ],
+    "text_box": "{3}: Untap this artifact.\n{2}, {T}: Create a 1/1 colorless Servo artifact creature token.\n{1}, {T}, Sacrifice a Servo: Create a 1/1 colorless Thopter artifact creature token with flying.\n{T}, Sacrifice a Thopter: Create a 4/4 colorless Construct artifact creature token."
+  },
+  {
     "key": "c18.yuriko_the_tigers_shadow",
     "scryfall_id": "3bd81ae6-e628-447a-a36b-597e63ede295",
     "name": "Yuriko, the Tiger's Shadow",

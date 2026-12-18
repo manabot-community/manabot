@@ -2499,6 +2499,7 @@ impl ActivatedAbilityDefinition {
             ActivatedKind::Equip => self.equip,
             ActivatedKind::PowerUp => self.restrictions.power_up,
             ActivatedKind::Exhaust => self.restrictions.exhaust,
+            ActivatedKind::Boast => self.restrictions.boast,
         }
     }
 
@@ -3534,6 +3535,11 @@ pub struct ActivationRestrictions {
     /// object may activate it only once.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub power_up: bool,
+    /// Boast (CR 702.142a): marks the ability for boast cost modifiers. The
+    /// attack and once-each-turn requirements are the ordinary `condition`
+    /// and `once_each_turn` restrictions.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub boast: bool,
 }
 
 impl ActivationRestrictions {
@@ -3803,6 +3809,9 @@ pub enum CreatureRule {
     /// "Saddles Mounts and crews Vehicles as though its power were N greater."
     /// Instances stack.
     CrewSaddlePowerBonus(i32),
+    /// "Crews Vehicles as though its power were N greater" (CR 702.122a);
+    /// unlike `CrewSaddlePowerBonus`, it adds nothing toward saddling.
+    CrewPowerBonus(i32),
 }
 
 /// Which triggered abilities trigger an additional time (CR 603.2d), with

@@ -1504,3 +1504,316 @@ fn otawara_channel_discards_as_cost_and_returns_a_nonland_permanent() {
     cheap.game_mut().scenario_refresh_priority().unwrap();
     assert!(!has_action(&cheap, channel_for(otawara)));
 }
+
+mod reckoner_bankbuster {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, permanent_named},
+        play::{activate, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn enters_with_three_charge_counters_and_pays_out_on_the_last() {
+        let mut s = five_color_setup(&["Reckoner Bankbuster"]);
+        enter_and_settle(&mut s, "Reckoner Bankbuster");
+        let bank = permanent_named(&s, "Reckoner Bankbuster");
+        assert_eq!(counters_of(&s, bank, CounterKind::Charge), 3);
+        for left in [2, 1, 0] {
+            s.game_mut().state.permanents[bank].as_mut().unwrap().tapped = false;
+            s.game_mut().scenario_refresh_priority().unwrap();
+            activate(&mut s, bank, 0);
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(counters_of(&s, bank, CounterKind::Charge), left);
+            let tokens = s
+                .game()
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| s.game().state[p.object].name == "Pilot Token")
+                .count();
+            assert_eq!(tokens, usize::from(left == 0));
+        }
+        // The Pilot alone (power 1 + 2) pays Crew 3.
+        assert!(crate::support::play::offers_ability(&mut s, bank, 1));
+    }
+
+    /// The Pilot's bonus applies to crewing only: its power stays 1 for Saddle 3.
+    #[test]
+    fn the_pilot_crews_with_bonus_power_but_cannot_saddle_on_it() {
+        use crate::support::{inspect::has_action, play::offers_ability};
+        use managym::agent::action::Action;
+        let mut s = five_color_setup(&["Caustic Bronco", "Reckoner Bankbuster", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Reckoner Bankbuster");
+        let bank = permanent_named(&s, "Reckoner Bankbuster");
+        for _ in 0..3 {
+            s.game_mut().state.permanents[bank].as_mut().unwrap().tapped = false;
+            s.game_mut().scenario_refresh_priority().unwrap();
+            activate(&mut s, bank, 0);
+            spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        let bronco = s.force_permanent_on_battlefield(0, "Caustic Bronco");
+        s.game_mut().state.permanents[bank].as_mut().unwrap().tapped = false;
+        assert!(
+            offers_ability(&mut s, bank, 1),
+            "Pilot pays Crew 3 as power 3"
+        );
+        assert!(
+            !has_action(
+                &s,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == bronco)
+            ),
+            "a power-1 Pilot cannot pay Saddle 3"
+        );
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            has_action(
+                &s,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == bronco)
+            ),
+            "Gray Ogre (2) and the Pilot (1) together pay Saddle 3"
+        );
+    }
+}
+
+mod tameshi_reality_architect {
+    use crate::support::{
+        game::{five_color_setup, put_onto_battlefield},
+        inspect::hand,
+        play::{move_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn noncreature_bounces_draw_once_each_turn_and_creatures_do_not() {
+        let mut s = five_color_setup(&["Tameshi, Reality Architect", "Sol Ring", "Gray Ogre"]);
+        put_onto_battlefield(&mut s, 0, "Tameshi, Reality Architect");
+        let ring = put_onto_battlefield(&mut s, 0, "Sol Ring");
+        let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let ring_obj = crate::support::inspect::card_of(&s, ring);
+        let ogre_obj = crate::support::inspect::card_of(&s, ogre);
+        let before = hand(&s, 0).len();
+        move_and_settle(&mut s, ogre_obj, ZoneType::Hand);
+        assert_eq!(
+            hand(&s, 0).len(),
+            before,
+            "creatures do not trigger Tameshi"
+        );
+        move_and_settle(&mut s, ring_obj, ZoneType::Hand);
+        settle(&mut s);
+        // The bounced Sol Ring plus one drawn card.
+        assert_eq!(hand(&s, 0).len(), before + 2);
+        let island = put_onto_battlefield(&mut s, 0, "Island");
+        let island_obj = crate::support::inspect::card_of(&s, island);
+        move_and_settle(&mut s, island_obj, ZoneType::Hand);
+        assert_eq!(
+            hand(&s, 0).len(),
+            before + 3,
+            "only the land, no second draw"
+        );
+    }
+
+    fn tameshi_activation(x: usize) -> crate::support::game::Scenario {
+        use crate::support::{
+            game::{five_color_unfunded_setup, plant_in_graveyard},
+            play::{activate, choose_mode},
+        };
+        let mut s = five_color_unfunded_setup(&[
+            "Tameshi, Reality Architect",
+            "Sol Ring",
+            "Reckoner Bankbuster",
+            "Plains",
+        ]);
+        let tameshi = put_onto_battlefield(&mut s, 0, "Tameshi, Reality Architect");
+        put_onto_battlefield(&mut s, 0, "Plains");
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        plant_in_graveyard(&mut s, 0, "Reckoner Bankbuster");
+        s.set_player_mana_pool(0, &format!("{x}W"));
+        activate(&mut s, tameshi, 0);
+        choose_mode(&mut s, x);
+        s
+    }
+
+    /// {X}{W}, return a land: the artifact or enchantment card must have mana
+    /// value X or less, and the returned land counts for Tameshi's draw.
+    #[test]
+    fn activation_returns_a_cheap_permanent_card_and_the_land_draws_once() {
+        use crate::support::play::choose;
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = tameshi_activation(1);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::ChooseTarget { .. }))
+            .count();
+        assert_eq!(
+            offered, 1,
+            "Reckoner Bankbuster (MV 2) is out of range for X=1"
+        );
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        while s.action_space().kind != ActionSpaceKind::Priority {
+            choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Plains").is_empty());
+        assert_eq!(hand(&s, 0).len(), 2, "the land plus Tameshi's draw");
+    }
+
+    #[test]
+    fn a_larger_x_reaches_a_costlier_card() {
+        use managym::agent::action::Action;
+        let s = tameshi_activation(2);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::ChooseTarget { .. }))
+            .count();
+        assert_eq!(offered, 2, "Sol Ring and Reckoner Bankbuster (MV 2)");
+    }
+
+    #[test]
+    fn activation_is_sorcery_speed_only() {
+        use crate::support::{
+            game::{five_color_setup, plant_in_graveyard},
+            play::offers_ability,
+        };
+        let mut s = five_color_setup(&["Tameshi, Reality Architect", "Sol Ring", "Plains"]);
+        let tameshi = put_onto_battlefield(&mut s, 0, "Tameshi, Reality Architect");
+        put_onto_battlefield(&mut s, 0, "Plains");
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        assert!(offers_ability(&mut s, tameshi, 0));
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        assert!(!offers_ability(&mut s, tameshi, 0));
+    }
+
+    #[test]
+    fn cards_returned_from_other_zones_do_not_trigger_it() {
+        let mut s = five_color_setup(&["Tameshi, Reality Architect", "Sol Ring"]);
+        put_onto_battlefield(&mut s, 0, "Tameshi, Reality Architect");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let ring = crate::support::game::plant_in_graveyard(&mut s, 0, "Sol Ring");
+        let before = hand(&s, 0).len();
+        move_and_settle(&mut s, ring, ZoneType::Hand);
+        assert_eq!(hand(&s, 0).len(), before + 1);
+    }
+}
+
+mod ao_the_dawn_sky {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::counters_of,
+        play::{choose_mode, pass_until},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, state::permanent::CounterKind, state::zone::ZoneType,
+    };
+
+    #[test]
+    fn dying_can_put_counters_on_creatures_and_noncreature_vehicles() {
+        let mut s = five_color_setup(&["Ao, the Dawn Sky", "Gray Ogre", "Reckoner Bankbuster"]);
+        let ao = s.force_permanent_on_battlefield(0, "Ao, the Dawn Sky");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let bank = s.force_permanent_on_battlefield(0, "Reckoner Bankbuster");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = crate::support::inspect::card_of(&s, ao);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        crate::support::play::settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(counters_of(&s, bank, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(counters_of(&s, foe, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    #[test]
+    fn dying_can_put_a_nonland_permanent_from_the_top_seven_but_never_an_artifact_land() {
+        use crate::support::{game::pin_top, inspect::zone_of, play::select_card};
+        use managym::agent::action::Action;
+        let mut s = five_color_setup(&["Ao, the Dawn Sky", "Treasure Vault", "Gray Ogre"]);
+        let ao = s.force_permanent_on_battlefield(0, "Ao, the Dawn Sky");
+        let top = pin_top(&mut s, &["Treasure Vault", "Gray Ogre"]);
+        let card = crate::support::inspect::card_of(&s, ao);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert!(offered.contains(&top[1]), "Gray Ogre is offered");
+        assert!(!offered.contains(&top[0]), "an Artifact Land is a land");
+        select_card(&mut s, top[1]);
+        crate::support::play::settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    }
+}
+
+mod junji_the_midnight_sky {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, move_card},
+        inspect::hand,
+        play::{choose_mode, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    #[test]
+    fn dying_can_make_each_opponent_discard_two_and_lose_two() {
+        let mut s = five_color_setup(&["Junji, the Midnight Sky", "Gray Ogre"]);
+        let junji = s.force_permanent_on_battlefield(0, "Junji, the Midnight Sky");
+        clear_hand(&mut s, 1);
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let life = s.game().state.players[1].life;
+        let card = crate::support::inspect::card_of(&s, junji);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 1).len(), 0);
+        assert_eq!(s.game().state.players[1].life, life - 2);
+    }
+
+    /// Mode two reanimates a non-Dragon creature card from any graveyard under
+    /// Junji's controller, who loses 2 life; Dragon cards are not targets.
+    #[test]
+    fn dying_can_reanimate_a_non_dragon_creature_from_any_graveyard() {
+        use crate::support::game::plant_in_graveyard;
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Junji, the Midnight Sky", "Gray Ogre", "Glorybringer"]);
+        let junji = s.force_permanent_on_battlefield(0, "Junji, the Midnight Sky");
+        let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let dragon = plant_in_graveyard(&mut s, 1, "Glorybringer");
+        let life = s.life(0);
+        let card = crate::support::inspect::card_of(&s, junji);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        assert!(!s.choose_target(Target::GraveyardCard(dragon)));
+        assert!(!s.choose_target(Target::GraveyardCard(card)));
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert_eq!(s.life(0), life - 2);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+    }
+}

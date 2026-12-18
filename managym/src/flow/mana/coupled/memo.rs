@@ -3,7 +3,7 @@ use crate::state::permanent::Permanent;
 use std::hash::{Hash, Hasher};
 
 /// Between native transitions, rules can read these payment resources. Keep
-/// the continuation for equality, but hash the structural board and pool so
+/// the full continuation for equality, but hash only rules identities so
 /// fork ids and event order never enter the memo hash.
 struct CoupledMemoKey {
     permanents: Vec<Option<Permanent>>,
@@ -153,6 +153,43 @@ impl Probe<'_> {
         self.pool.hash(hash);
         self.obligations.hash(hash);
         self.prefix_taps.hash(hash);
+        // Nested mana fees can reserve different sources in different orders
+        // without changing the board or pool until the innermost fee is paid.
+        if let Some(saved) = &state.suspended_decision {
+            let mut decision = &saved.decision;
+            loop {
+                std::mem::discriminant(decision).hash(hash);
+                let caller = match decision {
+                    Decision::ManaUpfront {
+                        permanent,
+                        ability_index,
+                        activation,
+                        resume,
+                        ..
+                    } => {
+                        (permanent, ability_index, activation.announced_x).hash(hash);
+                        resume
+                    }
+                    Decision::ManaChoice {
+                        production, resume, ..
+                    } => {
+                        match production {
+                            ManaProduction::Output { source, .. } => source.hash(hash),
+                            ManaProduction::Split { source, split, .. } => {
+                                (source, split.remaining, split.selected).hash(hash);
+                            }
+                            ManaProduction::Bonus { source, .. } => source.hash(hash),
+                        }
+                        resume
+                    }
+                    _ => break,
+                };
+                let Some(parent) = caller.as_deref() else {
+                    break;
+                };
+                decision = parent;
+            }
+        }
         hasher.finish()
     }
 }
@@ -196,6 +233,7 @@ impl CoupledMemoTable {
         prefix: Option<usize>,
     ) {
         let probe = self.scratch.probe(game, player, obligations, prefix);
+        debug_assert_eq!(hash, probe.hash());
         let failures = &mut self.failures;
         if !failures.contains(hash, &probe) {
             failures.insert(hash, probe.freeze());

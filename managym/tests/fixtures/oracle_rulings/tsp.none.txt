@@ -1,3 +1,4 @@
 tsp.cancel
+tsp.chromatic_star
 tsp.swarmyard
 tsp.terramorphic_expanse

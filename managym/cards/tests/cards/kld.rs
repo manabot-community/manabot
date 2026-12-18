@@ -1840,6 +1840,283 @@ fn torrential_gearhulk_free_cast_still_pays_additional_costs() {
     assert_eq!(zone_of(&s, now(&s, fling)), Some(ZoneType::Exile));
 }
 
+mod combustible_gearhulk {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{hand, library},
+        play::{choose_mode, enter_until_target, pass_until, settle, target_opponent},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    fn enter_and_target(s: &mut crate::support::game::Scenario) {
+        enter_until_target(s, "Combustible Gearhulk");
+        target_opponent(s);
+        pass_until(s, ActionSpaceKind::Modal);
+        // The targeted opponent is the chooser, not the Gearhulk's controller.
+        assert_eq!(
+            s.action_space().player,
+            Some(managym::state::game_object::PlayerId(1))
+        );
+    }
+
+    #[test]
+    fn opponent_choosing_mill_damages_them_for_the_total_mana_value() {
+        let mut s =
+            five_color_setup(&["Combustible Gearhulk", "Gray Ogre", "Sol Ring", "Mountain"]);
+        pin_library_top(&mut s, 0, &["Gray Ogre", "Sol Ring", "Mountain"]);
+        let life = s.game().state.players[1].life;
+        let before = library(&s, 0).len();
+        enter_and_target(&mut s);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), before - 4); // the Gearhulk and three milled cards
+
+        // Gray Ogre 3 + Sol Ring 1 + Mountain 0.
+        assert_eq!(s.game().state.players[1].life, life - 4);
+    }
+
+    #[test]
+    fn the_chosen_branch_finishes_before_anyone_gets_priority() {
+        let mut s = five_color_setup(&["Combustible Gearhulk"]);
+        let before = hand(&s, 0).len();
+        let foe = hand(&s, 1).len();
+        enter_and_target(&mut s);
+        choose_mode(&mut s, 0);
+        // No pass happened between the choice and the draw (2016-09-20).
+        assert_eq!(hand(&s, 0).len(), before + 3);
+        assert_eq!(hand(&s, 1).len(), foe);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    #[test]
+    fn opponent_may_pick_draw_with_a_short_library_and_the_controller_loses() {
+        let mut s = five_color_setup(&["Combustible Gearhulk"]);
+        enter_until_target(&mut s, "Combustible Gearhulk");
+        while library(&s, 0).len() > 2 {
+            let top = crate::support::inspect::library_top(&s, 0);
+            crate::support::game::move_card(&mut s, top, managym::state::zone::ZoneType::Exile);
+        }
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert!(s.game().is_game_over());
+    }
+
+    #[test]
+    fn x_in_a_milled_cards_mana_cost_counts_as_zero() {
+        let mut s = five_color_setup(&[
+            "Combustible Gearhulk",
+            "Dread Summons",
+            "Sol Ring",
+            "Mountain",
+        ]);
+        pin_library_top(&mut s, 0, &["Dread Summons", "Sol Ring", "Mountain"]);
+        let life = s.game().state.players[1].life;
+        enter_and_target(&mut s);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        // {X}{B}{B} is 2, Sol Ring 1, Mountain 0.
+        assert_eq!(s.game().state.players[1].life, life - 3);
+    }
+}
+
+mod cataclysmic_gearhulk {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::ObjectId, zone::ZoneType},
+    };
+
+    #[test]
+    fn each_player_keeps_one_creature_and_sacrifices_the_rest() {
+        let mut s = five_color_setup(&["Cataclysmic Gearhulk", "Gray Ogre", "Craw Wurm"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let foe_a = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let foe_b = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let (ogre_card, a_card, b_card) =
+            (card_of(&s, ogre), card_of(&s, foe_a), card_of(&s, foe_b));
+        let card = crate::support::inspect::library_card(&s, 0, "Cataclysmic Gearhulk");
+        crate::support::game::move_card(&mut s, card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        select_card(&mut s, ogre_card);
+        select_card(&mut s, b_card);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, ogre_card)),
+            Some(ZoneType::Battlefield)
+        );
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, a_card)),
+            Some(ZoneType::Graveyard)
+        );
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, b_card)),
+            Some(ZoneType::Battlefield)
+        );
+    }
+
+    fn enter_gearhulk(s: &mut crate::support::game::Scenario) {
+        let card = crate::support::inspect::library_card(s, 0, "Cataclysmic Gearhulk");
+        crate::support::game::move_card(s, card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+    }
+
+    fn on_battlefield(s: &crate::support::game::Scenario, card: ObjectId) -> bool {
+        zone_of(s, crate::support::inspect::now(s, card)) == Some(ZoneType::Battlefield)
+    }
+
+    /// Rulings 2016-09-20: the Gearhulk is sacrificed to its own ability when it
+    /// is chosen as neither the artifact nor the creature, and an artifact land is
+    /// never offered or sacrificed.
+    #[test]
+    fn it_sacrifices_itself_when_unchosen_and_never_touches_lands() {
+        let mut s = five_color_setup(&[
+            "Cataclysmic Gearhulk",
+            "Gray Ogre",
+            "Sol Ring",
+            "Treasure Vault",
+        ]);
+        let ring = {
+            let id = s.force_permanent_on_battlefield(0, "Sol Ring");
+            card_of(&s, id)
+        };
+        let ogre = {
+            let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            card_of(&s, id)
+        };
+        let vault = {
+            let id = s.force_permanent_on_battlefield(0, "Treasure Vault");
+            card_of(&s, id)
+        };
+        enter_gearhulk(&mut s);
+        assert!(
+            !s.action_space().actions.iter().any(|a| matches!(
+                a,
+                Action::SelectCard { object, .. }
+                    if *object == crate::support::inspect::now(&s, vault)
+            )),
+            "an artifact land is not offered"
+        );
+        select_card(&mut s, ring);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert!(on_battlefield(&s, ring) && on_battlefield(&s, ogre));
+        assert!(on_battlefield(&s, vault), "the artifact land survives");
+        assert!(
+            s.battlefield_permanents_named(0, "Cataclysmic Gearhulk")
+                .is_empty(),
+            "unchosen, the Gearhulk is sacrificed to its own ability"
+        );
+    }
+
+    /// Rulings 2016-09-20: an artifact creature may be chosen as the artifact,
+    /// the creature, or both; choosing it twice is the same as once. A player
+    /// with no permanent of a type still chooses for the types they control.
+    #[test]
+    fn one_artifact_creature_can_fill_both_slots_and_missing_types_are_skipped() {
+        let mut s = five_color_setup(&["Cataclysmic Gearhulk", "Gray Ogre", "Craw Wurm"]);
+        let ogre = {
+            let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            card_of(&s, id)
+        };
+        let wurm = {
+            let id = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            card_of(&s, id)
+        };
+        enter_gearhulk(&mut s);
+        // The Gearhulk is the only artifact, so it is kept as the artifact; the
+        // creature slot also offers it, and choosing it again changes nothing.
+        let gearhulk = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::SelectCard { object, .. }
+                    if zone_of(&s, *object) == Some(ZoneType::Battlefield)
+                        && *object != crate::support::inspect::now(&s, ogre) =>
+                {
+                    Some(*object)
+                }
+                _ => None,
+            })
+            .expect("the Gearhulk is offered as a creature");
+        select_card(&mut s, gearhulk);
+        // The opponent has no artifact, enchantment or planeswalker; their one
+        // creature is the only choice and is kept.
+        settle(&mut s);
+        assert!(
+            !on_battlefield(&s, ogre),
+            "the unchosen creature is sacrificed"
+        );
+        assert!(on_battlefield(&s, wurm));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Cataclysmic Gearhulk")
+                .len(),
+            1
+        );
+    }
+
+    /// Ruling 2016-09-20: the active player chooses first, each later player sees
+    /// the earlier choices, and every unchosen permanent is sacrificed together.
+    #[test]
+    fn choices_go_in_turn_order_then_everything_unchosen_is_sacrificed_together() {
+        let mut s = five_color_setup(&["Cataclysmic Gearhulk", "Gray Ogre", "Craw Wurm"]);
+        let mine = [
+            {
+                let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                card_of(&s, id)
+            },
+            {
+                let id = s.force_permanent_on_battlefield(0, "Craw Wurm");
+                card_of(&s, id)
+            },
+        ];
+        let theirs = [
+            {
+                let id = s.force_permanent_on_battlefield(1, "Gray Ogre");
+                card_of(&s, id)
+            },
+            {
+                let id = s.force_permanent_on_battlefield(1, "Craw Wurm");
+                card_of(&s, id)
+            },
+        ];
+        enter_gearhulk(&mut s);
+        assert_eq!(
+            s.action_space().player.unwrap().0,
+            0,
+            "the active player chooses first"
+        );
+        select_card(&mut s, mine[0]);
+        assert_eq!(s.action_space().player.unwrap().0, 1);
+        assert!(
+            on_battlefield(&s, mine[1]) && on_battlefield(&s, theirs[1]),
+            "nothing is sacrificed until every player has chosen"
+        );
+        select_card(&mut s, theirs[1]);
+        settle(&mut s);
+        assert!(!on_battlefield(&s, mine[1]) && !on_battlefield(&s, theirs[0]));
+        assert!(on_battlefield(&s, mine[0]) && on_battlefield(&s, theirs[1]));
+    }
+}
+
 #[test]
 fn botanical_sanctum_enters_untapped_with_up_to_two_other_lands() {
     crate::support::play::check_fastland("Botanical Sanctum", "GU");

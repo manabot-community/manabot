@@ -2077,3 +2077,125 @@ fn teferi_time_raveler_restriction_beats_an_opponents_flash_grant() {
         "the flash grant does not override the restriction"
     );
 }
+
+mod evolution_sage {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{play_land, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn landfall_proliferates_chosen_permanents() {
+        let mut s = five_color_setup(&["Evolution Sage", "Forest"]);
+        let sage = s.force_permanent_on_battlefield(0, "Evolution Sage");
+        crate::support::game::set_counters(&mut s, sage, CounterKind::PlusOnePlusOne, 1);
+        play_land(&mut s, "Forest");
+        s.pass_priority();
+        s.pass_priority();
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::ChooseTarget {
+                target: managym::state::target::Target::Permanent(p), ..
+            } if *p == sage)
+        });
+        settle(&mut s);
+        assert_eq!(counters_of(&s, sage, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    fn choose_permanent(
+        s: &mut crate::support::game::Scenario,
+        wanted: managym::state::game_object::PermanentId,
+    ) {
+        crate::support::play::choose(s, |a| {
+            matches!(a, managym::agent::action::Action::ChooseTarget {
+                target: managym::state::target::Target::Permanent(p), ..
+            } if *p == wanted)
+        });
+    }
+
+    /// Ruling 2023-02-04: proliferating a permanent with several kinds of
+    /// counters adds one of every kind it already has.
+    #[test]
+    fn proliferate_adds_one_of_each_existing_kind() {
+        let mut s = five_color_setup(&["Evolution Sage", "Forest"]);
+        let sage = s.force_permanent_on_battlefield(0, "Evolution Sage");
+        crate::support::game::set_counters(&mut s, sage, CounterKind::PlusOnePlusOne, 1);
+        crate::support::game::set_counters(&mut s, sage, CounterKind::Stun, 2);
+        play_land(&mut s, "Forest");
+        s.pass_priority();
+        s.pass_priority();
+        choose_permanent(&mut s, sage);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, sage, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(counters_of(&s, sage, CounterKind::Stun), 3);
+    }
+
+    /// Ruling 2025-07-25: landfall triggers for a land entering for any reason,
+    /// not only when it is played.
+    #[test]
+    fn a_land_put_onto_the_battlefield_triggers_landfall() {
+        let mut s = five_color_setup(&["Evolution Sage", "Evolving Wilds", "Forest"]);
+        let sage = s.force_permanent_on_battlefield(0, "Evolution Sage");
+        crate::support::game::set_counters(&mut s, sage, CounterKind::PlusOnePlusOne, 1);
+        let wilds = s.force_permanent_on_battlefield(0, "Evolving Wilds");
+        crate::support::play::activate(&mut s, wilds, 0);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        let forest = crate::support::inspect::library_card(&s, 0, "Forest");
+        crate::support::play::select_card(&mut s, forest);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        choose_permanent(&mut s, sage);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, sage, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    /// Ruling 2025-07-25: a permanent already on the battlefield becoming a land
+    /// is not a land entering, so landfall does not trigger.
+    #[test]
+    fn an_existing_permanent_becoming_a_land_does_not_trigger_landfall() {
+        let mut s = five_color_setup(&["Evolution Sage", "Gray Ogre"]);
+        let sage = s.force_permanent_on_battlefield(0, "Evolution Sage");
+        crate::support::game::set_counters(&mut s, sage, CounterKind::PlusOnePlusOne, 1);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            ogre,
+            managym::state::effect::Modification::AddTypes(vec![
+                managym::state::card::CardType::Land,
+            ]),
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle(&mut s);
+        assert!(s.game().characteristics(ogre).types.is_land());
+        assert_eq!(counters_of(&s, sage, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::Priority
+        );
+    }
+
+    /// Ruling 2025-07-25: simultaneous landfall triggers are put on the stack in
+    /// the order their controller chooses.
+    #[test]
+    fn simultaneous_landfall_triggers_are_ordered_by_their_controller() {
+        let mut s = five_color_setup(&["Evolution Sage", "Lotus Cobra", "Forest"]);
+        let sage = s.force_permanent_on_battlefield(0, "Evolution Sage");
+        crate::support::game::set_counters(&mut s, sage, CounterKind::PlusOnePlusOne, 1);
+        s.force_permanent_on_battlefield(0, "Lotus Cobra");
+        play_land(&mut s, "Forest");
+        assert_eq!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::OrderTriggers
+        );
+        assert!(
+            s.action_space().actions.len() >= 2,
+            "both orders are offered"
+        );
+    }
+}

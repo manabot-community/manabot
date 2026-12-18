@@ -684,3 +684,135 @@ fn nullhide_ferox_keeps_abilities_gained_after_losing_them() {
     assert!(after.keywords.has(Keyword::Flying));
     assert!(!after.keywords.has(Keyword::Hexproof));
 }
+
+mod conclave_tribunal {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_to_hand},
+        inspect::{can_cast, card_of, zone_of},
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn four_creatures_convoke_it_without_any_mana() {
+        let mut s = five_color_unfunded_setup(&["Conclave Tribunal", "Gray Ogre", "Serra Angel"]);
+        let tribunal = move_to_hand(&mut s, "Conclave Tribunal");
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, tribunal), "three creatures pay only {{3}}");
+        s.force_permanent_on_battlefield(0, "Serra Angel");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            can_cast(&s, tribunal),
+            "four creatures including a white one pay all of it"
+        );
+    }
+
+    #[test]
+    fn the_exile_ends_when_it_leaves_the_battlefield() {
+        let mut s = five_color_setup(&["Conclave Tribunal", "Gray Ogre"]);
+        let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, target);
+        let tribunal = enter_and_settle(&mut s, "Conclave Tribunal");
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        crate::support::game::move_card(&mut s, tribunal, ZoneType::Graveyard);
+        settle(&mut s);
+        let back = crate::support::inspect::now(&s, card);
+        assert_eq!(zone_of(&s, back), Some(ZoneType::Battlefield));
+    }
+
+    /// Ruling 2018-10-05: exiling the permanent puts attached Auras into the
+    /// graveyard, unattaches Equipment and erases counters; the card returns as
+    /// a new object.
+    #[test]
+    fn exiling_sheds_auras_equipment_and_counters_and_returns_a_new_object() {
+        use managym::state::{game_object::AttachmentTarget, permanent::CounterKind};
+        let mut s = five_color_setup(&[
+            "Conclave Tribunal",
+            "Pacifism",
+            "Hard-Won Jitte",
+            "Hill Giant",
+        ]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant_card = card_of(&s, giant);
+        let pacifism = s.force_permanent_on_battlefield(1, "Pacifism");
+        let pacifism_card = card_of(&s, pacifism);
+        let jitte = s.force_permanent_on_battlefield(1, "Hard-Won Jitte");
+        for attached in [pacifism, jitte] {
+            s.game_mut().state.permanents[attached]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(giant_card));
+        }
+        crate::support::game::set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+        crate::support::play::enter_until_target(&mut s, "Conclave Tribunal");
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, pacifism_card), Some(ZoneType::Graveyard));
+        assert!(
+            s.game().state.permanents[jitte]
+                .as_ref()
+                .unwrap()
+                .attached_to
+                .is_none(),
+            "the Equipment stays on the battlefield unattached"
+        );
+        let tribunal = s.battlefield_permanents_named(0, "Conclave Tribunal")[0];
+        let tribunal_card = card_of(&s, tribunal);
+        crate::support::game::move_card(&mut s, tribunal_card, ZoneType::Graveyard);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(1, "Hill Giant");
+        assert_eq!(back.len(), 1);
+        assert_ne!(
+            back[0], giant,
+            "a new object with no connection to the old one"
+        );
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, back[0], CounterKind::PlusOnePlusOne),
+            0
+        );
+    }
+
+    /// Ruling 2018-10-05: an exiled token ceases to exist and never returns.
+    #[test]
+    fn an_exiled_token_does_not_come_back() {
+        let mut s = five_color_setup(&["Conclave Tribunal", "Gilded Goose"]);
+        let goose = crate::support::inspect::library_card(&s, 1, "Gilded Goose");
+        crate::support::game::move_card(&mut s, goose, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        settle(&mut s);
+        let food = s.battlefield_permanents_named(1, "Food Token")[0];
+        crate::support::play::enter_until_target(&mut s, "Conclave Tribunal");
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(food)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Food Token").is_empty());
+        let tribunal = s.battlefield_permanents_named(0, "Conclave Tribunal")[0];
+        let tribunal_card = card_of(&s, tribunal);
+        crate::support::game::move_card(&mut s, tribunal_card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Food Token").is_empty());
+    }
+
+    /// Ruling 2018-10-05: if the Tribunal leaves before its trigger resolves, the
+    /// target is never exiled.
+    #[test]
+    fn nothing_is_exiled_if_the_tribunal_leaves_before_its_trigger_resolves() {
+        let mut s = five_color_setup(&["Conclave Tribunal", "Gray Ogre"]);
+        let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, target);
+        let tribunal = crate::support::play::enter_until_target(&mut s, "Conclave Tribunal");
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(target)));
+        crate::support::game::move_card(&mut s, tribunal, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Battlefield)
+        );
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+}
