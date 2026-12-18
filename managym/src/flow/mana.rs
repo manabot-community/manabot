@@ -5896,7 +5896,15 @@ impl Game {
             .as_ref()
             .filter(|_| multiple)
             .and_then(|coupled| coupled.graveyard_source_reps(&base.sources, include_simple_taps));
-        let dedup = multiple && (base.coupled.is_none() || rules_reps.is_some());
+        // A coupled probe can change the board. Require interchangeable
+        // transitions, leaving payment-local bindings to their exact probes.
+        let transitions = multiple
+            && base.coupled.as_ref().is_some_and(|payment| {
+                payment.graveyard.is_none()
+                    && payment.reservations.is_empty()
+                    && self.upfront_departures().is_empty()
+            });
+        let dedup = multiple && (base.coupled.is_none() || rules_reps.is_some() || transitions);
         let pool = self.pooled_mana(player);
         let check_ability = |source_index, pos| {
             base.payable(
@@ -5947,7 +5955,12 @@ impl Game {
                     .as_ref()
                     .map(|reps| reps[source_index].unwrap_or(source_index)),
             );
-            let feasible_mask = if let Some(cached) = cache.get(source_index, key) {
+            let cached = if transitions {
+                cache.transition(self, source_index, key)
+            } else {
+                cache.get(source_index, key)
+            };
+            let feasible_mask = if let Some(cached) = cached {
                 #[cfg(debug_assertions)]
                 for (pos, ability) in source.abilities.iter().enumerate() {
                     if !include_simple_taps && ability.automatic {
