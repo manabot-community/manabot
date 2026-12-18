@@ -517,3 +517,77 @@ fn krark_clan_ironworks_cannot_sacrifice_the_artifact_being_activated() {
     assert!(offered.contains(&now(&s, kci_card)));
     assert!(!offered.contains(&now(&s, sphere_card)), "{offered:?}");
 }
+
+/// Sunburst counts the colors actually spent (CR 702.44a): `{W}{U}` makes two
+/// charge counters.
+#[test]
+fn pentad_prism_enters_with_a_counter_per_color_spent() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Pentad Prism"]);
+    s.set_player_mana_pool(0, "WU");
+    cast(&mut s, "Pentad Prism");
+    settle(&mut s);
+    let prism = s.battlefield_permanents_named(0, "Pentad Prism")[0];
+    let counters = s.game().state.permanents[prism]
+        .as_ref()
+        .unwrap()
+        .counter_count(CounterKind::Charge);
+    assert_eq!(counters, 2);
+}
+
+/// Each charge counter pays one activation, so a two-counter Prism alone funds
+/// X = 2 for Wizard's Rockets (CR 602.2, CR 605.3b).
+#[test]
+fn pentad_prism_counters_fund_every_x_it_can_cover() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::mode_labels,
+        play::activate,
+    };
+    use managym::state::{permanent::CounterKind, player::ManaFloats};
+
+    let mut s = five_color_unfunded_setup(&["Wizard's Rockets", "Pentad Prism"]);
+    s.game_mut().mana_floats = [ManaFloats::Usable; 2];
+    let rockets = s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+    let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
+    s.game_mut().state.permanents[prism]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::Charge, 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, rockets, 0);
+    assert_eq!(mode_labels(&s), ["X = 0", "X = 1", "X = 2"]);
+}
+
+/// Once Pentad Prism has run out of charge counters, it remains on the
+/// battlefield (ruling 2020-08-07).
+#[test]
+fn pentad_prism_stays_on_the_battlefield_at_zero_counters() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&["Pentad Prism", "Sol Ring"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
+    s.game_mut().state.permanents[prism]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::Charge, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ring = move_to_hand(&mut s, "Sol Ring");
+    cast_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+    let counters = s.game().state.permanents[prism]
+        .as_ref()
+        .map(|p| p.counter_count(CounterKind::Charge));
+    assert_eq!(counters, Some(0));
+}

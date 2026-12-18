@@ -2543,11 +2543,17 @@ impl PaymentModel<'_> {
             return 0;
         }
         // A tapped, sacrificed or limited source activates at most once.
-        let cap = if ability.tap_source || ability.source_departure.is_some() || ability.limited {
+        let mut cap = if ability.tap_source || ability.source_departure.is_some() || ability.limited
+        {
             1
         } else {
             usize::MAX
         };
+        // CR 602.2: each activation removes `amount` counters, so the counters
+        // on the source bound how many times it activates.
+        if let Some(cost) = &ability.counter_cost {
+            cap = cap.min(cost.available.max(0) as usize / usize::from(cost.amount.max(1)));
+        }
         // Only a chosen-object cost reads the board, and only as far as `cap`
         // activations need: a repeatable cost counts every candidate for its
         // optimistic production bound.
@@ -5280,7 +5286,7 @@ impl Game {
                     kind: ManaActivationKind::Activated(index),
                     automatic,
                     tap_source,
-                    limited: ability.is_use_limited() || remove_counters.is_some(),
+                    limited: ability.is_use_limited(),
                     source_departure,
                     chosen,
                     counter_cost: remove_counters.map(|(kind, amount)| ManaCounterCost {
