@@ -1545,3 +1545,33 @@ fn doc_aurlock_reduces_the_generic_part_of_a_plot_cost() {
         mana_value
     );
 }
+
+/// Doc Aurlock's first ability reduces only the generic part of a spell cast
+/// from a graveyard, and never a spell cast from hand.
+#[test]
+fn doc_aurlock_reduces_graveyard_casts_but_not_hand_casts() {
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard},
+        play::castable_with_pool,
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Doc Aurlock, Grizzled Genius", "Bulk Up", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    let hand_copy = move_to_hand(&mut s, "Bulk Up");
+    assert!(
+        !castable_with_pool(&mut s, "R", hand_copy),
+        "hand: {{1}}{{R}}"
+    );
+    assert!(castable_with_pool(&mut s, "1R", hand_copy));
+    let flashback = plant_in_graveyard(&mut s, 0, "Bulk Up");
+    assert!(
+        !castable_with_pool(&mut s, "1RR", flashback),
+        "{{2}}{{R}}{{R}} is four"
+    );
+    assert!(
+        !castable_with_pool(&mut s, "2R", flashback),
+        "colored mana is not reduced"
+    );
+    assert!(castable_with_pool(&mut s, "2RR", flashback));
+}

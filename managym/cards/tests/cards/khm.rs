@@ -1491,3 +1491,31 @@ fn dragonkin_berserker_dragons_reduce_only_generic_boast_cost() {
     s.set_player_mana_pool(0, "2R");
     assert!(offers_ability(&mut s, berserker, 0));
 }
+
+#[test]
+fn dragonkin_berserker_does_not_reduce_other_activated_abilities() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::permanent_named,
+        play::{enter_and_settle, offers_ability},
+    };
+    let mut s = five_color_setup(&[
+        "Dragonkin Berserker",
+        "Shivan Dragon",
+        "Reckoner Bankbuster",
+    ]);
+    let berserker = s.force_permanent_on_battlefield(0, "Dragonkin Berserker");
+    clear_summoning_sickness(&mut s, berserker);
+    s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    enter_and_settle(&mut s, "Reckoner Bankbuster");
+    let bank = permanent_named(&s, "Reckoner Bankbuster");
+    s.game_mut().state.permanents[bank].as_mut().unwrap().tapped = false;
+    s.set_player_mana_pool(0, "0");
+    assert!(
+        !offers_ability(&mut s, bank, 0),
+        "Bankbuster's {{2}} is not a boast cost"
+    );
+    s.set_player_mana_pool(0, "2");
+    assert!(offers_ability(&mut s, bank, 0));
+}

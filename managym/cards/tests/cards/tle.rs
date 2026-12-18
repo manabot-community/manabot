@@ -1727,6 +1727,8 @@ mod water_whip_and_whirlwind_technique {
             taps += 1;
         }
         assert_eq!(taps, 5);
-        assert!(ogres.iter().all(|o| crate::support::inspect::tapped(&s, *o)));
+        assert!(ogres
+            .iter()
+            .all(|o| crate::support::inspect::tapped(&s, *o)));
     }
 }

@@ -1539,6 +1539,45 @@ mod reckoner_bankbuster {
         // The Pilot alone (power 1 + 2) pays Crew 3.
         assert!(crate::support::play::offers_ability(&mut s, bank, 1));
     }
+
+    /// The Pilot's bonus applies to crewing only: its power stays 1 for Saddle 3.
+    #[test]
+    fn the_pilot_crews_with_bonus_power_but_cannot_saddle_on_it() {
+        use crate::support::{inspect::has_action, play::offers_ability};
+        use managym::agent::action::Action;
+        let mut s = five_color_setup(&["Caustic Bronco", "Reckoner Bankbuster", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Reckoner Bankbuster");
+        let bank = permanent_named(&s, "Reckoner Bankbuster");
+        for _ in 0..3 {
+            s.game_mut().state.permanents[bank].as_mut().unwrap().tapped = false;
+            s.game_mut().scenario_refresh_priority().unwrap();
+            activate(&mut s, bank, 0);
+            spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        let bronco = s.force_permanent_on_battlefield(0, "Caustic Bronco");
+        s.game_mut().state.permanents[bank].as_mut().unwrap().tapped = false;
+        assert!(
+            offers_ability(&mut s, bank, 1),
+            "Pilot pays Crew 3 as power 3"
+        );
+        assert!(
+            !has_action(
+                &s,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == bronco)
+            ),
+            "a power-1 Pilot cannot pay Saddle 3"
+        );
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            has_action(
+                &s,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == bronco)
+            ),
+            "Gray Ogre (2) and the Pilot (1) together pay Saddle 3"
+        );
+    }
 }
 
 mod tameshi_reality_architect {
