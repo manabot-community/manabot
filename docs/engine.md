@@ -3068,6 +3068,71 @@ Both viewers see `Player.monarch` across forks, replay and sampled worlds.
 Observation JSON and Experience v1 omit false values, and older captures
 default to false. Games without a monarch keep their existing state digests.
 
+### Voting
+
+Under [Comprehensive Rules §701.38](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+(November 6, 2026), `Effect::Vote` resolves a mandatory, public vote over
+objects and runs its follow-up `effects` on the winners. For example,
+[Council's Judgment](../managym/cards/data/cns.json) votes among nonland
+permanents the spell's controller does not control and exiles every permanent
+tied for the most votes:
+
+```jsonc
+{
+  "effect": "Vote",
+  "candidates": {
+    "select": "Each",
+    "clause": {
+      "zones": ["Battlefield"],
+      "whose": {"controlled_by": "Opponent"},
+      "none_of": [{"card_type": "Land"}]
+    }
+  },
+  "effects": [
+    {"effect": "Move", "what": "Selected", "to": "Exile"}
+  ]
+}
+```
+
+Suppose seat 0 casts Council's Judgment while seat 1 controls True-Name Nemesis
+(with protection from seat 0) and Grizzly Bears. Because voting is untargeted,
+both permanents are legal candidates (CR 608.2b, 702.16b). Seat 0 votes first
+and chooses True-Name Nemesis; seat 1 sees that vote before choosing. Voting
+for True-Name Nemesis makes it the sole winner (2–0) and exiles only it,
+whereas voting for Grizzly Bears creates a 1–1 tie and exiles both permanents
+in one simultaneous batch (CR 603.10a).
+
+- **Resolution-time candidates.** `candidates` evaluates once when
+  `Effect::Vote` begins resolving, from the resolving spell or ability
+  controller's perspective (`"you"`). Response-time entries, departures,
+  flickers to a new `ObjectId` incarnation, control changes, or type changes
+  determine the exact live candidate set (CR 608.2h). When no candidates
+  exist, voting is skipped and `effects` do not run.
+- **Turn-order public voting.** Starting with the resolving controller and
+  continuing in turn order, each player casts one mandatory vote via
+  `Action::SelectCard` (`ActionSpaceKind::LookAndSelect`, `"Vote for <name>"`).
+  No player receives priority between votes or before `effects` execute
+  (CR 117.2e). With one candidate, `skip_trivial` plays the forced vote
+  automatically (`skip_trivial = false` surfaces the singleton choice).
+  Identical unvoted permanents may fold before the first vote; once a
+  permanent receives a vote, it stays distinct from identical unvoted copies
+  so later voters can choose between unanimous and split tallies.
+- **Tally and scope.** After the last vote commits, every candidate with the
+  maximum vote count binds to `Selected` (and lower-count candidates to
+  `Unselected`), and `effects` execute in one resolving scope before the spell
+  leaves the stack (CR 608.2n).
+- **Observations and forks.** Each committed vote emits `GameEvent::Voted`
+  (`managym.EventTypeEnum.VOTED`, discriminant `14`), projecting
+  `source = Player`, `target = Object` (viewer-safe public ID and
+  incarnation), and `controller_id = voter` to both seats' `recent_events`,
+  `decision_context` (`stage = "vote"`, `recent_facts`), and
+  `decision_memory`. `fork_unobserved`, `fork_observed`, and
+  `Env.snapshot`/`restore` preserve the suspended vote, exact candidate
+  `ObjectId`s, and prior votes mid-resolution.
+- **Scope.** Covers mandatory public object votes. Secret voting, extra-vote
+  modifiers, and non-object word votes are outside this primitive. Games
+  without voting keep byte-identical state digests, observations, and replays.
+
 ### Play permissions
 
 A static ability selects cards by scope. A resolving effect grants permission
@@ -5339,6 +5404,15 @@ a library and graveyard search, even graveyard picks stay private.
 Opposition Agent controls the entire search and grants play permission for
 the cards it exiles from either zone. Cards exiled by Doomsday's
 `Unselected` instruction receive no such permission.
+
+In a [public permanent vote](#voting) such as Council's Judgment, the policy
+graph sets `AskTerm::Vote` for both the acting and waiting viewers in either
+`card_frames` layout, links each committed vote (`AnswerLabel::By` to the voter
+and `AnswerLabel::Voted` to the voted permanent, sharing a slot), and marks the
+current chooser (`AnswerLabel::Player`) for the waiting viewer. Each legal
+offer points to a candidate permanent and carries the resolution effects. Once
+a permanent receives a vote, it stays distinct from identical unvoted copies so
+later voters see separate offers for unanimous and split tallies.
 
 When Yuyan Archers enters, the graph shows that the chooser is selecting from
 their own hand. Each offered card carries the discard and draw instructions.
