@@ -1017,7 +1017,7 @@ impl CoupledSearch<'_, '_> {
                     if self.policy == SourcePolicy::FixedOnly {
                         return None;
                     }
-                    if self.mode == SearchMode::Feasibility && self.policy == SourcePolicy::All {
+                    if self.policy == SourcePolicy::All && !obligations.is_empty() {
                         if let ManaProduction::Split {
                             split,
                             tapped,
@@ -1034,7 +1034,11 @@ impl CoupledSearch<'_, '_> {
                                 if let Some(payable) =
                                     self.split_payable(game, obligations, choices, split)
                                 {
-                                    return payable.then(Vec::new);
+                                    // A witness keeps printed mode order, but can skip
+                                    // an entire prefix with no payable completion.
+                                    if !payable || self.mode == SearchMode::Feasibility {
+                                        return payable.then(Vec::new);
+                                    }
                                 }
                             }
                         }

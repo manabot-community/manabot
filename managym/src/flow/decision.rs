@@ -4358,12 +4358,12 @@ impl Game {
                 },
                 action,
             ) if activation.needs_x() => {
-                if !self.mana_x_actions(*player).contains(action) {
+                let Action::ChooseMode { mode, .. } = action else {
+                    return Err(AgentError("expected mana X".into()));
+                };
+                if !self.can_announce_mana_x(*player, *mode) {
                     return Err(AgentError("unpayable X".into()));
                 }
-                let Action::ChooseMode { mode, .. } = action else {
-                    unreachable!()
-                };
                 self.apply_mana_upfront_x(*mode)?;
                 return self.advance_mana_upfront();
             }

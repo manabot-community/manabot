@@ -8130,38 +8130,80 @@ impl Game {
         player: PlayerId,
         model: &PaymentModel,
     ) -> std::ops::RangeInclusive<usize> {
-        // Bound the priced fee by gross supply after reserving the source.
-        // Other variable outputs or life payments need the native witness.
+        // An unmodified X-for-X filter can change colors, but every unit
+        // it produces consumes one from this same supply. Count only net
+        // growth. Keep the full domain for discounts or amplified outputs.
+        let board = self.layer_board();
+        let buy_mana = self.life_to_mana_permission(player).is_some();
         let (gross, _) = model.source_bounds(
             &model.resources(),
             None,
             |_, mana| (u64::from(mana.total()), 0),
-            |_, _, ability| {
-                (
-                    if ability.facts.announces_x {
+            |source, _, ability| {
+                let mut output = max_output(&ability.outputs);
+                if ability.facts.announces_x {
+                    let ManaActivationKind::Activated(index) = ability.kind else {
+                        unreachable!()
+                    };
+                    let definition = &board
+                        .view(model.sources[source].permanent)
+                        .activated_abilities[index];
+                    let filter = output == 1
+                        && board.play_rules[player.0]
+                            .activation_cost_modifiers
+                            .is_empty()
+                        && definition.cost_modifications.is_empty()
+                        && !definition.restrictions.power_up
+                        && matches!(
+                            definition.mana_parts(),
+                            Some((
+                                Effect::AddManaCombination {
+                                    amount: EffectValue::X,
+                                    ..
+                                },
+                                _
+                            ))
+                        );
+                    output = if filter { 0 } else { 255 };
+                }
+                if buy_mana {
+                    output += if ability.facts.unverified_suffix {
                         255
                     } else {
-                        max_output(&ability.outputs)
-                    },
-                    0,
-                )
+                        ability.life_delta.max(0) as u64
+                    };
+                }
+                (output, 0)
             },
             |_| false,
             |total, _| total >= 255,
         );
-        let supply = gross + u64::from(self.pooled_mana(player).total());
-        let max = if self.life_to_mana_permission(player).is_some() {
-            255
+        let life = if buy_mana {
+            model.life.most_payable()
         } else {
-            (0..=255)
-                .take_while(|&mode| {
-                    self.mana_x_cost(mode)
-                        .is_none_or(|cost| u64::from(cost.mana_value) <= supply)
-                })
-                .last()
-                .unwrap_or(0)
+            0
         };
+        let supply = gross + u64::from(self.pooled_mana(player).total()) + u64::from(life);
+        let max = (0..=255)
+            .take_while(|&mode| {
+                self.mana_x_cost(mode)
+                    .is_none_or(|cost| u64::from(cost.mana_value) <= supply)
+            })
+            .last()
+            .unwrap_or(0);
         0..=max
+    }
+
+    pub(super) fn can_announce_mana_x(&self, player: PlayerId, mode: usize) -> bool {
+        let model = self.payment_model(player, None);
+        model.coupled.as_ref().is_some_and(|coupled| {
+            self.mana_x_range(player, &model).contains(&mode)
+                && coupled.payable_after(
+                    self.pooled_mana(player),
+                    self.payment_obligations_for(player, &model),
+                    PaymentCandidate::Mode(mode),
+                )
+        })
     }
 
     pub(super) fn mana_x_actions(&self, player: PlayerId) -> Vec<Action> {

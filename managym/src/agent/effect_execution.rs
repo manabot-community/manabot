@@ -3065,7 +3065,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
         }
         Decision::ManaUpfront { activation, .. } => {
             if let Some(x) = activation.announced_x {
-                out.field("announced_x", &x);
+                out.field("X", &x);
             }
             out.receipt(&activation.chosen, None, true, || false);
         }

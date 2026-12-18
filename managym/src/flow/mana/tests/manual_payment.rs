@@ -3463,3 +3463,122 @@ fn modal_activation_discount_applies_to_the_required_pair() {
         matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.chosen_modes == [1,2])
     );
 }
+
+#[test]
+fn rockets_bounds_nested_filters_and_replays_large_splits() {
+    use crate::decision::Command;
+    let player = PlayerId(0);
+    for (copies, lands) in [(2, 2), (1, 12)] {
+        let mut env = Env::new(351, false, false);
+        env.reset(vec![
+            PlayerConfig::new(
+                "payer",
+                [("Mountain".into(), 36), ("Wizard's Rockets".into(), 4)].into(),
+            ),
+            PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
+        ])
+        .unwrap();
+        let game = env.fixture_game_mut();
+        game.keep_opening_hands();
+        game.mana_floats[0] = ManaFloats::All;
+        game.mana_payment[0] = ManaPayment::Manual;
+        let permanent = game
+            .scenario_force_battlefield(player, "Wizard's Rockets", true)
+            .unwrap();
+        if copies == 2 {
+            game.scenario_force_battlefield(player, "Wizard's Rockets", true)
+                .unwrap();
+        }
+        for _ in 0..lands {
+            game.scenario_force_battlefield(player, "Mountain", true)
+                .unwrap();
+        }
+        game.scenario_refresh_priority().unwrap();
+        let before = game.payment_cache.borrow().coupled.searches;
+        step_action(
+            game,
+            Action::ActivateAbility {
+                player,
+                permanent,
+                ability_index: 0,
+            },
+        )
+        .unwrap();
+        let searches = game.payment_cache.borrow().coupled.searches - before;
+        assert!(searches <= lands + 5, "{searches} searches");
+        let mode = |mode| Action::ChooseMode { player, mode };
+        assert_eq!(
+            game.action_space().unwrap().actions,
+            (0..=lands).map(mode).collect::<Vec<_>>()
+        );
+        for invalid in [lands + 1, 256] {
+            assert!(game.execute_decision_action(&mode(invalid)).is_err());
+        }
+        if copies == 2 {
+            step_action(game, mode(2)).unwrap();
+            let inner = game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .find(|a| matches!(a, Action::ActivateAbility { .. }))
+                .unwrap()
+                .clone();
+            step_action(game, inner).unwrap();
+            assert_eq!(
+                game.action_space().unwrap().actions,
+                vec![mode(0), mode(1), mode(2)]
+            );
+            continue;
+        }
+        let replay = |env: &mut Env, action| {
+            let slot = action_index(env.fixture_game_mut(), action);
+            let frame = env.semantic_decision_frame().unwrap();
+            let command = Command {
+                command_id: format!("pick-{slot}"),
+                expected_revision: frame.revision,
+                offer_id: frame.offers[slot].id.0,
+                object_preconditions: vec![],
+            };
+            let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
+            env.execute_semantic_command(&command).unwrap();
+            restored.execute_semantic_command(&command).unwrap();
+            assert_eq!(
+                env.state_digest().unwrap(),
+                restored.state_digest().unwrap()
+            );
+        };
+        replay(&mut env, mode(lands));
+        step_action(env.fixture_game_mut(), Action::PayCost { player }).unwrap();
+        // An ordered witness must skip prefixes that cannot leave six
+        // green units. Measure native search states, independent of timing.
+        let game = env.fixture_game_mut();
+        let model = game.payment_model(player, None);
+        let states = || game.payment_cache.borrow().coupled.states;
+        let before = states();
+        let cost = super::pay("{W}{W}{W}{W}{W}{W}{G}{G}{G}{G}{G}{G}");
+        let path = model.coupled.as_ref().unwrap().plan(
+            game.pooled_mana(player),
+            vec![cost],
+            super::SourcePolicy::All,
+            None,
+        );
+        assert!(path.is_some());
+        let visited = states() - before;
+        assert!(visited <= 5 * lands + 2, "{visited} states");
+
+        for pick in 0..lands {
+            let game = env.fixture_game_mut();
+            assert_eq!(game.action_space().unwrap().actions.len(), 5);
+            if pick == 1 {
+                replay(&mut env, mode(0));
+            } else {
+                step_action(game, mode(0)).unwrap();
+            }
+        }
+        assert_eq!(
+            env.fixture_game_mut().state.players[0].mana_pool.mana(),
+            &Mana::parse("WWWWWWWWWWWW")
+        );
+    }
+}
