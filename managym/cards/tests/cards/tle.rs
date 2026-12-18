@@ -1658,12 +1658,12 @@ mod cracked_earth_technique {
 
 mod water_whip_and_whirlwind_technique {
     use crate::support::{
-        game::{five_color_setup, five_color_unfunded_setup, move_to_hand},
+        game::{five_color_setup, five_color_unfunded_setup},
         inspect::{card_of, hand, library, zone_of},
-        play::{cast, castable, pass_until, settle},
+        play::{cast, choose, pass_until, settle},
     };
     use managym::{
-        agent::action::ActionSpaceKind,
+        agent::action::{Action, ActionSpaceKind},
         state::{
             game_object::{PlayerId, Target},
             zone::ZoneType,
@@ -1700,8 +1700,33 @@ mod water_whip_and_whirlwind_technique {
 
     #[test]
     fn water_whip_needs_five_untapped_helpers_when_unfunded() {
-        let mut s = five_color_unfunded_setup(&["Water Whip"]);
-        let card = move_to_hand(&mut s, "Water Whip");
-        let _ = (card, castable);
+        let mut s = five_color_unfunded_setup(&["Water Whip", "Gray Ogre", "Hill Giant"]);
+        let mut ogres: Vec<_> = (0..4)
+            .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+            .collect();
+        ogres.push(s.force_permanent_on_battlefield(0, "Hill Giant"));
+        let distinct: std::collections::BTreeSet<_> = ogres.iter().collect();
+        assert_eq!(distinct.len(), 5);
+        for ogre in &ogres {
+            crate::support::game::clear_summoning_sickness(&mut s, *ogre);
+        }
+        s.set_player_mana_pool(0, "UU");
+        cast(&mut s, "Water Whip");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        pass_until(&mut s, ActionSpaceKind::Waterbend);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Waterbend);
+        let mut taps = 0;
+        while s.action_space().kind == ActionSpaceKind::Waterbend {
+            assert!(!s
+                .action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::PayCost { .. })));
+            choose(&mut s, |a| matches!(a, Action::WaterbendTap { .. }));
+            taps += 1;
+        }
+        assert_eq!(taps, 5);
+        assert!(ogres.iter().all(|o| crate::support::inspect::tapped(&s, *o)));
     }
 }
