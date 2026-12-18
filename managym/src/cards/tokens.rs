@@ -352,9 +352,11 @@ impl TokenPath {
     // may miss, but a hit requires both addresses, both lengths and the path kind.
     fn cached_value(self, key: PathKey) -> i32 {
         const SLOTS: usize = 512;
+        // Keep the table out of static TLS so Linux can dlopen the Python extension.
+        type Cache = Box<[Cell<Option<(PathKey, i32)>>; SLOTS]>;
+        const _: () = assert!(std::mem::size_of::<Cache>() <= 64);
         thread_local! {
-            static VALUES: [Cell<Option<(PathKey, i32)>>; SLOTS] =
-                const { [const { Cell::new(None) }; SLOTS] };
+            static VALUES: Cache = Box::new([const { Cell::new(None) }; SLOTS]);
         }
         let (tag, name, variant) = key;
         let address = name.cast::<u8>() as usize
