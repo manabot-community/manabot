@@ -3017,62 +3017,35 @@ colorless mana for `{C}` (CR 106.1b).
 
 ### The monarch
 
-Under [Comprehensive Rules §726](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
-(November 6, 2026), at most one player holds the monarch designation at a time.
-The designation appears on `Observation` as `Player.monarch` (default `False`, omitted from
-Observation JSON and Experience v1 when `False`; older captures default to
-`False`). When Alice casts Palace Jailer while Bob controls a Gray Ogre, Alice
-becomes the monarch and exiles the Ogre until an opponent becomes the monarch:
+Games start without a monarch. Under [Comprehensive Rules §726](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+(November 6, 2026), only one player can be the monarch. Card definitions use
+`{"effect": "BecomeMonarch"}` to give the designation to `"You"` by default,
+or specify a `"player"` selector. Naming the current monarch again does
+nothing and emits no `MonarchChanged` event.
 
-```python
-# After Palace Jailer's two enters-the-battlefield triggers resolve:
-assert obs.agent.monarch is True
-assert obs.opponent.monarch is False
-jailer = next(p for p in obs.agent_permanents if p.characteristics.name == "Palace Jailer")
-assert jailer.has_exile_link is False  # player-held duration; removing Jailer will not return the Ogre
+The monarch controls two source-less triggered abilities that use the stack
+normally (CR 726.2). Both can be targeted like other triggered abilities.
 
-# Later, Bob deals unprevented combat damage to Alice (or resolves Forth Eorlingas!'s trigger):
-assert obs.agent.monarch is False
-assert obs.opponent.monarch is True
-assert any(p.characteristics.name == "Gray Ogre" for p in obs.opponent_permanents)
-```
+- At the beginning of the monarch’s end step, that player triggers a draw of
+  one card. They still draw if the crown changes hands before resolution.
+- Each creature that deals combat damage to the monarch triggers a transfer.
+  Fully prevented damage creates no trigger. On resolution the creature’s
+  current controller becomes the monarch. If the creature left, use its last
+  controller even if the card returned (CR 608.2h). In a duel, lethal damage
+  ends the game at state-based actions before transfer. There is no continuing
+  game for the departure rule in CR 726.4.
 
-- **Inherent triggers (CR 726.2).** While a player is the monarch, two
-  source-less triggered abilities (`source: None`) use the stack normally under
-  APNAP order and can be targeted by unrestricted triggered-ability targeting:
-  1. At the beginning of the monarch's end step, that player draws a card
-     (captured at trigger time, so losing the crown before resolution still
-     draws).
-  2. Whenever a creature deals combat damage to the monarch, the monarch at
-     that moment controls a separate trigger for that creature. On resolution,
-     the creature’s current controller becomes the monarch. If it left the
-     battlefield, use its last controller even if the card returned (CR 608.2h).
-     Fully prevented damage creates no trigger.
-- **Becoming the monarch.** Card definitions grant the crown with
-  `{"effect": "BecomeMonarch"}` (optional `"player"` selector, default `"You"`).
-  Becoming the monarch when already the monarch is a no-op (CR 726.3): it emits
-  no `MonarchChanged` event and does not satisfy "becomes the monarch".
-- **Exile until an opponent becomes the monarch (CR 610.3).** `Effect::Move`
-  to `Exile` with `"linked": "UntilOpponentBecomesMonarch"` creates a
-  player-held one-shot return duration bound to the resolving ability's
-  controller. Leaving the battlefield neither prevents the exile nor returns
-  the card, `Permanent.has_exile_link` stays `False`, and an opponent who was
-  already the monarch does not immediately return it. See the
-  [Palace Jailer rulings in the Commander Masters release notes](https://magic.wizards.com/en/news/feature/commander-masters-release-notes).
-  As soon as an opponent of
-  that holder becomes the monarch, every exact exiled object still in exile
-  under that duration returns immediately to its origin zone under its owner's
-  control without using the stack (suspending only if an entry replacement asks
-  a choice).
-- **Two-seat scope (CR 726.4).** `managym` plays two-seat games that end
-  immediately when a player loses (CR 104.2a, 104.5). Lethal combat damage to
-  the monarch ends the game at state-based actions before the combat-damage
-  transfer trigger resolves, and game termination does not run a multiplayer
-  leave-the-game monarch transfer.
-- **Visibility, forks, and digests.** `monarch` is public state preserved
-  across exact forks, snapshot replay, and possible-world sampling. Games with
-  no monarch keep byte-identical `state_digest`. Semantic text renders
-  `"Is the monarch."` on the monarch player.
+[Palace Jailer](https://magic.wizards.com/en/news/feature/commander-masters-release-notes)
+uses `Move` to `Exile` with `"linked": "UntilOpponentBecomesMonarch"`. The
+duration follows the resolving ability’s controller, so `Permanent.has_exile_link`
+stays false. Removing the Jailer neither prevents exile nor returns the creature.
+An opponent who already holds the crown must become monarch again. When that
+happens, each object still in that exile returns immediately under its owner’s
+control, without using the stack (CR 610.3). Entry choices can pause resolution.
+
+Both viewers see `Player.monarch` across forks, replay and sampled worlds.
+Observation JSON and Experience v1 omit false values, and older captures
+default to false. Games without a monarch keep their existing state digests.
 
 ### Play permissions
 

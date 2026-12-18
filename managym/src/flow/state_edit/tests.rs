@@ -427,7 +427,7 @@ fn automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum() {
         exiled_object: linked,
         turn: 0,
         returns: ExileReturn::UntilSourceLeaves {
-            to: crate::state::zone::ZoneType::Battlefield,
+            to: ZoneType::Battlefield,
         },
     });
 
@@ -805,7 +805,7 @@ fn quiet_move_preserves_exile_cards_and_defers_an_unattached_aura() {
         exiled_object: exiled,
         turn: 0,
         returns: ExileReturn::UntilSourceLeaves {
-            to: crate::state::zone::ZoneType::Battlefield,
+            to: ZoneType::Battlefield,
         },
     });
 
@@ -839,7 +839,7 @@ fn quiet_exile_departure_prefers_unlinked_cards_and_clears_consumed_links() {
         exiled_object: exiled,
         turn: 0,
         returns: ExileReturn::UntilSourceLeaves {
-            to: crate::state::zone::ZoneType::Battlefield,
+            to: ZoneType::Battlefield,
         },
     };
     game.state.exile_links.push(link.clone());
@@ -1351,39 +1351,28 @@ fn card_edits_move_a_known_library_card_to_hand_or_graveyard() {
 }
 
 #[test]
-fn monarch_duration_preserves_existing_link_digest() {
+fn monarch_duration_preserves_existing_link_encoding() {
     let mut game = game();
     let light = put_on_board(&mut game, HERO, "Banishing Light");
     let source = game.permanent_object(light).unwrap();
-    // WithSource and Champion both leave a non-returning link.
-    for returns in [
-        ExileReturn::Never,
-        ExileReturn::Never,
-        ExileReturn::UntilSourceLeaves {
-            to: ZoneType::Battlefield,
-        },
-        ExileReturn::UntilSourceLeaves { to: ZoneType::Hand },
-    ] {
-        let ogre = outside_battlefield(&game, OPPONENT, "Gray Ogre");
-        let ogre = game.move_object(
-            ogre,
-            match returns {
-                ExileReturn::UntilSourceLeaves { to } => to,
-                _ => ZoneType::Hand,
-            },
-        );
-        let exiled = game.move_object(ogre, ZoneType::Exile);
-        game.state.link_exile(
-            source,
-            AbilitySet::Printed(game.state[source].definition_id),
-            exiled,
-            returns,
-        );
-    }
-    assert_eq!(
-        game.state_digest_over(default_content_pack()),
-        "0fc38c99255c1e807940afd77faee2ae9bf03d992d706d476f08c500debb26c3"
-    );
+    let ogre = outside_battlefield(&game, OPPONENT, "Gray Ogre");
+    let mut link = ExileLink {
+        source,
+        ability_set: AbilitySet::Printed(game.state[source].definition_id),
+        exiled_object: game.move_object(ogre, ZoneType::Exile),
+        turn: 0,
+        returns: ExileReturn::Never,
+    };
+    assert_eq!(serde_json::to_value(&link).unwrap()["returns"], false);
+    link.returns = ExileReturn::UntilSourceLeaves { to: ZoneType::Hand };
+    assert_eq!(serde_json::to_value(&link).unwrap()["returns"], "Hand");
+    link.returns = ExileReturn::UntilSourceLeaves {
+        to: ZoneType::Battlefield,
+    };
+    assert!(serde_json::to_value(&link)
+        .unwrap()
+        .get("returns")
+        .is_none());
 }
 
 #[test]
