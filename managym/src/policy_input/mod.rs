@@ -1253,8 +1253,7 @@ impl Projection<'_> {
                 How::Discarded if !self.cards.contains_key(&paid.object) => self
                     .game
                     .state
-                    .zones
-                    .successor(paid.object)
+                    .paid_discard(paid.object)
                     .unwrap_or(paid.object),
                 _ => paid.object,
             };
@@ -1278,10 +1277,13 @@ impl Projection<'_> {
         if let Some(&node) = self.targets.get(&target) {
             return node;
         }
-        if let Target::GraveyardCard(object) | Target::ExiledCard(object) = target {
-            if let Some(&node) = self.cards.get(&object) {
-                return node;
-            }
+        let card = match target {
+            Target::GraveyardCard(object) => Some(object),
+            Target::ExiledCard(object) => self.game.state.discarded_card_now(object),
+            _ => None,
+        };
+        if let Some(&node) = card.and_then(|object| self.cards.get(&object)) {
+            return node;
         }
         // A reference can outlast the appearance it names.
         let reference = self.game.target_reference(target, self.viewer);

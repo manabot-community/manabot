@@ -733,7 +733,13 @@ impl Game {
             .map(|(paid, pending)| match paid {
                 PaidWith::Object(paid) => PaidView {
                     phrase: contribution_phrase(&visible, paid, pending),
-                    object: self.paid_object(paid.object, viewer),
+                    object: if paid.how == crate::state::payment::How::Discarded {
+                        self.state
+                            .paid_discard(paid.object)
+                            .and_then(|id| self.paid_object(id, viewer))
+                    } else {
+                        self.paid_object(paid.object, viewer)
+                    },
                 },
                 PaidWith::Mana(unit) => PaidView {
                     phrase: spent_mana_phrase(&visible, unit),
