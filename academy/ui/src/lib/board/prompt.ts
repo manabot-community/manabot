@@ -91,6 +91,7 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
       // One family serves private looks, costs and public choices: say which.
       // Opening-hand steps (mulligan bottom, begin on the battlefield, its exile) carry their own line.
       if (context?.stage.startsWith('opening_')) return context.instruction.replace(/\.$/, '');
+      if (context?.stage === 'sealed_pack') return 'Choose a card from the opened booster pack';
       if (context?.stage === 'private_inspection') return `Choose from the cards you looked at${source ? ` (${source})` : ''}`;
       if (context?.stage === 'resolution_cast' || context?.stage === 'free_cast') return `Cast a spell now, or decline${source ? ` (${source})` : ''}`;
       if (context?.stage === 'exile_payment') return `Choose what to exile${source ? ` for ${source}` : ''}`;

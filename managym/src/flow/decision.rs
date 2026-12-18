@@ -1578,9 +1578,8 @@ pub enum Decision {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[serde(serialize_with = "crate::state::game_object::exact")]
         pool: Vec<ObjectId>,
-        /// Who sees a pool of cards in the chooser's library that no
-        /// `LibraryTop` domain names: a nested selection from cards looked
-        /// at or revealed earlier in the same instruction (CR 401.2, 701.20a).
+        /// Visibility of a pool already inspected or revealed in this
+        /// instruction, including cards revealed outside the game.
         #[serde(skip_serializing_if = "Option::is_none")]
         look: Option<LibraryLook>,
         #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -2005,9 +2004,8 @@ impl Decision {
         }
     }
 
-    /// Who sees a card selection's pool of cards in its chooser's library:
-    /// a `LibraryTop` domain is a private look, and a nested selection from
-    /// cards looked at or revealed earlier carries its own `look`.
+    /// Visibility of the inspected pool. A `LibraryTop` domain implies a
+    /// private look unless the instruction explicitly revealed the cards.
     pub fn library_look(&self) -> Option<LibraryLook> {
         match self {
             Self::SelectObjects {

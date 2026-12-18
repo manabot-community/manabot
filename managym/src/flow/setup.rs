@@ -27,6 +27,43 @@ thread_local! {
     pub(crate) static FAIL_CONSTRUCTION: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
+impl super::game::SealedPackState {
+    fn new(source: std::sync::Arc<crate::state::player::SealedPacks>) -> Result<Self, AgentError> {
+        use crate::{cards::content_pack::DefinitionKind, state::player::SealedPacks};
+        let content = default_content_pack();
+        let validate = |pack: &[String]| {
+            if pack.is_empty() {
+                return Err(AgentError("empty sealed pack or cube pool".into()));
+            }
+            for name in pack {
+                let row = content.definition_id(name).and_then(|id| content.row(id));
+                if !row.is_some_and(|row| {
+                    row.kind == DefinitionKind::Card
+                        && !row.fixture
+                        && !row.definition.types.is_conspiracy()
+                }) {
+                    return Err(AgentError(format!("ineligible sealed pack card {name:?}")));
+                }
+            }
+            Ok(())
+        };
+        match source.as_ref() {
+            SealedPacks::Cube { pool } => validate(pool)?,
+            SealedPacks::Packs { seats } => {
+                for pack in seats.iter().flatten() {
+                    validate(pack)?;
+                }
+            }
+        }
+        Ok(Self {
+            source,
+            opened: [0; 2],
+            open: Vec::new(),
+            picks: Default::default(),
+        })
+    }
+}
+
 impl Game {
     /// A match on the catalog. Panics when a deck submitted to the world fails
     /// admission; [`crate::agent::env::Env::reset`] checks that first.
@@ -306,6 +343,11 @@ impl Game {
                 players,
                 disclosure,
                 minimum_deck_size: player_configs.minimum_deck_size,
+                sealed_packs: player_configs
+                    .sealed_packs
+                    .as_ref()
+                    .map(|source| super::game::SealedPackState::new(source.clone()).map(Box::new))
+                    .transpose()?,
                 format: player_configs.format.clone(),
                 zones,
                 library_order_pins: Default::default(),

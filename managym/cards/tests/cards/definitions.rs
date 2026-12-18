@@ -768,6 +768,7 @@ struct TargetReads {
 
 #[derive(Default)]
 struct TargetAudit {
+    triggered: bool,
     findings: Vec<String>,
     reads: TargetReads,
     /// The effect whose operands are being read, and how many have been seen.
@@ -781,7 +782,7 @@ impl TargetAudit {
     }
 
     fn definition(&mut self, card: &PrintedCharacteristics, path: &str) {
-        self.ability_program(&card.spell_effects, path);
+        self.ability_program(&card.spell_effects, path, false);
         let aura_without_host = card.subtypes.iter().any(|subtype| subtype == "Aura")
             && card.spell_effects.all_effects().any(|effect| {
                 matches!(
@@ -800,10 +801,11 @@ impl TargetAudit {
             self.ability_program(
                 ability.trigger_rule().program,
                 &format!("{path}/abilities/{i}"),
+                true,
             );
         }
         for (i, ability) in card.activated_abilities.iter().enumerate() {
-            self.ability_program(&ability.effects, &format!("{path}/activations/{i}"));
+            self.ability_program(&ability.effects, &format!("{path}/activations/{i}"), false);
         }
         for (i, ability) in card.statics.iter().enumerate() {
             self.static_grants(ability, &format!("{path}/statics/{i}"));
@@ -833,16 +835,20 @@ impl TargetAudit {
     }
 
     /// A spell or ability's program: its instructions, or its modes.
-    fn ability_program(&mut self, program: &Program, path: &str) {
+    fn ability_program(&mut self, program: &Program, path: &str, triggered: bool) {
+        let caller = std::mem::replace(&mut self.triggered, triggered);
         match program {
             Program::Effects(effects) => self.program(effects, path),
             Program::Modes(modes) => self.modal(modes, path),
         }
+        self.triggered = caller;
     }
 
     fn static_grants(&mut self, ability: &StaticAbility, path: &str) {
         match ability {
-            StaticAbility::AttachedHas(ability) => self.ability_program(&ability.effects, path),
+            StaticAbility::AttachedHas(ability) => {
+                self.ability_program(&ability.effects, path, false)
+            }
             StaticAbility::Continuous(effect) => {
                 for (i, modification) in effect.modifications.iter().enumerate() {
                     self.modification_grants(modification, &format!("{path}/modifications/{i}"));
@@ -857,9 +863,11 @@ impl TargetAudit {
 
     fn modification_grants<N>(&mut self, modification: &Modification<N>, path: &str) {
         match modification {
-            Modification::GrantActivated(ability) => self.ability_program(&ability.effects, path),
+            Modification::GrantActivated(ability) => {
+                self.ability_program(&ability.effects, path, false)
+            }
             Modification::GrantTriggered(ability) => {
-                self.ability_program(ability.trigger_rule().program, path)
+                self.ability_program(ability.trigger_rule().program, path, true)
             }
             Modification::GrantStatic(ability) => self.static_grants(ability, path),
             _ => {}
@@ -934,6 +942,19 @@ impl TargetAudit {
         let explicit = effects
             .clone()
             .any(|effect| matches!(effect, Effect::TargetClause { .. }));
+        for (index, clause) in clauses.iter().enumerate() {
+            if clause.condition.is_some()
+                && (index != 0
+                    || !clause.spec.accepts_players()
+                    || !clause.spec.objects.is_empty()
+                    || clause.spec.accepts_abilities())
+            {
+                self.reject(
+                    path,
+                    "a target condition requires a players-only first clause",
+                );
+            }
+        }
         let mut mandatory_related = 0;
         for (i, clause) in clauses.iter().enumerate().skip(1) {
             if clause.min > 0 && clause.relation.is_some() {
@@ -1048,7 +1069,7 @@ impl TargetAudit {
                 Effect::WhenYouDo { program, .. }
                 | Effect::CreateDelayedTrigger { program, .. } => {
                     body.as_object_mut().unwrap().remove("effects");
-                    self.ability_program(program, &path);
+                    self.ability_program(program, &path, true);
                 }
                 Effect::TargetClause { effects, .. } => {
                     children("effects", effects);
@@ -1235,6 +1256,7 @@ impl TargetAudit {
                 | Effect::CopyTriggeringObject
                 | Effect::Paradigm
                 | Effect::ChangeTarget { .. }
+                | Effect::OpenSealedPack
                 | Effect::Learn
                 | Effect::LookAt { .. }
                 | Effect::CounterUnlessPays { .. }
@@ -1279,6 +1301,12 @@ impl TargetAudit {
                         continue;
                     }
                     let path = format!("{path}/{tag}");
+                    if !self.triggered
+                        && matches!(tag.as_str(), "chooser" | "controller")
+                        && body == "TriggeringPlayer"
+                    {
+                        self.reject(&path, "TriggeringPlayer requires a triggered ability");
+                    }
                     if tag == "Players"
                         && (body.get("Target").is_some() || body.get("TargetClause").is_some())
                     {
@@ -1502,6 +1530,64 @@ fn targeted_players_in_object_slots_use_the_object_target() {
         } else {
             assert!(audit.findings.is_empty(), "{:?}", audit.findings);
         }
+    }
+}
+
+#[test]
+fn target_conditions_and_trigger_bindings_require_their_placement_context() {
+    use managym::state::ability::{BoundController, CompareOp, TargetChooser, TargetSpec};
+    let clause = |spec, chooser, condition| Effect::TargetClause {
+        requirement: Box::new(TargetRequirement {
+            chooser,
+            condition,
+            ..TargetRequirement::one(spec)
+        }),
+        effects: vec![],
+    };
+    let player = || clause(TargetSpec::player(), TargetChooser::Controller, None);
+    let conditioned = |spec| {
+        clause(
+            spec,
+            TargetChooser::Controller,
+            Some(Box::new(Condition::Always)),
+        )
+    };
+    for effects in [
+        vec![conditioned(TargetSpec::permanent_or_player())],
+        vec![player(), conditioned(TargetSpec::player())],
+    ] {
+        let mut audit = TargetAudit::default();
+        audit.program(&effects, "spell");
+        assert!(audit
+            .findings
+            .iter()
+            .any(|f| f.contains("players-only first clause")));
+    }
+    let bound = ObjectSelector::each_controlled_by(
+        BoundController::TriggeringPlayer,
+        CardPredicate::creature(),
+    );
+    for effect in [
+        clause(TargetSpec::player(), TargetChooser::TriggeringPlayer, None),
+        clause(
+            TargetSpec::player(),
+            TargetChooser::Controller,
+            Some(Box::new(Condition::Compare {
+                left: Box::new(bound.count()),
+                op: CompareOp::Gt,
+                right: Box::new(EffectValue::Fixed(0)),
+            })),
+        ),
+    ] {
+        let mut audit = TargetAudit::default();
+        let program = Program::Effects(vec![effect]);
+        audit.ability_program(&program, "trigger", true);
+        assert!(audit.findings.is_empty(), "{:?}", audit.findings);
+        audit.ability_program(&program, "spell", false);
+        assert!(audit
+            .findings
+            .iter()
+            .any(|f| f.contains("requires a triggered ability")));
     }
 }
 
