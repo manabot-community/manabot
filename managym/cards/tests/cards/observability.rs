@@ -982,6 +982,7 @@ effect_variants! {
     AdditionalStep,
     Paradigm,
     PayLifeBid,
+    Vote,
     EachPlayerChooses,
     NameAndExileFromTargetPlayer,
     ExileNamed,
@@ -1573,6 +1574,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::BindColor {
             color: Some(Color::White),
             iterating: true,
+        },
+        Effect::Vote {
+            candidates: ObjectSelector::each(ObjectClause::creature()),
+            effects: vec![],
         },
         Effect::EachPlayerChooses {
             from: ObjectSelector::each(ObjectClause::creature()),

@@ -554,6 +554,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     register_rules(
         out,
+        &Effect::Vote {
+            candidates: ObjectSelector::Selected,
+            effects: Vec::new(),
+        },
+    );
+    register_rules(
+        out,
         &Effect::BecomeMonarch {
             player: crate::state::ability::PlayerSelector::TriggeringController,
         },

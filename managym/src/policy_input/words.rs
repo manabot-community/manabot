@@ -102,6 +102,7 @@ input_words!(AskTerm {
     PartitionPiles => variant("Effect::PartitionPiles"),
     Proliferate => variant("Effect::Proliferate"),
     Scry => variant("Effect::Scry"),
+    Vote => variant("Effect::Vote"),
     SelectCards => variant("Effect::SelectCards"),
     Surveil => variant("Effect::Surveil"),
     Bottom => variant("LibraryEnd::Bottom"),

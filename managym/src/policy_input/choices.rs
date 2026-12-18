@@ -1602,6 +1602,11 @@ impl<'game> Projection<'game> {
                     self.context.push((answer(AnswerLabel::Resolving), node));
                     return self.retarget(object, chosen, actions);
                 }
+                Decision::Vote { effects, .. } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.ask_term = Some(AskTerm::Vote);
+                    return self.select_cards(actions, effect_program(effects)?, None);
+                }
                 Decision::SelectObjects {
                     from,
                     pool,

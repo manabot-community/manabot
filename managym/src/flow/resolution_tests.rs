@@ -12190,6 +12190,133 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
     assert!(game.state.pending_triggers.is_empty());
 }
 
+fn public_vote_position(count: usize) -> (Game, PlayerId, Vec<ObjectId>) {
+    let deck = BTreeMap::from([
+        ("Lightning Bolt".into(), 1),
+        ("Gray Ogre".into(), 2),
+        ("Plains".into(), 24),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("a", deck.clone()),
+            PlayerConfig::new("b", deck),
+        ],
+        419,
+        false,
+    );
+    game.keep_opening_hands();
+    let opponent = game.active_player();
+    let controller = game.next_player(opponent);
+    let mut objects = Vec::new();
+    for _ in 0..count {
+        let permanent = game
+            .scenario_force_battlefield(opponent, "Gray Ogre", true)
+            .unwrap();
+        objects.push(game.permanent_object(permanent).unwrap());
+    }
+    stack(
+        &mut game,
+        Entry::Spell,
+        controller,
+        vec![Effect::Vote {
+            candidates: ObjectSelector::each(ObjectClause::creature()),
+            effects: vec![Effect::exile(ObjectSelector::Selected)],
+        }],
+        vec![],
+        vec![],
+    );
+    game.resolve_top_of_stack();
+    (game, controller, objects)
+}
+
+#[test]
+fn public_vote_empty_and_forced_choices() {
+    let (empty, _, _) = public_vote_position(0);
+    assert!(empty.state.suspended_decision.is_none());
+    let (mut game, controller, objects) = public_vote_position(1);
+    game.tick().unwrap();
+    let space = game.action_space().unwrap();
+    assert_eq!(
+        space.actions,
+        vec![Action::SelectCard {
+            player: controller,
+            object: objects[0]
+        }]
+    );
+    let mut auto = game.fork_unobserved();
+    auto.skip_trivial = true;
+    let before = auto.skip_trivial_count;
+    auto.tick().unwrap();
+    assert_eq!(auto.skip_trivial_count, before + 2);
+    assert!(auto.state.suspended_decision.is_none());
+    assert!(auto.state.permanent_of(objects[0]).is_none());
+}
+
+#[test]
+fn public_vote_distinguishes_identical_permanents_after_first_vote() {
+    let (mut game, controller, objects) = public_vote_position(2);
+    let other = game.next_player(controller);
+    let vote = |player, object| Action::SelectCard { player, object };
+    let first = vote(controller, objects[0]);
+    assert!(game
+        .suspended_decision_action_space()
+        .unwrap()
+        .actions
+        .contains(&first));
+    let digest = game.state_digest_over(default_content_pack());
+    assert!(game
+        .execute_decision_action(&Action::Decline { player: controller })
+        .is_err());
+    assert_eq!(game.state_digest_over(default_content_pack()), digest);
+    game.execute_decision_action(&first).unwrap();
+    game.tick().unwrap();
+    let space = game.action_space().unwrap();
+    assert_eq!(space.player, Some(other));
+    assert_eq!(space.actions.len(), 2);
+    for &object in &objects {
+        assert!(space.actions.contains(&vote(other, object)));
+        assert!(game.state.permanent_of(object).is_some());
+    }
+    let event = game.state.events.iter().find(|event| matches!(event,
+        GameEvent::Voted { player, object } if *player == controller && *object == objects[0]
+    )).unwrap();
+    let voted = game.object_event_ref(objects[0]).unwrap();
+    for viewer in [controller, other] {
+        let data = crate::agent::observation::Observation::event_data(&game, event, viewer);
+        assert_eq!(data[0].controller_id, controller.0 as i32);
+        assert_eq!(data[0].target_id, voted.entity.0 as i32);
+        assert_eq!(data[0].target_incarnation, voted.incarnation as i32);
+    }
+    // Search forks drop undelivered viewer events. Compare at the delivery boundary.
+    assert!(game
+        .take_observation_events()
+        .iter()
+        .any(|event| matches!(event, GameEvent::Voted { .. })));
+    let digest = game.state_digest_over(default_content_pack());
+    for &second in &objects {
+        let mut outcome = None;
+        for mut branch in [game.clone(), game.fork_observed(), game.fork_unobserved()] {
+            assert_eq!(branch.state_digest_over(default_content_pack()), digest);
+            branch
+                .execute_decision_action(&vote(other, second))
+                .unwrap();
+            assert!(branch.state.suspended_decision.is_none());
+            assert_eq!(
+                branch.state.zones.size(ZoneType::Exile, other),
+                if second == objects[0] { 1 } else { 2 }
+            );
+            assert!(branch.state.permanent_of(objects[0]).is_none());
+            assert_eq!(
+                branch.state.permanent_of(objects[1]).is_none(),
+                second == objects[1]
+            );
+            branch.take_observation_events();
+            let result = branch.state_digest_over(default_content_pack());
+            assert_eq!(outcome.get_or_insert(result.clone()), &result);
+        }
+    }
+}
+
 #[test]
 fn choose_one_per_card_type_keeps_overlap_and_sacrifices_the_rest_together() {
     use crate::state::ability::PlayerSelector;

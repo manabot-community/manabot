@@ -1373,6 +1373,13 @@ pub struct LifeBid {
     pub totals: [u32; 2],
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct ObjectVote {
+    pub voter: PlayerId,
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub object: ObjectId,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, strum::EnumDiscriminants)]
 #[strum_discriminants(name(DecisionKind))]
 pub enum Decision {
@@ -1551,6 +1558,14 @@ pub enum Decision {
             skip_serializing_if = "Vec::is_empty"
         )]
         allocations: Vec<(ObjectId, i32)>,
+    },
+    Vote {
+        player: PlayerId,
+        waiting: Vec<PlayerId>,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        candidates: Vec<ObjectId>,
+        votes: Vec<ObjectVote>,
+        effects: Vec<Effect>,
     },
     /// Select exact objects without moving them until the subset is complete.
     #[serde(rename = "SelectCards")]
@@ -1779,6 +1794,7 @@ impl Decision {
                 (Self::ChooseObject { effect, .. }, 0) => (Chosen, std::slice::from_ref(effect)),
                 (
                     Self::SelectObjects { effects, .. }
+                    | Self::Vote { effects, .. }
                     | Self::OpponentSplitsRevealed { effects, .. },
                     0,
                 ) => (Selected, effects),
@@ -1837,7 +1853,8 @@ impl Decision {
             | Decision::ChooseConniver { player, .. }
             | Decision::Retarget { player, .. }
             | Decision::DistributeCounters { player, .. } => *player,
-            Decision::SelectObjects { player, .. }
+            Decision::Vote { player, .. }
+            | Decision::SelectObjects { player, .. }
             | Decision::DiscardFromRevealedHand { player, .. }
             | Decision::CastDuringResolution { player, .. }
             | Decision::ExileLinked { player, .. }
@@ -1923,6 +1940,7 @@ impl Decision {
             | Self::Payment(_)
             | Self::Behold(_)
             | Self::Proliferate { .. }
+            | Self::Vote { .. }
             | Self::EachPlayerMay { .. }
             | Self::AttachOnEntry { .. }
             | Self::ManaChoice { .. }
@@ -3966,6 +3984,14 @@ impl Game {
                 focus: source_focus(),
             },
 
+            Decision::Vote {
+                player, candidates, ..
+            } => ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::LookAndSelect,
+                actions: select_objects(*player, candidates.iter().copied(), false),
+                focus: self.object_focus(candidates),
+            },
             decision @ Decision::SelectObjects {
                 player,
                 selected,
@@ -4368,6 +4394,12 @@ impl Game {
 
         if action.player() != suspended.decision.player() {
             return Err(AgentError("wrong player for pending decision".to_string()));
+        }
+
+        if let Decision::Vote { candidates, .. } = &suspended.decision {
+            if !matches!(action, Action::SelectCard { object, .. } if candidates.contains(object)) {
+                return Err(AgentError("illegal vote".into()));
+            }
         }
 
         // Validate while the full continuation is still attached, so the
@@ -5833,6 +5865,43 @@ impl Game {
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
+                Ok(())
+            }
+            (
+                Decision::Vote {
+                    player,
+                    waiting,
+                    candidates,
+                    votes,
+                    effects,
+                },
+                Action::SelectCard { object, .. },
+            ) => {
+                votes.push(ObjectVote {
+                    voter: *player,
+                    object: *object,
+                });
+                self.emit(GameEvent::Voted {
+                    player: *player,
+                    object: *object,
+                });
+                if !waiting.is_empty() {
+                    *player = waiting.remove(0);
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Ok(());
+                }
+                // Count over the small seat list, preserving candidate order for the batch.
+                let count = |id: &ObjectId| votes.iter().filter(|vote| vote.object == *id).count();
+                let most = votes
+                    .iter()
+                    .map(|vote| count(&vote.object))
+                    .max()
+                    .unwrap_or_default();
+                let (winners, rest) = candidates.drain(..).partition(|id| count(id) == most);
+                suspended
+                    .frame
+                    .select_scope(winners, rest, None, std::mem::take(effects));
+                self.run_frame(suspended.frame);
                 Ok(())
             }
             (Decision::Surveil { .. }, Action::Decline { .. }) => {

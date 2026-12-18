@@ -786,6 +786,7 @@ impl Game {
                     .filter_map(|&object| self.visible_reference(object, viewer).object)
                     .collect();
             }
+            Decision::Vote { .. } => suspended.count = Some(1),
             Decision::SelectObjects {
                 selected,
                 min,

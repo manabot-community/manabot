@@ -84,6 +84,7 @@ pub(crate) mod obligation {
     pub(crate) const EACH_PLAYER_CHOOSES: u8 = 45;
     pub const BEHOLD: u8 = 46;
     pub const CHOOSE_CONNIVER: u8 = 47;
+    pub const VOTE: u8 = 48;
 }
 
 pub(crate) mod opening {
@@ -1080,7 +1081,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = obligation::CHOOSE_CONNIVER;
+pub const MAX_DECISION_CODE: u8 = obligation::VOTE;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1107,6 +1108,7 @@ fn obligation_code(kind: DecisionKind, each_player: bool, ordered_end: Option<Or
         Kind::EnterAttacking => 39,
         Kind::Behold => obligation::BEHOLD,
         Kind::Proliferate => obligation::PROLIFERATE,
+        Kind::Vote => obligation::VOTE,
         Kind::EachPlayerMay => obligation::EACH_PLAYER_MAY,
         Kind::AttachOnEntry => obligation::ATTACH_ON_ENTRY,
         Kind::EnterAsCopy => 30,
@@ -1349,6 +1351,13 @@ mod tests {
                 player,
                 candidates: vec![],
                 chosen: vec![],
+            },
+            Decision::Vote {
+                player,
+                candidates: vec![],
+                votes: vec![],
+                waiting: vec![],
+                effects: vec![],
             },
             Decision::EachPlayerMay {
                 player,

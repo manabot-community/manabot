@@ -1076,7 +1076,9 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(card);
                 }
             }
-            GameEvent::CardCycled { object, .. } => self.mark_object(*object),
+            GameEvent::Voted { object, .. } | GameEvent::CardCycled { object, .. } => {
+                self.mark_object(*object)
+            }
             GameEvent::CrewsOrSaddles {
                 creature, target, ..
             } => {
@@ -2095,6 +2097,11 @@ impl<'a> ReferenceCensus<'a> {
             } => {
                 for &id in excluded {
                     self.mark_permanent(id);
+                }
+            }
+            Decision::Vote { votes, .. } => {
+                for vote in votes {
+                    self.mark_object(vote.object);
                 }
             }
             Decision::SelectObjects {
@@ -3464,6 +3471,7 @@ impl Game {
             | Decision::Behold(_)
             | Decision::ManaUpfront { .. }
             | Decision::ChooseObject { .. }
+            | Decision::Vote { .. }
             | Decision::SelectObjects { .. }
             | Decision::DiscardFromRevealedHand { .. }
             | Decision::CastDuringResolution { .. }
