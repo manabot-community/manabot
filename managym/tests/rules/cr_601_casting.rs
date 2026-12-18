@@ -1025,6 +1025,15 @@ fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
 
+    let frames = s.game().continuation_frames(PlayerId(1));
+    let placing = frames.iter().find(|frame| frame.kind == 8).unwrap();
+    assert_eq!(placing.controller, 0);
+    assert!(s
+        .game()
+        .continuation_frames(PlayerId(0))
+        .iter()
+        .all(|frame| frame.kind != 8));
+
     // The opponent's choice completes the announcement, and "you" is still
     // the controller as it resolves.
     s.choose_target_named("Hill Giant");
