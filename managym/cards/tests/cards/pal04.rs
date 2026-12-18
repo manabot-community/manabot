@@ -20,6 +20,10 @@ fn scenario(source: Option<SealedPacks>) -> Scenario {
         PlayerConfig::new("b", deck(&[("Island", 35), ("Fork", 5)])),
     ]);
     setup.sealed_packs = source.map(Into::into);
+    start(setup)
+}
+
+fn start(setup: GameSetup) -> Scenario {
     let mut s = Scenario::opening_with_setup(setup, 71);
     s.keep_opening_hands();
     s.advance_to_active_step(0, StepKind::Main);
@@ -203,4 +207,27 @@ fn copied_booster_tutor_opens_the_copy_controllers_pack_first() {
         assert!(has_card(&branch, "Opt"));
         assert!(branch.game().may_sample(PlayerId(0)));
     }
+}
+
+#[test]
+fn cunning_wish_offers_the_sideboard_instant_only_after_a_pick() {
+    let setup = GameSetup::from(vec![
+        PlayerConfig::new(
+            "a",
+            deck(&[("Swamp", 30), ("Booster Tutor", 5), ("Cunning Wish", 5)]),
+        )
+        .with_sideboard(deck(&[("Counterspell", 1)])),
+        PlayerConfig::new("b", deck(&[("Island", 40)])),
+    ])
+    .with_sealed_packs(literal(&["Opt", "Dark Ritual"]));
+    let mut s = start(setup);
+    cast(&mut s, "Booster Tutor", "B");
+    let pack = offered_cards(&s);
+    assert_eq!(pack.len(), 2);
+    select_card(&mut s, pack[0]);
+    settle(&mut s);
+    cast(&mut s, "Cunning Wish", "2U");
+    let choices = offered_cards(&s);
+    assert_eq!(choices.len(), 1);
+    assert_eq!(s.game().state[choices[0]].name, "Counterspell");
 }
