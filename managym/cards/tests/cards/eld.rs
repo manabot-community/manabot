@@ -3411,6 +3411,46 @@ mod food_cards {
         assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
     }
 
+    /// Ruling 2019-10-04: the {1} is paid once per trigger; it cannot be paid again
+    /// to look at more cards.
+    #[test]
+    fn trail_of_crumbs_cannot_pay_one_repeatedly_to_see_more_cards() {
+        use crate::support::{game::pin_top, play::select_card};
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = five_color_setup(&[
+            "Trail of Crumbs",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        enter_and_settle(&mut s, "Trail of Crumbs");
+        let top = pin_top(&mut s, &["Lightning Bolt", "Gray Ogre", "Hill Giant"]);
+        let food = s.battlefield_permanents_named(0, "Food Token")[0];
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, food, 0);
+        s.step_action(0);
+        s.step_action(0);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        s.step_action(0);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            !offered.contains(&top[2]),
+            "only the top two cards are looked at"
+        );
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+    }
+
     #[test]
     fn wicked_wolf_fights_and_grows_by_sacrificing_food() {
         let mut s = five_color_setup(&["Wicked Wolf", "Gilded Goose", "Gray Ogre"]);
@@ -3427,5 +3467,86 @@ mod food_cards {
         settle(&mut s);
         assert_eq!(counters_of(&s, wolf, CounterKind::PlusOnePlusOne), 1);
         assert_eq!(foods(&s), 0);
+    }
+
+    /// Ruling 2019-10-04: the sacrifice ability can be activated any number of
+    /// times while the fight is on the stack, even when the Wolf is already tapped.
+    #[test]
+    fn wicked_wolf_can_grow_repeatedly_while_its_fight_is_on_the_stack() {
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&["Wicked Wolf", "Gilded Goose", "Hill Giant"]);
+        enter_and_settle(&mut s, "Gilded Goose");
+        let goose = s.battlefield_permanents_named(0, "Gilded Goose")[0];
+        crate::support::game::clear_summoning_sickness(&mut s, goose);
+        activate(&mut s, goose, 0);
+        settle(&mut s);
+        assert_eq!(foods(&s), 2);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        crate::support::play::cast(&mut s, "Wicked Wolf");
+        crate::support::play::spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(giant)));
+        let wolf = s.battlefield_permanents_named(0, "Wicked Wolf")[0];
+        for _ in 0..2 {
+            activate(&mut s, wolf, 0);
+            crate::support::play::select_cost_cards(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(counters_of(&s, wolf, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(foods(&s), 0);
+    }
+
+    /// Ruling 2019-10-04: an illegal target means the fight does not happen, and
+    /// without the Wolf on the battlefield the target neither deals nor takes
+    /// damage.
+    #[test]
+    fn wicked_wolf_does_not_fight_an_illegal_target_or_without_the_wolf() {
+        use managym::state::{game_object::Target, zone::ZoneType};
+        for wolf_leaves in [false, true] {
+            let mut s = five_color_setup(&["Wicked Wolf", "Hill Giant"]);
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            let giant_card = card_of(&s, giant);
+            let wolf_card = crate::support::play::enter_until_target(&mut s, "Wicked Wolf");
+            assert!(s.choose_target(Target::Permanent(giant)));
+            if wolf_leaves {
+                crate::support::game::move_card(&mut s, wolf_card, ZoneType::Graveyard);
+            } else {
+                crate::support::game::until_end_of_turn(
+                    &mut s,
+                    giant,
+                    crate::support::game::protection(
+                        managym::state::card::SourceQuality::Everything,
+                    ),
+                );
+            }
+            settle(&mut s);
+            let giant_now = crate::support::inspect::now(&s, giant_card);
+            assert_eq!(zone_of(&s, giant_now), Some(ZoneType::Battlefield));
+            assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
+            if !wolf_leaves {
+                let wolf = s.battlefield_permanents_named(0, "Wicked Wolf")[0];
+                assert_eq!(s.game().state.permanents[wolf].as_ref().unwrap().damage, 0);
+            }
+        }
+    }
+
+    /// Ruling 2019-10-04: no player may act between announcing Witch's Oven and
+    /// sacrificing the creature, so the sacrifice is chosen inside the activation.
+    #[test]
+    fn witch_s_oven_chooses_its_sacrifice_before_anyone_can_respond() {
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&["Witch's Oven", "Gray Ogre", "Serra Angel"]);
+        let oven = s.force_permanent_on_battlefield(0, "Witch's Oven");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Serra Angel");
+        activate(&mut s, oven, 0);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(s.action_space().player.unwrap().0, 0);
+        assert!(foods(&s) == 0, "nothing has resolved yet");
+        crate::support::play::select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(foods(&s), 1);
     }
 }
