@@ -300,3 +300,39 @@ fn land_choices_track_copies_and_distinct_sources() {
         }
     }
 }
+
+#[test]
+fn horizon_draw_offers_replay_after_the_fixed_payer_is_spent() {
+    use managym::agent::RestoreOptions;
+    let mut live = follow(
+        &super::build(&super::recipe("horizon-mana", 8)),
+        &[("activate", 0)],
+    );
+    let mut replay = live
+        .snapshot()
+        .unwrap()
+        .restore(RestoreOptions::exact(None))
+        .unwrap();
+    let offers = super::actions(&mut live);
+    assert_eq!(offers, super::actions(&mut replay));
+    assert_eq!(
+        super::benchmark_layers::actions(live.fixture_game_mut(), super::PlayerId(0))
+            .iter()
+            .filter(|action| matches!(action, Action::ActivateAbility { .. }))
+            .count(),
+        7
+    );
+    #[cfg(feature = "python")]
+    for viewer in 0..2 {
+        for frames in [false, true] {
+            assert_eq!(
+                live.policy_input_for_player(viewer, 512, frames).unwrap(),
+                replay.policy_input_for_player(viewer, 512, frames).unwrap()
+            );
+        }
+    }
+    let index = super::first_action(&mut live, "activate").unwrap() as i64;
+    live.step(index).unwrap();
+    replay.step(index).unwrap();
+    assert_eq!(live.state_digest().unwrap(), replay.state_digest().unwrap());
+}
