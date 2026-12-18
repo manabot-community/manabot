@@ -159,6 +159,8 @@ struct CanonicalTurn<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     beginning: Option<&'a crate::flow::turn::ExtraTurn>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    skipped_turn_actions: Option<&'a Vec<crate::flow::turn::SkippedTurnAction>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     resume_with: Option<PlayerId>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     additional_combats: &'a [crate::flow::turn::AdditionalCombat],
@@ -227,6 +229,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             acquired_ability_resolutions,
             extra_turns: &turn.extra_turns,
             beginning: turn.beginning.as_deref(),
+            skipped_turn_actions: turn.skipped_turn_actions.as_deref(),
             resume_with: turn.resume_with,
             additional_combats: &turn.additional_combats,
             additional_end_steps: turn.additional_end_steps,

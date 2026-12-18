@@ -126,13 +126,14 @@ type Read = fn(&Json) -> Result<(), String>;
 
 /// The tag key a value holds names its type.
 const TAGGED: [(&str, Read); 11] = [
+    // ActiveIf carries a nested "effect" under its "replace" tag.
+    ("replace", read::<ReplacementEffect>),
     ("effect", read::<Effect>),
     ("select", read::<ObjectSelector>),
     ("when", read::<TriggerCondition>),
     ("if", read::<Condition>),
     ("value", read::<EffectValue>),
     ("cost", read::<PaymentCost>),
-    ("replace", read::<ReplacementEffect>),
     ("static", read::<StaticAbility>),
     ("subject", read::<CostSubject>),
     ("spend", read::<SpendEffect>),

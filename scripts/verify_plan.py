@@ -938,7 +938,10 @@ def run(root: Path, base: str | None) -> None:
             require_python_tools(
                 build_native_extension=plan.extension_command() is not None
             )
-        env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
+        env = {
+            **os.environ,
+            "CARGO_BUILD_JOBS": card_tests.bounded_cargo_build_jobs(os.environ),
+        }
         env.pop("PYTEST_ADDOPTS", None)
         executed = execute_plan(root, plan, env)
         if (

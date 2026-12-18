@@ -1503,10 +1503,7 @@ fn yshtola_rhul_blinks_and_adds_one_additional_end_step() {
     assert_ne!(first, card, "the Ogre returned as a new object");
     assert_eq!(zone_of(&s, first), Some(ZoneType::Battlefield));
     assert_eq!(end_steps(&s), (1, 1));
-    assert_eq!(
-        s.game().state.turn.public_schedule().additional_end_steps,
-        1
-    );
+    assert_eq!(s.game().public_schedule().additional_end_steps, 1);
     let obs = Observation::for_player(s.game(), PlayerId(0));
     assert_eq!(obs.agent.additional_end_steps, 1);
     assert_eq!(obs.agent.turn_history.end_steps, 1);

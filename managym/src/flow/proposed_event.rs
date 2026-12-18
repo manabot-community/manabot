@@ -7,6 +7,7 @@
 //! runs next.
 
 use super::history_reads::PlayerHistoryFact;
+use super::turn::{NextTurn, SkippedTurnAction};
 use crate::state::ability::{InlineTrigger, TriggerCarrier};
 use std::{cell::LazyCell, collections::VecDeque, sync::Arc};
 
@@ -594,10 +595,8 @@ pub(crate) enum ProposedEvent {
         player: PlayerId,
         count: i32,
     },
-    /// CR 616.1, when two different skips compete for the next extra turn.
-    BeginExtraTurn {
-        player: PlayerId,
-    },
+    /// A turn still on the schedule, before its clock advances.
+    BeginTurn(NextTurn),
 }
 
 impl ProposedEvent {
@@ -790,14 +789,15 @@ impl serde::Serialize for ProposedEvent {
                 variant.serialize_field("controller", controller)?;
                 variant.end()
             }
-            Self::BeginExtraTurn { player } => {
-                let mut variant = serializer.serialize_struct_variant(
-                    "ProposedEvent",
-                    11,
-                    "BeginExtraTurn",
-                    1,
-                )?;
-                variant.serialize_field("player", player)?;
+            Self::BeginTurn(next) => {
+                let (index, name) = if next.extra {
+                    (11, "BeginExtraTurn")
+                } else {
+                    (12, "BeginTurn")
+                };
+                let mut variant =
+                    serializer.serialize_struct_variant("ProposedEvent", index, name, 1)?;
+                variant.serialize_field("player", &next.player)?;
                 variant.end()
             }
             Self::Mill { player, count } => {
@@ -1000,6 +1000,21 @@ impl ReplacementCandidate {
             .is_some_and(ReplacementEffect::is_optional)
     }
 
+    /// A mandatory skip consumes the entire turn. Other events can still
+    /// be modified after the player declines their optional replacements.
+    pub(crate) fn can_decline(candidates: &[Self]) -> bool {
+        candidates.iter().any(Self::is_optional)
+            && !candidates.iter().any(|candidate| {
+                matches!(
+                    candidate.effect.declared(),
+                    Some(ReplacementEffect::Skip {
+                        optional: false,
+                        ..
+                    })
+                )
+            })
+    }
+
     fn damage_transform(&self) -> Option<&DamageTransform> {
         match self.effect.declared()? {
             ReplacementEffect::ModifyDamage { transform, .. } => Some(transform),
@@ -1076,6 +1091,16 @@ impl ReplacementCandidate {
             ),
             // `functioning_replacements` hands out the wrapped replacement.
             ReplacementEffect::ActiveIf { .. } => "Apply a conditional replacement".into(),
+            ReplacementEffect::Skip { what, then, .. } if !then.is_empty() => {
+                let turn = match what {
+                    Skipped::ExtraTurn => "this extra turn",
+                    _ => "this turn",
+                };
+                format!(
+                    "Skip {turn}, then {}",
+                    crate::agent::ability_description::effects_description(then)
+                )
+            }
             ReplacementEffect::Skip {
                 what: Skipped::Turn,
                 ..
@@ -1917,9 +1942,15 @@ fn duplicate_fold_key(
 ) -> Option<DuplicateFoldKey> {
     use DamageTransform::*;
     match (event, effect) {
-        (ProposedEvent::BeginExtraTurn { .. }, ReplacementEffect::Skip { what, .. }) => {
-            Some(DuplicateFoldKey::Skip(*what))
-        }
+        (
+            ProposedEvent::BeginTurn(_),
+            ReplacementEffect::Skip {
+                what,
+                optional: false,
+                then,
+                ..
+            },
+        ) if then.is_empty() => Some(DuplicateFoldKey::Skip(*what)),
         // CR 701.19a: any one shield saves it and leaves the others unspent.
         (ProposedEvent::Destroy { .. }, ReplacementEffect::Regenerate) => {
             Some(DuplicateFoldKey::Regenerate)
@@ -2041,7 +2072,7 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
                 CandidateEffect::Declared(ReplacementEffect::ModifyLifeGain { .. })
             )
         }),
-        ProposedEvent::BeginExtraTurn { .. } => candidates.iter().all(|c| {
+        ProposedEvent::BeginTurn(_) => candidates.iter().all(|c| {
             matches!(
                 c.effect,
                 CandidateEffect::Declared(ReplacementEffect::Skip { .. })
@@ -2985,10 +3016,10 @@ impl Game {
                     .cloned(),
             );
             if pending.suppressed {
-                if let ProposedEvent::BeginExtraTurn { player } = event {
-                    self.skip_extra_turn(*player);
+                if let ProposedEvent::BeginTurn(next) = event {
+                    self.commit_skipped_turn();
                     if let Some(timestamp) = pending.applied.last().and_then(|id| id.effect) {
-                        self.spend_turn_skip_record(*player, timestamp);
+                        self.spend_turn_skip_record(*next, timestamp);
                     }
                 }
                 results.push(EventResult::default());
@@ -4238,7 +4269,9 @@ impl Game {
         batch: &mut EventBatch,
         candidates: &[ReplacementCandidate],
     ) {
-        let declined = candidates.iter().find(|candidate| candidate.is_optional());
+        let declined = candidates
+            .iter()
+            .filter(|candidate| candidate.is_optional());
         batch.events[batch.cursor]
             .applied
             .extend(declined.map(|candidate| candidate.identity));
@@ -4253,7 +4286,7 @@ impl Game {
             ProposedEvent::LifeChange { player, .. }
             | ProposedEvent::PlayerCounterChange { player, .. }
             | ProposedEvent::Draw { player, .. }
-            | ProposedEvent::BeginExtraTurn { player }
+            | ProposedEvent::BeginTurn(NextTurn { player, .. })
             | ProposedEvent::Mill { player, .. } => *player,
             ProposedEvent::Connive { controller, .. } => *controller,
             ProposedEvent::Destroy { target, .. }
@@ -4351,7 +4384,7 @@ impl Game {
                         replacement_index, ..
                     } => self.choose_entry_copy(batch, replacement_index, None),
                     Decision::OrderReplacement { candidates, .. }
-                        if candidates.iter().any(ReplacementCandidate::is_optional) =>
+                        if ReplacementCandidate::can_decline(&candidates) =>
                     {
                         self.decline_replacement(batch, &candidates)
                     }
@@ -4409,12 +4442,7 @@ impl Game {
             ProposedEvent::Connive { controller, .. } => {
                 self.state.players.get(controller.0).is_some()
             }
-            ProposedEvent::BeginExtraTurn { player } => self
-                .state
-                .turn
-                .extra_turns
-                .last()
-                .is_some_and(|turn| turn.player == *player),
+            ProposedEvent::BeginTurn(next) => self.state.turn.peek_next_turn() == *next,
             // CR 701.17b, 614.7: a player cannot mill an empty library.
             ProposedEvent::Mill { player, count } => {
                 *count > 0
@@ -4766,20 +4794,14 @@ impl Game {
         })
     }
 
-    fn extra_turn_skip_replacements(&self, player: PlayerId) -> Vec<ReplacementCandidate> {
-        let mut skips: Vec<_> = self
-            .matching_replacements(None, |_, you, effect| {
-                effect.skips(you, player, Skipped::ExtraTurn)
-            })
-            .collect();
+    fn turn_skip_replacements(&self, next: NextTurn) -> Vec<ReplacementCandidate> {
+        let applies = |_, you, effect: &ReplacementEffect| next.skipped_by(you, effect);
+        let mut skips: Vec<_> = self.matching_replacements(None, applies).collect();
         for you in [PlayerId(0), PlayerId(1)] {
             skips.extend(matching_records(
                 self.player_effects(you),
                 |record| Some((record.source_object?, you)),
-                |_, you, effect| {
-                    effect.skips(you, player, Skipped::Turn)
-                        || effect.skips(you, player, Skipped::ExtraTurn)
-                },
+                applies,
             ));
         }
         skips
@@ -4811,7 +4833,7 @@ impl Game {
                 })
                 .collect()
             }
-            ProposedEvent::BeginExtraTurn { player } => self.extra_turn_skip_replacements(*player),
+            ProposedEvent::BeginTurn(next) => self.turn_skip_replacements(*next),
             ProposedEvent::Mill { player, count } if *count > 0 => self
                 .matching_replacements(None, |_, controller, effect| {
                     matches!(effect, ReplacementEffect::ModifyMill { who, .. }
@@ -5668,7 +5690,17 @@ impl Game {
             return;
         }
         match (&mut pending.event, effect) {
-            (ProposedEvent::BeginExtraTurn { .. }, ReplacementEffect::Skip { .. }) => {
+            (ProposedEvent::BeginTurn(next), ReplacementEffect::Skip { then, .. }) => {
+                if !then.is_empty() {
+                    self.state.queue_skipped_turn_action(SkippedTurnAction {
+                        controller: candidate
+                            .effect_controller
+                            .or_else(|| self.source_controller(identity.source))
+                            .unwrap_or(next.player),
+                        source: identity.source,
+                        effects: then.clone(),
+                    });
+                }
                 pending.suppressed = true;
             }
             (ProposedEvent::Destroy { .. }, ReplacementEffect::Regenerate) => {
@@ -6252,10 +6284,8 @@ impl Game {
                 return EventResult::from_transition(self.commit_draw(player, draw_step));
             }
             ProposedEvent::Connive { .. } => true,
-            // Only competing mandatory skips propose this event. If neither
-            // has a source to offer, skip the extra turn without spending a record.
-            ProposedEvent::BeginExtraTurn { player } => {
-                self.skip_extra_turn(player);
+            ProposedEvent::BeginTurn(_) => {
+                self.advance_to_next_step();
                 false
             }
             ProposedEvent::Mill { .. } => unreachable!("mill expands into graveyard moves"),

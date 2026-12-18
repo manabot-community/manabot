@@ -991,7 +991,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
         ModifyDraw { who: Actor::You, additional: 1 },
-        Skip { who: Actor::Opponent, what: Skipped::ExtraTurn },
+        Skip {
+            who: Actor::Opponent,
+            what: Skipped::ExtraTurn,
+            optional: true,
+            then: vec![Effect::draw_cards(1.into())],
+        },
         ModifyDamage {
             source: DamageSource::This,
             recipient: DamageRecipient::This,

@@ -5996,6 +5996,23 @@ fn continuous_replacement_description(
             ..
         } => format!("{subject}: skip all combat phases of the next turn"),
         ReplacementEffect::Skip {
+            what,
+            optional,
+            then,
+            ..
+        } if *optional || !then.is_empty() => {
+            let may = if *optional { "may " } else { "" };
+            let turn = match what {
+                Skipped::ExtraTurn => "this extra turn",
+                _ => "this turn",
+            };
+            let mut text = format!("{subject}: {may}skip {turn}");
+            if !then.is_empty() {
+                text.push_str(&format!(", then {}", effects_description(then)));
+            }
+            text
+        }
+        ReplacementEffect::Skip {
             what: Skipped::Turn,
             ..
         } => format!("{subject}: skip the next turn"),

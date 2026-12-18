@@ -5506,7 +5506,7 @@ fn parse_continuation_frames_json(
     let frames: Vec<crate::agent::continuation::ContinuationFrame> =
         serde_json::from_value(value.clone()).map_err(|e| PyValueError::new_err(e.to_string()))?;
     if frames.iter().enumerate().any(|(index, frame)| {
-        !(1..=15).contains(&frame.kind)
+        !(1..=crate::agent::continuation::MAX_FRAME_KIND).contains(&frame.kind)
             || (frame.kind == 15
                 && (!(1..=crate::agent::continuation::MAX_OPENING_CODE).contains(&frame.decision)
                     || frame.parent.is_some()

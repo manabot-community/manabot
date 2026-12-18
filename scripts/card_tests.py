@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 import json
 import os
@@ -324,6 +325,15 @@ def junit_passes(report: Path) -> dict[str, set[str]]:
     }
 
 
+def bounded_cargo_build_jobs(env: Mapping[str, str], cap: int = 2) -> str:
+    raw = env.get("CARGO_BUILD_JOBS", "").strip()
+    try:
+        jobs = int(raw)
+    except ValueError:
+        return str(cap)
+    return str(min(jobs, cap)) if jobs >= 1 else str(cap)
+
+
 def check_catalog(root: Path, report: Path | None = None) -> None:
     selections = card_test_ownership(root).all_selections()
     tests = (
@@ -333,7 +343,10 @@ def check_catalog(root: Path, report: Path | None = None) -> None:
             subprocess.check_output(
                 card_command("list", selections),
                 cwd=root / CARGO_WORKSPACE,
-                env={**os.environ, "CARGO_BUILD_JOBS": "2"},
+                env={
+                    **os.environ,
+                    "CARGO_BUILD_JOBS": bounded_cargo_build_jobs(os.environ),
+                },
             )
         )
     )
