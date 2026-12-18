@@ -131,15 +131,14 @@
       {
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
         "mana_cost": "{0}",
-        "effects": [{"effect": "AddManaCombination", "amount": 2, "colors": ["Blue", "Black", "Red"]}]
+        "effects": [
+          {"effect": "AddManaCombination", "amount": 2, "colors": ["Blue", "Black", "Red"]}
+        ]
       },
       {
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
         "mana_cost": "{3}",
-        "effects": [
-          {"effect": "DrawCards", "count": 2},
-          {"effect": "Discard"}
-        ]
+        "effects": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
       }
     ],
     "text_box": "{T}: Add two mana in any combination of {U}, {B}, and/or {R}.\n{3}, {T}: Draw two cards, then discard a card."

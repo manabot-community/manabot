@@ -255,7 +255,12 @@
         "effects": [
           {
             "effect": "Destroy",
-            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land", "none_of": [{"supertype": "basic"}]}
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "none_of": [{"supertype": "basic"}],
+              "card_type": "Land"
+            }
           }
         ]
       }

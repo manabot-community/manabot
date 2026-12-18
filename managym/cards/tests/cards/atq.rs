@@ -209,3 +209,35 @@ fn mishras_workshop_pays_only_for_artifact_spells() {
     assert!(castable(&mut s, prism), "an artifact spell is payable");
     assert!(!castable(&mut s, ogre), "a creature spell is not");
 }
+
+/// Ruling 2004-10-04: Workshop mana may not pay a cost imposed after the
+/// spell is cast, such as Spell Pierce's "unless its controller pays {2}".
+#[test]
+fn mishras_workshop_mana_cannot_pay_a_resolving_cost() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::cast_card,
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, player::ManaPayment},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Mishra's Workshop", "Pentad Prism", "Spell Pierce"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Mishra's Workshop");
+    s.force_permanent_on_battlefield(0, "Mishra's Workshop");
+    let prism = force_new_card_in_hand(&mut s, 0, "Pentad Prism");
+    cast_card(&mut s, prism);
+    let spell = top_spell(&s).object;
+    s.pass_priority();
+    s.set_player_mana_pool(1, "U");
+    let pierce = force_new_card_in_hand(&mut s, 1, "Spell Pierce");
+    cast_card(&mut s, pierce);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(s.action_space().actions.len(), 1, "only declining is offered");
+}

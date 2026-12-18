@@ -56,7 +56,14 @@
             "mana": "{G}",
             "amount": {
               "value": "Objects",
-              "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "subtype": "Forest"}}
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Forest"
+                }
+              }
             }
           }
         ]

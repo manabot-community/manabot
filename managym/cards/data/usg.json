@@ -262,7 +262,14 @@
             "mana": "{G}",
             "amount": {
               "value": "Objects",
-              "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Creature"}}
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              }
             }
           }
         ]
@@ -337,7 +344,14 @@
             "mana": "{U}",
             "amount": {
               "value": "Objects",
-              "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Artifact"}}
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Artifact"
+                }
+              }
             }
           }
         ]
