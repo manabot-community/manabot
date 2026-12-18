@@ -1699,9 +1699,12 @@
                 {
                   "effect": "SelectCards",
                   "from": {"LibraryTop": 2},
-                  "predicate": {"none_of": [{"card_types_any": ["Instant", "Sorcery"]}]},
+                  "predicate": {
+                    "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Land", "Planeswalker"]
+                  },
                   "max": 1,
                   "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
                     {"effect": "Move", "what": "Selected", "to": "Hand"},
                     {
                       "effect": "Move",
