@@ -520,5 +520,9 @@ fn hero_of_bladehold_attacks_with_two_tapped_soldiers() {
     let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
     assert_eq!(soldiers.len(), 2);
     assert!(soldiers.iter().all(|&soldier| tapped(&s, soldier)));
-    assert_eq!(s.game().characteristics(hero).power, 3, "battle cry skips itself");
+    assert_eq!(
+        s.game().characteristics(hero).power,
+        3,
+        "battle cry skips itself"
+    );
 }

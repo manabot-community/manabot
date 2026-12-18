@@ -906,9 +906,7 @@ fn opposition_agent_preserves_mandatory_and_alternative_cast_costs() {
 /// of its own controller are untouched.
 #[test]
 fn hullbreacher_turns_extra_opponent_draws_into_treasures_for_its_controller() {
-    use crate::support::{
-        game::five_color_setup, inspect::hand, play::enter_and_settle,
-    };
+    use crate::support::{game::five_color_setup, inspect::hand, play::enter_and_settle};
     use managym::{flow::turn::StepKind, state::game_object::PlayerId};
 
     let mut s = five_color_setup(&["Hullbreacher"]);
@@ -922,7 +920,9 @@ fn hullbreacher_turns_extra_opponent_draws_into_treasures_for_its_controller() {
     s.game_mut().draw_cards(PlayerId(1), 2);
     assert_eq!(hand(&s, 1).len(), theirs, "upkeep draws are replaced");
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
-    assert!(s.battlefield_permanents_named(1, "Treasure Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Treasure Token")
+        .is_empty());
 
     s.advance_to_active_step(1, StepKind::Draw);
     assert_eq!(hand(&s, 1).len(), theirs + 1, "the draw step's first draw");

@@ -2928,7 +2928,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Rotting Rats",
             "S.H.I.E.L.D. Flying Car",
             "Salt Road Skirmish",
-        "Scrapwork Mutt",
+            "Scrapwork Mutt",
             "Shock Brigade",
             "Splinter Twin",
             "Stadium Headliner",
