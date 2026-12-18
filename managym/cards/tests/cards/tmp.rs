@@ -887,3 +887,47 @@ fn tolarian_academy_counts_lotus_petal_only_before_it_is_sacrificed() {
         "the Academy added nothing"
     );
 }
+
+/// Wasteland destroys a nonbasic land that has basic land types (a dual
+/// land), since "nonbasic" is about the supertype, not the land types.
+#[test]
+fn wasteland_destroys_a_dual_land_with_basic_land_types() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Wasteland", "Tropical Island"]);
+    let wasteland = s.force_permanent_on_battlefield(0, "Wasteland");
+    let island = s.force_permanent_on_battlefield(1, "Tropical Island");
+    activate(&mut s, wasteland, 0);
+    assert!(offered_targets(&s).contains(&Target::Permanent(island)));
+    assert!(s.choose_target(Target::Permanent(island)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Tropical Island").is_empty());
+}
+
+/// Wasteland's {T}: Add {C} ability keeps the land on the battlefield.
+#[test]
+fn wasteland_taps_for_colorless_and_stays() {
+    use crate::support::{game::five_color_unfunded_setup, play::tap_for_mana};
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Wasteland"]);
+    s.allow_priority_floats();
+    let wasteland = s.force_permanent_on_battlefield(0, "Wasteland");
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    {
+        let tap = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::TapForMana { .. }))
+            .expect("colorless mana ability is offered");
+        s.step_action(tap);
+    }
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("C"));
+    assert_eq!(s.battlefield_permanents_named(0, "Wasteland").len(), 1);
+}

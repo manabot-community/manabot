@@ -2608,3 +2608,28 @@ fn red_talismans_offer_each_color_with_a_ping() {
         }
     }
 }
+
+/// The red-white and blue-red Talismans' {T}: Add {C} ability deals no damage.
+#[test]
+fn red_talismans_add_colorless_without_damage() {
+    use crate::support::{game::five_color_unfunded_setup, play::activate};
+    use managym::state::mana::Mana;
+    for name in ["Talisman of Conviction", "Talisman of Creativity"] {
+        let mut s = five_color_unfunded_setup(&[name]);
+        s.allow_priority_floats();
+        let talisman = s.force_permanent_on_battlefield(0, name);
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        {
+        let tap = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::TapForMana { .. }))
+            .expect("colorless mana ability is offered");
+        s.step_action(tap);
+    }
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("C"), "{name}");
+        assert_eq!(s.life(0), 20, "{name}");
+    }
+}

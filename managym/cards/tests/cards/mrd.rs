@@ -618,3 +618,26 @@ fn talisman_of_progress_offers_white_or_blue_with_a_ping() {
         assert_eq!(s.life(0), 19);
     }
 }
+
+/// Talisman of Progress's {T}: Add {C} ability deals no damage.
+#[test]
+fn talisman_of_progress_adds_colorless_without_damage() {
+    use crate::support::{game::five_color_unfunded_setup, play::activate};
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Talisman of Progress"]);
+    s.allow_priority_floats();
+    let talisman = s.force_permanent_on_battlefield(0, "Talisman of Progress");
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    {
+        let tap = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::TapForMana { .. }))
+            .expect("colorless mana ability is offered");
+        s.step_action(tap);
+    }
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("C"));
+    assert_eq!(s.life(0), 20);
+}
