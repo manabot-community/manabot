@@ -760,7 +760,10 @@ impl<'a> ReferenceCensus<'a> {
         self.mark_opt_object(*emerge);
     }
 
-    fn walk_announced_costs(&mut self, announced_costs: &crate::state::stack_object::AnnouncedCosts) {
+    fn walk_announced_costs(
+        &mut self,
+        announced_costs: &crate::state::stack_object::AnnouncedCosts,
+    ) {
         for grant in announced_costs.grants() {
             self.mark_object(grant.source);
         }

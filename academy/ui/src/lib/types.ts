@@ -495,8 +495,9 @@ export interface StackEntryView {
   targets?: SubjectRef[];
   /** The announced value of X, when above zero. */
   x?: number;
-  /** The player or permanent a Sneak spell enters attacking. */
+  /** Spliced card names in resolution order. */
   spliced_cards?: string[];
+  /** The player or permanent a Sneak spell enters attacking. */
   sneak_defender?: SubjectRef;
   gift_recipient?: SubjectRef;
   /** A prepare spell, including copies of a prepare spell. */
