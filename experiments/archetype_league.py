@@ -240,9 +240,9 @@ STAGE2_COEV_CHECKPOINT_EVERY = 200
 COLAB_LEASE_HOURS = 11.9
 TRAIN_RESOURCES = Resources(vram_gb=18, ram_gb=12, vcpus=2)
 COEV_RESOURCES = Resources(vram_gb=20, ram_gb=14, vcpus=2)
-STAGE1_MAX_USD = Decimal("2.50")
+STAGE1_MAX_USD = Decimal("3.00")
 STAGE2_MAX_USD = Decimal("3.75")
-TRAIN_MAX_ATTEMPTS = 8
+TRAIN_MAX_ATTEMPTS = 12
 
 # Held-out 9-set deals (local M4 Max MLX bf16, $0 rental).
 LADDER_DEALS = range(16)
@@ -702,6 +702,8 @@ def training_jobs(
     revision: str | None = None,
     hours: float = COLAB_LEASE_HOURS,
     fixture: bool = False,
+    max_usd: float | None = None,
+    max_attempts: int = TRAIN_MAX_ATTEMPTS,
 ) -> list[TrainingJob[Config]]:
     """Declare training jobs for the selected stage (`MANABOT_LEAGUE_STAGE`)."""
     stage = _selected_stage()
@@ -744,10 +746,14 @@ def training_jobs(
             streams=smoke_streams,
         )
         full = Config(arm=arm, updates=updates, checkpoint_every=stride)
-        max_usd = (
-            STAGE1_MAX_USD
-            if (arm in STAGE1_ARMS or arm in STAGE1B_ARMS)
-            else STAGE2_MAX_USD
+        job_max_usd = (
+            Decimal(str(max_usd))
+            if max_usd is not None
+            else (
+                STAGE1_MAX_USD
+                if (arm in STAGE1_ARMS or arm in STAGE1B_ARMS)
+                else STAGE2_MAX_USD
+            )
         )
         resources = COEV_RESOURCES if arm == "s2-specialist-coev" else TRAIN_RESOURCES
         jobs.append(
@@ -765,8 +771,8 @@ def training_jobs(
                 environment=_env_vars(1 if fixture else full.threads, fixture=fixture),
                 resources=None if fixture else resources,
                 max_hours=hours,
-                max_usd=max_usd,
-                max_attempts=TRAIN_MAX_ATTEMPTS,
+                max_usd=job_max_usd,
+                max_attempts=max_attempts,
             )
         )
     return jobs
