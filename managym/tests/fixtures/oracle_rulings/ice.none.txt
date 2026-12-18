@@ -1,3 +1,4 @@
 ice.lost_order_of_jarkeld
+ice.orcish_lumberjack
 ice.pyroclasm
 ice.urzas_bauble

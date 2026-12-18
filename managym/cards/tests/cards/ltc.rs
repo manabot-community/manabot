@@ -235,3 +235,60 @@ fn forth_eorlingas_draw_survives_jailer_and_exiled_knight_ceases() {
         .battlefield_permanents_named(0, "Human Knight Token")
         .is_empty());
 }
+
+/// Relic of Sauron taps for two mana in any mix of {U}, {B} and {R} (each unit
+/// chosen in turn, nothing on the entry turn stops it), and `{3}, {T}` loots
+/// two-then-one through the stack.
+#[test]
+fn relic_of_sauron_adds_two_mixed_mana_and_loots() {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup},
+        inspect::hand,
+        play::{activate, choose, settle},
+    };
+    use managym::agent::action::Action;
+
+    let mut mixes = Vec::new();
+    for mode in 0..6 {
+        let mut s = five_color_setup(&["Relic of Sauron"]);
+        let relic = s.force_permanent_on_battlefield(0, "Relic of Sauron");
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let tap = s.action_space().actions.iter().position(|a| {
+            matches!(a, Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
+                if *permanent == relic)
+        });
+        s.step_action(tap.expect("the mana ability is offered at priority"));
+        assert_eq!(s.action_space().actions.len(), 6, "UU UB UR BB BR RR");
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
+        let pool = &s.game().state.players[0].mana_pool.mana;
+        assert_eq!(pool[1] + pool[2] + pool[3], 2);
+        mixes.push((pool[1], pool[2], pool[3]));
+    }
+    mixes.sort();
+    assert_eq!(
+        mixes,
+        [
+            (0, 0, 2),
+            (0, 1, 1),
+            (0, 2, 0),
+            (1, 0, 1),
+            (1, 1, 0),
+            (2, 0, 0)
+        ]
+    );
+
+    let mut s = five_color_unfunded_setup(&["Relic of Sauron", "Plains", "Plains", "Plains"]);
+    let relic = s.force_permanent_on_battlefield(0, "Relic of Sauron");
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = hand(&s, 0).len();
+    activate(&mut s, relic, 1);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "uses the stack");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}

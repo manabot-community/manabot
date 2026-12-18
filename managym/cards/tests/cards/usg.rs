@@ -690,3 +690,83 @@ fn two_explorations_allow_two_additional_land_plays() {
     let fourth = move_to_hand(&mut s, "Forest");
     assert!(!can_play_land(&s, fourth));
 }
+
+/// Mana of each color in `player`'s pool, in `W U B R G C` order.
+fn pool(s: &crate::support::game::Scenario, player: usize) -> [u8; 6] {
+    let mana = &s.game().state.players[player].mana_pool.mana;
+    std::array::from_fn(|i| mana[i] as u8)
+}
+
+/// Tap `source` at priority with an empty pool and report what it added.
+fn tapped_for(
+    s: &mut crate::support::game::Scenario,
+    source: managym::state::game_object::PermanentId,
+) -> [u8; 6] {
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::tap_for_mana(s, source);
+    assert!(s.game().state.stack_objects.is_empty(), "a mana ability");
+    pool(s, 0)
+}
+
+/// CR 605.3a, 106.12: Gaea's Cradle adds {G} for each creature its controller
+/// controls (opponents' creatures do not count) and taps legally for none.
+/// A trigger that adds mana "when tapped for mana" adds nothing to an empty
+/// output (ruling 2004-10-04 / CR 106.12a), so Heartbeat of Spring doubles
+/// only a non-empty Cradle.
+#[test]
+fn gaeas_cradle_counts_only_your_creatures_and_adds_nothing_when_empty() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    const GREEN: usize = 4;
+
+    let mut s = five_color_setup(&[
+        "Gaea's Cradle",
+        "Llanowar Elves",
+        "Savannah Lions",
+        "Heartbeat of Spring",
+    ]);
+    let cradle = s.force_permanent_on_battlefield(0, "Gaea's Cradle");
+    s.force_permanent_on_battlefield(0, "Heartbeat of Spring");
+    assert_eq!(
+        tapped_for(&mut s, cradle)[GREEN],
+        0,
+        "no creatures, no mana"
+    );
+    assert!(crate::support::inspect::tapped(&s, cradle), "still tapped");
+
+    let mut s = five_color_setup(&["Gaea's Cradle", "Llanowar Elves", "Savannah Lions"]);
+    let cradle = s.force_permanent_on_battlefield(0, "Gaea's Cradle");
+    for name in ["Llanowar Elves", "Savannah Lions"] {
+        let creature = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(&mut s, creature);
+    }
+    s.force_permanent_on_battlefield(1, "Savannah Lions");
+    assert_eq!(tapped_for(&mut s, cradle)[GREEN], 2);
+
+    // Heartbeat adds one more of each mana a tapped land produced.
+    let mut s = five_color_setup(&["Gaea's Cradle", "Llanowar Elves", "Heartbeat of Spring"]);
+    let cradle = s.force_permanent_on_battlefield(0, "Gaea's Cradle");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Heartbeat of Spring");
+    assert_eq!(tapped_for(&mut s, cradle)[GREEN], 2);
+}
+
+/// CR 605.3a: Tolarian Academy adds {U} for each artifact its controller
+/// controls (itself not an artifact, opponents' artifacts not counted).
+#[test]
+fn tolarian_academy_counts_only_your_artifacts() {
+    use crate::support::game::five_color_setup;
+    const BLUE: usize = 1;
+
+    let mut s = five_color_setup(&["Tolarian Academy", "Sol Ring", "Feldon's Cane"]);
+    let academy = s.force_permanent_on_battlefield(0, "Tolarian Academy");
+    assert_eq!(tapped_for(&mut s, academy)[BLUE], 0, "no artifacts");
+
+    let mut s = five_color_setup(&["Tolarian Academy", "Sol Ring", "Feldon's Cane"]);
+    let academy = s.force_permanent_on_battlefield(0, "Tolarian Academy");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.force_permanent_on_battlefield(0, "Feldon's Cane");
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    assert_eq!(tapped_for(&mut s, academy)[BLUE], 2);
+}

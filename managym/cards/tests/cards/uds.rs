@@ -241,3 +241,52 @@ fn splinter_exiles_a_temporary_artifact_and_searches_by_name_not_type() {
         Some(ZoneType::Battlefield)
     );
 }
+
+/// CR 605.3a: Rofellos adds {G} for each Forest its controller controls
+/// (opponents' not), is a creature so summoning sickness stops its tap
+/// (CR 302.6), and adds nothing, so triggers on tapping add nothing, with no
+/// Forest (CR 106.12a).
+#[test]
+fn rofellos_counts_your_forests_and_is_summoning_sick() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::tap_for_mana,
+    };
+    const GREEN: usize = 4;
+    let tap = |s: &mut Scenario, rofellos| {
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        tap_for_mana(s, rofellos);
+        s.game().state.players[0].mana_pool.mana[GREEN]
+    };
+
+    let mut s = five_color_setup(&["Rofellos, Llanowar Emissary", "Forest"]);
+    let sick = s.force_permanent_on_battlefield(0, "Rofellos, Llanowar Emissary");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a,
+        managym::agent::action::Action::ActivateAbility { permanent, .. }
+            | managym::agent::action::Action::TapForMana { permanent, .. }
+            if *permanent == sick
+    )));
+
+    let mut s = five_color_setup(&["Rofellos, Llanowar Emissary", "Forest", "Badgermole Cub"]);
+    let rofellos = s.force_permanent_on_battlefield(0, "Rofellos, Llanowar Emissary");
+    clear_summoning_sickness(&mut s, rofellos);
+    s.force_permanent_on_battlefield(0, "Badgermole Cub");
+    assert_eq!(tap(&mut s, rofellos), 0, "no Forest, no mana, no bonus");
+    assert!(tapped(&s, rofellos));
+
+    let mut s = five_color_setup(&["Rofellos, Llanowar Emissary", "Forest"]);
+    let rofellos = s.force_permanent_on_battlefield(0, "Rofellos, Llanowar Emissary");
+    clear_summoning_sickness(&mut s, rofellos);
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(1, "Forest");
+    assert_eq!(tap(&mut s, rofellos), 2);
+}
