@@ -1421,22 +1421,16 @@ and uses its last known power if it leaves the battlefield. Tapestry Warden
 uses higher toughness for combat damage and station. A Spacecraft's
 "N+" lines are static abilities conditioned on its charge counters.
 
-Level up (CR 702.87) and level symbols (CR 107.8, CR 711) follow the same
-counter-threshold pattern on `CounterKind::Level` (`"level"`), separate from
-Class levels (`Permanent::class_level`, CR 717). For example, Hexdrinker
-(`cards/data/mh1.json`) enters as a 2/1, activates its sorcery-timed `{1}`
-ability to add level counters, becomes a 4/4 with protection from instants at
-3–7 counters and a 6/6 with protection from everything at 8+, and can keep
-activating level up past 8 while it keeps its abilities (CR 711.4). While Dress
-Down removes creatures' abilities, a level-8 Hexdrinker reverts to 2/1 with no
-protection and no level-up offer while keeping all 8 level counters, then
-returns to 6/6 with protection from everything when Dress Down leaves. Author
-each leveler with an ordinary sorcery-timed `ActivatedAbilityDefinition` that
-puts one `"level"` counter on `This`, and put each level symbol's `SetBasePt`
-(layer 7b) and granted abilities (layer 6) in one `StaticAbility::Continuous`
-conditioned on `ObjectProperty::Counters(CounterKind::Level)` so the band
-applies as one effect with the permanent's entry timestamp (CR 613.6, 613.7a,
-613.8).
+Level up (CR 702.87) is a repeatable sorcery-speed activation that puts one
+`CounterKind::Level` counter on `This`, even beyond the last level symbol.
+Class levels use `Permanent::class_level` separately (CR 717).
+
+Model each level symbol (CR 107.8, 711) as one `StaticAbility::Continuous`
+conditioned on the level counter count. Its granted abilities (layer 6) and
+`SetBasePt` (layer 7b) share the permanent's entry timestamp (CR 613.6–8).
+For example, [Hexdrinker](cards/data/mh1.json) with eight counters is a 6/6
+with protection from everything. Dress Down removes the symbol before either
+part applies, leaving a 2/1 with all eight counters until Dress Down leaves.
 
 Elvish Refueler lets you reuse a spent exhaust ability during your turn
 until you begin your first exhaust activation. The turn record counts the
