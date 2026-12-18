@@ -239,7 +239,6 @@ impl CounterKind {
             CounterKind::Phylactery => "phylactery",
             CounterKind::Landmark => "landmark",
             CounterKind::Rev => "rev",
-            CounterKind::Fade => "fade",
             CounterKind::Energy => "energy",
             CounterKind::Chorus => "chorus",
             CounterKind::Story => "story",
@@ -247,6 +246,7 @@ impl CounterKind {
             CounterKind::Influence => "influence",
             CounterKind::Silver => "silver",
             CounterKind::Level => "level",
+            CounterKind::Fade => "fade",
         }
     }
 
@@ -285,7 +285,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 72] = [
+    pub const ALL: [CounterKind; 73] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
