@@ -1145,6 +1145,7 @@ impl TurnState {
             }),
         };
         ScheduleView {
+            skipped_turn_actions: Vec::new(),
             extra_turns: self
                 .extra_turns
                 .iter()

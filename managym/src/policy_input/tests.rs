@@ -3147,22 +3147,56 @@ fn turn_skip_choice_preserves_source_across_chained_turns() {
             .all(|&id| branch.state.permanents[id].as_ref().unwrap().tapped));
         branch
     });
-    for frames in [false, true] {
-        let [first, second] = branches.each_ref().map(|branch| {
-            let input = admitted_input(branch, frames);
-            assert!(ask_text(&input).contains(&EventWord::BeginTurn.word()));
-            assert_eq!(offers(&input).count(), 3);
-            input
-                .nodes
+    assert!(serde_json::to_value(game.public_schedule())
+        .unwrap()
+        .get("skipped_turn_actions")
+        .is_none());
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        for (branch, id) in branches.iter().zip(sources) {
+            let obs = Observation::for_player(branch, viewer);
+            let queued = obs
+                .continuation
                 .iter()
-                .position(|node| {
-                    node.programs
-                        .iter()
-                        .any(|p| p.first() == Some(&TextTerm::SkippedTurnAction.word()))
-                })
-                .unwrap()
-        });
-        assert_ne!(first, second);
+                .find(|frame| frame.kind == crate::agent::continuation::kind::SKIPPED_TURN_ACTION)
+                .unwrap();
+            let source = branch.state.permanents[id].as_ref().unwrap().id.0 as i32;
+            assert_eq!(queued.source.object, Some(source));
+            assert_eq!(queued.controller, player.0);
+            assert_eq!(queued.mode, Some(0));
+            let schedule = branch.public_schedule();
+            let [action] = schedule.skipped_turn_actions.as_slice() else {
+                panic!("expected one queued action")
+            };
+            assert_eq!(action.source_id as i32, source);
+            assert_eq!(action.player_index, player.0 as u32);
+            assert_eq!(
+                queued.program_description.as_ref(),
+                Some(&action.description)
+            );
+            assert!(action.description.to_lowercase().contains("untap"));
+        }
+        for frames in [false, true] {
+            let [first, second] = branches.each_ref().map(|branch| {
+                let input = project_for_player(branch, viewer, 64, frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                if viewer == player {
+                    assert!(ask_text(&input).contains(&EventWord::BeginTurn.word()));
+                    assert_eq!(offers(&input).count(), 3);
+                }
+                input
+                    .nodes
+                    .iter()
+                    .position(|node| {
+                        node.programs
+                            .iter()
+                            .any(|p| p.first() == Some(&TextTerm::SkippedTurnAction.word()))
+                    })
+                    .unwrap()
+            });
+            assert_ne!(first, second);
+        }
     }
     let [mut branch, _] = branches;
     step_offer(&mut branch, |a| {

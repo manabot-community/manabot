@@ -805,7 +805,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("extra_turns_begun", Seen::Via("player history")),
         ("casts.cast_in_earlier_turn", Seen::Via("player history")),
         (
-            "skipped_turn_actions", Seen::Via("PolicyInput source permanent programs in skip order"),
+            "skipped_turn_actions", Seen::Via("Public continuation frames, Academy schedule and PolicyInput source programs in skip order"),
         ),
         (
             "beginning",

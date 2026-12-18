@@ -5078,7 +5078,8 @@ level, chosen ability modes, and `[CastWith, <keyword>]` on non-face-down
 permanents cast via a keyword alternative or permission (such as `Sneak`,
 `Evoke`, or `Warp`). `EntryController` identifies the original controller after
 control changes. When a skipped turn queues a CR 614.10b `then` action for the
-next actual turn, the policy graph projects that queued action program onto its
+next actual turn, both seats see the ordered actions in continuation frames
+and the Academy schedule. The policy graph projects that queued action program onto its
 source permanent node so chained pre-turn prompts distinguish a permanent
 already queued to act from another copy on the battlefield.
 Spent graveyard types belong to the granting permanent, with a false boolean

@@ -1274,8 +1274,6 @@ impl Env {
             .game
             .as_ref()
             .ok_or_else(|| AgentError("no active game".into()))?
-            .state
-            .turn
             .public_schedule())
     }
 

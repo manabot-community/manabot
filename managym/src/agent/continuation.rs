@@ -58,6 +58,7 @@ pub(crate) mod kind {
     pub(crate) const PLAYER_CONTROL: u8 = 13;
     pub(crate) const DELEGATED_DECISION: u8 = 14;
     pub(crate) const OPENING: u8 = 15;
+    pub(crate) const SKIPPED_TURN_ACTION: u8 = 16;
 }
 
 pub(crate) mod obligation {
@@ -95,6 +96,9 @@ pub(crate) mod opening {
     pub(crate) const EXILE: u8 = 6;
     pub(crate) const COMPANION: u8 = 7;
 }
+
+/// Highest continuation kind a capture may carry.
+pub const MAX_FRAME_KIND: u8 = kind::SKIPPED_TURN_ACTION;
 
 /// Highest opening-hands code a capture may carry.
 pub const MAX_OPENING_CODE: u8 = opening::COMPANION;
@@ -651,6 +655,27 @@ impl Game {
         self.build_continuation_frames(viewer, false)
     }
 
+    pub(crate) fn public_schedule(&self) -> crate::experience::ScheduleView {
+        let mut schedule = self.state.turn.public_schedule();
+        if let Some(actions) = &self.state.turn.skipped_turn_actions {
+            schedule.skipped_turn_actions = actions
+                .iter()
+                .filter_map(|action| {
+                    let id = self.state.permanent_of(action.source)?;
+                    let permanent = self.state.permanents[id].as_ref()?;
+                    Some(crate::experience::SkippedTurnActionView {
+                        player_index: action.controller.0 as u32,
+                        source_id: permanent.id.0,
+                        description: super::ability_description::effects_description(
+                            &action.effects,
+                        ),
+                    })
+                })
+                .collect();
+        }
+        schedule
+    }
+
     pub(crate) fn build_continuation_frames(
         &self,
         viewer: PlayerId,
@@ -699,6 +724,20 @@ impl Game {
                 .zip(pending.delayed.iter().cloned())
                 .map(|(trigger, waiting)| self.delayed_trigger_frame(trigger, waiting)),
         );
+        if let Some(actions) = &self.state.turn.skipped_turn_actions {
+            frames.extend(actions.iter().enumerate().map(|(index, action)| {
+                let program = ProgramProjection::of(&action.effects);
+                ContinuationFrame {
+                    kind: kind::SKIPPED_TURN_ACTION,
+                    controller: action.controller.0,
+                    source: self.object_reference(action.source, viewer),
+                    mode: Some(index),
+                    program: program.tokens,
+                    program_description: program.description,
+                    ..Default::default()
+                }
+            }));
+        }
         // Mode is the ordinal, not a raw object identity. An extra turn's
         // program is what its creator arranged for that turn.
         frames.extend(pending.turns.iter().enumerate().map(|(index, turn)| {
