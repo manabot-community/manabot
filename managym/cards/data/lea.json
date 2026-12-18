@@ -1109,6 +1109,31 @@
     "text_box": "This artifact enters tapped.\nThis artifact doesn't untap during your untap step.\nIf you would begin your turn while this artifact is tapped, you may skip that turn instead. If you do, untap this artifact.\n{T}: Take an extra turn after this one."
   },
   {
+    "key": "lea.time_walk",
+    "scryfall_id": "e0139f60-d48e-46fb-9f5a-1e3d7558c834",
+    "name": "Time Walk",
+    "mana_cost": "{1}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "TakeExtraTurn"}],
+    "text_box": "Take an extra turn after this one."
+  },
+  {
+    "key": "lea.timetwister",
+    "scryfall_id": "9a49dc44-616e-4bdd-8220-0bb71eccc512",
+    "name": "Timetwister",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ShuffleIntoLibrary",
+        "player": "EachPlayer",
+        "what": {"Union": [{"Zone": "Hand"}, {"Zone": "Graveyard"}]}
+      },
+      {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
+    ],
+    "text_box": "Each player shuffles their hand and graveyard into their library, then draws seven cards. (Then put Timetwister into its owner's graveyard.)"
+  },
+  {
     "key": "lea.tropical_island",
     "scryfall_id": "a9c6c759-aabf-44e7-ba8c-33c5df232b56",
     "name": "Tropical Island",
@@ -1215,5 +1240,32 @@
     "toughness": 3,
     "keywords": ["trample"],
     "text_box": "Trample"
+  },
+  {
+    "key": "lea.wheel_of_fortune",
+    "scryfall_id": "67b369c4-faa8-45c8-a1b9-98f228b69682",
+    "name": "Wheel of Fortune",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "DiscardHand", "who": "EachPlayer"},
+      {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
+    ],
+    "text_box": "Each player discards their hand, then draws seven cards."
+  },
+  {
+    "key": "lea.wrath_of_god",
+    "scryfall_id": "a2788d69-6a3a-42f0-8736-cc6b57755ecd",
+    "name": "Wrath of God",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "cant_regenerate": true
+      }
+    ],
+    "text_box": "Destroy all creatures. They can't be regenerated."
   }
 ]

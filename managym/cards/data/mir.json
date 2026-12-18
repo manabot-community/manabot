@@ -22,6 +22,27 @@
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Add {C}{C}."
   },
   {
+    "key": "mir.enlightened_tutor",
+    "scryfall_id": "cbac1d27-15e2-4e2f-82ab-625a16e096cb",
+    "name": "Enlightened Tutor",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_types_any": ["Artifact", "Enchantment"]},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for an artifact or enchantment card, reveal it, then shuffle and put that card on top."
+  },
+  {
     "key": "mir.flash",
     "scryfall_id": "63af3c26-5b1f-46f6-9aa2-036c615bf5ea",
     "name": "Flash",
@@ -116,6 +137,27 @@
       }
     ],
     "text_box": "Maro's power and toughness are each equal to the number of cards in your hand."
+  },
+  {
+    "key": "mir.mystical_tutor",
+    "scryfall_id": "5d98101f-e32a-4a4a-a649-faa920d111ee",
+    "name": "Mystical Tutor",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for an instant or sorcery card, reveal it, then shuffle and put that card on top."
   },
   {
     "key": "mir.pacifism",

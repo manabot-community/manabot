@@ -32,3 +32,5 @@ lea.mox_jet
 lea.mox_pearl
 lea.mox_ruby
 lea.mox_sapphire
+lea.wheel_of_fortune
+lea.wrath_of_god

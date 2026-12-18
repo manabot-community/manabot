@@ -680,6 +680,36 @@ fn shared_effects_preserve_duplicate_additive_memberships_and_later_entrants() {
 }
 
 #[test]
+fn shared_effects_preserve_interleaved_memberships_at_one_timestamp() {
+    use managym::agent::shared_effects::project;
+
+    let (mut s, ogre) = ogre_scenario();
+    indefinitely(&mut s, ogre, flying());
+    let first = s.game().state.effects.iter().next().unwrap().clone();
+    let mut second = first.clone();
+    second.modification = Modification::LoseAllAbilities;
+    second.duration = EffectDuration::WhileAffectedHasCounter(CounterKind::Charge);
+    s.game_mut()
+        .state
+        .effects
+        .extend([second, first].into_iter().cycle().take(32));
+
+    let shared = project(s.game());
+    assert_eq!(shared.len(), 2);
+    assert_eq!(shared[0].effect.modification, "AddKeywords");
+    assert_eq!(shared[1].effect.modification, "LoseAllAbilities");
+    assert_eq!(shared[0].effect.duration, "Indefinite");
+    assert_eq!(shared[1].effect.duration, "WhileAffectedHasCounter(Charge)");
+    for (start, payload) in shared.iter().enumerate() {
+        assert!(payload
+            .members
+            .iter()
+            .map(|member| member.order)
+            .eq((start..33).step_by(2)));
+    }
+}
+
+#[test]
 fn shared_effects_keep_intervening_grants_and_different_expiries() {
     use managym::agent::shared_effects::project;
     let (mut s, ogre) = ogre_scenario();

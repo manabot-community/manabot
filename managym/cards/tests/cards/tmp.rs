@@ -825,6 +825,7 @@ fn time_warp_gives_the_extra_turn_to_the_target_player() {
     }
 }
 
+<<<<<<< HEAD
 /// Tolarian Academy counts Lotus Petal only while the Petal is still on the
 /// battlefield (CR 605.3a): tapping the Academy first adds {U}, but
 /// sacrificing the Petal first leaves the Academy nothing to count.
@@ -963,4 +964,60 @@ fn wasteland_taps_for_colorless_and_stays() {
     );
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("C"));
     assert_eq!(s.battlefield_permanents_named(0, "Wasteland").len(), 1);
+=======
+#[test]
+fn grindstone_mills_two_and_repeats_while_the_milled_cards_share_a_color() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        play::{activate_named, settle, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Grindstone",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Serra Angel",
+        "Plains",
+    ]);
+    s.force_permanent_on_battlefield(0, "Grindstone");
+    pin_library_top(
+        &mut s,
+        1,
+        &[
+            "Gray Ogre",
+            "Hill Giant",
+            "Craw Wurm",
+            "Serra Angel",
+            "Plains",
+        ],
+    );
+    s.set_player_mana_pool(0, "3");
+    let before = s.zone_size(1, ZoneType::Library);
+    activate_named(&mut s, "Grindstone", 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    // Ogre + Giant share red and repeat; Wurm (green) + Angel (white) stop.
+    assert_eq!(s.zone_size(1, ZoneType::Library), before - 4);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 4);
+}
+
+#[test]
+fn grindstone_stops_when_both_milled_cards_are_colorless() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        play::{activate_named, settle, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Grindstone", "Plains", "Forest", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Grindstone");
+    pin_library_top(&mut s, 1, &["Plains", "Forest", "Gray Ogre", "Hill Giant"]);
+    s.set_player_mana_pool(0, "3");
+    let before = s.zone_size(1, ZoneType::Library);
+    activate_named(&mut s, "Grindstone", 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Library), before - 2);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 2);
+>>>>>>> 9dca1a9752bd43c2f23cb7f2b463ecd4f084c422
 }

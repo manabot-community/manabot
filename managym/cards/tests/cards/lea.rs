@@ -3193,3 +3193,73 @@ mod hypnotic_specter {
         );
     }
 }
+
+#[test]
+fn wrath_of_god_destroys_every_creature() {
+    use crate::support::{inspect::card_of, play::cast};
+    let mut s = five_color_setup(&["Wrath of God", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let victims = [card_of(&s, mine), card_of(&s, theirs)];
+    cast(&mut s, "Wrath of God");
+    settle(&mut s);
+    for victim in victims {
+        assert_eq!(
+            zone_of(&s, victim),
+            Some(managym::state::zone::ZoneType::Graveyard)
+        );
+    }
+}
+
+#[test]
+fn time_walk_adds_one_extra_turn_per_cast() {
+    for walks in [1, 2] {
+        let mut s = five_color_setup(&["Time Walk"]);
+        for _ in 0..walks {
+            let card = force_new_card_in_hand(&mut s, 0, "Time Walk");
+            cast_card(&mut s, card);
+            settle(&mut s);
+        }
+        for expected in std::iter::repeat_n(0, walks).chain([1]) {
+            let turn = s.game().state.turn.turn_number;
+            s.advance_until(
+                |s| s.game().state.turn.turn_number > turn && s.current_step() == StepKind::Upkeep,
+                "next turn".into(),
+            );
+            assert_eq!(s.active_player(), expected);
+        }
+    }
+}
+
+#[test]
+fn wheel_of_fortune_discards_each_hand_then_draws_seven() {
+    let mut s = five_color_setup(&["Wheel of Fortune", "Gray Ogre", "Hill Giant"]);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    cast(&mut s, "Wheel of Fortune");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    s.assert_zone_size(0, ZoneType::Hand, 7);
+    s.assert_zone_size(1, ZoneType::Hand, 7);
+}
+
+/// Timetwister stays on the stack through the shuffle, so it lands in the graveyard
+/// afterward rather than the library (CR 608.2n).
+#[test]
+fn timetwister_shuffles_hands_and_graveyards_in_and_draws_seven() {
+    use crate::support::game::plant_in_graveyard;
+
+    let mut s = five_color_setup(&["Timetwister", "Gray Ogre", "Hill Giant"]);
+    for player in 0..2 {
+        force_new_card_in_hand(&mut s, player, "Gray Ogre");
+        plant_in_graveyard(&mut s, player, "Hill Giant");
+    }
+    let twister = cast(&mut s, "Timetwister");
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 7);
+    s.assert_zone_size(1, ZoneType::Hand, 7);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    s.assert_zone_size(1, ZoneType::Graveyard, 0);
+    assert_eq!(zone_of(&s, twister), Some(ZoneType::Graveyard));
+}

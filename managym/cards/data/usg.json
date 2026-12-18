@@ -320,6 +320,44 @@
     "text_box": "Each player may put an artifact, creature, enchantment, or land card from their hand onto the battlefield."
   },
   {
+    "key": "usg.sneak_attack",
+    "scryfall_id": "d07dc95d-82a8-4a58-8ea2-d4513bd7316d",
+    "name": "Sneak Attack",
+    "mana_cost": "{3}{R}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "predicate": {"card_type": "Creature"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Moved",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "CreateDelayedTrigger",
+                "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                "frequency": "Once",
+                "expiry": "Never",
+                "remember": "Moved",
+                "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{R}: You may put a creature card from your hand onto the battlefield. That creature gains haste. Sacrifice the creature at the beginning of the next end step."
+  },
+  {
     "key": "usg.telepathy",
     "scryfall_id": "51729f36-0a0c-47fb-a3bf-22afc78df7a4",
     "name": "Telepathy",
@@ -329,6 +367,7 @@
     "text_box": "Your opponents play with their hands revealed."
   },
   {
+<<<<<<< HEAD
     "key": "usg.tolarian_academy",
     "scryfall_id": "ad7ac9a5-340f-4509-826c-7b9416d47887",
     "name": "Tolarian Academy",
@@ -358,6 +397,29 @@
       }
     ],
     "text_box": "{T}: Add {U} for each artifact you control."
+=======
+    "key": "usg.time_spiral",
+    "scryfall_id": "f3d62dbd-63db-4ac9-950f-9852627f23f2",
+    "name": "Time Spiral",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Move", "what": "This", "to": "Exile"},
+      {
+        "effect": "ShuffleIntoLibrary",
+        "player": "EachPlayer",
+        "what": {"Union": [{"Zone": "Hand"}, {"Zone": "Graveyard"}]}
+      },
+      {"effect": "DrawCards", "who": "EachPlayer", "count": 7},
+      {
+        "effect": "SelectCards",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
+        "max": 6,
+        "effects": [{"effect": "Untap", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Exile Time Spiral. Each player shuffles their hand and graveyard into their library, then draws seven cards. You untap up to six lands."
+>>>>>>> 9dca1a9752bd43c2f23cb7f2b463ecd4f084c422
   },
   {
     "key": "usg.yawgmoths_will",

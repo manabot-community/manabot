@@ -1,5 +1,20 @@
 [
   {
+    "key": "plc.damnation",
+    "scryfall_id": "26c68473-70ca-40ba-b5c6-71ec30f88a2c",
+    "name": "Damnation",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "cant_regenerate": true
+      }
+    ],
+    "text_box": "Destroy all creatures. They can't be regenerated."
+  },
+  {
     "key": "plc.dawn_charm",
     "scryfall_id": "a4c9667b-1d94-42eb-ae8e-1ae4755e200a",
     "name": "Dawn Charm",

@@ -1,5 +1,37 @@
 [
   {
+    "key": "c17.fractured_identity",
+    "scryfall_id": "b2f73f5d-1aad-48c2-9e74-5f7bdd87900f",
+    "name": "Fractured Identity",
+    "mana_cost": "{3}{W}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {
+            "effect": "ForPlayer",
+            "player": "TargetController",
+            "effects": [
+              {
+                "effect": "ForPlayer",
+                "player": "EachOpponent",
+                "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile target nonland permanent. Each player other than its controller creates a token that's a copy of it."
+  },
+  {
     "key": "c17.inalla_archmage_ritualist",
     "scryfall_id": "7c6e803a-451c-4aa6-97a2-400077f32c47",
     "name": "Inalla, Archmage Ritualist",

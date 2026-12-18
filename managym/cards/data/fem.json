@@ -19,5 +19,27 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, sacrifice a Goblin.\nGoblin Grenade deals 5 damage to any target."
+  },
+  {
+    "key": "fem.hymn_to_tourach",
+    "scryfall_id": "eb9273ea-9a41-42e3-8c9c-0d50b127a818",
+    "name": "Hymn to Tourach",
+    "mana_cost": "{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {
+          "select": "ZoneOf",
+          "player": {"Target": {"players": "AnyPlayer"}},
+          "zone": "Hand"
+        },
+        "min": 2,
+        "max": 2,
+        "random": true,
+        "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Target player discards two cards at random."
   }
 ]
