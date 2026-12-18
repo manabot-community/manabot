@@ -3060,3 +3060,36 @@ fn dress_down_flashed_during_end_step_waits_for_opponents_end_step() {
     settle(&mut s);
     assert_eq!(zone_of(&s, dress), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn dress_down_stops_entry_triggers_but_allows_later_keyword_grants() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        inspect::{keywords, permanent_of},
+        play::enter_and_settle,
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    for suppressed in [false, true] {
+        let mut s = five_color_setup(&["Dress Down", "Inspiring Overseer"]);
+        if suppressed {
+            s.force_permanent_on_battlefield(0, "Dress Down");
+        }
+        let life = s.game().state.players[0].life;
+        let card = enter_and_settle(&mut s, "Inspiring Overseer");
+        let angel = permanent_of(&s, card).unwrap();
+        assert_eq!(
+            s.game().state.players[0].life,
+            life + if suppressed { 0 } else { 1 }
+        );
+        assert_eq!(keywords(&s, angel).has(Keyword::Flying), !suppressed);
+        until_end_of_turn(
+            &mut s,
+            angel,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+        );
+        assert!(keywords(&s, angel).has(Keyword::Haste));
+    }
+}
