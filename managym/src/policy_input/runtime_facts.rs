@@ -14,12 +14,12 @@ use crate::{
     },
     state::{
         ability::{
-            AbilitySet, AbilitySlot, Aggregate, EffectValue, HistoryTurn, ObjectProperty,
-            ObjectSelector, TurnCount,
+            AbilitySet, AbilitySlot, Aggregate, ContextRead, EffectValue, HistoryTurn,
+            ObjectProperty, ObjectSelector, TurnCount,
         },
         card::{CardDefId, CardType},
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
-        permanent::{ActivationLimits, PermanentHistoryFlag},
+        permanent::{ActivationLimits, CounterKind, PermanentHistoryFlag},
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -91,11 +91,19 @@ pub(super) fn stack_object_programs(
             }
         }
         StackObject::TriggeredAbility(trigger) => {
-            if trigger
+            if let Some(source) = trigger
                 .source_object()
-                .is_some_and(|source| game.state.permanent_of(source).is_none())
+                .filter(|&source| game.state.permanent_of(source).is_none())
             {
                 push_resolved(game, trigger.ability_key(), programs);
+                // CR 608.2h. With no live source edge, Tangle Wire reads the
+                // fade count of the appearance that supplied this trigger.
+                if let Some(lki) = game.object_lki(source) {
+                    let fade = lki.counters.get(CounterKind::Fade);
+                    if fade > 0 && game.stack_object_reads(item, ContextRead::SourceLki) {
+                        programs.push(program(&(CounterKind::Fade, fade))?);
+                    }
+                }
             }
         }
     }

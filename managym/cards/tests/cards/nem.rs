@@ -383,3 +383,16 @@ fn each_granted_fading_instance_triggers_until_abilities_are_lost() {
     settle(&mut s);
     assert_eq!(permanent_of(&s, object), Some(ogre));
 }
+
+#[test]
+fn tangle_wire_cannot_count_itself_when_already_tapped() {
+    let (mut s, wire) = wire_setup();
+    let lands = ["Forest", "Plains", "Island", "Mountain"]
+        .map(|name| s.force_permanent_on_battlefield(0, name));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.step_action(1);
+    s.game_mut().state.permanents[wire].as_mut().unwrap().tapped = true;
+    resolve_top(&mut s);
+    assert!(lands.iter().all(|&land| tapped(&s, land)));
+    assert_eq!(counters_of(&s, wire, CounterKind::Fade), 4);
+}
