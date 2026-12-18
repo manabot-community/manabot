@@ -315,6 +315,7 @@ impl<'a> ReferenceCensus<'a> {
             library_order_pins: _, // vouched: private branch sampling only, rules never read it
             library_top_exposure,
             library_top_announcement: _, // pins timing, not targets or choices
+            monarch: _,
             turn,
             priority,
             stack_objects,
@@ -1062,6 +1063,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::CardsExiled { .. }
             | GameEvent::CardsPutIntoLibrary { .. }
             | GameEvent::TurnStarted { .. }
+            | GameEvent::MonarchChanged { .. }
             | GameEvent::DayNightChanged { .. }
             | GameEvent::StepStarted { .. }
             | GameEvent::CombatAttackersDeclared { .. }

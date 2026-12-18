@@ -3042,10 +3042,11 @@ assert any(p.characteristics.name == "Gray Ogre" for p in obs.opponent_permanent
   1. At the beginning of the monarch's end step, that player draws a card
      (captured at trigger time, so losing the crown before resolution still
      draws).
-  2. Whenever a creature deals post-prevention positive combat damage to the
-     monarch, that creature's controller becomes the monarch (controlled by the
-     monarch; handles first strike, double strike, and creatures that die
-     simultaneously via last known information).
+  2. Whenever a creature deals combat damage to the monarch, the monarch at
+     that moment controls a separate trigger for that creature. On resolution,
+     the creature’s current controller becomes the monarch. If it left the
+     battlefield, use its last controller even if the card returned (CR 608.2h).
+     Fully prevented damage creates no trigger.
 - **Becoming the monarch.** Card definitions grant the crown with
   `{"effect": "BecomeMonarch"}` (optional `"player"` selector, default `"You"`).
   Becoming the monarch when already the monarch is a no-op (CR 726.3): it emits

@@ -12347,3 +12347,211 @@ fn inline_mana_split_commits_the_complete_replaced_output_once() {
     expected.mana[Color::Green as usize] = 22;
     assert_eq!(game.state.players[0].mana_pool.mana(), &expected);
 }
+
+#[test]
+fn monarch_draw_captures_the_active_monarch_and_survives_a_fork() {
+    let (active, other) = (PlayerId(0), PlayerId(1));
+    let (mut game, _, _) = fixture(active);
+    let end = |game: &mut Game| {
+        game.emit(GameEvent::StepStarted {
+            step: StepKind::End,
+        });
+        game.process_game_events();
+    };
+    assert_eq!(game.state.monarch, None);
+    assert!(game
+        .state
+        .deterministic_hash_value()
+        .get("monarch")
+        .is_none());
+    end(&mut game);
+    assert!(game.state.pending_triggers.is_empty());
+    game.become_monarch(other);
+    end(&mut game);
+    assert!(game.state.pending_triggers.is_empty());
+    game.become_monarch(active);
+    let events = game.state.events.len();
+    game.become_monarch(active);
+    assert_eq!(game.state.events.len(), events);
+    end(&mut game);
+    assert_eq!(game.state.pending_triggers.len(), 1);
+    let pending = &game.state.pending_triggers[0];
+    assert_eq!(
+        (pending.source_identity, pending.controller, pending.player),
+        (None, active, Some(active))
+    );
+    assert!(game.flush_triggers().is_none());
+    let before = game.state.zones.size(ZoneType::Hand, active);
+    let digest = game.state_digest_over(default_content_pack());
+    assert_eq!(game.fork_unobserved().state.monarch, Some(active));
+    let mut fork = game.clone();
+    assert_eq!(fork.state.monarch, Some(active));
+    assert_eq!(fork.state_digest_over(default_content_pack()), digest);
+    fork.become_monarch(other);
+    fork.process_game_events();
+    assert_ne!(fork.state_digest_over(default_content_pack()), digest);
+    fork.resolve_top_of_stack();
+    assert_eq!(fork.state.zones.size(ZoneType::Hand, active), before + 1);
+    assert_eq!(fork.state.monarch, Some(other));
+    assert_eq!(game.state.monarch, Some(active));
+}
+
+fn monarch_combat(attackers: usize) -> (Game, PermanentId) {
+    use crate::flow::combat::{AttackTarget, CombatState};
+    let defender = PlayerId(1);
+    let (mut game, first, second) = fixture(defender);
+    game.state.combat = Some(Box::new(CombatState {
+        attack_targets: [first, second]
+            .into_iter()
+            .take(attackers)
+            .map(|id| (id, Some(AttackTarget::Player(defender))))
+            .collect(),
+        ..Default::default()
+    }));
+    (game, first)
+}
+
+#[test]
+fn monarch_transfer_requires_actual_damage_and_resolves_without_the_creature() {
+    use crate::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
+    let defender = PlayerId(1);
+    for prevent in [1, 2] {
+        let (mut game, attacker) = monarch_combat(1);
+        let id = game
+            .scenario_force_battlefield(defender, "Mountain", true)
+            .unwrap();
+        let shield = game.permanent_object(id).unwrap();
+        game.state[shield].replacement_effects = vec![ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(),
+            recipient: DamageRecipient::player_or_their_permanents(Actor::You),
+            kind: DamageKind::Any,
+            transform: DamageTransform::Prevent(prevent),
+        }];
+        game.become_monarch(defender);
+        game.resolve_combat_damage();
+        game.process_game_events();
+        assert_eq!(game.state.players[1].life, 18 + prevent as i32);
+        assert_eq!(game.state.monarch, Some(defender));
+        if prevent == 2 {
+            assert!(game.state.pending_triggers.is_empty());
+            continue;
+        }
+        assert!(game.flush_triggers().is_none());
+        let object = game.permanent_object(attacker).unwrap();
+        game.move_object(object, ZoneType::Graveyard);
+        game.resolve_top_of_stack();
+        assert_eq!(game.state.monarch, Some(PlayerId(0)));
+    }
+}
+
+#[test]
+fn monarch_each_damaging_creature_gives_the_defender_a_trigger_to_order() {
+    let (mut game, _) = monarch_combat(2);
+    let defender = PlayerId(1);
+    game.become_monarch(defender);
+    game.resolve_combat_damage();
+    game.process_game_events();
+    assert_eq!(game.state.pending_triggers.len(), 2);
+    for trigger in &game.state.pending_triggers {
+        assert_eq!(
+            (trigger.source_identity, trigger.controller, trigger.player),
+            (None, defender, None)
+        );
+    }
+    let order = game.flush_triggers().unwrap();
+    assert_eq!(order.actions.len(), 2);
+    assert!(order.actions.iter().all(
+        |action| matches!(action, Action::ChooseTrigger { player, .. } if *player == defender)
+    ));
+}
+
+#[test]
+fn monarch_countering_the_first_hit_leaves_a_second_chance_only_for_double_strike() {
+    for keyword in [Keyword::FirstStrike, Keyword::DoubleStrike] {
+        let (mut game, attacker) = monarch_combat(1);
+        let defender = PlayerId(1);
+        game.become_monarch(defender);
+        let affected = game.affected_permanent(attacker).unwrap();
+        game.apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            Modification::AddKeywords(Keywords::of(&[keyword])),
+            EffectDuration::EndOfTurn,
+        );
+        game.resolve_combat_damage();
+        game.process_game_events();
+        assert!(game.flush_triggers().is_none());
+        let id = game.state.stack_objects[0].id();
+        assert!(game.counter_ability(id, None).is_some());
+        assert_eq!(game.state.monarch, Some(defender));
+        game.state.begin_regular_damage_step();
+        game.resolve_combat_damage();
+        game.process_game_events();
+        assert_eq!(
+            game.state.pending_triggers.len(),
+            usize::from(keyword == Keyword::DoubleStrike)
+        );
+    }
+}
+
+#[test]
+fn monarch_lethal_damage_ends_the_game_before_transfer() {
+    let (mut game, _) = monarch_combat(1);
+    let mut control = game.clone();
+    control.resolve_combat_damage();
+    control.stabilize_before_priority();
+    assert_eq!(control.state.players[1].life, 18);
+    assert!(control.state.stack_objects.is_empty());
+    assert_eq!(control.state.monarch, None);
+
+    game.become_monarch(PlayerId(1));
+    game.state.players[1].life = 2;
+    game.resolve_combat_damage();
+    game.stabilize_before_priority();
+    assert!(game.state.loss(1).is_some());
+    assert!(game.state.stack_objects.is_empty());
+    assert_eq!(game.state.monarch, Some(PlayerId(1)));
+}
+
+#[test]
+fn monarch_transfer_reads_current_control_or_the_departed_creatures_last_controller() {
+    let (owner, defender) = (PlayerId(0), PlayerId(1));
+    let (mut game, attacker) = monarch_combat(1);
+    game.become_monarch(defender);
+    game.resolve_combat_damage();
+    game.process_game_events();
+    assert_eq!(
+        game.state.pending_triggers[0].context,
+        Some(Target::Permanent(attacker))
+    );
+    assert!(game.flush_triggers().is_none());
+    stack(
+        &mut game,
+        Entry::Spell,
+        defender,
+        vec![Effect::GainControl {
+            player: crate::state::ability::PlayerSelector::You,
+            what: ObjectSelector::each(ObjectClause::creature()),
+            duration: EffectDuration::Indefinite,
+        }],
+        vec![],
+        vec![],
+    );
+    game.resolve_top_of_stack();
+    assert_eq!(game.live_permanent(attacker).controller, defender);
+    // A missed transfer must be distinguishable from crowning the defender.
+    game.become_monarch(owner);
+    let mut blink = game.clone();
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.monarch, Some(defender));
+
+    let object = blink.permanent_object(attacker).unwrap();
+    let exile = blink.move_object(object, ZoneType::Exile);
+    let returned = blink.move_object(exile, ZoneType::Battlefield);
+    let new_id = blink.lookup_current_permanent(returned).unwrap();
+    assert_ne!(new_id, attacker);
+    assert_eq!(blink.live_permanent(new_id).controller, owner);
+    blink.resolve_top_of_stack();
+    assert_eq!(blink.state.monarch, Some(defender));
+}

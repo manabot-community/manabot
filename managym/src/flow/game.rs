@@ -131,6 +131,7 @@ pub struct GameState {
     /// Tops still unchanged since casting, activation, or a special action
     /// began. A new top stays hidden until the action finishes (CR 401.5).
     pub(crate) library_top_announcement: Option<LibraryTopAnnouncement>,
+    pub monarch: Option<PlayerId>,
     pub turn: TurnState,
     pub priority: PriorityState,
     pub stack_objects: Vec<StackObject>,
@@ -191,6 +192,7 @@ impl GameState {
             library_order_pins,
             library_top_exposure,
             library_top_announcement,
+            monarch,
             turn,
             priority,
             stack_objects,
@@ -227,6 +229,7 @@ impl GameState {
             library_order_pins: library_order_pins.clone(),
             library_top_exposure: library_top_exposure.clone(),
             library_top_announcement: library_top_announcement.clone(),
+            monarch: *monarch,
             turn: turn.clone(),
             priority: priority.clone(),
             stack_objects: stack_objects.clone(),
@@ -1710,6 +1713,11 @@ impl TrackedState {
             .players
             .get_mut(player.0)
             .map(|player| &mut player.life)
+    }
+
+    pub(super) fn set_monarch(&mut self, player: PlayerId) {
+        self.note_write();
+        self.state.monarch = Some(player);
     }
 
     /// Speed (CR 702.179) feeds `speed` only.

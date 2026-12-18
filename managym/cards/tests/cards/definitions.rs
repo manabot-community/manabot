@@ -1217,6 +1217,7 @@ impl TargetAudit {
                 | Effect::RestoreController(_)
                 | Effect::BindColor { .. }
                 | Effect::GainLife { .. }
+                | Effect::BecomeMonarch { .. }
                 | Effect::ChangeSpeed { .. }
                 | Effect::Scry { .. }
                 | Effect::ManifestDread

@@ -250,6 +250,10 @@ pub enum GameEvent {
     PermanentUntapped {
         permanent: PermanentId,
     },
+    MonarchChanged {
+        from: Option<PlayerId>,
+        to: PlayerId,
+    },
     /// It became day or night (CR 732.2); `from` is absent when it was
     /// neither, which is no change of day to night or night to day.
     DayNightChanged {
@@ -589,6 +593,7 @@ pub enum EventKind {
     TurnStarted,
     BatchBreak,
     DayNightChanged,
+    MonarchChanged,
     LandPlayedOutsideHand,
 }
 
@@ -636,6 +641,7 @@ impl GameEvent {
             GameEvent::PermanentTurnedFaceUp { .. } => EventKind::PermanentTurnedFaceUp,
             GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
             GameEvent::ControlChanged { .. } => EventKind::ControlChanged,
+            GameEvent::MonarchChanged { .. } => EventKind::MonarchChanged,
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
             GameEvent::PlayerTargeted { .. } => EventKind::PlayerTargeted,

@@ -5694,6 +5694,12 @@ pub enum Effect {
         who: PlayerSelector,
         amount: EffectValue,
     },
+    /// CR 726.3
+    BecomeMonarch {
+        #[author(default = PlayerSelector::You)]
+        #[serde(skip_serializing_if = "PlayerSelector::is_you")]
+        player: PlayerSelector,
+    },
     /// Change a player's speed (CR 702.179b-c): an increase gives a player
     /// with no speed `delta`, capped at 4; a decrease stops at `floor` and
     /// does nothing to a player already at or below it.
@@ -7533,6 +7539,7 @@ impl Effect {
             | Self::RestoreController(_)
             | Self::BindColor { .. }
             | Self::GainLife { .. }
+            | Self::BecomeMonarch { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
@@ -7717,6 +7724,7 @@ impl Effect {
             | Self::ForEachColor { .. }
             | Self::RestoreController(_)
             | Self::BindColor { .. }
+            | Self::BecomeMonarch { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
@@ -7906,6 +7914,7 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
+            | Self::BecomeMonarch { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
@@ -8087,6 +8096,7 @@ impl Effect {
             | Self::RestoreController(_)
             | Self::BindColor { .. }
             | Self::GainLife { .. }
+            | Self::BecomeMonarch { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
@@ -8135,6 +8145,7 @@ impl Effect {
             | Self::LoseLife { player: who, .. }
             | Self::GainLife { who, .. }
             | Self::SetLifeTotal { who, .. }
+            | Self::BecomeMonarch { player: who, .. }
             | Self::ChangeSpeed { player: who, .. }
             | Self::ForPlayer { player: who, .. }
             | Self::GainControl { player: who, .. }
@@ -8550,6 +8561,7 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
+            | Self::BecomeMonarch { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }

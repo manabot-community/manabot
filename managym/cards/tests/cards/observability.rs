@@ -967,6 +967,7 @@ effect_variants! {
     SetDayNight,
     ControlPlayer,
     TakeExtraTurn,
+    BecomeMonarch,
     ChangeSpeed,
     WinGame,
     LoseGame,
@@ -1603,6 +1604,9 @@ fn effect_witnesses() -> Vec<Effect> {
             duration: managym::state::ability::PlayerControlDuration::NextCombat,
         },
         Effect::take_extra_turn(),
+        Effect::BecomeMonarch {
+            player: PlayerSelector::You,
+        },
         Effect::ChangeSpeed {
             player: PlayerSelector::You,
             delta: 1,

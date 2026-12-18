@@ -6645,6 +6645,11 @@ impl Game {
                 self.enter_room(frame.controller, *dungeon, *room);
                 None
             }
+            Effect::BecomeMonarch { player } => {
+                let who = self.selected_player(player, frame)?;
+                self.become_monarch(who);
+                None
+            }
             Effect::ChangeSpeed {
                 player,
                 delta,
