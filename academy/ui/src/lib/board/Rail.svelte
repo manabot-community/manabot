@@ -412,6 +412,12 @@
         {/if}
       {:else if !over}
         <div class="decision-body">
+        {#each frame.projection.schedule?.skipped_turn_actions ?? [] as action, index (index)}
+          {@const source = battlefield.find(permanent => permanent.id === action.source_id)}
+          <p class="type-caption text-ink-2">
+            Next turn starts · {index + 1}. {source?.name ?? 'Permanent'} #{action.source_id} — {action.description}
+          </p>
+        {/each}
         {#if interrupted}
           <p class="type-body text-ink-2" data-testid="decision-prompt">The live session is unavailable. These choices belong to the last recorded decision and cannot be submitted.</p>
         {:else if frame.prompt}

@@ -18272,7 +18272,7 @@ fn bumi_unleashed_adds_a_land_creature_only_combat_phase() {
         },
         "the additional combat's declare attackers step".into(),
     );
-    let schedule = s.game().state.turn.public_schedule();
+    let schedule = s.game().public_schedule();
     assert!(schedule.additional_combats.is_empty());
     assert_eq!(
         schedule.current_combat.unwrap().attackers.as_deref(),

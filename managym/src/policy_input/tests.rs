@@ -3049,47 +3049,231 @@ fn two_leaders_keep_a_departed_conniver_in_the_input() {
 }
 
 #[test]
+fn time_vault_replays_from_opening_hands_through_an_ordinary_skip() {
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new(
+            "active",
+            BTreeMap::from([("Ancient Tomb".to_owned(), 4), ("Time Vault".to_owned(), 4)]),
+        ),
+        PlayerConfig::new("opponent", BTreeMap::from([("Island".to_owned(), 40)])),
+    ]);
+    setup.mana_payment = [ManaPayment::Auto; 2];
+    let [mut game, mut replay] = [(); 2].map(|_| {
+        let mut game = Game::new(setup.clone(), 161, false);
+        game.keep_opening_hands();
+        game
+    });
+    for _ in 0..8 {
+        if game.can_cast_sorceries(PlayerId(0)) {
+            break;
+        }
+        replay_choice(&mut game, &mut replay, pass_priority);
+    }
+    replay_choice(&mut game, &mut replay, |a| {
+        matches!(a, Action::PlayLand { .. })
+    });
+    replay_choice(&mut game, &mut replay, |a| {
+        matches!(a, Action::CastSpell { .. })
+    });
+    for _ in 0..64 {
+        let actions = &game.action_space().unwrap().actions;
+        if matches!(
+            actions.as_slice(),
+            [Action::ChooseMode { mode: 0, .. }, Action::Decline { .. }]
+        ) {
+            break;
+        }
+        // Play the opponent's Island to stay below the cleanup discard limit.
+        let play_land = |a: &Action| matches!(a, Action::PlayLand { .. });
+        if actions.iter().any(play_land) {
+            replay_choice(&mut game, &mut replay, play_land);
+        } else {
+            replay_choice(&mut game, &mut replay, pass_priority);
+        }
+    }
+    assert_eq!(game.action_space().unwrap().player, Some(PlayerId(0)));
+    assert_eq!(game.state.turn.turn_number, 2);
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert!(ask_text(&input).contains(&EventWord::BeginTurn.word()));
+        assert_eq!(offers(&input).count(), 2);
+    }
+    replay_choice(&mut game, &mut replay, |a| {
+        matches!(a, Action::ChooseMode { mode: 0, .. })
+    });
+    assert_eq!(game.active_player(), PlayerId(1));
+    assert_eq!(game.state.turn.turn_number, 3);
+}
+
+#[test]
+fn turn_skip_choice_preserves_source_across_chained_turns() {
+    use crate::flow::turn::ExtraTurn;
+    let player = PlayerId(1);
+    let mut game = priority_fixture(&["Time Vault", "Time Vault"]);
+    let sources = [(); 2].map(|_| {
+        let id = game
+            .scenario_force_battlefield(player, "Time Vault", true)
+            .unwrap();
+        game.state.permanents[id].as_mut().unwrap().tapped = true;
+        id
+    });
+    game.state.turn.extra_turns.push(ExtraTurn::plain(player));
+    game.process_game_events();
+    for _ in 0..32 {
+        if game.state.suspended_decision.is_some() {
+            break;
+        }
+        step_offer(&mut game, pass_priority);
+    }
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert!(ask_text(&input).contains(&EventWord::BeginExtraTurn.word()));
+        assert_eq!(offers(&input).count(), 3);
+    }
+    assert_eq!(game.action_space().unwrap().actions.len(), 3);
+    let mut declined = game.fork_observed();
+    step_offer(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(declined.state.turn.extra_turns_begun[player.0], 1);
+    let branches = [0, 1].map(|mode| {
+        let mut branch = game.fork_unobserved();
+        step_offer(
+            &mut branch,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
+        assert_eq!(branch.state.turn.turn_number, 1);
+        assert_eq!(branch.state.turn.extra_turns_begun[player.0], 0);
+        assert!(sources
+            .iter()
+            .all(|&id| branch.state.permanents[id].as_ref().unwrap().tapped));
+        branch
+    });
+    assert!(serde_json::to_value(game.public_schedule())
+        .unwrap()
+        .get("skipped_turn_actions")
+        .is_none());
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        for (branch, id) in branches.iter().zip(sources) {
+            let obs = Observation::for_player(branch, viewer);
+            let queued = obs
+                .continuation
+                .iter()
+                .find(|frame| frame.kind == crate::agent::continuation::kind::SKIPPED_TURN_ACTION)
+                .unwrap();
+            let source = branch.state.permanents[id].as_ref().unwrap().id.0 as i32;
+            assert_eq!(queued.source.object, Some(source));
+            assert_eq!(queued.controller, player.0);
+            assert_eq!(queued.mode, Some(0));
+            let schedule = branch.public_schedule();
+            let [action] = schedule.skipped_turn_actions.as_slice() else {
+                panic!("expected one queued action")
+            };
+            assert_eq!(action.source_id as i32, source);
+            assert_eq!(action.player_index, player.0 as u32);
+            assert_eq!(
+                queued.program_description.as_ref(),
+                Some(&action.description)
+            );
+            assert!(action.description.to_lowercase().contains("untap"));
+        }
+        for frames in [false, true] {
+            let [first, second] = branches.each_ref().map(|branch| {
+                let input = project_for_player(branch, viewer, 64, frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                if viewer == player {
+                    assert!(ask_text(&input).contains(&EventWord::BeginTurn.word()));
+                    assert_eq!(offers(&input).count(), 3);
+                }
+                input
+                    .nodes
+                    .iter()
+                    .position(|node| {
+                        node.programs
+                            .iter()
+                            .any(|p| p.first() == Some(&TextTerm::SkippedTurnAction.word()))
+                    })
+                    .unwrap()
+            });
+            assert_ne!(first, second);
+        }
+    }
+    let [mut branch, _] = branches;
+    step_offer(&mut branch, |a| {
+        matches!(a, Action::ChooseMode { mode: 0, .. })
+    });
+    assert_eq!(branch.active_player(), PlayerId(0));
+    assert_eq!(branch.state.turn.turn_number, 2);
+    assert!(branch.state.turn.skipped_turn_actions.is_none());
+    assert_eq!(
+        sources
+            .iter()
+            .filter(|&&id| branch.state.permanents[id].as_ref().unwrap().tapped)
+            .count(),
+        1
+    );
+}
+
+#[test]
 fn extra_turn_skip_order_projects_in_input_and_text() {
     use crate::{
-        flow::turn::ExtraTurn,
+        flow::turn::{ExtraTurn, PlayerControl},
         state::{
-            ability::Actor,
+            ability::{Actor, PlayerControlDuration},
             card::{ReplacementEffect, Skipped},
             effect::{Affected, Modification},
         },
     };
     let mut game = priority_fixture(&["Trouble in Pairs", "Ral Zarek, Guest Lecturer"]);
-    game.scenario_force_battlefield(PlayerId(0), "Trouble in Pairs", true)
+    game.scenario_force_battlefield(PlayerId(1), "Trouble in Pairs", true)
         .unwrap();
     let ral = game
-        .scenario_force_battlefield(PlayerId(0), "Ral Zarek, Guest Lecturer", true)
+        .scenario_force_battlefield(PlayerId(1), "Ral Zarek, Guest Lecturer", true)
         .unwrap();
-    let opponent = PlayerId(1);
+    let affected = PlayerId(0);
+    // The finishing turn is controlled by the opponent. The affected player
+    // must choose their own replacement even when their extra turn is next.
+    game.state.push_player_control(PlayerControl {
+        player: affected,
+        controller: PlayerId(1),
+        duration: PlayerControlDuration::NextTurn,
+        active: true,
+    });
     game.apply_continuous(
         game.permanent_object(ral),
-        PlayerId(0),
-        [Affected::Player(opponent)],
+        PlayerId(1),
+        [Affected::Player(affected)],
         Modification::replacement(ReplacementEffect::Skip {
+            optional: false,
+            then: Vec::new(),
             who: Actor::You,
             what: Skipped::Turn,
         }),
         EffectDuration::Indefinite,
     );
-    game.state.turn.extra_turns.push(ExtraTurn::plain(opponent));
+    game.state.turn.extra_turns.push(ExtraTurn::plain(affected));
     game.process_game_events();
     while game.state.suspended_decision.is_none() && game.state.turn.turn_number == 1 {
         step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
     }
+    assert_eq!(game.action_space().unwrap().player, Some(affected));
+    // Existing extra-turn prompts retain their canonical hash representation.
+    let state = game.state.deterministic_hash_value();
+    assert!(state["turn"].get("skipped_turn_actions").is_none());
+    assert_eq!(
+        state["suspended_decision"]["frame"]["batch"]["events"][0]["event"],
+        serde_json::json!({"BeginExtraTurn": {"player": 0}})
+    );
     let input = project(&game).unwrap().admit().unwrap();
     assert!(ask_text(&input).contains(&EventWord::BeginExtraTurn.word()));
     assert_eq!(offers(&input).count(), 2);
-    let mut frames = game.continuation_frames(opponent);
-    game.project_effect_execution(opponent, &mut frames, true)
+    let mut frames = game.continuation_frames(affected);
+    game.project_effect_execution(affected, &mut frames, true)
         .unwrap();
     assert!(frames
         .iter()
         .flat_map(|frame| &frame.effect_execution_summary)
-        .any(|line| line == "Pending: player 1 begins an extra turn."));
+        .any(|line| line == "Pending: player 0 begins an extra turn."));
 }
 
 #[test]

@@ -2609,3 +2609,37 @@ def test_card_test_filterset_maps_digit_leading_sets_to_rust_modules() -> None:
     selection = card_tests.CardTestSelection("a_g", ("5dn", "lea"))
     assert "_5dn" in selection.filterset()
     assert "|5dn" not in selection.filterset()
+
+
+def test_bounded_cargo_build_jobs_preserves_lower_cap_and_clamps_higher(
+    benchmark_checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert card_tests.bounded_cargo_build_jobs({}) == "2"
+    assert card_tests.bounded_cargo_build_jobs({"CARGO_BUILD_JOBS": "1"}) == "1"
+    assert card_tests.bounded_cargo_build_jobs({"CARGO_BUILD_JOBS": "2"}) == "2"
+    assert card_tests.bounded_cargo_build_jobs({"CARGO_BUILD_JOBS": "7"}) == "2"
+    assert card_tests.bounded_cargo_build_jobs({"CARGO_BUILD_JOBS": "0"}) == "2"
+    assert card_tests.bounded_cargo_build_jobs({"CARGO_BUILD_JOBS": "bad"}) == "2"
+
+    checkout = benchmark_checkout
+    write_source(checkout, ALLOCATION_SOURCE, "// edit\n")
+    monkeypatch.setenv("CARGO_BUILD_JOBS", "1")
+    seen_jobs: list[str] = []
+
+    def record_jobs(
+        root: Path, command: verify_plan.Command, env: dict[str, str]
+    ) -> None:
+        assert root == checkout
+        seen_jobs.append(env["CARGO_BUILD_JOBS"])
+        write_nextest_report(
+            nextest_report(command.argv),
+            {
+                "managym::content_pack_clone_allocations": {
+                    verify_plan.ALLOCATION_TEST: False
+                }
+            },
+        )
+
+    monkeypatch.setattr(verify_plan, "run_command", record_jobs)
+    verify_plan.run(checkout, "HEAD")
+    assert seen_jobs == ["1"]
