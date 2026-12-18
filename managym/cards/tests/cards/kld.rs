@@ -1936,7 +1936,10 @@ mod cataclysmic_gearhulk {
         inspect::{card_of, zone_of},
         play::{select_card, settle},
     };
-    use managym::state::zone::ZoneType;
+    use managym::{
+        agent::action::Action,
+        state::{game_object::ObjectId, zone::ZoneType},
+    };
 
     #[test]
     fn each_player_keeps_one_creature_and_sacrifices_the_rest() {
@@ -1970,5 +1973,116 @@ mod cataclysmic_gearhulk {
             zone_of(&s, crate::support::inspect::now(&s, b_card)),
             Some(ZoneType::Battlefield)
         );
+    }
+
+    fn enter_gearhulk(s: &mut crate::support::game::Scenario) {
+        let card = crate::support::inspect::library_card(s, 0, "Cataclysmic Gearhulk");
+        crate::support::game::move_card(s, card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+    }
+
+    fn on_battlefield(s: &crate::support::game::Scenario, card: ObjectId) -> bool {
+        zone_of(s, crate::support::inspect::now(s, card)) == Some(ZoneType::Battlefield)
+    }
+
+    /// Rulings 2016-09-20: the Gearhulk is sacrificed to its own ability when it
+    /// is chosen as neither the artifact nor the creature, and an artifact land is
+    /// never offered or sacrificed.
+    #[test]
+    fn it_sacrifices_itself_when_unchosen_and_never_touches_lands() {
+        let mut s = five_color_setup(&[
+            "Cataclysmic Gearhulk",
+            "Gray Ogre",
+            "Sol Ring",
+            "Treasure Vault",
+        ]);
+        let ring = { let id = s.force_permanent_on_battlefield(0, "Sol Ring"); card_of(&s, id) };
+        let ogre = { let id = s.force_permanent_on_battlefield(0, "Gray Ogre"); card_of(&s, id) };
+        let vault = { let id = s.force_permanent_on_battlefield(0, "Treasure Vault"); card_of(&s, id) };
+        enter_gearhulk(&mut s);
+        assert!(
+            !s.action_space().actions.iter().any(|a| matches!(
+                a,
+                Action::SelectCard { object, .. }
+                    if *object == crate::support::inspect::now(&s, vault)
+            )),
+            "an artifact land is not offered"
+        );
+        select_card(&mut s, ring);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert!(on_battlefield(&s, ring) && on_battlefield(&s, ogre));
+        assert!(on_battlefield(&s, vault), "the artifact land survives");
+        assert!(
+            s.battlefield_permanents_named(0, "Cataclysmic Gearhulk").is_empty(),
+            "unchosen, the Gearhulk is sacrificed to its own ability"
+        );
+    }
+
+    /// Rulings 2016-09-20: an artifact creature may be chosen as the artifact,
+    /// the creature, or both; choosing it twice is the same as once. A player
+    /// with no permanent of a type still chooses for the types they control.
+    #[test]
+    fn one_artifact_creature_can_fill_both_slots_and_missing_types_are_skipped() {
+        let mut s = five_color_setup(&["Cataclysmic Gearhulk", "Gray Ogre", "Craw Wurm"]);
+        let ogre = { let id = s.force_permanent_on_battlefield(0, "Gray Ogre"); card_of(&s, id) };
+        let wurm = { let id = s.force_permanent_on_battlefield(1, "Craw Wurm"); card_of(&s, id) };
+        enter_gearhulk(&mut s);
+        // The Gearhulk is the only artifact, so it is kept as the artifact; the
+        // creature slot also offers it, and choosing it again changes nothing.
+        let gearhulk = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::SelectCard { object, .. }
+                    if zone_of(&s, *object) == Some(ZoneType::Battlefield)
+                        && *object != crate::support::inspect::now(&s, ogre) =>
+                {
+                    Some(*object)
+                }
+                _ => None,
+            })
+            .expect("the Gearhulk is offered as a creature");
+        select_card(&mut s, gearhulk);
+        // The opponent has no artifact, enchantment or planeswalker; their one
+        // creature is the only choice and is kept.
+        settle(&mut s);
+        assert!(!on_battlefield(&s, ogre), "the unchosen creature is sacrificed");
+        assert!(on_battlefield(&s, wurm));
+        assert_eq!(s.battlefield_permanents_named(0, "Cataclysmic Gearhulk").len(), 1);
+    }
+
+    /// Ruling 2016-09-20: the active player chooses first, each later player sees
+    /// the earlier choices, and every unchosen permanent is sacrificed together.
+    #[test]
+    fn choices_go_in_turn_order_then_everything_unchosen_is_sacrificed_together() {
+        let mut s = five_color_setup(&["Cataclysmic Gearhulk", "Gray Ogre", "Craw Wurm"]);
+        let mine = [
+            { let id = s.force_permanent_on_battlefield(0, "Gray Ogre"); card_of(&s, id) },
+            { let id = s.force_permanent_on_battlefield(0, "Craw Wurm"); card_of(&s, id) },
+        ];
+        let theirs = [
+            { let id = s.force_permanent_on_battlefield(1, "Gray Ogre"); card_of(&s, id) },
+            { let id = s.force_permanent_on_battlefield(1, "Craw Wurm"); card_of(&s, id) },
+        ];
+        enter_gearhulk(&mut s);
+        assert_eq!(s.action_space().player.unwrap().0, 0, "the active player chooses first");
+        select_card(&mut s, mine[0]);
+        assert_eq!(s.action_space().player.unwrap().0, 1);
+        assert!(
+            on_battlefield(&s, mine[1]) && on_battlefield(&s, theirs[1]),
+            "nothing is sacrificed until every player has chosen"
+        );
+        select_card(&mut s, theirs[1]);
+        settle(&mut s);
+        assert!(!on_battlefield(&s, mine[1]) && !on_battlefield(&s, theirs[0]));
+        assert!(on_battlefield(&s, mine[0]) && on_battlefield(&s, theirs[1]));
     }
 }

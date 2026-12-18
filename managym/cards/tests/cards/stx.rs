@@ -2076,7 +2076,7 @@ mod lorehold_command {
     use crate::support::{
         game::five_color_setup,
         inspect::pt_modifications,
-        play::{cast, choose_mode, settle},
+        play::{cast, choose_mode, select_card, settle, spend_colorless},
     };
 
     #[test]
@@ -2089,6 +2089,55 @@ mod lorehold_command {
         let spirit = s.battlefield_permanents_named(0, "Spirit Token");
         assert_eq!(spirit.len(), 1);
         assert_eq!(pt_modifications(&s, spirit[0]), (1, 0));
+    }
+
+    /// Ruling 2021-04-16: modes one and four resolve in order, so the Spirit the
+    /// first mode creates can be the permanent the fourth mode sacrifices.
+    #[test]
+    fn the_new_spirit_can_be_the_sacrificed_permanent() {
+        let mut s = five_color_setup(&["Lorehold Command", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+        cast(&mut s, "Lorehold Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 3);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        let spirit = s.battlefield_permanents_named(0, "Spirit Token")[0];
+        let spirit_object = s.game().state.permanents[spirit].as_ref().unwrap().object;
+        select_card(&mut s, spirit_object);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Spirit Token").is_empty());
+        assert!(s.game().state.permanents[ogre].is_some(), "the Ogre stays");
+        assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), hand + 2);
+    }
+
+    /// Ruling 2021-04-16: when every target of the third mode is illegal on
+    /// resolution, the whole spell does nothing, including its other mode.
+    #[test]
+    fn it_does_nothing_when_the_damage_and_life_targets_are_both_illegal() {
+        use managym::state::game_object::{PlayerId, Target};
+        let mut s = five_color_setup(&["Lorehold Command", "Teferi's Protection"]);
+        let protection = crate::support::game::force_new_card_in_hand(&mut s, 1, "Teferi's Protection");
+        cast(&mut s, "Lorehold Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        spend_colorless(&mut s);
+        let mut legal = s.clone();
+        settle(&mut legal);
+        assert_eq!(legal.battlefield_permanents_named(0, "Spirit Token").len(), 1);
+        s.set_player_mana_pool(1, "2W");
+        s.pass_priority();
+        crate::support::play::cast_card(&mut s, protection);
+        settle(&mut s);
+        s.assert_life(1, 20);
+        assert!(
+            s.battlefield_permanents_named(0, "Spirit Token").is_empty(),
+            "the whole spell is removed from the stack without effect"
+        );
     }
 }
 
