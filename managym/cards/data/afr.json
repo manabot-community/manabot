@@ -306,6 +306,53 @@
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, create a 2/2 green Wolf creature token.\n{1}{G}: Level 2\nWhenever you attack, put a +1/+1 counter on target attacking creature.\n{3}{G}: Level 3\nYou may look at the top card of your library any time.\nYou may cast creature spells from the top of your library."
   },
   {
+    "key": "afr.shambling_ghast",
+    "scryfall_id": "d96198a7-dd19-4940-bf8f-23135011fc84",
+    "name": "Shambling Ghast",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ],
+                [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "When this creature dies, choose one —\n• Target creature an opponent controls gets -1/-1 until end of turn.\n• Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
     "key": "afr.teleportation_circle",
     "scryfall_id": "90140bc0-4a9c-4422-b07c-3400c7ccde56",
     "name": "Teleportation Circle",

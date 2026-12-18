@@ -1661,3 +1661,31 @@ fn trickbind_counters_storm_while_morph_remains_a_special_action() {
     assert_eq!(zone_of(&s, warrens), Some(ZoneType::Graveyard));
     assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
 }
+
+mod chromatic_star {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{card_of, hand, zone_of},
+        play::{cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn it_pays_inline_for_a_spell_and_draws_when_sacrificed() {
+        let mut s = five_color_unfunded_setup(&["Chromatic Star", "Savannah Lions"]);
+        let star = s.force_permanent_on_battlefield(0, "Chromatic Star");
+        let star_card = card_of(&s, star);
+        let lions = move_to_hand(&mut s, "Savannah Lions");
+        s.set_player_mana_pool(0, "1");
+        let before = hand(&s, 0).len();
+        cast_card(&mut s, lions);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, star_card), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(0, "Savannah Lions").len(), 1);
+        assert_eq!(
+            hand(&s, 0).len(),
+            before,
+            "Lions left the hand, the Star drew one"
+        );
+    }
+}

@@ -150,6 +150,30 @@
     "text_box": "Whenever this creature attacks, reveal the top card of your library and put it into your hand. You lose life equal to that card's mana value if this creature isn't saddled. Otherwise, each opponent loses that much life.\nSaddle 3 (Tap any number of other creatures you control with total power 3 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
   },
   {
+    "key": "otj.doc_aurlock_grizzled_genius",
+    "scryfall_id": "6fc27b30-8c8e-434c-a72c-e1d409efc1ae",
+    "name": "Doc Aurlock, Grizzled Genius",
+    "mana_cost": "{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bear", "Druid"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "origin": "GraveyardOrExile"},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      },
+      {
+        "static": "CostModification",
+        "subject": "Plot",
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "Spells you cast from your graveyard or from exile cost {2} less to cast.\nPlotting cards from your hand costs {2} less."
+  },
+  {
     "key": "otj.final_showdown",
     "scryfall_id": "358968f9-45bd-4022-b6bc-f1f7e0adf0e7",
     "name": "Final Showdown",

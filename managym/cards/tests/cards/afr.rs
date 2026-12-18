@@ -1395,3 +1395,37 @@ mod portable_hole {
         assert_eq!(counters_of(&s, back[0], CounterKind::PlusOnePlusOne), 0);
     }
 }
+
+mod shambling_ghast {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::pt_modifications,
+        play::{choose_mode, enter_and_settle, pass_until, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn dying_can_create_a_treasure() {
+        let mut s = five_color_setup(&["Shambling Ghast"]);
+        let ghast = enter_and_settle(&mut s, "Shambling Ghast");
+        move_card(&mut s, ghast, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    }
+
+    #[test]
+    fn dying_can_shrink_an_opponents_creature() {
+        let mut s = five_color_setup(&["Shambling Ghast", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ghast = enter_and_settle(&mut s, "Shambling Ghast");
+        move_card(&mut s, ghast, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (-1, -1));
+    }
+}

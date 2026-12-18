@@ -1182,7 +1182,8 @@
         "mana_cost": "{0}",
         "restrictions": {
           "condition": {"if": "SourceMatches", "attacked_this_turn": true},
-          "once_each_turn": true
+          "once_each_turn": true,
+          "boast": true
         },
         "effects": [
           {

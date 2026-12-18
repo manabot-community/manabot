@@ -1188,6 +1188,23 @@ mod sentinel_and_map {
         assert!(!tapped(&s, sentinel), "vigilance");
     }
 
+    /// "When this creature enters, create a Map token", then that Map
+    /// explores with the Siren itself as the creature you control.
+    #[test]
+    fn spyglass_siren_makes_one_map_that_can_explore_the_siren() {
+        let mut s = five_color_setup(&["Spyglass Siren", "Forest"]);
+        enter_and_settle(&mut s, "Spyglass Siren");
+        let siren = permanent_named(&s, "Spyglass Siren");
+        assert_eq!(maps(&s).len(), 1);
+        let top = pin_library_top(&mut s, 0, &["Forest"])[0];
+        s.set_player_mana_pool(0, "1");
+        let map = maps(&s)[0];
+        explore_with_map(&mut s, map, siren);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+        assert_eq!(counters(&s, siren), 0);
+    }
+
     /// CR 701.44a: a revealed land goes to hand; no counter, no choice.
     #[test]
     fn map_explores_a_land_into_hand_without_a_counter() {
@@ -1255,6 +1272,21 @@ mod sentinel_and_map {
             assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
         }
         assert_eq!(counters(&s, ogre), 2, "the same nonland was revealed twice");
+    }
+
+    /// Ruling 2023-11-10: once the explore begins to resolve no player can act
+    /// until it is done, so the counter and the graveyard choice arrive with no
+    /// priority in between.
+    #[test]
+    fn exploring_resolves_without_priority_between_the_counter_and_the_choice() {
+        let mut s = five_color_setup(&["Gray Ogre", "Craw Wurm"]);
+        let (map, ogre) = map_and_ogre(&mut s);
+        pin_library_top(&mut s, 0, &["Craw Wurm"]);
+        explore_with_map(&mut s, map, ogre);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert_eq!(counters(&s, ogre), 1);
     }
 
     /// An empty library reveals nothing, and the creature still gets its
@@ -1369,6 +1401,35 @@ mod deep_cavern_bat {
         s.pass_priority();
         select_card(s, card);
         settle(s);
+    }
+}
+
+mod warden_of_the_inner_sky {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::{counters_of, keywords, tapped},
+        play::{activate, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn tapping_three_permanents_adds_a_counter_and_three_counters_grant_flying() {
+        let mut s = five_color_setup(&["Warden of the Inner Sky", "Gray Ogre", "Hill Giant"]);
+        let warden = s.force_permanent_on_battlefield(0, "Warden of the Inner Sky");
+        clear_summoning_sickness(&mut s, warden);
+        let others = [
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+            s.force_permanent_on_battlefield(0, "Hill Giant"),
+        ];
+        set_counters(&mut s, warden, CounterKind::PlusOnePlusOne, 2);
+        assert!(!keywords(&s, warden).has(managym::state::card::Keyword::Flying));
+        activate(&mut s, warden, 0);
+        crate::support::play::select_cost_cards(&mut s);
+        settle(&mut s);
+        assert!(tapped(&s, warden));
+        assert!(others.iter().all(|p| tapped(&s, *p)));
+        assert_eq!(counters_of(&s, warden, CounterKind::PlusOnePlusOne), 3);
+        assert!(keywords(&s, warden).has(managym::state::card::Keyword::Flying));
     }
 }
 

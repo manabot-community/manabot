@@ -890,3 +890,98 @@ mod etali_primal_conqueror {
         assert_eq!(s.game().state.loss(1).unwrap().reason(), Some("poison"));
     }
 }
+
+mod pile_on {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_to_hand},
+        inspect::{can_cast, card_of, zone_of},
+        play::{cast, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    #[test]
+    fn four_creatures_convoke_it_without_mana() {
+        let mut s = five_color_unfunded_setup(&["Pile On", "Gray Ogre", "Vampire Nighthawk"]);
+        let card = move_to_hand(&mut s, "Pile On");
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, card), "three creatures cannot pay {{B}}");
+        s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, card));
+    }
+
+    #[test]
+    fn it_destroys_the_target_and_surveils() {
+        let mut s = five_color_setup(&["Pile On", "Gray Ogre"]);
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let victim_card = card_of(&s, victim);
+        cast(&mut s, "Pile On");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Graveyard));
+    }
+
+    /// Runs Pile On on a lone opponent creature with two distinct cards on top,
+    /// calls `choose` at the surveil decision, and returns the scenario and cards.
+    fn surveil_two(
+        choose: impl FnOnce(
+            &mut crate::support::game::Scenario,
+            [managym::state::game_object::ObjectId; 2],
+        ),
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::ObjectId>,
+    ) {
+        let mut s = five_color_setup(&["Pile On", "Gray Ogre", "Lightning Bolt", "Hill Giant"]);
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let top = crate::support::game::pin_top(&mut s, &["Lightning Bolt", "Hill Giant"]);
+        cast(&mut s, "Pile On");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(victim)));
+        crate::support::play::spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, [top[0], top[1]]);
+        settle(&mut s);
+        (s, top)
+    }
+
+    /// Ruling 2024-01-12: surveil may keep every card, graveyard every card, or
+    /// split them.
+    #[test]
+    fn surveil_two_may_keep_all_bin_all_or_split() {
+        use crate::support::play::choose as act;
+        let (s, top) = surveil_two(|s, _| {
+            act(s, |a| {
+                matches!(a, managym::agent::action::Action::Decline { .. })
+            })
+        });
+        assert!(top
+            .iter()
+            .all(|c| zone_of(&s, crate::support::inspect::now(&s, *c)) == Some(ZoneType::Library)));
+        let (s, top) = surveil_two(|s, top| {
+            crate::support::play::select_card(s, top[0]);
+            crate::support::play::select_card(s, top[1]);
+        });
+        assert!(top.iter().all(
+            |c| zone_of(&s, crate::support::inspect::now(&s, *c)) == Some(ZoneType::Graveyard)
+        ));
+        let (s, top) = surveil_two(|s, top| {
+            crate::support::play::select_card(s, top[0]);
+            act(s, |a| {
+                matches!(a, managym::agent::action::Action::Decline { .. })
+            });
+        });
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, top[0])),
+            Some(ZoneType::Graveyard)
+        );
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, top[1])),
+            Some(ZoneType::Library)
+        );
+    }
+}

@@ -152,6 +152,9 @@ impl Game {
             match rule {
                 CreatureRule::CrewSaddleWithToughness => toughness = true,
                 CreatureRule::CrewSaddlePowerBonus(more) => bonus += i64::from(more),
+                CreatureRule::CrewPowerBonus(more) if toward == Toward::Crew => {
+                    bonus += i64::from(more);
+                }
                 _ => {}
             }
             std::ops::ControlFlow::Continue(())
