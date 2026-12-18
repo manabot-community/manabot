@@ -4587,10 +4587,8 @@ impl StaticAbility {
         }
     }
 
-    /// The triggered abilities a keyword static stands for: Ward's "becomes
-    /// the target" trigger (CR 702.21a) and Vanishing's (CR 702.63a) upkeep
-    /// and last-counter triggers, and Fading's upkeep trigger (CR 702.32a). Registration, copy exceptions and
-    /// layer grants all add them beside the static.
+    /// Registration, copy exceptions and layer grants add these triggers
+    /// alongside the keyword static (CR 702.21a, 702.32a, 702.63a).
     pub fn keyword_triggers(&self) -> Vec<Ability> {
         match self {
             Self::Ward(cost) => vec![Ability::ward(cost.clone())],

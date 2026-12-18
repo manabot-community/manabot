@@ -1,16 +1,35 @@
 //! Nemesis card behavior.
 
+use crate::support::{
+    game::{
+        clear_hand, enters_battlefield_with_triggers, five_color_setup, force_new_card_in_hand,
+        move_card, set_counters, Scenario,
+    },
+    inspect::{
+        can_activate, can_play_land, card_of, counters_of, now, permanent, permanent_of, tapped,
+        zone_of,
+    },
+    play::{
+        activate, cast, choose, enter_and_settle, move_and_settle, pass_until, resolve_top,
+        select_card, settle, spend_colorless,
+    },
+};
+use managym::{
+    agent::action::{Action, ActionSpaceKind},
+    flow::turn::StepKind,
+    state::{
+        card::StaticAbility,
+        effect::{Affected, EffectDuration, Modification},
+        game_object::{PermanentId, PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    },
+};
+
 /// 2004-10-04 and 2007-05-01 rulings: putting the land is optional and is not
 /// the turn's land play.
 #[test]
 fn terrain_generator_puts_a_basic_land_without_using_the_land_play() {
-    use crate::support::{
-        game::{clear_hand, five_color_setup, force_new_card_in_hand},
-        inspect::can_play_land,
-        play::{activate, choose, pass_until, select_card, settle, spend_colorless},
-    };
-    use managym::agent::action::{Action, ActionSpaceKind};
-
     for take in [true, false] {
         let mut s = five_color_setup(&["Terrain Generator"]);
         clear_hand(&mut s, 0);
@@ -40,13 +59,6 @@ fn terrain_generator_puts_a_basic_land_without_using_the_land_play() {
 /// Daze may be cast by returning an Island instead of paying its mana cost.
 #[test]
 fn daze_returns_an_island_instead_of_paying_and_counters_unless_one_is_paid() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::zone_of,
-        play::{cast, settle, spend_colorless},
-    };
-    use managym::state::{game_object::Target, zone::ZoneType};
-
     let mut s = five_color_setup(&["Craw Wurm", "Daze"]);
     let wurm = cast(&mut s, "Craw Wurm");
     spend_colorless(&mut s);
@@ -67,20 +79,6 @@ fn daze_returns_an_island_instead_of_paying_and_counters_unless_one_is_paid() {
     );
     assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
 }
-
-use crate::support::{
-    game::{five_color_setup, move_card, Scenario},
-    inspect::{card_of, counters_of, now, permanent_of, zone_of},
-    play::{activate, enter_and_settle, move_and_settle, settle},
-};
-use managym::{
-    flow::turn::StepKind,
-    state::{
-        game_object::{PermanentId, PlayerId, Target},
-        permanent::CounterKind,
-        zone::ZoneType,
-    },
-};
 
 #[test]
 fn parallax_wave_survives_its_last_fade_counter() {
@@ -111,13 +109,6 @@ fn activate_wave(s: &mut Scenario, wave: PermanentId, creature: PermanentId) {
 
 #[test]
 fn parallax_wave_returns_cards_to_owners_when_fading_fails() {
-    use crate::support::{
-        game::enters_battlefield_with_triggers,
-        inspect::{can_activate, permanent},
-        play::pass_until,
-    };
-    use managym::agent::action::ActionSpaceKind;
-
     let mut s = five_color_setup(&["Parallax Wave", "Gray Ogre", "Agent of Treachery"]);
     let card = enter_and_settle(&mut s, "Parallax Wave");
     let wave = permanent_of(&s, card).unwrap();
@@ -185,13 +176,6 @@ fn parallax_wave_blink_separates_links_and_pending_abilities() {
     assert_eq!(zone_of(&s, stranded), Some(ZoneType::Exile));
 }
 
-use crate::support::{
-    game::set_counters,
-    inspect::tapped,
-    play::{resolve_top, select_card},
-};
-use managym::agent::action::{Action, ActionSpaceKind};
-
 fn wire_setup() -> (Scenario, PermanentId) {
     let mut s = five_color_setup(&[
         "Tangle Wire",
@@ -247,14 +231,14 @@ fn tangle_wire_controller_orders_fading_and_can_tap_wire_itself() {
     s.advance_to_active_step(0, StepKind::Upkeep);
     assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
     assert_eq!(s.action_space().actions.len(), 2);
-    let counts = [0, 1].map(|order| {
+    for (order, count) in [(0, 3), (1, 4)] {
         let mut line = s.clone();
         line.step_action(order);
         resolve_top(&mut line);
-        if counters_of(&line, wire, CounterKind::Fade) == 3 {
+        if order == 0 {
             resolve_top(&mut line);
         }
-        let count = counters_of(&line, wire, CounterKind::Fade);
+        assert_eq!(counters_of(&line, wire, CounterKind::Fade), count);
         let source = card_of(&line, wire);
         select_card(&mut line, source);
         for &land in &lands[..count as usize - 1] {
@@ -268,9 +252,7 @@ fn tangle_wire_controller_orders_fading_and_can_tap_wire_itself() {
             count as usize - 1
         );
         assert_eq!(counters_of(&line, wire, CounterKind::Fade), 3);
-        count
-    });
-    assert_eq!(counts, [3, 4]);
+    }
 }
 
 #[test]
@@ -284,14 +266,14 @@ fn tangle_wire_uses_resolving_or_last_known_count_even_if_it_reenters() {
         s.advance_to_active_step(1, StepKind::Upkeep);
         assert_eq!(s.game().state.stack_objects.len(), 1);
         // The trigger sees one at upkeep, two after proliferate, and four on a fresh Wire.
-        let discard = crate::support::game::force_new_card_in_hand(&mut s, 1, "Mountain");
+        let discard = force_new_card_in_hand(&mut s, 1, "Mountain");
         s.set_player_mana_pool(1, "BB");
         activate(&mut s, yawgmoth, 1);
         select_card(&mut s, discard);
         resolve_top(&mut s);
         assert!(s.choose_target(Target::Permanent(wire)));
         if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-            crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         }
         assert_eq!(counters_of(&s, wire, CounterKind::Fade), 2);
         if blink {
@@ -331,8 +313,6 @@ fn tangle_wire_taps_only_as_many_as_available_without_a_choice() {
 
 #[test]
 fn copying_tangle_wire_uses_printed_fading_not_current_counters() {
-    use crate::support::play::{cast, spend_colorless};
-
     let mut s = five_color_setup(&["Tangle Wire", "Copy Artifact"]);
     let card = enter_and_settle(&mut s, "Tangle Wire");
     let wire = permanent_of(&s, card).unwrap();
@@ -349,11 +329,6 @@ fn copying_tangle_wire_uses_printed_fading_not_current_counters() {
 
 #[test]
 fn each_granted_fading_instance_triggers_until_abilities_are_lost() {
-    use managym::state::{
-        card::StaticAbility,
-        effect::{Affected, EffectDuration, Modification},
-    };
-
     let mut s = five_color_setup(&["Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let object = card_of(&s, ogre);
@@ -385,7 +360,7 @@ fn each_granted_fading_instance_triggers_until_abilities_are_lost() {
 }
 
 #[test]
-fn tangle_wire_cannot_count_itself_when_already_tapped() {
+fn tangle_wire_is_ineligible_when_already_tapped() {
     let (mut s, wire) = wire_setup();
     let lands = ["Forest", "Plains", "Island", "Mountain"]
         .map(|name| s.force_permanent_on_battlefield(0, name));
