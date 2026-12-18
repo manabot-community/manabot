@@ -944,7 +944,6 @@ mod pile_on {
         assert!(s.choose_target(managym::state::game_object::Target::Permanent(victim)));
         crate::support::play::spend_colorless(&mut s);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        eprintln!("DBG {:?}", s.action_space());
         choose(&mut s, [top[0], top[1]]);
         settle(&mut s);
         (s, top)
