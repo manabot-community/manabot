@@ -2970,7 +2970,7 @@ impl Game {
             );
             if pending.suppressed {
                 if let ProposedEvent::BeginExtraTurn { player } = event {
-                    self.skip_extra_turn(*player);
+                    self.commit_skipped_turn();
                     if let Some(timestamp) = pending.applied.last().and_then(|id| id.effect) {
                         self.spend_turn_skip_record(*player, timestamp);
                     }
@@ -6193,8 +6193,8 @@ impl Game {
             ProposedEvent::Connive { .. } => true,
             // Only competing mandatory skips propose this event. If neither
             // has a source to offer, skip the extra turn without spending a record.
-            ProposedEvent::BeginExtraTurn { player } => {
-                self.skip_extra_turn(player);
+            ProposedEvent::BeginExtraTurn { .. } => {
+                self.commit_skipped_turn();
                 false
             }
             ProposedEvent::Mill { .. } => unreachable!("mill expands into graveyard moves"),

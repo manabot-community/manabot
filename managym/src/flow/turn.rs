@@ -1145,7 +1145,7 @@ impl TurnState {
         !matches!(step, StepKind::Untap | StepKind::Cleanup)
     }
 
-    fn end_control_interval(&mut self, ended: StepKind) {
+    pub(super) fn end_control_interval(&mut self, ended: StepKind) {
         let ends = |control: &PlayerControl| {
             control.active
                 && ended
@@ -1184,14 +1184,8 @@ impl TurnState {
     }
 
     pub fn advance_step(&mut self) {
-        self.advance_step_skipping(&mut TurnSkips::default());
-    }
-
-    /// Advance one step; a turn `skips` names never begins (CR 614.10), and
-    /// the one after it is taken instead.
-    pub fn advance_step_skipping(&mut self, skips: &mut TurnSkips) {
         self.end_control_interval(self.current_step_kind());
-        self.advance_step_position(skips);
+        self.advance_step_position();
     }
 
     /// Begin pending intervals only after the game commits to taking this step.
@@ -1277,7 +1271,7 @@ impl TurnState {
             .is_some_and(|next| !(self.combat_followed_by_main && next.follows_main()))
     }
 
-    fn advance_step_position(&mut self, skips: &mut TurnSkips) {
+    fn advance_step_position(&mut self) {
         self.reset_step();
 
         let ended = self.current_step_kind();
@@ -1367,59 +1361,57 @@ impl TurnState {
         self.ability_resolutions_this_turn.clear();
         self.ability_uses_this_turn.clear();
         self.turns_completed[self.active_player.0] += 1;
-        self.active_player = self.next_turn_player(skips);
+        self.active_player = self.commit_next_turn();
     }
 
-    /// Who takes the next turn: the most recent extra turn's player, else
-    /// the player after the last ordinary turn (CR 500.7). A skipped turn
-    /// never begins, so the schedule asks again (CR 614.10a).
-    fn next_turn_player(&mut self, skips: &mut TurnSkips) -> PlayerId {
-        let mut after_this = PlayerId((self.active_player.0 + 1) % 2);
-        loop {
-            while let Some(turn) = self.extra_turns.pop() {
-                let player = turn.player;
-                if skips.spend(player) {
-                    continue;
-                }
-                self.resume_with.get_or_insert(after_this);
-                let begun = &mut self.extra_turns_begun[player.0];
-                *begun = begun.saturating_add(1);
-                if !turn.during.is_empty() {
-                    self.beginning = Some(Box::new(turn));
-                }
-                return player;
-            }
-            let player = self.resume_with.take().unwrap_or(after_this);
-            if !skips.spend(player) {
-                return player;
-            }
-            after_this = PlayerId((player.0 + 1) % 2);
+    /// CR 500.7. Keep the proposal on the schedule through replacement choices.
+    pub(super) fn peek_next_turn(&self) -> NextTurn {
+        match self.extra_turns.last() {
+            Some(turn) => NextTurn {
+                player: turn.player,
+                extra: true,
+            },
+            None => NextTurn {
+                player: self
+                    .resume_with
+                    .unwrap_or(PlayerId(1 - self.active_player.0)),
+                extra: false,
+            },
         }
+    }
+
+    /// CR 614.10a. Only an ordinary turn advances the normal rotation.
+    pub(super) fn skip_next_turn(&mut self) -> NextTurn {
+        let next = self.peek_next_turn();
+        if next.extra {
+            self.extra_turns.pop();
+        } else {
+            self.resume_with = Some(PlayerId(1 - next.player.0));
+        }
+        next
+    }
+
+    fn commit_next_turn(&mut self) -> PlayerId {
+        let next = self.peek_next_turn();
+        if let Some(turn) = self.extra_turns.pop() {
+            self.resume_with
+                .get_or_insert(PlayerId(1 - self.active_player.0));
+            let begun = &mut self.extra_turns_begun[next.player.0];
+            *begun = begun.saturating_add(1);
+            if !turn.during.is_empty() {
+                self.beginning = Some(Box::new(turn));
+            }
+        } else {
+            self.resume_with = None;
+        }
+        next.player
     }
 }
 
-/// The turns each seat won't take (CR 614.10), read before a step advances.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct TurnSkips {
-    /// Presentation records skipped turns in schedule order.
-    pub skipped: Option<Vec<PlayerId>>,
-    /// Turns of any kind the seat still skips, one per record; the schedule
-    /// counts down each one it spends.
-    pub next_turns: [u32; 2],
-}
-
-impl TurnSkips {
-    fn spend(&mut self, player: PlayerId) -> bool {
-        let left = &mut self.next_turns[player.0];
-        let spends = *left > 0;
-        *left -= u32::from(spends);
-        if spends {
-            if let Some(order) = &mut self.skipped {
-                order.push(player);
-            }
-        }
-        spends
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NextTurn {
+    pub player: PlayerId,
+    pub extra: bool,
 }
 
 #[cfg(test)]
@@ -1464,45 +1456,53 @@ mod schedule_tests {
         let mut turn = TurnState::new(PlayerId(0));
         turn.extra_turns.push(ExtraTurn::plain(PlayerId(0)));
         assert_eq!(turn.extra_turns_begun, [0, 0]);
-        assert_eq!(
-            turn.next_turn_player(&mut TurnSkips::default()),
-            PlayerId(0)
-        );
+        assert_eq!(turn.commit_next_turn(), PlayerId(0));
         assert_eq!(turn.extra_turns_begun, [1, 0]);
 
         let mut turn = TurnState::new(PlayerId(0));
         turn.extra_turns.push(ExtraTurn::plain(PlayerId(1)));
-        let mut skips = TurnSkips {
-            next_turns: [0, 1],
-            ..Default::default()
-        };
-        turn.next_turn_player(&mut skips);
+        turn.skip_next_turn();
         assert_eq!(turn.extra_turns_begun, [0, 0]);
     }
 
-    /// CR 614.10a: a skip is spent by the next turn the player would take,
-    /// extra or ordinary; a skipped turn never begins.
     #[test]
-    fn skipped_turns_are_spent_by_extra_and_ordinary_turns() {
+    fn skipped_turns_preserve_resume_and_only_taken_turns_run_their_program() {
         let mut turn = TurnState::new(PlayerId(0));
-        turn.extra_turns.push(ExtraTurn::plain(PlayerId(1)));
-        let mut skips = TurnSkips {
-            next_turns: [0, 2],
-            ..Default::default()
-        };
-        // The extra turn spends one, the opponent's ordinary turn the other.
-        assert_eq!(turn.next_turn_player(&mut skips), PlayerId(0));
-        assert_eq!(skips.next_turns, [0, 0]);
-        assert_eq!(turn.next_turn_player(&mut skips), PlayerId(1));
-
-        let mut turn = TurnState::new(PlayerId(0));
-        let mut skips = TurnSkips {
-            next_turns: [1, 2],
-            ..Default::default()
-        };
-        // Both seats owe turns, spent in schedule order: theirs, mine, theirs.
-        assert_eq!(turn.next_turn_player(&mut skips), PlayerId(0));
-        assert_eq!(skips.next_turns, [0, 0]);
+        let mut scheduled = ExtraTurn::plain(PlayerId(1));
+        scheduled.during.push(Effect::mill(1));
+        turn.extra_turns.push(scheduled);
+        turn.extra_turns.push(ExtraTurn::plain(PlayerId(0)));
+        finish_turn(&mut turn);
+        assert_eq!(turn.resume_with, Some(PlayerId(1)));
+        let proposed = turn.peek_next_turn();
+        assert_eq!(
+            proposed,
+            NextTurn {
+                player: PlayerId(1),
+                extra: true
+            }
+        );
+        assert_eq!(turn.skip_next_turn(), proposed);
+        assert_eq!(turn.resume_with, Some(PlayerId(1)));
+        for player in [PlayerId(1), PlayerId(0), PlayerId(1)] {
+            assert_eq!(
+                turn.skip_next_turn(),
+                NextTurn {
+                    player,
+                    extra: false
+                }
+            );
+        }
+        assert_eq!(turn.turn_number, 2);
+        assert_eq!(turn.turns_completed, [1, 0]);
+        finish_turn(&mut turn);
+        assert_eq!(turn.turn_number, 3);
+        assert_eq!(turn.active_player, PlayerId(0));
+        assert_eq!(turn.extra_turns_begun, [1, 0]);
+        assert!(turn.beginning.is_none());
+        assert_eq!(turn.resume_with, None);
+        finish_turn(&mut turn);
+        assert_eq!(turn.active_player, PlayerId(1));
     }
 
     #[test]
@@ -1585,23 +1585,14 @@ mod schedule_tests {
         assert_eq!(turn.public_schedule().extra_turns, vec![1, 0]);
         turn.extra_turns.make_mut().reverse();
         assert_eq!(turn.public_schedule().extra_turns, vec![0, 1]);
-        assert_eq!(
-            turn.next_turn_player(&mut TurnSkips::default()),
-            PlayerId(0)
-        );
+        assert_eq!(turn.commit_next_turn(), PlayerId(0));
         let schedule = turn.public_schedule();
         assert_eq!(schedule.extra_turns, vec![1]);
         assert_eq!(schedule.resume_with, Some(1));
-        assert_eq!(
-            turn.next_turn_player(&mut TurnSkips::default()),
-            PlayerId(1)
-        );
+        assert_eq!(turn.commit_next_turn(), PlayerId(1));
         assert!(turn.public_schedule().extra_turns.is_empty());
         assert_eq!(turn.public_schedule().resume_with, Some(1));
-        assert_eq!(
-            turn.next_turn_player(&mut TurnSkips::default()),
-            PlayerId(1)
-        );
+        assert_eq!(turn.commit_next_turn(), PlayerId(1));
         assert_eq!(turn.public_schedule().resume_with, None);
     }
 

@@ -3051,45 +3051,54 @@ fn two_leaders_keep_a_departed_conniver_in_the_input() {
 #[test]
 fn extra_turn_skip_order_projects_in_input_and_text() {
     use crate::{
-        flow::turn::ExtraTurn,
+        flow::turn::{ExtraTurn, PlayerControl},
         state::{
-            ability::Actor,
+            ability::{Actor, PlayerControlDuration},
             card::{ReplacementEffect, Skipped},
             effect::{Affected, Modification},
         },
     };
     let mut game = priority_fixture(&["Trouble in Pairs", "Ral Zarek, Guest Lecturer"]);
-    game.scenario_force_battlefield(PlayerId(0), "Trouble in Pairs", true)
+    game.scenario_force_battlefield(PlayerId(1), "Trouble in Pairs", true)
         .unwrap();
     let ral = game
-        .scenario_force_battlefield(PlayerId(0), "Ral Zarek, Guest Lecturer", true)
+        .scenario_force_battlefield(PlayerId(1), "Ral Zarek, Guest Lecturer", true)
         .unwrap();
-    let opponent = PlayerId(1);
+    let affected = PlayerId(0);
+    // The finishing turn is controlled by the opponent. The affected player
+    // must choose their own replacement even when their extra turn is next.
+    game.state.push_player_control(PlayerControl {
+        player: affected,
+        controller: PlayerId(1),
+        duration: PlayerControlDuration::NextTurn,
+        active: true,
+    });
     game.apply_continuous(
         game.permanent_object(ral),
-        PlayerId(0),
-        [Affected::Player(opponent)],
+        PlayerId(1),
+        [Affected::Player(affected)],
         Modification::replacement(ReplacementEffect::Skip {
             who: Actor::You,
             what: Skipped::Turn,
         }),
         EffectDuration::Indefinite,
     );
-    game.state.turn.extra_turns.push(ExtraTurn::plain(opponent));
+    game.state.turn.extra_turns.push(ExtraTurn::plain(affected));
     game.process_game_events();
     while game.state.suspended_decision.is_none() && game.state.turn.turn_number == 1 {
         step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
     }
+    assert_eq!(game.action_space().unwrap().player, Some(affected));
     let input = project(&game).unwrap().admit().unwrap();
     assert!(ask_text(&input).contains(&EventWord::BeginExtraTurn.word()));
     assert_eq!(offers(&input).count(), 2);
-    let mut frames = game.continuation_frames(opponent);
-    game.project_effect_execution(opponent, &mut frames, true)
+    let mut frames = game.continuation_frames(affected);
+    game.project_effect_execution(affected, &mut frames, true)
         .unwrap();
     assert!(frames
         .iter()
         .flat_map(|frame| &frame.effect_execution_summary)
-        .any(|line| line == "Pending: player 1 begins an extra turn."));
+        .any(|line| line == "Pending: player 0 begins an extra turn."));
 }
 
 #[test]

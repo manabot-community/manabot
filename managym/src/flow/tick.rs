@@ -12,7 +12,7 @@ use crate::{
         game::{Game, GameOutcome},
         priority::LoopSample,
         proposed_event::{EventBinding, ProposedEvent},
-        turn::{PhaseKind, StepKind, TurnSkips, TurnState, PHASE_STEPS},
+        turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
     },
     state::{
         ability::TurnStep,
@@ -289,7 +289,7 @@ impl Game {
             // CR 514.3a: repeat cleanup after its priority round finishes.
             self.state.repeat_cleanup_step();
         } else {
-            if step == StepKind::Cleanup && self.resolve_extra_turn_skips() {
+            if step == StepKind::Cleanup && self.resolve_turn_boundary() {
                 return self.suspended_decision_action_space();
             }
             self.advance_to_next_step();
@@ -311,13 +311,21 @@ impl Game {
 
     /// CR 616.1. Leave the turn queued while its player chooses a replacement.
     /// Resume at the end of cleanup after the batch commits the chosen skip.
-    fn resolve_extra_turn_skips(&mut self) -> bool {
-        while let Some(turn) = self.state.turn.extra_turns.last() {
-            let player = turn.player;
+    fn resolve_turn_boundary(&mut self) -> bool {
+        if !self.state.turn.player_controls.is_empty() {
+            self.state.end_cleanup_control_interval();
+        }
+        loop {
+            let next = self.state.turn.peek_next_turn();
+            if !next.extra {
+                self.skip_ordinary_turns();
+                return false;
+            }
+            let player = next.player;
             let owed =
                 self.state.effects.has_replacement() && self.record_skips(player, Skipped::Turn);
             match (owed, self.skips(player, Skipped::ExtraTurn)) {
-                (false, false) => break,
+                (false, false) => return false,
                 (true, true) => {
                     let mut frame = EffectFrame::new(player, Vec::new());
                     frame.batch = Some(self.event_batch(
@@ -331,26 +339,25 @@ impl Game {
                     }
                 }
                 _ => {
-                    self.skip_extra_turn(player);
+                    self.commit_skipped_turn();
                     if owed {
                         self.spend_turn_skips(player, 1);
                     }
                 }
             }
         }
-        false
     }
 
-    pub(super) fn skip_extra_turn(&mut self, player: PlayerId) {
-        self.state.pop_extra_turn();
-        self.presentation_turn_skipped(player, false);
+    pub(super) fn commit_skipped_turn(&mut self) {
+        let skipped = self.state.skip_next_turn();
+        self.presentation_turn_skipped(skipped.player, false);
     }
 
     /// A skipped step has no turn-based actions, triggers or priority.
     fn advance_to_next_step(&mut self) {
         let mut step = self.state.turn.current_step;
         loop {
-            self.advance_step_past_skipped_turns(step);
+            self.state.advance_step_from(step);
             let turn = &self.state.turn;
             let Some(skipped) = self.skipped_step((turn.current_phase, turn.current_step)) else {
                 if !turn.player_controls.is_empty() {
@@ -363,28 +370,24 @@ impl Game {
         }
     }
 
-    /// Advance from `step`, spending the records of any turn that passes
-    /// over (CR 614.10a).
-    fn advance_step_past_skipped_turns(&mut self, step: usize) {
+    /// Count once and retire in bulk so a chain of mandatory skips stays linear.
+    fn skip_ordinary_turns(&mut self) {
+        if !self.state.effects.has_replacement() {
+            return;
+        }
         let seats = [PlayerId(0), PlayerId(1)];
-        let owed = if self.state.effects.has_replacement() {
-            seats.map(|player| self.turn_skip_records(player))
-        } else {
-            [0; 2]
-        };
-        let mut skips = TurnSkips {
-            next_turns: owed,
-            skipped: self.presentation.as_ref().map(|_| Vec::new()),
-        };
-        self.state.advance_step_from(step, &mut skips);
-        if let Some(order) = skips.skipped {
-            for player in order {
-                self.presentation_turn_skipped(player, false);
+        let owed = seats.map(|player| self.turn_skip_records(player));
+        let mut remaining = owed;
+        loop {
+            let seat = self.state.turn.peek_next_turn().player.0;
+            if remaining[seat] == 0 {
+                break;
             }
+            remaining[seat] -= 1;
+            self.commit_skipped_turn();
         }
         for player in seats {
-            let spent = owed[player.0] - skips.next_turns[player.0];
-            self.spend_turn_skips(player, spent);
+            self.spend_turn_skips(player, owed[player.0] - remaining[player.0]);
         }
     }
 
