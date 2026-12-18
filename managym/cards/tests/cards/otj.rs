@@ -1863,6 +1863,21 @@ fn duelist_of_the_mind_losing_abilities_keeps_its_printed_toughness() {
     );
 }
 
+/// CR 604.3: Duelist of the Mind's power-defining ability works in every zone,
+/// so a copy in hand or the graveyard reads the controller's draws this turn.
+#[test]
+fn duelist_of_the_mind_power_counts_draws_in_hand_and_graveyard() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    let mut s = five_color_setup(&["Duelist of the Mind", "Gray Ogre"]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Duelist of the Mind");
+    let in_graveyard = plant_in_graveyard(&mut s, 0, "Duelist of the Mind");
+    let base = s.game().object_pt(in_hand).0;
+    assert_eq!(s.game().object_pt(in_graveyard), (base, 3));
+    s.game_mut().draw_cards(PlayerId(0), 2);
+    assert_eq!(s.game().object_pt(in_hand), (base + 2, 3));
+    assert_eq!(s.game().object_pt(in_graveyard), (base + 2, 3));
+}
+
 /// Declining the optional loot on the first crime still consumes the
 /// once-each-turn trigger, so a second crime does not offer it again.
 #[test]

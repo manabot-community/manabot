@@ -223,3 +223,93 @@ fn goblin_rabblemaster_forces_goblins_and_grows_with_attacking_goblins() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(master).power, 3);
 }
+
+/// Returns which creatures are offered an attack but no stay-home option
+/// ("attacks each combat if able"), and which are offered a stay-home option,
+/// then attacks with every forced attacker.
+fn attack_requirements(
+    s: &mut crate::support::game::Scenario,
+) -> (
+    Vec<managym::state::game_object::PermanentId>,
+    Vec<managym::state::game_object::PermanentId>,
+) {
+    use managym::agent::action::Action;
+    let (mut forced, mut optional) = (Vec::new(), Vec::new());
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        let mut stay = Vec::new();
+        let mut go = Vec::new();
+        for a in &s.action_space().actions {
+            if let Action::DeclareAttacker {
+                permanent, attack, ..
+            } = a
+            {
+                if attack.is_none() {
+                    stay.push(*permanent);
+                } else {
+                    go.push(*permanent);
+                }
+            }
+        }
+        for p in &go {
+            if stay.contains(p) {
+                optional.push(*p);
+            } else {
+                forced.push(*p);
+            }
+        }
+        let attack = s.action_space().actions.iter().position(|a| {
+            matches!(
+                a,
+                Action::DeclareAttacker {
+                    attack: Some(_),
+                    ..
+                }
+            )
+        });
+        match attack {
+            Some(i) => s.step_action(i),
+            None => s.decline_attack(),
+        }
+    }
+    (forced, optional)
+}
+
+/// Two Goblin Rabblemasters are Goblins, so each forces the other to attack
+/// while neither is forced by itself.
+#[test]
+fn two_goblin_rabblemasters_force_each_other_to_attack() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Goblin Rabblemaster"]);
+    let first = s.force_permanent_on_battlefield(0, "Goblin Rabblemaster");
+    let second = s.force_permanent_on_battlefield(0, "Goblin Rabblemaster");
+    assert_ne!(first, second);
+    clear_summoning_sickness(&mut s, first);
+    clear_summoning_sickness(&mut s, second);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let (forced, optional) = attack_requirements(&mut s);
+    assert!(forced.contains(&first) && forced.contains(&second));
+    assert!(!optional.contains(&first) && !optional.contains(&second));
+}
+
+/// A summoning-sick Goblin cannot attack, so Rabblemaster's requirement does
+/// not apply to it and combat proceeds without it.
+#[test]
+fn goblin_rabblemaster_does_not_force_a_summoning_sick_goblin() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Goblin Rabblemaster", "Goblin Glasswright"]);
+    let master = s.force_permanent_on_battlefield(0, "Goblin Rabblemaster");
+    clear_summoning_sickness(&mut s, master);
+    let sick = s.force_permanent_on_battlefield(0, "Goblin Glasswright");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let (forced, optional) = attack_requirements(&mut s);
+    assert!(!forced.contains(&sick) && !optional.contains(&sick));
+    assert!(forced.len() == 1, "only the hasty Goblin token is forced");
+}
