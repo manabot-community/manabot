@@ -834,12 +834,16 @@ mod tests {
         }
 
         // Keys a serializer renames or derives: `Exact` object ids,
-        // `TriggerRuleBody`'s `effects` for its `program`, and the row wire
-        // shape's inset-spell and kind keys (their payloads are walked).
+        // `TriggerRuleBody`'s `effects` for its `program`, `TargetRequirement`'s
+        // legacy `opponent_chooses` alias for `TargetChooser::Opponent` (whose
+        // `chooser` field and `TargetChooser` variants are walked directly),
+        // and the row wire shape's inset-spell and kind keys (their payloads
+        // are walked).
         const SERIALIZE_ONLY: &[&str] = &[
             "entity",
             "incarnation",
             "effects",
+            "opponent_chooses",
             "adventure",
             "omen",
             "prepared",
