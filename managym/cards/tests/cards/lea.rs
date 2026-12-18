@@ -2664,3 +2664,28 @@ fn birds_of_paradise_taps_for_each_color() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_activate(&s, birds));
 }
+
+mod hypnotic_specter {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::hand,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    #[test]
+    fn combat_damage_to_the_opponent_discards_one_card_at_random() {
+        let mut s = combat_priority_setup(&["Hypnotic Specter", "Gray Ogre"]);
+        crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let specter = s.force_permanent_on_battlefield(0, "Hypnotic Specter");
+        clear_summoning_sickness(&mut s, specter);
+        let before = hand(&s, 1).len();
+        let life = s.game().state.players[1].life;
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, specter);
+        s.advance_to_step(StepKind::EndOfCombat);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].life, life - 2);
+        assert_eq!(hand(&s, 1).len(), before - 1);
+    }
+}

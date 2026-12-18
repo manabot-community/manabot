@@ -747,6 +747,50 @@
     "text_box": "When this creature enters, creatures you control get +1/+0 and gain haste until end of turn."
   },
   {
+    "key": "woe.lord_skitter_sewer_king",
+    "scryfall_id": "729877be-4894-4ef5-9e60-de8a8fb2bdc0",
+    "name": "Lord Skitter, Sewer King",
+    "mana_cost": "{2}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Noble"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtype": "Rat"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "Opponent"}},
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [{"effect": "CreateToken", "token": "token.rat", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever another Rat you control enters, exile up to one target card from an opponent's graveyard.\nAt the beginning of combat on your turn, create a 1/1 black Rat creature token with \"This token can't block.\""
+  },
+  {
     "key": "woe.mocking_sprite",
     "scryfall_id": "e595014d-4ff4-4561-b7f2-a9bd56300b01",
     "name": "Mocking Sprite",

@@ -1586,3 +1586,21 @@ fn tle_wan_shi_tong_ignores_scry() {
     }
     assert_eq!(spirit_tokens(&s), 0);
 }
+
+mod smellerbee {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::keywords,
+    };
+    use managym::state::card::Keyword;
+
+    #[test]
+    fn other_creatures_have_haste_but_smellerbee_does_not() {
+        let mut s = combat_priority_setup(&["Smellerbee, Rebel Fighter", "Gray Ogre"]);
+        let bee = s.force_permanent_on_battlefield(0, "Smellerbee, Rebel Fighter");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert!(keywords(&s, ogre).has(Keyword::Haste));
+        assert!(!keywords(&s, bee).has(Keyword::Haste));
+        let _ = clear_summoning_sickness;
+    }
+}

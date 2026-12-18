@@ -570,6 +570,41 @@
     "text_box": "At the beginning of each player's draw step, if this artifact is untapped, that player draws an additional card."
   },
   {
+    "key": "lea.hypnotic_specter",
+    "scryfall_id": "b43b900f-2d9b-442b-9699-058483604ec9",
+    "name": "Hypnotic Specter",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Specter"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "DealsDamage", "source": "This", "to": {"Player": "Opponent"}},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Hand"},
+                  "min": 1,
+                  "max": 1,
+                  "random": true,
+                  "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature deals damage to an opponent, that player discards a card at random."
+  },
+  {
     "key": "lea.island",
     "scryfall_id": "90a57c0e-fa61-45ef-955d-d296403967d5",
     "name": "Island",

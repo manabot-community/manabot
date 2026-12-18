@@ -806,6 +806,61 @@
     "text_box": "{3}: Put a +1/+1 counter on this creature."
   },
   {
+    "key": "tle.smellerbee_rebel_fighter",
+    "scryfall_id": "5aef6ece-929b-4636-b32e-58f91741b869",
+    "name": "Smellerbee, Rebel Fighter",
+    "mana_cost": "{3}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rebel", "Ally"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["first_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "DiscardHand", "who": "You"},
+                {
+                  "effect": "DrawCards",
+                  "count": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "attacking": true,
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          }
+        },
+        "keywords": ["haste"]
+      }
+    ],
+    "text_box": "First strike\nOther creatures you control have haste.\nWhenever Smellerbee attacks, you may discard your hand. If you do, draw cards equal to the number of attacking creatures."
+  },
+  {
     "key": "tle.sokka_s_sword_training",
     "scryfall_id": "3489930a-208d-4bb2-b200-58a0dd4f6e81",
     "name": "Sokka's Sword Training",

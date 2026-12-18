@@ -2647,3 +2647,19 @@ fn restless_vinestalk_attack_trigger_fires_when_another_effect_animates_it() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(wurm).pt(), (3, 3));
 }
+
+mod lord_skitter {
+    use crate::support::{game::combat_priority_setup, play::settle};
+    use managym::flow::turn::StepKind;
+
+    #[test]
+    fn beginning_of_combat_creates_a_rat_that_cannot_block() {
+        let mut s = combat_priority_setup(&["Lord Skitter, Sewer King"]);
+        s.force_permanent_on_battlefield(0, "Lord Skitter, Sewer King");
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        for _ in 0..4 {
+            settle(&mut s);
+        }
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    }
+}

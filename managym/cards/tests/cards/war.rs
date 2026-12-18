@@ -2077,3 +2077,29 @@ fn teferi_time_raveler_restriction_beats_an_opponents_flash_grant() {
         "the flash grant does not override the restriction"
     );
 }
+
+mod evolution_sage {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{play_land, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn landfall_proliferates_chosen_permanents() {
+        let mut s = five_color_setup(&["Evolution Sage", "Forest"]);
+        let sage = s.force_permanent_on_battlefield(0, "Evolution Sage");
+        crate::support::game::set_counters(&mut s, sage, CounterKind::PlusOnePlusOne, 1);
+        play_land(&mut s, "Forest");
+        s.pass_priority();
+        s.pass_priority();
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::ChooseTarget {
+                target: managym::state::target::Target::Permanent(p), ..
+            } if *p == sage)
+        });
+        settle(&mut s);
+        assert_eq!(counters_of(&s, sage, CounterKind::PlusOnePlusOne), 2);
+    }
+}

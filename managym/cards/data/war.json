@@ -123,6 +123,30 @@
     "text_box": "Trample\nWhenever this creature attacks, you may cast target instant or sorcery card with mana value less than or equal to this creature's power from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead."
   },
   {
+    "key": "war.evolution_sage",
+    "scryfall_id": "b4042db8-6032-49a2-bc96-ad15f55db6c3",
+    "name": "Evolution Sage",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": ["Proliferate"]
+        }
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)"
+  },
+  {
     "key": "war.finale_of_revelation",
     "scryfall_id": "6630c34a-1a97-4e31-9d2c-1150b0aa903e",
     "name": "Finale of Revelation",
