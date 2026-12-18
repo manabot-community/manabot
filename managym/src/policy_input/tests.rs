@@ -9116,14 +9116,18 @@ fn rockets_projects_announcement_fee_and_partial_output() {
 fn fastbond_projects_the_next_land_play_in_both_payment_modes() {
     let me = PlayerId(0);
     let pack = default_content_pack();
-    let mut hashes = Vec::new();
-    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+    let id = pack.definition_id("Fastbond").unwrap();
+    let printed = definition_tokens_unchecked(pack.definition(id).unwrap(), pack).unwrap();
+    assert!(printed.contains(&variant("Modification::UnlimitedLandPlays")));
+    assert!(printed.contains(&variant("TriggerCondition::PlaysLand")));
+    assert!(printed
+        .windows(2)
+        .any(|pair| pair == [field("min_nth"), (TokenKind::Integer as u16, 2)]));
+
+    let [manual, auto] = [ManaPayment::Manual, ManaPayment::Auto].map(|payment| {
         let mut game = priority_fixture(&["Fastbond", "Forest", "Mountain"]);
         game.mana_payment[0] = payment;
-        let source = game
-            .scenario_force_battlefield(me, "Fastbond", true)
-            .unwrap();
-        let id = game.state[game.permanent_object(source).unwrap()].definition_id;
+        game.scenario_force_battlefield(me, "Fastbond", true).unwrap();
         let first = hand_card(&mut game, me, "Forest");
         let second = hand_card(&mut game, me, "Mountain");
         let hidden = game.state[second].definition_id;
@@ -9134,22 +9138,7 @@ fn fastbond_projects_the_next_land_play_in_both_payment_modes() {
         );
         for frames in [false, true] {
             let input = admitted_input(&game, frames);
-            let node = input
-                .nodes
-                .iter()
-                .find(|n| n.definition == Some(id.0))
-                .unwrap();
-            let printed = definition_tokens_unchecked(
-                pack.definition(CardDefId(node.definition.unwrap()))
-                    .unwrap(),
-                pack,
-            )
-            .unwrap();
-            assert!(printed.contains(&variant("Modification::UnlimitedLandPlays")));
-            assert!(printed.contains(&variant("TriggerCondition::PlaysLand")));
-            assert!(printed
-                .windows(2)
-                .any(|pair| pair == [field("min_nth"), (TokenKind::Integer as u16, 2)]));
+            assert!(input.nodes.iter().any(|n| n.definition == Some(id.0)));
             assert!(input.nodes.iter().any(|n| matches!(&n.data, NodeData::Player(p) if p.is_viewer == 1 && p.lands_played_this_turn == 1)));
             let actions = &game.action_space().unwrap().actions;
             let lands: Vec<_> = offers(&input)
@@ -9170,7 +9159,7 @@ fn fastbond_projects_the_next_land_play_in_both_payment_modes() {
             |a| matches!(a, Action::PlayLand {object,..} if *object == second),
         );
         assert_eq!(game.state.stack_objects.len(), 1);
-        hashes.push(game.state.deterministic_hash());
-    }
-    assert_eq!(hashes[0], hashes[1]);
+        game.state.deterministic_hash()
+    });
+    assert_eq!(manual, auto);
 }

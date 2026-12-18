@@ -1,10 +1,13 @@
 //! Tests for cards filed in `src/lea.rs`, in card order.
 
 use crate::support::{
-    game::{deck, deck_of, five_color_setup, force_new_card_in_hand, move_card, ready, Scenario},
+    game::{
+        deck, deck_of, five_color_setup, force_new_card_in_hand, move_card, move_from_library,
+        move_to_hand, ready, Scenario,
+    },
     inspect::{
-        card_of, counters_of, current_object, library_card, library_top, now, offered_targets,
-        permanent_named, permanent_of, zone_of,
+        can_play_land, card_of, counters_of, current_object, library_card, library_top, now,
+        offered_targets, permanent_named, permanent_of, zone_of,
     },
     play::{
         activate_named, cast, cast_card, cast_clone_as, choose, enter_and_settle, play_land,
@@ -1326,8 +1329,6 @@ fn fastbond_triggers_for_each_land_after_the_first() {
 
 #[test]
 fn fastbond_counts_earlier_plays_and_its_trigger_survives_disenchant() {
-    use crate::support::{game::move_to_hand, inspect::can_play_land};
-
     for prevent in [false, true] {
         let mut s = five_color_setup(&[
             "Fastbond",
@@ -1403,7 +1404,7 @@ fn fastbond_ignores_putting_a_land_onto_the_battlefield_even_with_landfall() {
 
 #[test]
 fn fastbond_control_changes_leave_explorations_remaining_play_intact() {
-    use crate::support::{game::move_to_hand, inspect::can_play_land, play::play_land_as};
+    use crate::support::play::play_land_as;
     use managym::state::effect::{EffectDuration, Modification};
 
     let mut s = five_color_setup(&["Fastbond", "Exploration"]);
@@ -1438,7 +1439,7 @@ fn fastbond_triggers_on_a_graveyard_play_beyond_icetill_explorers_allowance() {
     play_land(&mut s, "Mountain");
     resolve_top(&mut s);
     s.force_permanent_on_battlefield(0, "Icetill Explorer");
-    let buried = crate::support::game::move_from_library(&mut s, 0, "Island", ZoneType::Graveyard);
+    let buried = move_from_library(&mut s, 0, "Island", ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     crate::support::play::command(
         &mut s,
@@ -1452,12 +1453,10 @@ fn fastbond_triggers_on_a_graveyard_play_beyond_icetill_explorers_allowance() {
 
 #[test]
 fn fastbond_does_not_grant_new_zones_or_timing() {
-    use crate::support::{game::move_to_hand, inspect::can_play_land};
     let mut s = five_color_setup(&["Fastbond"]);
     s.force_permanent_on_battlefield(0, "Fastbond");
     play_land(&mut s, "Forest");
-    let grave = library_card(&s, 0, "Plains");
-    move_card(&mut s, grave, ZoneType::Graveyard);
+    let grave = move_from_library(&mut s, 0, "Plains", ZoneType::Graveyard);
     let land = move_to_hand(&mut s, "Mountain");
     assert!(!can_play_land(&s, grave));
     assert!(can_play_land(&s, land));

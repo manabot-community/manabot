@@ -1347,9 +1347,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   current cast and `"nth"` (CR 108.2, 601.1a). [Prosper, Tome-Bound](../managym/cards/data/afc.json)
   combines this restriction with `PlaysLand` in `AnyOf` so either kind of card
   played from exile creates a Treasure and a cast copy creates none.
-  `PlaysLand` also accepts `"min_nth"` to match the Nth or a later land play
-  that turn (`"min_nth": 2` for Fastbond's "if it wasn't the first land you
-  played this turn"; see [Land-play allowances](#land-play-allowances)).
+  For `PlaysLand.min_nth`, see [Land-play allowances](#land-play-allowances).
 
   `SpellTargetFilter::TargetsMatching` reads every announced target on
   the cast event and accepts a matching player or permanent. Danitha, Sword
@@ -3656,66 +3654,23 @@ result at zero.
 
 ### Land-play allowances
 
-`Modification::AdditionalLandPlay` adds one land play per instance on each of
-the player's turns, and `Modification::UnlimitedLandPlays` removes the per-turn
-cap while it applies (CR 305.2). Pair `UnlimitedLandPlays` with
-`TriggerCondition::PlaysLand`'s optional `"min_nth"` field for
-[Fastbond](../managym/cards/data/lea.json):
+Use `PlayerHas` for a permanent's static grant or `ApplyContinuous` on players
+for a temporary grant. Each `AdditionalLandPlay` adds one to the normal limit
+of one land per turn. `UnlimitedLandPlays` removes the limit while it applies.
+Compare **all** plays this turn with the current limit (CR 305.2a–b). If you
+lose Fastbond while keeping Exploration, you can still play a second land if
+you've played one, but you can't play a third if you've played two.
 
-```json
-{
-  "statics": [
-    {"static": "PlayerHas", "modification": "UnlimitedLandPlays"}
-  ],
-  "abilities": [
-    {
-      "Triggered": {
-        "condition": {"when": "PlaysLand", "who": "You", "min_nth": 2},
-        "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}]
-      }
-    }
-  ]
-}
-```
+Timing, turn ownership and zone permissions still apply (CR 305.1, 305.3).
+Putting a land onto the battlefield, blinking it or creating a land token
+neither counts as a play nor triggers `PlaysLand` (CR 305.4).
 
-With Fastbond on the battlefield, playing your first Forest on your turn leaves
-the stack empty. Playing a second Forest and a third Mountain on the same turn
-are both legal and each triggers Fastbond to deal 1 preventable damage to you.
-Because the ordinal belongs to the land-play event itself, removing Fastbond
-while the trigger is on the stack still deals that 1 damage using last known
-information (CR 603.4, 113.7a).
-
-- **Static and temporary grants.** Put `AdditionalLandPlay` or
-  `UnlimitedLandPlays` in `StaticAbility::PlayerHas` (omitting `"who"` for
-  `"You"`) on a permanent, or in `Effect::ApplyContinuous` on
-  `ObjectSelector::Players(...)` for a duration-limited grant such as Escape to
-  the Wilds. Finite allowances stack per instance (Azusa, Lost but Seeking
-  lists two `AdditionalLandPlay` statics).
-- **Order independence and mid-turn loss (CR 305.2a–b).** Land plays are not
-  assigned to specific allowances. Controlling Exploration or Azusa alongside
-  Fastbond in either entry order still triggers Fastbond on the second and
-  later land plays. If Fastbond leaves the battlefield, loses abilities, or
-  changes control mid-turn, the turn's `lands_played` count immediately falls
-  back against `1 + additional_land_plays`: after two lands with Exploration,
-  no third land play remains; after one land with Exploration, the second play
-  is still legal with no Fastbond trigger.
-- **Timing, zones, and non-play moves (CR 305.1, 305.3–4).** An unlimited
-  allowance only satisfies the per-turn count. It still requires the active
-  player's turn, sorcery timing unless flash or a resolving
-  `Effect::MayCast` (`play_lands: true`) applies, and a legal zone (hand or an
-  active play permission). Putting a land onto the battlefield, blinking it, or
-  creating a land token is not playing a land: it neither advances the turn's
-  land-play count nor triggers `PlaysLand`.
-- **Ordinal triggers (`PlaysLand.min_nth`).** Unlike `"nth"` on `Casts`,
-  `Draws`, `GainsLife`, and `Attacks` (which matches only the exact Nth
-  occurrence), `"min_nth"` on `PlaysLand` matches the Nth and every later land
-  play that turn (1-based, resetting at the next turn boundary) and is omitted
-  from JSON and learning tokens when unset.
-- **Observations and Academy.** A static `PlayerHas` lives on its permanent's
-  card-program tokens (under both `card_frames` layouts); a resolved
-  `ApplyContinuous` player effect renders as the non-stacking status
-  `May play any number of lands each turn` on the player plate in Academy and
-  `may play any number of lands each turn` in text observations.
+[Fastbond](../managym/cards/data/lea.json) pairs `UnlimitedLandPlays` with
+`{"when": "PlaysLand", "who": "You", "min_nth": 2}`. The optional minimum
+matches the second and every later play, including plays allowed by other
+effects. The play number is fixed at the event (CR 603.4). Removing Fastbond
+in response leaves its trigger on the stack to deal 1 preventable damage
+using last known information (CR 113.7a).
 
 ### Layer 6 keyword timestamps
 
