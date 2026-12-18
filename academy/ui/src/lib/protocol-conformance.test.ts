@@ -64,6 +64,7 @@ const tsPresentationKinds = [
     target: { kind: 'player', id: 1 },
   },
   { kind: 'resolved', stack: 4001 },
+  { kind: 'voted', player: 1, object: { entity: 31, incarnation: 2 } },
   {
     kind: 'damage',
     source: null,

@@ -173,6 +173,7 @@ _STAGES = frozenset(
         "discard",
         "select_milled",
         "select_cards",
+        "vote",
         "as_enters_exile",
         "as_enters_sacrifice",
         "entry_choice",
@@ -314,6 +315,7 @@ _OBLIGATIONS = (
     "each player chooses",
     "behold",
     "choose next conniver",
+    "vote",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (

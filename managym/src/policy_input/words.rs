@@ -27,6 +27,7 @@ input_words!(AnswerLabel {
     Beheld => field("beheld"),
     Blighted => field("blighted"),
     By => field("by"),
+    Voted => field("voted"),
     Cards => field("cards"),
     Chosen => field("chosen"),
     Context => field("context"),

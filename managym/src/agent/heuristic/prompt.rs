@@ -37,6 +37,7 @@ pub(super) enum Prompt<'a> {
     Learn,
     Discard,
     SelectCard,
+    Vote(&'a [i32]),
     Scry(&'a [i32]),
     Surveil,
     OrderLibrary,
@@ -92,6 +93,7 @@ impl<'a> Prompt<'a> {
         }
         if let Some(suspended) = suspended {
             match suspended.kind {
+                Kind::Vote => return Self::Vote(&suspended.voted_for),
                 Kind::AssignCombatDamage => return Self::AssignCombatDamage,
                 Kind::ChooseObject => {
                     if let Some(action) = suspended.chosen_object_action {

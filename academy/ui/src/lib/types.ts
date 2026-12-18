@@ -707,6 +707,7 @@ export const PRESENTATION_KIND_NAMES = [
   'life',
   'exiled',
   'monarch',
+  'voted',
   'day_night',
   'token_created',
   'pt_changed',
@@ -869,6 +870,11 @@ export type PresentationKind =
   | {
       kind: 'exiled';
       objects: ObjectRenderId[];
+    }
+  | {
+      kind: 'voted';
+      player: number;
+      object: ObjectRenderId;
     }
   | {
       kind: 'monarch';

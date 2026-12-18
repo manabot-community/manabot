@@ -12910,3 +12910,33 @@ fn monarch_return_suspends_for_entry_before_the_next_instruction() {
     );
     assert_eq!(game.state.players[player.0].life, life + 3);
 }
+
+#[test]
+fn public_vote_informs_both_viewers_and_heuristic() {
+    use crate::{
+        agent::{heuristic::Heuristic, observation::Observation},
+        decision_view::DecisionView,
+    };
+    let (game, controller, objects) = public_vote_position(2);
+    let other = game.next_player(controller);
+    for object in objects {
+        let mut branch = game.clone();
+        branch
+            .execute_decision_action(&Action::SelectCard {
+                player: controller,
+                object,
+            })
+            .unwrap();
+        branch.tick().unwrap();
+        crate::policy_input::tests::assert_public_vote(&branch, controller, object);
+        let view = DecisionView::try_from(Observation::for_player(&branch, other)).unwrap();
+        let choice = Heuristic::default().select_action(&view, None).unwrap();
+        assert_eq!(
+            branch.action_space().unwrap().actions[choice],
+            Action::SelectCard {
+                player: other,
+                object
+            }
+        );
+    }
+}

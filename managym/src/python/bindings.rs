@@ -707,6 +707,7 @@ pub enum EventTypeEnum {
     TurnStarted = EventType::TurnStarted as i32,
     CardRevealed = EventType::CardRevealed as i32,
     AbilityCountered = EventType::AbilityCountered as i32,
+    Voted = EventType::Voted as i32,
 }
 
 #[pymethods]
@@ -739,6 +740,8 @@ impl EventTypeEnum {
     const CARD_REVEALED: Self = Self::CardRevealed;
     #[classattr]
     const ABILITY_COUNTERED: Self = Self::AbilityCountered;
+    #[classattr]
+    const VOTED: Self = Self::Voted;
 
     fn __int__(&self) -> i32 {
         *self as i32
@@ -2598,6 +2601,7 @@ impl From<EventData> for PyEventData {
                 x if x == EventType::PermanentsDied as i32 => EventTypeEnum::PermanentsDied,
                 x if x == EventType::CardRevealed as i32 => EventTypeEnum::CardRevealed,
                 x if x == EventType::AbilityCountered as i32 => EventTypeEnum::AbilityCountered,
+                x if x == EventType::Voted as i32 => EventTypeEnum::Voted,
                 _ => EventTypeEnum::TurnStarted,
             },
             source_kind: match value.source_kind {

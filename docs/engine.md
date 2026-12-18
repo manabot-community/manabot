@@ -5418,7 +5418,7 @@ In a [public permanent vote](#voting) such as Council's Judgment, the policy
 graph sets `AskTerm::Vote` for both the acting and waiting viewers in either
 `card_frames` layout, links each committed vote (`AnswerLabel::By` to the voter
 and `AnswerLabel::Voted` to the voted permanent, sharing a slot), and marks the
-current chooser (`AnswerLabel::Player`) for the waiting viewer. Each legal
+current chooser (`AnswerLabel::Player`) for both viewers. Each legal
 offer points to a candidate permanent and carries the resolution effects. Once
 a permanent receives a vote, it stays distinct from identical unvoted copies so
 later voters see separate offers for unanimous and split tallies.

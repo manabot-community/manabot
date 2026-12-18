@@ -1186,6 +1186,12 @@ class ExiledPresentation(ProtocolModel):
     objects: list[ObjectRenderId]
 
 
+class VotedPresentation(ProtocolModel):
+    kind: Literal["voted"]
+    player: UInt8
+    object: ObjectRenderId
+
+
 class MonarchPresentation(ProtocolModel):
     kind: Literal["monarch"]
     player: UInt8
@@ -1247,6 +1253,7 @@ PresentationKind: TypeAlias = Annotated[
     | LifePresentation
     | ExiledPresentation
     | MonarchPresentation
+    | VotedPresentation
     | DayNightPresentation
     | TokenCreatedPresentation
     | PtChangedPresentation

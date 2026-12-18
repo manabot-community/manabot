@@ -9591,3 +9591,42 @@ fn fading_wire_replays_last_known_count_and_ordered_picks() {
         );
     }
 }
+
+pub(crate) fn assert_public_vote(game: &Game, voter: PlayerId, object: ObjectId) {
+    let chooser = game.next_player(voter);
+    for viewer in [voter, chooser] {
+        for frames in [false, true] {
+            let input = project_for_player(game, viewer, 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(ask_text(&input)[0], variant("Effect::Vote"));
+            let link = |label| {
+                answers(&input, label)
+                    .find(|e| e.source == input.ask.holder)
+                    .unwrap()
+            };
+            for (label, seat) in [("player", chooser), ("by", voter)] {
+                assert!(matches!(&input.nodes[link(label).target].data,
+                    NodeData::Player(p) if p.is_viewer == i32::from(viewer == seat)));
+            }
+            let voted = link("voted");
+            assert_eq!(voted.slot, link("by").slot);
+            if viewer == chooser {
+                let actions = &game.action_space().unwrap().actions;
+                let index = actions
+                    .iter()
+                    .position(|a| {
+                        *a == Action::SelectCard {
+                            player: chooser,
+                            object,
+                        }
+                    })
+                    .unwrap();
+                assert_eq!(offers(&input).nth(index).unwrap().target, voted.target);
+            } else {
+                assert_eq!(offers(&input).count(), 0);
+            }
+        }
+    }
+}
