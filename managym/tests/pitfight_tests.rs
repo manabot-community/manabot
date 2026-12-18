@@ -1170,7 +1170,7 @@ fn custom_pool_checks_both_seats_and_single_face_names() {
     use pitfight::{catalog_card, CardPool, FightOptions};
     assert!(CardPool::new(Vec::<String>::new()).is_err());
     for invalid in [
-        "Black Lotus",
+        "Nonexistent Test Card",
         "Immediate Action",
         "Stomp",
         "Insectile Aberration",
