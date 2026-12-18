@@ -1077,10 +1077,16 @@ impl ReplacementCandidate {
             ),
             // `functioning_replacements` hands out the wrapped replacement.
             ReplacementEffect::ActiveIf { .. } => "Apply a conditional replacement".into(),
-            ReplacementEffect::Skip { then, .. } if !then.is_empty() => format!(
-                "Skip this turn, then {}",
-                crate::agent::ability_description::effects_description(then)
-            ),
+            ReplacementEffect::Skip { what, then, .. } if !then.is_empty() => {
+                let turn = match what {
+                    Skipped::ExtraTurn => "this extra turn",
+                    _ => "this turn",
+                };
+                format!(
+                    "Skip {turn}, then {}",
+                    crate::agent::ability_description::effects_description(then)
+                )
+            }
             ReplacementEffect::Skip {
                 what: Skipped::Turn,
                 ..
