@@ -2590,9 +2590,10 @@ places the counters.
 `ReplacementEffect::GraveyardInstead { what: GraveyardMover, to: ReplacementZone }`
 redirects objects that would be put into a graveyard (CR 400.6). Use
 `GraveyardMover::Matching { whose, predicate, include_tokens }` for
-battlefield permanents that redirect other objects — omitting `"include_tokens"`
-matches cards only (`false` by default), and setting `"include_tokens": true`
-opts tokens in only when the card's Oracle text says "card or token":
+battlefield permanents or player-attached continuous replacements that redirect
+other objects — omitting `"include_tokens"` matches cards only (`false` by
+default), and setting `"include_tokens": true` opts tokens in only when the
+card's Oracle text says "card or token":
 
 ```jsonc
 // Necrodominance: "If a card or token would be put into your graveyard from anywhere, exile it instead."
@@ -2625,7 +2626,8 @@ normally and spell copies still cease to exist rather than being exiled
 - `GraveyardMover::This` watches the source from any zone;
   `GraveyardMover::ThisPermanent` watches only while the source is on the
   battlefield.
-- `GraveyardMover::Matching` functions from the battlefield and matches cards
+- `GraveyardMover::Matching` functions from a battlefield permanent or a
+  player-attached `Modification::Replacement` record and matches cards
   (`ObjectKind::Card`) by default, adding tokens (`ObjectKind::Token`) only
   when `include_tokens` is true, and always excluding spell copies (CR 707.10a)
   and emblems (CR 114.4).
@@ -2643,7 +2645,39 @@ creature reaches exile (CR 603.12). The Darkness Crystal excludes tokens with
 grants life during the move (CR 614.6). For a duration-limited “if that
 creature would die this turn, exile it instead” effect on the affected
 permanent, wrap `{"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}`
-in `Modification::Replacement`. For a destination-agnostic “if it would leave
+in `Modification::Replacement`. For a turn-duration player-scoped graveyard
+replacement (such as Yawgmoth's Will), wrap `GraveyardMover::Matching` in
+`Modification::Replacement` on `{"Players": "You"}`:
+
+```jsonc
+// Yawgmoth's Will: "If a card would be put into your graveyard from anywhere this turn, exile that card instead."
+{
+  "effect": "ApplyContinuous",
+  "affected": {"Players": "You"},
+  "modification": {
+    "Replacement": {
+      "replace": "GraveyardInstead",
+      "what": {"Matching": {"whose": {"owned_by": "You"}}},
+      "to": "Exile"
+    }
+  },
+  "duration": "EndOfTurn"
+}
+```
+
+Resolving Yawgmoth's Will installs this record before leaving the stack, so
+Yawgmoth's Will immediately exiles itself instead of entering the graveyard
+(CR 608.2n, 614.1a). Until cleanup ends the effect (CR 514.2), any card that
+would enter that player's graveyard from anywhere — discarded for costs,
+effects, or cleanup hand-size discard (CR 514.1), sacrificed or destroyed on
+the battlefield, milled from a library, or resolved/countered on the stack —
+is exiled instead. Tokens still die to the graveyard (`include_tokens` defaults
+to `false`) and trigger dies abilities, opponent-owned cards still go to their
+owner's graveyard (CR 400.3), and a competing graveyard replacement (such as
+Darksteel Colossus's library-shuffle replacement) asks the affected player to
+choose via `Decision::OrderReplacement` (CR 616.1). [Yawgmoth's Will](../managym/cards/data/usg.json)
+
+For a destination-agnostic “if it would leave
 the battlefield, exile it instead of putting it anywhere else” replacement
 (such as unearth, CR 702.84a), wrap the unit variant
 `ReplacementEffect::ExileInstead` in `Modification::Replacement`:
@@ -2889,6 +2923,7 @@ the player affected by the damage-doubling or skip record.
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `{"static": "Continuous", "scope": ..., "condition": ..., "modifications": [{"StateBasedActionDoesntApply": ...}]}` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `"CantBeCountered"` (`StaticAbility::CantBeCountered`) | `{"GrantStatic": "CantBeCountered"}` (`Modification::GrantStatic`) |
 | Protection (permanent or player, CR 702.16) | `{"Protection": <quality>}` on a permanent, or `PlayerHas` with `{"GrantStatic": {"Protection": <quality>}}` | `{"GrantStatic": {"Protection": <quality>}}` (`Modification::GrantStatic`) on a permanent or player |
+| Play permission (zone-wide, CR 601.3, 611.2c) | `{"static": "PlayPermission", ...}` (`StaticAbility::PlayPermission`) on a permanent | `{"GrantStatic": {"static": "PlayPermission", ...}}` (`Modification::GrantStatic`) on a player |
 | Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
 
 Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-Dillo.
@@ -2957,17 +2992,26 @@ remain off the continuous-effects list.
 
 Observations and Experience v1 use the inner rule's name as the entry's
 `modification` key for `Modification::Restriction` and `Modification::Replacement`
-(for example, `CantBeBlocked` or `ModifyDamage`). `Modification::GrantStatic`
-entries (both resolved records and static player protection) keep `"GrantStatic"`
-as their `modification` key and carry the granted static's tokens in
-`effect.program`, so player and permanent protection share one token sequence
-while `description` supplies the granted static's plain-text description for LLM
-observations and Academy (for example, `"Protection from everything"`,
-`"Protection from each opponent"`, or `"You may look at the top card of your
-library any time"` from Gwenom, Remorseless; historical recordings carrying the
-earlier `"You: "` prefix remain readable). The enum contract guards name
+(for example, `CantBeBlocked`, `ModifyDamage`, or `GraveyardInstead`).
+`Modification::GrantStatic` entries (both resolved records and static player
+protection) keep `"GrantStatic"` as their `modification` key and carry the
+granted static's tokens in `effect.program`, so player and permanent statics
+share one token sequence while `description` supplies plain-text wording for
+LLM observations and Academy. Player-attached records derive their described
+subject from the affected player rather than `"This permanent"`, so granted
+player statics read as their static text (for example, `"Protection from
+everything"`, `"Protection from each opponent"`, `"You may look at the top card
+of your library any time"` from Gwenom, Remorseless, `"You may play cards from
+your graveyard"` from Yawgmoth's Will, or `"You may play cards from your
+opponents' hand"` from Sen Triplets; historical recordings carrying the earlier
+`"You: "` prefix remain readable) and player-attached `GraveyardInstead`
+records read as `"If a card would be put into your graveyard from anywhere,
+exile it instead"` rather than `"would die"`. When the source spell has already
+left the stack (such as Yawgmoth's Will after self-exiling), `shared_effects`
+retains `source_registry_key` and `source_name` while omitting `exact source`
+(`object_id: None`). The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
-[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
+[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json) · [Sen Triplets](../managym/cards/data/arb.json) · [Yawgmoth's Will](../managym/cards/data/usg.json)
 
 ### Companion
 
@@ -3142,6 +3186,39 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   "terms": {"play_lands": true}
 }
 ```
+
+For a duration-limited zone-wide permission created by a resolving spell or
+ability (such as “until end of turn, you may play lands and cast spells from
+your graveyard”), wrap `StaticAbility::PlayPermission` in
+`Modification::GrantStatic` on the affected player (CR 611.2c):
+
+```jsonc
+// Yawgmoth's Will: "Until end of turn, you may play lands and cast spells from your graveyard."
+{
+  "effect": "ApplyContinuous",
+  "affected": {"Players": "You"},
+  "modification": {
+    "GrantStatic": {
+      "static": "PlayPermission",
+      "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+      "who": "You",
+      "terms": {"play_lands": true}
+    }
+  },
+  "duration": "EndOfTurn"
+}
+```
+
+Resolving Yawgmoth's Will grants that player an `EndOfTurn` permission that
+stays active after Yawgmoth's Will leaves the stack for exile. The player can
+play lands from their own graveyard (spending their normal land-play quota) and
+cast spells or split-card halves from their own graveyard under normal timing
+rules. Spells cast this way record `Graveyard` as their cast origin (so
+cast-from-hand triggers do not fire), hand-only actions such as suspend and
+cycling stay unavailable, hand-only casting restrictions such as Drannith
+Magistrate block graveyard spells while still allowing graveyard land plays,
+and resolving a second Yawgmoth's Will in the same turn deduplicates its
+unlimited offers. [Sen Triplets](../managym/cards/data/arb.json) · [Yawgmoth's Will](../managym/cards/data/usg.json)
 
 - **Plot.** A player with priority in their main phase and an empty stack can
   pay a card's printed plot cost to exile it face up without using the stack
@@ -4991,7 +5068,7 @@ disclose that inventory on its own.
 
 Effects hold text for abilities, continuous rules (including
 `NextCreatureCastFlash`, `CantActivatePowerUp`, `CastOnlyFromHand`,
-`GraveyardInstead` exile-on-death replacements, and continuous `MinBlockers`),
+`GraveyardInstead` replacements, and continuous `MinBlockers`),
 and resolving instructions, linked to their subject permanent or player by
 `Affects` edges. The turn node holds the game clock (turn, phase, step, step
 after passes, and remaining count) and carries the active `day_night` program
