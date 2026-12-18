@@ -1271,6 +1271,11 @@ a strict JSON serialization of `managym-state`'s types:
     selection's `effects`, `Condition::Moved` and `ObjectSelector::Moved` are
     rejected after `DiscardCards` unless an intervening `Effect::Move` writes
     `Moved`.
+  - `PaymentCost::GenericMana(Box<EffectValue>)` is resolution-only: rejected in
+    announced spell or activation costs (additional, alternative, or
+    activated-ability costs) and rejected with a fixed `EffectValue::Fixed(_)`
+    literal (fixed mana costs must use `PaymentCost::Mana`). Its `EffectValue`
+    bindings are validated alongside `LifeValue`.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -5728,11 +5733,12 @@ equivalent routes for Revenge of the Rats appear as one offer. A payment that
 exiles a card from hand points to each eligible payment card for the chooser.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
-with a `PaymentCost` (mana, waterbend taps against a generic
-obligation, or life) and `if_paid` / `if_declined` effect lists. Free "you
-may" instructions are not optional payments (`--test catalog` rejects a `{0}`
-mana cost): use `Effect::May` for a single optional branch or a two-branch
-`Effect::ChooseOne` when declining runs its own effects. `PaymentProgress` owns the payer, the
+with a `PaymentCost` (fixed or resolution-evaluated generic mana, an object's
+mana cost, waterbend taps against a generic obligation, or life) and `if_paid`
+/ `if_declined` effect lists. Free "you may" instructions are not optional
+payments (`--test catalog` rejects a printed `{0}` mana cost): use `Effect::May`
+for a single optional branch or a two-branch `Effect::ChooseOne` when declining
+runs its own effects. `PaymentProgress` owns the payer, the
 `CostComponent` still owed and a `PaymentReceipt` of what has paid, the same
 two records a cast or activation keeps. `CostComponent::resolving` converts a
 fixed resolution cost into obligations. Waterbend taps and life payments use
@@ -5765,6 +5771,45 @@ sets X to zero (CR 107.3g), and reduces only generic mana. The resulting
 `{0}` can still be accepted or declined. An object with no mana cost has an
 unpayable cost (CR 118.6). Flash sacrifices the creature during the same
 resolution if the cost goes unpaid.
+
+`PaymentCost::GenericMana(Box<EffectValue>)` evaluates an `EffectValue` to a
+generic mana cost when a resolution payment binds (CR 107.1b, 608.2h). For
+example, Esper Sentinel prompts the opponent who cast their first noncreature
+spell this turn to pay `{X}`, where X is the Sentinel's power, or lets the
+Sentinel's controller draw a card:
+
+```jsonc
+{
+  "effect": "ForPlayer",
+  "player": "TriggeringPlayer",
+  "effects": [
+    {
+      "effect": "OptionalPayment",
+      "cost": {
+        "GenericMana": {
+          "value": "Property",
+          "of": "This",
+          "property": "Power"
+        }
+      },
+      "if_declined": [
+        {"effect": "DrawCards", "who": "ResolvingController", "count": 1}
+      ]
+    }
+  ]
+}
+```
+
+At resolution, `Game::bind_resolution_cost` evaluates the `EffectValue`
+(reading live layered characteristics or last known information if the source
+has left the battlefield, CR 608.2h) and clamps the signed result to
+`{0}`–`{255}` via `cost_modification::generic_amount` (CR 107.1b). With power 3,
+the payer is offered paying `{3}` or declining (drawing a card for
+`ResolvingController`); with power `0` or negative, the bound cost is `{0}`,
+and both paying `{0}` (payable even tapped out) and declining are offered under
+both `Auto` and `Manual` mana payment. `GenericMana` composes wherever
+`bind_resolution_cost` runs (`OptionalPayment`, `CounterUnlessPays`, `Ward`,
+`All`, `AnyOf`) and stays off announced spell and activation costs.
 
 The graph prices each offer using the same `CastCostPrompt::answer` transition
 as casting. With five Mountains and no modifiers, Burst Lightning shows
