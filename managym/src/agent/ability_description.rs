@@ -6682,8 +6682,6 @@ mod tests {
         );
     }
 
-    /// Consign to Memory and Mind Twist read as printed, with X in the
-    /// announced-value wording every X spell uses.
     #[test]
     fn teamwork_taps_read_as_printed() {
         let tapped = TriggerCondition::BecomesTapped {
@@ -6706,6 +6704,7 @@ mod tests {
         };
         for (name, rider) in [
             ("Tear Asunder", "If it was kicked, instead"),
+            ("Into the Flood Maw", "If its gift was promised, instead"),
             ("Galadriel's Dismissal", "If it was kicked, instead"),
             ("Highly Illogical", "If it was kicked, instead"),
             ("Mirror Universe Intrusion", "If it was kicked, instead"),
@@ -6764,6 +6763,8 @@ mod tests {
             .ends_with("If an optional additional cost was paid, choose all of them instead"));
     }
 
+    /// Consign to Memory and Mind Twist read as printed, with X in the
+    /// announced-value wording every X spell uses.
     #[test]
     fn stack_kind_targets_and_random_discard_read_as_printed() {
         let consign = Effect::Counter {
