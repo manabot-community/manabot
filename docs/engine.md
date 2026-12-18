@@ -2630,7 +2630,10 @@ normally and spell copies still cease to exist rather than being exiled
   player-attached `Modification::Replacement` record and matches cards
   (`ObjectKind::Card`) by default, adding tokens (`ObjectKind::Token`) only
   when `include_tokens` is true, and always excluding spell copies (CR 707.10a)
-  and emblems (CR 114.4).
+  and emblems (CR 114.4). A card face down in exile still matches an
+  unrestricted card replacement. Its printed type and abilities remain
+  hidden (CR 406.3). If the replacement exiles it again, it becomes a new
+  object in exile (CR 406.7).
 - Ownership names the destination graveyard (CR 400.3). When `Whose` also
   restricts controller, a card in a zone without a controller (such as a hand
   or library) falls back to its owner (CR 108.4a).
