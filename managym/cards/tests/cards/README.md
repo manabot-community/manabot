@@ -468,8 +468,9 @@ Arena released under another code (`ARENA_SET` in
 admission joins `oracle_id -> key` through `managym/cards/src/printings/<set>.tsv`.
 Each row stores the definition key, Oracle ID, reprint sets and uncollated
 booster sets. Set lists use spaces, and `-` marks an empty list.
-`refresh_printings.py` also generates the compile-time shard list in
-`printings/sources.rs`. The refresh appends new cards and leaves unchanged
+`refresh_printings.py` checks the [native catalog](../../../../docs/development.md#card-batch-handoff-checks)
+before fetching bulk data or writing files. It appends new cards, generates
+the compile-time shard list in `printings/sources.rs` and leaves unchanged
 files alone.
 For collated sets, the engine reads booster membership from the collation JSON.
 
