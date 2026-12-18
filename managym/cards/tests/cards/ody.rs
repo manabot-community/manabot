@@ -888,3 +888,19 @@ fn traumatize_mills_half_rounded_down_including_zero() {
         assert_eq!(s.zone_size(1, ZoneType::Hand), hand_size);
     }
 }
+
+#[test]
+fn upheaval_returns_every_permanent_to_its_owners_hand() {
+    let mut s = five_color_setup(&["Upheaval", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let cards = [card_of(&s, mine), card_of(&s, theirs)];
+    cast(&mut s, "Upheaval");
+    settle(&mut s);
+    for card in cards {
+        assert_eq!(
+            zone_of(&s, now(&s, card)),
+            Some(managym::state::zone::ZoneType::Hand)
+        );
+    }
+}

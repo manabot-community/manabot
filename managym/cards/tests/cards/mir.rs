@@ -793,3 +793,54 @@ fn lions_eye_diamond_cannot_pay_during_flash_resolution() {
         }
     }
 }
+
+/// CR 701.24b: "shuffle and put that card on top" is one action, so with
+/// Garruk's Horde revealing the library top, the opponent never sees an
+/// intermediate card there: the found card is the top afterwards, and failing
+/// to find still shuffles (25d85e1e5b9f).
+#[test]
+fn tutors_shuffle_and_place_in_one_action_under_a_revealed_library_top() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library, library_card, library_top, now},
+        play::{cast_owned, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::agent::observation::Observation;
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    for (tutor, found, life) in [
+        ("Mystical Tutor", "Dark Ritual", 20),
+        ("Enlightened Tutor", "Sol Ring", 20),
+        ("Vampiric Tutor", "Craw Wurm", 18),
+    ] {
+        for find in [true, false] {
+            let mut s = five_color_setup(&[tutor, found, "Garruk's Horde"]);
+            s.force_permanent_on_battlefield(0, "Garruk's Horde");
+            let card = library_card(&s, 0, found);
+            cast_owned(&mut s, tutor);
+            spend_colorless(&mut s);
+            let before = library(&s, 0);
+            resolve_top(&mut s);
+            let tops = |s: &crate::support::game::Scenario| {
+                Observation::for_player(s.game(), PlayerId(1))
+                    .opponent_cards
+                    .into_iter()
+                    .filter(|c| c.zone == ZoneType::Library)
+                    .count()
+            };
+            if find {
+                select_card(&mut s, card);
+            } else {
+                let last = s.action_space().actions.len() - 1;
+                s.step_action(last);
+            }
+            settle(&mut s);
+            assert!(tops(&s) <= 1, "{tutor}: at most the top is revealed");
+            s.assert_life(0, life);
+            if find {
+                assert_eq!(library_top(&s, 0), now(&s, card), "{tutor}");
+            }
+            assert_ne!(before, library(&s, 0), "{tutor} shuffled (find={find})");
+        }
+    }
+}

@@ -55,4 +55,5 @@ cohorts! {
     cube_payments => "cube_payments.rs",
     elemental_selection => "elemental_selection.rs",
     cube_staples => "cube_staples.rs",
+    cube_wheels => "cube_wheels.rs",
 }

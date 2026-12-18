@@ -2310,6 +2310,7 @@ pub(super) fn evaluate_board<T>(
                 reads.hand |= !matches!(
                     record.modification,
                     Modification::BecomeCreature
+                        | Modification::AddSubtypes(_)
                         | Modification::SetBasePt { .. }
                         | Modification::ModifyPt { .. }
                         | Modification::AddKeywords(_)

@@ -979,7 +979,12 @@ impl ContinuousEffectData {
         let mut data = Self::of_modification(
             &effect.modification,
             &subject,
-            format!("{:?}", effect.duration),
+            match effect.duration {
+                crate::state::effect::EffectDuration::WhileAffectedHasCounter(_) => {
+                    format!("{:?}", effect.duration)
+                }
+                duration => <&'static str>::from(duration).to_owned(),
+            },
             effect.source,
             effect.timestamp.0 as i32,
         );

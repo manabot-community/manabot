@@ -26,3 +26,5 @@ lea.wall_of_stone
 lea.war_mammoth
 lea.red_elemental_blast
 lea.birds_of_paradise
+lea.wheel_of_fortune
+lea.wrath_of_god
