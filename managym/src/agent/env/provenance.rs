@@ -244,6 +244,7 @@ mod seats {
             return Err(D::Error::custom("inconsistent seat minimum deck size"));
         }
         Ok(Arc::new(GameSetup {
+            sealed_packs: None,
             format: None,
             decklists: seats[0].disclosure.into(),
             mana_floats: seats.each_ref().map(|s| s.mana_floats),

@@ -321,9 +321,18 @@ pub struct StartingCommandCard {
     pub face_down: bool,
 }
 
+/// Host-provided boosters. Literal contents are private until opened.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SealedPacks {
+    Packs { seats: [Vec<Vec<String>>; 2] },
+    Cube { pool: Vec<String> },
+}
+
 /// Complete root setup; disclosure belongs to the game, never a seat.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameSetup {
+    pub sealed_packs: Option<Arc<SealedPacks>>,
     pub format: Option<Arc<FormatRules>>,
     pub players: Vec<PlayerConfig>,
     pub decklists: DecklistMode,
@@ -334,10 +343,18 @@ pub struct GameSetup {
     pub minimum_deck_size: u16,
 }
 
+impl GameSetup {
+    pub fn with_sealed_packs(mut self, source: SealedPacks) -> Self {
+        self.sealed_packs = Some(Arc::new(source));
+        self
+    }
+}
+
 impl From<Vec<PlayerConfig>> for GameSetup {
     fn from(players: Vec<PlayerConfig>) -> Self {
         Self {
             players,
+            sealed_packs: None,
             format: None,
             decklists: DecklistMode::Open,
             mana_floats: [ManaFloats::Off; 2],

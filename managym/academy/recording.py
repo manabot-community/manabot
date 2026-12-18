@@ -83,6 +83,7 @@ RESOLVING_STAGES = frozenset(
         "optional_effect",
         "discard",
         "select_cards",
+        "sealed_pack",
         "revealed_hand",
         "distribute_counters",
         "retarget",

@@ -482,7 +482,8 @@ cannot see and keeps everything it can. `Game::determinize` in
 [`managym/src/flow/search.rs`](../managym/src/flow/search.rs) requires an open
 opponent decklist or a branch created with
 [`Env.hypothesize_decklist`](#closed-decklist-hypotheses) for that viewer.
-The viewer must also see [every command-zone card](#conspiracies-and-hidden-agenda).
+The viewer must also see [every command-zone card](#conspiracies-and-hidden-agenda),
+and no unconsumed literal [sealed booster pack](#sealed-booster-packs) may remain.
 
 Public hand minima and exact viewer-known library positions reserve distinct
 definition witnesses. A library card whose identity is committed to the viewer
@@ -669,7 +670,7 @@ observation. Its `to_dict()` and `from_dict()` methods preserve that identity.
 |---|---|
 | `viewer: int` | Native seat (`0` or `1`) whose knowledge this record summarizes |
 | `opponent: int` | Opposing native seat (`1 - viewer`) |
-| `main_size: int`, `sideboard_size: int` | Opponent's starting main-deck and sideboard roster sizes (public) |
+| `main_size: int`, `sideboard_size: int` | Opponent's current main-deck and starting sideboard roster sizes (public; `main_size` increases if a [sealed booster pack](#sealed-booster-packs) adds a card to the deck) |
 | `known_main: dict[str, int]` | Minimum main-deck copy counts proven to `viewer` so far, keyed by card name |
 | `known_sideboard: dict[str, int]` | Opponent sideboard copies taken from outside the game (such as with Learn), keyed by card name |
 | `complete: bool` | `True` on an open-decklist game (use the disclosed list on the observation); `False` on a closed game |
@@ -2016,9 +2017,10 @@ permanent you control", set `"zones": ["Battlefield"]` and
 `Each` can also visit graveyards and exile (for matching cards in a player's
 graveyard, set `"zones": ["Graveyard"]` and `"whose": {"owned_by": ...}`).
 A `BoundController` narrows the battlefield matches to
-permanents controlled by the target player, the chosen player, or a player
-dealt combat damage by the source this turn. Cards in graveyards and exile
-have no controller and cannot match that restriction.
+permanents controlled by the target player, the triggering player (in
+triggered abilities), the chosen player, or a player dealt combat damage by
+the source this turn. Cards in graveyards and exile have no controller and
+cannot match that restriction.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
 
 ### Player selectors in object slots
@@ -2324,12 +2326,12 @@ Only the spell's own permission creates a delayed trigger to sacrifice the
 resulting permanent at the next cleanup (CR 603.7a, 603.7g). The cleanup
 trigger opens priority and causes a repeat cleanup (CR 514.3a).
 
-`TargetRequirement` sets the count, dynamic bounds, division, and relations to
-earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
-trigger bounds mana value by her power. The engine reads `max_mana_value`
-at announcement, copying, retargeting, and resolution, using the bound
-`X` and live power, last known battlefield power for a departed source, or
-printed power for a pending spell. An arithmetic expression in the bound uses
+`TargetRequirement` sets the count, chooser, player-target condition, dynamic
+bounds, division, and relations to earlier clauses. A minimum of zero offers a
+decline. Alesha's reanimation trigger bounds mana value by her power. The engine
+reads `max_mana_value` at announcement, copying, retargeting, and resolution,
+using the bound `X` and live power, last known battlefield power for a departed
+source, or printed power for a pending spell. An arithmetic expression in the bound uses
 the same property read. The division total is set at announcement and is not
 recalculated at resolution. For a single target moved directly from a graveyard
 to the battlefield, the ability description includes the bound in the move
@@ -2410,6 +2412,22 @@ one or two to the first and the second gets the remainder. With one or three
 targets, the split is forced. After placing the counters, the spell doubles
 the +1/+1 counters on each legal target.
 [Biogenic Upgrade definition](../managym/cards/data/rna.json)
+
+`TargetRequirement.chooser` sets who picks the targets (CR 115.4). Omit it for
+the controller, use `"opponent_chooses": true` for the controller's opponent
+([Diaochan](../managym/cards/data/ptk.json)), or use
+`"chooser": "TriggeringPlayer"` for the player fixed by a trigger. The chooser
+sees the private `PLACING_TRIGGER` frame. “You” and targeting restrictions
+still refer to the ability's controller (CR 109.5, 702.11b, 702.16b).
+
+[Oath of Druids](../managym/cards/data/exo.json) lets the upkeep player choose.
+Its `TargetRequirement.condition` compares creature counts with `Gt`, so only
+an opponent with more creatures qualifies. The upkeep player can target Oath's
+controller through hexproof, but protection from everything prevents it.
+With no legal target the trigger leaves the stack (CR 603.3d). Retargeting
+(CR 115.7) and resolution (CR 608.2b) compare current counts against the same
+upkeep player's count. If the target no longer qualifies, the upkeep player
+gets no reveal choice.
 
 | Object selector | Legal announced slots it reads |
 | --- | --- |
@@ -2497,10 +2515,10 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
-- `TargetRequirement.opponent_chooses` works on spells, triggered abilities,
-  and activated abilities (CR 601.2c, 603.3d): the opponent chooses the target
-  while target legality and "you" stay relative to the spell or ability's
-  controller (CR 109.5, 702.11b).
+- Use `TargetChooser::TriggeringPlayer` and `BoundController::TriggeringPlayer`
+  only in triggered abilities.
+- Put `TargetRequirement.condition` only on a players-only first clause.
+  Each legality check binds the candidate as `TargetPlayer`.
 
 ### Static and entry scopes
 
@@ -3085,6 +3103,40 @@ and `BranchMode::ShuffleLibraries` are unaffected.
 Unexpected Potential grants `ManaSpending::AnyColor` through
 `Modification::SpendAnyColorToCast`. The named spell still requires
 colorless mana for `{C}` (CR 106.1b).
+
+### Sealed booster packs
+
+Booster Tutor uses `Effect::OpenSealedPack`. The host supplies one of two
+sources through `GameSetup::with_sealed_packs`.
+
+- `SealedPacks::Packs { seats }` holds a queue per seat. Resolution consumes
+  the next pack for the spell's controller before asking for a choice. A copy
+  uses its own controller's queue. An empty queue or absent source does nothing.
+- `SealedPacks::Cube { pool }` draws up to 15 cards without replacement from
+  the full pool on each opening. [Pitfight](../managym/src/pitfight/README.md#custom-card-pools-and-build-visibility)
+  uses the configured pool if either submitted build can open a pack.
+
+Each literal pack and Cube pool must contain at least one card. Setup accepts
+catalog cards except fixtures and Conspiracies. Format legality does not
+restrict which cards can be opened or played.
+
+Both seats see each `CardRevealed` event. During the `sealed_pack` decision,
+the cards are outside the game with no zone (CR 400.11). Both viewers see
+them in `agent_sideboard`, inspected text and both policy layouts. Actual
+sideboards and their counts stay unchanged. The controller must take one
+card into hand, automatically for a lone card with `skip_trivial`. Unchosen
+cards disappear after resolution and are unavailable to wishes and Learn.
+
+The pick joins `player.deck` for this game. It increases `KnownDecklist.main_size`
+and counts toward `known_main` even after a shuffle. To check starting deck
+limits and companion eligibility, admission subtracts public picks by name
+because sampling can reassign printings to hidden slots.
+
+Unopened cards stay out of viewer data. While either seat has a literal pack
+left, both seats lose access to sampling and closed-decklist hypotheses.
+Exact restores and `BranchMode::ShuffleLibraries` remain available. Cube games
+support sampling throughout because each draw uses the game RNG at opening.
+Private replay and state hashes include the source only when configured.
 
 ### The monarch
 
@@ -5073,7 +5125,10 @@ before state-based actions run.
 Outside the game is not a zone (CR 400.11). Sideboards are fixed rosters held
 beside the game (see [Decks](#decks)); a companion starts there and is put into
 its owner's hand by a special action (CR 702.139a, 116.2g), becoming a card in that
-zone.
+zone. Cards revealed from an opened [sealed booster pack](#sealed-booster-packs)
+likewise exist outside the game with no zone during resolution: the chosen card
+enters its controller's hand and deck roster, while the unchosen cards cease to
+exist once resolution finishes.
 
 ### Where the engine departs from the rules
 

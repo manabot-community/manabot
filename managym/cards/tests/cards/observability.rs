@@ -1062,6 +1062,7 @@ effect_variants! {
     Surveil,
     RevealLibraryTop,
     PutTopCardsInHand,
+    OpenSealedPack,
     Learn,
     May,
     ChooseOne,
@@ -1405,6 +1406,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RollDie { sides: 20 },
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
+        Effect::OpenSealedPack,
         Effect::Learn,
         Effect::VentureIntoTheDungeon,
         Effect::EnterRoom {
@@ -3714,6 +3716,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         BoundController::TargetPlayer,
         BoundController::ChosenPlayer,
         BoundController::DamagedBySourceInCombat,
+        BoundController::TriggeringPlayer,
     ] {
         let tokens = tokens_for(ObjectSelector::each_controlled_by(
             controller,

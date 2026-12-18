@@ -301,6 +301,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_game_state(&mut self, state: &GameState) {
         let GameState {
             procedure,
+            sealed_packs: _,      // physical card ids only
             format: _,            // immutable starting rules without object ids
             disclosure: _,        // decklist visibility enum, no ids
             minimum_deck_size: _, // event deck floor, no ids
@@ -3616,12 +3617,7 @@ impl Game {
     }
 
     fn sideboard_card_key(&self, object: ObjectId) -> Option<SubjectKey> {
-        if self.state.zones.zone_of(object).is_some() || !self.state.zones.is_latest(object) {
-            return None;
-        }
-        let card = self.state.card_id(object)?;
-        let owner = self.state.cards[card].owner;
-        if !self.state.players[owner.0].sideboard.contains(&card) {
+        if !self.state.is_outside_game(object) {
             return None;
         }
         let obj = self.state.entry_object(object);

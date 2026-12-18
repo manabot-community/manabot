@@ -213,3 +213,26 @@ fn diaochan_is_not_offered_at_the_beginning_of_an_additional_combat() {
     assert_eq!(s.game().state.turn.history[0].combat_phases, 2);
     assert!(!offers_ability(&mut s, diaochan, 0));
 }
+
+#[test]
+fn diaochan_checks_hexproof_and_shroud_against_the_ability_controller() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Diaochan, Artful Beauty", "Slippery Bogle", "Gray Ogre"]);
+    let source = s.force_permanent_on_battlefield(0, "Diaochan, Artful Beauty");
+    let [mine, theirs] = [0, 1].map(|p| s.force_permanent_on_battlefield(p, "Slippery Bogle"));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = crate::support::inspect::card_of(&s, ogre);
+    s.game_mut().state[card].keywords.insert(Keyword::Shroud);
+    clear_summoning_sickness(&mut s, source);
+    activate(&mut s, source, 0);
+    for (chooser, pick) in [(0, source), (1, mine)] {
+        assert_eq!(s.action_space().player, Some(PlayerId(chooser)));
+        let targets = offered_targets(&s);
+        assert!(targets.contains(&Target::Permanent(mine)));
+        assert!(!targets.contains(&Target::Permanent(theirs)));
+        assert!(!targets.contains(&Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(pick)));
+    }
+    settle(&mut s);
+    assert!(s.game().state.permanents[mine].is_none());
+}

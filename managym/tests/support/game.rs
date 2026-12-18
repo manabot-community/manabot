@@ -104,8 +104,12 @@ impl Scenario {
     }
 
     pub fn opening_with_players(players: [PlayerConfig; 2], seed: u64) -> Self {
+        Self::opening_with_setup(Vec::from(players).into(), seed)
+    }
+
+    pub fn opening_with_setup(setup: managym::state::player::GameSetup, seed: u64) -> Self {
         Self {
-            game: Game::new(Vec::from(players), seed, false),
+            game: Game::new(setup, seed, false),
         }
     }
 

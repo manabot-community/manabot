@@ -299,12 +299,15 @@ Sideboard rosters are fixed at setup, and remaining copies are derived from
 absence from game zones. They are not part of the library or a new game zone.
 
 Viewer observations carry remaining owner copies in `agent_sideboard`, using
-private `candidate_id` values that join Learn action focus. These are outside-game
-descriptors, not `CardData` with a fabricated zone or in-game `ObjectId`.
-Decklists visible to the viewer expose initial and remaining sideboard counts
-by definition. Copy candidates are private to the owner. Python observation
-JSON and validation use the native Rust implementations so new visibility
-fields cannot drift.
+private `candidate_id` values that join Learn action focus. While a
+[sealed booster pack](../docs/engine.md#sealed-booster-packs) choice is pending,
+`agent_sideboard` also carries the publicly revealed opened-pack cards for both
+viewers without changing actual sideboards or sideboard counts. These are
+outside-game descriptors, not `CardData` with a fabricated zone or in-game
+`ObjectId`. Decklists visible to the viewer expose initial and remaining
+sideboard counts by definition. Copy candidates are private to the owner. Python
+observation JSON and validation use the native Rust implementations so new
+visibility fields cannot drift.
 
 Both policy-input layouts
 give each offered, selected or publicly revealed sideboard copy its own node. Other

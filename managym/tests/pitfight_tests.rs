@@ -1293,3 +1293,36 @@ fn catalog_aliases_identify_one_card() {
         }
     }
 }
+
+#[test]
+fn booster_tutor_uses_the_fight_pool_only_when_submitted() {
+    use managym::state::player::SealedPacks;
+    use pitfight::{CardPool, FightOptions};
+    let mut f = fight();
+    let mut options = FightOptions {
+        pool: CardPool::catalog(),
+        ..Default::default()
+    };
+    assert!(f.setup_with(&options).unwrap().sealed_packs.is_none());
+    f.builds[1].sideboard.push("Booster Tutor".into());
+    options.pool = CardPool::new(
+        f.builds
+            .iter()
+            .flat_map(|b| b.hand.iter().chain(&b.sideboard)),
+    )
+    .unwrap();
+    let setup = f.setup_with(&options).unwrap();
+    let Some(SealedPacks::Cube { pool }) = setup.sealed_packs.as_deref() else {
+        panic!("missing cube")
+    };
+    assert_eq!(
+        *pool,
+        options
+            .pool
+            .cards()
+            .iter()
+            .map(|card| card.name)
+            .collect::<Vec<_>>()
+    );
+    Env::new(7, true, false).reset(setup).unwrap();
+}

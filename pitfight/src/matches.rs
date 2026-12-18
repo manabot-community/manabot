@@ -2,7 +2,7 @@ use crate::builds::{Labels, Submission};
 use managym::{
     agent::{GameSnapshot, RestoreOptions},
     decision::{Command, Observation},
-    pitfight::{build_list, submitted_slots, DecklistDisclosure, FightResult, Outcome},
+    pitfight::{build_list, submitted_slots, CardPool, DecklistDisclosure, FightResult, Outcome},
     Env,
 };
 use serde_json::{json, Value};
@@ -51,17 +51,31 @@ impl Battle {
             Some(value) if value == "closed" => DecklistDisclosure::Closed,
             _ => return Err(REPLAY),
         };
+        // A cube can contain cards neither seat submitted. Its order also
+        // determines which cards the recorded random draws select.
+        let pool = match replay.get("sealed_packs") {
+            None => CardPool::catalog(),
+            Some(source) => {
+                let managym::state::player::SealedPacks::Cube { pool } =
+                    serde_json::from_value(source.clone()).map_err(|_| REPLAY)?
+                else {
+                    return Err(REPLAY);
+                };
+                CardPool::new(pool).map_err(|_| REPLAY)?
+            }
+        };
         let admitted = Submission::replay(
             stage.try_into().map_err(|_| REPLAY)?,
             builds,
             map,
             disclosure,
+            pool,
         )
         .map_err(|_| REPLAY)?;
         let mut battle = Self::start(seed, admitted).map_err(|_| REPLAY)?;
         // Snapshot v1 splits the start across format and player_configs (including sideboards).
         let initial: Value = serde_json::from_str(&battle.replay_json()?).map_err(|_| REPLAY)?;
-        for key in ["format", "player_configs"] {
+        for key in ["format", "player_configs", "sealed_packs"] {
             if initial[key] != replay[key] {
                 return Err(REPLAY);
             }
@@ -348,6 +362,92 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn booster_tutor_restores_the_custom_pool_before_and_after_picking() {
+        use managym::agent::decision_surface::{DecisionVerb, PublicCommitment};
+        let mut data = submission();
+        let tutor = "cae082e5-f757-4e7e-9d8c-7d916adf3308";
+        data["printingMap"] = json!({(tutor): "a6eab631-77d8-4fc2-9305-a299ecf33e46"});
+        data["cardPool"] = json!([
+            "Opt",
+            "Booster Tutor",
+            "Bonecrusher Giant",
+            "Lightning Bolt",
+            "Captain Lannery Storm",
+            "Dark Ritual"
+        ]);
+        data["builds"][0]["hand"][0]["scryfallId"] = json!(tutor);
+        for basic in data["builds"][0]["basics"].as_array_mut().unwrap() {
+            basic["land"] = json!("Swamp");
+        }
+        let mut game = Battle::create(7, &data.to_string()).unwrap();
+        let restore = |game: &Battle| {
+            let raw = game.replay_json().unwrap();
+            let restored = Battle::restore(
+                &raw,
+                &data["builds"].to_string(),
+                &data["printingMap"].to_string(),
+            )
+            .unwrap();
+            let snapshot: Value = serde_json::from_str(&restored.replay_json().unwrap()).unwrap();
+            assert_eq!(snapshot["sealed_packs"]["pool"], data["cardPool"]);
+            assert_eq!(
+                game.state_digest().unwrap(),
+                restored.state_digest().unwrap()
+            );
+            for seat in 0..2 {
+                assert_eq!(
+                    game.view_json(seat).unwrap(),
+                    restored.view_json(seat).unwrap()
+                );
+            }
+            restored
+        };
+        for _ in 0..12 {
+            let frame = game.env.semantic_decision_frame().unwrap();
+            let pick = frame
+                .offers
+                .iter()
+                .find(|o| o.verb == DecisionVerb::SelectCard && o.label.contains("Dark Ritual"));
+            if pick.is_some() {
+                game = restore(&game);
+            }
+            let offer = pick.or_else(|| frame.offers.iter().find(|o| matches!(&o.public_commitment, Some(PublicCommitment::Cast {card}) if card == "Booster Tutor")))
+                .or_else(|| frame.offers.iter().find(|o| o.verb == DecisionVerb::PassPriority))
+                .unwrap_or(&frame.offers[0]);
+            let command = Command {
+                command_id: format!("play-{}", frame.revision),
+                expected_revision: frame.revision,
+                offer_id: offer.id.0,
+                object_preconditions: frame
+                    .object_candidates
+                    .into_iter()
+                    .filter(|c| c.offer_id == offer.id.0)
+                    .collect(),
+            };
+            game.apply_json(
+                frame.actor.into(),
+                &serde_json::to_string(&command).unwrap(),
+            )
+            .unwrap();
+            if pick.is_some() {
+                let restored = restore(&game);
+                let view = restored.env.decision_view(0).unwrap();
+                let ritual = view
+                    .board
+                    .agent_cards
+                    .iter()
+                    .find(|c| c.name == "Dark Ritual")
+                    .expect("picked Dark Ritual in hand");
+                assert!(!submitted_slots(&restored.env, 0).contains_key(&ritual.id));
+                let submitted = build_list(&restored.env, 0, 0).unwrap();
+                assert!(!submitted.main.iter().any(|e| e.name == "Dark Ritual"));
+                return;
+            }
+        }
+        panic!("no pack choice");
     }
 
     #[test]

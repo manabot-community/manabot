@@ -4188,6 +4188,8 @@ pub enum BoundController {
     ChosenPlayer,
     /// Players the exact source hit in combat this turn.
     DamagedBySourceInCombat,
+    /// The event-fixed player of the trigger.
+    TriggeringPlayer,
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -6060,6 +6062,8 @@ pub enum Effect {
     BecomePlotted {
         what: ObjectSelector,
     },
+    /// Open and reveal a sealed booster, then choose one card for hand.
+    OpenSealedPack,
 }
 
 /// When "exile cards from the top of your library until ..." stops (CR 701.13a).
@@ -6862,6 +6866,24 @@ impl TargetsTogether {
     }
 }
 
+#[derive(
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum TargetChooser {
+    #[default]
+    Controller,
+    Opponent,
+    TriggeringPlayer,
+}
+
 /// One targeting clause of a spell: "[up to] N target [spec]".
 /// `min == 0` encodes "up to"; `max` bounds how many may be chosen.
 #[derive(
@@ -6871,58 +6893,98 @@ impl TargetsTogether {
     Debug,
     PartialEq,
     Eq,
-    serde::Serialize,
     crate::walk::Walk,
 )]
 pub struct TargetRequirement {
     /// How this clause's chosen targets must stand to each other.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub together: Option<TargetsTogether>,
     pub spec: TargetSpec,
     pub min: usize,
     pub max: usize,
     /// "other target": the ability's own source object is not a candidate.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub another: bool,
     /// The announced X replaces `max` (CR 601.2c): "up to X targets" with
     /// `min` 0, or "X targets", exactly X, with any other `min`.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub max_x: bool,
     /// "Up to X targets" where X, or a trigger's "that much", is read as the
     /// clause is announced (CR 601.2c, 603.3d): caps `max` and is not re-read
     /// at resolution.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub max_value: Option<Box<EffectValue>>,
     /// Kicker replaces the ordinary bound with “up to N”, including zero.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub up_to_if_kicked: Option<usize>,
+    pub up_to_if_kicked: Option<u32>,
     /// "With total mana value N or less": bounds the combined mana value of
     /// this clause's targets (CR 601.2c, 608.2b). Read from the controller
     /// and the announced X alone.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub total_mana_value_at_most: Option<Box<EffectValue>>,
-    /// "Target creature of an opponent's choice": the controller's opponent
-    /// chooses this clause's targets as the ability is activated; legality
-    /// is still from the controller's side (CR 115.4).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub opponent_chooses: bool,
+    /// Choice authority is independent of the targeting source (CR 115.4).
+    #[author(flatten)]
+    pub chooser: TargetChooser,
+    /// Evaluated with the candidate player as primary target (CR 608.2b).
+    pub condition: Option<Box<Condition>>,
     /// CR 601.2d / 602.2b: total amount divided among this clause's chosen
     /// targets during announcement (at least 1 per target).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub division: Option<Box<EffectValue>>,
     /// How each target of this clause must stand to the targets of an
     /// earlier clause ("other targets", "attached to that creature",
     /// "controlled by different players").
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub relation: Option<TargetRelation>,
     /// "With mana value less than or equal to [value]", read whenever
     /// legality is checked: at announcement and again on resolution
     /// (CR 601.2c, 608.2b).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub max_mana_value: Option<Box<EffectValue>>,
     /// "With mana value X" (exactly), read like `max_mana_value`.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub exact_mana_value: Option<Box<EffectValue>>,
+}
+
+// The token encoder needs a named struct. Serde flatten would emit a map
+// and lose the TargetRequirement boundary in every existing card program.
+impl serde::Serialize for TargetRequirement {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let Self {
+            together,
+            spec,
+            min,
+            max,
+            another,
+            max_x,
+            max_value,
+            up_to_if_kicked,
+            total_mana_value_at_most,
+            chooser,
+            condition,
+            division,
+            relation,
+            max_mana_value,
+            exact_mana_value,
+        } = self;
+        macro_rules! fields {
+            ($($name:literal => $value:expr),+ $(,)?) => {{
+                let count = 0 $(+ usize::from(($value).is_some()))+;
+                let mut out = serializer.serialize_struct("TargetRequirement", count)?;
+                $(if let Some(value) = $value { out.serialize_field($name, value)?; })+
+                out.end()
+            }};
+        }
+        fields! {
+            "together" => together.as_ref(),
+            "spec" => Some(spec),
+            "min" => Some(min),
+            "max" => Some(max),
+            "another" => another.then_some(another),
+            "max_x" => max_x.then_some(max_x),
+            "max_value" => max_value.as_ref(),
+            "up_to_if_kicked" => up_to_if_kicked.as_ref(),
+            "total_mana_value_at_most" => total_mana_value_at_most.as_ref(),
+            "opponent_chooses" => (*chooser == TargetChooser::Opponent).then_some(&true),
+            "chooser" => (*chooser == TargetChooser::TriggeringPlayer).then_some(chooser),
+            "condition" => condition.as_ref(),
+            "division" => division.as_ref(),
+            "relation" => relation.as_ref(),
+            "max_mana_value" => max_mana_value.as_ref(),
+            "exact_mana_value" => exact_mana_value.as_ref(),
+        }
+    }
 }
 
 /// A rule joining a clause's targets to an earlier clause's (CR 115.3).
@@ -7014,6 +7076,9 @@ impl ObjectSelector {
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
                     Some(BoundController::TargetPlayer) => Needs::FRAME,
+                    Some(BoundController::TriggeringPlayer) => {
+                        Needs::FRAME.union(Needs::TRIGGERING)
+                    }
                     Some(BoundController::DamagedBySourceInCombat) => {
                         Needs::FRAME.union(Needs::SOURCE)
                     }
@@ -7133,6 +7198,7 @@ impl BoundController {
                 read == ContextRead::SourceRecordedState
             }
             Self::TargetPlayer => false,
+            Self::TriggeringPlayer => read == ContextRead::TriggeringEventValue,
         }
     }
 }
@@ -7295,13 +7361,16 @@ impl TargetRequirement {
             max_value,
             up_to_if_kicked,
             total_mana_value_at_most,
-            opponent_chooses: _,
+            chooser,
+            condition,
             division,
             relation,
             max_mana_value,
             exact_mana_value,
         } = self;
-        (read == ContextRead::SourceRecordedState && spec.exiled_with_source)
+        (*chooser == TargetChooser::TriggeringPlayer && read == ContextRead::TriggeringEventValue)
+            || condition.as_ref().is_some_and(|c| c.reads(read))
+            || (read == ContextRead::SourceRecordedState && spec.exiled_with_source)
             || (read == ContextRead::AnnouncedX && *max_x)
             || (read == ContextRead::SourceObject && *another)
             || (read == ContextRead::SourceCastPayment && up_to_if_kicked.is_some())
@@ -7335,7 +7404,8 @@ impl TargetRequirement {
             max_value: None,
             up_to_if_kicked: None,
             total_mana_value_at_most: None,
-            opponent_chooses: false,
+            chooser: TargetChooser::Controller,
+            condition: None,
             division: None,
             relation: None,
             max_mana_value: None,
@@ -7376,7 +7446,7 @@ impl TargetRequirement {
     /// The most targets this requirement allows with X announced as `x`.
     pub fn max_for(&self, x: i32, kicked: bool) -> usize {
         let max = if let Some(max) = self.up_to_if_kicked.filter(|_| kicked) {
-            max
+            max as usize
         } else if self.max_x {
             return usize::try_from(x).unwrap_or(0);
         } else {
@@ -7634,6 +7704,7 @@ impl Effect {
             | Self::PutTopCardsInHand { .. }
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
+            | Self::OpenSealedPack
             | Self::Learn
             | Self::Earthbend { .. }
             | Self::AddMana { .. }
@@ -7818,6 +7889,7 @@ impl Effect {
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
             | Self::ChangeTarget { .. }
+            | Self::OpenSealedPack
             | Self::Learn
             | Self::Fight { .. }
             | Self::ShuffleLibrary
@@ -8011,6 +8083,7 @@ impl Effect {
             | Self::CopyTriggeringObject
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
+            | Self::OpenSealedPack
             | Self::Learn
             | Self::CounterUnlessPays { .. }
             | Self::Earthbend { .. }
@@ -8195,6 +8268,7 @@ impl Effect {
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
+            | Self::OpenSealedPack
             | Self::Learn
             | Self::May { .. }
             | Self::ChooseOne { .. }
@@ -8354,6 +8428,7 @@ impl Effect {
             | Self::CopyTriggeringObject
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
+            | Self::OpenSealedPack
             | Self::Learn
             | Self::May { .. }
             | Self::ChooseOne { .. }
@@ -8590,6 +8665,7 @@ impl Effect {
             | Self::DiscardHand { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
+            | Self::OpenSealedPack
             | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
@@ -9718,8 +9794,11 @@ impl<'a> TargetClauseRef<'a> {
     pub fn another(self) -> bool {
         self.bounds.another
     }
-    pub fn opponent_chooses(self) -> bool {
-        self.bounds.opponent_chooses
+    pub fn chooser(self) -> TargetChooser {
+        self.bounds.chooser
+    }
+    pub fn condition(self) -> Option<&'a Condition> {
+        self.bounds.condition.as_deref()
     }
     pub fn relation(self) -> Option<TargetRelation> {
         self.bounds.relation
@@ -10498,12 +10577,8 @@ mod tests {
             (one.min_for(3, true), one.max_for(3, true))
         );
         assert_eq!(
-            (
-                clause.another(),
-                clause.opponent_chooses(),
-                clause.relation()
-            ),
-            (one.another, one.opponent_chooses, one.relation)
+            (clause.another(), clause.chooser(), clause.relation()),
+            (one.another, one.chooser, one.relation)
         );
     }
 
