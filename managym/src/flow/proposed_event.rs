@@ -4506,10 +4506,12 @@ impl Game {
                 out.push(ReplacementCandidate::printed(object, index, effect.clone()));
             }
         }
+        let applies = self.graveyard_replacement_matcher(object, true);
         out.extend(matching_sources(
             self.functioning_replacements(None),
-            self.graveyard_replacement_matcher(object, true),
+            &applies,
         ));
+        out.extend(self.player_record_replacements([PlayerId(0), PlayerId(1)], applies));
         if let Some(DiscardCause::Effect {
             controller: causer, ..
         }) = discard
@@ -4657,6 +4659,7 @@ impl Game {
             }
         }
         out.extend(matching_sources(sources(), applies));
+        out.extend(self.player_record_replacements([PlayerId(0), PlayerId(1)], applies));
         out
     }
 
@@ -4722,7 +4725,7 @@ impl Game {
         &self,
         object: ObjectId,
         in_hand: bool,
-    ) -> impl Fn(ObjectId, PlayerId, &ReplacementEffect) -> bool + '_ {
+    ) -> impl Fn(ObjectId, PlayerId, &ReplacementEffect) -> bool + Copy + '_ {
         let face = self.state.entry_object(object);
         // CR 108.4a: a card with no controller (hand, library) is asked
         // about its owner.
@@ -4780,16 +4783,30 @@ impl Game {
         })
     }
 
+    fn player_record_replacements<'a, const N: usize>(
+        &'a self,
+        players: [PlayerId; N],
+        applies: impl Fn(ObjectId, PlayerId, &ReplacementEffect) -> bool + Copy + 'a,
+    ) -> impl Iterator<Item = ReplacementCandidate> + 'a {
+        self.state
+            .effects
+            .has_replacement()
+            .then_some(players)
+            .into_iter()
+            .flatten()
+            .flat_map(move |player| {
+                matching_records(
+                    self.player_effects(player),
+                    move |record| Some((record.source_object?, player)),
+                    applies,
+                )
+            })
+    }
+
     fn turn_skip_replacements(&self, next: NextTurn) -> Vec<ReplacementCandidate> {
         let applies = |_, you, effect: &ReplacementEffect| next.skipped_by(you, effect);
         let mut skips: Vec<_> = self.matching_replacements(None, applies).collect();
-        for you in [PlayerId(0), PlayerId(1)] {
-            skips.extend(matching_records(
-                self.player_effects(you),
-                |record| Some((record.source_object?, you)),
-                applies,
-            ));
-        }
+        skips.extend(self.player_record_replacements([PlayerId(0), PlayerId(1)], applies));
         skips
     }
 
@@ -4855,13 +4872,7 @@ impl Game {
                     _ => false,
                 };
                 let mut out: Vec<_> = self.matching_replacements(None, &applies).collect();
-                if self.state.effects.has_replacement() {
-                    out.extend(matching_records(
-                        self.player_effects(*controller),
-                        |record| Some((record.source_object?, *controller)),
-                        applies,
-                    ));
-                }
+                out.extend(self.player_record_replacements([*controller], &applies));
                 out
             }
             ProposedEvent::Damage {
@@ -5023,15 +5034,8 @@ impl Game {
                     && (who.is_any() || by.is_some_and(|by| who.includes(you, by)))
                     && applies(source, *kind, predicate))
         };
-        let records = self.state.effects.has_replacement().then(|| {
-            matching_records(
-                self.player_effects(controller),
-                move |record| Some((record.source_object?, controller)),
-                matches,
-            )
-        });
         self.matching_replacements(None, matches)
-            .chain(records.into_iter().flatten())
+            .chain(self.player_record_replacements([controller], matches))
     }
 
     /// Replacement and prevention effects for one damage event. While

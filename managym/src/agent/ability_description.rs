@@ -25,8 +25,8 @@ use crate::state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        BlockRestriction, CardType, DamageRecipient, DamageSource, DamageTransform, Keyword,
-        Keywords, NameFilter, PrintedCharacteristics, ReplacementEffect, ReplacementZone,
+        BlockRestriction, CardType, DamageRecipient, DamageSource, DamageTransform, GraveyardMover,
+        Keyword, Keywords, NameFilter, PrintedCharacteristics, ReplacementEffect, ReplacementZone,
         Restriction, Skipped, SourceQuality, StateBasedAction, StaticAbility, StaticRestriction,
         StaticScope, ValueChoiceKind,
     },
@@ -5986,6 +5986,20 @@ fn continuous_replacement_description(
             "If {} would leave the battlefield{until}, exile it instead",
             subject.to_lowercase()
         ),
+        ReplacementEffect::GraveyardInstead {
+            what: GraveyardMover::Matching { whose, predicate, include_tokens },
+            to: ReplacementZone::Exile, ..
+        } => {
+            let noun = if *include_tokens { "card or token" } else { "card" };
+            let mover = with_indefinite_article(&predicate_description(predicate, noun));
+            let controlled = whose_description(Whose::controlled_by(whose.controlled_by), false);
+            let graveyard = match whose.owned_by {
+                Actor::You => "your graveyard",
+                Actor::Opponent => "an opponent's graveyard",
+                Actor::AnyPlayer => "a graveyard",
+            };
+            format!("If {mover}{controlled} would be put into {graveyard} from anywhere{until}, exile it instead")
+        }
         ReplacementEffect::GraveyardInstead { to: ReplacementZone::Exile, .. } => format!(
             "If {} would die{until}, exile it instead",
             subject.to_lowercase()

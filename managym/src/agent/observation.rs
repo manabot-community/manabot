@@ -827,6 +827,7 @@ impl CopyData {
                 }
                 _ => ContinuousEffectData::of_modification(
                     &exception.modification(),
+                    &crate::state::ability::ObjectSelector::This,
                     "Indefinite".into(),
                     source,
                     timestamp,
@@ -967,8 +968,14 @@ pub const MODIFICATION_NAMES: [&str; 114] = [
 
 impl ContinuousEffectData {
     pub(super) fn new(effect: &ContinuousEffect) -> Self {
+        use crate::state::ability::ObjectSelector;
+        let subject = match effect.affected {
+            Affected::Player(_) => ObjectSelector::you(),
+            _ => ObjectSelector::This,
+        };
         let mut data = Self::of_modification(
             &effect.modification,
+            &subject,
             format!("{:?}", effect.duration),
             effect.source,
             effect.timestamp.0 as i32,
@@ -1048,6 +1055,7 @@ impl ContinuousEffectData {
     /// exception's (`CopyData`).
     fn of_modification(
         modification: &Modification,
+        subject: &crate::state::ability::ObjectSelector,
         duration: String,
         source: Option<CardDefId>,
         timestamp: i32,
@@ -1091,14 +1099,14 @@ impl ContinuousEffectData {
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
-                data.describe_program(modification, &ObjectSelector::This);
+                data.describe_program(modification, subject);
             }
             Modification::SetEnchant(_) => {
                 data.describe_program(
                     &Modification::SetEnchant(Box::new(
                         crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
                     )),
-                    &ObjectSelector::This,
+                    subject,
                 );
             }
             Modification::SpellCost(_) | Modification::NextSpellCost(_) => {
@@ -1130,7 +1138,7 @@ impl ContinuousEffectData {
                     MaxHandSize::Adjust(delta) => Some(*delta),
                     MaxHandSize::Unlimited => None,
                 };
-                data.describe_program(modification, &ObjectSelector::This);
+                data.describe_program(modification, subject);
             }
             Modification::Replacement(effect) => {
                 // The pinned object is no rules token; the program reads as
@@ -1172,11 +1180,11 @@ impl ContinuousEffectData {
                     effect.as_ref(),
                     ReplacementEffect::EntersWithCounters { .. }
                 ) {
-                    ObjectSelector::Triggering
+                    &ObjectSelector::Triggering
                 } else {
-                    ObjectSelector::This
+                    subject
                 };
-                data.describe_program(modification, &affected);
+                data.describe_program(modification, affected);
             }
             Modification::SwitchPt
             | Modification::LoseNonManaAbilities
