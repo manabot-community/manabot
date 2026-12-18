@@ -477,7 +477,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 AlternativeCost::WebSlinging(cost) => {
                     format!("have web-slinging {}", cost_description(cost))
                 }
-                AlternativeCost::Bestow(cost) => format!("have bestow {}", cost_description(cost)),
+                AlternativeCost::Bestow(cost) => format!("have bestow {}", payment_description(cost)),
                 AlternativeCost::Emerge { cost, from } => format!(
                     "have emerge {} from {}",
                     cost_description(cost),
@@ -795,6 +795,7 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
         PlayFace::Any => {}
         PlayFace::FrontOnly => text.push_str(" using only the front face"),
         PlayFace::TransformedBack => text.push_str(" transformed"),
+        PlayFace::BestowOnly => text.push_str(" using bestow"),
         PlayFace::AdventureOnly => text.push_str(" as an Adventure"),
     }
     if *flash {

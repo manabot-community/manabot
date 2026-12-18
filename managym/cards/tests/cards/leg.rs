@@ -513,3 +513,101 @@ mod chain_lightning {
         assert!(s.game().state.stack_objects.is_empty());
     }
 }
+
+#[test]
+fn mana_drain_counters_a_spell_and_adds_its_mana_value_in_colorless_next_main_phase() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{now, stack_spell_card, zone_of},
+        play::{cast, cast_card, next_precombat_main_of, settle},
+    };
+    use managym::flow::turn::PhaseKind;
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Mana Drain", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2R");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    let ogre = stack_spell_card(&s, "Gray Ogre");
+    s.set_player_mana_pool(0, "UU");
+    cast(&mut s, "Mana Drain");
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    // Cast in the first main phase: the mana arrives in the second main phase.
+    s.advance_to_phase(PhaseKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+    next_precombat_main_of(&mut s, 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0, "one-shot");
+}
+
+/// CR 608.2b: if its only target is illegal on resolution, Mana Drain does not
+/// resolve, so it makes no delayed mana (769f8f4c0131).
+#[test]
+fn mana_drain_with_an_illegal_target_fizzles_and_adds_no_mana_later() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{now, stack_spell_card},
+        play::{cast, choose, settle},
+    };
+    use managym::agent::action::Action;
+    use managym::flow::turn::PhaseKind;
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_unfunded_setup(&["Mana Drain", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Gray Ogre");
+    let ogre = stack_spell_card(&s, "Gray Ogre");
+    s.set_player_mana_pool(0, "UU");
+    cast(&mut s, "Mana Drain");
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    force_new_card_in_hand(&mut s, 1, "Mana Drain");
+    s.set_player_mana_pool(1, "UU");
+    s.pass_priority();
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::CastSpell {
+                player: PlayerId(1),
+                ..
+            }
+        )
+    });
+    assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
+    settle(&mut s);
+    s.advance_to_phase(PhaseKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// A spell that can't be countered stays on the stack, but Mana Drain still
+/// resolves and adds its mana value later (CR 608.2b only fizzles on illegal
+/// targets).
+#[test]
+fn mana_drain_targeting_an_uncounterable_spell_still_adds_mana_later() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::stack_spell_card,
+        play::{cast, settle},
+    };
+    use managym::flow::turn::PhaseKind;
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Mana Drain", "Rending Volley", "Agent of Treachery"]);
+    let blue = s.force_permanent_on_battlefield(1, "Agent of Treachery");
+    s.set_player_mana_pool(0, "RW");
+    cast(&mut s, "Rending Volley");
+    assert!(s.choose_target(Target::Permanent(blue)));
+    let volley = stack_spell_card(&s, "Rending Volley");
+    let mana_value = s.game().state[volley].mana_value_with_x(0);
+    s.set_player_mana_pool(0, "UU");
+    cast(&mut s, "Mana Drain");
+    assert!(s.choose_target(Target::StackSpell(volley)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[blue].is_none(), "Volley resolved");
+    s.advance_to_phase(PhaseKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        mana_value as u16
+    );
+}

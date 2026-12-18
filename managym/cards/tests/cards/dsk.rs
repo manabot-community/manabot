@@ -2511,3 +2511,178 @@ fn overlord_of_the_mistmoors_makes_two_flying_insects_entering_and_attacking() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 4);
 }
+
+#[test]
+fn ghost_vacuum_exiles_graveyard_cards_then_returns_the_creatures_as_flying_one_one_spirits() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, permanent_named, zone_of},
+        play::{activate_named, next_precombat_main_of, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Ghost Vacuum", "Craw Wurm", "Plains"]);
+    s.force_permanent_on_battlefield(0, "Ghost Vacuum");
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    let plains = plant_in_graveyard(&mut s, 0, "Plains");
+    activate_named(&mut s, "Ghost Vacuum", 0);
+    assert!(s.choose_target(Target::GraveyardCard(wurm)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, wurm)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, plains), Some(ZoneType::Graveyard));
+    next_precombat_main_of(&mut s, 0);
+    activate_named(&mut s, "Ghost Vacuum", 0);
+    assert!(s.choose_target(Target::GraveyardCard(plains)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, plains)), Some(ZoneType::Exile));
+    next_precombat_main_of(&mut s, 0);
+    s.set_player_mana_pool(0, "6");
+    activate_named(&mut s, "Ghost Vacuum", 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Ghost Vacuum").len(), 0);
+    let spirit = permanent_named(&s, "Craw Wurm");
+    let view = s.game().characteristics(spirit);
+    assert_eq!(view.pt(), (1, 1));
+    assert!(view.has_subtype("Spirit") && view.is_creature());
+    assert_eq!(
+        crate::support::inspect::counters_of(
+            &s,
+            spirit,
+            managym::state::permanent::CounterKind::Flying
+        ),
+        1
+    );
+    assert!(
+        crate::support::inspect::keywords(&s, spirit).has(managym::state::card::Keyword::Flying)
+    );
+    assert_eq!(zone_of(&s, now(&s, plains)), Some(ZoneType::Exile));
+}
+
+/// CR 611.2e: the returned creature enters already a 1/1 Spirit, so a trigger
+/// watching for power 2 or less fires for it, and CR 400.7 means bouncing it
+/// forgets the flying counter, Spirit type and 1/1 size.
+#[test]
+fn ghost_vacuum_returns_creatures_as_one_one_spirits_on_entry_and_bouncing_resets_them() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{counters_of, now, permanent_named, zone_of},
+        play::{activate_named, cast, cast_card, next_precombat_main_of, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Ghost Vacuum",
+        "Craw Wurm",
+        "Mentor of the Meek",
+        "Unsummon",
+    ]);
+    s.force_permanent_on_battlefield(0, "Ghost Vacuum");
+    s.force_permanent_on_battlefield(0, "Mentor of the Meek");
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    activate_named(&mut s, "Ghost Vacuum", 0);
+    assert!(s.choose_target(Target::GraveyardCard(wurm)));
+    resolve_top(&mut s);
+    next_precombat_main_of(&mut s, 0);
+    s.set_player_mana_pool(0, "6");
+    activate_named(&mut s, "Ghost Vacuum", 1);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "Mentor of the Meek sees a power 1 creature enter"
+    );
+    settle(&mut s);
+
+    let spirit = permanent_named(&s, "Craw Wurm");
+    assert_eq!(counters_of(&s, spirit, CounterKind::Flying), 1);
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(spirit)));
+    settle(&mut s);
+    let again = now(&s, wurm);
+    assert_eq!(zone_of(&s, again), Some(ZoneType::Hand));
+    s.set_player_mana_pool(0, "4GG");
+    cast_card(&mut s, again);
+    settle(&mut s);
+    let wurms = s.battlefield_permanents_named(0, "Craw Wurm");
+    let fresh = wurms[0];
+    assert_eq!(s.game().characteristics(fresh).pt(), (6, 4));
+    assert!(!s.game().characteristics(fresh).has_subtype("Spirit"));
+    assert_eq!(counters_of(&s, fresh, CounterKind::Flying), 0);
+}
+
+#[test]
+fn ghost_vacuum_hunter_draws_preserve_spirits_and_update_maro() {
+    use crate::support::{
+        game::{force_new_card_in_hand, Scenario},
+        inspect::hand,
+        play::{activate_named, next_precombat_main_of},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+
+    for with_maro in [false, true] {
+        let mut s = five_color_setup(&["Ghost Vacuum", "Helpful Hunter", "Maro"]);
+        s.force_permanent_on_battlefield(0, "Ghost Vacuum");
+        for _ in 0..2 {
+            let hunter = force_new_card_in_hand(&mut s, 0, "Helpful Hunter");
+            let grave = s.game_mut().move_object(hunter, ZoneType::Graveyard);
+            activate_named(&mut s, "Ghost Vacuum", 0);
+            assert!(s.choose_target(Target::GraveyardCard(grave)));
+            resolve_top(&mut s);
+            next_precombat_main_of(&mut s, 0);
+        }
+        let maro = with_maro.then(|| s.force_permanent_on_battlefield(0, "Maro"));
+        let initial = hand(&s, 0).len();
+        s.set_player_mana_pool(0, "6");
+        activate_named(&mut s, "Ghost Vacuum", 1);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+        let offers = Observation::for_player(s.game(), PlayerId(0))
+            .action_space
+            .actions;
+        assert_eq!(offers.len(), 2);
+        assert_ne!(offers[0], offers[1]);
+
+        let sources = |s: &Scenario| {
+            s.game()
+                .state
+                .stack_objects
+                .iter()
+                .map(|trigger| trigger.effect_source().unwrap().object())
+                .collect::<Vec<_>>()
+        };
+        let mut alternate = s.clone();
+        alternate.step_action(0);
+        let mut replay = s.clone();
+        s.step_action(1);
+        replay.step_action(1);
+        let mut reversed = sources(&alternate);
+        assert_eq!(reversed.len(), 2);
+        assert_ne!(reversed[0], reversed[1]);
+        reversed.reverse();
+        assert_eq!(sources(&s), reversed);
+
+        let hunters = s.battlefield_permanents_named(0, "Helpful Hunter");
+        assert_eq!(hunters.len(), 2);
+        for draws in 1..=2 {
+            resolve_top(&mut s);
+            resolve_top(&mut replay);
+            assert_eq!(
+                s.game().state.deterministic_hash(),
+                replay.game().state.deterministic_hash()
+            );
+            let size = initial + draws;
+            assert_eq!(hand(&s, 0).len(), size);
+            if let Some(id) = maro {
+                assert_eq!(
+                    s.game().characteristics(id).pt(),
+                    (size as i32, size as i32)
+                );
+            }
+            for &id in &hunters {
+                let view = s.game().characteristics(id);
+                assert!(view.has_subtype("Cat") && view.has_subtype("Spirit"));
+                assert_eq!(view.pt(), (1, 1));
+                assert_eq!(counters_of(&s, id, CounterKind::Flying), 1);
+            }
+        }
+    }
+}

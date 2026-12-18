@@ -292,6 +292,19 @@ pub fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
                                     <#ty as Authoring>::from_json(payload, at).map(Self::#ident)
                                 }),
                             });
+                        } else if attrs.mana_bare {
+                            writes.push(quote! {
+                                Self::#ident(#ty::Mana(mana)) => variant(#vname, Authoring::to_json(mana))
+                            });
+                            writes.push(quote! {
+                                Self::#ident(cost) => variant(#vname, Authoring::to_json(cost))
+                            });
+                            keyed.push(quote! {
+                                #vname => at.field(#vname, |at| match payload {
+                                    Json::Str(_) => Authoring::from_json(payload, at).map(<#ty>::Mana).map(Self::#ident),
+                                    _ => <#ty as Authoring>::from_json(payload, at).map(Self::#ident),
+                                }),
+                            });
                         } else {
                             writes.push(quote! {
                                 Self::#ident(f0) => variant(#vname, Authoring::to_json(f0))

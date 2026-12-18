@@ -1147,6 +1147,7 @@ impl CopyEffect {
     PartialEq,
     Eq,
     serde::Serialize,
+    strum::IntoStaticStr,
     crate::walk::Walk,
 )]
 pub enum EffectDuration {

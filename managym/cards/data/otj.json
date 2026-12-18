@@ -518,6 +518,44 @@
     "text_box": "Flying\nWhen this creature enters, return up to one target non-Faerie, nonland permanent you control to its owner's hand. If a permanent was returned this way, put a +1/+1 counter on this creature."
   },
   {
+    "key": "otj.pillage_the_bog",
+    "scryfall_id": "fa3b415f-7901-4ab4-84fe-60b90d40ac90",
+    "name": "Pillage the Bog",
+    "mana_cost": "{B}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {
+          "LibraryTop": {
+            "value": "Arithmetic",
+            "op": "Mul",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "right": 2
+          }
+        },
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "statics": [{"Plot": "{1}{B}{G}"}],
+    "text_box": "Look at the top X cards of your library, where X is twice the number of lands you control. Put one of them into your hand and the rest on the bottom of your library in a random order.\nPlot {1}{B}{G} (You may pay {1}{B}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
     "key": "otj.requisition_raid",
     "scryfall_id": "154e9ba9-0d0e-4b0e-acf2-f66a993cf3a2",
     "name": "Requisition Raid",

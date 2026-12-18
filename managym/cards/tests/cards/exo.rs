@@ -197,3 +197,57 @@ fn oath_of_druids_without_a_creature_reveals_the_whole_library() {
     assert_eq!(s.zone_size(1, ZoneType::Library), 0);
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), count);
 }
+
+#[test]
+fn recurring_nightmare_sacrifices_a_creature_and_returns_itself_to_reanimate_at_sorcery_speed() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{card_of, now, zone_of},
+        play::{activate_named, resolve_top, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Recurring Nightmare", "Llanowar Elves", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Recurring Nightmare");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let elves = card_of(&s, elves);
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    activate_named(&mut s, "Recurring Nightmare", 0);
+    assert!(s.choose_target(managym::state::game_object::Target::GraveyardCard(wurm)));
+    select_card(&mut s, elves);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+    assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Recurring Nightmare")
+            .len(),
+        0
+    );
+    assert!(crate::support::inspect::hand(&s, 0)
+        .iter()
+        .any(|c| s.game().state[*c].name == "Recurring Nightmare"));
+}
+
+#[test]
+fn recurring_nightmare_cast_normally_gives_its_controller_priority_to_activate_at_once() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, plant_in_graveyard},
+        inspect::card_of,
+        play::{activate_named, cast_card, resolve_top, select_card, spend_colorless},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Recurring Nightmare", "Llanowar Elves", "Craw Wurm"]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let elves = card_of(&s, elves);
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    let nightmare = move_to_hand(&mut s, "Recurring Nightmare");
+    cast_card(&mut s, nightmare);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    activate_named(&mut s, "Recurring Nightmare", 0);
+    assert!(s.choose_target(Target::GraveyardCard(wurm)));
+    select_card(&mut s, elves);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+}

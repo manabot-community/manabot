@@ -9896,6 +9896,84 @@ pub(crate) fn check_oath_decision(game: &Game, actor: PlayerId, choices: usize) 
 }
 
 #[test]
+fn detectives_phoenix_projects_bestow_price_and_evidence_progress() {
+    use crate::{flow::payment::CostComponent, state::ability::PaymentCost};
+    let player = PlayerId(0);
+    let opponent = PlayerId(1);
+    let mut game = priority_fixture(&[
+        "Detective's Phoenix",
+        "Hill Giant",
+        "Bear Cub",
+        "Forest",
+        "Gray Ogre",
+    ]);
+    game.scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let [phoenix, giant, cub, _] =
+        ["Detective's Phoenix", "Hill Giant", "Bear Cub", "Forest"].map(|name| {
+            let object = hand_card(&mut game, player, name);
+            game.move_object(object, ZoneType::Graveyard)
+        });
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("R"), None);
+    game.scenario_refresh_priority().unwrap();
+    let cast = |a: &Action| matches!(a, Action::CastSpell { object, profile: SpellProfile::Swapped(TextSwap::Bestow), .. } if *object == phoenix);
+    let mut price = program(&ManaCost::parse("{R}")).unwrap();
+    price.extend(program(&[PaymentCost::CollectEvidence(6)]).unwrap());
+    let cost = literal(Some(TextTerm::PayCost.word()), price);
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        let actions = &game.action_space().unwrap().actions;
+        let offer = offers(&input)
+            .find(|edge| cast(&actions[edge.offered.unwrap()]))
+            .unwrap();
+        assert!(offer.literal.ends_with(&cost));
+    }
+    step_offer(&mut game, cast);
+    step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
+    let evidence = program(&CostComponent::CollectEvidence {
+        min_value: 6,
+        value: 0,
+    })
+    .unwrap();
+    for (remaining, pick) in [(6, Some(giant)), (2, Some(cub)), (0, None)] {
+        let actions = &game.action_space().unwrap().actions;
+        for frames in [false, true] {
+            let input = admitted_input(&game, frames);
+            assert_eq!(input.ask.remaining, Some(remaining));
+            assert!(ask_text(&input)
+                .windows(evidence.len())
+                .any(|part| part == evidence));
+            assert_eq!(offers(&input).count(), actions.len());
+            assert_eq!(
+                offers(&input)
+                    .any(|edge| matches!(actions[edge.offered.unwrap()], Action::PayCost { .. })),
+                remaining == 0
+            );
+            let waiting = project_for_player(&game, opponent, 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(offers(&waiting).count(), 0);
+            assert_eq!(waiting.ask.remaining, None);
+        }
+        if let Some(card) = pick {
+            let before = crate::search_state::witness(&game);
+            assert!(game.pay_cost_action(player).is_err());
+            if card == cub {
+                assert!(game.pay_with_object(player, giant).is_err());
+            }
+            assert_eq!(crate::search_state::witness(&game), before);
+            step_offer(
+                &mut game,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == card),
+            );
+        }
+    }
+}
+
+#[test]
 fn splice_policy_follows_private_picks_and_public_clauses() {
     let player = PlayerId(0);
     let names = [

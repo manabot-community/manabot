@@ -86,6 +86,32 @@
     "text_box": "{T}: Add {W}.\n{T}: Return target legendary creature to its owner's hand."
   },
   {
+    "key": "leg.mana_drain",
+    "scryfall_id": "e691adef-3027-4e6a-889f-9f4e2df36a7c",
+    "name": "Mana Drain",
+    "mana_cost": "{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}},
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {
+          "Whenever": {
+            "AnyOf": [
+              {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+              {"when": "BeginningOf", "step": "SecondMain", "whose": "You"}
+            ]
+          }
+        },
+        "frequency": "Once",
+        "expiry": "Never",
+        "x": {"value": "Property", "of": "Target", "property": "ManaValue"},
+        "program": [{"effect": "AddMana", "mana": "{C}", "amount": "X"}]
+      }
+    ],
+    "text_box": "Counter target spell. At the beginning of your next main phase, add an amount of {C} equal to that spell's mana value."
+  },
+  {
     "key": "leg.sylvan_library",
     "scryfall_id": "f486df00-7c4a-4ff0-bb0b-c8b5432ac742",
     "name": "Sylvan Library",
