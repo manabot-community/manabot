@@ -4248,6 +4248,8 @@ pub enum StaticAbility {
     Plot(ManaCost),
     /// CR 702.139a: a restriction on the starting deck for pregame reveal.
     Companion(CompanionCondition),
+    /// Fading N (CR 702.32a) supplies entry counters and an upkeep trigger.
+    Fading(u8),
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4440,6 +4442,7 @@ impl StaticAbility {
             | Self::SpellsHaveConspire { .. }
             | Self::Ward(_)
             | Self::Vanishing(_)
+            | Self::Fading(_)
             | Self::Reconfigure
             | Self::TriggeredGrant(_) => AbilityRating::Resolution,
             Self::ActivateAbilitiesAsThoughHaste(_)
@@ -4575,14 +4578,22 @@ impl StaticAbility {
         }
     }
 
-    /// The triggered abilities a keyword static stands for: Ward's "becomes
-    /// the target" trigger (CR 702.21a) and Vanishing's (CR 702.63a) upkeep
-    /// and last-counter triggers. Registration, copy exceptions and
-    /// layer grants all add them beside the static.
+    /// Each instance contributes its own entry replacement (CR 702.32, 702.63).
+    pub fn entry_counters(&self) -> Option<(CounterKind, u8)> {
+        match *self {
+            Self::Vanishing(n) if n > 0 => Some((CounterKind::Time, n)),
+            Self::Fading(n) if n > 0 => Some((CounterKind::Fade, n)),
+            _ => None,
+        }
+    }
+
+    /// Registration, copy exceptions and layer grants add these triggers
+    /// alongside the keyword static (CR 702.21a, 702.32a, 702.63a).
     pub fn keyword_triggers(&self) -> Vec<Ability> {
         match self {
             Self::Ward(cost) => vec![Ability::ward(cost.clone())],
             Self::Vanishing(_) => Ability::vanishing().into(),
+            Self::Fading(_) => vec![Ability::fading()],
             _ => Vec::new(),
         }
     }

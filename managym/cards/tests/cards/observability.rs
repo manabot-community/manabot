@@ -2542,6 +2542,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "ktk",
             "morph_is_castable_face_down_without_the_printed_colors",
         ),
+        StaticAbility::Fading(_) => witnessed(
+            "StaticAbility::Fading",
+            Seen::Via("counters"),
+            "Parallax Wave",
+            "nem",
+            "parallax_wave_survives_its_last_fade_counter",
+        ),
         StaticAbility::Vanishing(_) => witnessed(
             "StaticAbility::Vanishing",
             Seen::Via("counters"),
@@ -2974,6 +2981,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Plot(ManaCost::parse("{1}{R}")),
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),
+        StaticAbility::Fading(5),
         StaticAbility::Suspend {
             time: 3,
             cost: ManaCost::parse("{2}"),
