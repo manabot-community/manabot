@@ -266,6 +266,18 @@ describe('tell', () => {
       .toBe('An ability did not resolve · illegal targets');
   });
 
+  it('links a public vote to the exact permanent from either seat', () => {
+    const object = { entity: 81, incarnation: 1 };
+    for (const player of [0, 1]) {
+      const line = event(1, { kind: 'voted', player, object }, {
+        labels: { objects: { '81:1': 'Gray Ogre' }, object_keys: { '81:1': 'lea.gray_ogre' } },
+      });
+      const segments = tell(line, EMPTY, PLAYERS);
+      expect(segmentText(segments)).toBe(`${player ? 'Heuristic' : 'You'} voted for Gray Ogre`);
+      expect(segments.find(s => s.card)?.ref).toEqual({ of: 'key', target: 'lea.gray_ogre' });
+    }
+  });
+
   it('names the new monarch from either seat', () => {
     expect(segmentText(tell(event(1, { kind: 'monarch', player: 0 }), EMPTY, PLAYERS)))
       .toBe('You became the monarch');

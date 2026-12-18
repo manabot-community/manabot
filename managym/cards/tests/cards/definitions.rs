@@ -1094,6 +1094,7 @@ impl TargetAudit {
                 | Effect::Simultaneously { effects }
                 | Effect::ChooseValue { effects, .. }
                 | Effect::OpponentChoosesRevealed { effects, .. }
+                | Effect::Vote { effects, .. }
                 | Effect::EachPlayerChooses { effects, .. }
                 | Effect::EachPlayerMay { effects }
                 | Effect::RevealUntil { effects, .. }

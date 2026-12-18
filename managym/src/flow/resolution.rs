@@ -2805,6 +2805,21 @@ impl Game {
             .expect("a resolution frame supplies every player selector")
     }
 
+    fn choice_order(
+        &self,
+        who: &PlayerSelector,
+        frame: &EffectFrame,
+        starting_with_you: bool,
+    ) -> Vec<PlayerId> {
+        let mut players: Vec<_> = self.selected_players(who, frame).collect();
+        if starting_with_you {
+            if let Some(pos) = players.iter().position(|&p| p == frame.controller) {
+                players.rotate_left(pos);
+            }
+        }
+        players
+    }
+
     pub(crate) fn selected_player(
         &self,
         who: &PlayerSelector,
@@ -6557,6 +6572,25 @@ impl Game {
                     effects: effects.clone(),
                 })
             }
+            Effect::Vote {
+                candidates,
+                effects,
+            } => {
+                let candidates = self.select(candidates, frame);
+                if candidates.is_empty() {
+                    return None;
+                }
+                let mut voters = self
+                    .choice_order(&PlayerSelector::EachPlayer, frame, true)
+                    .into_iter();
+                Some(Decision::Vote {
+                    player: voters.next()?,
+                    waiting: voters.collect(),
+                    candidates,
+                    votes: Vec::new(),
+                    effects: effects.clone(),
+                })
+            }
             Effect::EachPlayerChooses {
                 from,
                 own,
@@ -6571,14 +6605,9 @@ impl Game {
                 card_types,
                 effects,
             } => {
-                let mut waiting: Vec<PlayerId> = self.selected_players(chooser, frame).collect();
+                let waiting = self.choice_order(chooser, frame, *starting_with_you);
                 if waiting.is_empty() {
                     return None;
-                }
-                if *starting_with_you {
-                    if let Some(pos) = waiting.iter().position(|&p| p == frame.controller) {
-                        waiting.rotate_left(pos);
-                    }
                 }
                 let bound = |value: &EffectValue| {
                     if *per_chooser {
