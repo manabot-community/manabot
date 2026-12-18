@@ -825,7 +825,6 @@ fn time_warp_gives_the_extra_turn_to_the_target_player() {
     }
 }
 
-<<<<<<< HEAD
 /// Tolarian Academy counts Lotus Petal only while the Petal is still on the
 /// battlefield (CR 605.3a): tapping the Academy first adds {U}, but
 /// sacrificing the Petal first leaves the Academy nothing to count.
@@ -964,7 +963,8 @@ fn wasteland_taps_for_colorless_and_stays() {
     );
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("C"));
     assert_eq!(s.battlefield_permanents_named(0, "Wasteland").len(), 1);
-=======
+}
+
 #[test]
 fn grindstone_mills_two_and_repeats_while_the_milled_cards_share_a_color() {
     use crate::support::{
@@ -1019,5 +1019,4 @@ fn grindstone_stops_when_both_milled_cards_are_colorless() {
     settle(&mut s);
     assert_eq!(s.zone_size(1, ZoneType::Library), before - 2);
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 2);
->>>>>>> 9dca1a9752bd43c2f23cb7f2b463ecd4f084c422
 }

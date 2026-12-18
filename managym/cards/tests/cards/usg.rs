@@ -691,7 +691,6 @@ fn two_explorations_allow_two_additional_land_plays() {
     assert!(!can_play_land(&s, fourth));
 }
 
-<<<<<<< HEAD
 /// Tap `source` at priority with an empty pool and report what it added.
 fn tapped_for(
     s: &mut crate::support::game::Scenario,
@@ -756,7 +755,8 @@ fn tolarian_academy_counts_only_your_artifacts() {
     s.force_permanent_on_battlefield(0, "Feldon's Cane");
     s.force_permanent_on_battlefield(1, "Sol Ring");
     assert_eq!(tapped_for(&mut s, academy), Mana::parse("UU"));
-=======
+}
+
 #[test]
 fn time_spiral_shuffles_hands_and_graveyards_in_and_both_players_draw_seven() {
     use crate::support::game::five_color_setup;
@@ -817,7 +817,6 @@ fn sneak_attack_puts_a_creature_from_hand_onto_the_battlefield_with_haste_and_sa
     s.advance_to_step(StepKind::End);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 0);
->>>>>>> 9dca1a9752bd43c2f23cb7f2b463ecd4f084c422
 }
 
 mod yawgmoths_will {
