@@ -459,6 +459,7 @@ coverage!(STACK_OBJECT, StackObjectData {
     granted_keywords => Term(TextTerm::EffectiveCharacteristics),
     kicked => Column("kicked"),
     cast_with => Term(TextTerm::CastWith),
+    spliced_cards => Program,
     sneak_defender => Edge(EdgeKind::Attacks),
     gift_recipient => Edge(EdgeKind::Affects),
     from_prepared => Column("from_prepared"),

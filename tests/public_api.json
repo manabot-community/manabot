@@ -2298,6 +2298,10 @@
           "TURN_STARTED": {
             "kind": "enum_member",
             "value": 11
+          },
+          "VOTED": {
+            "kind": "enum_member",
+            "value": 14
           }
         }
       },
@@ -3733,6 +3737,9 @@
           },
           "source_power": {
             "kind": "attribute"
+          },
+          "spliced_cards": {
+            "kind": "property"
           },
           "stack_object_id": {
             "kind": "attribute"

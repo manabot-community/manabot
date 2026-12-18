@@ -2875,6 +2875,30 @@
           "properties": {
             "kind": {
               "type": "string",
+              "const": "voted"
+            },
+            "object": {
+              "$ref": "#/$defs/ObjectRenderId"
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player",
+            "object"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
               "const": "coin_flipped"
             },
             "player": {
@@ -4103,6 +4127,12 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "spliced_cards": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "targets": {
           "description": "What the spell or ability targets, in the order chosen. A target the\nviewer cannot name as a public object, stack entry or player is left out.",

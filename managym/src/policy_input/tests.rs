@@ -9775,3 +9775,111 @@ fn fading_wire_replays_last_known_count_and_ordered_picks() {
         );
     }
 }
+
+pub(crate) fn assert_public_vote(game: &Game, voter: PlayerId, object: ObjectId) {
+    let chooser = game.next_player(voter);
+    for viewer in [voter, chooser] {
+        for frames in [false, true] {
+            let input = project_for_player(game, viewer, 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(ask_text(&input)[0], variant("Effect::Vote"));
+            let link = |label| {
+                answers(&input, label)
+                    .find(|e| e.source == input.ask.holder)
+                    .unwrap()
+            };
+            for (label, seat) in [("player", chooser), ("by", voter)] {
+                assert!(matches!(&input.nodes[link(label).target].data,
+                    NodeData::Player(p) if p.is_viewer == i32::from(viewer == seat)));
+            }
+            let voted = link("voted");
+            assert_eq!(voted.slot, link("by").slot);
+            if viewer == chooser {
+                let actions = &game.action_space().unwrap().actions;
+                let index = actions
+                    .iter()
+                    .position(|a| {
+                        *a == Action::SelectCard {
+                            player: chooser,
+                            object,
+                        }
+                    })
+                    .unwrap();
+                assert_eq!(offers(&input).nth(index).unwrap().target, voted.target);
+            } else {
+                assert_eq!(offers(&input).count(), 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn splice_policy_follows_private_picks_and_public_clauses() {
+    let player = PlayerId(0);
+    let names = [
+        "Otherworldly Journey",
+        "Through the Breach",
+        "Goryo's Vengeance",
+        "Azusa, Lost but Seeking",
+        "Gray Ogre",
+    ];
+    let mut game = priority_fixture(&names);
+    let [main, breach, vengeance, legend] =
+        [0, 1, 2, 3].map(|i| hand_card(&mut game, player, names[i]));
+    let legend = game.move_object(legend, ZoneType::Graveyard);
+    let ogre = game
+        .scenario_force_battlefield(player, names[4], true)
+        .unwrap();
+    *game.state.mana_pool_mut(player) = Mana::parse("5WRRB").into();
+    game.scenario_refresh_priority().unwrap();
+    let mut replay = game.clone();
+    replay_choice(
+        &mut game,
+        &mut replay,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == main),
+    );
+    let pick =
+        |card| move |a: &Action| matches!(a, Action::SelectCard {object, ..} if *object == card);
+    replay_choice(&mut game, &mut replay, pick(breach));
+    check_views(&game, |input| {
+        let view = Observation::for_player(&game, input.viewer);
+        assert!(!view.to_json().contains("spliced_cards"));
+        assert_eq!(
+            input
+                .edges
+                .iter()
+                .filter(|e| e.label == Some(AnswerLabel::Chosen))
+                .count(),
+            usize::from(input.viewer == player)
+        );
+        if input.viewer != player {
+            assert!(!view.to_json().contains(names[1]));
+        }
+    });
+    replay_choice(&mut game, &mut replay, pick(vengeance));
+    for target in [
+        Some(Target::Permanent(ogre)),
+        Some(Target::GraveyardCard(legend)),
+        None,
+    ] {
+        check_views(&game, |input| {
+            let view = Observation::for_player(&game, input.viewer);
+            let spell = &view.stack_objects[0];
+            assert_eq!(spell.spliced_cards, names[1..3]);
+            assert!(spell.description.is_none());
+            assert!(view.to_json().contains("spliced_cards"));
+        });
+        for fork in [game.fork_observed(), game.fork_unobserved()] {
+            assert!(crate::search_state::witness(&game) == crate::search_state::witness(&fork));
+        }
+        if let Some(expected) = target {
+            replay_choice(
+                &mut game,
+                &mut replay,
+                |a| matches!(a, Action::ChooseTarget {target, ..} if *target == expected),
+            );
+        }
+    }
+}

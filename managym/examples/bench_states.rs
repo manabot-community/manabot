@@ -3422,6 +3422,7 @@ fn run(
                                 controller: PlayerId(actor),
                                 face_down: false,
                                 discarded: false,
+                                madness_fallback: false,
                                 public_source: false,
                                 visible: true,
                             },

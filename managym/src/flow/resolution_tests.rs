@@ -12190,6 +12190,90 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
     assert!(game.state.pending_triggers.is_empty());
 }
 
+fn public_vote_position() -> (Game, PlayerId, [ObjectId; 2]) {
+    let controller = PlayerId(1);
+    let (mut game, first, second) = fixture(controller);
+    let objects = [first, second].map(|id| game.permanent_object(id).unwrap());
+    stack(
+        &mut game,
+        Entry::Spell,
+        controller,
+        vec![Effect::Vote {
+            candidates: ObjectSelector::each(ObjectClause::creature()),
+            effects: vec![Effect::exile(ObjectSelector::Selected)],
+        }],
+        vec![],
+        vec![],
+    );
+    game.resolve_top_of_stack();
+    (game, controller, objects)
+}
+
+#[test]
+fn public_vote_distinguishes_identical_permanents_after_first_vote() {
+    let (mut game, controller, objects) = public_vote_position();
+    let other = game.next_player(controller);
+    let vote = |player, object| Action::SelectCard { player, object };
+    let first = vote(controller, objects[0]);
+    assert!(game
+        .suspended_decision_action_space()
+        .unwrap()
+        .actions
+        .contains(&first));
+    let digest = game.state_digest_over(default_content_pack());
+    assert!(game
+        .execute_decision_action(&Action::Decline { player: controller })
+        .is_err());
+    assert_eq!(game.state_digest_over(default_content_pack()), digest);
+    game.execute_decision_action(&first).unwrap();
+    game.tick().unwrap();
+    let space = game.action_space().unwrap();
+    assert_eq!(space.player, Some(other));
+    assert_eq!(space.actions.len(), 2);
+    for &object in &objects {
+        assert!(space.actions.contains(&vote(other, object)));
+        assert!(game.state.permanent_of(object).is_some());
+    }
+    let event = game.state.events.iter().find(|event| matches!(event,
+        GameEvent::Voted { player, object } if *player == controller && *object == objects[0]
+    )).unwrap();
+    let voted = game.object_event_ref(objects[0]).unwrap();
+    for viewer in [controller, other] {
+        let data = crate::agent::observation::Observation::event_data(&game, event, viewer);
+        assert_eq!(data[0].controller_id, controller.0 as i32);
+        assert_eq!(data[0].target_id, voted.entity.0 as i32);
+        assert_eq!(data[0].target_incarnation, voted.incarnation as i32);
+    }
+    // Search forks drop undelivered viewer events. Compare at the delivery boundary.
+    assert!(game
+        .take_observation_events()
+        .iter()
+        .any(|event| matches!(event, GameEvent::Voted { .. })));
+    let digest = game.state_digest_over(default_content_pack());
+    for &second in &objects {
+        let mut outcome = None;
+        for mut branch in [game.clone(), game.fork_observed(), game.fork_unobserved()] {
+            assert_eq!(branch.state_digest_over(default_content_pack()), digest);
+            branch
+                .execute_decision_action(&vote(other, second))
+                .unwrap();
+            assert!(branch.state.suspended_decision.is_none());
+            assert_eq!(
+                branch.state.zones.size(ZoneType::Exile, other),
+                if second == objects[0] { 1 } else { 2 }
+            );
+            assert!(branch.state.permanent_of(objects[0]).is_none());
+            assert_eq!(
+                branch.state.permanent_of(objects[1]).is_none(),
+                second == objects[1]
+            );
+            branch.take_observation_events();
+            let result = branch.state_digest_over(default_content_pack());
+            assert_eq!(outcome.get_or_insert(result.clone()), &result);
+        }
+    }
+}
+
 #[test]
 fn choose_one_per_card_type_keeps_overlap_and_sacrifices_the_rest_together() {
     use crate::state::ability::PlayerSelector;
@@ -12782,4 +12866,188 @@ fn monarch_return_suspends_for_entry_before_the_next_instruction() {
         3
     );
     assert_eq!(game.state.players[player.0].life, life + 3);
+}
+
+#[test]
+fn public_vote_informs_both_viewers_and_heuristic() {
+    use crate::{
+        agent::{heuristic::Heuristic, observation::Observation},
+        decision_view::DecisionView,
+    };
+    let (game, controller, objects) = public_vote_position();
+    let other = game.next_player(controller);
+    for object in objects {
+        let mut branch = game.clone();
+        branch
+            .execute_decision_action(&Action::SelectCard {
+                player: controller,
+                object,
+            })
+            .unwrap();
+        branch.tick().unwrap();
+        crate::policy_input::tests::assert_public_vote(&branch, controller, object);
+        let view = DecisionView::try_from(Observation::for_player(&branch, other)).unwrap();
+        let choice = Heuristic::default().select_action(&view, None).unwrap();
+        assert_eq!(
+            branch.action_space().unwrap().actions[choice],
+            Action::SelectCard {
+                player: other,
+                object
+            }
+        );
+    }
+}
+
+#[test]
+fn public_vote_frame_names_the_resolving_spell_as_source() {
+    use crate::agent::continuation::obligation;
+    let (mut game, controller, _) = public_vote_position();
+    game.tick().unwrap();
+    {
+        let frames = game.continuation_frames(controller);
+        let vote = frames
+            .iter()
+            .find(|frame| frame.decision == obligation::VOTE)
+            .unwrap_or_else(|| {
+                panic!(
+                    "no vote frame in {:?}",
+                    frames
+                        .iter()
+                        .map(|f| (f.kind, f.decision))
+                        .collect::<Vec<_>>()
+                )
+            });
+        let parent = &frames[vote.parent.expect("vote has a resolving parent")];
+        assert!(vote.source.object.is_some());
+        assert_eq!(vote.source, parent.source);
+    }
+    // The waiting seat reads the vote through the public decision, not private frames.
+    assert!(game
+        .continuation_frames(game.next_player(controller))
+        .iter()
+        .all(|frame| frame.decision != obligation::VOTE));
+}
+
+fn madness_fixture() -> (Game, PlayerId, ObjectId) {
+    let player = PlayerId(0);
+    let mut game = preparation_position(&["Basking Rootwalla", "Necrodominance"]);
+    let card = fixture_card(&game, player, "Basking Rootwalla");
+    game.state.place_object(card, player, ZoneType::Hand);
+    (game, player, card)
+}
+
+#[test]
+fn only_madness_first_triggers_when_necrodominance_also_replaces_the_discard() {
+    use crate::flow::{
+        decision::EffectFrame,
+        proposed_event::{DiscardCause, EventBinding},
+    };
+    let (mut game, player, card) = madness_fixture();
+    game.scenario_force_battlefield(player, "Necrodominance", true)
+        .unwrap();
+    let mut frame = EffectFrame::new(player, vec![]);
+    frame.batch = Some(game.discard_batch(EventBinding::None, DiscardCause::Cleanup, [card]));
+    game.run_frame(frame);
+    let orders = game.suspended_decision_action_space().unwrap();
+    assert_eq!(orders.player, Some(player));
+    assert_eq!(orders.actions.len(), 2);
+    for first in ["Basking Rootwalla", "Necrodominance"] {
+        let order = orders
+            .actions
+            .iter()
+            .find(|order| game.action_description(order).unwrap().starts_with(first))
+            .unwrap();
+        let mut branch = game.clone();
+        branch.execute_decision_action(order).unwrap();
+        let exiled = branch.state.now(card);
+        assert_eq!(branch.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+        assert_eq!(branch.state.turn.history[player.0].cards_discarded, 1);
+        assert!(branch.flush_triggers().is_none());
+        if first == "Necrodominance" {
+            assert_eq!(branch.state.stacked_triggers().count(), 0);
+            assert!(branch.suspended_decision_action_space().is_none());
+            assert!(branch.state.madness_fallbacks.is_none());
+            continue;
+        }
+        assert_eq!(branch.state.stacked_triggers().count(), 1);
+        let trigger = branch.state.stacked_triggers().next().unwrap();
+        assert!(matches!(
+            crate::flow::resolution::stacked_trigger_rule(trigger).event,
+            TriggerCarrier::Madness
+        ));
+        branch.resolve_top_of_stack();
+        branch
+            .execute_decision_action(&Action::Decline { player })
+            .unwrap();
+        assert_eq!(branch.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+        assert_eq!(branch.state.unplaced_triggers().count(), 0);
+    }
+}
+
+#[test]
+fn madness_offers_only_the_discarded_appearance_during_trigger_resolution() {
+    use crate::flow::proposed_event::{DiscardCause, EventBinding};
+    let (mut game, player, card) = madness_fixture();
+    let mut ordinary = game.clone();
+    ordinary.move_object(card, ZoneType::Exile);
+    assert_eq!(ordinary.state.unplaced_triggers().count(), 0);
+
+    let batch = game.discard_batch(EventBinding::None, DiscardCause::Cost(player), [card]);
+    game.complete_immediate_batch(batch);
+    let exiled = game.state.now(card);
+    assert_eq!(game.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+    assert!(game.flush_triggers().is_none());
+    assert_eq!(game.state.stacked_triggers().count(), 1);
+    let mut stale = game.clone();
+    stale.move_object(exiled, ZoneType::Hand);
+    stale.resolve_top_of_stack();
+    assert!(stale.suspended_decision_action_space().is_none());
+    assert_eq!(
+        stale.state.zones.zone_of(stale.state.now(card)),
+        Some(ZoneType::Hand)
+    );
+
+    game.resolve_top_of_stack();
+    let choices = game.suspended_decision_action_space().unwrap();
+    assert_eq!(choices.actions.len(), 2);
+    assert_eq!(
+        game.action_description(&choices.actions[0]).as_deref(),
+        Some("Cast Basking Rootwalla with madness for {0}")
+    );
+    let mut decline = game.clone();
+    decline
+        .execute_decision_action(&Action::Decline { player })
+        .unwrap();
+    assert_eq!(
+        decline.state.zones.zone_of(decline.state.now(card)),
+        Some(ZoneType::Graveyard)
+    );
+    let graveyard = decline.state.now(card);
+    assert_eq!(decline.state.discarded_card_now(exiled), Some(graveyard));
+    assert_eq!(
+        decline.paid_appearance(card, How::Discarded),
+        Some(graveyard)
+    );
+    decline.move_object(graveyard, ZoneType::Hand);
+    assert!(decline.state.madness_fallbacks.is_none());
+    assert_eq!(decline.state.discarded_card_now(exiled), None);
+    assert_eq!(decline.paid_appearance(card, How::Discarded), None);
+
+    game.execute_decision_action(&choices.actions[0]).unwrap();
+    assert_eq!(
+        game.state.zones.zone_of(game.state.now(card)),
+        Some(ZoneType::Stack)
+    );
+    assert_eq!(game.state.discarded_card_now(exiled), None);
+    assert_eq!(game.paid_appearance(card, How::Discarded), None);
+    assert!(game
+        .spell_on_stack(game.state.now(card))
+        .unwrap()
+        .spent
+        .was_cast_with(PlayKeyword::Madness));
+    game.resolve_top_of_stack();
+    assert_eq!(
+        game.state.zones.zone_of(game.state.now(card)),
+        Some(ZoneType::Battlefield)
+    );
 }

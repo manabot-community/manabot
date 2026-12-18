@@ -23,8 +23,9 @@ use crate::{
     flow::{
         decision::{Decision, ResolutionRef, SuspendedResolution},
         game::{DivisionParent, Game, PendingChoice},
-        payment::{CostComponent, Operation},
+        payment::CostComponent,
         selection_sampling::VisibleObjects,
+        spell_program::SpellProgram,
         trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
     },
     state::{
@@ -85,6 +86,7 @@ pub(crate) mod obligation {
     pub(crate) const EACH_PLAYER_CHOOSES: u8 = 45;
     pub const BEHOLD: u8 = 46;
     pub const CHOOSE_CONNIVER: u8 = 47;
+    pub const VOTE: u8 = 48;
 }
 
 pub(crate) mod opening {
@@ -568,7 +570,12 @@ impl<'a> VisibleObjects<'a> {
                     _ => None,
                 }),
             },
-            Target::GraveyardCard(object) | Target::ExiledCard(object) => self.reference(object),
+            Target::GraveyardCard(object) => self.reference(object),
+            Target::ExiledCard(object) => game
+                .state
+                .discarded_card_now(object)
+                .map(|current| self.reference(current))
+                .unwrap_or_default(),
         };
         VisibleTarget { reference, stack }
     }
@@ -949,8 +956,15 @@ impl Game {
         match object {
             StackObject::Spell(spell) => {
                 frame.kind = kind::SPELL;
-                if !chosen_modes.is_empty() {
-                    frame.program(&self.state[spell.object].spell_effects_for_modes(&chosen_modes));
+                if !chosen_modes.is_empty() || spell.announced_costs.spliced().next().is_some() {
+                    frame.program(
+                        &SpellProgram::new(
+                            &self.state[spell.object],
+                            &chosen_modes,
+                            &spell.announced_costs,
+                        )
+                        .effects(),
+                    );
                 }
             }
             StackObject::ActivatedAbility(ability) => {
@@ -1015,21 +1029,14 @@ impl Game {
         let mut frame = self.program_frame(program);
         frame.kind = kind::ANNOUNCEMENT;
         // Several modes need the selected instructions, just as on the stack.
-        let mut spell = None;
         match pending {
-            PendingChoice::Pay { payment, .. } => {
-                if let Operation::Spell { object, .. } = &payment.operation {
-                    spell = Some(*object);
+            PendingChoice::Pay { payment, .. } => match payment.owed.first() {
+                Some(CostComponent::Mana { .. } | CostComponent::TapPays { .. }) => {
+                    frame.waterbend = payment.waterbends();
                 }
-                match payment.owed.first() {
-                    Some(CostComponent::Mana { .. } | CostComponent::TapPays { .. }) => {
-                        frame.waterbend = payment.waterbends();
-                    }
-                    Some(CostComponent::Behold { .. }) => frame.decision = obligation::BEHOLD,
-                    _ => {}
-                }
-            }
-            PendingChoice::ChooseTargets { targeting, .. } => spell = Some(targeting.object),
+                Some(CostComponent::Behold { .. }) => frame.decision = obligation::BEHOLD,
+                _ => {}
+            },
             PendingChoice::DivideAmount {
                 slots,
                 next,
@@ -1042,20 +1049,25 @@ impl Game {
                     .chosen()
                     .get(slots[*next])
                     .map(|t| self.target_reference(*t, viewer));
-                if let DivisionParent::Spell(targeting) = parent.as_ref() {
-                    spell = Some(targeting.object);
-                }
             }
-            PendingChoice::SpellMode { object, .. } => spell = Some(*object),
             PendingChoice::AnnounceHybrid { .. } | PendingChoice::ActivationHybrid { .. } => {
                 frame.decision = obligation::ANNOUNCE_HYBRID;
             }
             _ => {}
         }
-        if !chosen_modes.is_empty() {
-            if let Some(object) = spell {
-                frame.program(&self.state[object].spell_effects_for_modes(&chosen_modes));
-            } else if let Some(activation) = pending.activation_program() {
+        if let Some((object, cast)) = self.pending_spell_cast() {
+            if !chosen_modes.is_empty() || cast.announced_costs.spliced().next().is_some() {
+                frame.program(
+                    &SpellProgram::new(
+                        cast.spell(&self.state[object]),
+                        &chosen_modes,
+                        &cast.announced_costs,
+                    )
+                    .effects(),
+                );
+            }
+        } else if !chosen_modes.is_empty() {
+            if let Some(activation) = pending.activation_program() {
                 frame.program(&activation.selected(&chosen_modes));
             }
         }
@@ -1079,7 +1091,14 @@ impl Game {
                     frame
                 }
                 ResolutionRef::Decision(decision) => {
-                    self.resolution_decision_frame(decision, viewer)
+                    let mut frame = self.resolution_decision_frame(decision, viewer);
+                    // A vote has no source of its own; it is the resolving spell's.
+                    if matches!(decision, Decision::Vote { .. }) {
+                        if let Some(parent) = parent {
+                            frame.source = frames[parent].source.clone();
+                        }
+                    }
+                    frame
                 }
             };
             frame.parent = parent;
@@ -1116,7 +1135,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = obligation::CHOOSE_CONNIVER;
+pub const MAX_DECISION_CODE: u8 = obligation::VOTE;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1143,6 +1162,7 @@ fn obligation_code(kind: DecisionKind, each_player: bool, ordered_end: Option<Or
         Kind::EnterAttacking => 39,
         Kind::Behold => obligation::BEHOLD,
         Kind::Proliferate => obligation::PROLIFERATE,
+        Kind::Vote => obligation::VOTE,
         Kind::EachPlayerMay => obligation::EACH_PLAYER_MAY,
         Kind::AttachOnEntry => obligation::ATTACH_ON_ENTRY,
         Kind::EnterAsCopy => 30,
@@ -1385,6 +1405,13 @@ mod tests {
                 player,
                 candidates: vec![],
                 chosen: vec![],
+            },
+            Decision::Vote {
+                player,
+                candidates: vec![],
+                votes: vec![],
+                waiting: vec![],
+                effects: vec![],
             },
             Decision::EachPlayerMay {
                 player,

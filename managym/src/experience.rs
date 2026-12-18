@@ -945,6 +945,8 @@ pub struct StackEntryView {
     pub colors: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub color_sources: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spliced_cards: Vec<String>,
     /// The defender a sneaked creature spell will enter attacking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<SubjectRef>,
@@ -1277,6 +1279,10 @@ pub enum PresentationKind {
         player: PlayerId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         object: Option<ObjectRenderId>,
+    },
+    Voted {
+        player: PlayerId,
+        object: ObjectRenderId,
     },
     CoinFlipped {
         player: PlayerId,

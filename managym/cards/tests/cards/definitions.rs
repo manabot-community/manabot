@@ -1094,6 +1094,7 @@ impl TargetAudit {
                 | Effect::Simultaneously { effects }
                 | Effect::ChooseValue { effects, .. }
                 | Effect::OpponentChoosesRevealed { effects, .. }
+                | Effect::Vote { effects, .. }
                 | Effect::EachPlayerChooses { effects, .. }
                 | Effect::EachPlayerMay { effects }
                 | Effect::RevealUntil { effects, .. }
@@ -2898,6 +2899,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Fleeting Spirit",
             "Flickerwisp",
             "Ghost of Illyria",
+            "Goryo's Vengeance",
             "Gray and Adira, Forever Joined",
             "Hide on the Ceiling",
             "Inalla, Archmage Ritualist",
@@ -2934,6 +2936,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Teferi, Hero of Dominaria",
             "Test of Priorities",
             "The Fire Crystal",
+            "Through the Breach",
             "Touch the Spirit Realm",
             "Twining Twins",
             "Unexpected Request",

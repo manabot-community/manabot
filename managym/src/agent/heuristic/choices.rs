@@ -98,6 +98,23 @@ pub(super) fn discard(b: &Board<'_>) -> Option<usize> {
     .or(decline)
 }
 
+pub(super) fn vote(board: &Board<'_>, votes: &[i32]) -> Option<usize> {
+    board
+        .preferred_offer(|action| {
+            let object = *action.focus.first()?;
+            let permanent = board.permanent_object(object)?;
+            // Matching the first vote saves the rest of our board from a tie.
+            Some(if !board.own(permanent) {
+                value::permanent(permanent)
+            } else if votes.contains(&permanent.id) {
+                f32::INFINITY
+            } else {
+                -value::permanent(permanent)
+            })
+        })
+        .map(|(index, _)| index)
+}
+
 pub(super) fn select_card(b: &Board<'_>) -> Option<usize> {
     let short = b.lands() + (b.hand().filter(|c| c.card_types.is_land).count() as i32) < 4;
     b.card_choice(|c| {

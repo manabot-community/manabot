@@ -847,6 +847,9 @@ class StackEntryView(ProtocolModel):
         default_factory=list, exclude_if=lambda value: not value
     )
     x: UInt32 | None = Field(default=None, exclude_if=lambda value: value is None)
+    spliced_cards: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     # The player or permanent a Sneak spell enters attacking (CR 702.190b).
     sneak_defender: SubjectRef | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -1195,6 +1198,12 @@ class ExiledPresentation(ProtocolModel):
     objects: list[ObjectRenderId]
 
 
+class VotedPresentation(ProtocolModel):
+    kind: Literal["voted"]
+    player: UInt8
+    object: ObjectRenderId
+
+
 class MonarchPresentation(ProtocolModel):
     kind: Literal["monarch"]
     player: UInt8
@@ -1256,6 +1265,7 @@ PresentationKind: TypeAlias = Annotated[
     | LifePresentation
     | ExiledPresentation
     | MonarchPresentation
+    | VotedPresentation
     | DayNightPresentation
     | TokenCreatedPresentation
     | PtChangedPresentation

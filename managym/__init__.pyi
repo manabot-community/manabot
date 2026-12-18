@@ -849,6 +849,7 @@ class EventTypeEnum(IntEnum):
     TURN_STARTED = 11
     CARD_REVEALED = 12
     ABILITY_COUNTERED = 13
+    VOTED = 14
 
 class EventEntityKindEnum(IntEnum):
     NONE = 0
@@ -1359,6 +1360,9 @@ class StackObject:
     def cast_from_graveyard(self) -> bool: ...
     # Whether a spell's kicker cost was paid.
     kicked: bool
+    # Spliced names in resolution order.
+    @property
+    def spliced_cards(self) -> list[str]: ...
     # The player or permanent id a Sneak spell enters attacking.
     @property
     def sneak_defender(self) -> int | None: ...

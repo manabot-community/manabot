@@ -123,6 +123,11 @@ pub enum GameEvent {
         /// This move committed a discard, including one with a replaced destination.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         discarded: bool,
+        /// CR 400.7k: this move is a Madness trigger putting an uncast exiled card
+        /// into a public zone (not a second discard, but discard-tracking effects
+        /// such as Mayhem find this graveyard arrival).
+        #[serde(skip)]
+        madness_fallback: bool,
         /// The card arrived face down: its identity is not public.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
@@ -381,6 +386,11 @@ pub enum GameEvent {
     Connived {
         player: PlayerId,
     },
+    Voted {
+        player: PlayerId,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+    },
     /// A player flipped a coin and won or lost the flip (CR 705.2).
     CoinFlipped {
         player: PlayerId,
@@ -601,6 +611,7 @@ pub enum EventKind {
     DayNightChanged,
     MonarchChanged,
     LandPlayedOutsideHand,
+    Voted,
 }
 
 impl GameEvent {
@@ -670,6 +681,7 @@ impl GameEvent {
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
+            GameEvent::Voted { .. } => EventKind::Voted,
             GameEvent::CoinFlipped { .. } => EventKind::CoinFlipped,
             GameEvent::DieRolled { .. } => EventKind::DieRolled,
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,

@@ -988,6 +988,7 @@ effect_variants! {
     AdditionalStep,
     Paradigm,
     PayLifeBid,
+    Vote,
     EachPlayerChooses,
     NameAndExileFromTargetPlayer,
     ExileNamed,
@@ -1579,6 +1580,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::BindColor {
             color: Some(Color::White),
             iterating: true,
+        },
+        Effect::Vote {
+            candidates: ObjectSelector::each(ObjectClause::creature()),
+            effects: vec![],
         },
         Effect::EachPlayerChooses {
             from: ObjectSelector::each(ObjectClause::creature()),
@@ -2404,6 +2409,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "fdn",
             "hare_apparent_can_exceed_the_constructed_copy_limit",
         ),
+        StaticAbility::Splice { .. } => witnessed(
+            "StaticAbility::Splice",
+            Seen::Actions("eligible hand cards are offered for splice while casting an Arcane spell"),
+            "Through the Breach",
+            "chk",
+            "through_the_breach_and_goryos_vengeance_splice_ordered_reveal_payment",
+        ),
         StaticAbility::SpellsHaveConspire { .. } => witnessed(
             "StaticAbility::SpellsHaveConspire",
             Seen::Actions("conspire is offered as the spell is cast"),
@@ -2519,6 +2531,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Lorehold, the Historian",
             "sos",
             "lorehold_miracle_reveals_before_the_second_draw_and_casts_for_two",
+        ),
+        StaticAbility::Madness(_) => witnessed(
+            "StaticAbility::Madness",
+            Seen::Actions("a discarded card is offered from exile for its madness cost"),
+            "Fiery Temper",
+            "tor",
+            "fiery_temper_targets_above_thrill_and_pays_madness_plus_tax",
         ),
         StaticAbility::Plot(_) => witnessed(
             "StaticAbility::Plot",
@@ -2984,6 +3003,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::FlashIf(Condition::YourTurn),
         StaticAbility::FlashWithCleanupSacrifice,
         StaticAbility::Foretell(ManaCost::parse("{2}")),
+        StaticAbility::Madness(ManaCost::parse("{R}")),
         StaticAbility::Plot(ManaCost::parse("{1}{R}")),
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),

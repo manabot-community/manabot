@@ -495,6 +495,8 @@ export interface StackEntryView {
   targets?: SubjectRef[];
   /** The announced value of X, when above zero. */
   x?: number;
+  /** Spliced card names in resolution order. */
+  spliced_cards?: string[];
   /** The player or permanent a Sneak spell enters attacking. */
   sneak_defender?: SubjectRef;
   gift_recipient?: SubjectRef;
@@ -714,6 +716,7 @@ export const PRESENTATION_KIND_NAMES = [
   'life',
   'exiled',
   'monarch',
+  'voted',
   'day_night',
   'token_created',
   'pt_changed',
@@ -876,6 +879,11 @@ export type PresentationKind =
   | {
       kind: 'exiled';
       objects: ObjectRenderId[];
+    }
+  | {
+      kind: 'voted';
+      player: number;
+      object: ObjectRenderId;
     }
   | {
       kind: 'monarch';

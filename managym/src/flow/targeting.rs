@@ -1,5 +1,6 @@
 //! Target announcement for spells and abilities (CR 601.2c-d, 602.2b, 603.3d).
 
+use crate::flow::spell_program::SpellProgram;
 use std::collections::BTreeMap;
 
 use serde::ser::SerializeMap;
@@ -843,7 +844,12 @@ impl Game {
     ) -> Option<ActionSpace> {
         let context = TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
         let spell = targeting.cast.spell(&self.state[targeting.object]);
-        let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
+        let requirements = SpellProgram::new(
+            spell,
+            &targeting.chosen_modes,
+            &targeting.cast.announced_costs,
+        )
+        .clauses();
         let clause = *requirements.get(targeting.targets.clause)?;
         // A populated cache already proves that the clause has room for a target.
         let can_decline = targeting.targets.current_count() >= context.minimum(clause);
@@ -887,7 +893,12 @@ impl Game {
         let context = TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
         let step = {
             let spell = targeting.cast.spell(&self.state[targeting.object]);
-            let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
+            let requirements = SpellProgram::new(
+                spell,
+                &targeting.chosen_modes,
+                &targeting.cast.announced_costs,
+            )
+            .clauses();
             self.advance_target_announcement(
                 context,
                 &requirements,
@@ -976,7 +987,12 @@ impl Game {
                     let context =
                         TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
                     let spell = targeting.cast.spell(&self.state[targeting.object]);
-                    let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
+                    let requirements = SpellProgram::new(
+                        spell,
+                        &targeting.chosen_modes,
+                        &targeting.cast.announced_costs,
+                    )
+                    .clauses();
                     self.select_clause_target(
                         context,
                         &requirements,

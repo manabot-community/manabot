@@ -1,4 +1,5 @@
 mod permanent;
+use crate::flow::spell_program::SpellProgram;
 pub use permanent::{CharacteristicsData, PermanentData};
 
 use crate::cards::names::NameOption;
@@ -667,6 +668,8 @@ pub struct StackObjectData {
     pub kicked: bool,
     /// The keyword whose alternative cost paid for the cast, such as `Sneak`.
     pub cast_with: Option<String>,
+    /// Appended spell text in resolution order, including duplicate names.
+    pub spliced_cards: Vec<String>,
     /// The player or permanent a Sneak spell will enter attacking (CR 702.190b),
     /// in the shared object-reference space; absent for every other spell.
     pub sneak_defender: Option<i32>,
@@ -1291,6 +1294,7 @@ pub enum EventType {
     TurnStarted = 11,
     CardRevealed = 12,
     AbilityCountered = 13,
+    Voted = 14,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1443,6 +1447,7 @@ impl crate::flow::game::PendingChoice {
             Self::SpellMode { object, .. }
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
+            | Self::Splice { object, .. }
             | Self::HarmonizeTap { object, .. }
             | Self::EmergeSacrifice { object, .. }
             | Self::FreeCastChoice { object, .. }
@@ -2822,7 +2827,12 @@ impl Observation {
                         let mut details = Vec::new();
                         if spell.chosen_modes.len() > 1 {
                             details.push(super::ability_description::effects_description(
-                                &card.spell_effects_for_modes(&spell.chosen_modes),
+                                &SpellProgram::new(
+                                    card,
+                                    &spell.chosen_modes,
+                                    &spell.announced_costs,
+                                )
+                                .effects(),
                             ));
                         }
                         if spell.answers.divisions.iter().any(|&amount| amount > 0) {
@@ -2921,6 +2931,15 @@ impl Observation {
                     .gift_recipient
                     .map(|player| game.state.players[player.0].id.0 as i32),
                 _ => None,
+            },
+            spliced_cards: match stack_object {
+                StackObject::Spell(spell) => spell
+                    .announced_costs
+                    .spliced()
+                    .filter_map(|(id, _)| default_content_pack().definition(id))
+                    .map(|definition| definition.printed.name.clone())
+                    .collect(),
+                _ => Vec::new(),
             },
             sneak_defender: match stack_object {
                 StackObject::Spell(spell) => match spell.sneak_defender {
@@ -3210,6 +3229,13 @@ impl Observation {
                 Some(EventEntity::Player(*player)),
                 None,
                 *turn_number as i32,
+                Some(*player),
+            )],
+            GameEvent::Voted { player, object } => vec![Self::build_event_data(
+                EventType::Voted,
+                Some(EventEntity::Player(*player)),
+                game.object_event_ref(*object).map(Object),
+                0,
                 Some(*player),
             )],
             // Internal trigger-plumbing events; the underlying state changes
@@ -5007,6 +5033,7 @@ mod tests {
                     to,
                     controller: owner,
                     discarded: false,
+                    madness_fallback: false,
                     face_down,
                     public_source: false,
                     visible: false,

@@ -460,6 +460,11 @@ impl Game {
             .filter_map(|event| {
                 use crate::flow::event::GameEvent;
                 match event {
+                    GameEvent::Voted { player, object } => Some(format!(
+                        "Seat {} voted for {}.",
+                        player.0 + 1,
+                        self.observed_object_name(*object)
+                    )),
                     GameEvent::PermanentSacrificed {
                         object_id: object,
                         controller,
@@ -669,8 +674,13 @@ impl Game {
                             .and_then(PendingChoice::activation_program)
                             .map(|body| body.selected(&program.chosen_modes).into_owned())
                     } else {
-                        live(program.source).map(|(spell, _)| {
-                            self.state[spell].spell_effects_for_modes(&program.chosen_modes)
+                        self.pending_spell_cast().map(|(spell, cast)| {
+                            crate::flow::spell_program::SpellProgram::new(
+                                cast.spell(&self.state[spell]),
+                                &program.chosen_modes,
+                                &cast.announced_costs,
+                            )
+                            .effects()
                         })
                     };
                     if let Some(effects) = effects.filter(|e| !e.is_empty()) {
@@ -728,7 +738,13 @@ impl Game {
             .map(|(paid, pending)| match paid {
                 PaidWith::Object(paid) => PaidView {
                     phrase: contribution_phrase(&visible, paid, pending),
-                    object: self.paid_object(paid.object, viewer),
+                    object: if paid.how == crate::state::payment::How::Discarded {
+                        self.state
+                            .paid_discard(paid.object)
+                            .and_then(|id| self.paid_object(id, viewer))
+                    } else {
+                        self.paid_object(paid.object, viewer)
+                    },
                 },
                 PaidWith::Mana(unit) => PaidView {
                     phrase: spent_mana_phrase(&visible, unit),
@@ -1021,6 +1037,10 @@ impl Game {
                 "additional_cost",
                 "Choose a permanent to sacrifice to emerge. The cost is reduced by generic mana equal to its mana value.",
             ),
+            Some(PendingChoice::Splice { .. }) => (
+                "additional_cost",
+                "Choose the next card to splice in resolution order, or finish to reveal all chosen cards together.",
+            ),
             Some(PendingChoice::HarmonizeTap { .. }) => (
                 "additional_cost",
                 "Choose a creature to tap for harmonize, or decline. The cost is reduced by generic mana equal to its power.",
@@ -1082,6 +1102,10 @@ impl Game {
                 Decision::AttachOnEntry { .. } => (
                     "attach_on_entry",
                     "Choose what the Aura enters attached to.",
+                ),
+                Decision::Vote { .. } => (
+                    "vote",
+                    "Vote publicly for one permanent. All permanents tied for the most votes are selected.",
                 ),
                 Decision::EachPlayerMay { .. } => (
                     "each_player_may",
