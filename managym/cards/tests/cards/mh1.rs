@@ -2348,3 +2348,54 @@ fn fallen_shinobi_exiled_cards_keep_their_timing_and_stay_exiled() {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
 }
+
+/// Horizon-land check: `{T}, Pay 1 life` adds either printed color; `{1}, {T},
+/// Sacrifice` draws a card.
+fn horizon_land_pays_life_for_color_and_sacrifices_to_draw(name: &str, colors: [&str; 2]) {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, choose_mode, settle},
+    };
+    use managym::state::{mana::Mana, zone::ZoneType};
+    for (mode, color) in colors.iter().enumerate() {
+        let mut s = five_color_setup(&[name]);
+        s.allow_priority_floats();
+        let land = s.force_permanent_on_battlefield(0, name);
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, land, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
+        s.assert_life(0, 19);
+    }
+    let mut s = five_color_setup(&[name]);
+    s.allow_priority_floats();
+    let land = s.force_permanent_on_battlefield(0, name);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, land, 1);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    assert!(s.game().state.permanents[land].is_none());
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn fiery_islet_pays_life_for_either_color_and_sacrifices_to_draw() {
+    horizon_land_pays_life_for_color_and_sacrifices_to_draw("Fiery Islet", ["U", "R"]);
+}
+
+#[test]
+fn nurturing_peatland_pays_life_for_either_color_and_sacrifices_to_draw() {
+    horizon_land_pays_life_for_color_and_sacrifices_to_draw("Nurturing Peatland", ["B", "G"]);
+}
+
+#[test]
+fn silent_clearing_pays_life_for_either_color_and_sacrifices_to_draw() {
+    horizon_land_pays_life_for_color_and_sacrifices_to_draw("Silent Clearing", ["W", "B"]);
+}
+
+#[test]
+fn waterlogged_grove_pays_life_for_either_color_and_sacrifices_to_draw() {
+    horizon_land_pays_life_for_color_and_sacrifices_to_draw("Waterlogged Grove", ["G", "U"]);
+}

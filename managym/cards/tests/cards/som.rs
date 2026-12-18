@@ -1722,3 +1722,100 @@ fn mox_opal_legend_rule_leaves_no_window_to_tap_either() {
         .count();
     assert_eq!(on_battlefield, 1, "exactly one Mox Opal remains");
 }
+
+/// A fastland enters untapped with up to two other lands and tapped with
+/// three or more (CR 614.1c); the opponent's lands never count.
+fn fastland_enters_tapped(name: &str, mine: usize, theirs: usize) -> bool {
+    use crate::support::{game::five_color_setup, inspect::tapped, play::play_land};
+    let mut s = five_color_setup(&[name]);
+    for basic in ["Forest", "Island", "Swamp", "Mountain"].iter().take(mine) {
+        s.force_permanent_on_battlefield(0, basic);
+    }
+    for _ in 0..theirs {
+        s.force_permanent_on_battlefield(1, "Plains");
+    }
+    let land = play_land(&mut s, name);
+    tapped(&s, land)
+}
+
+/// A fastland taps for either printed color through one choice ability.
+fn fastland_taps_for(name: &str, mode: usize, color: &str) {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, choose_mode, play_land},
+    };
+    use managym::state::mana::Mana;
+    let mut s = five_color_setup(&[name]);
+    s.allow_priority_floats();
+    let land = play_land(&mut s, name);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, land, 0);
+    choose_mode(&mut s, mode);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
+}
+
+#[test]
+fn blackcleave_cliffs_enters_untapped_with_up_to_two_other_lands() {
+    for others in 0..=2 {
+        assert!(!fastland_enters_tapped("Blackcleave Cliffs", others, 0), "{others} other lands");
+    }
+    assert!(fastland_enters_tapped("Blackcleave Cliffs", 3, 0));
+    assert!(fastland_enters_tapped("Blackcleave Cliffs", 4, 0));
+    // Only your own lands count.
+    assert!(!fastland_enters_tapped("Blackcleave Cliffs", 0, 3));
+    fastland_taps_for("Blackcleave Cliffs", 0, "B");
+    fastland_taps_for("Blackcleave Cliffs", 1, "R");
+}
+
+#[test]
+fn copperline_gorge_enters_untapped_with_up_to_two_other_lands() {
+    for others in 0..=2 {
+        assert!(!fastland_enters_tapped("Copperline Gorge", others, 0), "{others} other lands");
+    }
+    assert!(fastland_enters_tapped("Copperline Gorge", 3, 0));
+    assert!(fastland_enters_tapped("Copperline Gorge", 4, 0));
+    // Only your own lands count.
+    assert!(!fastland_enters_tapped("Copperline Gorge", 0, 3));
+    fastland_taps_for("Copperline Gorge", 0, "R");
+    fastland_taps_for("Copperline Gorge", 1, "G");
+}
+
+#[test]
+fn darkslick_shores_enters_untapped_with_up_to_two_other_lands() {
+    for others in 0..=2 {
+        assert!(!fastland_enters_tapped("Darkslick Shores", others, 0), "{others} other lands");
+    }
+    assert!(fastland_enters_tapped("Darkslick Shores", 3, 0));
+    assert!(fastland_enters_tapped("Darkslick Shores", 4, 0));
+    // Only your own lands count.
+    assert!(!fastland_enters_tapped("Darkslick Shores", 0, 3));
+    fastland_taps_for("Darkslick Shores", 0, "U");
+    fastland_taps_for("Darkslick Shores", 1, "B");
+}
+
+#[test]
+fn razorverge_thicket_enters_untapped_with_up_to_two_other_lands() {
+    for others in 0..=2 {
+        assert!(!fastland_enters_tapped("Razorverge Thicket", others, 0), "{others} other lands");
+    }
+    assert!(fastland_enters_tapped("Razorverge Thicket", 3, 0));
+    assert!(fastland_enters_tapped("Razorverge Thicket", 4, 0));
+    // Only your own lands count.
+    assert!(!fastland_enters_tapped("Razorverge Thicket", 0, 3));
+    fastland_taps_for("Razorverge Thicket", 0, "G");
+    fastland_taps_for("Razorverge Thicket", 1, "W");
+}
+
+#[test]
+fn seachrome_coast_enters_untapped_with_up_to_two_other_lands() {
+    for others in 0..=2 {
+        assert!(!fastland_enters_tapped("Seachrome Coast", others, 0), "{others} other lands");
+    }
+    assert!(fastland_enters_tapped("Seachrome Coast", 3, 0));
+    assert!(fastland_enters_tapped("Seachrome Coast", 4, 0));
+    // Only your own lands count.
+    assert!(!fastland_enters_tapped("Seachrome Coast", 0, 3));
+    fastland_taps_for("Seachrome Coast", 0, "W");
+    fastland_taps_for("Seachrome Coast", 1, "U");
+}

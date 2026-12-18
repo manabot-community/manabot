@@ -1236,3 +1236,39 @@ fn coalition_relic_adds_a_different_color_for_each_counter() {
     assert_ne!(colors, Mana::parse("WW"));
     assert_eq!(colors.clone(), Mana::parse("WU"));
 }
+
+/// Horizon-land check: `{T}, Pay 1 life` adds either printed color; `{1}, {T},
+/// Sacrifice` draws a card.
+fn horizon_land_pays_life_for_color_and_sacrifices_to_draw(name: &str, colors: [&str; 2]) {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, choose_mode, settle},
+    };
+    use managym::state::{mana::Mana, zone::ZoneType};
+    for (mode, color) in colors.iter().enumerate() {
+        let mut s = five_color_setup(&[name]);
+        s.allow_priority_floats();
+        let land = s.force_permanent_on_battlefield(0, name);
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, land, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
+        s.assert_life(0, 19);
+    }
+    let mut s = five_color_setup(&[name]);
+    s.allow_priority_floats();
+    let land = s.force_permanent_on_battlefield(0, name);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, land, 1);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    assert!(s.game().state.permanents[land].is_none());
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn horizon_canopy_pays_life_for_either_color_and_sacrifices_to_draw() {
+    horizon_land_pays_life_for_color_and_sacrifices_to_draw("Horizon Canopy", ["G", "W"]);
+}

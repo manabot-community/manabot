@@ -3958,3 +3958,72 @@ fn automatic_payment_never_exerts_arena_of_glory_when_a_plain_tap_suffices() {
         "manual payment offers Arena's exert ability"
     );
 }
+
+/// MH3 Landscapes: `{T}, Sacrifice` fetches a tapped basic of one of three
+/// types (never a nonbasic typed land) and `Cycling` costs exactly its three
+/// colors.
+#[test]
+fn landscapes_fetch_typed_basics_and_cycle_for_three_colors() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{has_action, library_card, zone_of},
+        play::{activate, activate_card, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+    let table: [(&str, [&str; 3], &str); 6] = [
+        ("Bountiful Landscape", ["Forest", "Island", "Mountain"], "GUR"),
+        ("Deceptive Landscape", ["Plains", "Swamp", "Forest"], "WBG"),
+        ("Foreboding Landscape", ["Swamp", "Forest", "Island"], "BGU"),
+        ("Sheltering Landscape", ["Mountain", "Forest", "Plains"], "RGW"),
+        ("Tranquil Landscape", ["Forest", "Plains", "Island"], "GWU"),
+        ("Twisted Landscape", ["Swamp", "Mountain", "Forest"], "BRG"),
+    ];
+    for (name, types, cost) in table {
+        let mut s = five_color_unfunded_setup(&[name, "Breeding Pool"]);
+        let land = s.force_permanent_on_battlefield(0, name);
+        let land_card = card_of(&s, land);
+        activate(&mut s, land, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(zone_of(&s, land_card), Some(ZoneType::Graveyard));
+        let offered = |s: &Scenario, card| {
+            has_action(
+                s,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == card),
+            )
+        };
+        for basic in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            assert_eq!(
+                offered(&s, library_card(&s, 0, basic)),
+                types.contains(&basic),
+                "{name}: {basic}"
+            );
+        }
+        assert!(!offered(&s, library_card(&s, 0, "Breeding Pool")), "{name}");
+        let pick = library_card(&s, 0, types[0]);
+        select_card(&mut s, pick);
+        settle(&mut s);
+        let [entered] = s.battlefield_permanents_named(0, types[0])[..] else {
+            panic!("{name}: one {} entered", types[0])
+        };
+        assert!(tapped(&s, entered));
+
+        // Cycling needs all three colors and works from hand at instant speed.
+        let mut s = five_color_unfunded_setup(&[name]);
+        let card = force_new_card_in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, &cost[..2]);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!has_action(
+            &s,
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card)
+        ));
+        s.set_player_mana_pool(0, cost);
+        let hand_size = s.zone_size(0, ZoneType::Hand);
+        activate_card(&mut s, card, 1);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        s.assert_zone_size(0, ZoneType::Hand, hand_size);
+    }
+}
