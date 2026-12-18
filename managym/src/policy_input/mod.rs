@@ -1570,7 +1570,7 @@ fn project_view(
         .state
         .suspended_decision
         .as_ref()
-        .and_then(|suspended| suspended.frame.mana_split.as_deref())
+        .and_then(|suspended| suspended.mana_split())
     {
         view.ask_term = Some(AskTerm::AddMana);
         view.ask_text = program(&split.chosen_mana())?;

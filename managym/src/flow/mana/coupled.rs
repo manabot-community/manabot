@@ -189,10 +189,16 @@ impl<'a> CoupledPayment<'a> {
                 .suspended_decision
                 .as_ref()
                 .is_some_and(|suspended| {
-                    matches!(suspended.decision, Decision::OrderReplacement { .. })
-                        || suspended
-                            .decisions()
-                            .any(|decision| upfront_mutates(game, profile, help, decision))
+                    matches!(
+                        suspended.decision,
+                        Decision::OrderReplacement { .. }
+                            | Decision::ManaChoice {
+                                production: ManaProduction::Split { .. },
+                                ..
+                            }
+                    ) || suspended
+                        .decisions()
+                        .any(|decision| upfront_mutates(game, profile, help, decision))
                 });
         let coupled = Self::activations_coupled(game, player, profile, help, scan);
         if !(ordered_taps || graveyard.is_some() || tapped_return.is_some() || coupled) {
@@ -795,7 +801,7 @@ impl CoupledSearch<'_, '_> {
                 let caller = game.state.suspended_decision_mut().take()?;
                 match caller.decision {
                     Decision::ManaChoice { .. } => {
-                        game.apply_mana_choice(caller, mode);
+                        game.apply_mana_choice(caller, mode).ok()?;
                     }
                     Decision::OrderReplacement { .. } => {
                         game.apply_replacement_order(caller, mode).ok()?;
@@ -988,7 +994,17 @@ impl CoupledSearch<'_, '_> {
                 return None;
             }
             match &suspended.decision {
-                Decision::ManaChoice { choices, .. } => {
+                Decision::ManaChoice {
+                    choices,
+                    production,
+                    ..
+                } => {
+                    if matches!(production, ManaProduction::Split { .. })
+                        && obligations.is_empty()
+                        && self.mode == SearchMode::Feasibility
+                    {
+                        return Some(Vec::new());
+                    }
                     if self.policy == SourcePolicy::FixedOnly {
                         return None;
                     }

@@ -1115,7 +1115,7 @@ impl<'game> Projection<'game> {
         };
         self.ask_term = Some(AskTerm::AddMana);
         let source = match production {
-            ManaProduction::Output { source, .. } => *source,
+            ManaProduction::Output { source, .. } | ManaProduction::Split { source, .. } => *source,
             ManaProduction::Bonus {
                 source,
                 tapped,

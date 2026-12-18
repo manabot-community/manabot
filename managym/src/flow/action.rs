@@ -999,6 +999,13 @@ impl Game {
     }
 
     fn mode_description(&self, mode: usize) -> Option<String> {
+        let mana_label = |mana: &crate::state::mana::Mana| {
+            let unit = mana_description(mana);
+            Some(match self.state.suspended_decision.as_ref()?.mana_split() {
+                Some(split) => format!("Choose {unit} ({})", split.progress()),
+                None => format!("Add {unit}"),
+            })
+        };
         if let Some(suspended) = self.state.suspended_decision.as_ref() {
             if let Decision::ChoosePaymentX {
                 unit: Some(unit), ..
@@ -1328,22 +1335,13 @@ impl Game {
                 });
                 Some(format!("Spend {}{source}{expiry}", mana_description(unit)))
             }
-            Some(Decision::ManaChoice { choices, .. }) => {
-                Some(format!("Add {}", mana_description(choices.get(mode)?)))
-            }
+            Some(Decision::ManaChoice { choices, .. }) => mana_label(choices.get(mode)?),
             Some(Decision::EachPlayerMay { effects, .. }) if mode == 0 => {
                 Some(self.resolving_effects_description(effects))
             }
             Some(Decision::ChooseOption { options, .. }) => match options.get(mode)?.as_slice() {
                 [] => Some("Decline".into()),
-                [Effect::AddMana { mana, .. }] => {
-                    let unit = mana_description(mana);
-                    let frame = &self.state.suspended_decision.as_ref()?.frame;
-                    Some(match &frame.mana_split {
-                        Some(split) => format!("Choose {unit} ({})", split.progress()),
-                        None => format!("Add {unit}"),
-                    })
-                }
+                [Effect::AddMana { mana, .. }] => mana_label(mana),
                 // "Put N +1/+1 counters on [it]" names the exact object (endure).
                 [Effect::PutCounters {
                     on: crate::state::ability::ObjectSelector::Remembered,
