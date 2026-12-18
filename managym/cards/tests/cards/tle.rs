@@ -1603,6 +1603,59 @@ mod smellerbee {
         assert!(!keywords(&s, bee).has(Keyword::Haste));
         let _ = clear_summoning_sickness;
     }
+
+    fn attacking_with_ogre(hand_cards: usize) -> crate::support::game::Scenario {
+        use crate::support::{
+            game::{clear_hand, force_new_card_in_hand},
+            play::{attack_with_group, pass_until},
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = combat_priority_setup(&["Smellerbee, Rebel Fighter", "Gray Ogre", "Hill Giant"]);
+        let bee = s.force_permanent_on_battlefield(0, "Smellerbee, Rebel Fighter");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, bee);
+        clear_hand(&mut s, 0);
+        for _ in 0..hand_cards {
+            force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        }
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[bee, ogre]);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        s
+    }
+
+    /// Discarding the hand draws one card per attacking creature (Smellerbee
+    /// and Gray Ogre), whatever the hand held.
+    #[test]
+    fn attacking_may_discard_the_hand_to_draw_per_attacker() {
+        use crate::support::{inspect::hand, play::{choose_mode, settle}};
+        use managym::state::zone::ZoneType;
+        let mut s = attacking_with_ogre(3);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+    }
+
+    /// With an empty hand the discard still happens (as nothing), so the
+    /// attackers still draw.
+    #[test]
+    fn an_empty_hand_can_still_be_discarded_to_draw() {
+        use crate::support::{inspect::hand, play::{choose_mode, settle}};
+        let mut s = attacking_with_ogre(0);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+    }
+
+    #[test]
+    fn declining_keeps_the_hand() {
+        use crate::support::{inspect::hand, play::{choose_mode, settle}};
+        let mut s = attacking_with_ogre(3);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 3);
+    }
 }
 
 mod cracked_earth_technique {
@@ -1696,6 +1749,38 @@ mod water_whip_and_whirlwind_technique {
         assert!(s.choose_target(Target::Player(PlayerId(0))));
         settle(&mut s);
         assert_eq!(library(&s, 0).len(), library_size - 2);
+    }
+
+    /// Airbend exiles up to two target creatures; their owner may then cast
+    /// each from exile for {2} (and no less).
+    #[test]
+    fn whirlwind_technique_airbends_two_creatures_castable_for_two() {
+        use crate::support::play::castable_with_pool;
+        let mut s = five_color_setup(&["Whirlwind Technique", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre_card = card_of(&s, ogre);
+        let giant_card = card_of(&s, giant);
+        cast(&mut s, "Whirlwind Technique");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        loop {
+            if s.action_space().kind == ActionSpaceKind::Priority && s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            let i = s.action_space().actions.iter().position(|a| matches!(a, Action::SelectCard { .. } | Action::ChooseTarget { .. } | Action::PassPriority { .. } | Action::Decline { .. })).unwrap_or(0);
+            s.step_action(i);
+        }
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "");
+        assert!(!castable_with_pool(&mut s, "1", ogre_card));
+        assert!(castable_with_pool(&mut s, "2", ogre_card));
+        // The Giant's owner is the opponent, so the caster cannot cast it.
+        assert!(!castable_with_pool(&mut s, "2", giant_card));
     }
 
     #[test]
