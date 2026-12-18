@@ -418,4 +418,88 @@ mod bristlebud_farmer {
         enter_and_settle(&mut s, "Bristlebud Farmer");
         assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
     }
+
+    fn attacking_farmer() -> crate::support::game::Scenario {
+        use crate::support::{
+            game::{clear_summoning_sickness, pin_top},
+            play::{attack_with, pass_until},
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&[
+            "Bristlebud Farmer",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Llanowar Elves",
+        ]);
+        enter_and_settle(&mut s, "Bristlebud Farmer");
+        let farmer = s.battlefield_permanents_named(0, "Bristlebud Farmer")[0];
+        clear_summoning_sickness(&mut s, farmer);
+        pin_top(&mut s, &["Lightning Bolt", "Gray Ogre", "Llanowar Elves"]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, farmer);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        s
+    }
+
+    /// Sacrificing a Food mills three; only permanent cards among them may go
+    /// to hand, so the instant is never offered.
+    #[test]
+    fn attacking_sacrifices_a_food_to_mill_three_and_take_a_permanent() {
+        use crate::support::{
+            inspect::hand,
+            play::{choose, select_card, settle},
+        };
+        use managym::{
+            agent::action::{Action, ActionSpaceKind},
+            state::zone::ZoneType,
+        };
+        let mut s = attacking_farmer();
+        let library = s.zone_size(0, ZoneType::Library);
+        let cards = hand(&s, 0).len();
+        // The sacrifice is chosen by selecting the (single, folded) Food.
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let mut names: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(s.game().state[*object].name.clone()),
+                _ => None,
+            })
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Gray Ogre", "Llanowar Elves"]);
+        let ogre = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::SelectCard { object, .. } if s.game().state[*object].name == "Gray Ogre" => {
+                    Some(*object)
+                }
+                _ => None,
+            })
+            .unwrap();
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    }
+
+    /// Declining the sacrifice keeps the Food and mills nothing.
+    #[test]
+    fn declining_the_sacrifice_mills_nothing() {
+        use crate::support::play::{choose, settle};
+        use managym::{agent::action::Action, state::zone::ZoneType};
+        let mut s = attacking_farmer();
+        let library = s.zone_size(0, ZoneType::Library);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library);
+    }
 }

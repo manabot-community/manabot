@@ -1714,4 +1714,30 @@ mod junji_the_midnight_sky {
         assert_eq!(hand(&s, 1).len(), 0);
         assert_eq!(s.game().state.players[1].life, life - 2);
     }
+
+    /// Mode two reanimates a non-Dragon creature card from any graveyard under
+    /// Junji's controller, who loses 2 life; Dragon cards are not targets.
+    #[test]
+    fn dying_can_reanimate_a_non_dragon_creature_from_any_graveyard() {
+        use crate::support::{game::plant_in_graveyard, play::choose_target};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Junji, the Midnight Sky", "Gray Ogre", "Dragonkin Berserker"]);
+        let junji = s.force_permanent_on_battlefield(0, "Junji, the Midnight Sky");
+        let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let dragon = plant_in_graveyard(&mut s, 1, "Dragonkin Berserker");
+        let life = s.life(0);
+        let card = crate::support::inspect::card_of(&s, junji);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        assert!(!s.choose_target(Target::GraveyardCard(dragon)));
+        assert!(!s.choose_target(Target::GraveyardCard(card)));
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert_eq!(s.life(0), life - 2);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+    }
 }

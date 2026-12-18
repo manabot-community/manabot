@@ -2649,7 +2649,8 @@ fn restless_vinestalk_attack_trigger_fires_when_another_effect_animates_it() {
 }
 
 mod lord_skitter {
-    use crate::support::{game::combat_priority_setup, play::settle};
+    use crate::support::play::settle;
+    use crate::support::game::combat_priority_setup;
     use managym::flow::turn::StepKind;
 
     #[test]
@@ -2661,6 +2662,55 @@ mod lord_skitter {
             settle(&mut s);
         }
         assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    }
+
+    fn rat_entering_with_graveyards() -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+        managym::state::game_object::ObjectId,
+    ) {
+        use crate::support::{
+            game::{combat_priority_setup, plant_in_graveyard},
+            play::pass_until,
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = combat_priority_setup(&[
+            "Lord Skitter, Sewer King",
+            "Gray Ogre",
+            "Giant Growth",
+        ]);
+        s.force_permanent_on_battlefield(0, "Lord Skitter, Sewer King");
+        let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let mine = plant_in_graveyard(&mut s, 0, "Giant Growth");
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        (s, theirs, mine)
+    }
+
+    /// Another Rat entering under your control exiles up to one card from an
+    /// opponent's graveyard; your own graveyard is not a legal target.
+    #[test]
+    fn another_rat_entering_exiles_an_opponent_graveyard_card() {
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let (mut s, theirs, mine) = rat_entering_with_graveyards();
+        assert!(!s.choose_target(Target::GraveyardCard(mine)));
+        assert!(s.choose_target(Target::GraveyardCard(theirs)));
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    }
+
+    /// "Up to one": declining the target exiles nothing.
+    #[test]
+    fn another_rat_entering_may_choose_no_target() {
+        use crate::support::play::choose;
+        use managym::{agent::action::Action, state::zone::ZoneType};
+        let (mut s, _, _) = rat_entering_with_graveyards();
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
     }
 }
 
@@ -2693,5 +2743,82 @@ mod the_goose_mother {
                 "X={x}"
             );
         }
+    }
+
+    fn goose_attack_setup(foods: usize) -> crate::support::game::Scenario {
+        use crate::support::{
+            game::{clear_summoning_sickness, force_new_card_in_hand},
+            play::attack_with,
+        };
+        let mut s = five_color_unfunded_setup(&["The Goose Mother"]);
+        let goose = if foods == 0 {
+            s.force_permanent_on_battlefield(0, "The Goose Mother")
+        } else {
+            let card = force_new_card_in_hand(&mut s, 0, "The Goose Mother");
+            s.set_player_mana_pool(0, &format!("{}UG", 2 * foods));
+            cast_card(&mut s, card);
+            choose_mode(&mut s, 2 * foods);
+            settle(&mut s);
+            s.battlefield_permanents_named(0, "The Goose Mother")[0]
+        };
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), foods);
+        clear_summoning_sickness(&mut s, goose);
+        // A lone Decline is folded away, so an unpayable sacrifice asks nothing.
+        s.game_mut().skip_trivial = true;
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, goose);
+        s
+    }
+
+    /// Attacking and sacrificing a Food draws a card.
+    #[test]
+    fn attacking_may_sacrifice_a_food_to_draw() {
+        use crate::support::{
+            inspect::hand,
+            play::{choose, pass_until},
+        };
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = goose_attack_setup(2);
+        let cards = hand(&s, 0).len();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+    }
+
+    /// Declining the sacrifice keeps the Food and draws nothing.
+    #[test]
+    fn declining_the_sacrifice_draws_nothing() {
+        use crate::support::{
+            inspect::hand,
+            play::{choose, pass_until},
+        };
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = goose_attack_setup(2);
+        let cards = hand(&s, 0).len();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+        assert_eq!(hand(&s, 0).len(), cards);
+    }
+
+    /// With no Food there is no sacrifice to offer and nothing is drawn.
+    #[test]
+    fn attacking_without_a_food_draws_nothing_and_asks_nothing() {
+        use crate::support::inspect::hand;
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = goose_attack_setup(0);
+        let cards = hand(&s, 0).len();
+        for _ in 0..4 {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+            if s.current_step() > managym::flow::turn::StepKind::DeclareAttackers {
+                break;
+            }
+            s.pass_priority();
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), cards);
     }
 }

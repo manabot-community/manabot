@@ -1671,25 +1671,9 @@
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
           "program": [
             {
-              "effect": "May",
-              "effects": [
-                {
-                  "effect": "Sacrifice",
-                  "what": {
-                    "select": "Chosen",
-                    "clause": {
-                      "zones": ["Battlefield"],
-                      "whose": {"controlled_by": "You"},
-                      "subtype": "Food"
-                    }
-                  }
-                },
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": 1}]
-                }
-              ]
+              "effect": "OptionalPayment",
+              "cost": {"cost": "Sacrifice", "predicate": {"subtype": "Food"}},
+              "if_paid": [{"effect": "DrawCards", "count": 1}]
             }
           ]
         }
