@@ -544,11 +544,7 @@ fn pentad_prism_enters_with_a_counter_per_color_spent() {
 /// X = 2 for Wizard's Rockets (CR 602.2, CR 605.3b).
 #[test]
 fn pentad_prism_counters_fund_every_x_it_can_cover() {
-    use crate::support::{
-        game::five_color_unfunded_setup,
-        inspect::mode_labels,
-        play::activate,
-    };
+    use crate::support::{game::five_color_unfunded_setup, inspect::mode_labels, play::activate};
     use managym::state::{permanent::CounterKind, player::ManaFloats};
 
     let mut s = five_color_unfunded_setup(&["Wizard's Rockets", "Pentad Prism"]);
@@ -621,7 +617,11 @@ fn pentad_prism_removes_both_counters_to_pay_one_spell() {
             }
         }
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Talisman of Dominance").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Talisman of Dominance")
+                .len(),
+            1
+        );
         assert_eq!(counters_of(&s, prism, CounterKind::Charge), 0);
     }
 }
@@ -667,7 +667,10 @@ fn pentad_prism_pays_while_tapped_and_on_its_entry_turn() {
     cast(&mut s, "Pentad Prism");
     settle(&mut s);
     let prism = s.battlefield_permanents_named(0, "Pentad Prism")[0];
-    s.game_mut().state.permanents[prism].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[prism]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     s.game_mut().scenario_refresh_priority().unwrap();
     let ring = move_to_hand(&mut s, "Sol Ring");
     cast_card(&mut s, ring);

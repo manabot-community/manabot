@@ -114,9 +114,9 @@ fn cr_208_2a_lost_order_counts_zero_outside_the_battlefield() {
     };
     use managym::state::{game_object::PlayerId, permanent::ValueChoice, zone::ZoneType};
 
-    let mut s = five_color_setup(&["Lost Order of Jarkeld", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&["Lost Order of Jarkeld", "Gray Ogre", "Gray Ogre"]);
     s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let order = move_to_hand(&mut s, "Lost Order of Jarkeld");
     assert_eq!(s.game().object_pt(order), (1, 1));
     cast_card(&mut s, order);
@@ -369,4 +369,29 @@ fn orcish_lumberjack_offers_every_red_green_combination() {
     }
     mixes.sort();
     assert_eq!(mixes, [(0, 3), (1, 2), (2, 1), (3, 0)]);
+}
+
+/// Orcish Lumberjack's three mana plus the sacrificed Forest's own {G} pay a
+/// four-mana cost: the Forest taps for mana before it is sacrificed.
+/// Open: the cast is not offered (affordability misses the Forest's own mana).
+#[test]
+#[ignore = "cube-staples-8: Lumberjack + sacrificed Forest 4-mana cast is not offered"]
+fn orcish_lumberjack_and_its_forest_pay_for_a_four_mana_spell() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, move_to_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Orcish Lumberjack", "Forest", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let lumberjack = s.force_permanent_on_battlefield(0, "Orcish Lumberjack");
+    clear_summoning_sickness(&mut s, lumberjack);
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    cast_card(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
 }

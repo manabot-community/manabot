@@ -290,3 +290,46 @@ fn rofellos_counts_your_forests_and_is_summoning_sick() {
     s.force_permanent_on_battlefield(1, "Forest");
     assert_eq!(tap(&mut s, rofellos), 2);
 }
+
+/// CR 605.3a: Rofellos counts a nonbasic Forest, and it counts only the
+/// Forests still on the battlefield when it taps, so tapping it before
+/// Orcish Lumberjack sacrifices a Forest adds one more {G}.
+#[test]
+fn rofellos_counts_a_nonbasic_forest_and_the_lumberjack_sacrifice_order() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::tap_for_mana,
+    };
+    const GREEN: usize = 4;
+    let setup = || {
+        let mut s = five_color_unfunded_setup(&[
+            "Rofellos, Llanowar Emissary",
+            "Orcish Lumberjack",
+            "Forest",
+            "Tropical Island",
+        ]);
+        let rofellos = s.force_permanent_on_battlefield(0, "Rofellos, Llanowar Emissary");
+        clear_summoning_sickness(&mut s, rofellos);
+        let lumberjack = s.force_permanent_on_battlefield(0, "Orcish Lumberjack");
+        clear_summoning_sickness(&mut s, lumberjack);
+        s.force_permanent_on_battlefield(0, "Forest");
+        s.force_permanent_on_battlefield(0, "Tropical Island");
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, rofellos, lumberjack)
+    };
+    let green = |s: &Scenario| s.game().state.players[0].mana_pool.mana[GREEN];
+
+    let (mut s, rofellos, _) = setup();
+    tap_for_mana(&mut s, rofellos);
+    assert_eq!(green(&s), 2, "Forest and Tropical Island");
+
+    let (mut s, rofellos, lumberjack) = setup();
+    tap_for_mana(&mut s, lumberjack);
+    s.step_action(0);
+    crate::support::play::choose_mode(&mut s, 0);
+    let before = green(&s);
+    tap_for_mana(&mut s, rofellos);
+    assert_eq!(green(&s) - before, 1, "one Forest left after the sacrifice");
+}

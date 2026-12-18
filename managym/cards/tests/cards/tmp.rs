@@ -856,7 +856,10 @@ fn wasteland_targets_only_nonbasic_lands() {
 /// sacrificing the Petal first leaves the Academy nothing to count.
 #[test]
 fn tolarian_academy_counts_lotus_petal_only_before_it_is_sacrificed() {
-    use crate::support::{game::five_color_unfunded_setup, play::{activate, choose_mode, tap_for_mana}};
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode, tap_for_mana},
+    };
     const BLUE: usize = 1;
 
     let setup = || {
@@ -906,7 +909,9 @@ fn wasteland_destroys_a_dual_land_with_basic_land_types() {
     assert!(offered_targets(&s).contains(&Target::Permanent(island)));
     assert!(s.choose_target(Target::Permanent(island)));
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(1, "Tropical Island").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Tropical Island")
+        .is_empty());
 }
 
 /// Wasteland's {T}: Add {C} ability keeps the land on the battlefield.
@@ -930,4 +935,38 @@ fn wasteland_taps_for_colorless_and_stays() {
     }
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("C"));
     assert_eq!(s.battlefield_permanents_named(0, "Wasteland").len(), 1);
+}
+
+/// Auto payment of {U}{U} taps Tolarian Academy before sacrificing Lotus
+/// Petal, so the Academy still counts the Petal (CR 605.3a).
+#[test]
+fn academy_and_lotus_petal_pay_two_blue_in_either_payment_mode() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{activate, cast_card, choose_mode, settle, tap_for_mana},
+    };
+    use managym::state::player::ManaPayment;
+
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s =
+            five_color_unfunded_setup(&["Tolarian Academy", "Lotus Petal", "Lord of Atlantis"]);
+        s.game_mut().mana_payment[0] = payment;
+        let academy = s.force_permanent_on_battlefield(0, "Tolarian Academy");
+        let petal = s.force_permanent_on_battlefield(0, "Lotus Petal");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let lord = move_to_hand(&mut s, "Lord of Atlantis");
+        cast_card(&mut s, lord);
+        if payment == ManaPayment::Manual {
+            tap_for_mana(&mut s, academy);
+            activate(&mut s, petal, 0);
+            choose_mode(&mut s, 1);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Lord of Atlantis").len(),
+            1,
+            "{payment:?}"
+        );
+        assert!(s.battlefield_permanents_named(0, "Lotus Petal").is_empty());
+    }
 }

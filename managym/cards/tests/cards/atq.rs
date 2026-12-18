@@ -197,10 +197,7 @@ fn the_rack_enters_choosing_an_opponent_and_still_damages_after_leaving() {
 /// artifact spells: it funds an artifact spell, not a creature spell.
 #[test]
 fn mishras_workshop_pays_only_for_artifact_spells() {
-    use crate::support::{
-        game::force_new_card_in_hand,
-        play::castable,
-    };
+    use crate::support::{game::force_new_card_in_hand, play::castable};
 
     let mut s = five_color_unfunded_setup(&["Mishra's Workshop", "Pentad Prism", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "Mishra's Workshop");
@@ -214,11 +211,7 @@ fn mishras_workshop_pays_only_for_artifact_spells() {
 /// spell is cast, such as Spell Pierce's "unless its controller pays {2}".
 #[test]
 fn mishras_workshop_mana_cannot_pay_a_resolving_cost() {
-    use crate::support::{
-        game::force_new_card_in_hand,
-        inspect::top_spell,
-        play::cast_card,
-    };
+    use crate::support::{game::force_new_card_in_hand, inspect::top_spell, play::cast_card};
     use managym::{
         agent::action::ActionSpaceKind,
         state::{game_object::Target, player::ManaPayment},
@@ -239,7 +232,11 @@ fn mishras_workshop_mana_cannot_pay_a_resolving_cost() {
     s.pass_priority();
     s.pass_priority();
     assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-    assert_eq!(s.action_space().actions.len(), 1, "only declining is offered");
+    assert_eq!(
+        s.action_space().actions.len(),
+        1,
+        "only declining is offered"
+    );
 }
 
 /// Ruling 2004-10-04: Workshop mana pays a cost printed in the artifact
@@ -274,7 +271,11 @@ fn mishras_workshop_pays_a_cost_increase_on_an_artifact_spell() {
     s.force_permanent_on_battlefield(0, "Mishra's Workshop");
     let prism = force_new_card_in_hand(&mut s, 0, "Pentad Prism");
     assert!(castable(&mut s, prism), "{{2}} is covered by three mana");
-    let mut s = five_color_unfunded_setup(&["Mishra's Workshop", "Pentad Prism", "Thalia, Guardian of Thraben"]);
+    let mut s = five_color_unfunded_setup(&[
+        "Mishra's Workshop",
+        "Pentad Prism",
+        "Thalia, Guardian of Thraben",
+    ]);
     s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
     s.force_permanent_on_battlefield(0, "Mishra's Workshop");
     let prism = force_new_card_in_hand(&mut s, 0, "Pentad Prism");

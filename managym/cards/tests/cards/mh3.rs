@@ -4123,7 +4123,10 @@ fn witch_enchanter_destroys_only_an_opponents_artifact_or_enchantment() {
     let ench = s.force_permanent_on_battlefield(1, "Burgeoning");
     let (theirs_card, ench_card) = (card_of(&s, theirs), card_of(&s, ench));
     enter_until_target(&mut s, "Witch Enchanter");
-    assert!(!s.choose_target(Target::Permanent(mine)), "own artifact is illegal");
+    assert!(
+        !s.choose_target(Target::Permanent(mine)),
+        "own artifact is illegal"
+    );
     assert!(s.choose_target(Target::Permanent(theirs)));
     settle(&mut s);
     assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Graveyard));
@@ -4158,7 +4161,10 @@ fn witch_blessed_meadow_pays_three_life_or_enters_tapped() {
             }
         });
         let meadow = permanent_of(&s, card).unwrap();
-        assert_eq!(s.game().characteristics(meadow).name, "Witch-Blessed Meadow");
+        assert_eq!(
+            s.game().characteristics(meadow).name,
+            "Witch-Blessed Meadow"
+        );
         assert_eq!(tapped(&s, meadow), !paid);
         s.assert_life(0, if paid { 17 } else { 20 });
     }
@@ -4184,7 +4190,10 @@ fn witch_blessed_meadow_at_two_life_enters_tapped_offering_only_decline() {
         |a| matches!(a, Action::PlayLand { object, .. } if *object == card),
     );
     assert!(
-        s.action_space().actions.iter().all(|a| !matches!(a, Action::PayCost { .. })),
+        s.action_space()
+            .actions
+            .iter()
+            .all(|a| !matches!(a, Action::PayCost { .. })),
         "3 life cannot be paid at 2 life"
     );
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
@@ -4197,7 +4206,11 @@ fn witch_blessed_meadow_at_two_life_enters_tapped_offering_only_decline() {
 /// cleanly; its trigger is not put on the stack.
 #[test]
 fn witch_enchanter_enters_cleanly_with_no_legal_target() {
-    use crate::support::{game::force_new_card_in_hand, inspect::permanent_of, play::{cast_card, settle}};
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::permanent_of,
+        play::{cast_card, settle},
+    };
 
     let mut s = five_color_setup(&["Witch Enchanter"]);
     let card = force_new_card_in_hand(&mut s, 0, "Witch Enchanter");

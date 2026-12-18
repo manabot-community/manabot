@@ -34,6 +34,8 @@ mod p02;
 mod pc2;
 #[path = "cards/pcy.rs"]
 mod pcy;
+#[path = "cards/phpr.rs"]
+mod phpr;
 #[path = "cards/pip.rs"]
 mod pip;
 #[path = "cards/pjou.rs"]
@@ -42,8 +44,6 @@ mod pjou;
 mod plc;
 #[path = "cards/pls.rs"]
 mod pls;
-#[path = "cards/phpr.rs"]
-mod phpr;
 #[path = "cards/pm13.rs"]
 mod pm13;
 #[path = "cards/pm15.rs"]

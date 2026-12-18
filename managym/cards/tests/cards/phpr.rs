@@ -1,10 +1,6 @@
 //! Tests for HarperPrism Book Promos cards, in card order.
 
-use crate::support::{
-    game::five_color_setup,
-    inspect::tapped,
-    play::settle,
-};
+use crate::support::{game::five_color_setup, inspect::tapped, play::settle};
 use managym::{
     flow::{event::GameEvent, turn::StepKind},
     state::game_object::PlayerId,
@@ -41,14 +37,18 @@ fn upkeep_flip_and_life(seed: u64, edgar: bool) -> (Option<bool>, i32) {
 /// seed decides every flip, so replays agree.
 #[test]
 fn mana_crypt_deals_three_damage_only_on_a_lost_flip_and_replays_deterministically() {
-    let outcomes: Vec<_> = (0..16).map(|seed| upkeep_flip_and_life(seed, false)).collect();
+    let outcomes: Vec<_> = (0..16)
+        .map(|seed| upkeep_flip_and_life(seed, false))
+        .collect();
     for &(flip, life) in &outcomes {
         let won = flip.expect("the upkeep trigger flipped");
         assert_eq!(life, if won { 20 } else { 17 });
     }
     assert!(outcomes.iter().any(|&(flip, _)| flip == Some(true)));
     assert!(outcomes.iter().any(|&(flip, _)| flip == Some(false)));
-    let replayed: Vec<_> = (0..16).map(|seed| upkeep_flip_and_life(seed, false)).collect();
+    let replayed: Vec<_> = (0..16)
+        .map(|seed| upkeep_flip_and_life(seed, false))
+        .collect();
     assert_eq!(replayed, outcomes);
 }
 
@@ -64,10 +64,7 @@ fn edgar_wins_mana_crypts_first_upkeep_flip() {
 /// only source.
 #[test]
 fn mana_crypt_taps_for_two_colorless_to_pay_a_spell() {
-    use crate::support::{
-        game::five_color_unfunded_setup,
-        play::cast,
-    };
+    use crate::support::{game::five_color_unfunded_setup, play::cast};
     let mut s = five_color_unfunded_setup(&["Mana Crypt", "Pentad Prism"]);
     let crypt = s.force_permanent_on_battlefield(0, "Mana Crypt");
     s.set_player_mana_pool(0, "");

@@ -2621,15 +2621,19 @@ fn red_talismans_add_colorless_without_damage() {
         s.set_player_mana_pool(0, "");
         s.game_mut().scenario_refresh_priority().unwrap();
         {
-        let tap = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| matches!(a, managym::agent::action::Action::TapForMana { .. }))
-            .expect("colorless mana ability is offered");
-        s.step_action(tap);
-    }
-        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("C"), "{name}");
+            let tap = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, managym::agent::action::Action::TapForMana { .. }))
+                .expect("colorless mana ability is offered");
+            s.step_action(tap);
+        }
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            Mana::parse("C"),
+            "{name}"
+        );
         assert_eq!(s.life(0), 20, "{name}");
     }
 }
