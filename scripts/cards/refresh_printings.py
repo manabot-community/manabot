@@ -19,27 +19,22 @@ import subprocess
 import sys
 from tempfile import NamedTemporaryFile
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.card_tests import CARD_ROOT, card_sets
+from scripts.cards import limited_sheets
+from scripts.cards.printing_records import (
+    ORACLE_ID,
+    PRINTINGS_DIR,
+    SET_CODE,
+    write_printing_rows,
+)
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
-
-if __package__:
-    from ..card_tests import CARD_ROOT, is_card_set_file
-    from . import limited_sheets
-    from .printing_records import (
-        ORACLE_ID,
-        PRINTINGS_DIR,
-        SET_CODE,
-        write_printing_rows,
-    )
-else:
-    sys.path.insert(0, str(REPO_ROOT))
-    import limited_sheets
-    from printing_records import ORACLE_ID, PRINTINGS_DIR, SET_CODE, write_printing_rows
-
-    from scripts.card_tests import CARD_ROOT, is_card_set_file
-
 DEFAULT_BULK_URL = "https://api.scryfall.com/bulk-data/default-cards"
 DEFAULT_BULK_CACHE = REPO_ROOT / ".cache/scryfall/default-cards.jsonl.gz"
-CARDS_DATA_DIR = REPO_ROOT / CARD_ROOT / "data"
+CARDS_DIR = REPO_ROOT / CARD_ROOT
 REBUILD_EXTENSION_CMD = "uv run python scripts/build_managym_extension.py"
 
 
@@ -100,9 +95,8 @@ def resolve_bulk(
 
 def authored_scryfall_ids() -> dict[str, str]:
     ids = {}
-    for path in sorted(CARDS_DATA_DIR.glob("*.json")):
-        if not is_card_set_file(path.name):
-            continue
+    for code in card_sets(CARDS_DIR):
+        path = CARDS_DIR / "data" / f"{code}.json"
         try:
             cards = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as error:
@@ -116,7 +110,7 @@ def authored_scryfall_ids() -> dict[str, str]:
                 raise ValueError(f"{path}: invalid scryfall_id for {card['key']}")
             ids[card["key"]] = card["scryfall_id"]
     if not ids:
-        raise ValueError(f"No authored cards in {CARDS_DATA_DIR}")
+        raise ValueError(f"No authored cards in {CARDS_DIR}/data")
     return ids
 
 
@@ -136,6 +130,9 @@ def world_scryfall_ids() -> dict[str, str]:
 
     native = compiled_scryfall_ids(managym.content_pool("world")["definitions"])
     authored = authored_scryfall_ids()
+    if native == authored:
+        return native
+
     missing = sorted(authored.keys() - native.keys())
     extra = sorted(native.keys() - authored.keys())
     changed = [
@@ -152,12 +149,8 @@ def world_scryfall_ids() -> dict[str, str]:
         )
         if items
     ]
-    if problems:
-        detail = "\n".join(problems)
-        raise ValueError(
-            f"Stale native catalog.\n{detail}\nRun {REBUILD_EXTENSION_CMD}"
-        )
-    return native
+    detail = "\n".join(problems)
+    raise ValueError(f"Stale native catalog.\n{detail}\nRun {REBUILD_EXTENSION_CMD}")
 
 
 def refresh(
@@ -173,13 +166,13 @@ def refresh(
         if definitions is None
         else compiled_scryfall_ids(definitions)
     )
-    rows = {}
+    key_by_printing = {}
     for key, printing in ids.items():
-        if printing in rows:
+        if printing in key_by_printing:
             raise ValueError(
-                f"Duplicate scryfall_id {printing}: {rows[printing]}, {key}"
+                f"Duplicate scryfall_id {printing}: {key_by_printing[printing]}, {key}"
             )
-        rows[printing] = key
+        key_by_printing[printing] = key
 
     bulk = resolve_bulk(bulk, refresh_cache=refresh_cache)
     oracle_by_key: dict[str, str] = {}
@@ -201,7 +194,7 @@ def refresh(
         set_code = card["set"]
         printing = card["id"]
         sets_by_oracle[oracle].add(set_code)
-        if (key := rows.get(printing)) is not None:
+        if (key := key_by_printing.get(printing)) is not None:
             oracle_by_key[key] = oracle
         if set_code not in collated and limited_sheets.main_booster(card):
             boosters_by_oracle[oracle].add(set_code)
@@ -216,7 +209,7 @@ def refresh(
                 boosters_by_oracle[oracle].add(sheet.host)
                 found.add(sheet)
 
-    if missing := sorted(set(rows.values()) - oracle_by_key.keys()):
+    if missing := sorted(ids.keys() - oracle_by_key.keys()):
         raise ValueError(f"No Oracle ID in {bulk.name} for {', '.join(missing)}")
     if missing_sheets := sorted(sheet.slug for sheet in set(indexed_sheets) - found):
         raise ValueError(

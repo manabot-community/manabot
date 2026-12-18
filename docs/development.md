@@ -486,18 +486,17 @@ uv run python scripts/cards/refresh_printings.py
 uv run python scripts/refresh_card_fixture.py --bulk .cache/scryfall/default-cards.jsonl.gz
 ```
 
-`refresh_printings.py` checks the compiled native `world` catalog against the
-authored card set files in `managym/cards/data/` (card `key` and `scryfall_id`)
-before downloading `.cache/scryfall/default-cards.jsonl.gz` or modifying
-`managym/cards/src/printings/`. Running it against a missing or stale extension
-(an authored card missing from the extension, an extra compiled card, or a
-changed `scryfall_id`) fails with a `ValueError` listing the mismatched keys and
-`uv run python scripts/build_managym_extension.py`, leaving existing shards
-untouched. When the catalog matches, it downloads
-`.cache/scryfall/default-cards.jsonl.gz` if absent (pass a path explicitly to
-override, or omit `--bulk` on `refresh_card_fixture.py` to fetch live via
-batched Scryfall `/cards/collection`) and writes updated shards. Printing
-records, the Scryfall snapshot and rulings ledgers use per-set files. The
+`refresh_printings.py` compares each card’s `key` and `scryfall_id` in
+`managym/cards/data/` with the compiled `world` catalog. If they differ, it
+reports the affected keys and the rebuild command before downloading bulk
+data or touching the printing shards. A missing extension also stops the
+refresh and prints the rebuild command.
+
+By default the script downloads `.cache/scryfall/default-cards.jsonl.gz` if
+absent. Pass a local path to override it. Omit `--bulk` on
+`refresh_card_fixture.py` to fetch live via batched Scryfall `/cards/collection`.
+
+Printing records, the Scryfall snapshot and rulings ledgers use per-set files. The
 printing refresh appends newly admitted cards. Local `lf sync` union-merges
 additions within a set. GitHub can require that sync when two PRs insert into
 the same gap. Readers accept any line order and reject duplicate keys. Adding

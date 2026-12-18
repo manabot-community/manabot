@@ -858,7 +858,7 @@ def test_refresh_requires_bulk_names_for_released_collation_cards(tmp_path):
 def printing_catalog(tmp_path, monkeypatch):
     data = tmp_path / "data"
     data.mkdir()
-    monkeypatch.setattr(refresh_printings, "CARDS_DATA_DIR", data)
+    monkeypatch.setattr(refresh_printings, "CARDS_DIR", tmp_path)
     for name in ("tokens", "emblems", "meld_results", ".#fin"):
         (data / f"{name}.json").write_text("ignored")
     hero = {"key": "fin.hero", "scryfall_id": identity(11)}
