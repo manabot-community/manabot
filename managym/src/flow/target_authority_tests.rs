@@ -4449,6 +4449,19 @@ fn splice_copy_keeps_each_clause_and_retargets_without_revealing_again() {
     );
     assert_eq!(copy.announced_costs.grants().count(), 0);
     assert_eq!(copy.answers.chosen, [b, creature]);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(&game, viewer);
+        let spells: Vec<_> = view
+            .stack_objects
+            .iter()
+            .filter(|s| !s.spliced_cards.is_empty())
+            .collect();
+        assert_eq!(spells.len(), 2);
+        for spell in spells {
+            assert_eq!(spell.spliced_cards, ["Lightning Bolt"; 2]);
+            assert!(spell.description.is_none());
+        }
+    }
     assert_eq!(
         game.announced_spell(ogre)
             .unwrap()

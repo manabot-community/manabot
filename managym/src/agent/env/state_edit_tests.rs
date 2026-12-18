@@ -444,6 +444,14 @@ fn game_state_edits_clear_pre_edit_decline_suppression_without_reprompting() {
 
 #[test]
 fn splice_policy_cold_replay_preserves_each_cast_decision() {
+    use crate::state::player::ManaPayment;
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        replay_splice(42, payment, false);
+        replay_splice(43, payment, true);
+    }
+}
+
+fn replay_splice(seed: u64, payment: crate::state::player::ManaPayment, reverse: bool) {
     use crate::flow::state_edit::CardDestination;
     use crate::state::player::ManaPayment;
     let journey = "Otherworldly Journey";
@@ -453,7 +461,15 @@ fn splice_policy_cold_replay_preserves_each_cast_decision() {
     let lands = ["Mountain", "Plains", "Swamp"];
     let deck = lands
         .into_iter()
-        .chain([journey, breach, vengeance, legend, "Gray Ogre"])
+        .chain([
+            journey,
+            breach,
+            vengeance,
+            legend,
+            "Gray Ogre",
+            "Fork",
+            "Duress",
+        ])
         .map(|name| (name.to_owned(), 12))
         .collect::<BTreeMap<_, _>>();
     let mut setup = GameSetup::from(
@@ -461,8 +477,8 @@ fn splice_policy_cold_replay_preserves_each_cast_decision() {
             .map(|name| PlayerConfig::new(name, deck.clone()))
             .to_vec(),
     );
-    setup.mana_payment = [ManaPayment::Manual; 2];
-    let mut env = Env::new(42, false, false);
+    setup.mana_payment = [payment; 2];
+    let mut env = Env::new(seed, false, false);
     env.reset(setup).unwrap();
     for _ in 0..8 {
         if env.action_space_kind() == Some(ActionSpaceKind::Priority) {
@@ -520,7 +536,11 @@ fn splice_policy_cold_replay_preserves_each_cast_decision() {
     choose(
         &|game, a| matches!(a, Action::CastSpell {object,..} if game.state[*object].name == journey),
     );
-    for name in [breach, vengeance] {
+    let mut order = [breach, vengeance];
+    if reverse {
+        order.reverse();
+    }
+    for name in order {
         choose(
             &|game, a| matches!(a, Action::SelectCard {object,..} if game.state[*object].name == name),
         );
@@ -528,6 +548,13 @@ fn splice_policy_cold_replay_preserves_each_cast_decision() {
     for _ in 0..2 {
         choose(&|_, a| matches!(a, Action::ChooseTarget { .. }));
     }
-    choose(&|_, a| matches!(a, Action::PayCost { .. }));
+    if payment == ManaPayment::Manual {
+        choose(&|_, a| matches!(a, Action::PayCost { .. }));
+    }
     assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::Priority));
+    let view = crate::agent::observation::Observation::for_player(
+        env.game.as_ref().unwrap(),
+        PlayerId(1 - player),
+    );
+    assert_eq!(view.stack_objects[0].spliced_cards, order);
 }

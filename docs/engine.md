@@ -3395,8 +3395,9 @@ spliced card itself.
 
 Casting Otherworldly Journey (`{1}{W}`, Instant — Arcane) while holding Through
 the Breach (`Splice onto Arcane {2}{R}{R}`) and Goryo's Vengeance (`Splice onto
-Arcane {2}{B}`) with a legendary creature in your graveyard and `{5}{W}{B}{R}{R}`
-available produces one cast spell on the stack:
+Arcane {2}{B}`) produces one spell on the stack. This example assumes a legal
+creature target on the battlefield, a targetable legendary creature card in
+your graveyard, and `{5}{W}{B}{R}{R}` available.
 
 1. **Single cast offer and ordered selection (CR 601.2b, 702.47a).** Priority
    offers `CastSpell` once for Otherworldly Journey — splicing never duplicates

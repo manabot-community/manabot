@@ -938,8 +938,8 @@ The rail flows from the past into the present:
   special permission (such as `flashback`, `foretold`, `escape`, `warp`,
   `evoke`, `harmonize`, `beam me up`, `disturb`, `adventure`, `mayhem`, `dash`,
   `suspend`, `sneak`, or `prepare spell`), plus any spliced card names in
-  resolution order;
-  an ability quotes its whole recorded text ("“Dragon Token — Whenever this
+  resolution order (for example, `spliced Through the Breach → Goryo's Vengeance`).
+  An ability quotes its whole recorded text ("“Dragon Token — Whenever this
   attacks: add one {R}”", in its controller's words, with that controller
   beneath it; hover a cut-off row for all of it) and shows its source while
   that exact object is still visible: on the battlefield, a spell still on the
@@ -948,8 +948,11 @@ The rail flows from the past into the present:
   stack (such as a miracle trigger), which stays there with its own choices. For
   a revealed miracle or a card revealed in hand to splice onto a spell on the
   stack, both seats see the same card’s thumbnail and printed face until the
-  card leaves hand or the spell or trigger leaves the stack. An open or declined
-  reveal creates no trigger and reveals nothing to the opponent.
+  card leaves hand or the original spell or trigger leaves the stack. A spell
+  copy keeps the names without extending the hand reveal. Splice picks stay
+  private until the caster finishes choosing. Declining after a pick reveals
+  the cards already chosen. An open or declined miracle reveal creates no
+  trigger and reveals nothing to the opponent.
   An ability whose source is gone inspects as its kind and text. The recorded
   stack entries alone set the rows and their order. A stack entry an action applies to
   is outlined. A line joins every spell or

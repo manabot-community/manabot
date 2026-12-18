@@ -1352,9 +1352,11 @@ alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 announcement order, deduplicated by value (CR 118.9a, 601.2b). Accepting an
 alternative skips the rest. Printed choices follow in `(tail_choice_rank, slot)`
 order, then Casualty and Conspire, and then Splice choices (CR 702.47a) when
-any eligible card in hand can be spliced onto the spell. `Game::cast_cost_prompt`
-resolves the current index once. Both the policy input and casting use
-`CastCostPrompt::answer` to get the updated choices and next step.
+any eligible card in hand can be spliced onto the spell. For indexed choices,
+`Game::cast_cost_prompt` resolves the current index once. Both the policy input
+and casting use `CastCostPrompt::answer` to get the updated choices and next
+step. Splice uses a separate `PendingChoice::Splice` to collect physical cards
+in resolution order before revealing them together.
 
 `AnnouncedCosts` records printed slots, kinds, counts, and spliced cards
 (`AnnouncedCost::Splice { card, revealed }`) separately from `PaymentReceipt`.
@@ -1369,14 +1371,16 @@ with `revealed: None` (CR 707.10).
 `AlternativeCost` answers `mana()`, `nonmana()`, `condition()`, and
 `keyword()` (matching `PlayCost::nonmana()` for permission-granted alternatives
 such as graveyard sneak), so casting flow never branches on printed keyword
-variants. `Game::spell_cost_branches` compiles every non-mana component —
+variants. `Game::spell_cost_branches` compiles cost components including
 chosen alternative non-mana costs (`PaymentCost::ExileFromHand`,
 `web_slinging_return()`, `sneak_return()`), permission extras, mandatory
 `AdditionalCost::Pay`, announced printed additional costs iterated from
 `AnnouncedCosts::printed()`, matched `CostGrant` entries for casualty and
-conspire, and spliced `PaymentCost`s from `AnnouncedCosts::spliced()` — through
-`CostComponent::resolving_toward`, keeping a single branch when no `AnyOf`
-component is present and avoiding allocations on plain spells.
+conspire, and splice costs. For each entry in `AnnouncedCosts::spliced()`,
+the engine reads the first functioning splice ability on that hand object
+and applies `CostComponent::for_cast` to its `PaymentCost` before payment can
+move the card. Plain spells allocate nothing here. Costs without `AnyOf`
+use a single branch.
 Card JSON `Condition::Kicked` and observation `kicked` fields use
 `AnnouncedCosts::has_optional_additional_cost()` for Kicker, Entwine, Optional,
 Bargain and Gift. Keyword alternatives record their `PlayKeyword` on the payment
