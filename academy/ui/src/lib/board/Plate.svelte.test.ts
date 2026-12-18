@@ -28,11 +28,29 @@ it('reads each active player effect visibly and in the target name', () => {
     .toContain('aria-label="You, 20 life"');
 });
 
+it('renders repeated UnlimitedLandPlays grants once without a stack count', () => {
+  const status = 'May play any number of lands each turn';
+  const grant = { modification: 'UnlimitedLandPlays', duration: 'EndOfTurn' };
+  const player: PlayerState = {
+    id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
+    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+    effects: [{ ...grant, timestamp: 1 }, { ...grant, timestamp: 2 }],
+  };
+  const { body } = render(Plate, {
+    props: {
+      player, name: 'You', caption: null, offers: [], live: true, side: 'you' as const,
+      onactivate: () => {}, onzone: () => {},
+    },
+  });
+  expect(body.match(new RegExp(`>${status}<\\/span>`, 'g'))).toHaveLength(1);
+  expect(body).not.toContain(`${status} ×2`);
+  expect(body).toContain(`aria-label="You, 20 life, ${status}"`);
+});
+
 it.each([
   ['NextSpellCost', 'the next spell costs {1} less', 'the next spell costs {1} less'],
   ['ModifyDamage', 'Prevent the next damage', 'Prevent the next damage'],
   ['AdditionalLandPlay', undefined, 'May play an additional land each turn'],
-  ['UnlimitedLandPlays', undefined, 'May play any number of lands each turn'],
 ] as const)('counts stacked %s effects visibly and in the target name', (modification, description, status) => {
   const grant = { modification, duration: 'EndOfTurn', description };
   const player: PlayerState = {
