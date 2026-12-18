@@ -162,6 +162,40 @@
     "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)"
   },
   {
+    "key": "kld.cataclysmic_gearhulk",
+    "scryfall_id": "7b10947b-c276-41c4-b72c-efcddd94d13b",
+    "name": "Cataclysmic Gearhulk",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+              },
+              "own": true,
+              "chooser": "EachPlayer",
+              "min": 1,
+              "max": 1,
+              "card_types": ["Artifact", "Creature", "Enchantment", "Planeswalker"],
+              "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Unselected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhen this creature enters, each player chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest."
+  },
+  {
     "key": "kld.chandra_torch_of_defiance",
     "scryfall_id": "ff8086cd-b868-4f4e-823e-2635ad7ebc07",
     "name": "Chandra, Torch of Defiance",
@@ -228,6 +262,57 @@
       }
     ],
     "text_box": "Flying\nWhen this creature enters, you gain 2 life and draw two cards."
+  },
+  {
+    "key": "kld.combustible_gearhulk",
+    "scryfall_id": "e0f43147-4552-48fd-be0a-0629b9a0ad69",
+    "name": "Combustible Gearhulk",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["first_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {
+                      "effect": "ChooseOne",
+                      "options": [
+                        [{"effect": "DrawCards", "who": "ResolvingController", "count": 3}],
+                        [
+                          {"effect": "MillCards", "player": "ResolvingController", "count": 3},
+                          {
+                            "effect": "DealDamage",
+                            "amount": {
+                              "value": "Property",
+                              "of": "CardsThisWay",
+                              "property": "ManaValue"
+                            },
+                            "what": {"Players": "You"}
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "First strike\nWhen this creature enters, target opponent may have you draw three cards. If the player doesn't, you mill three cards, then this creature deals damage to that player equal to the total mana value of those cards."
   },
   {
     "key": "kld.concealed_courtyard",

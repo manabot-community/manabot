@@ -105,5 +105,26 @@
       }
     ],
     "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nReturn X target creature cards with mana value 2 or less from your graveyard to the battlefield."
+  },
+  {
+    "key": "m15.stoke_the_flames",
+    "scryfall_id": "1d94c000-52e0-4215-83af-6351dc43e636",
+    "name": "Stoke the Flames",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Instant"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nStoke the Flames deals 4 damage to any target."
   }
 ]

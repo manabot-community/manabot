@@ -1255,6 +1255,33 @@ impl CoupledSearch<'_, '_> {
             && self.prefix_taps.is_none()
             && self.payment.can_pay_life_to_add_mana(obligations)
             && game.life_to_mana_permission(player).is_some();
+        // CR 605.3b. With an empty pool a chain of upfront fees needs
+        // a first producer. No activation has resolved yet, so only the
+        // price of starting matters, irrespective of eventual output.
+        if funding && pool.total() == 0 && !life_to_mana {
+            let board = game.layer_board();
+            if board.play_rules[player.0]
+                .activation_cost_modifiers
+                .is_empty()
+                && model.sources.iter().all(|source| {
+                    source.fixed.is_none()
+                        && source.abilities.iter().all(|ability| {
+                            let ManaActivationKind::Activated(index) = ability.kind else {
+                                return false;
+                            };
+                            let definition =
+                                &board.view(source.permanent).activated_abilities[index];
+                            ability.cost.generic_requirement() > 0
+                                && ability.chosen.is_none()
+                                && definition.cost_modifications.is_empty()
+                                && !definition.restrictions.power_up
+                                && !definition.waterbend
+                        })
+                })
+            {
+                return None;
+            }
+        }
         let loses_rules = model
             .sources
             .iter()

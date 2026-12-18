@@ -663,6 +663,25 @@ impl Game {
             })
     }
 
+    /// The mana paid to plot `object` from hand: increases, then generic-only
+    /// reductions (CR 601.2f, 118.7b, 702.170a).
+    pub(crate) fn plot_cost(&self, player: PlayerId, object: ObjectId) -> Option<ManaCost> {
+        let cost = self.state.object(object).ok()?.plot()?;
+        let board = self.layer_board();
+        let prices = board.play_rules[player.0]
+            .plot_cost_modifiers
+            .iter()
+            .filter(|source| {
+                self.modifier_condition(&source.modifier, source.controller, Some(source.object))
+            })
+            .filter_map(|source| {
+                activation_price(&source.modifier.change, |value| {
+                    self.bound_value(value, source.controller, Some(source.object), None)
+                })
+            });
+        Some(apply_activation_prices(cost.clone(), prices))
+    }
+
     pub(super) fn price_card_activation_cost(
         &self,
         player: PlayerId,
@@ -740,7 +759,7 @@ impl Game {
                     CostSubject::ThisActivated { ability: kind } => {
                         source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
                     }
-                    CostSubject::This | CostSubject::Spells { .. } => false,
+                    CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => false,
                 };
                 if !subject
                     || !self.modifier_condition(modifier, source.controller, Some(source.object))
@@ -826,7 +845,7 @@ impl Game {
             CostSubject::ThisActivated { ability: kind } => {
                 source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
             }
-            CostSubject::This | CostSubject::Spells { .. } => false,
+            CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => false,
         };
         subject
             && source

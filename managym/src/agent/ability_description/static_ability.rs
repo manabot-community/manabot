@@ -584,6 +584,7 @@ fn static_cost_description(modifier: &CostModification) -> String {
         Some(ActivatedKind::Equip) => "equip ",
         Some(ActivatedKind::PowerUp) => "power-up ",
         Some(ActivatedKind::Exhaust) => "exhaust ",
+        Some(ActivatedKind::Boast) => "boast ",
     };
     let actor = actor_noun(*who);
     let (subject, costs, verb) = match subject {
@@ -628,6 +629,11 @@ fn static_cost_description(modifier: &CostModification) -> String {
                 "activated",
             )
         }
+        CostSubject::Plot => (
+            format!("plotting cards from {} hand", actor_possessive(*who)),
+            "costs",
+            "plotted",
+        ),
         CostSubject::ThisActivated { ability } => (
             format!("this permanent's {}abilities", activated(ability)),
             "cost",

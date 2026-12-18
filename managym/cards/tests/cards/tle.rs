@@ -1586,3 +1586,258 @@ fn tle_wan_shi_tong_ignores_scry() {
     }
     assert_eq!(spirit_tokens(&s), 0);
 }
+
+mod smellerbee {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::keywords,
+    };
+    use managym::state::card::Keyword;
+
+    #[test]
+    fn other_creatures_have_haste_but_smellerbee_does_not() {
+        let mut s = combat_priority_setup(&["Smellerbee, Rebel Fighter", "Gray Ogre"]);
+        let bee = s.force_permanent_on_battlefield(0, "Smellerbee, Rebel Fighter");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert!(keywords(&s, ogre).has(Keyword::Haste));
+        assert!(!keywords(&s, bee).has(Keyword::Haste));
+    }
+
+    fn attacking_with_ogre(hand_cards: usize) -> crate::support::game::Scenario {
+        use crate::support::{
+            game::{clear_hand, force_new_card_in_hand},
+            play::{attack_with_group, pass_until},
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let mut s =
+            combat_priority_setup(&["Smellerbee, Rebel Fighter", "Gray Ogre", "Hill Giant"]);
+        let bee = s.force_permanent_on_battlefield(0, "Smellerbee, Rebel Fighter");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, bee);
+        clear_hand(&mut s, 0);
+        for _ in 0..hand_cards {
+            force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        }
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[bee, ogre]);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        s
+    }
+
+    /// Discarding the hand draws one card per attacking creature (Smellerbee
+    /// and Gray Ogre), whatever the hand held.
+    #[test]
+    fn attacking_may_discard_the_hand_to_draw_per_attacker() {
+        use crate::support::{
+            inspect::hand,
+            play::{choose_mode, settle},
+        };
+        use managym::state::zone::ZoneType;
+        let mut s = attacking_with_ogre(3);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+    }
+
+    /// With an empty hand the discard still happens (as nothing), so the
+    /// attackers still draw.
+    #[test]
+    fn an_empty_hand_can_still_be_discarded_to_draw() {
+        use crate::support::{
+            inspect::hand,
+            play::{choose_mode, settle},
+        };
+        let mut s = attacking_with_ogre(0);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+    }
+
+    #[test]
+    fn declining_keeps_the_hand() {
+        use crate::support::{
+            inspect::hand,
+            play::{choose_mode, settle},
+        };
+        let mut s = attacking_with_ogre(3);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 3);
+    }
+}
+
+mod cracked_earth_technique {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, pass_until, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, target::Target},
+    };
+
+    fn cast_on(
+        first: usize,
+        second: usize,
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::PermanentId>,
+        i32,
+    ) {
+        let mut s = five_color_setup(&["Cracked Earth Technique"]);
+        let lands = vec![
+            s.force_permanent_on_battlefield(0, "Forest"),
+            s.force_permanent_on_battlefield(0, "Mountain"),
+        ];
+        let life = s.game().state.players[0].life;
+        cast(&mut s, "Cracked Earth Technique");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(lands[first])));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(lands[second])));
+        settle(&mut s);
+        (s, lands, life)
+    }
+
+    #[test]
+    fn two_different_lands_each_get_three_counters() {
+        let (s, lands, life) = cast_on(0, 1);
+        assert_eq!(counters_of(&s, lands[0], CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(counters_of(&s, lands[1], CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(s.game().state.players[0].life, life + 3);
+    }
+
+    #[test]
+    fn the_same_land_can_be_earthbent_twice() {
+        let (s, lands, _) = cast_on(0, 0);
+        assert_eq!(counters_of(&s, lands[0], CounterKind::PlusOnePlusOne), 6);
+        assert_eq!(counters_of(&s, lands[1], CounterKind::PlusOnePlusOne), 0);
+    }
+}
+
+mod water_whip_and_whirlwind_technique {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup},
+        inspect::{card_of, hand, library, zone_of},
+        play::{cast, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn water_whip_waterbends_five_then_bounces_and_draws() {
+        let mut s = five_color_setup(&["Water Whip", "Gray Ogre", "Hill Giant"]);
+        for _ in 0..5 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let victim_card = card_of(&s, victim);
+        let cards = hand(&s, 0).len();
+        cast(&mut s, "Water Whip");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Hand));
+        assert_eq!(hand(&s, 0).len(), cards + 2);
+    }
+
+    #[test]
+    fn whirlwind_technique_draws_two_and_discards_one() {
+        let mut s = five_color_setup(&["Whirlwind Technique"]);
+        cast(&mut s, "Whirlwind Technique");
+        let library_size = library(&s, 0).len();
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), library_size - 2);
+    }
+
+    /// Airbend exiles up to two target creatures; their owner may then cast
+    /// each from exile for {2} (and no less).
+    #[test]
+    fn whirlwind_technique_airbends_two_creatures_castable_for_two() {
+        use crate::support::play::castable_with_pool;
+        let mut s = five_color_setup(&["Whirlwind Technique", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre_card = card_of(&s, ogre);
+        let giant_card = card_of(&s, giant);
+        cast(&mut s, "Whirlwind Technique");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        loop {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            let i = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| {
+                    matches!(
+                        a,
+                        Action::SelectCard { .. }
+                            | Action::ChooseTarget { .. }
+                            | Action::PassPriority { .. }
+                            | Action::Decline { .. }
+                    )
+                })
+                .unwrap_or(0);
+            s.step_action(i);
+        }
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "");
+        assert!(!castable_with_pool(&mut s, "1", ogre_card));
+        assert!(castable_with_pool(&mut s, "2", ogre_card));
+        // The Giant's owner is the opponent, so the caster cannot cast it.
+        assert!(!castable_with_pool(&mut s, "2", giant_card));
+    }
+
+    #[test]
+    fn water_whip_needs_five_untapped_helpers_when_unfunded() {
+        let mut s = five_color_unfunded_setup(&["Water Whip", "Gray Ogre", "Hill Giant"]);
+        let mut ogres: Vec<_> = (0..4)
+            .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+            .collect();
+        ogres.push(s.force_permanent_on_battlefield(0, "Hill Giant"));
+        let distinct: std::collections::BTreeSet<_> = ogres.iter().collect();
+        assert_eq!(distinct.len(), 5);
+        for ogre in &ogres {
+            crate::support::game::clear_summoning_sickness(&mut s, *ogre);
+        }
+        s.set_player_mana_pool(0, "UU");
+        cast(&mut s, "Water Whip");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        pass_until(&mut s, ActionSpaceKind::Waterbend);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Waterbend);
+        let mut taps = 0;
+        while s.action_space().kind == ActionSpaceKind::Waterbend {
+            assert!(!s
+                .action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::PayCost { .. })));
+            choose(&mut s, |a| matches!(a, Action::WaterbendTap { .. }));
+            taps += 1;
+        }
+        assert_eq!(taps, 5);
+        assert!(ogres
+            .iter()
+            .all(|o| crate::support::inspect::tapped(&s, *o)));
+    }
+}

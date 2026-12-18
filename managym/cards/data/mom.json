@@ -265,6 +265,26 @@
     "text_box": "If one or more +1/+1 counters would be put on an artifact or creature you control, that many plus one +1/+1 counters are put on it instead.\n{1}{G}, {T}: Put a +1/+1 counter on target artifact or creature you control. Activate only as a sorcery.\nCycling {2} ({2}, Discard this card: Draw a card.)"
   },
   {
+    "key": "mom.pile_on",
+    "scryfall_id": "492e9369-0ca3-4c31-b747-75d615daf6e4",
+    "name": "Pile On",
+    "mana_cost": "{3}{B}",
+    "types": ["Instant"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      },
+      {"effect": "Surveil", "count": 2}
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDestroy target creature or planeswalker. Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
     "key": "mom.sunfall",
     "scryfall_id": "32e29c7d-ed4b-4eff-b3c2-d99e5b63ef8d",
     "name": "Sunfall",

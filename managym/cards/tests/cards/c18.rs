@@ -288,3 +288,36 @@ fn yuriko_ninjutsu_does_not_trigger_attack_abilities() {
         "no second attack trigger"
     );
 }
+
+mod retrofitter_foundry {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, settle},
+    };
+
+    fn count(s: &crate::support::game::Scenario, name: &str) -> usize {
+        s.battlefield_permanents_named(0, name).len()
+    }
+
+    #[test]
+    fn it_chains_servo_into_thopter_into_construct() {
+        let mut s = five_color_setup(&["Retrofitter Foundry"]);
+        let foundry = s.force_permanent_on_battlefield(0, "Retrofitter Foundry");
+        clear_summoning_sickness(&mut s, foundry);
+        activate(&mut s, foundry, 1);
+        settle(&mut s);
+        assert_eq!(count(&s, "Servo Token"), 1);
+        activate(&mut s, foundry, 0);
+        settle(&mut s);
+        activate(&mut s, foundry, 2);
+        settle(&mut s);
+        assert_eq!(count(&s, "Servo Token"), 0);
+        assert_eq!(count(&s, "Thopter Token"), 1);
+        activate(&mut s, foundry, 0);
+        settle(&mut s);
+        activate(&mut s, foundry, 3);
+        settle(&mut s);
+        assert_eq!(count(&s, "Thopter Token"), 0);
+        assert_eq!(count(&s, "Construct Token"), 1);
+    }
+}

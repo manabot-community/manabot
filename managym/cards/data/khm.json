@@ -25,6 +25,52 @@
     "text_box": "{T}: Target creature gains haste until end of turn. (It can attack and {T} this turn.)"
   },
   {
+    "key": "khm.dragonkin_berserker",
+    "scryfall_id": "e7f22fe4-2390-4c3d-8b5e-0cf398d97f6a",
+    "name": "Dragonkin Berserker",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Berserker"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["first_strike"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}{R}",
+        "restrictions": {
+          "condition": {"if": "SourceMatches", "attacked_this_turn": true},
+          "once_each_turn": true,
+          "boast": true
+        },
+        "effects": [{"effect": "CreateToken", "token": "token.dragon_5_5_r_flying", "count": 1}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Activated", "ability": "Boast"},
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Dragon"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "First strike\nBoast abilities you activate cost {1} less to activate for each Dragon you control.\nBoast — {4}{R}: Create a 5/5 red Dragon creature token with flying. (Activate only if this creature attacked this turn and only once each turn.)"
+  },
+  {
     "key": "khm.dwarven_reinforcements",
     "scryfall_id": "40bcc7cb-65dd-4bc6-8606-a162fa6c65f7",
     "name": "Dwarven Reinforcements",
@@ -645,7 +691,8 @@
         "mana_cost": "{1}{B}",
         "restrictions": {
           "condition": {"if": "SourceMatches", "attacked_this_turn": true},
-          "once_each_turn": true
+          "once_each_turn": true,
+          "boast": true
         },
         "effects": [
           {

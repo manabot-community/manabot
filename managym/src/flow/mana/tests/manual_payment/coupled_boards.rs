@@ -607,6 +607,53 @@ fn coupled_counted_tap_reads_counters_removed_by_mana() {
 }
 
 #[test]
+fn foundry_cannot_start_a_chain_of_paid_filters_without_mana() {
+    let mut game = payment_game(
+        351,
+        [
+            ("Forest", 33),
+            ("Retrofitter Foundry", 1),
+            ("Chromatic Star", 1),
+            ("Wizard's Rockets", 1),
+            ("Three Tree Mascot", 4),
+        ],
+    );
+    game.keep_opening_hands();
+    let foundry = put(&mut game, "Retrofitter Foundry");
+    put(&mut game, "Chromatic Star");
+    let rockets = put(&mut game, "Wizard's Rockets");
+    for _ in 0..4 {
+        put(&mut game, "Three Tree Mascot");
+    }
+    // Each Mascot is both a Servo and a filter. Reserving the sacrifice
+    // still permits mana abilities, but none can produce the first unit.
+    let ability = game.characteristics(foundry).activated_abilities[2].clone();
+    let payable = |game: &Game| {
+        game.activation_payable(
+            PAYER,
+            crate::flow::game::ActivationSource::Permanent(foundry),
+            2,
+            &ability,
+            0,
+        )
+    };
+    assert!(!payable(&game));
+
+    // Isolate one nested fee from the outer sacrifice and X choices.
+    // Its reserved sources alone suffice to reject it.
+    let mut fee = game.fork_unobserved();
+    fee.begin_mana_activation(PAYER, rockets, 0);
+    fee.payment_cache.borrow_mut().coupled = Default::default();
+    assert!(!fee.can_announce_mana_x(PAYER, 1));
+    let models = fee.payment_cache.borrow().coupled.source_models;
+    assert!(models <= 1, "{models} source models");
+
+    put(&mut game, "Forest");
+    assert!(payable(&game));
+    assert!(game.can_pay_with_mana_abilities(PAYER, &ManaCost::parse("U"), None));
+}
+
+#[test]
 fn coupled_fee_discount_reads_counters_removed_by_another_activation() {
     for (tap_source, life_cost) in [(true, 0), (false, 0), (false, 1)] {
         check_counter_discount(tap_source, life_cost);

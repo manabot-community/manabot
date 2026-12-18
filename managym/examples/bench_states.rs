@@ -3131,12 +3131,16 @@ fn run(
         {
             continue;
         }
+        let selection = elemental_selection::STATES
+            .iter()
+            .any(|s| s.name == recipe.state);
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
             ("taste-exile" | "jar-hands", "settled")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
+            || selection
             || matches!(
                 recipe.state.as_str(),
                 "trawler-triggers" | "valiant-history"
@@ -3414,7 +3418,10 @@ fn run(
                         scores: scores.scores,
                     }
                 }
-                "step:choice" if recipe.state == "relic-charges" && checkpoint == "colors" => {
+                "step:choice"
+                    if matches!(recipe.state.as_str(), "relic-charges" | "rockets-split")
+                        && checkpoint == "colors" =>
+                {
                     for _ in 0..recipe.size {
                         env.step(0).unwrap();
                     }

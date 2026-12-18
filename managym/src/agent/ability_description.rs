@@ -5256,11 +5256,13 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         any_player_may_activate,
         exhaust,
         power_up,
+        boast,
     } = restrictions;
 
     let prefix: String = [
         (*exhaust, "Exhaust — "),
         (*power_up, "Power-up — "),
+        (*boast, "Boast — "),
         (*equip, "Equip — "),
         (*cycling, "Cycling — "),
         (*ninjutsu, "Ninjutsu — "),
@@ -7600,6 +7602,10 @@ fn creature_rule_description(rule: crate::state::card::CreatureRule, singular: b
         CreatureRule::CrewSaddlePowerBonus(bonus) => format!(
             "{} Mounts and {} Vehicles as though power were {bonus} greater",
             verb("saddles", "saddle"),
+            verb("crews", "crew")
+        ),
+        CreatureRule::CrewPowerBonus(bonus) => format!(
+            "{} Vehicles as though power were {bonus} greater",
             verb("crews", "crew")
         ),
     }
