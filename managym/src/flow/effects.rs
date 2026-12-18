@@ -17,7 +17,7 @@
 
 use crate::{
     experience::PresentationRule,
-    flow::{game::Game, resolution::TargetingSource},
+    flow::{game::Game, resolution::TargetingSource, turn::NextTurn},
     state::{
         ability::DamageKind,
         card::{
@@ -585,10 +585,44 @@ impl Game {
             .sum()
     }
 
-    pub(super) fn spend_turn_skip_record(&mut self, player: PlayerId, timestamp: Timestamp) {
+    /// Records without an object cannot identify a replacement choice. Apply
+    /// the narrower skip first so a general skip survives an extra turn.
+    pub(super) fn sourceless_turn_skip(&self, next: NextTurn) -> Option<Timestamp> {
+        let find = |what| {
+            self.state.effects.iter().find_map(|record| {
+                (record.source_object.is_none() && held_skip(record, next.player, what))
+                    .then_some(record.timestamp)
+            })
+        };
+        if next.extra {
+            if let Some(timestamp) = find(Skipped::ExtraTurn) {
+                return Some(timestamp);
+            }
+        }
+        find(Skipped::Turn)
+    }
+
+    pub(super) fn spend_turn_skip_record(&mut self, next: NextTurn, timestamp: Timestamp) {
+        // A single resolution can give both players records with the same timestamp.
         self.state.effects.retain(|record| {
-            record.timestamp != timestamp || !held_skip(record, player, Skipped::Turn)
+            record.timestamp != timestamp
+                || !matches!(&record.modification, Modification::Replacement(effect)
+                    if (0..2).map(PlayerId).any(|you|
+                        record.affects_player(you) && next.skipped_by(you, effect)))
         });
+    }
+
+    pub(super) fn has_turn_skip_choice(&self) -> bool {
+        self.state.effects.iter().any(|record| {
+            matches!(
+                &record.modification,
+                Modification::Replacement(effect) if matches!(
+                    effect.as_ref(),
+                    ReplacementEffect::Skip { what: Skipped::Turn, optional, then, .. }
+                        if *optional || !then.is_empty()
+                )
+            )
+        })
     }
 
     /// End one record for each turn `player` skipped, oldest first.

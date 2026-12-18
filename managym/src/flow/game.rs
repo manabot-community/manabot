@@ -33,7 +33,7 @@ use crate::{
         statics::DerivedCache,
         targeting::TargetAnnouncement,
         trigger::{DelayedTrigger, ExileLink, PendingTrigger, TriggerPlacement},
-        turn::{DamageHistory, TurnSkips, TurnState},
+        turn::{DamageHistory, TurnState},
     },
     state::{
         card::{AbilityGrant, ActivatedAbilityDefinition, CardDefId, EffectiveActivation},
@@ -1790,12 +1790,12 @@ impl TrackedState {
 
     /// Advance to the next step; a new turn changes the active player and
     /// resets the turn histories conditions read.
-    pub(super) fn advance_step_from(&mut self, step: usize, skips: &mut TurnSkips) {
+    pub(super) fn advance_step_from(&mut self, step: usize) {
         self.note_turn_write(|reads| reads.step);
         self.revisions.speed_and_step += 1;
         let turn_number = self.state.turn.turn_number;
         self.state.turn.current_step = step;
-        self.state.turn.advance_step_skipping(skips);
+        self.state.turn.advance_step();
         if self.state.turn.turn_number != turn_number {
             self.stable_sba = None;
             // Rollover resets every ThisTurn fact and shifts LastTurn, so it
@@ -2186,9 +2186,16 @@ impl TrackedState {
         *self.state.turn.additional_steps_mut(step) += 1;
     }
 
-    pub(super) fn pop_extra_turn(&mut self) {
+    pub(super) fn end_cleanup_control_interval(&mut self) {
         self.note_turn_or_stack_write();
-        self.state.turn.extra_turns.pop();
+        self.state
+            .turn
+            .end_control_interval(crate::flow::turn::StepKind::Cleanup);
+    }
+
+    pub(super) fn skip_next_turn(&mut self) -> crate::flow::turn::NextTurn {
+        self.note_turn_or_stack_write();
+        self.state.turn.skip_next_turn()
     }
 
     pub(crate) fn push_extra_turn(&mut self, turn: crate::flow::turn::ExtraTurn) {
@@ -2199,6 +2206,23 @@ impl TrackedState {
     pub(crate) fn push_player_control(&mut self, control: crate::flow::turn::PlayerControl) {
         self.note_turn_or_stack_write();
         self.state.turn.player_controls.push(control);
+    }
+
+    pub(super) fn queue_skipped_turn_action(&mut self, action: super::turn::SkippedTurnAction) {
+        self.note_turn_or_stack_write();
+        self.state
+            .turn
+            .skipped_turn_actions
+            .get_or_insert_with(Default::default)
+            .push(action);
+    }
+
+    pub(super) fn take_skipped_turn_actions(
+        &mut self,
+    ) -> Option<Box<Vec<super::turn::SkippedTurnAction>>> {
+        self.state.turn.skipped_turn_actions.as_ref()?;
+        self.note_turn_or_stack_write();
+        self.state.turn.skipped_turn_actions.take()
     }
 
     pub(crate) fn take_turn_beginning(&mut self) -> Option<Box<crate::flow::turn::ExtraTurn>> {

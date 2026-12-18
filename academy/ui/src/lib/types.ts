@@ -530,7 +530,14 @@ export interface CombatView {
   after_main?: boolean;
 }
 
+export interface SkippedTurnActionView {
+  player_index: number;
+  source_id: number;
+  description: string;
+}
+
 export interface ScheduleView {
+  skipped_turn_actions?: SkippedTurnActionView[];
   extra_turns: number[];
   resume_with?: number;
   current_combat?: CombatView;

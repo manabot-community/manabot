@@ -4295,7 +4295,7 @@ mod cache_tests {
         let soldier = game.create_token("token.soldier", next).unwrap();
         let rollover = |game: &mut Game| {
             let step = game.state.turn.current_step;
-            game.state.advance_step_from(step, &mut Default::default());
+            game.state.advance_step_from(step);
             assert_eq!(game.active_player(), next);
         };
         let threshold = game.state.turn.own_turn_round(next.0) as i32 + 1;
@@ -4367,7 +4367,7 @@ mod cache_tests {
             fork.state.start_cleanup();
             assert_eq!(fork.characteristics(soldier).power, 3);
             let step = fork.state.turn.current_step;
-            fork.state.advance_step_from(step, &mut Default::default());
+            fork.state.advance_step_from(step);
             assert_eq!(fork.characteristics(soldier).power, 2);
         }
     }
@@ -4580,7 +4580,7 @@ mod cache_tests {
             2,
         );
         assert_eq!(game.characteristics(id).pt(), (2, 2));
-        game.state.advance_step_from(0, &mut Default::default());
+        game.state.advance_step_from(0);
         assert_eq!(
             game.state.turn.current_step_kind(),
             StepKind::BeginningOfCombat
@@ -4595,7 +4595,7 @@ mod cache_tests {
         assert!(game.state.combat.is_none());
         assert_warm(&game);
         let end = crate::flow::turn::PHASE_STEPS[PhaseKind::Combat as usize].len() - 1;
-        game.state.advance_step_from(end, &mut Default::default());
+        game.state.advance_step_from(end);
         assert_eq!(
             game.state.turn.current_step_kind(),
             StepKind::PostcombatMain

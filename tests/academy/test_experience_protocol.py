@@ -38,6 +38,7 @@ STRUCT_MODELS = (
     "DeckNames",
     "ExperienceFrame",
     "ScheduleView",
+    "SkippedTurnActionView",
     "CombatView",
     "DecisionContextView",
     "RetargetView",
@@ -377,6 +378,13 @@ def test_optional_fields_may_be_absent_or_round_trip_when_present():
     agent["turn_history"] = {"exhaust_abilities_activated": 1}
     agent["spells_cast_last_turn"] = 2
     frame["projection"]["turn"]["last_turn_player_id"] = 0
+    frame["projection"]["schedule"] = {
+        "extra_turns": [],
+        "additional_combats": [],
+        "skipped_turn_actions": [
+            {"player_index": 1, "source_id": 32, "description": "Untap this artifact"}
+        ],
+    }
 
     enriched["recovery"]["presentation_tail"][0]["labels"] = {
         "objects": {"31:0": "Lightning Bolt", "32:1": "Chameleon, Master of Disguise"},

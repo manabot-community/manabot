@@ -15,8 +15,8 @@ use crate::{
     },
 };
 
-fn necrodominance_game() -> Game {
-    let deck = BTreeMap::from([("Necrodominance".to_string(), 4), ("Swamp".to_string(), 36)]);
+fn game_with(card: &str) -> Game {
+    let deck = BTreeMap::from([(card.to_string(), 4), ("Swamp".to_string(), 36)]);
     let mut game = Game::new(
         vec![
             PlayerConfig::new("p0", deck.clone()),
@@ -26,6 +26,11 @@ fn necrodominance_game() -> Game {
         false,
     );
     game.keep_opening_hands();
+    game
+}
+
+fn necrodominance_game() -> Game {
+    let mut game = game_with("Necrodominance");
     game.scenario_force_battlefield(PlayerId(0), "Necrodominance", true)
         .unwrap();
     game
@@ -84,6 +89,8 @@ fn passing_in_the_main_phase_leads_past_skipped_combat() {
         PlayerId(0),
         [Affected::Player(PlayerId(0))],
         Modification::replacement(ReplacementEffect::Skip {
+            optional: false,
+            then: Vec::new(),
             who: Actor::You,
             what: Skipped::CombatPhases,
         }),
@@ -165,9 +172,13 @@ fn the_starting_player_skips_the_first_draw_step_from_either_seat() {
 }
 
 #[test]
-fn sourceless_skips_consume_the_extra_turn_and_leave_the_next_turn_skip() {
-    let mut game = necrodominance_game();
+fn sourceless_skips_cover_the_extra_and_ordinary_turn_with_a_tapped_vault() {
     let player = PlayerId(1);
+    let mut game = game_with("Time Vault");
+    let vault = game
+        .scenario_force_battlefield(player, "Time Vault", true)
+        .unwrap();
+    game.state.permanents[vault].as_mut().unwrap().tapped = true;
     for what in [Skipped::Turn, Skipped::ExtraTurn] {
         game.apply_continuous(
             None,
@@ -176,6 +187,8 @@ fn sourceless_skips_consume_the_extra_turn_and_leave_the_next_turn_skip() {
             Modification::replacement(ReplacementEffect::Skip {
                 who: Actor::You,
                 what,
+                optional: false,
+                then: Vec::new(),
             }),
             EffectDuration::Indefinite,
         );
@@ -184,8 +197,23 @@ fn sourceless_skips_consume_the_extra_turn_and_leave_the_next_turn_skip() {
         .turn
         .extra_turns
         .push(crate::flow::turn::ExtraTurn::plain(player));
-    pass_until(&mut game, |game| game.state.turn.turn_number > 1);
+    for _ in 0..32 {
+        if game.state.turn.turn_number > 1 {
+            break;
+        }
+        let pass = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PassPriority { .. }))
+            .unwrap();
+        game.step(pass).unwrap();
+    }
+    assert_eq!(game.state.turn.turn_number, 2);
     assert_eq!(game.active_player(), PlayerId(0));
     assert!(game.state.turn.extra_turns.is_empty());
     assert_eq!(game.turn_skip_records(player), 0);
+    assert!(!game.record_skips(player, Skipped::ExtraTurn));
+    assert!(game.state.permanents[vault].as_ref().unwrap().tapped);
 }

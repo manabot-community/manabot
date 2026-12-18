@@ -252,6 +252,7 @@ describe('experience protocol v1 conformance', () => {
       DeckNames: 'DeckNames',
       ExperienceFrame: 'ExperienceFrame',
       ScheduleView: 'ScheduleView',
+      SkippedTurnActionView: 'SkippedTurnActionView',
       CombatView: 'CombatView',
       InteractionOffer: 'InteractionOffer',
       DecisionContextView: 'DecisionContextView',

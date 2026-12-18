@@ -3911,6 +3911,12 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "skipped_turn_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkippedTurnActionView"
+          }
         }
       },
       "additionalProperties": false,
@@ -3950,6 +3956,31 @@
         "owner_id",
         "registry_key",
         "name"
+      ]
+    },
+    "SkippedTurnActionView": {
+      "description": "Public action due at the start of the next turn that occurs (CR 614.10b).",
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "player_index": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "source_id": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "player_index",
+        "source_id",
+        "description"
       ]
     },
     "StackEntryView": {

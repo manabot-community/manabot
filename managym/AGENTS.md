@@ -11,23 +11,23 @@
 ## Decisions, replay, and observations
 
 - Return broken runtime invariants as `Result<_, AgentError>` (optional `debug_assert!`), never `expect`/`panic!`.
-- `active_player` is turn owner; `Decision`/`Action.player()` is rules owner; `ActionSpace.player` (set in `publish_action_space`) is chooser — read it directly, never remap.
+- `active_player` is turn owner; `Decision`/`Action.player()` is rules owner; `ActionSpace.player` (`publish_action_space`) is chooser — read it directly, never remap.
 - Give fixtures distinguishable choices (trivial skipping folds single offers); use `combat_priority_setup` for combat priority.
 - Inside `ForPlayer`, the resolving spell/ability keeps its controller across nested choices; discard replacements check that controller, incl. resolution-paid discards.
 - Prefer `decision`/`decision_group` over `offer` in core engine code; when changing declaration offers, test a recorded object-bound `Command` across cold snapshot restore.
-- Snapshot setup/object changes must pass a real `main` replay with actions: migrate on read only if `state_digest` holds (no second live path or weakened digests); else fail closed and document it.
+- Snapshot/object changes must pass a real `main` replay with actions: migrate on read only if `state_digest` holds (no second live path or weakened digests); else fail closed.
 - Canonical viewer JSON strips `action_space.focus`; never feed `toJSON`/`from_json` round-trips to native heuristics — replay decisions instead.
 - Search clones drop stats/sinks and copy provenance (rollback restores them): `fork_unobserved` for rollouts, `fork_observed` for previews, `Game::clone` only to keep pending events/viewer history.
-- Install retained vector roots via `reset_each_into_buffers(setups, seeds=seeds)`; plain reset then seed reset logs a spurious interrupted game.
+- Install retained vector roots via `reset_each_into_buffers(setups, seeds=seeds)`; reset then reseed logs a spurious interrupted game.
 - Focus convention: resolution payments (ward/"unless pays") and off-battlefield activations focus `object_id`; battlefield activations focus `permanent.id`.
 - Policy input readers bind either card-frame layout from checkpoint metadata and fingerprint their shared contract; other layouts need their writing revision.
-- Native priority orders spell casts before pass, so a sampled pass confirms the retained prefix still holds all cast offers.
+- Native priority orders casts before pass; a sampled pass proves the retained prefix keeps all cast offers.
 - Open-ended vocabularies (counters, subtypes, sets, used abilities, continuous/copy effects) belong in fact rows, never fixed columns.
 - Stacked activations own chosen effects (catalog joins are provenance only); project effective activated abilities via `cards::tokens::public_activation` before encoding.
-- Model rules/observations after the CR, not derived flags; extend wire/checkpoint enums by name (or append discriminants) and project new state to `Observation`, `Experience`, `PolicyInput`, `text_observation`, Academy.
+- Model rules/observations after the CR, not derived flags; project new public state to `Observation`, `Experience`, `PolicyInput`, `text_observation`, Academy in the same PR (extend enums by name/appended discriminant, or add defaulted omit-when-empty wire fields — `0.Y.x`-compatible).
 - Record reveals at their rules site and update the viewer ledger before moves/shuffles erase evidence. Deal unseen zones jointly under slot constraints; unexposed moves keep source zones.
 - Face-down exile can emit `CardMoved` before look-at resolves — public board capture must honor `face_down`. Only `FaceDownExile` grants look-at permission, never play grants.
-- Encode known `CardDefId` facts in policy input as `TokenKind::DefinitionRef`. Public declarations read saved `CardDefId`s in `KnownDecklist::admit` and policy input. Test both viewers across zone moves.
+- Encode known `CardDefId` facts as `TokenKind::DefinitionRef`; public declarations read saved `CardDefId`s in `KnownDecklist::admit` and policy input. Test both viewers across zone moves.
 - `PlayerConfig::new` bypasses submitted-deck admission; admission-rejection fixtures must call `.submit_to_world()`.
 
 ## State, identity, and performance
