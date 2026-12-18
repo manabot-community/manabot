@@ -22,14 +22,14 @@
                     "effect": "SelectCards",
                     "from": {"LibraryTop": 7},
                     "predicate": {
+                      "none_of": [{"card_type": "Land"}],
                       "card_types_any": [
                         "Artifact",
                         "Battle",
                         "Creature",
                         "Enchantment",
                         "Planeswalker"
-                      ],
-                      "none_of": [{"card_type": "Land"}]
+                      ]
                     },
                     "max_total_mana_value": 4,
                     "max": 7,

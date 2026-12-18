@@ -1700,7 +1700,14 @@
                   "effect": "SelectCards",
                   "from": {"LibraryTop": 2},
                   "predicate": {
-                    "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Land", "Planeswalker"]
+                    "card_types_any": [
+                      "Artifact",
+                      "Battle",
+                      "Creature",
+                      "Enchantment",
+                      "Land",
+                      "Planeswalker"
+                    ]
                   },
                   "max": 1,
                   "effects": [
