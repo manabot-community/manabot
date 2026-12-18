@@ -2002,9 +2002,18 @@ mod cataclysmic_gearhulk {
             "Sol Ring",
             "Treasure Vault",
         ]);
-        let ring = { let id = s.force_permanent_on_battlefield(0, "Sol Ring"); card_of(&s, id) };
-        let ogre = { let id = s.force_permanent_on_battlefield(0, "Gray Ogre"); card_of(&s, id) };
-        let vault = { let id = s.force_permanent_on_battlefield(0, "Treasure Vault"); card_of(&s, id) };
+        let ring = {
+            let id = s.force_permanent_on_battlefield(0, "Sol Ring");
+            card_of(&s, id)
+        };
+        let ogre = {
+            let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            card_of(&s, id)
+        };
+        let vault = {
+            let id = s.force_permanent_on_battlefield(0, "Treasure Vault");
+            card_of(&s, id)
+        };
         enter_gearhulk(&mut s);
         assert!(
             !s.action_space().actions.iter().any(|a| matches!(
@@ -2020,7 +2029,8 @@ mod cataclysmic_gearhulk {
         assert!(on_battlefield(&s, ring) && on_battlefield(&s, ogre));
         assert!(on_battlefield(&s, vault), "the artifact land survives");
         assert!(
-            s.battlefield_permanents_named(0, "Cataclysmic Gearhulk").is_empty(),
+            s.battlefield_permanents_named(0, "Cataclysmic Gearhulk")
+                .is_empty(),
             "unchosen, the Gearhulk is sacrificed to its own ability"
         );
     }
@@ -2031,8 +2041,14 @@ mod cataclysmic_gearhulk {
     #[test]
     fn one_artifact_creature_can_fill_both_slots_and_missing_types_are_skipped() {
         let mut s = five_color_setup(&["Cataclysmic Gearhulk", "Gray Ogre", "Craw Wurm"]);
-        let ogre = { let id = s.force_permanent_on_battlefield(0, "Gray Ogre"); card_of(&s, id) };
-        let wurm = { let id = s.force_permanent_on_battlefield(1, "Craw Wurm"); card_of(&s, id) };
+        let ogre = {
+            let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            card_of(&s, id)
+        };
+        let wurm = {
+            let id = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            card_of(&s, id)
+        };
         enter_gearhulk(&mut s);
         // The Gearhulk is the only artifact, so it is kept as the artifact; the
         // creature slot also offers it, and choosing it again changes nothing.
@@ -2054,9 +2070,16 @@ mod cataclysmic_gearhulk {
         // The opponent has no artifact, enchantment or planeswalker; their one
         // creature is the only choice and is kept.
         settle(&mut s);
-        assert!(!on_battlefield(&s, ogre), "the unchosen creature is sacrificed");
+        assert!(
+            !on_battlefield(&s, ogre),
+            "the unchosen creature is sacrificed"
+        );
         assert!(on_battlefield(&s, wurm));
-        assert_eq!(s.battlefield_permanents_named(0, "Cataclysmic Gearhulk").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Cataclysmic Gearhulk")
+                .len(),
+            1
+        );
     }
 
     /// Ruling 2016-09-20: the active player chooses first, each later player sees
@@ -2065,15 +2088,31 @@ mod cataclysmic_gearhulk {
     fn choices_go_in_turn_order_then_everything_unchosen_is_sacrificed_together() {
         let mut s = five_color_setup(&["Cataclysmic Gearhulk", "Gray Ogre", "Craw Wurm"]);
         let mine = [
-            { let id = s.force_permanent_on_battlefield(0, "Gray Ogre"); card_of(&s, id) },
-            { let id = s.force_permanent_on_battlefield(0, "Craw Wurm"); card_of(&s, id) },
+            {
+                let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                card_of(&s, id)
+            },
+            {
+                let id = s.force_permanent_on_battlefield(0, "Craw Wurm");
+                card_of(&s, id)
+            },
         ];
         let theirs = [
-            { let id = s.force_permanent_on_battlefield(1, "Gray Ogre"); card_of(&s, id) },
-            { let id = s.force_permanent_on_battlefield(1, "Craw Wurm"); card_of(&s, id) },
+            {
+                let id = s.force_permanent_on_battlefield(1, "Gray Ogre");
+                card_of(&s, id)
+            },
+            {
+                let id = s.force_permanent_on_battlefield(1, "Craw Wurm");
+                card_of(&s, id)
+            },
         ];
         enter_gearhulk(&mut s);
-        assert_eq!(s.action_space().player.unwrap().0, 0, "the active player chooses first");
+        assert_eq!(
+            s.action_space().player.unwrap().0,
+            0,
+            "the active player chooses first"
+        );
         select_card(&mut s, mine[0]);
         assert_eq!(s.action_space().player.unwrap().0, 1);
         assert!(

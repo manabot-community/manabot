@@ -2110,7 +2110,10 @@ mod lorehold_command {
         settle(&mut s);
         assert!(s.battlefield_permanents_named(0, "Spirit Token").is_empty());
         assert!(s.game().state.permanents[ogre].is_some(), "the Ogre stays");
-        assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), hand + 2);
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Hand),
+            hand + 2
+        );
     }
 
     /// Ruling 2021-04-16: when every target of the third mode is illegal on
@@ -2119,7 +2122,8 @@ mod lorehold_command {
     fn it_does_nothing_when_the_damage_and_life_targets_are_both_illegal() {
         use managym::state::game_object::{PlayerId, Target};
         let mut s = five_color_setup(&["Lorehold Command", "Teferi's Protection"]);
-        let protection = crate::support::game::force_new_card_in_hand(&mut s, 1, "Teferi's Protection");
+        let protection =
+            crate::support::game::force_new_card_in_hand(&mut s, 1, "Teferi's Protection");
         cast(&mut s, "Lorehold Command");
         choose_mode(&mut s, 0);
         choose_mode(&mut s, 2);
@@ -2128,7 +2132,10 @@ mod lorehold_command {
         spend_colorless(&mut s);
         let mut legal = s.clone();
         settle(&mut legal);
-        assert_eq!(legal.battlefield_permanents_named(0, "Spirit Token").len(), 1);
+        assert_eq!(
+            legal.battlefield_permanents_named(0, "Spirit Token").len(),
+            1
+        );
         s.set_player_mana_pool(1, "2W");
         s.pass_priority();
         crate::support::play::cast_card(&mut s, protection);

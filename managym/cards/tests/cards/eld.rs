@@ -3166,19 +3166,20 @@ mod rankle_master_of_pranks {
         assert_eq!(s.game().state.players[1].life, lives[1] - 3 - 1);
     }
 
-    use crate::support::{
-        game::force_new_card_in_hand,
-        inspect::zone_of,
-    };
+    use crate::support::{game::force_new_card_in_hand, inspect::zone_of};
     use managym::{
         agent::action::{Action, ActionSpaceKind as Kind},
-        state::{game_object::{ObjectId, PlayerId}, zone::ZoneType},
+        state::{
+            game_object::{ObjectId, PlayerId},
+            zone::ZoneType,
+        },
     };
 
     /// Rankle attacks into an opponent with a Spider, with one extra card in
     /// each hand, and stops at the mode choice.
     fn at_modes() -> (crate::support::game::Scenario, ObjectId, ObjectId) {
-        let mut s = combat_priority_setup(&["Rankle, Master of Pranks", "Gray Ogre", "Giant Spider"]);
+        let mut s =
+            combat_priority_setup(&["Rankle, Master of Pranks", "Gray Ogre", "Giant Spider"]);
         let rankle = s.force_permanent_on_battlefield(0, "Rankle, Master of Pranks");
         clear_summoning_sickness(&mut s, rankle);
         let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
@@ -3206,7 +3207,10 @@ mod rankle_master_of_pranks {
     #[test]
     fn choosing_zero_modes_does_nothing() {
         let (mut s, mine, theirs) = at_modes();
-        let lives = [s.game().state.players[0].life, s.game().state.players[1].life];
+        let lives = [
+            s.game().state.players[0].life,
+            s.game().state.players[1].life,
+        ];
         decline(&mut s);
         settle(&mut s);
         assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand));
@@ -3260,21 +3264,28 @@ mod rankle_master_of_pranks {
         pass_until(&mut s, Kind::LookAndSelect);
         // Discard (printed first) is asked before the sacrifice.
         assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand));
-        assert_eq!(s.battlefield_permanents_named(0, "Rankle, Master of Pranks").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Rankle, Master of Pranks")
+                .len(),
+            1
+        );
         crate::support::play::select_card(&mut s, mine);
         crate::support::play::select_card(&mut s, theirs);
         settle(&mut s);
         // The sacrifice mode still ran: Rankle is the turn player's only
         // creature and the opponent has none to sacrifice.
         assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
-        assert!(s.battlefield_permanents_named(0, "Rankle, Master of Pranks").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Rankle, Master of Pranks")
+            .is_empty());
     }
 
     /// Ruling 2019-10-04: players choose creatures to sacrifice in turn
     /// order and all chosen creatures are sacrificed at once.
     #[test]
     fn sacrifice_mode_lets_each_player_pick_before_any_creature_is_sacrificed() {
-        let mut s = combat_priority_setup(&["Rankle, Master of Pranks", "Gray Ogre", "Giant Spider"]);
+        let mut s =
+            combat_priority_setup(&["Rankle, Master of Pranks", "Gray Ogre", "Giant Spider"]);
         let rankle = s.force_permanent_on_battlefield(0, "Rankle, Master of Pranks");
         clear_summoning_sickness(&mut s, rankle);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -3300,7 +3311,6 @@ mod rankle_master_of_pranks {
         assert_eq!(zone_of(&s, spider), Some(ZoneType::Graveyard));
     }
 }
-
 
 mod food_cards {
     use crate::support::{

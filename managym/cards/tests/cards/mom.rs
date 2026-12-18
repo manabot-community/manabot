@@ -924,4 +924,65 @@ mod pile_on {
         settle(&mut s);
         assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Graveyard));
     }
+
+    /// Runs Pile On on a lone opponent creature with two distinct cards on top,
+    /// calls `choose` at the surveil decision, and returns the scenario and cards.
+    fn surveil_two(
+        choose: impl FnOnce(
+            &mut crate::support::game::Scenario,
+            [managym::state::game_object::ObjectId; 2],
+        ),
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::ObjectId>,
+    ) {
+        let mut s = five_color_setup(&["Pile On", "Gray Ogre", "Lightning Bolt", "Hill Giant"]);
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let top = crate::support::game::pin_top(&mut s, &["Lightning Bolt", "Hill Giant"]);
+        cast(&mut s, "Pile On");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(victim)));
+        crate::support::play::spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        eprintln!("DBG {:?}", s.action_space());
+        choose(&mut s, [top[0], top[1]]);
+        settle(&mut s);
+        (s, top)
+    }
+
+    /// Ruling 2024-01-12: surveil may keep every card, graveyard every card, or
+    /// split them.
+    #[test]
+    fn surveil_two_may_keep_all_bin_all_or_split() {
+        use crate::support::play::choose as act;
+        let (s, top) = surveil_two(|s, _| {
+            act(s, |a| {
+                matches!(a, managym::agent::action::Action::Decline { .. })
+            })
+        });
+        assert!(top
+            .iter()
+            .all(|c| zone_of(&s, crate::support::inspect::now(&s, *c)) == Some(ZoneType::Library)));
+        let (s, top) = surveil_two(|s, top| {
+            crate::support::play::select_card(s, top[0]);
+            crate::support::play::select_card(s, top[1]);
+        });
+        assert!(top.iter().all(
+            |c| zone_of(&s, crate::support::inspect::now(&s, *c)) == Some(ZoneType::Graveyard)
+        ));
+        let (s, top) = surveil_two(|s, top| {
+            crate::support::play::select_card(s, top[0]);
+            act(s, |a| {
+                matches!(a, managym::agent::action::Action::Decline { .. })
+            });
+        });
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, top[0])),
+            Some(ZoneType::Graveyard)
+        );
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, top[1])),
+            Some(ZoneType::Library)
+        );
+    }
 }

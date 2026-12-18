@@ -2702,4 +2702,58 @@ mod hypnotic_specter {
         assert_eq!(s.game().state.players[1].life, life - 2);
         assert_eq!(hand(&s, 1).len(), before - 1);
     }
+
+    /// Ruling 2008-08-01: damage redirected to a creature or prevented is not
+    /// dealt to the opponent, so the Specter's ability does not trigger.
+    #[test]
+    fn redirected_or_prevented_damage_does_not_trigger_it() {
+        // Ancient Adamantoise redirects all damage dealt to its controller to itself.
+        let mut s =
+            combat_priority_setup(&["Hypnotic Specter", "Ancient Adamantoise", "Gray Ogre"]);
+        crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Ancient Adamantoise");
+        let specter = s.force_permanent_on_battlefield(0, "Hypnotic Specter");
+        clear_summoning_sickness(&mut s, specter);
+        let before = hand(&s, 1).len();
+        let life = s.game().state.players[1].life;
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, specter);
+        s.advance_to_step(StepKind::EndOfCombat);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.players[1].life,
+            life,
+            "the damage was redirected"
+        );
+        assert_eq!(
+            hand(&s, 1).len(),
+            before,
+            "no discard from redirected damage"
+        );
+
+        // Darkness prevents all combat damage this turn.
+        let mut s = combat_priority_setup(&["Hypnotic Specter", "Darkness", "Gray Ogre"]);
+        crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let specter = s.force_permanent_on_battlefield(0, "Hypnotic Specter");
+        clear_summoning_sickness(&mut s, specter);
+        let before = hand(&s, 1).len();
+        let life = s.game().state.players[1].life;
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, specter);
+        s.set_player_mana_pool(0, "B");
+        crate::support::play::cast(&mut s, "Darkness");
+        settle(&mut s);
+        s.advance_to_step(StepKind::EndOfCombat);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.players[1].life,
+            life,
+            "the damage was prevented"
+        );
+        assert_eq!(
+            hand(&s, 1).len(),
+            before,
+            "no discard from prevented damage"
+        );
+    }
 }
