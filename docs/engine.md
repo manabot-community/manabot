@@ -2607,9 +2607,10 @@ places the counters.
 `ReplacementEffect::GraveyardInstead { what: GraveyardMover, to: ReplacementZone }`
 redirects objects that would be put into a graveyard (CR 400.6). Use
 `GraveyardMover::Matching { whose, predicate, include_tokens }` for
-battlefield permanents that redirect other objects — omitting `"include_tokens"`
-matches cards only (`false` by default), and setting `"include_tokens": true`
-opts tokens in only when the card's Oracle text says "card or token":
+battlefield permanents or player-attached continuous replacements that redirect
+other objects — omitting `"include_tokens"` matches cards only (`false` by
+default), and setting `"include_tokens": true` opts tokens in only when the
+card's Oracle text says "card or token":
 
 ```jsonc
 // Necrodominance: "If a card or token would be put into your graveyard from anywhere, exile it instead."
@@ -2642,10 +2643,14 @@ normally and spell copies still cease to exist rather than being exiled
 - `GraveyardMover::This` watches the source from any zone;
   `GraveyardMover::ThisPermanent` watches only while the source is on the
   battlefield.
-- `GraveyardMover::Matching` functions from the battlefield and matches cards
+- `GraveyardMover::Matching` functions from a battlefield permanent or a
+  player-attached `Modification::Replacement` record and matches cards
   (`ObjectKind::Card`) by default, adding tokens (`ObjectKind::Token`) only
   when `include_tokens` is true, and always excluding spell copies (CR 707.10a)
-  and emblems (CR 114.4).
+  and emblems (CR 114.4). A card face down in exile still matches an
+  unrestricted card replacement. Its printed type and abilities remain
+  hidden (CR 406.3). If the replacement exiles it again, it becomes a new
+  object in exile (CR 406.7).
 - Ownership names the destination graveyard (CR 400.3). When `Whose` also
   restricts controller, a card in a zone without a controller (such as a hand
   or library) falls back to its owner (CR 108.4a).
@@ -2660,7 +2665,18 @@ creature reaches exile (CR 603.12). The Darkness Crystal excludes tokens with
 grants life during the move (CR 614.6). For a duration-limited “if that
 creature would die this turn, exile it instead” effect on the affected
 permanent, wrap `{"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}`
-in `Modification::Replacement`. For a destination-agnostic “if it would leave
+in `Modification::Replacement`.
+
+[Yawgmoth's Will](../managym/cards/data/usg.json) puts a `GraveyardInstead`
+replacement on `{"Players": "You"}` until end of turn. Its `Matching` clause
+uses `{"whose": {"owned_by": "You"}}` because a card goes to its owner's
+graveyard even if another player controlled it (CR 400.3). The replacement
+exiles Will itself as resolution finishes (CR 608.2n, 614.1a) and still applies
+to cleanup discards (CR 514.1–2). Tokens can still die. If Darksteel Colossus
+would also shuffle itself into its owner's library, the affected player chooses
+which replacement applies first (`Decision::OrderReplacement`, CR 616.1).
+
+For a destination-agnostic “if it would leave
 the battlefield, exile it instead of putting it anywhere else” replacement
 (such as unearth, CR 702.84a), wrap the unit variant
 `ReplacementEffect::ExileInstead` in `Modification::Replacement`:
@@ -2906,6 +2922,7 @@ the player affected by the damage-doubling or skip record.
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `{"static": "Continuous", "scope": ..., "condition": ..., "modifications": [{"StateBasedActionDoesntApply": ...}]}` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `"CantBeCountered"` (`StaticAbility::CantBeCountered`) | `{"GrantStatic": "CantBeCountered"}` (`Modification::GrantStatic`) |
 | Protection (permanent or player, CR 702.16) | `{"Protection": <quality>}` on a permanent, or `PlayerHas` with `{"GrantStatic": {"Protection": <quality>}}` | `{"GrantStatic": {"Protection": <quality>}}` (`Modification::GrantStatic`) on a permanent or player |
+| Play permission (zone-wide, CR 601.3, 611.2c) | `{"static": "PlayPermission", ...}` (`StaticAbility::PlayPermission`) on a permanent | `{"GrantStatic": {"static": "PlayPermission", ...}}` (`Modification::GrantStatic`) on a player |
 | Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
 
 Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-Dillo.
@@ -2974,17 +2991,20 @@ remain off the continuous-effects list.
 
 Observations and Experience v1 use the inner rule's name as the entry's
 `modification` key for `Modification::Restriction` and `Modification::Replacement`
-(for example, `CantBeBlocked` or `ModifyDamage`). `Modification::GrantStatic`
-entries (both resolved records and static player protection) keep `"GrantStatic"`
-as their `modification` key and carry the granted static's tokens in
-`effect.program`, so player and permanent protection share one token sequence
-while `description` supplies the granted static's plain-text description for LLM
-observations and Academy (for example, `"Protection from everything"`,
-`"Protection from each opponent"`, or `"You may look at the top card of your
-library any time"` from Gwenom, Remorseless; historical recordings carrying the
-earlier `"You: "` prefix remain readable). The enum contract guards name
+(for example, `CantBeBlocked`, `ModifyDamage`, or `GraveyardInstead`).
+`Modification::GrantStatic` entries (both resolved records and static player
+protection) keep `"GrantStatic"` as their `modification` key and carry the
+granted static's tokens in `effect.program`, so player and permanent statics
+share one token sequence while `description` supplies plain-text wording for
+LLM observations and Academy. Player-attached granted statics use their own
+wording, such as "Protection from everything" or "You may play cards from your
+graveyard", and player-attached state-based action exemptions describe the
+affected player. Historical recordings with the
+"You: " prefix remain readable. After the source leaves the stack,
+`shared_effects` keeps `source_registry_key` and `source_name` and clears
+`object_id`. The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
-[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
+[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json) · [Sen Triplets](../managym/cards/data/arb.json) · [Yawgmoth's Will](../managym/cards/data/usg.json)
 
 ### Companion
 
@@ -3183,6 +3203,15 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   "terms": {"play_lands": true}
 }
 ```
+
+For a temporary permission covering a whole zone, use `ApplyContinuous` to
+grant the player a `PlayPermission` via `Modification::GrantStatic` (CR 611.2c).
+[Yawgmoth's Will](../managym/cards/data/usg.json) grants access to the player's
+graveyard until end of turn, even after [exiling itself](#graveyard-replacements).
+Normal costs, timing and land limits apply. Multiple unlimited grants produce
+one offer per play. Spells retain their `Graveyard` origin, so cast-from-hand
+triggers stay silent. Drannith Magistrate prevents those casts but allows land
+plays. Cycling and suspend still require a card in hand.
 
 - **Plot.** A player with priority in their main phase and an empty stack can
   pay a card's printed plot cost to exile it face up without using the stack
@@ -5131,7 +5160,7 @@ disclose that inventory on its own.
 
 Effects hold text for abilities, continuous rules (including
 `NextCreatureCastFlash`, `CantActivatePowerUp`, `CastOnlyFromHand`,
-`GraveyardInstead` exile-on-death replacements, and continuous `MinBlockers`),
+`GraveyardInstead` replacements, and continuous `MinBlockers`),
 and resolving instructions, linked to their subject permanent or player by
 `Affects` edges. The turn node holds the game clock (turn, phase, step, step
 after passes, and remaining count) and carries the active `day_night` program

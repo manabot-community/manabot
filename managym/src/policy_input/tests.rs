@@ -945,6 +945,67 @@ fn input_prices_both_flashback_routes_and_shows_the_stack_exit() {
 }
 
 #[test]
+fn yawgmoths_will_projects_player_effects_after_leaving_the_stack() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Yawgmoth's Will", "Dark Ritual", "Forest"]);
+    let spell = hand_card(&mut game, player, "Dark Ritual");
+    let spell = game.move_object(spell, ZoneType::Graveyard);
+    let land = hand_card(&mut game, player, "Forest");
+    let land = game.move_object(land, ZoneType::Graveyard);
+    let will = hand_card(&mut game, player, "Yawgmoth's Will");
+    let definition = game.state[will].definition_id.0;
+    *game.state.mana_pool_mut(player) = Mana::parse("BBBB").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == will),
+    );
+    step_offer(&mut game, pass_priority);
+    step_offer(&mut game, pass_priority);
+
+    let holder = game.state.players[player.0].id.0 as i32;
+    for viewer in [player, PlayerId(1)] {
+        let shared = Observation::for_player(&game, viewer)
+            .shared_effects
+            .unwrap();
+        assert_eq!(shared.len(), 2);
+        for record in shared {
+            assert_eq!(record.controller_id, holder);
+            assert_eq!(record.members.len(), 1);
+            assert_eq!(record.members[0].target.object_id, Some(holder));
+            assert_eq!(record.source.unwrap().object_id, None);
+        }
+    }
+    check_views(&game, |input| {
+        let effects = links(input, EdgeKind::Affects.word());
+        assert_eq!(effects.len(), 2);
+        for (effect, target) in effects {
+            assert!(matches!(&input.nodes[target].data, NodeData::Player(p)
+                if p.is_viewer == i32::from(input.viewer == player)));
+            assert!(matches!(input.nodes[effect].data, NodeData::Effect(_)));
+            assert_eq!(input.nodes[effect].definition, Some(definition));
+            assert!(!input
+                .edges
+                .iter()
+                .any(|edge| edge.source == effect && edge.kind == EdgeKind::Source.word()));
+        }
+        if input.viewer == player {
+            let actions = &game.action_space().unwrap().actions;
+            assert!(
+                offers(input).any(|edge| matches!(actions[edge.offered.unwrap()],
+                Action::CastSpell { object, .. } if object == spell)),
+                "expected {spell:?} in {actions:?}"
+            );
+            assert!(
+                offers(input).any(|edge| matches!(actions[edge.offered.unwrap()],
+                Action::PlayLand { object, .. } if object == land)),
+                "expected {land:?} in {actions:?}"
+            );
+        }
+    });
+}
+
+#[test]
 fn input_names_escape_on_the_graveyard_cast_offer() {
     let player = PlayerId(0);
     let mut game = priority_fixture(&[
