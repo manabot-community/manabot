@@ -89,3 +89,149 @@ fn galadriels_dismissal_creature_phases_in_at_its_controllers_untap() {
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!s.game().is_phased_out(ogre));
 }
+
+fn forth_eorlingas(x: usize) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::{card::Keyword, mana::Color};
+    let mut s = five_color_setup(&[
+        "Forth Eorlingas!",
+        "Gray Ogre",
+        "Giant Spider",
+        "Palace Jailer",
+        "Fencing Ace",
+    ]);
+    cast(&mut s, "Forth Eorlingas!");
+    choose_mode(&mut s, x);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    crate::assert_creature_tokens(
+        &s,
+        "Human Knight",
+        x,
+        (2, 2),
+        &[Color::Red],
+        &[Keyword::Haste, Keyword::Trample],
+    );
+    assert_eq!(s.game().state.monarch, None);
+    s
+}
+
+#[test]
+fn forth_eorlingas_batches_knights_then_draws_and_transfers() {
+    use crate::support::{
+        inspect::hand,
+        play::{attack_with, attack_with_group, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+    let mut s = forth_eorlingas(2);
+    let knights = s.battlefield_permanents_named(0, "Human Knight Token");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &knights);
+    s.advance_to_step(StepKind::CombatDamage);
+    s.assert_life(1, 16);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.game().state.monarch, None);
+    settle(&mut s);
+    assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+    s.advance_to_step(StepKind::End);
+    let before = hand(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    let mut lethal = s.clone();
+    lethal.game_mut().scenario_set_life(PlayerId(0), 2);
+    lethal.advance_to_step(StepKind::EndOfCombat);
+    lethal.assert_winner(1);
+    assert_eq!(lethal.game().state.monarch, Some(PlayerId(0)));
+    s.advance_to_step(StepKind::CombatDamage);
+    assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+    settle(&mut s);
+    assert_eq!(s.game().state.monarch, Some(PlayerId(1)));
+}
+
+#[test]
+fn forth_eorlingas_zero_rewards_only_player_damage_this_turn() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+    let mut s = forth_eorlingas(0);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let mut blocked = s.clone();
+    blocked.force_permanent_on_battlefield(1, "Giant Spider");
+    blocked.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut blocked, ogre);
+    blocked.advance_to_step(StepKind::DeclareBlockers);
+    blocked.declare_block();
+    blocked.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(blocked.game().state.monarch, None);
+    let mut late = s.clone();
+    late.advance_to_active_step(1, StepKind::Main);
+    for (line, expected) in [(&mut s, Some(PlayerId(0))), (&mut late, None)] {
+        line.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(line, ogre);
+        line.advance_to_step(StepKind::EndOfCombat);
+        line.assert_life(1, 18);
+        assert_eq!(line.game().state.monarch, expected);
+    }
+}
+
+#[test]
+fn forth_eorlingas_each_damage_step_triggers_even_after_the_first_crown() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+    let mut s = forth_eorlingas(0);
+    let ace = s.force_permanent_on_battlefield(0, "Fencing Ace");
+    clear_summoning_sickness(&mut s, ace);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, ace);
+    for life in [19, 18] {
+        s.advance_until(
+            |line| line.life(1) == life,
+            format!("missing hit to {life}"),
+        );
+        assert_eq!(s.current_step(), StepKind::CombatDamage);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        settle(&mut s);
+        assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+    }
+}
+
+#[test]
+fn forth_eorlingas_draw_survives_jailer_and_exiled_knight_ceases() {
+    use crate::support::{
+        game::enters_battlefield_with_triggers,
+        inspect::hand,
+        play::{attack_with, settle, stack_departures},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+    let mut s = forth_eorlingas(1);
+    let knight = s.battlefield_permanents_named(0, "Human Knight Token")[0];
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, knight);
+    s.advance_to_step(StepKind::End);
+    assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+    let before = hand(&s, 0).len();
+    enters_battlefield_with_triggers(&mut s, 1, "Palace Jailer");
+    stack_departures(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.monarch, Some(PlayerId(1)));
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Human Knight Token")
+        .is_empty());
+    enters_battlefield_with_triggers(&mut s, 0, "Palace Jailer");
+    stack_departures(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+    assert!(s
+        .battlefield_permanents_named(0, "Human Knight Token")
+        .is_empty());
+}
