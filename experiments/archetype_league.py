@@ -951,7 +951,16 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     )
     heuristic = trophy_heuristic(HEURISTIC_VERSION)
     card_digest = managym.world_identity()["card_digest"]
-    eval_pops: tuple[Population, ...] = ("TLA",) if smoke_mode else POPULATIONS
+    if smoke_mode:
+        eval_pops: tuple[Population, ...] = ("TLA",)
+    elif raw_pops := os.environ.get("MANABOT_EVAL_POPS", "").strip():
+        requested = tuple(p.strip().upper() for p in raw_pops.split(",") if p.strip())
+        unknown = [p for p in requested if p not in POPULATIONS]
+        if unknown:
+            raise ValueError(f"unknown MANABOT_EVAL_POPS entries: {unknown}")
+        eval_pops = requested  # type: ignore[assignment]
+    else:
+        eval_pops = POPULATIONS
     jobs: list[EvalJob] = []
 
     for population in eval_pops:
