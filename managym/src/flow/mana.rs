@@ -4531,8 +4531,8 @@ impl Game {
         help: Help,
     ) -> PaymentModel<'_> {
         let graveyard = if payment.paying_mana() {
-            let arrivals = self.graveyard_arrivals(player, payment).len();
-            self.graveyard_shortfall(player, &payment.operation, Some(&payment.owed), arrivals)
+            let arrivals = self.graveyard_arrivals(player, payment);
+            self.graveyard_shortfall(player, &payment.operation, Some(&payment.owed), &arrivals)
         } else {
             None
         };
@@ -5555,7 +5555,7 @@ impl Game {
         } else {
             None
         };
-        let graveyard = self.graveyard_shortfall(player, operation, None, 0);
+        let graveyard = self.graveyard_shortfall(player, operation, None, &[]);
         let tapped_return = self.operation_tapped_return(operation);
         let mut model =
             self.payment_model_with_help(player, None, help, graveyard, tapped_return, false);

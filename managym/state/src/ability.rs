@@ -3560,10 +3560,6 @@ pub enum PaymentCost {
         predicate: CardPredicate,
         min_types: u8,
     },
-    /// "Collect evidence N" (CR 701.59a): exile cards from your graveyard
-    /// with total mana value N or greater, chosen one at a time; the payer
-    /// may add more once N is reached. All are exiled together.
-    CollectEvidence(u16),
     /// CR 608.2g, 202.1: pay the named object’s mana cost, reduced by
     /// up to this much generic mana. Read the cost during resolution.
     ObjectManaCost {
@@ -3572,6 +3568,10 @@ pub enum PaymentCost {
     },
     /// Opponent gains life as a cost (CR 119.7).
     OpponentGainsLife(u32),
+    /// "Collect evidence N" (CR 701.59a): exile cards from your graveyard
+    /// with total mana value N or greater, chosen one at a time; the payer
+    /// may add more once N is reached. All are exiled together.
+    CollectEvidence(u16),
 }
 
 impl PaymentCost {

@@ -34,8 +34,8 @@ use crate::{
         mana::PaymentModel,
         modes::ModeSelection,
         payment::{
-            forage_food_cost, CostComponent, CostPermissionContext, GraveyardExile, Help,
-            Operation, Payment, TappedReturn, FORAGE_CARDS,
+            forage_food_cost, CostComponent, CostPermissionContext, GraveyardExile,
+            GraveyardExileNeed, Help, Operation, Payment, TappedReturn, FORAGE_CARDS,
         },
         proposed_event::{EntryFace, EventBinding, LibraryDeparture, ZoneEntry},
         statics::{Asker, CastProhibition, PlayerPlayRules},
@@ -2318,12 +2318,17 @@ impl Game {
             CostComponent::ExileFromGraveyard {
                 predicate,
                 remaining,
-            } => Some(GraveyardExile {
-                source: Some(object),
-                excluded: Some(object),
-                predicate: Box::new(predicate.clone()),
-                count: *remaining,
-            }),
+            } => Some(GraveyardExile::count(
+                predicate.clone(),
+                *remaining,
+                Some(object),
+                Some(object),
+            )),
+            CostComponent::CollectEvidence { min_value, value } => Some(GraveyardExile::evidence(
+                min_value.saturating_sub(*value),
+                Some(object),
+                Some(object),
+            )),
             _ => None,
         });
         // CR 702.180b: the creature tapped to harmonize can't also make mana.
@@ -2364,9 +2369,9 @@ impl Game {
                 sacrifice,
                 graveyard.clone().and_then(|mut cost| {
                     // Each discarded card is one more the cost may exile.
-                    cost.count = cost
-                        .count
-                        .saturating_sub(u8::try_from(arrivals).unwrap_or(u8::MAX));
+                    if let GraveyardExileNeed::Count { count, .. } = &mut cost.need {
+                        *count = count.saturating_sub(u8::try_from(arrivals).unwrap_or(u8::MAX));
+                    }
                     (!game.graveyard_holds(player, &cost)).then_some(cost)
                 }),
                 tapped_return.clone(),
@@ -2383,7 +2388,12 @@ impl Game {
                 )
             })
             .count();
-        let discarded = if discards > 0 && (help.delve.is_some() || graveyard.is_some()) {
+        let discarded = if discards > 0
+            && (help.delve.is_some()
+                || matches!(
+                    graveyard.as_ref().map(|g| &g.need),
+                    Some(GraveyardExileNeed::Count { .. })
+                )) {
             self.discard_candidates(player, Some(object))
                 .filter(|card| self.joins_graveyard_unreplaced(player, *card, ZoneType::Hand))
                 .take(discards)

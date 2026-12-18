@@ -3493,13 +3493,15 @@ Its graveyard permission restricts the spell profile with
 profile already records `PlayKeyword::Bestow`. A separate permission such as
 Yawgmoth's Will can still allow the normal creature cast.
 
-Before offering bestow, count graveyard mana value with `object_mana_value`,
-excluding the spell itself (CR 601.2a, 202.3). The offer shows both parts of
-the price. After mana abilities, the payer can select any unreserved card in
-their graveyard, including lands. At six or more mana value, they can choose
-`Action::PayCost` or add more cards (CR 701.59a–b). Payment [exiles the batch
-together](#delve-exile-batching). The engine does not emit a trigger event
-for collecting evidence (CR 701.59c).
+Before offering bestow, the engine checks graveyard mana value with
+`object_mana_value`, excluding the spell itself (CR 601.2a, 202.3), and uses
+the graveyard-payment lookahead so mana abilities that sacrifice cards during
+casting can supply the required evidence (CR 601.2g–h). The offer shows both
+parts of the price. After mana abilities, the payer can select any unreserved
+card in their graveyard, including lands. At six or more mana value, they can
+choose `Action::PayCost` or add more cards (CR 701.59a–b). Payment records the
+reserved cards on the payment receipt and [exiles the batch
+together](#delve-exile-batching).
 
 Bestow changes the spell into an Aura without changing its mana value.
 If the target becomes illegal, the spell resolves as an enchantment creature.

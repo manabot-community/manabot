@@ -4329,3 +4329,142 @@ fn detectives_phoenix_free_cast_cannot_also_pay_bestow() {
     ));
     assert_eq!(cast_profiles(&mut s, exiled), [SpellProfile::Front]);
 }
+
+#[test]
+fn detectives_phoenix_evidence_supplied_by_mana_abilities() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{cast_profiles, select_card},
+    };
+    use managym::state::player::ManaPayment;
+
+    // Negative control: sacrificing Bear Cub (MV 2) and Chromatic Star (MV 1)
+    // still leaves only 3 mana value; Phoenix in the graveyard cannot count itself.
+    let mut short = five_color_unfunded_setup(&[
+        PHOENIX,
+        "Phyrexian Tower",
+        "Chromatic Star",
+        "Bear Cub",
+        "Wurmcoil Engine",
+    ]);
+    let short_phoenix = plant_in_graveyard(&mut short, 0, PHOENIX);
+    short.force_permanent_on_battlefield(0, "Phyrexian Tower");
+    short.force_permanent_on_battlefield(0, "Chromatic Star");
+    short.force_permanent_on_battlefield(0, "Bear Cub");
+    short.force_permanent_on_battlefield(1, "Bear Cub");
+    assert!(cast_profiles(&mut short, short_phoenix).is_empty());
+
+    // Positive witness (CR 601.2g–h): Phyrexian Tower sacrifices Wurmcoil Engine
+    // (MV 6) for {B}{B} and funds Chromatic Star for {R}; Wurmcoil Engine is
+    // then legal evidence for Phoenix's bestow from an otherwise empty graveyard.
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut s = five_color_unfunded_setup(&[
+            PHOENIX,
+            "Phyrexian Tower",
+            "Chromatic Star",
+            "Bear Cub",
+            "Wurmcoil Engine",
+        ]);
+        s.game_mut().mana_payment = [mode; 2];
+        let phoenix = plant_in_graveyard(&mut s, 0, PHOENIX);
+        let tower = s.force_permanent_on_battlefield(0, "Phyrexian Tower");
+        let star = s.force_permanent_on_battlefield(0, "Chromatic Star");
+        let wurm = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+        let wurm_bf = card_of(&s, wurm);
+        let host = s.force_permanent_on_battlefield(1, "Bear Cub");
+
+        assert_eq!(cast_profiles(&mut s, phoenix), [BESTOWED]);
+        cast_profile(&mut s, phoenix, BESTOWED);
+        if mode == ManaPayment::Manual {
+            // Expose every manual mana step explicitly rather than auto-stepping singletons.
+            s.game_mut().skip_trivial = false;
+        }
+        assert!(s.choose_target(Target::Permanent(host)));
+
+        if mode == ManaPayment::Manual {
+            // Tapping Tower for {C} cannot reach 6 evidence; only sacrificing Wurmcoil works.
+            assert!(!s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::TapForMana { permanent, .. } if *permanent == tower)
+            }));
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == tower),
+            );
+            select_card(&mut s, wurm_bf);
+            while s.action_space().actions.iter().all(
+                |a| !matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == star),
+            ) {
+                assert_eq!(s.action_space().actions.len(), 1);
+                choose(&mut s, |a| {
+                    matches!(a, Action::ChooseMode { .. } | Action::PayCost { .. })
+                });
+            }
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == star),
+            );
+            // Spend {B} for Chromatic Star's {1} upfront fee, pick the unique {R}
+            // mode that keeps Phoenix payable, and spend {R} on Phoenix's bestow cost.
+            while s
+                .action_space()
+                .actions
+                .iter()
+                .all(|a| !matches!(a, Action::SelectCard { .. }))
+            {
+                assert_eq!(s.action_space().actions.len(), 1);
+                choose(&mut s, |a| {
+                    matches!(a, Action::ChooseMode { .. } | Action::PayCost { .. })
+                });
+            }
+            s.game_mut().skip_trivial = true;
+        }
+
+        // Now collecting evidence: Wurmcoil Engine (MV 6) and Chromatic Star (MV 1)
+        // have moved to the graveyard as new objects (CR 400.7); finishing before
+        // selecting is not offered, and Phoenix on the stack is excluded.
+        let graveyard_object = |s: &Scenario, name: &str| {
+            s.game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Graveyard, PlayerId(0))
+                .iter()
+                .copied()
+                .find(|&id| s.game().state[id].name == name)
+                .unwrap_or_else(|| panic!("{name} not in graveyard"))
+        };
+        let wurm_gy = graveyard_object(&s, "Wurmcoil Engine");
+        let star_gy = graveyard_object(&s, "Chromatic Star");
+        assert!(!s.action_space().actions.iter().any(finish_evidence));
+        assert!(s.action_space().actions.contains(&Action::SelectCard {
+            player: PlayerId(0),
+            object: wurm_gy,
+        }));
+        assert!(s.action_space().actions.contains(&Action::SelectCard {
+            player: PlayerId(0),
+            object: star_gy,
+        }));
+        select_card(&mut s, wurm_gy);
+        // Already reserved: Wurmcoil Engine cannot be picked a second time.
+        assert!(!s.action_space().actions.contains(&Action::SelectCard {
+            player: PlayerId(0),
+            object: wurm_gy,
+        }));
+        choose(&mut s, finish_evidence);
+
+        assert_eq!(zone_of(&s, wurm_gy), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, star_gy), Some(ZoneType::Graveyard));
+        settle(&mut s);
+
+        let aura = permanent_named(&s, PHOENIX);
+        let aura_view = s.game().characteristics(aura);
+        assert!(!aura_view.is_creature() && aura_view.has_subtype("Aura"));
+        let host_view = s.game().characteristics(host);
+        assert_eq!((host_view.power, host_view.toughness), (4, 4));
+        assert!(host_view.keywords.has(Keyword::Flying) && host_view.keywords.has(Keyword::Haste));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Phyrexian Wurm Token")
+                .len(),
+            2
+        );
+    }
+}
