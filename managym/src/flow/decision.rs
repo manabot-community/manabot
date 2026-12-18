@@ -59,6 +59,8 @@ use crate::{
 /// its fee can change the source's live abilities, so the decision owns both.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ManaUpfrontActivation {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) announced_x: Option<u8>,
     pub(crate) mana_cost: ManaCost,
     pub(crate) tap_cost: Option<TapCost>,
     pub(crate) tap_source: bool,
@@ -88,9 +90,14 @@ pub struct ManaUpfrontActivation {
 }
 
 impl ManaUpfrontActivation {
+    pub(crate) fn needs_x(&self) -> bool {
+        self.mana_cost.x > 0
+    }
+
     pub(crate) fn new(mana_cost: ManaCost, raw: &ActivatedAbilityDefinition) -> Self {
         let (output, suffix) = raw.mana_parts().expect("announced mana ability");
         Self {
+            announced_x: None,
             mana_cost,
             tap_cost: raw.tap_cost().cloned(),
             tap_source: raw.taps_source(),
@@ -131,6 +138,8 @@ impl ManaUpfrontActivation {
 /// The event frame still owes counters or a sacrifice before reading the board.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct PendingManaOutput {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) announced_x: Option<u8>,
     pub(crate) player: PlayerId,
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub(crate) source: Option<ObjectId>,
@@ -1105,6 +1114,15 @@ pub enum ManaProduction {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         then: Vec<Effect>,
     },
+    /// Each choice selects one unit. Only the complete split produces mana.
+    Split {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        source: Option<ObjectId>,
+        tapped: Option<TappedForMana>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        then: Vec<Effect>,
+        split: Box<super::resolution::ManaSplit>,
+    },
     /// The type that `source`'s triggered mana ability adds after
     /// `tapped`'s ability produced `produced`, chosen by the tapping player.
     /// `pending` are the triggered mana abilities of the same production
@@ -2007,6 +2025,16 @@ pub(crate) enum ResolutionRef<'a> {
 }
 
 impl SuspendedResolution {
+    pub(crate) fn mana_split(&self) -> Option<&super::resolution::ManaSplit> {
+        match &self.decision {
+            Decision::ManaChoice {
+                production: ManaProduction::Split { split, .. },
+                ..
+            } => Some(split),
+            _ => self.frame.mana_split.as_deref(),
+        }
+    }
+
     /// Walk the complete caller chain, outermost first. Projection and private
     /// inspection use this same order across both child scopes and mana costs.
     pub(crate) fn continuation(&self) -> Vec<ResolutionRef<'_>> {
@@ -3535,9 +3563,12 @@ impl Game {
                 player,
                 tap_remaining,
                 departure_remaining,
+                activation,
                 ..
             } => {
-                let (kind, actions) = if *tap_remaining > 0 || *departure_remaining > 0 {
+                let (kind, actions) = if activation.needs_x() {
+                    (ActionSpaceKind::Modal, self.mana_x_actions(*player))
+                } else if *tap_remaining > 0 || *departure_remaining > 0 {
                     (
                         ActionSpaceKind::LookAndSelect,
                         self.mana_chosen_cost_actions(*player, None),
@@ -4154,7 +4185,11 @@ impl Game {
     }
 
     /// Apply a mana mode and retain its next decision, before advancing the caller.
-    pub(super) fn apply_mana_choice(&mut self, mut suspended: SuspendedResolution, mode: usize) {
+    pub(super) fn apply_mana_choice(
+        &mut self,
+        mut suspended: SuspendedResolution,
+        mode: usize,
+    ) -> Result<(), AgentError> {
         let Decision::ManaChoice {
             player,
             choices,
@@ -4164,7 +4199,25 @@ impl Game {
         else {
             unreachable!("expected a mana choice");
         };
-        let mana = &choices[mode];
+        let completed;
+        let mana = if let ManaProduction::Split { split, tapped, .. } = production {
+            if split.pick(mode).is_none() {
+                *self.state.suspended_decision_mut() = Some(suspended);
+                return Err(AgentError("illegal mana color".into()));
+            }
+            let Some(mut mana) = split.completed() else {
+                *choices = split.step_choices().collect();
+                *self.state.suspended_decision_mut() = Some(suspended);
+                return Ok(());
+            };
+            if let Some(tapped) = tapped {
+                mana.scale(tapped.multiplier);
+            }
+            completed = mana;
+            &completed
+        } else {
+            &choices[mode]
+        };
         let player = *player;
         // A priority activation has no enclosing payment or suspended
         // caller. Each output choice also owns the fixed bonuses it adds.
@@ -4173,17 +4226,19 @@ impl Game {
             && self.mana_capture(player).is_some())
         .then(|| self.state.players[player.0].mana_pool.total());
         let origin = match production {
-            ManaProduction::Output { source, .. } => *source,
+            ManaProduction::Output { source, .. } | ManaProduction::Split { source, .. } => *source,
             ManaProduction::Bonus { source, .. } => Some(*source),
         }
         .map(|source| self.mana_origin(source));
         self.state.mana_pool_mut(player).add(mana, origin);
-        if let ManaProduction::Output { source, then, .. } = production {
+        if let ManaProduction::Output { source, then, .. }
+        | ManaProduction::Split { source, then, .. } = production
+        {
             self.run_color_suffix(player, *source, mana, std::mem::take(then));
         }
         if let Some(sink) = &mut self.ability_coverage {
             let key = match production {
-                ManaProduction::Output { source, .. } => {
+                ManaProduction::Output { source, .. } | ManaProduction::Split { source, .. } => {
                     source.and_then(|object| sink.mana_output.remove(&object))
                 }
                 ManaProduction::Bonus { .. } => sink.mana_bonus.take(),
@@ -4199,11 +4254,16 @@ impl Game {
                 source: Some(source),
                 tapped: Some(tapped),
                 ..
+            }
+            | ManaProduction::Split {
+                source: Some(source),
+                tapped: Some(tapped),
+                ..
             } => {
                 let bonuses = self.production_bonuses(player, tapped);
                 self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take())
             }
-            ManaProduction::Output { .. } => resume.take(),
+            ManaProduction::Output { .. } | ManaProduction::Split { .. } => resume.take(),
             ManaProduction::Bonus {
                 tapped,
                 produced,
@@ -4225,6 +4285,7 @@ impl Game {
             suspended.decision = *next;
             *self.state.suspended_decision_mut() = Some(suspended);
         }
+        Ok(())
     }
 
     pub(super) fn apply_replacement_order(
@@ -4291,6 +4352,21 @@ impl Game {
             }
         }
         match (&suspended.decision, action) {
+            (
+                Decision::ManaUpfront {
+                    player, activation, ..
+                },
+                action,
+            ) if activation.needs_x() => {
+                let Action::ChooseMode { mode, .. } = action else {
+                    return Err(AgentError("expected mana X".into()));
+                };
+                if !self.can_announce_mana_x(*player, *mode) {
+                    return Err(AgentError("unpayable X".into()));
+                }
+                self.apply_mana_upfront_x(*mode)?;
+                return self.advance_mana_upfront();
+            }
             (
                 Decision::ManaUpfront {
                     player,
@@ -5069,7 +5145,7 @@ impl Game {
             }
             (Decision::ManaChoice { player, .. }, Action::ChooseMode { mode, .. }) => {
                 let player = *player;
-                self.apply_mana_choice(suspended, *mode);
+                self.apply_mana_choice(suspended, *mode)?;
                 self.resume_after_mana_production(player)
             }
             (

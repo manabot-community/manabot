@@ -5410,8 +5410,25 @@ prompt keeps the same activation in view. Supportive Parents instead asks
 which creatures to tap. The prompt gives the required kind and number still
 owed, and each offer points to one eligible creature.
 
+An inline mana ability with `{X}` in its activation cost (such as Wizard's
+Rockets) opens `Decision::ManaUpfront` at its `"announcement"` stage before
+tapping, sacrificing, or paying `{X}` (CR 601.2b, 601.2f–h, 602.2b, 605.3a).
+The graph announces the activation while the source stays untapped on the
+battlefield and offers each legal `X` in ascending order (`X = 0`, `X = 1`, …),
+bounded by reachable mana and any enclosing payment obligations. Picking `X`
+prices `{X}` onto the activation before its upfront payment and departure costs
+commit. See [Wizard's Rockets in manual and automatic payment](../managym/README.md#manual-mana-sources).
+
 When a source asks which mana to add, it holds the question. Each offer
 carries the mana it will add with its spending restrictions or riders.
+For an X-announced `AddManaCombination` output, `Decision::ManaChoice` resolves
+the `X` colored mana sequentially one color at a time in non-decreasing WUBRG
+order (never `{C}`, at most five offers per step) instead of listing every
+multiset at once. Both viewers see the remaining count and colors chosen so far
+(under both `card_frames` layouts) with no hidden-zone leakage, no partial mana
+enters the pool mid-split, and the combined mana is added before any departure
+trigger goes on the stack (CR 605.3b, 603.3, 117.5). Non-X combination mana
+abilities keep concrete choice offers.
 A triggered mana choice also links to the permanent that caused it and
 shows the mana that permanent already produced. If the choice interrupts a
 payment, the spell or ability that owes the cost keeps its remaining balance

@@ -1564,13 +1564,24 @@ fn project_view(
     view.turn = view.node(NodeData::Turn(turn), None, day_night);
     if let Some((space, _)) = decision {
         view.decision(space.kind, actions)?;
+    } else if let Some(Decision::ManaUpfront { activation, .. }) =
+        game.state.suspended_decision.as_ref().map(|s| &s.decision)
+    {
+        // X is public. The waiting seat sees neither the available values
+        // nor the payer's ways to fund the announced cost.
+        if activation.needs_x() || activation.announced_x.is_some() {
+            view.ask_term = Some(AskTerm::X);
+            if let Some(x) = activation.announced_x {
+                view.ask_text = number(i32::from(x));
+            }
+        }
     }
     // Split progress is public even when this viewer has no offered actions.
     if let Some(split) = game
         .state
         .suspended_decision
         .as_ref()
-        .and_then(|suspended| suspended.frame.mana_split.as_deref())
+        .and_then(|suspended| suspended.mana_split())
     {
         view.ask_term = Some(AskTerm::AddMana);
         view.ask_text = program(&split.chosen_mana())?;

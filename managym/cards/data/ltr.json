@@ -554,5 +554,38 @@
     ],
     "statics": [{"static": "Restriction", "scope": "This", "kind": {"MinBlockers": 3}}],
     "text_box": "This creature can't be blocked except by three or more creatures.\nSwampcycling {1} ({1}, Discard this card: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.)"
+  },
+  {
+    "key": "ltr.wizards_rockets",
+    "scryfall_id": "1c6ed742-dfb1-41e2-8f19-184555109e34",
+    "name": "Wizard's Rockets",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{X}",
+        "effects": [
+          {
+            "effect": "AddManaCombination",
+            "amount": "X",
+            "colors": ["White", "Blue", "Black", "Red", "Green"]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This artifact enters tapped.\n{X}, {T}, Sacrifice this artifact: Add X mana in any combination of colors.\nWhen this artifact is put into a graveyard from the battlefield, draw a card."
   }
 ]
