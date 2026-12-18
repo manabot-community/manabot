@@ -12,8 +12,8 @@ use crate::state::permission::PlayCost;
 use crate::{
     agent::{
         ability_description::{
-            cost_description, effects_description, flash_surcharge_description,
-            payment_description, predicate_description,
+            conditional_spell_modes, cost_description, effects_description,
+            flash_surcharge_description, payment_description, predicate_description,
         },
         action::AgentError,
         continuation::hybrid_codes,
@@ -764,7 +764,17 @@ impl Game {
         // The optional cost choice is named for what the card
         // offers: `CastCostChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
-            Some(PendingChoice::CastCostChoice { player, object, cast, step }) => match self.cast_cost_prompt(*player, *object, cast, *step).as_ref() {
+            Some(PendingChoice::CastCostChoice { player, object, cast, step }) => match self
+                .cast_cost_prompt(*player, *object, cast, *step)
+                .inspect(|prompt| {
+                    if let CastCostPrompt::Additional(_, _, cost) = prompt {
+                        if let Some(text) = conditional_spell_modes(cast.spell(&self.state[*object]), cost) {
+                            view.pending.push(text);
+                        }
+                    }
+                })
+                .as_ref()
+            {
                 Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => match cost.life() {
                     0 => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
                     life => format!("Choose whether to pay {life} life and exile a card from hand rather than pay the mana cost."),
