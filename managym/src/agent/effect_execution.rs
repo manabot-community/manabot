@@ -2277,9 +2277,12 @@ impl Game {
                 crate::flow::resolution::stacked_trigger_rule(ability).reads(read)
             }
             StackObject::Spell(spell) => read.in_effects(
-                self.state[spell.object]
-                    .spell_effects
-                    .in_modes(&spell.chosen_modes),
+                crate::flow::spell_program::SpellProgram::new(
+                    &self.state[spell.object],
+                    &spell.chosen_modes,
+                    &spell.announced_costs,
+                )
+                .instructions(),
             ),
         }
     }

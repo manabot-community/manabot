@@ -372,7 +372,11 @@ impl<'game> Projection<'game> {
         let t = targeting;
         let face = t.cast.spell(&self.game.state[t.object]);
         self.announce(t.object)?;
-        Ok(Instructions::of(&face.spell_effects, &t.chosen_modes))
+        Ok(Instructions::spell(
+            face,
+            &t.chosen_modes,
+            &t.cast.announced_costs,
+        ))
     }
 
     fn activation_targeting<'a>(
@@ -2296,12 +2300,30 @@ impl<'game> Projection<'game> {
                     Ok((literal(role, mana), None))
                 })
             }
-            (Some(PendingChoice::Splice { object, .. }), _) => {
+            (Some(PendingChoice::Splice { object, cast, .. }), _) => {
                 self.ask_term = Some(AskTerm::AdditionalCosts);
-                self.announce(*object)?;
+                let holder = self.announce(*object)?;
+                for (_, card) in cast.announced_costs.spliced() {
+                    let target = self.card(
+                        card.ok_or_else(|| PolicyInputError::projection("missing splice card"))?,
+                    )?;
+                    self.edge(holder, target, answer(AnswerLabel::Chosen));
+                }
                 self.offers(actions, |view, action| match action {
                     Action::SelectCard { object, .. } => {
-                        Ok((vec![TextTerm::Revealed.word()], Some(view.card(*object)?)))
+                        let (_, cost) = game
+                            .splice_ability(*object)
+                            .ok_or_else(|| unsupported(action))?;
+                        Ok((
+                            literal(
+                                Some(TextTerm::Revealed.word()),
+                                match cost {
+                                    PaymentCost::Mana(mana) => pips(mana)?,
+                                    _ => program(cost)?,
+                                },
+                            ),
+                            Some(view.card(*object)?),
+                        ))
                     }
                     Action::Decline { .. } => {
                         Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))

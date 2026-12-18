@@ -3734,6 +3734,9 @@
           "source_power": {
             "kind": "attribute"
           },
+          "spliced_cards": {
+            "kind": "property"
+          },
           "stack_object_id": {
             "kind": "attribute"
           },

@@ -1059,6 +1059,12 @@ impl Projection<'_> {
                     &SpellProgram::new(card, &s.chosen_modes, &s.announced_costs).effects(),
                     s.leave_stack,
                 )?;
+                for (definition, _) in s.announced_costs.spliced() {
+                    self.nodes[node].programs.push(vec![
+                        TextTerm::Revealed.word(),
+                        (TokenKind::DefinitionRef as u16, definition.0 as i32),
+                    ]);
+                }
                 if s.flash_cleanup_sacrifice {
                     self.nodes[node].programs.push(fact(
                         TextTerm::CastWith,

@@ -4073,6 +4073,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "spliced_cards": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "targets": {
           "description": "What the spell or ability targets, in the order chosen. A target the\nviewer cannot name as a public object, stack entry or player is left out.",
           "type": "array",

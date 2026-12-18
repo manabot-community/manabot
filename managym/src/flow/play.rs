@@ -2663,12 +2663,14 @@ impl Game {
         }
     }
 
-    fn splice_ability(&self, card: ObjectId) -> Option<(&CardPredicate, &PaymentCost)> {
+    pub(crate) fn splice_ability(&self, card: ObjectId) -> Option<(&CardPredicate, &PaymentCost)> {
         self.state[card]
             .statics
             .iter()
             .find_map(|ability| match ability {
-                StaticAbility::Splice { onto, cost } if self.static_ability_functions(card, ability) => {
+                StaticAbility::Splice { onto, cost }
+                    if self.static_ability_functions(card, ability) =>
+                {
                     Some((onto.as_ref(), cost.as_ref()))
                 }
                 _ => None,

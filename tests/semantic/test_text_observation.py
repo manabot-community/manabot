@@ -2194,6 +2194,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "granted_keywords": "granted keywords",
         "kicked": "kicked",
         "prototype_mana_cost": "prototyped for <mana>",
+        "spliced_cards": "spliced <card> then <card>",
         "sneak_defender": "enters attacking",
         "gift_recipient": "gift promised to",
         "from_prepared": "prepare spell",

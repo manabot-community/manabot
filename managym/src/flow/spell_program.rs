@@ -83,19 +83,21 @@ impl<'a, 'b> SpellProgram<'a, 'b> {
         if self.costs.spliced().next().is_none() {
             return self.main_effects();
         }
-        let mut result = Vec::new();
-        for (face, modes) in std::iter::once((self.face, self.modes))
+        self.segments().flatten().collect()
+    }
+
+    pub(crate) fn segments(&self) -> impl Iterator<Item = Vec<Effect>> + '_ {
+        std::iter::once((self.face, self.modes))
             .chain(self.appended().map(|face| (face, &[][..])))
-        {
-            let effects = face.spell_effects_for_modes(modes);
-            match face.target_clauses_for_modes(modes).as_slice() {
-                [clause] if clause.explicit().is_none() => result.push(Effect::TargetClause {
-                    requirement: Box::new(clause.to_requirement()),
-                    effects,
-                }),
-                _ => result.extend(effects),
-            }
-        }
-        result
+            .map(|(face, modes)| {
+                let effects = face.spell_effects_for_modes(modes);
+                match face.target_clauses_for_modes(modes).as_slice() {
+                    [clause] if clause.explicit().is_none() => vec![Effect::TargetClause {
+                        requirement: Box::new(clause.to_requirement()),
+                        effects,
+                    }],
+                    _ => effects,
+                }
+            })
     }
 }
