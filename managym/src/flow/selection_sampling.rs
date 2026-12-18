@@ -1046,9 +1046,12 @@ impl Game {
     /// Every object a pending move holds, hidden or not: the authoritative
     /// game must keep each in place until its batch commits.
     pub(crate) fn pending_movers(&self) -> Vec<ObjectId> {
-        let movers = self
-            .pending_batches()
-            .flat_map(|batch| batch.pending_movers().map(|(object, ..)| object));
+        let movers = self.pending_batches().flat_map(|batch| {
+            batch
+                .pending_movers()
+                .map(|(object, ..)| object)
+                .chain(batch.reordered().iter().copied())
+        });
         self.live_sorted(movers)
     }
 
@@ -1731,6 +1734,10 @@ impl Game {
         // child may remember or otherwise alias a selected exact object.
         let objects = &rebinding.objects;
         if let Some(batch) = &mut frame.batch {
+            if let super::proposed_event::EventBinding::Moved { reordered, .. } = &mut batch.binding
+            {
+                rebind(reordered.iter_mut(), objects);
+            }
             for pending in &mut batch.events {
                 if let ProposedEvent::ZoneMove { object_id, .. } = &mut pending.event {
                     rebind(std::iter::once(object_id), objects);

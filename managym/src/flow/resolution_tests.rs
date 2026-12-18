@@ -11399,6 +11399,43 @@ fn a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction() {
 }
 
 #[test]
+fn mixed_library_placement_orders_the_surviving_cards_together() {
+    use crate::flow::decision::{Decision, EffectFrame};
+    let player = PlayerId(0);
+    for end in [LibraryEnd::Top, LibraryEnd::Bottom] {
+        let (mut game, _, _) = fixture(player);
+        let top = game.library_from_top(player).next().unwrap();
+        let grave = game.move_object(top, ZoneType::Graveyard);
+        let buried = game.library_from_top(player).nth(4).unwrap();
+        game.remember_opponent_library_objects(player, &[buried]);
+        let mut frame = EffectFrame::new(
+            player,
+            vec![Effect::put_in_library(ObjectSelector::Selected, end)],
+        );
+        frame.selected = vec![grave, buried];
+        game.run_frame(frame);
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        let arrival = game.state.now(grave);
+        assert!(
+            matches!(&game.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::OrderLibrary { object_ids, .. } if object_ids.len() == 2 && object_ids.contains(&buried) && object_ids.contains(&arrival))
+        );
+        assert!(game.library_facts(player, PlayerId(1)).is_empty());
+        for object in [buried, arrival] {
+            checked_command(&mut game, Action::SelectCard { player, object });
+        }
+        let library: Vec<_> = game.library_from_top(player).collect();
+        let start = if end == LibraryEnd::Top {
+            0
+        } else {
+            library.len() - 2
+        };
+        assert_eq!(&library[start..start + 2], &[buried, arrival]);
+        assert!(game.library_facts(player, PlayerId(1)).is_empty());
+    }
+}
+
+#[test]
 fn random_bottom_arrivals_take_the_bottom_in_one_hidden_order() {
     let player = PlayerId(1);
     let (mut root, _, _) = fixture(player);

@@ -3745,6 +3745,7 @@ impl Game {
                     EventBinding::Exploit { exploiter }
                 } else if *who == PlayerSelector::You {
                     EventBinding::Moved {
+                        reordered: Vec::new(),
                         linked: None,
                         shuffle: false,
                         library_end: None,
@@ -3936,11 +3937,17 @@ impl Game {
                     }
                     events.push(self.zone_move_proposal(object, *to, entry));
                 }
-                let order =
-                    library_end.and_then(|end| self.reorder_library_cards(reordered, end, frame));
+                let order = match library_end {
+                    Some(LibraryEnd::Top | LibraryEnd::Bottom) if !events.is_empty() => None,
+                    Some(end) => {
+                        self.reorder_library_cards(std::mem::take(&mut reordered), &[], *end, frame)
+                    }
+                    None => None,
+                };
                 frame.batch = Some(
                     self.event_batch(
                         EventBinding::Moved {
+                            reordered,
                             linked: linked.and_then(|linked| {
                                 self.linked_ability_source(frame)
                                     .map(|source| (source, linked))
@@ -4867,6 +4874,7 @@ impl Game {
                 });
                 frame.batch = Some(self.event_batch(
                     EventBinding::Moved {
+                        reordered: Vec::new(),
                         linked: None,
                         shuffle: false,
                         library_end: None,
@@ -5610,7 +5618,7 @@ impl Game {
                     .filter(|&object| self.state.zones.contains(object, ZoneType::Library, owner))
                     .collect();
                 self.shuffle_library_excluding(owner, &placed);
-                self.reorder_library_cards(placed, *end, frame)
+                self.reorder_library_cards(placed, &[], *end, frame)
             }
             Effect::Counter { what, exile_if, to } => {
                 let by = frame.source();

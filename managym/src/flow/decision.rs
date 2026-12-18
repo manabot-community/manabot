@@ -2679,7 +2679,17 @@ impl Game {
                         return Ok(());
                     }
                     BatchProgress::Complete { results, followups } => {
-                        let discarded = batch.discards_into_library(&results);
+                        let (end, mut arrivals) = batch.library_placement(&results);
+                        let in_library = |object: &ObjectId| {
+                            self.state.zones.zone_of(*object) == Some(ZoneType::Library)
+                        };
+                        arrivals.retain(in_library);
+                        let reordered = batch
+                            .reordered()
+                            .iter()
+                            .copied()
+                            .filter(in_library)
+                            .collect();
                         self.bind_event_results(&mut frame, batch, &results);
                         self.refresh_visible_cards();
                         // Cards returning as a linked exile ends are the
@@ -2696,16 +2706,12 @@ impl Game {
                         if self.is_game_over() {
                             return Ok(());
                         }
-                        // CR 401.4: cards discarded onto one library together
-                        // are ordered by their owner.
-                        if discarded.len() > 1 {
-                            if let Some(decision) =
-                                self.reorder_library_cards(discarded, LibraryEnd::Top, &frame)
-                            {
-                                *self.state.suspended_decision_mut() =
-                                    Some(SuspendedResolution { frame, decision });
-                                return Ok(());
-                            }
+                        if let Some(decision) =
+                            self.reorder_library_cards(reordered, &arrivals, end, &frame)
+                        {
+                            *self.state.suspended_decision_mut() =
+                                Some(SuspendedResolution { frame, decision });
+                            return Ok(());
                         }
                         if frame.batch.is_some() {
                             continue;
@@ -5511,6 +5517,7 @@ impl Game {
                 }
                 suspended.frame.batch = Some(self.discard_batch(
                     EventBinding::Moved {
+                        reordered: Vec::new(),
                         linked: None,
                         shuffle: false,
                         library_end: None,
@@ -5720,6 +5727,7 @@ impl Game {
                 });
                 suspended.frame.batch = Some(self.event_batch(
                     EventBinding::Moved {
+                        reordered: Vec::new(),
                         linked: None,
                         shuffle: false,
                         library_end: None,
@@ -6386,13 +6394,22 @@ impl Game {
     pub(crate) fn reorder_library_cards(
         &mut self,
         objects: Vec<ObjectId>,
+        arrivals: &[ObjectId],
         end: LibraryEnd,
         frame: &EffectFrame,
     ) -> Option<Decision> {
+        // A lone arrival was already placed by its zone change.
+        if objects.is_empty() && arrivals.len() < 2 {
+            return None;
+        }
         let mut order = None;
-        for (owner, mut objects) in self.by_library_owner(objects) {
+        for (owner, mut objects) in
+            self.by_library_owner(objects.into_iter().chain(arrivals.iter().copied()))
+        {
             match (end, objects.len()) {
+                (_, 1) if arrivals.contains(&objects[0]) => continue,
                 (LibraryEnd::Top | LibraryEnd::Bottom, count) if count > 1 && order.is_none() => {
+                    self.conceal_library_positions(owner, &objects);
                     order = Some(Decision::OrderLibrary {
                         player: owner,
                         object_ids: objects,
@@ -6659,7 +6676,15 @@ impl Game {
                     .into_id();
             }
         }
-        self.forget_public_library_prefix(player, objects.len());
+        if self
+            .library_from_top(player)
+            .take(objects.len())
+            .all(|object| objects.contains(&object))
+        {
+            self.forget_public_library_prefix(player, objects.len());
+        } else {
+            self.forget_library_order(player);
+        }
         for object in objects.iter().rev() {
             self.state.reposition_library(player, *object, usize::MAX);
         }
@@ -8622,6 +8647,7 @@ mod event_result_tests {
             };
             let discarded = results[1].arrivals().next().unwrap();
             batch.binding = EventBinding::Moved {
+                reordered: Vec::new(),
                 linked: None,
                 shuffle: false,
                 library_end: None,

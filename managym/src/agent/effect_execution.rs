@@ -1751,6 +1751,7 @@ impl<'a> Projection<'a> {
                 }
             }
             EventBinding::Moved {
+                reordered: _,
                 linked,
                 shuffle,
                 library_end,
