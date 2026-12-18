@@ -830,6 +830,7 @@ impl CopyData {
                 }
                 _ => ContinuousEffectData::of_modification(
                     &exception.modification(),
+                    &crate::state::ability::ObjectSelector::This,
                     "Indefinite".into(),
                     source,
                     timestamp,
@@ -970,29 +971,18 @@ pub const MODIFICATION_NAMES: [&str; 114] = [
 
 impl ContinuousEffectData {
     pub(super) fn new(effect: &ContinuousEffect) -> Self {
+        use crate::state::ability::ObjectSelector;
+        let subject = match effect.affected {
+            Affected::Player(_) => ObjectSelector::you(),
+            _ => ObjectSelector::This,
+        };
         let mut data = Self::of_modification(
             &effect.modification,
+            &subject,
             format!("{:?}", effect.duration),
             effect.source,
             effect.timestamp.0 as i32,
         );
-        if matches!(
-            effect.modification,
-            Modification::StateBasedActionDoesntApply(_)
-        ) && matches!(effect.affected, Affected::Object(_))
-        {
-            data.describe(
-                &effect.modification,
-                &crate::state::ability::ObjectSelector::This,
-            );
-        }
-        if let (Affected::Player(_), Modification::GrantStatic(ability)) =
-            (&effect.affected, &effect.modification)
-        {
-            data.description = Some(super::ability_description::static_ability_description(
-                ability,
-            ));
-        }
         if let Some(selector) = effect.affected.next_spell_selector() {
             let mut program = crate::cards::tokens::rules_tokens(&selector, default_content_pack())
                 .expect("registered spell selector");
@@ -1014,7 +1004,14 @@ impl ContinuousEffectData {
     ) {
         self.program = crate::cards::tokens::rules_tokens(modification, default_content_pack())
             .expect("registered rules payload");
-        self.describe(modification, affected);
+        match modification {
+            Modification::GrantStatic(ability) if affected.is_you() => {
+                self.description = Some(super::ability_description::static_ability_description(
+                    ability,
+                ));
+            }
+            _ => self.describe(modification, affected),
+        }
     }
 
     /// The sentence alone, for a record whose token program is already set.
@@ -1051,6 +1048,7 @@ impl ContinuousEffectData {
     /// exception's (`CopyData`).
     fn of_modification(
         modification: &Modification,
+        subject: &crate::state::ability::ObjectSelector,
         duration: String,
         source: Option<CardDefId>,
         timestamp: i32,
@@ -1063,7 +1061,7 @@ impl ContinuousEffectData {
                 data.description = Some(format!("Copy of {}", values.definition.name));
             }
             Modification::StateBasedActionDoesntApply(action) => {
-                data.describe(modification, &ObjectSelector::you());
+                data.describe(modification, subject);
                 data.program = crate::cards::tokens::rules_tokens(action, default_content_pack())
                     .expect("SBA token program");
             }
@@ -1092,9 +1090,11 @@ impl ContinuousEffectData {
             | Modification::GrantEmbalm
             | Modification::TriggersAdditionalTime
             | Modification::GrantActivated(_)
-            | Modification::GrantTriggered(_)
-            | Modification::GrantStatic(_) => {
+            | Modification::GrantTriggered(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
+            }
+            Modification::GrantStatic(_) => {
+                data.describe_program(modification, subject);
             }
             Modification::SetEnchant(_) => {
                 data.describe_program(
@@ -1175,11 +1175,11 @@ impl ContinuousEffectData {
                     effect.as_ref(),
                     ReplacementEffect::EntersWithCounters { .. }
                 ) {
-                    ObjectSelector::Triggering
+                    &ObjectSelector::Triggering
                 } else {
-                    ObjectSelector::This
+                    &ObjectSelector::This
                 };
-                data.describe_program(modification, &affected);
+                data.describe_program(modification, affected);
             }
             Modification::SwitchPt
             | Modification::LoseNonManaAbilities

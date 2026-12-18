@@ -4463,7 +4463,10 @@ impl Game {
             || self.state.zones.zone_of(object) != from
             // CR 315.3
             || (from == Some(ZoneType::Command) && self.state[object].is_conspiracy_card())
-            || (from == Some(to) && !(to == ZoneType::Library && entry.shuffle_library.is_some()))
+            // CR 406.7: exiling an exiled object gives it a new appearance.
+            || (from == Some(to)
+                && to != ZoneType::Exile
+                && !(to == ZoneType::Library && entry.shuffle_library.is_some()))
             || *entry != entry.for_zone(to)
         {
             return None;
@@ -4520,8 +4523,9 @@ impl Game {
                 out.push(ReplacementCandidate::printed(object, index, effect.clone()));
             }
         }
-        out.extend(matching_sources(
+        out.extend(self.replacements_with_players(
             self.functioning_replacements(None),
+            [PlayerId(0), PlayerId(1)],
             self.graveyard_replacement_matcher(object, true),
         ));
         if let Some(DiscardCause::Effect {
@@ -4643,7 +4647,7 @@ impl Game {
                 ));
             }
         }
-        if !graveyard || self.is_face_down_in_exile(object) {
+        if !graveyard {
             return out;
         }
         let applies = self.graveyard_replacement_matcher(object, false);
@@ -4657,7 +4661,7 @@ impl Game {
         }
         // An object's own text can function outside the battlefield. On the
         // battlefield both scopes read the active face and ability layer.
-        if from != Some(ZoneType::Battlefield) {
+        if from != Some(ZoneType::Battlefield) && !self.is_face_down_in_exile(object) {
             for (index, effect) in face.replacement_effects.iter().enumerate() {
                 if matches!(
                     effect,
@@ -4670,7 +4674,7 @@ impl Game {
                 }
             }
         }
-        out.extend(matching_sources(sources(), applies));
+        out.extend(self.replacements_with_players(sources(), [PlayerId(0), PlayerId(1)], applies));
         out
     }
 
@@ -4736,7 +4740,7 @@ impl Game {
         &self,
         object: ObjectId,
         in_hand: bool,
-    ) -> impl Fn(ObjectId, PlayerId, &ReplacementEffect) -> bool + '_ {
+    ) -> impl Fn(ObjectId, PlayerId, &ReplacementEffect) -> bool + Copy + '_ {
         let face = self.state.entry_object(object);
         // CR 108.4a: a card with no controller (hand, library) is asked
         // about its owner.
@@ -4768,6 +4772,9 @@ impl Game {
                     && whose.matches(controller, mover_controller, || Some(face.owner))
                     && if in_hand {
                         self.printing_matches_predicate(object, predicate, Asker::Source(source))
+                    } else if self.is_face_down_in_exile(object) {
+                        // CR 406.3: still a card, but its printing has no bearing on the move.
+                        predicate.is_default()
                     } else {
                         self.object_matches_predicate(object, predicate, Asker::Source(source))
                     }
@@ -4794,17 +4801,31 @@ impl Game {
         })
     }
 
+    fn replacements_with_players<'a, const N: usize>(
+        &'a self,
+        sources: impl Iterator<Item = ReplacementSource<'a>> + 'a,
+        players: [PlayerId; N],
+        applies: impl Fn(ObjectId, PlayerId, &ReplacementEffect) -> bool + Copy + 'a,
+    ) -> impl Iterator<Item = ReplacementCandidate> + 'a {
+        let records = self.state.effects.has_replacement().then(|| {
+            players.into_iter().flat_map(move |player| {
+                matching_records(
+                    self.player_effects(player),
+                    move |record| Some((record.source_object?, player)),
+                    applies,
+                )
+            })
+        });
+        matching_sources(sources, applies).chain(records.into_iter().flatten())
+    }
+
     fn turn_skip_replacements(&self, next: NextTurn) -> Vec<ReplacementCandidate> {
-        let applies = |_, you, effect: &ReplacementEffect| next.skipped_by(you, effect);
-        let mut skips: Vec<_> = self.matching_replacements(None, applies).collect();
-        for you in [PlayerId(0), PlayerId(1)] {
-            skips.extend(matching_records(
-                self.player_effects(you),
-                |record| Some((record.source_object?, you)),
-                applies,
-            ));
-        }
-        skips
+        self.replacements_with_players(
+            self.functioning_replacements(None),
+            [PlayerId(0), PlayerId(1)],
+            |_, you, effect| next.skipped_by(you, effect),
+        )
+        .collect()
     }
 
     fn collect_replacements(
@@ -4868,15 +4889,12 @@ impl Game {
                         }),
                     _ => false,
                 };
-                let mut out: Vec<_> = self.matching_replacements(None, &applies).collect();
-                if self.state.effects.has_replacement() {
-                    out.extend(matching_records(
-                        self.player_effects(*controller),
-                        |record| Some((record.source_object?, *controller)),
-                        applies,
-                    ));
-                }
-                out
+                self.replacements_with_players(
+                    self.functioning_replacements(None),
+                    [*controller],
+                    applies,
+                )
+                .collect()
             }
             ProposedEvent::Damage {
                 source,
@@ -5050,15 +5068,7 @@ impl Game {
                     && (who.is_any() || by.is_some_and(|by| who.includes(you, by)))
                     && applies(source, *kind, predicate))
         };
-        let records = self.state.effects.has_replacement().then(|| {
-            matching_records(
-                self.player_effects(controller),
-                move |record| Some((record.source_object?, controller)),
-                matches,
-            )
-        });
-        self.matching_replacements(None, matches)
-            .chain(records.into_iter().flatten())
+        self.replacements_with_players(self.functioning_replacements(None), [controller], matches)
     }
 
     /// Replacement and prevention effects for one damage event. While
@@ -6260,8 +6270,8 @@ impl Game {
                 ref entry,
                 ..
             } => {
-                if from == Some(to) {
-                    debug_assert!(to == ZoneType::Library && entry.shuffle_library.is_some());
+                if from == Some(ZoneType::Library) && to == ZoneType::Library {
+                    debug_assert!(entry.shuffle_library.is_some());
                     return EventResult {
                         committed: true,
                         ..Default::default()
@@ -9007,6 +9017,123 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, ["Frog Token", "Hero Token"]);
+    }
+
+    #[cfg(feature = "benchmark")]
+    #[test]
+    #[ignore = "process-wide allocation counter, run alone with --test-threads 1"]
+    fn ordinary_graveyard_payment_lookahead_allocates_nothing() {
+        let (mut game, ogre) = game_with_ogre();
+        let player = PlayerId(0);
+        let card = game.library_from_top(player).next().unwrap();
+        let hand = game.move_object(card, ZoneType::Hand);
+        let check = || {
+            assert!(game.joins_graveyard_unreplaced(player, hand, ZoneType::Hand));
+            assert!(game.sacrifice_feeds_graveyard(player)(ogre));
+        };
+        check();
+        crate::allocator::start();
+        check();
+        assert_eq!(crate::allocator::stop(), (0, 0));
+    }
+
+    #[test]
+    fn payment_lookahead_respects_player_graveyard_replacements() {
+        use crate::state::{
+            ability::Whose,
+            card::{GraveyardMover, ReplacementZone},
+            effect::{Affected, EffectDuration, Modification},
+        };
+
+        let (mut game, ogre) = game_with_ogre();
+        let player = PlayerId(0);
+        let card = game.library_from_top(player).next().unwrap();
+        let hand = game.move_object(card, ZoneType::Hand);
+        let check = |game: &Game, arrives| {
+            assert_eq!(
+                game.joins_graveyard_unreplaced(player, hand, ZoneType::Hand),
+                arrives
+            );
+            assert_eq!(game.sacrifice_feeds_graveyard(player)(ogre), arrives);
+        };
+        assert!(!game.state.effects.has_replacement());
+        check(&game, true);
+        game.apply_continuous(
+            game.permanent_object(ogre),
+            player,
+            [Affected::Player(player)],
+            Modification::replacement(ReplacementEffect::GraveyardInstead {
+                what: GraveyardMover::cards(Whose::owned_by(Actor::You), Default::default()),
+                to: ReplacementZone::Exile,
+                counter: None,
+            }),
+            EffectDuration::EndOfTurn,
+        );
+        check(&game, false);
+    }
+
+    #[test]
+    fn face_down_exile_matches_any_card_but_does_not_reveal_creature_type() {
+        use crate::state::{
+            ability::Whose,
+            card::{GraveyardMover, ReplacementZone},
+            effect::{Affected, EffectDuration, Modification},
+            predicate::CardPredicate,
+        };
+        let (mut game, ogre) = game_with_ogre();
+        let player = PlayerId(0);
+        let next = game
+            .library_from_top(player)
+            .find(|&id| game.state[id].name == "Gray Ogre")
+            .unwrap();
+        let hidden = game
+            .move_object_with_entry(
+                game.latest_appearance(next).unwrap(),
+                ZoneType::Exile,
+                ZoneEntry {
+                    face_down: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .arrival
+            .into_id();
+        assert!(game.is_face_down_in_exile(hidden));
+        for (predicate, arrives) in [
+            (CardPredicate::creature(), true),
+            (CardPredicate::default(), false),
+        ] {
+            game.apply_continuous(
+                game.permanent_object(ogre),
+                player,
+                [Affected::Player(player)],
+                Modification::replacement(ReplacementEffect::GraveyardInstead {
+                    what: GraveyardMover::cards(Whose::owned_by(Actor::You), predicate),
+                    to: ReplacementZone::Exile,
+                    counter: None,
+                }),
+                EffectDuration::EndOfTurn,
+            );
+            assert_eq!(
+                game.joins_graveyard_unreplaced(player, hidden, ZoneType::Exile),
+                arrives
+            );
+        }
+        let batch = game.event_batch(
+            EventBinding::None,
+            [ProposedEvent::ZoneMove {
+                object_id: hidden,
+                from: Some(ZoneType::Exile),
+                to: ZoneType::Graveyard,
+                entry: ZoneEntry::default(),
+            }],
+        );
+        let results = game.complete_immediate_batch(batch);
+        let arrival = results[0].arrivals().next().unwrap();
+        assert_eq!(game.state.zones.zone_of(arrival), Some(ZoneType::Exile));
+        assert_ne!(arrival, hidden);
+        assert!(game.latest_appearance(hidden).is_none());
+        assert!(!game.is_face_down_in_exile(arrival));
     }
 
     #[test]
