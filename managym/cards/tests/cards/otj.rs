@@ -1506,3 +1506,143 @@ fn caustic_bronco_reads_x_as_zero_and_split_cards_as_both_halves() {
         assert_eq!(s.life(0), 20 - mana_value, "{card}");
     }
 }
+
+/// Outlaw is not a creature type, so no effect can choose it.
+#[test]
+fn outlaw_is_no_creature_type() {
+    use managym::state::subtype::{is_creature_type, subtype_category};
+    assert!(subtype_category("Outlaw").is_none());
+    for outlaw in ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"] {
+        assert!(is_creature_type(outlaw));
+    }
+}
+
+/// Shoot the Sheriff destroys any creature that is not an Assassin, Mercenary,
+/// Pirate, Rogue or Warlock; a creature with one such type (even beside other
+/// types) is no legal target.
+#[test]
+fn shoot_the_sheriff_spares_outlaws_and_destroys_everyone_else() {
+    use crate::support::cards::check_targeted_removal;
+    use managym::state::zone::ZoneType;
+
+    for outlaw in [
+        "Vein Ripper",
+        "Endrider Spikespitter",
+        "Treasure Dredger",
+        "Goblin Boarders",
+        "Infestation Sage",
+    ] {
+        check_targeted_removal(
+            "Shoot the Sheriff",
+            "Gray Ogre",
+            outlaw,
+            ZoneType::Graveyard,
+        );
+    }
+}
+
+/// Nurturing Pixie returns a non-Faerie nonland permanent, tokens included,
+/// and only then grows; it never offers Faeries or lands.
+#[test]
+fn nurturing_pixie_grows_only_when_a_permanent_was_returned() {
+    let mut s = five_color_setup(&["Nurturing Pixie", "Gray Ogre", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(0, "Nurturing Pixie");
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    crate::support::play::resolve_top(&mut s);
+    let offered = offered_targets(&s);
+    assert_eq!(
+        offered.len(),
+        1,
+        "only the non-Faerie nonland permanent: {offered:?}"
+    );
+    s.choose_target_named("Gray Ogre");
+    settle(&mut s);
+    let ogre = s.zone_size(0, ZoneType::Hand);
+    assert!(ogre >= 1);
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 2);
+    assert!(new_pixie.iter().any(|p| counters(&s, *p) == 1));
+}
+
+/// "Up to one" may be declined even when a legal permanent exists: nothing
+/// is returned, so the Pixie does not grow.
+#[test]
+fn nurturing_pixie_may_decline_a_legal_target() {
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Nurturing Pixie", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    crate::support::play::resolve_top(&mut s);
+    assert!(!offered_targets(&s).is_empty(), "a legal target exists");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some(), "the Ogre stays");
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 1);
+    assert_eq!(counters(&s, new_pixie[0]), 0);
+}
+
+/// With nothing to return the "up to one" target is skipped and the Pixie
+/// stays 1/1; a returned token (which then ceases to exist) still grows it.
+#[test]
+fn nurturing_pixie_grows_for_a_returned_token_and_not_with_no_target() {
+    let mut s = five_color_setup(&["Nurturing Pixie"]);
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    settle(&mut s);
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 1);
+    assert_eq!(counters(&s, new_pixie[0]), 0);
+
+    let mut s = five_color_setup(&["Nurturing Pixie"]);
+    s.game_mut()
+        .create_token("token.fish", PlayerId(0))
+        .unwrap();
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    crate::support::play::resolve_top(&mut s);
+    s.choose_target_named("Fish Token");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Fish Token").is_empty());
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(counters(&s, new_pixie[0]), 1);
+}
+
+/// The equipped Wurm gets +1/+0 and haste. With only {R} available,
+/// the opponent can cast Lightning Bolt but cannot pay ward {1}.
+#[test]
+fn lavaspur_boots_grant_power_haste_and_ward() {
+    use crate::support::{game::move_from_library, inspect::permanent, play::pay_rest};
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+    for equip in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Lavaspur Boots", "Craw Wurm", "Lightning Bolt"]);
+        let boots = s.force_permanent_on_battlefield(0, "Lavaspur Boots");
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        if equip {
+            s.set_player_mana_pool(0, "R");
+            activate(&mut s, boots, 0);
+            assert!(s.choose_target(Target::Permanent(wurm)));
+            pay_rest(&mut s);
+            settle(&mut s);
+        }
+        let view = s.game().characteristics(wurm);
+        assert_eq!(view.pt(), (6 + i32::from(equip), 4));
+        assert_eq!(view.keywords.has(Keyword::Haste), equip);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "R");
+        let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+        assert_eq!(permanent(&s, wurm).damage, if equip { 0 } else { 3 });
+    }
+}

@@ -94,6 +94,7 @@ impl Ability {
                 players: None,
                 abilities_only: false,
                 spells: false,
+                first_this_turn: false,
             },
             program: vec![Effect::CounterUnlessPays {
                 what: ObjectSelector::Triggering,
@@ -809,6 +810,11 @@ pub enum TriggerCondition {
         /// `subject` are targets too (CR 115.1).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         spells: bool,
+        /// Valiant (CR 603.2): only the first time this turn the permanent
+        /// becomes the target of a spell or ability controlled by a seat
+        /// matching `by`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first_this_turn: bool,
     },
     /// "Whenever a creature you control attacking causes a triggered ability
     /// of that creature to trigger": that ability, once on the stack, is the
@@ -1249,6 +1255,10 @@ pub enum Condition {
     /// The gift was promised as the spell or the spell that became this
     /// permanent was cast (CR 702.174a).
     GiftPromised,
+    /// The spell or the spell that became this permanent was bargained: an
+    /// artifact, enchantment, or token was sacrificed as it was cast (CR
+    /// 702.166b). A copy of a bargained spell is bargained (CR 707.10).
+    Bargained,
     /// The spell or the spell that became this permanent was cast and paid
     /// part of its cost toward `Toward` (web-slinging, CR 702.188a). A copy
     /// was never cast, so it paid nothing (CR 707.10).
@@ -1876,7 +1886,7 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
-            Self::Kicked | Self::OffspringPaid | Self::GiftPromised => {
+            Self::Kicked | Self::OffspringPaid | Self::GiftPromised | Self::Bargained => {
                 read == ContextRead::SourceCastPayment
             }
             Self::SpellManaFrom(_) => matches!(
@@ -1965,6 +1975,7 @@ impl Condition {
             Self::Kicked
             | Self::OffspringPaid
             | Self::GiftPromised
+            | Self::Bargained
             | Self::PaidToward(_)
             | Self::CastWithKeyword(_)
             | Self::OwnsMeldPair { .. }

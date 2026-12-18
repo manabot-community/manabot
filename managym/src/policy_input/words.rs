@@ -182,6 +182,7 @@ input_words!(TextTerm {
     Suspected => field("suspected"),
     SpentGraveyardType => field("spent_graveyard_type"),
     TappedThisTurn => field("tapped_this_turn"),
+    TargetedThisTurn => field("targeted_this_turn"),
     Transforms => field("transforms"),
     UsedAbility => field("used_ability"),
     Ward => field("ward"),

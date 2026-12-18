@@ -1338,7 +1338,7 @@ pub fn shockland_put_tapped_stays_tapped_when_paid(name: &str) {
     }
 }
 
-fn pay_or_decline(s: &mut Scenario, pay: bool) {
+pub fn pay_or_decline(s: &mut Scenario, pay: bool) {
     assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
     choose(s, |a| {
         if pay {

@@ -1153,6 +1153,14 @@ pub(super) struct WirePermanentData {
     /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub opponent_counters_put_this_turn: Vec<String>,
+    /// A spell or ability its controller controlled targeted it this turn
+    /// (CR 115.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub targeted_this_turn: bool,
+    /// A spell or ability its controller's opponent controlled targeted it
+    /// this turn (CR 115.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opponent_targeted_this_turn: bool,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1399,6 +1407,8 @@ impl From<WirePermanentData> for PermanentData {
             counters: w.counters,
             counters_put_this_turn: w.counters_put_this_turn,
             opponent_counters_put_this_turn: w.opponent_counters_put_this_turn,
+            targeted_this_turn: w.targeted_this_turn,
+            opponent_targeted_this_turn: w.opponent_targeted_this_turn,
             attached_to: w.attached_to,
             name: w.name,
             creature_types: w.creature_types,
@@ -1517,6 +1527,8 @@ impl Serialize for PermanentData {
             counters: self.counters.clone(),
             counters_put_this_turn: self.counters_put_this_turn.clone(),
             opponent_counters_put_this_turn: self.opponent_counters_put_this_turn.clone(),
+            targeted_this_turn: self.targeted_this_turn,
+            opponent_targeted_this_turn: self.opponent_targeted_this_turn,
             attached_to: self.attached_to,
             name: self.name.clone(),
             creature_types: self.creature_types.clone(),
