@@ -1830,7 +1830,7 @@ impl Game {
                 let lki = self.snapshot_spell_lki(&spell);
                 let cast = (to_zone == ZoneType::Battlefield).then(|| SpellEntry {
                     x: spell.x,
-                    announced_costs: spell.announced_costs.without_grants(),
+                    announced_costs: spell.announced_costs.for_copy(),
                     payment: self.spell_was_cast(&spell).then(|| lki.spent.clone()),
                     cast_from: spell.cast_from,
                     cast_keyword: lki.spent.cast_keyword(),
@@ -1906,7 +1906,10 @@ impl Game {
                 .entry(entered_definition)
                 .or_default() += 1;
         }
-        let madness_fallback = entry.madness == Some(MadnessMove::Fallback);
+        // CR 400.7k requires a zone change. Re-exile creates a new object
+        // within the same zone (CR 406.7).
+        let madness_fallback =
+            entry.madness == Some(MadnessMove::Fallback) && old_zone != Some(to_zone);
         if to_zone == ZoneType::Graveyard {
             self.state.record_graveyard_arrival(
                 object_id,
@@ -2547,7 +2550,7 @@ impl Game {
             Departed::Spell(CopiableSpell {
                 values: game.copiable_values(object),
                 spell: SpellOnStack {
-                    announced_costs: spell.announced_costs.without_grants(),
+                    announced_costs: spell.announced_costs.for_copy(),
                     spent: spell.spent.without_mana(),
                     extra_entry_counters: None,
                     ..spell
@@ -2589,7 +2592,7 @@ impl Game {
     pub(super) fn snapshot_spell_lki(&self, spell: &SpellOnStack) -> SpellLki {
         let object = &self.state[spell.object];
         SpellLki {
-            announced_costs: spell.announced_costs.without_grants(),
+            announced_costs: spell.announced_costs.for_copy(),
             object: spell.object,
             definition_id: object.definition_id,
             controller: spell.controller,

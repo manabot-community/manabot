@@ -1167,6 +1167,13 @@ describe('stack provenance', () => {
     expect(stackProvenance({ ...spell, cast_with })).toEqual([label]);
   });
 
+  it('keeps splice order and repeated names on the original spell', () => {
+    const spliced_cards = ["Goryo's Vengeance", 'Through the Breach', 'Through the Breach'];
+    expect(stackProvenance({ ...spell, spliced_cards })).toEqual([
+      "spliced Goryo's Vengeance → Through the Breach → Through the Breach",
+    ]);
+  });
+
   it('names the defender a sneaked creature will attack', () => {
     const frame = structuredClone(retained[0].frame);
     const defender = { kind: 'player' as const, id: frame.projection.opponent.player_index };

@@ -235,6 +235,47 @@
     "text_box": "{T}: Add {B}.\n{B}, {T}: Target legendary creature gains fear until end of turn. (It can't be blocked except by artifact creatures and/or black creatures.)"
   },
   {
+    "key": "chk.through_the_breach",
+    "scryfall_id": "6da09e6a-2965-4855-bd41-41b41ba188fb",
+    "name": "Through the Breach",
+    "mana_cost": "{4}{R}",
+    "types": ["Instant"],
+    "subtypes": ["Arcane"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+          {
+            "effect": "If",
+            "condition": "Moved",
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Moved",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "CreateDelayedTrigger",
+                "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                "frequency": "Once",
+                "expiry": "Never",
+                "remember": "Moved",
+                "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "Splice", "onto": {"subtype": "Arcane"}, "cost": {"Mana": "{2}{R}{R}"}}],
+    "text_box": "You may put a creature card from your hand onto the battlefield. That creature gains haste. Sacrifice that creature at the beginning of the next end step.\nSplice onto Arcane {2}{R}{R} (As you cast an Arcane spell, you may reveal this card from your hand and pay its splice cost. If you do, add this card's effects to that spell.)"
+  },
+  {
     "key": "chk.time_stop",
     "scryfall_id": "f968c5e9-12a8-4542-90b4-84e0238fa375",
     "name": "Time Stop",

@@ -3623,7 +3623,7 @@ impl Game {
                 (
                     spell.spent.clone(),
                     spell.x,
-                    spell.announced_costs.without_grants(),
+                    spell.announced_costs.for_copy(),
                     spell.storm,
                 )
             })

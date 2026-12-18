@@ -1,4 +1,5 @@
 mod permanent;
+use crate::flow::spell_program::SpellProgram;
 pub use permanent::{CharacteristicsData, PermanentData};
 
 use crate::cards::names::NameOption;
@@ -667,6 +668,8 @@ pub struct StackObjectData {
     pub kicked: bool,
     /// The keyword whose alternative cost paid for the cast, such as `Sneak`.
     pub cast_with: Option<String>,
+    /// Appended spell text in resolution order, including duplicate names.
+    pub spliced_cards: Vec<String>,
     /// The player or permanent a Sneak spell will enter attacking (CR 702.190b),
     /// in the shared object-reference space; absent for every other spell.
     pub sneak_defender: Option<i32>,
@@ -827,6 +830,7 @@ impl CopyData {
                 }
                 _ => ContinuousEffectData::of_modification(
                     &exception.modification(),
+                    &crate::state::ability::ObjectSelector::This,
                     "Indefinite".into(),
                     source,
                     timestamp,
@@ -967,29 +971,18 @@ pub const MODIFICATION_NAMES: [&str; 114] = [
 
 impl ContinuousEffectData {
     pub(super) fn new(effect: &ContinuousEffect) -> Self {
+        use crate::state::ability::ObjectSelector;
+        let subject = match effect.affected {
+            Affected::Player(_) => ObjectSelector::you(),
+            _ => ObjectSelector::This,
+        };
         let mut data = Self::of_modification(
             &effect.modification,
+            &subject,
             format!("{:?}", effect.duration),
             effect.source,
             effect.timestamp.0 as i32,
         );
-        if matches!(
-            effect.modification,
-            Modification::StateBasedActionDoesntApply(_)
-        ) && matches!(effect.affected, Affected::Object(_))
-        {
-            data.describe(
-                &effect.modification,
-                &crate::state::ability::ObjectSelector::This,
-            );
-        }
-        if let (Affected::Player(_), Modification::GrantStatic(ability)) =
-            (&effect.affected, &effect.modification)
-        {
-            data.description = Some(super::ability_description::static_ability_description(
-                ability,
-            ));
-        }
         if let Some(selector) = effect.affected.next_spell_selector() {
             let mut program = crate::cards::tokens::rules_tokens(&selector, default_content_pack())
                 .expect("registered spell selector");
@@ -1011,7 +1004,14 @@ impl ContinuousEffectData {
     ) {
         self.program = crate::cards::tokens::rules_tokens(modification, default_content_pack())
             .expect("registered rules payload");
-        self.describe(modification, affected);
+        match modification {
+            Modification::GrantStatic(ability) if affected.is_you() => {
+                self.description = Some(super::ability_description::static_ability_description(
+                    ability,
+                ));
+            }
+            _ => self.describe(modification, affected),
+        }
     }
 
     /// The sentence alone, for a record whose token program is already set.
@@ -1048,6 +1048,7 @@ impl ContinuousEffectData {
     /// exception's (`CopyData`).
     fn of_modification(
         modification: &Modification,
+        subject: &crate::state::ability::ObjectSelector,
         duration: String,
         source: Option<CardDefId>,
         timestamp: i32,
@@ -1060,7 +1061,7 @@ impl ContinuousEffectData {
                 data.description = Some(format!("Copy of {}", values.definition.name));
             }
             Modification::StateBasedActionDoesntApply(action) => {
-                data.describe(modification, &ObjectSelector::you());
+                data.describe(modification, subject);
                 data.program = crate::cards::tokens::rules_tokens(action, default_content_pack())
                     .expect("SBA token program");
             }
@@ -1089,9 +1090,11 @@ impl ContinuousEffectData {
             | Modification::GrantEmbalm
             | Modification::TriggersAdditionalTime
             | Modification::GrantActivated(_)
-            | Modification::GrantTriggered(_)
-            | Modification::GrantStatic(_) => {
+            | Modification::GrantTriggered(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
+            }
+            Modification::GrantStatic(_) => {
+                data.describe_program(modification, subject);
             }
             Modification::SetEnchant(_) => {
                 data.describe_program(
@@ -1172,11 +1175,11 @@ impl ContinuousEffectData {
                     effect.as_ref(),
                     ReplacementEffect::EntersWithCounters { .. }
                 ) {
-                    ObjectSelector::Triggering
+                    &ObjectSelector::Triggering
                 } else {
-                    ObjectSelector::This
+                    &ObjectSelector::This
                 };
-                data.describe_program(modification, &affected);
+                data.describe_program(modification, affected);
             }
             Modification::SwitchPt
             | Modification::LoseNonManaAbilities
@@ -1444,6 +1447,7 @@ impl crate::flow::game::PendingChoice {
             Self::SpellMode { object, .. }
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
+            | Self::Splice { object, .. }
             | Self::HarmonizeTap { object, .. }
             | Self::EmergeSacrifice { object, .. }
             | Self::FreeCastChoice { object, .. }
@@ -2823,7 +2827,12 @@ impl Observation {
                         let mut details = Vec::new();
                         if spell.chosen_modes.len() > 1 {
                             details.push(super::ability_description::effects_description(
-                                &card.spell_effects_for_modes(&spell.chosen_modes),
+                                &SpellProgram::new(
+                                    card,
+                                    &spell.chosen_modes,
+                                    &spell.announced_costs,
+                                )
+                                .effects(),
                             ));
                         }
                         if spell.answers.divisions.iter().any(|&amount| amount > 0) {
@@ -2922,6 +2931,15 @@ impl Observation {
                     .gift_recipient
                     .map(|player| game.state.players[player.0].id.0 as i32),
                 _ => None,
+            },
+            spliced_cards: match stack_object {
+                StackObject::Spell(spell) => spell
+                    .announced_costs
+                    .spliced()
+                    .filter_map(|(id, _)| default_content_pack().definition(id))
+                    .map(|definition| definition.printed.name.clone())
+                    .collect(),
+                _ => Vec::new(),
             },
             sneak_defender: match stack_object {
                 StackObject::Spell(spell) => match spell.sneak_defender {

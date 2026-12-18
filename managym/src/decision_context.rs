@@ -674,8 +674,13 @@ impl Game {
                             .and_then(PendingChoice::activation_program)
                             .map(|body| body.selected(&program.chosen_modes).into_owned())
                     } else {
-                        live(program.source).map(|(spell, _)| {
-                            self.state[spell].spell_effects_for_modes(&program.chosen_modes)
+                        self.pending_spell_cast().map(|(spell, cast)| {
+                            crate::flow::spell_program::SpellProgram::new(
+                                cast.spell(&self.state[spell]),
+                                &program.chosen_modes,
+                                &cast.announced_costs,
+                            )
+                            .effects()
                         })
                     };
                     if let Some(effects) = effects.filter(|e| !e.is_empty()) {
@@ -1031,6 +1036,10 @@ impl Game {
             Some(PendingChoice::EmergeSacrifice { .. }) => (
                 "additional_cost",
                 "Choose a permanent to sacrifice to emerge. The cost is reduced by generic mana equal to its mana value.",
+            ),
+            Some(PendingChoice::Splice { .. }) => (
+                "additional_cost",
+                "Choose the next card to splice in resolution order, or finish to reveal all chosen cards together.",
             ),
             Some(PendingChoice::HarmonizeTap { .. }) => (
                 "additional_cost",

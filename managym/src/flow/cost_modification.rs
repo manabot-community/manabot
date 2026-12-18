@@ -426,6 +426,15 @@ impl Game {
         let board = self.layer_board();
         let battlefield = &board.play_rules[player.0].spell_cost_modifiers;
         let permission = self.cast_play_permission(object, cast);
+        let requirements = std::cell::LazyCell::new(|| {
+            super::spell_program::SpellProgram::new(card_ref, &[], &cast.announced_costs)
+                .requirements()
+        });
+        let candidates = || {
+            requirements.iter().flat_map(|requirement| {
+                self.legal_spell_targets(player, object, card_ref, requirement)
+            })
+        };
         let untargeted = || {
             own.iter()
                 .copied()
@@ -475,13 +484,7 @@ impl Game {
                     // Before targets are chosen, a tax applies only when
                     // every candidate would earn it.
                     None => {
-                        let requirements = card_ref.target_requirements();
-                        let mut candidates = requirements
-                            .iter()
-                            .flat_map(|requirement| {
-                                self.legal_spell_targets(player, object, card_ref, requirement)
-                            })
-                            .peekable();
+                        let mut candidates = candidates().peekable();
                         candidates.peek().is_some()
                             && candidates.all(|target| {
                                 self.target_multiplier(test, player, object, [target].into_iter())
@@ -562,17 +565,7 @@ impl Game {
                     Some(targets) => {
                         self.target_multiplier(test, player, object, targets.iter().copied())
                     }
-                    None => self.target_multiplier(
-                        test,
-                        player,
-                        object,
-                        card_ref
-                            .target_requirements()
-                            .iter()
-                            .flat_map(|requirement| {
-                                self.legal_spell_targets(player, object, card_ref, requirement)
-                            }),
-                    ),
+                    None => self.target_multiplier(test, player, object, candidates()),
                 },
                 bound,
             );

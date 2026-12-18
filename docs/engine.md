@@ -2590,9 +2590,10 @@ places the counters.
 `ReplacementEffect::GraveyardInstead { what: GraveyardMover, to: ReplacementZone }`
 redirects objects that would be put into a graveyard (CR 400.6). Use
 `GraveyardMover::Matching { whose, predicate, include_tokens }` for
-battlefield permanents that redirect other objects — omitting `"include_tokens"`
-matches cards only (`false` by default), and setting `"include_tokens": true`
-opts tokens in only when the card's Oracle text says "card or token":
+battlefield permanents or player-attached continuous replacements that redirect
+other objects — omitting `"include_tokens"` matches cards only (`false` by
+default), and setting `"include_tokens": true` opts tokens in only when the
+card's Oracle text says "card or token":
 
 ```jsonc
 // Necrodominance: "If a card or token would be put into your graveyard from anywhere, exile it instead."
@@ -2625,10 +2626,14 @@ normally and spell copies still cease to exist rather than being exiled
 - `GraveyardMover::This` watches the source from any zone;
   `GraveyardMover::ThisPermanent` watches only while the source is on the
   battlefield.
-- `GraveyardMover::Matching` functions from the battlefield and matches cards
+- `GraveyardMover::Matching` functions from a battlefield permanent or a
+  player-attached `Modification::Replacement` record and matches cards
   (`ObjectKind::Card`) by default, adding tokens (`ObjectKind::Token`) only
   when `include_tokens` is true, and always excluding spell copies (CR 707.10a)
-  and emblems (CR 114.4).
+  and emblems (CR 114.4). A card face down in exile still matches an
+  unrestricted card replacement. Its printed type and abilities remain
+  hidden (CR 406.3). If the replacement exiles it again, it becomes a new
+  object in exile (CR 406.7).
 - Ownership names the destination graveyard (CR 400.3). When `Whose` also
   restricts controller, a card in a zone without a controller (such as a hand
   or library) falls back to its owner (CR 108.4a).
@@ -2643,7 +2648,18 @@ creature reaches exile (CR 603.12). The Darkness Crystal excludes tokens with
 grants life during the move (CR 614.6). For a duration-limited “if that
 creature would die this turn, exile it instead” effect on the affected
 permanent, wrap `{"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}`
-in `Modification::Replacement`. For a destination-agnostic “if it would leave
+in `Modification::Replacement`.
+
+[Yawgmoth's Will](../managym/cards/data/usg.json) puts a `GraveyardInstead`
+replacement on `{"Players": "You"}` until end of turn. Its `Matching` clause
+uses `{"whose": {"owned_by": "You"}}` because a card goes to its owner's
+graveyard even if another player controlled it (CR 400.3). The replacement
+exiles Will itself as resolution finishes (CR 608.2n, 614.1a) and still applies
+to cleanup discards (CR 514.1–2). Tokens can still die. If Darksteel Colossus
+would also shuffle itself into its owner's library, the affected player chooses
+which replacement applies first (`Decision::OrderReplacement`, CR 616.1).
+
+For a destination-agnostic “if it would leave
 the battlefield, exile it instead of putting it anywhere else” replacement
 (such as unearth, CR 702.84a), wrap the unit variant
 `ReplacementEffect::ExileInstead` in `Modification::Replacement`:
@@ -2889,6 +2905,7 @@ the player affected by the damage-doubling or skip record.
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `{"static": "Continuous", "scope": ..., "condition": ..., "modifications": [{"StateBasedActionDoesntApply": ...}]}` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `"CantBeCountered"` (`StaticAbility::CantBeCountered`) | `{"GrantStatic": "CantBeCountered"}` (`Modification::GrantStatic`) |
 | Protection (permanent or player, CR 702.16) | `{"Protection": <quality>}` on a permanent, or `PlayerHas` with `{"GrantStatic": {"Protection": <quality>}}` | `{"GrantStatic": {"Protection": <quality>}}` (`Modification::GrantStatic`) on a permanent or player |
+| Play permission (zone-wide, CR 601.3, 611.2c) | `{"static": "PlayPermission", ...}` (`StaticAbility::PlayPermission`) on a permanent | `{"GrantStatic": {"static": "PlayPermission", ...}}` (`Modification::GrantStatic`) on a player |
 | Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
 
 Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-Dillo.
@@ -2957,17 +2974,20 @@ remain off the continuous-effects list.
 
 Observations and Experience v1 use the inner rule's name as the entry's
 `modification` key for `Modification::Restriction` and `Modification::Replacement`
-(for example, `CantBeBlocked` or `ModifyDamage`). `Modification::GrantStatic`
-entries (both resolved records and static player protection) keep `"GrantStatic"`
-as their `modification` key and carry the granted static's tokens in
-`effect.program`, so player and permanent protection share one token sequence
-while `description` supplies the granted static's plain-text description for LLM
-observations and Academy (for example, `"Protection from everything"`,
-`"Protection from each opponent"`, or `"You may look at the top card of your
-library any time"` from Gwenom, Remorseless; historical recordings carrying the
-earlier `"You: "` prefix remain readable). The enum contract guards name
+(for example, `CantBeBlocked`, `ModifyDamage`, or `GraveyardInstead`).
+`Modification::GrantStatic` entries (both resolved records and static player
+protection) keep `"GrantStatic"` as their `modification` key and carry the
+granted static's tokens in `effect.program`, so player and permanent statics
+share one token sequence while `description` supplies plain-text wording for
+LLM observations and Academy. Player-attached granted statics use their own
+wording, such as "Protection from everything" or "You may play cards from your
+graveyard", and player-attached state-based action exemptions describe the
+affected player. Historical recordings with the
+"You: " prefix remain readable. After the source leaves the stack,
+`shared_effects` keeps `source_registry_key` and `source_name` and clears
+`object_id`. The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
-[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
+[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json) · [Sen Triplets](../managym/cards/data/arb.json) · [Yawgmoth's Will](../managym/cards/data/usg.json)
 
 ### Companion
 
@@ -3166,6 +3186,15 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   "terms": {"play_lands": true}
 }
 ```
+
+For a temporary permission covering a whole zone, use `ApplyContinuous` to
+grant the player a `PlayPermission` via `Modification::GrantStatic` (CR 611.2c).
+[Yawgmoth's Will](../managym/cards/data/usg.json) grants access to the player's
+graveyard until end of turn, even after [exiling itself](#graveyard-replacements).
+Normal costs, timing and land limits apply. Multiple unlimited grants produce
+one offer per play. Spells retain their `Graveyard` origin, so cast-from-hand
+triggers stay silent. Drannith Magistrate prevents those casts but allows land
+plays. Cycling and suspend still require a card in hand.
 
 - **Plot.** A player with priority in their main phase and an empty stack can
   pay a card's printed plot cost to exile it face up without using the stack
@@ -3449,6 +3478,76 @@ its trigger active — including on stack copies.
   improvise taps commit on selection, while delve reserves chosen graveyard
   cards and exiles them together in one batch when payment completes
   ([delve exile batching](#delve-exile-batching)).
+
+#### Splice
+
+Add `{"static": "Splice", "onto": <CardPredicate>, "cost": <PaymentCost>}` to a
+card's `statics` (CR 702.47a). Splice functions in the hand and adds the card's
+spell text and cost to a matching spell being cast rather than casting the
+spliced card itself.
+
+```jsonc
+// Through the Breach (Splice onto Arcane {2}{R}{R}, CR 702.47a)
+{
+  "statics": [
+    {
+      "static": "Splice",
+      "onto": {"subtype": "Arcane"},
+      "cost": {"Mana": "{2}{R}{R}"}
+    }
+  ]
+}
+```
+
+Casting Otherworldly Journey (`{1}{W}`, Instant — Arcane) while holding Through
+the Breach (`Splice onto Arcane {2}{R}{R}`) and Goryo's Vengeance (`Splice onto
+Arcane {2}{B}`) produces one spell on the stack. This example assumes a legal
+creature target on the battlefield, a targetable legendary creature card in
+your graveyard, and `{5}{W}{B}{R}{R}` available.
+
+1. **Single cast offer and ordered selection (CR 601.2b, 702.47a).** Priority
+   offers `CastSpell` once for Otherworldly Journey — splicing never duplicates
+   priority offers. After alternative, X, and other cast-cost choices settle,
+   if any unchosen physical card in hand has a matching `Splice` static whose
+   addition keeps the combined spell both targetable and payable, the engine
+   prompts for splice cards one at a time in resolution order (plus `Decline`
+   to stop adding). Each physical card can be chosen at most once (two separate
+   copies of the same card can both be spliced; the spell being cast is already
+   on the stack and cannot splice onto itself). Uncommitted picks stay private
+   to the caster while the prompt is open.
+2. **Simultaneous reveal and hand visibility (CR 701.20a, 702.47a–b).** When
+   the caster finishes splicing, all chosen cards are revealed simultaneously:
+   `CardRevealed` fires for each card, public hand knowledge records exact
+   multiplicity, and the cards stay in hand. Each revealed card remains visible
+   to all viewers while it stays in hand and the spliced spell stays on the
+   stack; if a revealed card leaves hand (for example, discarded to pay a cost),
+   its hand exposure ends while the spell keeps the spliced instructions.
+3. **Combined targeting and summed payment (CR 601.2c, 601.2f–h, 702.47d).**
+   The caster chooses targets for Otherworldly Journey and Goryo's Vengeance
+   together as independent target clauses of the single spell, then pays the
+   summed total cost (`{1}{W}` + `{2}{R}{R}` + `{2}{B}`) through the normal
+   payment flow in either automatic or manual mana mode.
+4. **Characteristics, observations, and copies (CR 702.47c, 702.47e, 707.10).**
+   On the stack, the spell keeps Otherworldly Journey's name, mana cost, mana
+   value, color, and source identity. `StackObject.spliced_cards` lists the
+   spliced card names in resolution order (`["Through the Breach", "Goryo's
+   Vengeance"]`); it is omitted when empty in Observation JSON and Experience,
+   and `StackObject.description` stays absent on spells. Copying the spell on
+   the stack copies its spliced cards in order with retargetable clauses and no
+   hand reveal reference. Leaving the stack discards the splice changes.
+5. **Isolated resolution segments (CR 608.2b, 702.47d).** At resolution,
+   Otherworldly Journey's instructions run first, followed by Through the
+   Breach and then Goryo's Vengeance. Each segment keeps its own resolution
+   bindings ("it", "that card", "if you do") so one segment cannot read a move
+   or selection from an earlier segment. If Goryo's Vengeance's graveyard target
+   becomes illegal before resolution while Otherworldly Journey's target stays
+   legal, the spell still resolves: Journey exiles its creature, Breach may put
+   a creature onto the battlefield with haste and its next-end-step sacrifice
+   trigger, and Goryo's Vengeance skips its illegal target without creating an
+   exile trigger. Through the Breach (`chk.through_the_breach`) and Goryo's
+   Vengeance (`bok.goryos_vengeance`) both guard haste and their exact-object
+   delayed sacrifice/exile triggers with `If(Moved)` so declining Breach or
+   preventing the move leaves no phantom trigger.
 
 ### Cost modifications
 
@@ -4347,7 +4446,8 @@ of Oblivion uses the same trigger to return a creature card of any mana value.
 The trigger remembers kicker if the Cleric dies in response. Exiling and
 returning the Cleric gives it a fresh entry, so it offers no second target.
 
-A spell copy keeps X, printed choices such as kicker, and the objects used
+A spell copy keeps X, printed choices such as kicker, spliced cards in chosen
+order (without keeping a hand reveal reference, CR 707.10), and the objects used
 to pay costs. A Fling copy uses the original sacrifice. A copied permanent
 spell carries those choices onto the battlefield. Copies omit spent mana
 and the grants that triggered Casualty or Conspire. Copying a spell on the
@@ -5043,7 +5143,7 @@ disclose that inventory on its own.
 
 Effects hold text for abilities, continuous rules (including
 `NextCreatureCastFlash`, `CantActivatePowerUp`, `CastOnlyFromHand`,
-`GraveyardInstead` exile-on-death replacements, and continuous `MinBlockers`),
+`GraveyardInstead` replacements, and continuous `MinBlockers`),
 and resolving instructions, linked to their subject permanent or player by
 `Affects` edges. The turn node holds the game clock (turn, phase, step, step
 after passes, and remaining count) and carries the active `day_night` program
@@ -5163,7 +5263,12 @@ its identity and `face_down` bit. Other viewers see the concealed exile count.
 from the printing in either column layout. A spell cast from a zone other than
 the hand carries `[CastFrom, <zone>]`, and a spell cast with a keyword
 alternative or permission carries `[CastWith, <keyword>]` (leaving `kicked`
-strictly for optional additional costs). Stack objects carry source power when their instructions
+strictly for optional additional costs). A spliced spell encodes its composed
+program (main effects followed by each spliced card's effects with independent
+target clauses) in both `card_frames` layouts, hides uncommitted splice picks
+from the opponent until simultaneous reveal, and exposes spliced card names in
+resolution order on `StackObject.spliced_cards` (omitted when empty;
+`description` stays absent on spells). Stack objects carry source power when their instructions
 read it, including last known power after a sacrifice. Activated abilities
 carry the paid amount when their effects read it.
 When the source has left the battlefield, its stacked activation carries any
@@ -5277,8 +5382,8 @@ the stack, all waiting and stacked triggers that refer to it share a
 `CopiableSpell` snapshot. Stack copies and reflexive triggers that carry
 the same context keep that snapshot. A resolving frame reads it from its
 stack entry. The last referring trigger releases it when it leaves, and
-`SpellLki` keeps the original mana payment and printed cost choices. It
-omits Casualty and Conspire grants.
+`SpellLki` keeps the original mana payment, printed cost choices, and spliced
+cards (without hand reveal references). It omits Casualty and Conspire grants.
 
 **Ability identity and use limits (CR 602.5b, 603).** An inherited trigger keeps
 the recipient as its source and carries the donor definition (`inherited_from`),
