@@ -434,14 +434,16 @@ mod tests {
             .unwrap();
             if pick.is_some() {
                 let restored = restore(&game);
-                assert!(restored
-                    .env
-                    .decision_view(0)
-                    .unwrap()
+                let view = restored.env.decision_view(0).unwrap();
+                let ritual = view
                     .board
                     .agent_cards
                     .iter()
-                    .any(|c| c.name == "Dark Ritual"));
+                    .find(|c| c.name == "Dark Ritual")
+                    .expect("picked Dark Ritual in hand");
+                assert!(!submitted_slots(&restored.env, 0).contains_key(&ritual.id));
+                let submitted = build_list(&restored.env, 0, 0).unwrap();
+                assert!(!submitted.main.iter().any(|e| e.name == "Dark Ritual"));
                 return;
             }
         }

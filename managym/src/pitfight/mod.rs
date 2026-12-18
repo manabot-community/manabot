@@ -210,12 +210,14 @@ pub struct BuildList {
 pub fn build_list(env: &Env, owner: usize, viewer: usize) -> Option<BuildList> {
     use crate::{cards::content_pack::default_content_pack, state::game_object::CardId};
     let game = env.game.as_ref()?;
-    game.state.format.as_ref()?;
+    let format = game.state.format.as_ref()?;
     if viewer >= 2 || owner >= 2 || !game.decklist_known(PlayerId(owner), PlayerId(viewer)) {
         return None;
     }
     let player = game.state.players.get(owner)?;
     let pack = default_content_pack();
+    let submitted_main =
+        format.seats[owner].battlefield.len() + format.seats[owner].hand_order.len();
     let section = |cards: &[CardId]| {
         let mut entries = BTreeMap::new();
         for &id in cards {
@@ -233,7 +235,7 @@ pub fn build_list(env: &Env, owner: usize, viewer: usize) -> Option<BuildList> {
         Some(entries.into_values().collect())
     };
     Some(BuildList {
-        main: section(&player.deck)?,
+        main: section(&player.deck[..submitted_main.min(player.deck.len())])?,
         sideboard: section(&player.sideboard)?,
     })
 }
