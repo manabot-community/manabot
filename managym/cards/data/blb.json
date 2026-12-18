@@ -313,7 +313,7 @@
     "name": "Emberheart Challenger",
     "mana_cost": "{1}{R}",
     "types": ["Creature"],
-    "subtypes": ["Mouse", "Knight"],
+    "subtypes": ["Mouse", "Warrior"],
     "power": 2,
     "toughness": 2,
     "keywords": ["haste"],
