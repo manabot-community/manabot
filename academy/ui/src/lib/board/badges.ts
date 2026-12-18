@@ -247,6 +247,8 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
     p.tapped_this_turn && 'tapped this turn',
     p.counters_put_this_turn?.length && `controller put counters on it this turn: ${p.counters_put_this_turn.map(tellCounter).join(', ')}`,
     p.opponent_counters_put_this_turn?.length && `opponent put counters on it this turn: ${p.opponent_counters_put_this_turn.map(tellCounter).join(', ')}`,
+    p.targeted_this_turn && 'targeted by its controller this turn',
+    p.opponent_targeted_this_turn && 'targeted by an opponent this turn',
     p.entered_this_turn && 'entered this turn',
     p.attacked_this_turn && 'attacked this turn',
     p.kicked && 'kicked',

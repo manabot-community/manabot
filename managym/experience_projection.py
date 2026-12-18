@@ -275,6 +275,8 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
             permanent.opponent_counters_put_this_turn
         )
         or None,
+        "targeted_this_turn": bool(permanent.targeted_this_turn) or None,
+        "opponent_targeted_this_turn": bool(permanent.opponent_targeted_this_turn) or None,
         "attached_to": permanent.attached_to,
         "chosen": permanent.chosen,
         **_effective_colors(permanent),

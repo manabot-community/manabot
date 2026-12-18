@@ -105,6 +105,12 @@ pub struct PermanentData {
     pub counters_put_this_turn: Vec<String>,
     /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
     pub opponent_counters_put_this_turn: Vec<String>,
+    /// A spell or ability its controller controlled targeted it this turn
+    /// (CR 115.1, 400.7).
+    pub targeted_this_turn: bool,
+    /// A spell or ability its controller's opponent controlled targeted it
+    /// this turn (CR 115.1).
+    pub opponent_targeted_this_turn: bool,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     pub attached_to: Option<i32>,

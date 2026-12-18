@@ -77,7 +77,7 @@
       },
       {
         "effect": "If",
-        "condition": "Kicked",
+        "condition": "Bargained",
         "then": [
           {
             "effect": "ApplyContinuous",
@@ -1597,6 +1597,42 @@
       }
     ],
     "text_box": "Destroy target nonland permanent. Its controller creates a 1/1 white Human creature token."
+  },
+  {
+    "key": "woe.torch_the_tower",
+    "scryfall_id": "b3d6027c-813f-46df-95b4-e2e305a67620",
+    "name": "Torch the Tower",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": "Bargained",
+        "then": [
+          {
+            "effect": "DealDamage",
+            "amount": 3,
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker"]
+            }
+          },
+          {"effect": "Scry", "count": 1}
+        ],
+        "otherwise": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "DamagedThisWay",
+        "modification": {
+          "Replacement": {"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTorch the Tower deals 2 damage to target creature or planeswalker. If this spell was bargained, instead it deals 3 damage to that permanent and you scry 1.\nIf a permanent dealt damage by Torch the Tower would die this turn, exile it instead."
   },
   {
     "key": "woe.tough_cookie",
