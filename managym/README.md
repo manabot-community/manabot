@@ -1420,6 +1420,18 @@ before replacements. It follows the tapped creature's power, down to zero,
 and uses its last known power if it leaves the battlefield. Tapestry Warden
 uses higher toughness for combat damage and station. A Spacecraft's
 "N+" lines are static abilities conditioned on its charge counters.
+
+Level up (CR 702.87) is a repeatable sorcery-speed activation that puts one
+`CounterKind::Level` counter on `This`, even beyond the last level symbol.
+Class levels use `Permanent::class_level` separately (CR 717).
+
+Model each level symbol (CR 107.8, 711) as one `StaticAbility::Continuous`
+conditioned on the level counter count. Its granted abilities (layer 6) and
+`SetBasePt` (layer 7b) share the permanent's entry timestamp (CR 613.6–8).
+For example, [Hexdrinker](cards/data/mh1.json) with eight counters is a 6/6
+with protection from everything. Dress Down removes the symbol before either
+part applies, leaving a 2/1 with all eight counters until Dress Down leaves.
+
 Elvish Refueler lets you reuse a spent exhaust ability during your turn
 until you begin your first exhaust activation. The turn record counts the
 announcement before costs. A previously used exhaust mana ability cannot

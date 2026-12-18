@@ -12,7 +12,10 @@ use std::path::Path;
 
 use managym::cards::content_pack::{default_content_pack, DefinitionKind};
 use managym::state::{
-    card::{AdditionalCost, InsetSpell, Keyword, PrintedCharacteristics, StaticAbility},
+    card::{
+        AdditionalCost, InsetSpell, Keyword, PrintedCharacteristics, StaticAbility, StaticScope,
+    },
+    effect::Modification,
     mana::ManaCost,
 };
 
@@ -226,9 +229,17 @@ fn check_face(
         ("Hexproof from", qualified_hexproof),
         (
             "Protection",
-            def.statics
-                .iter()
-                .any(|a| matches!(a, StaticAbility::Protection(_))),
+            def.statics.iter().any(|ability| match ability {
+                StaticAbility::Protection(_) => true,
+                // Level symbols grant their printed protection to the leveler itself.
+                StaticAbility::Continuous(effect) if matches!(effect.scope, StaticScope::This) => {
+                    effect.modifications.iter().any(|change| {
+                        matches!(change, Modification::GrantStatic(grant)
+                            if matches!(grant.as_ref(), StaticAbility::Protection(_)))
+                    })
+                }
+                _ => false,
+            }),
         ),
         ("Ward", def.ward().is_some()),
         (

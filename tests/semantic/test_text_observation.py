@@ -2737,6 +2737,46 @@ def test_layered_colors_keyword_counters_and_rules_payload_text() -> None:
     assert "It is blue and black." in text
 
 
+def test_hexdrinker_keeps_levels_but_loses_protection_and_activation() -> None:
+    # Leave mana for another level after paying for Dress Down.
+    env = priority_root(("Dress Down",), ("Hexdrinker",) + ("Island",) * 11)
+
+    def resolve_top() -> None:
+        _choose(env, "Pass priority")
+        _choose(env, "Pass priority")
+
+    for _ in range(8):
+        _choose(env, "Activate ability of")
+        resolve_top()
+
+    def check(suppressed: bool) -> None:
+        decision = capture_text_decision(env)
+        board = serialize_observation(_viewer_observation(decision))["agent"]
+        [snake] = [
+            p for p in board["battlefield"] if p.get("counters", {}).get("level") == 8
+        ]
+        assert snake.get("protection_from", []) == (
+            [] if suppressed else ["everything"]
+        )
+        line = next(
+            line
+            for line in decision.text.splitlines()
+            if "Hexdrinker" in line and "level counters 8" in line
+        )
+        assert ("power/toughness 2/1" if suppressed else "power/toughness 6/6") in line
+        assert ("protection from everything" in line) == (not suppressed)
+        assert any(
+            "Activate ability" in a.description and "Hexdrinker" in a.description
+            for a in decision.actions
+        ) == (not suppressed)
+
+    check(False)
+    _choose(env, "Cast ")
+    resolve_top()
+    resolve_top()  # Draw trigger
+    check(True)
+
+
 def test_protection_and_hexproof_reach_both_viewer_presentations() -> None:
     env = priority_root(
         ("Lightning Bolt",),

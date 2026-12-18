@@ -1170,3 +1170,43 @@ fn petroglyphs_pumps_a_face_down_morph_only_without_granted_haste() {
     assert!(keywords(&s, morph).has(Keyword::Haste));
     assert_eq!(s.game().characteristics(morph).pt(), (2, 2));
 }
+
+#[test]
+fn cr_702_16_protection_from_instants_covers_abilities_of_instant_cards_in_hand() {
+    use crate::support::{
+        inspect::offered_targets,
+        play::{activate_card, settle},
+    };
+    use managym::state::{
+        ability::ObjectClause,
+        card::{
+            ActivatedAbilityDefinition, ActivationZone, CardType, SourceQuality, StaticAbility,
+        },
+    };
+    let mut s = five_color_setup(&["Lightning Bolt", "Gray Ogre"]);
+    let protected = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let exposed = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        protected,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(
+            SourceQuality::CardType(CardType::Instant),
+        ))),
+    );
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    s.game_mut().state[bolt].activated_abilities = vec![ActivatedAbilityDefinition {
+        zone: ActivationZone::Hand,
+        effects: vec![
+            Effect::deal_damage(1, ObjectSelector::target(TargetSpec::creature())),
+            Effect::deal_damage(1, ObjectSelector::each(ObjectClause::creature())),
+        ]
+        .into(),
+        ..Default::default()
+    }];
+    activate_card(&mut s, bolt, 0);
+    assert_eq!(offered_targets(&s), [Target::Permanent(exposed)]);
+    assert!(s.choose_target(Target::Permanent(exposed)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, protected).damage, 0);
+    assert!(s.game().state.permanents[exposed].is_none());
+}

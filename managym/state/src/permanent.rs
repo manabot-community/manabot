@@ -164,6 +164,8 @@ pub enum CounterKind {
     Silver,
     /// No rules meaning of its own; cards count it (Chainsaw).
     Rev,
+    /// Level up adds these and level symbols count them (CR 702.87, CR 711).
+    Level,
     /// Fading (CR 702.32a).
     Fade,
 }
@@ -244,6 +246,7 @@ impl CounterKind {
             CounterKind::Valor => "valor",
             CounterKind::Influence => "influence",
             CounterKind::Silver => "silver",
+            CounterKind::Level => "level",
         }
     }
 
@@ -354,6 +357,7 @@ impl CounterKind {
         CounterKind::Influence,
         CounterKind::Silver,
         CounterKind::Rev,
+        CounterKind::Level,
         CounterKind::Fade,
     ];
 }
