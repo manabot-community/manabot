@@ -1601,7 +1601,6 @@ mod smellerbee {
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         assert!(keywords(&s, ogre).has(Keyword::Haste));
         assert!(!keywords(&s, bee).has(Keyword::Haste));
-        let _ = clear_summoning_sickness;
     }
 
     fn attacking_with_ogre(hand_cards: usize) -> crate::support::game::Scenario {

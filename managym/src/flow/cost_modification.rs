@@ -665,7 +665,8 @@ impl Game {
 
     /// The mana paid to plot `object` from hand: increases, then generic-only
     /// reductions (CR 601.2f, 118.7b, 702.170a).
-    pub(crate) fn price_plot_cost(&self, player: PlayerId, cost: ManaCost) -> ManaCost {
+    pub(crate) fn plot_cost(&self, player: PlayerId, object: ObjectId) -> Option<ManaCost> {
+        let cost = self.state.object(object).ok()?.plot()?;
         let board = self.layer_board();
         let prices = board.play_rules[player.0]
             .plot_cost_modifiers
@@ -678,7 +679,7 @@ impl Game {
                     self.bound_value(value, source.controller, Some(source.object), None)
                 })
             });
-        apply_activation_prices(cost, prices)
+        Some(apply_activation_prices(cost.clone(), prices))
     }
 
     pub(super) fn price_card_activation_cost(

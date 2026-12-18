@@ -2676,10 +2676,7 @@ impl<'game> Projection<'game> {
                         ))
                     }
                     Action::Plot { player, object } => {
-                        let cost = game.state[*object].plot().ok_or_else(|| {
-                            unsupported(a)
-                        })?;
-                        let cost = game.price_plot_cost(*player, cost.clone());
+                        let cost = game.plot_cost(*player, *object).ok_or_else(|| unsupported(a))?;
                         Ok((literal(Some(TextTerm::Plot.word()), pips(&cost)?), Some(view.card(*object)?)))
                     }
                     Action::Suspend { object, .. } => {

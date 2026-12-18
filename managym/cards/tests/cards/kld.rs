@@ -1860,18 +1860,6 @@ mod combustible_gearhulk {
     }
 
     #[test]
-    fn opponent_choosing_draw_gives_the_controller_three_cards() {
-        let mut s = five_color_setup(&["Combustible Gearhulk"]);
-        let before = hand(&s, 0).len();
-        let foe = hand(&s, 1).len();
-        enter_and_target(&mut s);
-        choose_mode(&mut s, 0);
-        settle(&mut s);
-        assert_eq!(hand(&s, 0).len(), before + 3);
-        assert_eq!(hand(&s, 1).len(), foe);
-    }
-
-    #[test]
     fn opponent_choosing_mill_damages_them_for_the_total_mana_value() {
         let mut s =
             five_color_setup(&["Combustible Gearhulk", "Gray Ogre", "Sol Ring", "Mountain"]);
@@ -1882,7 +1870,7 @@ mod combustible_gearhulk {
         choose_mode(&mut s, 1);
         settle(&mut s);
         assert_eq!(library(&s, 0).len(), before - 4); // the Gearhulk and three milled cards
-                                                      // Gray Ogre 3 + Sol Ring 1 + Mountain 0.
+        // Gray Ogre 3 + Sol Ring 1 + Mountain 0.
         assert_eq!(s.game().state.players[1].life, life - 4);
     }
 
@@ -1890,10 +1878,12 @@ mod combustible_gearhulk {
     fn the_chosen_branch_finishes_before_anyone_gets_priority() {
         let mut s = five_color_setup(&["Combustible Gearhulk"]);
         let before = hand(&s, 0).len();
+        let foe = hand(&s, 1).len();
         enter_and_target(&mut s);
         choose_mode(&mut s, 0);
         // No pass happened between the choice and the draw (2016-09-20).
         assert_eq!(hand(&s, 0).len(), before + 3);
+        assert_eq!(hand(&s, 1).len(), foe);
         assert!(s.game().state.stack_objects.is_empty());
     }
 
