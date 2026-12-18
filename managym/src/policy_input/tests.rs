@@ -10129,15 +10129,10 @@ fn booster_tutor_projects_only_the_open_pack_to_both_viewers() {
 
 #[test]
 fn variable_kicker_requires_a_payable_positive_x_and_quotes_the_open_pip() {
-    use crate::state::{ability::PaymentCost, card::AdditionalCost, stack_object::StackObject};
+    use crate::state::stack_object::StackObject;
     let player = PlayerId(0);
-    let mut base = priority_fixture(&["Goblin Bushwhacker"]);
-    let card = hand_card(&mut base, player, "Goblin Bushwhacker");
-    base.state[card].mana_cost = Some(ManaCost::parse("{1}{U}"));
-    base.state[card].additional_costs = vec![AdditionalCost::Kicker(PaymentCost::Mana(
-        ManaCost::parse("{X}"),
-    ))];
-    base.state[card].x_min = 1;
+    let mut base = priority_fixture(&["Thieving Skydiver"]);
+    let card = hand_card(&mut base, player, "Thieving Skydiver");
     let cast = |mana| {
         let mut game = base.clone();
         game.state.players[0]
@@ -10254,5 +10249,114 @@ fn variable_kicker_and_alternative_keep_zero_distinct_from_no_announcement() {
                 .has_announced_x
         );
         assert_eq!(view.stack_objects[0].x, 0);
+    }
+}
+
+#[test]
+fn announced_x_survives_cold_replay_in_both_policy_layouts() {
+    use crate::{
+        agent::env::{Env, GameSnapshot, RestoreOptions},
+        decision::Command,
+        flow::state_edit::{CardDestination, GameStateEdit},
+    };
+
+    fn slot(env: &Env, matches: impl Fn(&Action) -> bool) -> Option<usize> {
+        env.game
+            .as_ref()?
+            .action_space()?
+            .actions
+            .iter()
+            .position(matches)
+    }
+
+    for (seed, spell, land, x, kicked) in [
+        (601, "Thieving Skydiver", "Island", 2, true),
+        (702, "Jacked Rabbit", "Plains", 5, false),
+    ] {
+        for payment in [ManaPayment::Auto, ManaPayment::Manual] {
+            let deck = BTreeMap::from([(land.to_owned(), 36), (spell.to_owned(), 4)]);
+            let mut setup = GameSetup::from(vec![
+                PlayerConfig::new("caster", deck.clone()),
+                PlayerConfig::new("opponent", deck),
+            ]);
+            setup.mana_payment = [payment; 2];
+            let mut env = Env::new(seed, false, false);
+            env.reset(setup).unwrap();
+            env.step(0).unwrap();
+            env.step(0).unwrap();
+            let mut edits = vec![
+                GameStateEdit::ClearHand { player: 0 },
+                GameStateEdit::MoveCard {
+                    player: 0,
+                    name: spell.into(),
+                    zone: None,
+                    to: CardDestination::Hand,
+                },
+            ];
+            edits.extend((0..x + 2).map(|_| GameStateEdit::MoveToBattlefield {
+                player: 0,
+                name: land.into(),
+                zone: None,
+                controller: None,
+                ready: true,
+                tapped: false,
+                attached_to: None,
+            }));
+            env.edit_game_state(edits).unwrap();
+            for _ in 0..10 {
+                if let Some(cast) = slot(&env, |a| matches!(a, Action::CastSpell { .. })) {
+                    env.step(cast as i64).unwrap();
+                    break;
+                }
+                let pass = slot(&env, pass_priority).unwrap();
+                env.step(pass as i64).unwrap();
+            }
+            if kicked {
+                let pay = slot(&env, |a| matches!(a, Action::PayCost { .. })).unwrap();
+                env.step(pay as i64).unwrap();
+            }
+            let choice = slot(
+                &env,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
+            )
+            .unwrap();
+            let frame = env.semantic_decision_frame().unwrap();
+            let command = Command {
+                command_id: "announce-x".into(),
+                expected_revision: frame.revision,
+                offer_id: frame.offers[choice].id.0,
+                object_preconditions: vec![],
+            };
+            let json = env.snapshot().unwrap().to_replay_json().unwrap();
+            let mut restored = GameSnapshot::from_replay_json(&json)
+                .unwrap()
+                .restore(RestoreOptions::default())
+                .unwrap();
+            for frames in [false, true] {
+                assert_eq!(
+                    env.policy_input(64, frames).unwrap(),
+                    restored.policy_input(64, frames).unwrap()
+                );
+            }
+            for branch in [&mut env, &mut restored] {
+                branch.execute_semantic_command(&command).unwrap();
+                for _ in 0..x + 2 {
+                    let Some(tap) = slot(branch, |a| matches!(a, Action::TapForMana { .. })) else {
+                        break;
+                    };
+                    branch.step(tap as i64).unwrap();
+                }
+            }
+            assert_eq!(
+                env.state_digest().unwrap(),
+                restored.state_digest().unwrap()
+            );
+            for frames in [false, true] {
+                let input = env.policy_input(64, frames).unwrap();
+                assert_eq!(input, restored.policy_input(64, frames).unwrap());
+                assert!(input.nodes.iter().any(|n| matches!(&n.data, NodeData::Object(o)
+                    if o.zone == ZoneType::Stack as i32 + 1 && o.x == x as i32 && o.kicked == i32::from(kicked))));
+            }
+        }
     }
 }
