@@ -1630,6 +1630,42 @@ def _assert_madness_choices(env: managym.Env) -> None:
         assert (first.target, first.literal) != (second.target, second.literal)
 
 
+def test_currency_converter_tracks_fiery_temper_after_declining_madness() -> None:
+    env = priority_root(
+        ("Thrill of Possibility", "Fiery Temper", "Island"),
+        ("Mountain",) * 3 + ("Currency Converter",),
+    )
+    _choose(env, "Thrill of Possibility")
+    _choose(env, "Fiery Temper")
+    _choose(env, "next P4 (Currency Converter)")
+    names = definition_names(env)
+
+    def check_context(zone: managym.ZoneEnum | None) -> None:
+        text = capture_text_decision(env).text
+        assert ("— event: Fiery Temper (object " in text) == (zone is not None)
+        for viewer in (0, 1):
+            for frames in (False, True):
+                graph = _policy_input(env, viewer=viewer, card_frames=frames)
+                edges = [e for e in graph.edges if answer(e, "context")]
+                if zone is None:
+                    assert not edges
+                    continue
+                [edge] = edges
+                assert printing(names, graph, edge.source) == "Currency Converter"
+                assert printing(names, graph, edge.target) == "Fiery Temper"
+                assert columns(graph, edge.target)["zone"] == int(zone) + 1
+
+    check_context(managym.ZoneEnum.EXILE)
+    _choose(env, "Pass priority")
+    _choose(env, "Pass priority")
+    _choose(env, "Decline")
+    check_context(managym.ZoneEnum.GRAVEYARD)
+    _choose(env, "Pass priority")
+    _choose(env, "Pass priority")
+    _choose(env, "Exile")
+    check_context(None)
+
+
 def test_madness_replacement_order_is_visible_to_the_discarder() -> None:
     env = priority_root(
         ("Thrill of Possibility", "Blazing Rootwalla", "Island"),

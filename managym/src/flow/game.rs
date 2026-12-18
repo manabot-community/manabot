@@ -356,13 +356,7 @@ impl GameState {
 
     pub(crate) fn paid_discard(&self, hand: ObjectId) -> Option<ObjectId> {
         self.live(hand)
-            .or_else(|| self.zones.successor(hand))
-            .or_else(|| {
-                let arrivals = self.madness_fallbacks.as_ref()?;
-                let now = self.object_of(self.card_id(hand)?);
-                (now.generation() == hand.generation().checked_add(2)? && arrivals.contains(&now))
-                    .then_some(now)
-            })
+            .or_else(|| self.discarded_card_now(ZoneManager::successor_id(hand)?))
     }
 
     /// The current appearance of a physical card. A card outside the game
