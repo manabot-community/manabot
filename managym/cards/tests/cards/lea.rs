@@ -3163,88 +3163,55 @@ fn wrath_of_god_destroys_every_creature() {
     }
 }
 
-/// CR 500.7: the extra turn follows this one, then play returns to the opponent.
 #[test]
-fn time_walk_takes_an_extra_turn_after_this_one() {
-    use crate::support::play::cast;
-    use managym::flow::turn::StepKind;
-    let mut s = five_color_setup(&["Time Walk"]);
-    cast(&mut s, "Time Walk");
-    settle(&mut s);
-    let mut turn = s.game().state.turn.turn_number;
-    for expected in [0, 1] {
-        s.advance_until(
-            |s| s.game().state.turn.turn_number > turn && s.current_step() == StepKind::Upkeep,
-            "next turn".into(),
-        );
-        turn = s.game().state.turn.turn_number;
-        assert_eq!(s.active_player(), expected);
+fn time_walk_adds_one_extra_turn_per_cast() {
+    for walks in [1, 2] {
+        let mut s = five_color_setup(&["Time Walk"]);
+        for _ in 0..walks {
+            let card = force_new_card_in_hand(&mut s, 0, "Time Walk");
+            cast_card(&mut s, card);
+            settle(&mut s);
+        }
+        for expected in std::iter::repeat_n(0, walks).chain([1]) {
+            let turn = s.game().state.turn.turn_number;
+            s.advance_until(
+                |s| s.game().state.turn.turn_number > turn && s.current_step() == StepKind::Upkeep,
+                "next turn".into(),
+            );
+            assert_eq!(s.active_player(), expected);
+        }
     }
 }
 
-/// CR 500.7: two Time Walks give two consecutive extra turns before the
-/// opponent's turn.
-#[test]
-fn time_walk_extra_turns_take_most_recent_first() {
-    use crate::support::{game::force_new_card_in_hand, play::cast_card};
-    use managym::flow::turn::StepKind;
-    let mut s = five_color_setup(&["Time Walk"]);
-    for _ in 0..2 {
-        let card = force_new_card_in_hand(&mut s, 0, "Time Walk");
-        cast_card(&mut s, card);
-        settle(&mut s);
-    }
-    let mut turn = s.game().state.turn.turn_number;
-    for expected in [0, 0, 1] {
-        s.advance_until(
-            |s| s.game().state.turn.turn_number > turn && s.current_step() == StepKind::Upkeep,
-            "next turn".into(),
-        );
-        turn = s.game().state.turn.turn_number;
-        assert_eq!(s.active_player(), expected);
-    }
-}
-
-/// CR 701.9a: both hands are discarded, then each player draws seven.
 #[test]
 fn wheel_of_fortune_discards_each_hand_then_draws_seven() {
-    use crate::support::play::cast;
-    use managym::state::zone::ZoneType;
     let mut s = five_color_setup(&["Wheel of Fortune", "Gray Ogre", "Hill Giant"]);
-    s.force_card_in_hand(0, "Gray Ogre");
-    s.force_card_in_hand(1, "Hill Giant");
-    let ogre = card_of_hand(&s, 0, "Gray Ogre");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
     cast(&mut s, "Wheel of Fortune");
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
     s.assert_zone_size(0, ZoneType::Hand, 7);
     s.assert_zone_size(1, ZoneType::Hand, 7);
-}
-
-fn card_of_hand(s: &Scenario, player: usize, name: &str) -> managym::state::game_object::ObjectId {
-    crate::support::inspect::find_owned_card(s, player, name)
 }
 
 /// Timetwister stays on the stack through the shuffle, so it lands in the graveyard
 /// afterward rather than the library (CR 608.2n).
 #[test]
 fn timetwister_shuffles_hands_and_graveyards_in_and_draws_seven() {
-    use crate::support::play::cast;
-    use managym::state::zone::ZoneType;
+    use crate::support::game::plant_in_graveyard;
+
     let mut s = five_color_setup(&["Timetwister", "Gray Ogre", "Hill Giant"]);
-    s.force_card_in_hand(0, "Gray Ogre");
-    s.force_card_in_hand(1, "Hill Giant");
-    let ogre = card_of_hand(&s, 0, "Gray Ogre");
-    let giant = card_of_hand(&s, 1, "Hill Giant");
+    for player in 0..2 {
+        force_new_card_in_hand(&mut s, player, "Gray Ogre");
+        plant_in_graveyard(&mut s, player, "Hill Giant");
+    }
     let twister = cast(&mut s, "Timetwister");
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, 7);
     s.assert_zone_size(1, ZoneType::Hand, 7);
     s.assert_zone_size(0, ZoneType::Graveyard, 1);
     s.assert_zone_size(1, ZoneType::Graveyard, 0);
-    assert_eq!(
-        zone_of(&s, crate::support::inspect::now(&s, twister)),
-        Some(ZoneType::Graveyard)
-    );
-    let _ = (ogre, giant);
+    assert_eq!(zone_of(&s, twister), Some(ZoneType::Graveyard));
 }

@@ -1195,15 +1195,9 @@ fn inalla_triggers_for_each_other_wizard_entering_with_it() {
 /// controller, creates a token copy of it (CR 707.2).
 #[test]
 fn fractured_identity_exiles_and_gives_the_other_player_a_token_copy() {
-    use crate::support::play::resolve_everything;
-
     let mut s = five_color_setup(&["Fractured Identity", "Craw Wurm"]);
     let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
-    let card = force_new_card_in_hand(&mut s, 0, "Fractured Identity");
-    cast_card(&mut s, card);
-    assert!(s.choose_target(Target::Permanent(wurm)));
-    spend_colorless(&mut s);
-    resolve_everything(&mut s);
+    fracture(&mut s, wurm);
     assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
 }

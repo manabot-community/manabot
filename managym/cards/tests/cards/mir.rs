@@ -794,41 +794,6 @@ fn lions_eye_diamond_cannot_pay_during_flash_resolution() {
     }
 }
 
-#[test]
-fn mystical_tutor_puts_an_instant_or_sorcery_on_top_of_the_library() {
-    use crate::support::game::five_color_setup;
-    use crate::support::inspect::{library_card, library_top};
-    use crate::support::play::{cast_owned, select_card, settle, spend_colorless};
-
-    let mut s = five_color_setup(&["Mystical Tutor", "Dark Ritual"]);
-    let axe = library_card(&s, 0, "Dark Ritual");
-    cast_owned(&mut s, "Mystical Tutor");
-    spend_colorless(&mut s);
-    s.pass_priority();
-    s.pass_priority();
-    select_card(&mut s, axe);
-    settle(&mut s);
-    assert_eq!(library_top(&s, 0), crate::support::inspect::now(&s, axe));
-    assert_eq!(s.life(0), 20);
-}
-
-#[test]
-fn enlightened_tutor_puts_an_artifact_or_enchantment_on_top_of_the_library() {
-    use crate::support::game::five_color_setup;
-    use crate::support::inspect::{library_card, library_top};
-    use crate::support::play::{cast_owned, select_card, settle, spend_colorless};
-
-    let mut s = five_color_setup(&["Enlightened Tutor", "Sol Ring"]);
-    let ring = library_card(&s, 0, "Sol Ring");
-    cast_owned(&mut s, "Enlightened Tutor");
-    spend_colorless(&mut s);
-    s.pass_priority();
-    s.pass_priority();
-    select_card(&mut s, ring);
-    settle(&mut s);
-    assert_eq!(library_top(&s, 0), crate::support::inspect::now(&s, ring));
-}
-
 /// CR 701.24b: "shuffle and put that card on top" is one action, so with
 /// Garruk's Horde revealing the library top, the opponent never sees an
 /// intermediate card there: the found card is the top afterwards, and failing
@@ -838,25 +803,24 @@ fn tutors_shuffle_and_place_in_one_action_under_a_revealed_library_top() {
     use crate::support::{
         game::five_color_setup,
         inspect::{library, library_card, library_top, now},
-        play::{cast_owned, select_card, settle, spend_colorless},
+        play::{cast_owned, resolve_top, select_card, settle, spend_colorless},
     };
     use managym::agent::observation::Observation;
     use managym::state::{game_object::PlayerId, zone::ZoneType};
 
-    for (tutor, found, black) in [
-        ("Mystical Tutor", "Dark Ritual", false),
-        ("Enlightened Tutor", "Sol Ring", false),
-        ("Vampiric Tutor", "Craw Wurm", true),
+    for (tutor, found, life) in [
+        ("Mystical Tutor", "Dark Ritual", 20),
+        ("Enlightened Tutor", "Sol Ring", 20),
+        ("Vampiric Tutor", "Craw Wurm", 18),
     ] {
         for find in [true, false] {
             let mut s = five_color_setup(&[tutor, found, "Garruk's Horde"]);
             s.force_permanent_on_battlefield(0, "Garruk's Horde");
             let card = library_card(&s, 0, found);
-            let before = library(&s, 0);
             cast_owned(&mut s, tutor);
             spend_colorless(&mut s);
-            s.pass_priority();
-            s.pass_priority();
+            let before = library(&s, 0);
+            resolve_top(&mut s);
             let tops = |s: &crate::support::game::Scenario| {
                 Observation::for_player(s.game(), PlayerId(1))
                     .opponent_cards
@@ -872,11 +836,11 @@ fn tutors_shuffle_and_place_in_one_action_under_a_revealed_library_top() {
             }
             settle(&mut s);
             assert!(tops(&s) <= 1, "{tutor}: at most the top is revealed");
-            let after = library(&s, 0);
+            s.assert_life(0, life);
             if find {
                 assert_eq!(library_top(&s, 0), now(&s, card), "{tutor}");
             }
-            assert_ne!(before, after, "{tutor} shuffled (find={find}, {black})");
+            assert_ne!(before, library(&s, 0), "{tutor} shuffled (find={find})");
         }
     }
 }

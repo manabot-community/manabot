@@ -45,18 +45,17 @@ fn vindicate_destroys_any_permanent_including_a_land() {
         inspect::{card_of, zone_of},
         play::{cast, settle},
     };
-    use managym::state::zone::ZoneType;
+    use managym::state::{game_object::Target, zone::ZoneType};
+
     let mut s = five_color_setup(&["Vindicate", "Gray Ogre", "Forest"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let forest = s.force_permanent_on_battlefield(1, "Forest");
-    let victims = [card_of(&s, ogre), card_of(&s, forest)];
-    for (i, victim) in victims.into_iter().enumerate() {
-        let _ = i;
+    for target in [ogre, forest] {
+        let victim = card_of(&s, target);
         cast(&mut s, "Vindicate");
-        s.choose_target_named(if i == 0 { "Gray Ogre" } else { "Forest" });
+        assert!(s.choose_target(Target::Permanent(target)));
         settle(&mut s);
         assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
-        s.force_card_in_hand(0, "Vindicate");
     }
 }
 
@@ -105,7 +104,7 @@ fn death_returns_a_creature_card_and_loses_life_equal_to_its_mana_value() {
 fn life_death_is_one_combined_card_and_only_the_chosen_half_is_cast() {
     use crate::support::{
         game::{five_color_setup, move_to_hand},
-        inspect::{now, top_spell},
+        inspect::top_spell,
         play::{cast_profile, cast_profiles},
     };
     use managym::state::card::{CardType, SpellProfile};
@@ -127,7 +126,6 @@ fn life_death_is_one_combined_card_and_only_the_chosen_half_is_cast() {
     assert_eq!(spell.name, "Life");
     assert_eq!(spell.mana_value_with_x(0), 1);
     assert_eq!(spell.colors(), [Color::Green].into());
-    let _ = now(&s, card);
 }
 
 /// CR 709.3a: a permission limited by mana value considers only the half being
