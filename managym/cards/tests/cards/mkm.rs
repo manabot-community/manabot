@@ -1157,3 +1157,61 @@ fn steamcore_scholar_may_discard_two_qualifying_cards() {
     assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
 }
+
+/// A flying creature card is a qualifying discard, so it is the only card
+/// discarded; a nonflying creature is not offered.
+#[test]
+fn steamcore_scholar_may_discard_one_flying_creature() {
+    use crate::support::game::{clear_hand, force_new_card_in_hand};
+    use crate::support::play::cast_card;
+    let mut s = five_color_setup(&["Steamcore Scholar", "Serra Angel", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    clear_hand(&mut s, 0);
+    let angel = force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let scholar = force_new_card_in_hand(&mut s, 0, "Steamcore Scholar");
+    cast_card(&mut s, scholar);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    let offered = s.action_space().actions.clone();
+    assert!(
+        !offered
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == ogre)),
+        "a nonflying creature does not qualify: {offered:?}"
+    );
+    let before = s.zone_size(0, ZoneType::Graveyard);
+    select_card(&mut s, angel);
+    assert_eq!(zone_of(&s, angel), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 1);
+}
+
+/// With no qualifying card in hand the optional discard offers only Decline,
+/// and declining leaves the two-card discard, which takes both cards in hand.
+#[test]
+fn steamcore_scholar_discards_two_automatically_without_a_qualifying_card() {
+    use crate::support::game::{clear_hand, force_new_card_in_hand};
+    use crate::support::play::cast_card;
+    let mut s = five_color_setup(&["Steamcore Scholar", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    clear_hand(&mut s, 0);
+    let scholar = force_new_card_in_hand(&mut s, 0, "Steamcore Scholar");
+    cast_card(&mut s, scholar);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    let before = s.zone_size(0, ZoneType::Graveyard);
+    assert!(
+        matches!(
+            s.action_space().actions.as_slice(),
+            [Action::Decline { .. }]
+        ),
+        "nothing qualifies: {:?}",
+        s.action_space()
+    );
+    s.step_action(0);
+    s.step_action(0);
+    s.step_action(0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0, "both drawn cards left");
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 2);
+}

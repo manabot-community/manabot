@@ -2247,6 +2247,47 @@ mod chainsaw {
         assert_eq!(counters_of(&s, saw, CounterKind::Rev), 1);
     }
 
+    /// "Up to one" may be declined even with a legal creature present: the
+    /// Ogre survives and no rev counter is added.
+    #[test]
+    fn enters_trigger_may_decline_its_target() {
+        use crate::support::play::choose;
+        use managym::agent::action::Action;
+        let mut s = five_color_setup(&[NAME, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, NAME);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert!(s.game().state.permanents[ogre].is_some(), "the Ogre lives");
+        let saw = permanent_named(&s, NAME);
+        assert_eq!(counters_of(&s, saw, CounterKind::Rev), 0);
+    }
+
+    /// A rev counter put on Chainsaw while it is already equipped raises the
+    /// bearer's power immediately.
+    #[test]
+    fn an_equipped_creature_gains_power_as_rev_counters_arrive() {
+        use crate::support::play::{activate, spend_colorless};
+        let mut s = five_color_setup(&["Pyroclasm", "Craw Wurm", "Gray Ogre", NAME]);
+        let saw = s.force_permanent_on_battlefield(0, NAME);
+        let bearer = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, saw, 0);
+        assert!(s.choose_target(Target::Permanent(bearer)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(bearer).pt(), (6, 4));
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Pyroclasm");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, saw, CounterKind::Rev), 1);
+        assert_eq!(s.game().characteristics(bearer).pt(), (7, 4));
+    }
+
     /// CR 603.2c: simultaneous deaths add one rev counter, worth +1/+0.
     #[test]
     fn equipped_creature_gets_power_for_each_rev_counter() {

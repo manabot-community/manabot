@@ -3347,6 +3347,36 @@ fn counter_history_readers_distinguish_counters_put_this_turn() {
 }
 
 #[test]
+fn targeted_history_readers_distinguish_who_targeted_this_turn() {
+    let challenger = "Emberheart Challenger";
+    let entries = [("Mountain", 24), (challenger, 16)];
+    let mut game = position(&["Mountain"], &entries, challenger);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    let left = game
+        .scenario_force_battlefield(p0, challenger, false)
+        .unwrap();
+    let right = game
+        .scenario_force_battlefield(p0, challenger, false)
+        .unwrap();
+    let o0 = game.permanent_object(left).unwrap();
+    let o1 = game.permanent_object(right).unwrap();
+    assert!(game.interchangeable(o0, o1));
+
+    // Valiant reads whether its controller targeted it this turn.
+    game.state.turn.record_targeted(o0, p0);
+    assert!(!game.interchangeable(o0, o1));
+    game.state.turn.record_targeted(o1, p0);
+    assert!(game.interchangeable(o0, o1));
+
+    // An opponent's targeting of only one is a different history.
+    game.state.turn.record_targeted(o0, p1);
+    assert!(!game.interchangeable(o0, o1));
+    game.state.turn.record_targeted(o1, p1);
+    assert!(game.interchangeable(o0, o1));
+}
+
+#[test]
 fn granted_source_history_reader_distinguishes_combat_damage() {
     use managym::state::{
         ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep},

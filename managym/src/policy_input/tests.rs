@@ -3825,6 +3825,49 @@ fn a_counter_put_this_turn_is_a_input_program_on_the_permanent() {
 }
 
 #[test]
+fn targeting_this_turn_is_a_program_on_the_permanent_per_seat() {
+    let mut game = priority_fixture(&["Emberheart Challenger"]);
+    let challenger = game
+        .scenario_force_battlefield(PlayerId(0), "Emberheart Challenger", true)
+        .unwrap();
+    let object = game.permanent_object(challenger).unwrap();
+    let own = vec![TextTerm::TargetedThisTurn.word()];
+    let mut opponent = own.clone();
+    opponent.extend(program(&false).unwrap());
+    let has = |game: &Game, card_frames: bool, wanted: &Vec<(u16, i32)>| {
+        let mut game = game.clone();
+        game.publish_action_space(game.priority_action_space(PlayerId(0)));
+        project_with_offer_limit(&game, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap()
+            .nodes
+            .iter()
+            .any(|node| node.programs.contains(wanted))
+    };
+    for card_frames in [false, true] {
+        assert!(!has(&game, card_frames, &own), "frames={card_frames}");
+        assert!(!has(&game, card_frames, &opponent), "frames={card_frames}");
+    }
+    game.state.turn.record_targeted(object, PlayerId(0));
+    for card_frames in [false, true] {
+        assert!(
+            has(&game, card_frames, &own),
+            "controller, frames={card_frames}"
+        );
+        assert!(!has(&game, card_frames, &opponent), "frames={card_frames}");
+    }
+    game.state.turn.record_targeted(object, PlayerId(1));
+    for card_frames in [false, true] {
+        assert!(has(&game, card_frames, &own), "frames={card_frames}");
+        assert!(
+            has(&game, card_frames, &opponent),
+            "opponent, frames={card_frames}"
+        );
+    }
+}
+
+#[test]
 fn day_and_night_are_turn_programs_with_the_priority_ask() {
     let mut game = priority_fixture(&[]);
     game.scenario_refresh_priority().unwrap();

@@ -3087,6 +3087,65 @@ mod emberheart_challenger {
         assert!(exiled(&s, top[1]), "the new object triggers again");
     }
 
+    /// Valiant counts an activated ability its controller controls (Equip),
+    /// not only spells.
+    #[test]
+    fn equipping_it_triggers_valiant() {
+        use crate::support::play::activate;
+        let mut s = five_color_setup(&[
+            NAME,
+            "Lavaspur Boots",
+            "Giant Growth",
+            "Craw Wurm",
+            "Gray Ogre",
+        ]);
+        let challenger = s.force_permanent_on_battlefield(0, NAME);
+        let boots = s.force_permanent_on_battlefield(0, "Lavaspur Boots");
+        let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        activate(&mut s, boots, 0);
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        settle(&mut s);
+        assert!(exiled(&s, top[0]), "the Equip ability targeted Challenger");
+        pump(&mut s, challenger);
+        assert!(!exiled(&s, top[1]), "Equip was already the first targeting");
+    }
+
+    /// The exiled card may be cast this turn when it is a spell.
+    #[test]
+    fn the_exiled_spell_may_be_cast_this_turn() {
+        let (mut s, challenger, _) = setup();
+        let top = pin_top(&mut s, &["Gray Ogre", "Craw Wurm"]);
+        pump(&mut s, challenger);
+        assert!(exiled(&s, top[0]));
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        cast_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// ...and played when it is a land, using the turn's land drop.
+    #[test]
+    fn the_exiled_land_may_be_played_this_turn() {
+        use managym::agent::action::Action;
+        let (mut s, challenger, _) = setup();
+        let top = pin_top(&mut s, &["Mountain", "Craw Wurm"]);
+        pump(&mut s, challenger);
+        assert!(exiled(&s, top[0]));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let play = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| {
+                matches!(a, Action::PlayLand { object, .. }
+                    if s.game().state[*object].name == "Mountain")
+            })
+            .unwrap_or_else(|| panic!("{:?}", s.action_space()));
+        s.step_action(play);
+        assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 1);
+    }
+
     /// Targeting history is visible to the model: by its controller, by an
     /// opponent (CR 115.1).
     #[test]
@@ -3236,6 +3295,46 @@ fn fountainport_makes_tokens_and_draws_by_sacrificing_one() {
     activate(&mut s, port, 1);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Fountainport taps for {C}, and its draw ability's "sacrifice a token" cost
+/// cannot be paid with a nontoken permanent.
+#[test]
+fn fountainport_taps_for_colorless_and_only_sacrifices_tokens() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::agent::action::Action;
+    let mut s = five_color_unfunded_setup(&["Fountainport", "Gray Ogre"]);
+    let port = s.force_permanent_on_battlefield(0, "Fountainport");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.allow_priority_floats();
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let drawable = |s: &mut Scenario| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::ActivateAbility { permanent, ability_index, .. }
+                if *permanent == port && *ability_index == 1)
+        })
+    };
+    s.set_player_mana_pool(0, "2");
+    assert!(!drawable(&mut s), "a Gray Ogre is not a token");
+
+    s.game_mut()
+        .create_token("token.fish", PlayerId(0))
+        .unwrap();
+    assert!(drawable(&mut s), "a Fish token can be sacrificed");
+
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let tap = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == port))
+        .expect("Fountainport's {T}: Add {C}");
+    s.step_action(tap);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }
 
 const CLAW: &str = "Hired Claw";

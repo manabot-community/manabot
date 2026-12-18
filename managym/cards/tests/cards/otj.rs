@@ -1568,6 +1568,26 @@ fn nurturing_pixie_grows_only_when_a_permanent_was_returned() {
     assert!(new_pixie.iter().any(|p| counters(&s, *p) == 1));
 }
 
+/// "Up to one" may be declined even when a legal permanent exists: nothing
+/// is returned, so the Pixie does not grow.
+#[test]
+fn nurturing_pixie_may_decline_a_legal_target() {
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Nurturing Pixie", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    crate::support::play::resolve_top(&mut s);
+    assert!(!offered_targets(&s).is_empty(), "a legal target exists");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some(), "the Ogre stays");
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 1);
+    assert_eq!(counters(&s, new_pixie[0]), 0);
+}
+
 /// With nothing to return the "up to one" target is skipped and the Pixie
 /// stays 1/1; a returned token (which then ceases to exist) still grows it.
 #[test]
