@@ -1618,6 +1618,79 @@ mod tameshi_reality_architect {
         );
     }
 
+    fn tameshi_activation(x: usize) -> crate::support::game::Scenario {
+        use crate::support::{
+            game::{five_color_unfunded_setup, plant_in_graveyard},
+            play::{activate, choose_mode},
+        };
+        let mut s = five_color_unfunded_setup(&[
+            "Tameshi, Reality Architect",
+            "Sol Ring",
+            "Reckoner Bankbuster",
+            "Plains",
+        ]);
+        let tameshi = put_onto_battlefield(&mut s, 0, "Tameshi, Reality Architect");
+        put_onto_battlefield(&mut s, 0, "Plains");
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        plant_in_graveyard(&mut s, 0, "Reckoner Bankbuster");
+        s.set_player_mana_pool(0, &format!("{x}W"));
+        activate(&mut s, tameshi, 0);
+        choose_mode(&mut s, x);
+        s
+    }
+
+    /// {X}{W}, return a land: the artifact or enchantment card must have mana
+    /// value X or less, and the returned land counts for Tameshi's draw.
+    #[test]
+    fn activation_returns_a_cheap_permanent_card_and_the_land_draws_once() {
+        use crate::support::play::choose;
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = tameshi_activation(1);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::ChooseTarget { .. }))
+            .count();
+        assert_eq!(offered, 1, "Reckoner Bankbuster (MV 2) is out of range for X=1");
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        while s.action_space().kind != ActionSpaceKind::Priority {
+            choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Plains").is_empty());
+        assert_eq!(hand(&s, 0).len(), 2, "the land plus Tameshi's draw");
+    }
+
+    #[test]
+    fn a_larger_x_reaches_a_costlier_card() {
+        use managym::agent::action::Action;
+        let s = tameshi_activation(2);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::ChooseTarget { .. }))
+            .count();
+        assert_eq!(offered, 2, "Sol Ring and Reckoner Bankbuster (MV 2)");
+    }
+
+    #[test]
+    fn activation_is_sorcery_speed_only() {
+        use crate::support::{
+            game::{five_color_setup, plant_in_graveyard},
+            play::offers_ability,
+        };
+        let mut s = five_color_setup(&["Tameshi, Reality Architect", "Sol Ring", "Plains"]);
+        let tameshi = put_onto_battlefield(&mut s, 0, "Tameshi, Reality Architect");
+        put_onto_battlefield(&mut s, 0, "Plains");
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        assert!(offers_ability(&mut s, tameshi, 0));
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        assert!(!offers_ability(&mut s, tameshi, 0));
+    }
+
     #[test]
     fn cards_returned_from_other_zones_do_not_trigger_it() {
         let mut s = five_color_setup(&["Tameshi, Reality Architect", "Sol Ring"]);
@@ -1719,12 +1792,12 @@ mod junji_the_midnight_sky {
     /// Junji's controller, who loses 2 life; Dragon cards are not targets.
     #[test]
     fn dying_can_reanimate_a_non_dragon_creature_from_any_graveyard() {
-        use crate::support::{game::plant_in_graveyard, play::choose_target};
+        use crate::support::game::plant_in_graveyard;
         use managym::state::game_object::Target;
-        let mut s = five_color_setup(&["Junji, the Midnight Sky", "Gray Ogre", "Dragonkin Berserker"]);
+        let mut s = five_color_setup(&["Junji, the Midnight Sky", "Gray Ogre", "Glorybringer"]);
         let junji = s.force_permanent_on_battlefield(0, "Junji, the Midnight Sky");
         let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
-        let dragon = plant_in_graveyard(&mut s, 1, "Dragonkin Berserker");
+        let dragon = plant_in_graveyard(&mut s, 1, "Glorybringer");
         let life = s.life(0);
         let card = crate::support::inspect::card_of(&s, junji);
         move_card(&mut s, card, ZoneType::Graveyard);
