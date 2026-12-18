@@ -21,7 +21,7 @@
 //!
 //! Entry point: [`catalog_tokens`].
 
-use std::{borrow::Cow, cell::RefCell, collections::HashMap};
+use std::{borrow::Cow, cell::Cell};
 
 use serde::ser::{self, Serialize};
 
@@ -303,12 +303,14 @@ enum StringField {
 
 /// Schema names are fixed by the serializer. Runtime string values and
 /// definition references depend on the value and the content pack.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy)]
 enum TokenPath {
     Name(&'static str),
     Variant(&'static str, &'static str),
     Close(&'static str, Option<&'static str>),
 }
+
+type PathKey = (u8, *const str, *const str);
 
 impl TokenPath {
     fn spelling(self) -> Cow<'static, str> {
@@ -320,15 +322,46 @@ impl TokenPath {
         }
     }
 
-    fn value(self) -> i32 {
-        thread_local! {
-            static VALUES: RefCell<HashMap<TokenPath, i32>> = RefCell::default();
+    // Only static slices reach this cache. Equal strings at distinct addresses
+    // may miss, but a hit requires both addresses, both lengths and the path kind.
+    fn key(self) -> PathKey {
+        match self {
+            Self::Name(name) => (0, name, ""),
+            Self::Variant(name, variant) => (1, name, variant),
+            Self::Close(name, None) => (2, name, ""),
+            Self::Close(name, Some(variant)) => (3, name, variant),
         }
-        let value = VALUES.with_borrow_mut(|values| {
-            *values
-                .entry(self)
-                .or_insert_with(|| name_value(&self.spelling()))
-        });
+    }
+
+    fn value(self) -> i32 {
+        const SLOTS: usize = 512;
+        thread_local! {
+            static VALUES: [Cell<Option<(PathKey, i32)>>; SLOTS] =
+                const { [const { Cell::new(None) }; SLOTS] };
+        }
+        let value = match self {
+            Self::Name("[") => 1_884_094_343,
+            Self::Close("[", None) => 942_127_386,
+            Self::Name("CardDefId") => 2_034_002_179,
+            Self::Close("CardDefId", None) => 943_596_842,
+            _ => VALUES.with(|values| {
+                let key @ (tag, name, variant) = self.key();
+                let address = name.cast::<u8>() as usize
+                    ^ (variant.cast::<u8>() as usize).rotate_left(16)
+                    ^ (usize::from(tag) << 8);
+                let index = address.wrapping_mul(0x9e3779b97f4a7c15_u64 as usize)
+                    >> (usize::BITS - SLOTS.ilog2());
+                let slot = &values[index];
+                if let Some((path, value)) = slot.get() {
+                    if path == key {
+                        return value;
+                    }
+                }
+                let value = name_value(&self.spelling());
+                slot.set(Some((key, value)));
+                value
+            }),
+        };
         debug_assert_eq!(value, name_value(&self.spelling()));
         value
     }
@@ -352,6 +385,14 @@ pub(crate) struct TokenWriter<'p, N = ()> {
 }
 
 impl<'p> TokenWriter<'p> {
+    pub(crate) fn reserve(&mut self, additional: usize) {
+        self.tokens.reserve(additional);
+    }
+
+    pub(crate) fn append_static_text(&mut self, value: i32) {
+        self.push(TokenKind::Text, value);
+    }
+
     pub(crate) fn new(pack: &'p ContentPack) -> Self {
         Self::with_names(pack, ())
     }
@@ -469,10 +510,6 @@ impl<'p, N: TokenNames> TokenWriter<'p, N> {
     fn named(&mut self, kind: TokenKind, path: TokenPath) {
         self.names.record(kind, || path.spelling().into_owned());
         self.push(kind, path.value());
-    }
-
-    pub(crate) fn append_static_text(&mut self, text: &'static str) {
-        self.named(TokenKind::Text, TokenPath::Name(text));
     }
 
     fn open(&mut self, name: &'static str) {
@@ -878,6 +915,28 @@ mod tests {
         writer.push(TokenKind::Integer, -1);
         writer.push(TokenKind::Null, 1);
         writer.into_rules_tokens();
+    }
+
+    #[test]
+    fn static_paths_preserve_spelling_across_shared_prefixes_and_delimiters() {
+        use TokenPath::*;
+        let name = "CardDefId";
+        let prefix = &name[..4];
+        let paths = [
+            Name("["),
+            Close("[", None),
+            Name(name),
+            Close(name, None),
+            Name(prefix),
+            Variant(prefix, name),
+            Variant(prefix, prefix),
+            Close(prefix, None),
+            Close(prefix, Some("")),
+            Close(prefix, Some(name)),
+        ];
+        for path in paths.into_iter().chain(paths) {
+            assert_eq!(path.value(), name_value(&path.spelling()));
+        }
     }
 
     #[test]
