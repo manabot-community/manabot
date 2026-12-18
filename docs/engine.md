@@ -3015,6 +3015,61 @@ Unexpected Potential grants `ManaSpending::AnyColor` through
 `Modification::SpendAnyColorToCast`. The named spell still requires
 colorless mana for `{C}` (CR 106.1b).
 
+### The monarch
+
+At most one player holds the monarch designation at a time (CR 726.1, 726.3),
+exposed on `Observation` as `Player.monarch` (default `False`, omitted from
+Observation JSON and Experience v1 when `False`; older captures default to
+`False`). When Alice casts Palace Jailer while Bob controls a Gray Ogre, Alice
+becomes the monarch and exiles the Ogre until an opponent becomes the monarch:
+
+```python
+# After Palace Jailer's two enters-the-battlefield triggers resolve:
+assert obs.agent.monarch is True
+assert obs.opponent.monarch is False
+jailer = next(p for p in obs.agent_permanents if p.characteristics.name == "Palace Jailer")
+assert jailer.has_exile_link is False  # player-held duration; removing Jailer will not return the Ogre
+
+# Later, Bob deals unprevented combat damage to Alice (or resolves Forth Eorlingas!'s trigger):
+assert obs.agent.monarch is False
+assert obs.opponent.monarch is True
+assert any(p.characteristics.name == "Gray Ogre" for p in obs.opponent_permanents)
+```
+
+- **Inherent triggers (CR 726.2).** While a player is the monarch, two
+  source-less triggered abilities (`source: None`) use the stack normally under
+  APNAP order and can be targeted by unrestricted triggered-ability targeting:
+  1. At the beginning of the monarch's end step, that player draws a card
+     (captured at trigger time, so losing the crown before resolution still
+     draws).
+  2. Whenever a creature deals post-prevention positive combat damage to the
+     monarch, that creature's controller becomes the monarch (controlled by the
+     monarch; handles first strike, double strike, and creatures that die
+     simultaneously via last known information).
+- **Becoming the monarch.** Card definitions grant the crown with
+  `{"effect": "BecomeMonarch"}` (optional `"player"` selector, default `"You"`).
+  Becoming the monarch when already the monarch is a no-op (CR 726.3): it emits
+  no `MonarchChanged` event and does not satisfy "becomes the monarch".
+- **Exile until an opponent becomes the monarch (CR 610.3).** `Effect::Move`
+  to `Exile` with `"linked": "UntilOpponentBecomesMonarch"` creates a
+  player-held one-shot return duration bound to the resolving ability's
+  controller. Leaving the battlefield neither prevents the exile nor returns
+  the card, `Permanent.has_exile_link` stays `False`, and an opponent who was
+  already the monarch does not immediately return it. As soon as an opponent of
+  that holder becomes the monarch, every exact exiled object still in exile
+  under that duration returns immediately to its origin zone under its owner's
+  control without using the stack (suspending only if an entry replacement asks
+  a choice).
+- **Two-seat scope (CR 726.4).** `managym` plays two-seat games that end
+  immediately when a player loses (CR 104.2a, 104.5). Lethal combat damage to
+  the monarch ends the game at state-based actions before the combat-damage
+  transfer trigger resolves, and game termination does not run a multiplayer
+  leave-the-game monarch transfer.
+- **Visibility, forks, and digests.** `monarch` is public state preserved
+  across exact forks, snapshot replay, and possible-world sampling. Games with
+  no monarch keep byte-identical `state_digest`. Semantic text renders
+  `"Is the monarch."` on the monarch player.
+
 ### Play permissions
 
 A static ability selects cards by scope. A resolving effect grants permission
@@ -4944,8 +4999,10 @@ permanent's effective abilities.
 - `EnteredThisTurn` and `CounterPutThisTurn` keep their unconditional 0.3.x
   encoding.
 
-**Current state.** Player nodes carry counters, enduring story, previous-turn
-ownership, extra turns, additional combats and additional end steps. Scheduled
+**Current state.** Player nodes carry counters, enduring story, monarch
+(`monarch` flag; zero new columns in either `card_frames` layout),
+previous-turn ownership, extra turns, additional combats and additional end
+steps. Scheduled
 turns and combats appear in play order per player, with consecutive identical
 entries counted together. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
@@ -4960,7 +5017,11 @@ and `AbilityTriggered` identify the ability by its text. Acquired trigger
 counts follow the effective grant while it lasts.
 
 **Zone cards.** Each non-`Prepared` play grant on a visible card has its own
-program and span alongside the card's counter programs. Tokens and spell copies
+program and span alongside the card's counter programs. An exiled object held
+under `UntilOpponentBecomesMonarch` connects to its holding player via an
+`Answers` (`ExiledObject`) edge and carries the `UntilOpponentBecomesMonarch`
+program on the exiled node, keeping the pending return observable after the
+exiling permanent leaves the battlefield. Tokens and spell copies
 set `is_token`. A viewer with permission to see a face-down exile card sees
 its identity and `face_down` bit. Other viewers see the concealed exile count.
 
