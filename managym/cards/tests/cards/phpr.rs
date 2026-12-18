@@ -76,3 +76,31 @@ fn mana_crypt_taps_for_two_colorless_to_pay_a_spell() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Pentad Prism").len(), 1);
 }
+
+/// Destroying Mana Crypt with its upkeep trigger on the stack does not stop
+/// the trigger: it still flips and deals 3 damage on a loss (CR 603.10a,
+/// CR 608.2h last-known information).
+#[test]
+fn mana_crypt_trigger_resolves_after_the_crypt_is_destroyed() {
+    use crate::support::{game::move_card, inspect::card_of};
+    use managym::state::zone::ZoneType;
+    let mut lost = false;
+    for seed in 0..16 {
+        let mut s = five_color_setup(&["Mana Crypt"]);
+        let crypt = s.force_permanent_on_battlefield(0, "Mana Crypt");
+        s.game_mut().reseed(seed);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        let card = card_of(&s, crypt);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        let flipped = s
+            .game()
+            .state
+            .events
+            .iter()
+            .any(|e| matches!(e, GameEvent::CoinFlipped { .. }));
+        assert!(flipped, "the trigger still flips");
+        lost |= s.life(0) == 17;
+    }
+    assert!(lost, "some seed loses the flip and takes 3");
+}

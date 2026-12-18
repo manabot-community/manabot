@@ -625,3 +625,53 @@ fn pentad_prism_removes_both_counters_to_pay_one_spell() {
         assert_eq!(counters_of(&s, prism, CounterKind::Charge), 0);
     }
 }
+
+/// Sunburst counts distinct colors spent (CR 702.44a): two white mana make
+/// one counter, and a Prism put onto the
+/// battlefield without being cast has none.
+#[test]
+fn pentad_prism_sunburst_counts_distinct_colors_and_non_cast_entry_has_none() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::counters_of,
+        play::{cast, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Pentad Prism"]);
+    s.set_player_mana_pool(0, "WW");
+    cast(&mut s, "Pentad Prism");
+    settle(&mut s);
+    let prism = s.battlefield_permanents_named(0, "Pentad Prism")[0];
+    assert_eq!(counters_of(&s, prism, CounterKind::Charge), 1);
+
+    let mut s = five_color_unfunded_setup(&["Pentad Prism"]);
+    let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
+    assert_eq!(counters_of(&s, prism, CounterKind::Charge), 0);
+}
+
+/// The Prism's cost has no `{T}`, so a tapped Prism that entered this turn
+/// still removes a counter to pay for a spell (CR 605.1a, CR 602.2).
+#[test]
+fn pentad_prism_pays_while_tapped_and_on_its_entry_turn() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::counters_of,
+        play::{cast, cast_card, settle},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&["Pentad Prism", "Sol Ring"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "WU");
+    cast(&mut s, "Pentad Prism");
+    settle(&mut s);
+    let prism = s.battlefield_permanents_named(0, "Pentad Prism")[0];
+    s.game_mut().state.permanents[prism].as_mut().unwrap().tapped = true;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ring = move_to_hand(&mut s, "Sol Ring");
+    cast_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+    assert_eq!(counters_of(&s, prism, CounterKind::Charge), 1);
+}
