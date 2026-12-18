@@ -1364,33 +1364,14 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   (`PutIntoGraveyard { whose, predicate }`) and putting counters
   (`PutsCounters { who, kind, on }`).
 
-  Set `"except_first_in_draw_step": true` on `Draws` (omitted when `false`) to
-  exclude the active player's first actual draw in each of their draw steps (CR
-  504.1, 603.2) — the same rule `ReplacementEffect::DrawInstead` uses on
-  [Bard, King of Dale](../managym/cards/data/hob.json). For example,
-  [Orcish Bowmasters](../managym/cards/data/ltr.json) combines entry and extra
-  opponent draws in `AnyOf`:
+  [Orcish Bowmasters](../managym/cards/data/ltr.json) uses
+  `{"when": "Draws", "who": "Opponent", "except_first_in_draw_step": true}`.
+  Like `DrawInstead`, this skips only the active player's first actual draw
+  in their draw step. An upkeep draw still triggers Bowmasters. If exile
+  replaces the turn-based draw, the next draw that step is the first. If two
+  draws replace it, only the second triggers Bowmasters (CR 504.1, 614.6).
 
-  ```json
-  {
-    "AnyOf": [
-      {"when": "EntersTheBattlefield", "subject": "This"},
-      {"when": "Draws", "who": "Opponent", "except_first_in_draw_step": true}
-    ]
-  }
-  ```
-
-  An opponent's first draw during their draw step does not trigger the ability,
-  while an upkeep draw, a second draw during their draw step, or any draw on
-  your turn does. Because the check tracks committed draws rather than the
-  turn-based draw action alone, replacing the turn-based draw with a non-draw
-  leaves the next actual draw in that draw step as the skipped first draw, and
-  replacing it with a multi-card draw skips only the first card and triggers on
-  the rest (CR 614.6). Non-draw effects that put cards into hand never emit a
-  draw event.
-
-  Object events name a `TriggerSubject`
-  instead. `{"Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"card_type": "Creature"}}}`
+  Object events name a `TriggerSubject`. `{"Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"card_type": "Creature"}}}`
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as `ObjectClause`, static and entry scopes, and
   damage, graveyard and connive replacements.

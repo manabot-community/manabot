@@ -234,14 +234,13 @@ pub enum GameEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stack_ability: Option<PublicId>,
     },
-    /// A player drew a card; `nth_this_turn` counts that player's draws
-    /// this turn (resets each turn).
+    /// A player drew a card (CR 121.2).
     CardDrawn {
         player: PlayerId,
-        /// Captured before later draws in the same resolution (CR 121.2).
+        nth_this_turn: u32,
+        /// The first card the active player drew in their draw step (CR 504.1).
         #[serde(skip)]
         first_in_draw_step: bool,
-        nth_this_turn: u32,
     },
     /// A permanent transitioned from untapped to tapped.
     PermanentTapped {

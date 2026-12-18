@@ -1507,12 +1507,14 @@ mod orcish_bowmasters {
     const ARMY: &str = "Orc Army Token";
     const OPPONENT: Target = Target::Player(PlayerId(1));
 
-    fn ping(s: &mut Scenario) {
+    fn resolve_pings(s: &mut Scenario, count: i32) {
         let before = s.life(1);
-        pass_until(s, ActionSpaceKind::ChooseTarget);
-        assert!(s.choose_target(OPPONENT));
+        for _ in 0..count {
+            pass_until(s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(OPPONENT));
+        }
         settle(s);
-        assert_eq!(s.life(1), before - 1);
+        assert_eq!(s.life(1), before - count);
     }
 
     #[test]
@@ -1544,7 +1546,7 @@ mod orcish_bowmasters {
         ] {
             assert!(targets.contains(&target));
         }
-        ping(&mut s);
+        resolve_pings(&mut s, 1);
         let [army] = s.battlefield_permanents_named(0, ARMY)[..] else {
             panic!("one Orc Army")
         };
@@ -1588,17 +1590,16 @@ mod orcish_bowmasters {
         s.pass_priority();
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         s.game_mut().draw_cards(PlayerId(1), 1);
-        ping(&mut s);
+        resolve_pings(&mut s, 1);
         s.advance_to_active_step(1, StepKind::Draw);
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         assert_eq!(s.game().state.turn.history[1].cards_drawn, 2);
         s.game_mut().draw_cards(PlayerId(1), 1);
-        ping(&mut s);
+        resolve_pings(&mut s, 1);
         s.advance_to_active_step(0, StepKind::Draw);
-        s.game_mut().draw_cards(PlayerId(1), 1);
-        ping(&mut s);
-        assert_eq!(s.life(1), 17);
-        assert_eq!(counters(&s, s.battlefield_permanents_named(0, ARMY)[0]), 3);
+        s.game_mut().draw_cards(PlayerId(1), 2);
+        resolve_pings(&mut s, 2);
+        assert_eq!(counters(&s, s.battlefield_permanents_named(0, ARMY)[0]), 4);
     }
 
     #[test]
@@ -1619,8 +1620,7 @@ mod orcish_bowmasters {
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         assert_eq!(s.current_step(), StepKind::Draw);
         s.game_mut().draw_cards(PlayerId(1), 1);
-        ping(&mut s);
-        assert_eq!(s.life(1), 19);
+        resolve_pings(&mut s, 1);
     }
 
     #[test]
@@ -1631,7 +1631,7 @@ mod orcish_bowmasters {
         s.force_permanent_on_battlefield(1, spock);
         s.advance_to_active_step(1, StepKind::Draw);
         assert_eq!(s.game().state.turn.history[1].cards_drawn, 2);
-        ping(&mut s);
+        resolve_pings(&mut s, 1);
         assert_eq!(counters(&s, s.battlefield_permanents_named(0, ARMY)[0]), 1);
     }
 
