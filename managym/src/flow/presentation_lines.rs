@@ -586,6 +586,7 @@ impl Game {
                 player: seat(*player),
                 action: LookAction::Surveil,
             },
+            MonarchChanged { to, .. } => Kind::Monarch { player: seat(*to) },
             DayNightChanged { to, .. } => Kind::DayNight { to: *to },
             TurnStarted {
                 player,

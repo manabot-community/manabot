@@ -3104,6 +3104,9 @@
           "mana": {
             "kind": "attribute"
           },
+          "monarch": {
+            "kind": "attribute"
+          },
           "no_maximum_hand_size": {
             "kind": "attribute"
           },

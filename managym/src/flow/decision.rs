@@ -5560,6 +5560,7 @@ impl Game {
                 }
                 suspended.frame.batch = Some(self.discard_batch(
                     EventBinding::Moved {
+                        holder: None,
                         reordered: Vec::new(),
                         linked: None,
                         shuffle: false,
@@ -5770,6 +5771,7 @@ impl Game {
                 });
                 suspended.frame.batch = Some(self.event_batch(
                     EventBinding::Moved {
+                        holder: None,
                         reordered: Vec::new(),
                         linked: None,
                         shuffle: false,
@@ -8690,6 +8692,7 @@ mod event_result_tests {
             };
             let discarded = results[1].arrivals().next().unwrap();
             batch.binding = EventBinding::Moved {
+                holder: None,
                 reordered: Vec::new(),
                 linked: None,
                 shuffle: false,

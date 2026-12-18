@@ -111,7 +111,8 @@ fn coarse_filter_admits_trigger_occurrences() {
         }
     }
     let set = AbilitySet::Printed(game.state[object].definition_id);
-    game.state.link_exile(object, set, bolt, None);
+    game.state
+        .link_exile(object, set, bolt, crate::flow::trigger::ExileReturn::Never);
 
     let check = |condition: C, event: E| {
         let mut game = game.fork_unobserved();

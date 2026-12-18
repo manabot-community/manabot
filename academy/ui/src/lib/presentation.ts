@@ -264,6 +264,7 @@ function validatePresentationKind(value: unknown, seq: number): void {
       return;
     case 'passed':
     case 'searched':
+    case 'monarch':
     case 'lost':
       requireInteger(value.player, 'kind.player', seq);
       return;
@@ -441,6 +442,7 @@ export function presentationSubjects(event: PresentationEvent): SubjectRef[] {
     case 'passed':
     case 'searched':
     case 'looked':
+    case 'monarch':
     case 'lost':
     case 'life':
       return [{ kind: 'player', id: kind.player }];

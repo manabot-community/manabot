@@ -353,6 +353,7 @@ export interface PlayerState {
   no_maximum_hand_size?: boolean;
   enduring_story?: boolean;
   citys_blessing?: boolean;
+  monarch?: boolean;
   /** Speed (CR 702.179); absent means no speed. */
   speed?: number;
   /** Venture marker as [dungeon ordinal, room index] (CR 309.7); absent means none. */
@@ -705,6 +706,7 @@ export const PRESENTATION_KIND_NAMES = [
   'lost',
   'life',
   'exiled',
+  'monarch',
   'day_night',
   'token_created',
   'pt_changed',
@@ -867,6 +869,10 @@ export type PresentationKind =
   | {
       kind: 'exiled';
       objects: ObjectRenderId[];
+    }
+  | {
+      kind: 'monarch';
+      player: number;
     }
   | {
       /** It became day or night (CR 732.2). */

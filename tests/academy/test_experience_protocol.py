@@ -108,6 +108,7 @@ UNION_VARIANTS = {
         "LostPresentation",
         "LifePresentation",
         "ExiledPresentation",
+        "MonarchPresentation",
         "DayNightPresentation",
         "TokenCreatedPresentation",
         "PtChangedPresentation",

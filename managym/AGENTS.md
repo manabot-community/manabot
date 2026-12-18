@@ -17,27 +17,27 @@
 - Prefer `decision`/`decision_group` over `offer` in core engine code; when changing declaration offers, test a recorded object-bound `Command` across cold snapshot restore.
 - Snapshot setup/object changes must pass a real `main` replay with actions: migrate on read only if `state_digest` holds (no second live path or weakened digests); else fail closed and document it.
 - Canonical viewer JSON strips `action_space.focus`; never feed `toJSON`/`from_json` round-trips to native heuristics — replay decisions instead.
-- Search clones drop stats/sinks and copy provenance (rollback restores them): use `fork_unobserved` for rollouts, `fork_observed` for previews, and `Game::clone` only to keep pending events/viewer history.
+- Search clones drop stats/sinks and copy provenance (rollback restores them): `fork_unobserved` for rollouts, `fork_observed` for previews, `Game::clone` only to keep pending events/viewer history.
 - Install retained vector roots via `reset_each_into_buffers(setups, seeds=seeds)`; plain reset then seed reset logs a spurious interrupted game.
 - Focus convention: resolution payments (ward/"unless pays") and off-battlefield activations focus `object_id`; battlefield activations focus `permanent.id`.
 - Policy input readers bind either card-frame layout from checkpoint metadata and fingerprint their shared contract; other layouts need their writing revision.
 - Native priority orders spell casts before pass, so a sampled pass confirms the retained prefix still holds all cast offers.
 - Open-ended vocabularies (counters, subtypes, sets, used abilities, continuous/copy effects) belong in fact rows, never fixed columns.
 - Stacked activations own chosen effects (catalog joins are provenance only); project effective activated abilities via `cards::tokens::public_activation` before encoding.
-- Model rules/observations directly after the CR, not derived flags; extend wire/checkpoint enums by name (or append discriminants) and project new state to `Observation`, `Experience`, `PolicyInput`, `text_observation`, Academy.
+- Model rules/observations after the CR, not derived flags; extend wire/checkpoint enums by name (or append discriminants) and project new state to `Observation`, `Experience`, `PolicyInput`, `text_observation`, Academy.
 - Record reveals at their rules site and update the viewer ledger before moves/shuffles erase evidence. Deal unseen zones jointly under slot constraints; unexposed moves keep source zones.
 - Face-down exile can emit `CardMoved` before look-at resolves — public board capture must honor `face_down`. Only `FaceDownExile` grants look-at permission, never play grants.
 - Encode known `CardDefId` facts in policy input as `TokenKind::DefinitionRef`. Public declarations read saved `CardDefId`s in `KnownDecklist::admit` and policy input. Test both viewers across zone moves.
-- Card names (`Decision::NameCard`) are not game objects; never allocate card slots or definitions.
 - `PlayerConfig::new` bypasses submitted-deck admission; admission-rejection fixtures must call `.submit_to_world()`.
 
 ## State, identity, and performance
 
-- Box cold fields (`Option<Box<...>>`) for `flow/game.rs` `size_of` ceilings (never hot tables like `ZoneManager.slots`) and large `thread_local!` caches (Linux `dlopen` static TLS).
+- Box cold fields (`Option<Box<...>>`) for `flow/game.rs` `size_of` ceilings (never hot tables like `ZoneManager.slots`) and large `thread_local!` caches (Linux `dlopen` TLS).
 - Hold `ObjectId` for targets/events and `CardId` for ownership/"that card"; facts cross zone changes only via a `CarryOver` field citing CR 400.7, never hand-copied.
-- Use dense `CardDefId`s in hot loops; key external hashes, fixtures, receipts, and replay/model boundaries by stable card key + definitions; shard card metadata/rulings by set.
-- Route `flow/` moves through `LatestAppearance` (`move_appearance`/`move_object_with_entry`), cessation through `cease_object` (`DepartedObject` LKI), and quiet transitions (incl. meld) through `capture_object_move`.
-- Departed-source consumers read LKI and `source_base`/`source_face` provenance, never a later appearance's copy state; recorded spell/mill/discard predicates use `recorded_object_matches_predicate`.
+- Use dense `CardDefId`s in hot loops; key external hashes, fixtures, receipts, and replay/model boundaries by stable card key + definitions.
+- Route `flow/` moves through `LatestAppearance` (`move_appearance`/`move_object_with_entry`), cessation through `cease_object` (LKI), and quiet transitions (meld) through `capture_object_move`.
+- Departed-source consumers read LKI and `source_base`/`source_face`, never a later appearance's copy state; recorded predicates use `recorded_object_matches_predicate`.
+- For a triggering object's controller, bind it in trigger `context` and read `TriggeringController` at resolution (live/LKI, CR 608.2h); reserve `TriggeringPlayer` for event-fixed players.
 - Combat declaration queues and declined lists are not `TrackedState` writes and must never feed a layer, static, or trigger source.
 - Definition-derived statics apply in definition order; granted statics keep acquisition order when attachments renew timestamps ([Layer 6](../docs/engine.md#layer-6-keyword-timestamps)).
 - Card-definition AST types in `state/src` derive/implement `Walk` (`managym_state::walk`); readers walk the typed AST via `Visitor`, never `serde_json::to_value`.

@@ -422,7 +422,7 @@ impl<'a> CoupledPayment<'a> {
         if game.functioning_command_objects(None).next().is_some()
             || !game.state.delayed_triggers.is_empty()
             // CR 610.3. A sacrifice can return an untapped mana source.
-            || game.state.exile_links.iter().any(|link| link.return_to.is_some())
+            || game.state.exile_links.iter().any(|link| link.returns_when_source_leaves())
         {
             return false;
         }
