@@ -1951,7 +1951,10 @@ impl Game {
                 {
                     continue;
                 }
-                if ability.pays_inline() {
+                // CR 602.5d–e: price priority-only mana abilities like other
+                // activations. They cannot fund a payment, including their own.
+                let inline = ability.pays_inline();
+                if inline && !ability.restrictions.requires_priority() {
                     if !mode.is_off()
                         && targets_available()
                         && self.can_activate_mana_ability(player, permanent_id, ability_index)
@@ -1997,7 +2000,8 @@ impl Game {
                         )
                 };
                 if affordable {
-                    actions.push(Action::ActivateAbility {
+                    let offers = if inline { &mut *floats } else { &mut *actions };
+                    offers.push(Action::ActivateAbility {
                         player,
                         permanent: permanent_id,
                         ability_index,

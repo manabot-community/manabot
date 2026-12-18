@@ -2,7 +2,7 @@ use managym::{
     agent::action::ActionSpaceKind,
     state::{
         ability::{Ability, Actor, Effect, ObjectSelector, PaymentCost, TriggerCondition},
-        card::{ActivatedAbilityDefinition, Restriction},
+        card::{ActivatedAbilityDefinition, ActivationRestrictions, Restriction},
         effect::Modification,
         game_object::PermanentId,
         mana::Mana,
@@ -80,9 +80,21 @@ fn cr_605_1a_a_discard_cost_keeps_an_ability_a_mana_ability() {
 #[ignore = "5103d9: a mana ability the payment engine cannot pay inline uses the stack"]
 fn cr_605_3b_every_mana_ability_resolves_without_the_stack() {
     let (mut s, source) = discard_for_green();
-    let object = card_of(&s, source);
+    watch_nonmana_activations(&mut s, source);
+    activate(&mut s, source, 0);
+    // Pay the discard if the engine asks which card.
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        s.step_action(0);
+    }
+
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
+
+fn watch_nonmana_activations(s: &mut Scenario, source: PermanentId) {
+    let object = card_of(s, source);
     inject_ability(
-        &mut s,
+        s,
         object,
         Ability::Triggered {
             condition: TriggerCondition::ActivatesAbility {
@@ -95,13 +107,24 @@ fn cr_605_3b_every_mana_ability_resolves_without_the_stack() {
             program: vec![Effect::gain_life(1)].into(),
         },
     );
+}
 
+#[test]
+fn cr_605_3b_priority_only_mana_ignores_nonmana_locks_and_triggers() {
+    let (mut s, source) = discard_for_green();
+    let object = card_of(&s, source);
+    let ability = &mut s.game_mut().state[object].activated_abilities[0];
+    ability.costs = vec![PaymentCost::DiscardHand, PaymentCost::source(How::Tapped)];
+    ability.restrictions = ActivationRestrictions::instant();
+    watch_nonmana_activations(&mut s, source);
+    until_end_of_turn(
+        &mut s,
+        source,
+        Modification::Restriction(Restriction::CantActivateNonmanaAbilities),
+    );
+    s.game_mut().skip_trivial = false;
     activate(&mut s, source, 0);
-    // Pay the discard if the engine asks which card.
-    while s.action_space().kind != ActionSpaceKind::Priority {
-        s.step_action(0);
-    }
-
+    s.step_action(0); // Confirm the sole green output.
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }

@@ -3939,3 +3939,125 @@ fn coupled_colors_include_treasure_after_a_sacrifice_lock_leaves() {
         assert!(cast_offer(&game, spell).is_some());
     }
 }
+
+#[test]
+fn priority_only_mana_never_funds_another_activation_or_resolution() {
+    let mut game = payment_game(363, [("Forest", 36), ("Gray Ogre", 4)]);
+    game.keep_opening_hands();
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.live_permanent(source).object;
+    let ability = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        restrictions: ActivationRestrictions::instant(),
+        effects: vec![Effect::add_mana(Mana::parse("RRR"))].into(),
+        ..Default::default()
+    };
+    game.state[object].activated_abilities = vec![
+        ability.clone(),
+        ActivatedAbilityDefinition {
+            restrictions: ActivationRestrictions::sorcery(),
+            ..ability.clone()
+        },
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("R"),
+            ..ability
+        },
+    ];
+    for mode in [ManaFloats::Off, ManaFloats::Usable, ManaFloats::All] {
+        game.mana_floats[0] = mode;
+        game.scenario_refresh_priority().unwrap();
+        assert!(cast_offer(&game, spell).is_none());
+        assert!(!offer(&game, &activate(source, 2)));
+        assert!(!game.can_pay_mana_cost(PAYER, &ManaCost::parse("R")));
+        for index in 0..2 {
+            let mut fork = game.clone();
+            step_action(&mut fork, activate(source, index)).unwrap();
+            choose_mana(&mut fork, "RRR");
+            assert!(cast_offer(&fork, spell).is_some());
+        }
+    }
+    game.push_spell_to_stack(
+        game.latest_appearance(spell).unwrap(),
+        PAYER,
+        Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    game.state.turn.active_player = PlayerId(1);
+    game.scenario_refresh_priority().unwrap();
+    assert!(!offer(&game, &activate(source, 1)));
+    let mut response = game.clone();
+    step_action(&mut response, activate(source, 0)).unwrap();
+    choose_mana(&mut response, "RRR");
+    assert_eq!(response.state.stack_objects.len(), 1);
+    assert_eq!(response.pooled_mana(PAYER), Mana::parse("RRR"));
+
+    let forest = put(&mut game, "Forest");
+    put(&mut game, "Forest");
+    game.mana_payment[0] = ManaPayment::Manual;
+    pay_during_resolution(&mut game, "1", 0);
+    assert!(offer(&game, &tap(forest)));
+    for index in 0..2 {
+        assert!(!offer(&game, &activate(source, index)));
+        assert!(game.execute_action(&activate(source, index)).is_err());
+    }
+    step_action(&mut game, tap(forest)).unwrap();
+}
+
+#[test]
+fn priority_only_mana_pays_costs_before_color_and_stacks_discard_trigger_afterward() {
+    let mut game = payment_game(
+        363,
+        [
+            ("Forest", 35),
+            ("Gray Ogre", 3),
+            ("Ivora, Insatiable Heir", 2),
+        ],
+    );
+    game.keep_opening_hands();
+    only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    put(&mut game, "Ivora, Insatiable Heir");
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.live_permanent(source).object;
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("1"),
+        costs: vec![
+            PaymentCost::Life(2),
+            PaymentCost::DiscardHand,
+            PaymentCost::source(How::Sacrificed),
+        ],
+        restrictions: ActivationRestrictions::instant(),
+        effects: vec![Effect::AddOneColorManaValue {
+            spend_effect: None,
+            amount: EffectValue::Fixed(3),
+            chosen_color: false,
+            restriction: None,
+        }]
+        .into(),
+        ..Default::default()
+    }];
+    game.mana_floats[0] = ManaFloats::Off;
+    game.scenario_refresh_priority().unwrap();
+    assert!(!offer(&game, &activate(source, 0)));
+    put(&mut game, "Forest");
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate(source, 0)).unwrap();
+    assert_eq!(game.state.players[0].life, 18);
+    assert!(game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, PAYER)
+        .is_empty());
+    assert_eq!(
+        game.state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PAYER)
+            .len(),
+        2
+    );
+    assert!(game.state.stack_objects.is_empty());
+    choose_mana(&mut game, "UUU");
+    assert_eq!(game.pooled_mana(PAYER), Mana::parse("UUU"));
+    assert_eq!(game.state.stack_objects.len(), 1);
+}

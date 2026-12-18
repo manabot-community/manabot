@@ -2838,14 +2838,15 @@ fn static_mana_choices_share_sources_until_a_tap_or_rule_change() {
 }
 
 #[test]
-fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
+fn mana_activation_use_and_step_invalidate_sources_at_equal_revisions() {
     use crate::flow::turn::PhaseKind;
 
     let player = PlayerId(0);
     let mut game = payment_game(490, [("Forest", 36), ("Gray Ogre", 4)]);
     game.keep_opening_hands();
     game.state.turn.active_player = player;
-    game.state.turn.current_phase = PhaseKind::PrecombatMain as usize;
+    game.state.turn.current_phase = PhaseKind::Combat as usize;
+    game.state.turn.history[player.0].combat_phases = 1;
     game.state.turn.current_step = 0;
     let ogre = game
         .scenario_force_battlefield(player, "Gray Ogre", true)
@@ -2854,7 +2855,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     let ability = ActivatedAbilityDefinition {
         restrictions: ActivationRestrictions {
             once_each_turn: true,
-            sorcery_timing: true,
+            before_attackers: true,
             ..Default::default()
         },
         effects: vec![Effect::add_mana(Mana::parse("U"))].into(),
@@ -2882,22 +2883,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     stepped.speed_and_step += 1;
     assert_eq!(stepped, fork.state.revisions());
 
-    game.scenario_clear_hand(player);
-    game.scenario_force_card_in_hand(player, "Gray Ogre")
-        .unwrap();
-    let spell = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
-    game.push_spell_to_stack(
-        game.latest_appearance(spell).unwrap(),
-        player,
-        Default::default(),
-        &Default::default(),
-    )
-    .unwrap();
-    assert!(!blue(&game));
-    let revisions = game.state.revisions();
-    game.state.stack_objects_mut().pop().unwrap();
-    assert!(blue(&game));
-    assert_eq!(game.state.revisions(), revisions);
+    // Sorcery timing reads the stack only at priority, outside the payment scan.
 }
 
 #[test]

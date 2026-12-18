@@ -3851,22 +3851,36 @@ fn printed_and_granted_keywords_reach_the_viewer_and_learning_tokens() {
 }
 
 #[test]
-fn sorcery_timing_reaches_the_activated_ability_tokens() {
-    let definition = ObjectDefinition::face(PrintedCharacteristics {
-        name: "Gray Ogre".into(),
-        activated_abilities: vec![ActivatedAbilityDefinition {
-            restrictions: ActivationRestrictions::sorcery(),
-            effects: vec![Effect::surveil(1)].into(),
+fn activation_timing_reaches_the_activated_ability_tokens() {
+    for (restrictions, field, absent) in [
+        (
+            ActivationRestrictions::sorcery(),
+            "sorcery_timing",
+            "instant_timing",
+        ),
+        (
+            ActivationRestrictions::instant(),
+            "instant_timing",
+            "sorcery_timing",
+        ),
+    ] {
+        let definition = ObjectDefinition::face(PrintedCharacteristics {
+            name: "Gray Ogre".into(),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                restrictions,
+                effects: vec![Effect::surveil(1)].into(),
+                ..Default::default()
+            }],
             ..Default::default()
-        }],
-        ..Default::default()
-    });
-    let tokens = tokens_of(&definition);
-    let at = tokens
-        .iter()
-        .position(|token| *token == (TokenKind::Field, name_value("sorcery_timing")))
-        .expect("sorcery_timing token");
-    assert_eq!(tokens[at + 1], (TokenKind::Boolean, 1));
+        });
+        let tokens = tokens_of(&definition);
+        let at = tokens
+            .iter()
+            .position(|token| *token == (TokenKind::Field, name_value(field)))
+            .expect("timing token");
+        assert_eq!(tokens[at + 1], (TokenKind::Boolean, 1));
+        assert!(!tokens.contains(&(TokenKind::Field, name_value(absent))));
+    }
 }
 
 #[test]
