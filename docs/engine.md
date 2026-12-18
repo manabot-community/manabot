@@ -482,7 +482,8 @@ cannot see and keeps everything it can. `Game::determinize` in
 [`managym/src/flow/search.rs`](../managym/src/flow/search.rs) requires an open
 opponent decklist or a branch created with
 [`Env.hypothesize_decklist`](#closed-decklist-hypotheses) for that viewer.
-The viewer must also see [every command-zone card](#conspiracies-and-hidden-agenda).
+The viewer must also see [every command-zone card](#conspiracies-and-hidden-agenda),
+and no unconsumed literal [sealed booster pack](#sealed-booster-packs) may remain.
 
 Public hand minima and exact viewer-known library positions reserve distinct
 definition witnesses. A library card whose identity is committed to the viewer
@@ -669,7 +670,7 @@ observation. Its `to_dict()` and `from_dict()` methods preserve that identity.
 |---|---|
 | `viewer: int` | Native seat (`0` or `1`) whose knowledge this record summarizes |
 | `opponent: int` | Opposing native seat (`1 - viewer`) |
-| `main_size: int`, `sideboard_size: int` | Opponent's starting main-deck and sideboard roster sizes (public) |
+| `main_size: int`, `sideboard_size: int` | Opponent's current main-deck and starting sideboard roster sizes (public; `main_size` increases if a [sealed booster pack](#sealed-booster-packs) adds a card to the deck) |
 | `known_main: dict[str, int]` | Minimum main-deck copy counts proven to `viewer` so far, keyed by card name |
 | `known_sideboard: dict[str, int]` | Opponent sideboard copies taken from outside the game (such as with Learn), keyed by card name |
 | `complete: bool` | `True` on an open-decklist game (use the disclosed list on the observation); `False` on a closed game |
@@ -3066,6 +3067,100 @@ Unexpected Potential grants `ManaSpending::AnyColor` through
 `Modification::SpendAnyColorToCast`. The named spell still requires
 colorless mana for `{C}` (CR 106.1b).
 
+### Sealed booster packs
+
+Attach an optional `SealedPacks` source to `GameSetup` when a game can open
+sealed booster packs (such as with Booster Tutor, `Effect::OpenSealedPack`).
+Two sources share the same resolution action: per-seat literal pack queues
+(`SealedPacks::Packs`) and a configured cube pool (`SealedPacks::Cube`).
+
+```rust
+use std::collections::BTreeMap;
+use managym::{
+    state::player::{GameSetup, SealedPacks},
+    Env, PlayerConfig,
+};
+
+let alice_deck: BTreeMap<String, usize> =
+    [("Swamp".into(), 20), ("Booster Tutor".into(), 20)].into();
+let bob_deck: BTreeMap<String, usize> = [("Forest".into(), 40)].into();
+let setup = GameSetup::from(vec![
+    PlayerConfig::new("Alice", alice_deck),
+    PlayerConfig::new("Bob", bob_deck),
+])
+.with_sealed_packs(SealedPacks::Packs {
+    seats: [
+        vec![vec!["Lightning Bolt".into(), "Giant Growth".into()]],
+        vec![],
+    ],
+});
+
+let mut env = Env::new(7, true, false);
+env.reset(setup)?;
+
+// Unopened pack contents never enter observations, and neither seat can sample
+// while an unconsumed literal pack remains.
+assert!(env.observation_for_player(0)?.agent_sideboard.is_empty());
+assert!(env.observation_for_player(1)?.agent_sideboard.is_empty());
+assert!(env.determinize(0, 11).is_err());
+assert!(env.determinize(1, 11).is_err());
+```
+
+For a Cube session, pass `SealedPacks::Cube { pool }` (or use
+[`Fight::setup_with`](../managym/src/pitfight/README.md#custom-card-pools-and-build-visibility),
+which attaches `SealedPacks::Cube` from `FightOptions.pool` whenever either
+submitted build includes a pack-opening card). Each opened Cube pack draws
+`min(15, pool.len())` (`CUBE_BOOSTER_PACK_SIZE`) cards without replacement from
+`state.rng` at open time.
+
+- **Admission:** Setup checks that `Cube.pool` and every pack in `Packs` are
+  non-empty, and that every named card is an eligible non-Conspiracy catalog
+  card (`DefinitionKind::Card`, non-fixture). Pack contents are not checked
+  against format legality; a chosen card may be played even if it would not
+  normally be legal in the format.
+- **Resolution and consumption:** When `Effect::OpenSealedPack` resolves, it
+  consumes the next unconsumed pack available to the resolving spell's
+  controller (`seats[controller]` for `Packs`, or a fresh draw from `pool` for
+  `Cube`). Either controller can open from a configured source, including when a
+  spell is copied or controlled by the opponent. If no pack is available to that
+  controller, the effect does nothing. Consumption advances before the choice
+  suspends, so repeated casts or copies never reuse a spent pack.
+- **Outside-game lifetime:** Opened cards are instantiated as physical
+  `ObjectKind::Card`s owned by the resolving controller with no game zone
+  (`zone_of == None`), completely independent of `player.sideboard`. All opened
+  cards are publicly revealed to both seats (`GameEvent::CardRevealed`), and the
+  controller must choose one (`min = 1`, `max = 1`, `may = false`; a single-card
+  pack auto-picks when `skip_trivial` is on and offers the lone pick when it is
+  off). The chosen card enters the controller's hand and joins `player.deck` for
+  the rest of that game; unchosen cards stay outside the game and cease to exist
+  when resolution ends, becoming stale to `GameState::object()` and unreachable
+  by wishes or Learn.
+- **Visibility and wording:** Unopened packs never leak into `Observation`,
+  `DecisionView`, `text_observation`, Academy, or either `card_frames` policy
+  layout. While the pick is pending, both the chooser and the waiting viewer see
+  every opened pack card via `GameEvent::CardRevealed`, `INSPECTED` text lines,
+  outside-game nodes in both `card_frames` layouts (`zone = 0`, `outside = 1`
+  when expanded), and outside-game candidate descriptors on the frozen
+  `agent_sideboard` (`SideboardCardData`) field. Actual sideboards,
+  `sideboard_counts`, and `remaining_sideboard_counts` stay untouched, and
+  visible prompts name the opened booster pack (`stage = "sealed_pack"`,
+  `"Choose a card from the opened booster pack to put into your hand."`, and
+  `"Choose a card from the opened booster pack"` in Academy).
+- **Sampling, hypotheses, and replay:** Because neither seat knows what is in an
+  unopened literal pack, `Game::may_sample` rejects determinization, possible
+  worlds, hand sampling, rollout pools, Monte Carlo scoring, and closed-decklist
+  hypotheses for both seats while any `SealedPacks::Packs` pack remains
+  unconsumed; once every literal pack is spent, sampling resumes. Exact restores
+  and `BranchMode::ShuffleLibraries` stay available throughout. `SealedPacks::Cube`
+  draws from `state.rng` on opening without a separate RNG stream, so reseeding
+  a fork before the cast opens a different pack and Cube games do not block
+  sampling. Because the chosen card joins `player.deck` and is publicly known as
+  it enters hand, `KnownDecklist` increments `main_size` and records it in
+  `known_main` (leaving `sideboard_size` and `known_sideboard` unchanged), so
+  closed-decklist hypotheses and samplers conserve the card even after it is
+  shuffled into the library. `CanonicalMatchState` and `SnapshotReplay` omit
+  `sealed_packs` when `None`, leaving games without sealed packs byte-identical.
+
 ### The monarch
 
 Games start without a monarch. Under [Comprehensive Rules §726](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
@@ -4945,7 +5040,10 @@ before state-based actions run.
 Outside the game is not a zone (CR 400.11). Sideboards are fixed rosters held
 beside the game (see [Decks](#decks)); a companion starts there and is put into
 its owner's hand by a special action (CR 702.139a, 116.2g), becoming a card in that
-zone.
+zone. Cards revealed from an opened [sealed booster pack](#sealed-booster-packs)
+likewise exist outside the game with no zone during resolution: the chosen card
+enters its controller's hand and deck roster, while the unchosen cards cease to
+exist once resolution finishes.
 
 ### Where the engine departs from the rules
 
