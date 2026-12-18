@@ -2218,3 +2218,52 @@ fn a_manifested_double_faced_card_turns_up_as_its_front_face() {
     assert_eq!(s.game().state[object].name, "Jace, Vryn's Prodigy");
     let _ = permanent_named(&s, "Jace, Vryn's Prodigy");
 }
+
+mod chainsaw {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, permanent_named},
+        play::{cast, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, permanent::CounterKind, player::ManaPayment},
+    };
+
+    const NAME: &str = "Chainsaw";
+
+    /// The Equipment's enters trigger takes up to one creature: 3 damage kills
+    /// a Gray Ogre, and the resulting death puts a rev counter on it.
+    #[test]
+    fn enters_with_three_damage_and_counts_the_death() {
+        let mut s = five_color_setup(&[NAME, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, NAME);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let saw = permanent_named(&s, NAME);
+        assert_eq!(counters_of(&s, saw, CounterKind::Rev), 1);
+    }
+
+    /// CR 603.2c: simultaneous deaths add one rev counter, worth +1/+0.
+    #[test]
+    fn equipped_creature_gets_power_for_each_rev_counter() {
+        use crate::support::play::{activate, spend_colorless};
+        let mut s = five_color_setup(&["Pyroclasm", "Gray Ogre", NAME]);
+        let saw = s.force_permanent_on_battlefield(0, NAME);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Pyroclasm");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, saw, CounterKind::Rev), 1);
+        let bearer = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, saw, 0);
+        assert!(s.choose_target(Target::Permanent(bearer)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(bearer).pt(), (3, 2));
+    }
+}

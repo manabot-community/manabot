@@ -7,7 +7,7 @@ use crate::support::{
     },
     inspect::{counters, library, permanent_named, zone_of},
     play::{
-        cast, cast_card, cast_owned, choose_mode, command, resolve_top, select_card,
+        cast, cast_card, cast_owned, choose_mode, command, pay_or_decline, resolve_top, select_card,
         selection_command, settle, spend_colorless,
     },
 };
@@ -3079,4 +3079,96 @@ mod emberheart_challenger {
         pump(&mut s, challenger);
         assert_eq!(seen(&s), (true, true));
     }
+}
+
+/// CR 702.174f, 702.174j, 702.174m: Gift a tapped Fish gives the opponent a
+/// tapped Fish before the bounce, and only the promised cast may target a
+/// noncreature permanent.
+#[test]
+fn into_the_flood_maw_gift_gives_a_tapped_fish_and_bounces_any_nonland_permanent() {
+    use crate::support::inspect::{card_of, tapped};
+    let mut s = five_color_setup(&["Into the Flood Maw", "Sol Ring", "Gray Ogre"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring_card = card_of(&s, ring);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Into the Flood Maw");
+    pay_or_decline(&mut s, true);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Fish Token").is_empty());
+    resolve_top(&mut s);
+    settle(&mut s);
+    let fish = s.battlefield_permanents_named(1, "Fish Token");
+    assert_eq!(fish.len(), 1, "the promised opponent creates the Fish");
+    assert!(tapped(&s, fish[0]), "the Fish enters tapped");
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Hand));
+}
+
+/// Without the gift the spell only returns a creature and makes no Fish.
+#[test]
+fn into_the_flood_maw_without_the_gift_bounces_only_a_creature() {
+    let mut s = five_color_setup(&["Into the Flood Maw", "Sol Ring", "Gray Ogre"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Into the Flood Maw");
+    pay_or_decline(&mut s, false);
+    assert!(
+        !s.choose_target(Target::Permanent(ring)),
+        "Sol Ring is no creature"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Fish Token").is_empty());
+}
+
+/// CR 702.174j: a countered gifted spell gives no gift.
+#[test]
+fn into_the_flood_maw_countered_gives_no_fish() {
+    use crate::support::{cards::counter_pending_spell, inspect::top_spell};
+    let mut s = five_color_setup(&["Into the Flood Maw", "Sol Ring", "Counterspell"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast(&mut s, "Into the Flood Maw");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    let maw = top_spell(&s).object;
+    counter_pending_spell(&mut s, maw, 1);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Fish Token").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Sol Ring").len(), 1);
+}
+
+/// Ruling e5b49e1a42c7: a copy of a spell whose gift was promised was also
+/// promised the gift, so the copy gives the opponent a tapped Fish; the
+/// original then fizzles on the bounced target and gives none.
+#[test]
+fn into_the_flood_maw_spell_copy_keeps_the_promised_gift() {
+    use crate::support::inspect::top_spell;
+    let mut s = five_color_setup(&["Into the Flood Maw", "Sol Ring", "Fork"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast(&mut s, "Into the Flood Maw");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    let original = top_spell(&s).object;
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(original)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_ne!(
+        top_spell(&s).object,
+        original,
+        "the copy sits above the original"
+    );
+    resolve_top(&mut s);
+    assert_eq!(top_spell(&s).object, original);
+    assert_eq!(s.battlefield_permanents_named(1, "Fish Token").len(), 1);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Fish Token").len(),
+        1,
+        "the original lost its only target to the copy and gives no second Fish"
+    );
 }

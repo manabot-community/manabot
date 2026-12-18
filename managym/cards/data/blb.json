@@ -532,6 +532,46 @@
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, target creature you control deals damage equal to its power to target creature you don't control.\n{1}{G}: Level 2\nWhenever you attack, target attacking creature gets +1/+0 and gains trample until end of turn.\n{3}{G}: Level 3\nAt the beginning of your end step, if you control a creature with power 4 or greater, draw a card."
   },
   {
+    "key": "blb.into_the_flood_maw",
+    "scryfall_id": "50b9575a-53d9-4df7-b86c-cda021107d3f",
+    "name": "Into the Flood Maw",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "TappedFish"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "to": "Hand"
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "none_of": [{"card_type": "Land"}]
+              },
+              "to": "Hand"
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nReturn target creature an opponent controls to its owner's hand. If the gift was promised, instead return target nonland permanent an opponent controls to its owner's hand."
+  },
+  {
     "key": "blb.keen_eyed_curator",
     "scryfall_id": "004a67ce-60ef-4cc2-9f4d-f30e3029d80a",
     "name": "Keen-Eyed Curator",

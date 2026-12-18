@@ -5726,6 +5726,9 @@ pub enum GiftKind {
     Treasure,
     /// "Gift a card": the opponent draws a card.
     Card,
+    /// "Gift a tapped Fish": the opponent creates a tapped 1/1 blue Fish
+    /// token (CR 702.174f).
+    TappedFish,
 }
 
 impl GiftKind {
@@ -5734,6 +5737,13 @@ impl GiftKind {
         match self {
             Self::Treasure => Effect::create_tokens("token.treasure", 1),
             Self::Card => Effect::draw_cards(1.into()),
+            Self::TappedFish => {
+                let mut fish = Effect::create_tokens("token.fish", 1);
+                if let Effect::CreateToken { tapped, .. } = &mut fish {
+                    *tapped = true;
+                }
+                fish
+            }
         }
     }
 
@@ -5742,6 +5752,7 @@ impl GiftKind {
         match self {
             Self::Treasure => "a Treasure",
             Self::Card => "a card",
+            Self::TappedFish => "a tapped Fish",
         }
     }
 }
