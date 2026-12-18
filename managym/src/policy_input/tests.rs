@@ -9876,6 +9876,25 @@ pub(crate) fn assert_public_vote(game: &Game, voter: PlayerId, object: ObjectId)
     }
 }
 
+pub(crate) fn check_oath_decision(game: &Game, actor: PlayerId, choices: usize) {
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        for frames in [false, true] {
+            let input = project_for_player(game, viewer, 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(
+                offers(&input).count(),
+                if viewer == actor { choices } else { 0 }
+            );
+            assert!(!input.nodes.iter().any(|node| {
+                matches!(&node.data, NodeData::Object(row) if row.zone == ZoneType::Library as i32 + 1)
+                    && node.definition.is_some()
+            }));
+        }
+    }
+}
+
 #[test]
 fn splice_policy_follows_private_picks_and_public_clauses() {
     let player = PlayerId(0);

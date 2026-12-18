@@ -3714,6 +3714,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         BoundController::TargetPlayer,
         BoundController::ChosenPlayer,
         BoundController::DamagedBySourceInCombat,
+        BoundController::TriggeringPlayer,
     ] {
         let tokens = tokens_for(ObjectSelector::each_controlled_by(
             controller,

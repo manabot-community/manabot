@@ -850,8 +850,18 @@ impl Game {
         self.state
             .trigger_placement
             .iter()
-            .flat_map(|placement| placement.remaining.iter().chain(placement.placing.iter()))
-            .filter(move |trigger| self.decision_controller(trigger.controller) == viewer)
+            .flat_map(move |placement| {
+                // CR 115.4: the chooser can be someone other than the trigger's
+                // controller. Only the trigger being placed follows that choice.
+                let waiting = placement
+                    .remaining
+                    .iter()
+                    .filter(move |trigger| self.decision_controller(trigger.controller) == viewer);
+                let placing = placement.placing.iter().filter(move |_| {
+                    self.action_space().and_then(|space| space.player) == Some(viewer)
+                });
+                waiting.chain(placing)
+            })
     }
 
     /// The acting viewer's announcement, resolution and placement frames.

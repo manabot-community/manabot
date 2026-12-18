@@ -2016,9 +2016,10 @@ permanent you control", set `"zones": ["Battlefield"]` and
 `Each` can also visit graveyards and exile (for matching cards in a player's
 graveyard, set `"zones": ["Graveyard"]` and `"whose": {"owned_by": ...}`).
 A `BoundController` narrows the battlefield matches to
-permanents controlled by the target player, the chosen player, or a player
-dealt combat damage by the source this turn. Cards in graveyards and exile
-have no controller and cannot match that restriction.
+permanents controlled by the target player, the triggering player (in
+triggered abilities), the chosen player, or a player dealt combat damage by
+the source this turn. Cards in graveyards and exile have no controller and
+cannot match that restriction.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
 
 ### Player selectors in object slots
@@ -2324,12 +2325,12 @@ Only the spell's own permission creates a delayed trigger to sacrifice the
 resulting permanent at the next cleanup (CR 603.7a, 603.7g). The cleanup
 trigger opens priority and causes a repeat cleanup (CR 514.3a).
 
-`TargetRequirement` sets the count, dynamic bounds, division, and relations to
-earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
-trigger bounds mana value by her power. The engine reads `max_mana_value`
-at announcement, copying, retargeting, and resolution, using the bound
-`X` and live power, last known battlefield power for a departed source, or
-printed power for a pending spell. An arithmetic expression in the bound uses
+`TargetRequirement` sets the count, chooser, player-target condition, dynamic
+bounds, division, and relations to earlier clauses. A minimum of zero offers a
+decline. Alesha's reanimation trigger bounds mana value by her power. The engine
+reads `max_mana_value` at announcement, copying, retargeting, and resolution,
+using the bound `X` and live power, last known battlefield power for a departed
+source, or printed power for a pending spell. An arithmetic expression in the bound uses
 the same property read. The division total is set at announcement and is not
 recalculated at resolution. For a single target moved directly from a graveyard
 to the battlefield, the ability description includes the bound in the move
@@ -2410,6 +2411,22 @@ one or two to the first and the second gets the remainder. With one or three
 targets, the split is forced. After placing the counters, the spell doubles
 the +1/+1 counters on each legal target.
 [Biogenic Upgrade definition](../managym/cards/data/rna.json)
+
+`TargetRequirement.chooser` sets who picks the targets (CR 115.4). Omit it for
+the controller, use `"opponent_chooses": true` for the controller's opponent
+([Diaochan](../managym/cards/data/ptk.json)), or use
+`"chooser": "TriggeringPlayer"` for the player fixed by a trigger. The chooser
+sees the private `PLACING_TRIGGER` frame. “You” and targeting restrictions
+still refer to the ability's controller (CR 109.5, 702.11b, 702.16b).
+
+[Oath of Druids](../managym/cards/data/exo.json) lets the upkeep player choose.
+Its `TargetRequirement.condition` compares creature counts with `Gt`, so only
+an opponent with more creatures qualifies. The upkeep player can target Oath's
+controller through hexproof, but protection from everything prevents it.
+With no legal target the trigger leaves the stack (CR 603.3d). Retargeting
+(CR 115.7) and resolution (CR 608.2b) compare current counts against the same
+upkeep player's count. If the target no longer qualifies, the upkeep player
+gets no reveal choice.
 
 | Object selector | Legal announced slots it reads |
 | --- | --- |
@@ -2497,10 +2514,10 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
-- `TargetRequirement.opponent_chooses` works on spells, triggered abilities,
-  and activated abilities (CR 601.2c, 603.3d): the opponent chooses the target
-  while target legality and "you" stay relative to the spell or ability's
-  controller (CR 109.5, 702.11b).
+- Use `TargetChooser::TriggeringPlayer` and `BoundController::TriggeringPlayer`
+  only in triggered abilities.
+- Put `TargetRequirement.condition` only on a players-only first clause.
+  Each legality check binds the candidate as `TargetPlayer`.
 
 ### Static and entry scopes
 
