@@ -930,6 +930,9 @@ impl<'game> Projection<'game> {
         if activation.tap_source {
             costs.push(PaymentCost::source(How::Tapped));
         }
+        if activation.discard_hand {
+            costs.push(PaymentCost::DiscardHand);
+        }
         if activation.exert_source {
             costs.push(PaymentCost::source(How::Exerted));
         }
@@ -1619,9 +1622,11 @@ impl<'game> Projection<'game> {
                     if suspended.decision.library_look().is_some() {
                         self.inspected_cards(node, pool)?;
                     }
-                    let whole_zone = from.as_ref().and_then(SelectionDomain::whole_zone);
-                    let is_search =
-                        whole_zone.is_some_and(|source| source.zone == ZoneType::Library);
+                    let zones = from
+                        .as_ref()
+                        .map(SelectionDomain::whole_zones)
+                        .unwrap_or_default();
+                    let is_search = zones.iter().any(|source| source.zone == ZoneType::Library);
                     self.ask_term = if *distinct_names {
                         Some(AskTerm::DistinctNames)
                     } else if is_search {
@@ -1631,10 +1636,23 @@ impl<'game> Projection<'game> {
                     };
                     // A look at the library's top asks with its captured
                     // predicate, as a search asks with its zone's.
+                    #[derive(serde::Serialize)]
+                    #[serde(untagged)]
+                    enum SearchZones {
+                        One(ZoneType),
+                        Several(Vec<ZoneType>),
+                    }
                     let ask = (
-                        from.as_ref()
-                            .map(SelectionDomain::selection)
-                            .map(|from| (from.zone, &from.predicate)),
+                        from.as_ref().map(|domain| {
+                            let sources = domain.sources();
+                            let zones = match sources {
+                                [source] => SearchZones::One(source.zone),
+                                _ => SearchZones::Several(
+                                    sources.iter().map(|source| source.zone).collect(),
+                                ),
+                            };
+                            (zones, domain.predicate())
+                        }),
                         min.saturating_sub(selected.len()),
                         max - selected.len(),
                     );
@@ -1652,7 +1670,10 @@ impl<'game> Projection<'game> {
                     if let Some(card_type) = walk.as_ref().and_then(|walk| walk.card_type) {
                         self.ask_text.extend(program(&card_type)?);
                     }
-                    if let Some(from) = whole_zone {
+                    for (index, from) in zones.iter().enumerate() {
+                        if zones[..index].iter().any(|s| s.owner == from.owner) {
+                            continue;
+                        }
                         let owner = self.target(Target::Player(from.owner));
                         let role = if is_search {
                             answer(AnswerLabel::Owner)

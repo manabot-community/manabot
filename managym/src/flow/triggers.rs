@@ -3954,7 +3954,9 @@ impl Game {
                 } => {
                     let view = self.characteristics(permanent);
                     let ability = &view.activated_abilities[ability_index];
-                    if ability.mana_activation_has_side_effects() {
+                    if ability.restrictions.requires_priority()
+                        || ability.mana_activation_has_side_effects()
+                    {
                         return true;
                     }
                     if !ability.taps_source() {
@@ -4572,18 +4574,25 @@ impl Game {
             (
                 TriggerCondition::PlaysLand {
                     who,
+                    min_nth,
                     predicate,
                     played_from,
                     outside_hand,
                     another,
                 },
-                GameEvent::LandPlayed { player, land, from },
+                GameEvent::LandPlayed {
+                    player,
+                    land,
+                    from,
+                    nth_this_turn,
+                },
             ) => {
                 let linked = set.map(|set| LinkedAbilitySource {
                     creator: source_object,
                     set,
                 });
                 who.includes(source_controller, *player)
+                    && min_nth.is_none_or(|min| *nth_this_turn >= min)
                     && (!another || *land != source_object)
                     && played_from.is_none_or(|zone| Some(zone) == *from)
                     && (!outside_hand

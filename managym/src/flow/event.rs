@@ -431,6 +431,7 @@ pub enum GameEvent {
     /// appearance. Trigger-only (`Game::emit_trigger_event`).
     LandPlayed {
         player: PlayerId,
+        nth_this_turn: u32,
         land: ObjectId,
         /// The zone the land was played from (CR 305.1), read before it moves;
         /// `None` from outside the game (CR 400.11).

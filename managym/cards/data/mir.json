@@ -76,6 +76,22 @@
     "text_box": "If this creature would die, put it on top of its owner's library instead."
   },
   {
+    "key": "mir.lions_eye_diamond",
+    "scryfall_id": "63bacc32-d6ba-420c-9b49-299c08e5fb39",
+    "name": "Lion's Eye Diamond",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": ["DiscardHand", {"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "restrictions": {"instant_timing": true},
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 3}]
+      }
+    ],
+    "text_box": "Discard your hand, Sacrifice this artifact: Add three mana of any one color. Activate only as an instant."
+  },
+  {
     "key": "mir.maro",
     "scryfall_id": "bcfec2de-cff3-4015-9a43-a58be525a2da",
     "name": "Maro",

@@ -708,6 +708,23 @@ impl Game {
         })
     }
 
+    /// CR 117.1, 304.5: the holder remains recorded during announcements
+    /// and resolution. The published decision has already been taken at dispatch.
+    pub(super) fn has_priority(&self, player: PlayerId) -> bool {
+        let turn = &self.state.turn;
+        self.state.priority.holder == player
+            && !self.is_game_over()
+            && self.state.opening().is_none()
+            && turn.step_initialized
+            && turn.turn_based_actions_complete
+            && (super::turn::TurnState::step_has_priority(turn.current_step_kind())
+                || turn.cleanup_priority)
+            && self.state.suspended_decision.is_none()
+            && self.pending_choice.is_none()
+            && self.state.library_top_announcement.is_none()
+            && !self.state.priority.resolution_owed
+    }
+
     pub fn can_cast_sorceries(&self, player: PlayerId) -> bool {
         // CR 117.1a, 307.1 — Sorcery-speed actions are available only to the active player
         // during a main phase with an empty stack.
@@ -732,11 +749,14 @@ impl Game {
     /// Whether the turn's land-play allowance is unspent (CR 305.2), apart
     /// from timing: a resolving instruction supplies its own (CR 305.3).
     pub(crate) fn land_play_available(&self, player: PlayerId) -> bool {
-        self.state.turn.lands_played < 1 + self.additional_land_plays(player)
+        let played = self.state.turn.lands_played;
+        played == 0
+            || self.player_has(player, &Modification::UnlimitedLandPlays)
+            || played <= self.additional_land_plays(player)
     }
 
     fn additional_land_plays(&self, player: PlayerId) -> u32 {
-        let land_play = crate::state::effect::Modification::AdditionalLandPlay;
+        let land_play = Modification::AdditionalLandPlay;
         let granted = self
             .player_effects(player)
             .filter(|effect| effect.modification == land_play)
@@ -4468,7 +4488,8 @@ impl Game {
                 "its activated abilities can't be activated".into(),
             ));
         }
-        if ability.pays_inline() {
+        let inline = ability.pays_inline();
+        if inline && !ability.restrictions.requires_priority() {
             return self.activate_mana_ability(player, permanent_id, ability_index);
         }
         self.check_loyalty_timing(player, permanent_id, ability)?;
@@ -4487,6 +4508,22 @@ impl Game {
         }
         if !self.can_tap_grantor(ability) {
             return Err(AgentError("grantor cannot tap".into()));
+        }
+        if inline {
+            if !self.has_priority(player)
+                || self.is_phased_out(permanent_id)
+                || self.activation_lock(player, None) == super::effects::ActivationLock::All
+                || !self.activation_payable(
+                    player,
+                    ActivationSource::Permanent(permanent_id),
+                    ability_index,
+                    ability,
+                    ability.x_min,
+                )
+            {
+                return Err(AgentError("illegal priority mana activation".into()));
+            }
+            return self.start_mana_ability(player, permanent_id, ability_index);
         }
         let copiable_ability = ability
             .effects

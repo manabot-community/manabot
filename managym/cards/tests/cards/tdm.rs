@@ -9418,12 +9418,27 @@ fn stillness_in_motion_rebuilds_an_emptied_library() {
             move_card(&mut s, card, ZoneType::Exile);
         }
         resolve_top(&mut s);
-        for _ in 0..12 {
-            if s.action_space().kind == ActionSpaceKind::Priority {
+        for _ in 0..5 {
+            if !library(&s, 0).is_empty() {
                 break;
             }
             s.step_action(0);
         }
+        let check_private = |s: &Scenario| {
+            let view = Observation::for_player(s.game(), PlayerId(1));
+            assert!(view.opponent.known_library.is_empty());
+            let mut world = s.game().clone();
+            world.determinize(PlayerId(1), 507).unwrap();
+            assert!(world.state.players[0].known_library.public.is_empty());
+        };
+        check_private(&s);
+        let mut draws = library(&s, 0);
+        draws.rotate_left(1);
+        for &card in &draws {
+            select_card(&mut s, card);
+        }
+        check_private(&s);
+        assert_eq!(library(&s, 0).into_iter().rev().collect::<Vec<_>>(), draws);
         assert_eq!(on_field(&s, 0, "Stillness in Motion"), 0);
         // Three milled cards are always there; five at most return.
         assert_eq!(library(&s, 0).len(), (graveyard + 3).min(5));

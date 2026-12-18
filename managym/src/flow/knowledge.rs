@@ -73,6 +73,37 @@ impl Game {
             .retain(|position, _| *position >= count);
     }
 
+    /// CR 401.4: the owner orders these cards privately. Only inspect the
+    /// bounded set of positions the other player knew before the order.
+    pub(super) fn conceal_library_positions(&mut self, owner: PlayerId, objects: &[ObjectId]) {
+        let known = &self.state.players[owner.0].known_library;
+        if known.public.is_empty() && known.opponent.is_none() {
+            return;
+        }
+        let positions: Vec<_> = known
+            .public
+            .keys()
+            .chain(known.opponent.iter().flat_map(|view| view.keys()))
+            .copied()
+            .filter(|&index| {
+                self.library_from_top(owner)
+                    .nth(index)
+                    .is_some_and(|object| objects.contains(&object))
+            })
+            .collect();
+        self.remember_library_decklist(owner);
+        let known = self.state.known_library_mut(owner);
+        for position in positions {
+            known.public.remove(&position);
+            if let Some(view) = &mut known.opponent {
+                view.remove(&position);
+            }
+        }
+        if known.opponent.as_ref().is_some_and(|view| view.is_empty()) {
+            known.opponent = None;
+        }
+    }
+
     /// Whether this library appearance is revealed, by a continuous
     /// library-top effect (CR 401.6) or by the resolving instruction
     /// (CR 701.20a). Reordering it ends that appearance (CR 701.20d).
