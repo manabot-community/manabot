@@ -46,6 +46,40 @@
     "text_box": "Sacrifice an artifact: Add {C}{C}."
   },
   {
+    "key": "5dn.pentad_prism",
+    "scryfall_id": "672b9b16-daef-44e6-9a3a-cfd9f3c78bc7",
+    "name": "Pentad Prism",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "charge",
+        "count": "ColorsSpentToCast"
+      }
+    ],
+    "text_box": "Sunburst (This artifact enters with a charge counter on it for each color of mana spent to cast it.)\nRemove a charge counter from this artifact: Add one mana of any color."
+  },
+  {
     "key": "5dn.steelshaper_s_gift",
     "scryfall_id": "db75b77f-a230-4bad-b697-a40687671842",
     "name": "Steelshaper's Gift",

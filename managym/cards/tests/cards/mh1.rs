@@ -2369,6 +2369,13 @@ fn silent_clearing_pays_life_for_mana_and_sacrifices_to_draw() {
 }
 
 #[test]
+fn red_talismans_ping_only_for_colored_mana() {
+    use crate::support::cards::talisman_pings_only_for_colored_mana;
+    talisman_pings_only_for_colored_mana("Talisman of Conviction", ["R", "W"]);
+    talisman_pings_only_for_colored_mana("Talisman of Creativity", ["U", "R"]);
+}
+
+#[test]
 fn waterlogged_grove_pays_life_for_mana_and_sacrifices_to_draw() {
     crate::support::play::check_horizon_land("Waterlogged Grove", "GU");
 }

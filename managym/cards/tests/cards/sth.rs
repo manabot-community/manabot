@@ -316,3 +316,183 @@ mod mana_leak {
         );
     }
 }
+
+/// CR 614.1a, 614.6: Mox Diamond enters only by discarding a land card; an
+/// uncommitted entry puts it into the graveyard, never onto the battlefield
+/// (ruling 2008-05-01).
+fn cast_mox_diamond(
+    s: &mut crate::support::game::Scenario,
+) -> managym::state::game_object::ObjectId {
+    let mox = cast(s, "Mox Diamond");
+    crate::support::play::resolve_top(s);
+    mox
+}
+
+#[test]
+fn mox_diamond_discards_a_land_to_enter_or_goes_to_the_graveyard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, permanent_of},
+        play::choose,
+    };
+    use managym::agent::action::Action;
+
+    // Discarding a land: the Diamond enters, the land is discarded.
+    let mut s = five_color_setup(&["Mox Diamond", "Mountain"]);
+    let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+    let mox = cast_mox_diamond(&mut s);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == land),
+    );
+    settle(&mut s);
+    assert!(permanent_of(&s, mox).is_some());
+    assert_eq!(zone_of(&s, now(&s, land)), Some(ZoneType::Graveyard));
+
+    // Declining with a land in hand: the Diamond goes to the graveyard and
+    // the land stays in hand.
+    let mut s = five_color_setup(&["Mox Diamond", "Mountain"]);
+    let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+    let mox = cast_mox_diamond(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(permanent_of(&s, mox).is_none());
+    assert_eq!(zone_of(&s, now(&s, mox)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, now(&s, land)), Some(ZoneType::Hand));
+
+    // No land in hand: no choice, straight to the graveyard.
+    let mut s = five_color_setup(&["Mox Diamond"]);
+    crate::support::game::clear_hand(&mut s, 0);
+    let mox = cast_mox_diamond(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, mox)), Some(ZoneType::Graveyard));
+}
+
+/// Once on the battlefield, Mox Diamond taps for one mana of any color.
+#[test]
+fn mox_diamond_taps_for_any_one_color() {
+    use crate::support::{game::force_new_card_in_hand, inspect::permanent_of, play::choose};
+    use managym::agent::action::Action;
+
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Mox Diamond",
+        "Mountain",
+        "Feldon's Cane",
+    ]);
+    let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+    let mox = cast_mox_diamond(&mut s);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == land),
+    );
+    settle(&mut s);
+    let permanent = permanent_of(&s, mox).expect("entered");
+    let cane = force_new_card_in_hand(&mut s, 0, "Feldon's Cane");
+    crate::support::play::cast_card(&mut s, cane);
+    settle(&mut s);
+    assert!(
+        tapped(&s, permanent),
+        "the Diamond paid for the {{1}} spell"
+    );
+}
+
+/// CR 614.6, 616.1: a declined Mox Diamond is put into the graveyard and
+/// Rest in Peace exiles it instead; no artifact entered, so nothing triggers.
+#[test]
+fn mox_diamond_declined_under_rest_in_peace_is_exiled() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, permanent_of},
+        play::choose,
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["Mox Diamond", "Mountain", "Rest in Peace"]);
+    s.force_permanent_on_battlefield(0, "Rest in Peace");
+    let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+    let mox = cast_mox_diamond(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(permanent_of(&s, mox).is_none());
+    assert_eq!(zone_of(&s, now(&s, mox)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, now(&s, land)), Some(ZoneType::Hand));
+}
+
+/// CR 614.12, 707.9: a Phyrexian Metamorph copying Mox Diamond enters as the
+/// Diamond, so the copy's own replacement asks for a land discard and
+/// otherwise goes to the graveyard.
+#[test]
+fn metamorph_copying_mox_diamond_discards_a_land_or_goes_to_the_graveyard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, permanent_of},
+        play::{choose, pay_rest, resolve_top},
+    };
+    use managym::agent::action::Action;
+
+    for accept in [true, false] {
+        let mut s = five_color_setup(&["Mox Diamond", "Phyrexian Metamorph", "Mountain"]);
+        let diamond = s.force_permanent_on_battlefield(0, "Mox Diamond");
+        let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+        let copy = cast(&mut s, "Phyrexian Metamorph");
+        spend_colorless(&mut s);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(diamond)));
+        if accept {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == land),
+            );
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(permanent_of(&s, copy).is_some(), accept);
+        let gone = if accept { land } else { copy };
+        assert_eq!(zone_of(&s, now(&s, gone)), Some(ZoneType::Graveyard));
+    }
+}
+
+/// CR 614.6: an artifact-enters watcher triggers when Mox Diamond enters, not
+/// when it is declined; the Diamond taps for each of the five colors.
+#[test]
+fn mox_diamond_entry_trigger_and_five_colors() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::permanent_of,
+        play::{activate, choose, choose_mode},
+    };
+    use managym::{agent::action::Action, state::mana::Mana};
+
+    for accept in [true, false] {
+        let mut s = five_color_setup(&["Mox Diamond", "Mountain", "Oreplate Pangolin"]);
+        s.force_permanent_on_battlefield(0, "Oreplate Pangolin");
+        let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+        let mox = cast_mox_diamond(&mut s);
+        if accept {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == land),
+            );
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert_eq!(permanent_of(&s, mox).is_some(), accept);
+        assert_eq!(!s.game().state.stack_objects.is_empty(), accept);
+    }
+
+    for (mode, color) in "WUBRG".chars().enumerate() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&["Mox Diamond"]);
+        s.allow_priority_floats();
+        let diamond = s.force_permanent_on_battlefield(0, "Mox Diamond");
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, diamond, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            Mana::parse(&color.to_string())
+        );
+    }
+}

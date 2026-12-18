@@ -541,6 +541,11 @@ fn talisman_of_dominance_pings_only_for_colored_mana() {
     assert_eq!(s.life(0), 19);
 }
 
+#[test]
+fn talisman_of_progress_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana("Talisman of Progress", ["W", "U"]);
+}
+
 mod spellbombs {
     use crate::support::{
         game::five_color_unfunded_setup,

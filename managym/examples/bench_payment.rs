@@ -189,6 +189,19 @@ fn coupled() {
         assert!(payment.coupled_forks > 0, "{label} skipped coupled search");
         assert_eq!(cast, forests == 1, "{label}");
     }
+    // Orcish Lumberjack's {G}{G}{G} plus the sacrificed Forest's own {G}
+    // makes four, so Gilded Lotus needs a second Forest and a bounded board
+    // of sacrifice candidates stays on the coupled path.
+    for (label, forests, payable) in [
+        ("lumberjack-unpayable", 1, false),
+        ("lumberjack-payable", 2, true),
+        ("lumberjack-forests-8", 8, true),
+    ] {
+        let battlefield = [("Orcish Lumberjack", 1), ("Forest", forests)];
+        let (payment, cast) = board(label, &battlefield, &["Gilded Lotus"], None);
+        assert!(payment.coupled_forks > 0, "{label} skipped coupled search");
+        assert_eq!(cast, payable, "{label}");
+    }
 }
 
 fn boards(max_lands: usize) {
