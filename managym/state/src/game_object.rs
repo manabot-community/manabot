@@ -285,7 +285,7 @@ impl Card {
 /// and copies between them, so only those cards need a sparse index.
 #[derive(Clone, Debug, Default)]
 pub struct CardVec {
-    initial: Arc<Vec<Card>>,
+    initial: Arc<[Card]>,
     extra: Option<Arc<BTreeMap<CardId, Card>>>,
 }
 

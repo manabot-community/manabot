@@ -113,6 +113,19 @@ pub(crate) struct SealedPackState {
     pub picks: [Vec<CardDefId>; 2],
 }
 
+impl SealedPackState {
+    pub(super) fn has_unopened_literal_packs(&self) -> bool {
+        use crate::state::player::SealedPacks;
+        match self.source.as_ref() {
+            SealedPacks::Cube { .. } => false,
+            SealedPacks::Packs { seats } => seats
+                .iter()
+                .zip(self.opened)
+                .any(|(queue, opened)| opened < queue.len()),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct GameState {
     pub(crate) sealed_packs: Option<Box<SealedPackState>>,
@@ -386,7 +399,7 @@ impl GameState {
     }
 
     /// Whether `object` is a card its owner holds outside the game (CR 400.11):
-    /// in their sideboard and in no zone.
+    /// in their sideboard or an opened pack, with no zone.
     pub fn is_outside_game(&self, object: ObjectId) -> bool {
         self.zones.zone_of(object).is_none() && self.unzoned_object(object).is_ok()
     }
@@ -1503,6 +1516,20 @@ impl TrackedState {
         }
     }
 
+    fn record_pack_pick(&mut self, object: ObjectId) {
+        let Some(packs) = self.state.sealed_packs.as_mut() else {
+            return;
+        };
+        let card = self.state.objects.card_id(object);
+        let Some(card) = card.filter(|id| packs.open.contains(id)) else {
+            return;
+        };
+        let pick = &self.state.cards[card];
+        packs.picks[pick.owner.0].push(pick.definition);
+        let deck = &mut self.state.players[pick.owner.0].deck;
+        *deck = deck.iter().copied().chain([card]).collect();
+    }
+
     pub(super) fn finish_pack(&mut self) {
         if let Some(packs) = self
             .state
@@ -2580,21 +2607,11 @@ impl TrackedState {
     ) -> Transition {
         let object = appearance.id();
         let from_zone = self.state.zones.zone_of(object);
-        if from_zone.is_none() {
-            if let (Some(packs), Some(card)) = (
-                self.state.sealed_packs.as_mut(),
-                self.state.objects.card_id(object),
-            ) {
-                if packs.open.contains(&card) {
-                    let pick = &self.state.cards[card];
-                    packs.picks[pick.owner.0].push(pick.definition);
-                    let deck = &mut self.state.players[pick.owner.0].deck;
-                    *deck = deck.iter().copied().chain([card]).collect();
-                }
-            }
-        }
         if object.slot() >= self.state.cards.initial_len() {
             self.transients_checked = false;
+            if from_zone.is_none() {
+                self.record_pack_pick(object);
+            }
         }
         if from_zone == Some(ZoneType::Library) {
             self.forget_library_appearance(self.state.objects[object.slot()].owner, object);
