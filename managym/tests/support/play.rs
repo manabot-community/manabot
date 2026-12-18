@@ -1473,3 +1473,124 @@ pub fn next_precombat_main_of(s: &mut Scenario, player: usize) {
     );
     settle(s);
 }
+
+const MONO_SPELLS: [(char, &str, &str); 5] = [
+    ('W', "Healer's Hawk", "Plains"),
+    ('U', "Wind Drake", "Island"),
+    ('B', "Typhoid Rats", "Swamp"),
+    ('R', "Raging Goblin", "Mountain"),
+    ('G', "Llanowar Elves", "Forest"),
+];
+
+/// Player 0 holds only `land` (untapped) and casts a one-pip spell of each
+/// color: automatic payment of a printed color works (CR 605.1a) and no other
+/// color does. A two-pip spell of the land's own two colors cannot be paid by
+/// the one land (it makes one mana). `both` names that spell.
+pub fn fastland_pays_real_spell(name: &str, colors: &str, both: Option<&str>) {
+    for (color, spell, _) in MONO_SPELLS {
+        let mut s = five_color_unfunded_setup(&[name, spell]);
+        s.force_permanent_on_battlefield(0, name);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        // Wind Drake is {2}{U}: the pool pays its generic part.
+        s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
+        let id = move_to_hand(&mut s, spell);
+        assert_eq!(
+            castable(&mut s, id),
+            colors.contains(color),
+            "{name} for {color}"
+        );
+    }
+    if let Some(both) = both {
+        let mut s = five_color_unfunded_setup(&[name, both]);
+        s.force_permanent_on_battlefield(0, name);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let id = move_to_hand(&mut s, both);
+        assert!(!castable(&mut s, id), "{name} cannot pay both colors");
+    }
+}
+
+/// Horizon-land payment for a real spell (CR 605.1a, 119.4): alone it pays
+/// either printed color for 1 life; with a basic of that color, automatic
+/// payment taps the basic and keeps the life, while manual payment offers both
+/// sources.
+pub fn horizon_land_pays_real_spell(name: &str, colors: &str) {
+    for (color, spell, basic) in MONO_SPELLS {
+        if !colors.contains(color) {
+            continue;
+        }
+        let mut s = five_color_unfunded_setup(&[name, spell]);
+        let land = s.force_permanent_on_battlefield(0, name);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
+        let id = move_to_hand(&mut s, spell);
+        cast_card(&mut s, id);
+        settle(&mut s);
+        assert!(tapped(&s, land), "{name} pays {color}");
+        assert_eq!(s.life(0), 19, "{name} pays 1 life for {color}");
+
+        let mut s = five_color_unfunded_setup(&[name, spell, basic]);
+        let land = s.force_permanent_on_battlefield(0, name);
+        let basic_land = s.force_permanent_on_battlefield(0, basic);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
+        let id = move_to_hand(&mut s, spell);
+        cast_card(&mut s, id);
+        settle(&mut s);
+        assert!(tapped(&s, basic_land), "auto prefers the basic {basic}");
+        assert!(!tapped(&s, land), "{name} stays untapped");
+        assert_eq!(s.life(0), 20, "no life paid for {color}");
+
+        let mut s = five_color_unfunded_setup(&[name, spell, basic]);
+        let land = s.force_permanent_on_battlefield(0, name);
+        let basic_land = s.force_permanent_on_battlefield(0, basic);
+        s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
+        let id = move_to_hand(&mut s, spell);
+        cast_card(&mut s, id);
+        for source in [land, basic_land] {
+            assert!(
+                has_action(&s, |a| matches!(
+                    a,
+                    Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
+                        if *permanent == source
+                )),
+                "manual payment offers {source:?} for {color}"
+            );
+        }
+    }
+}
+
+/// Horizon-land edge cases: `{T}, Pay 1 life` needs 1 life to spare (CR 119.4,
+/// 119.8: Platinum Angel keeps its controller in the game at 0), and
+/// `{1}, {T}, Sacrifice` cannot be paid by the land itself.
+pub fn horizon_land_cost_edges(name: &str) {
+    let mut s = five_color_unfunded_setup(&[name, "Platinum Angel"]);
+    let land = s.force_permanent_on_battlefield(0, name);
+    s.force_permanent_on_battlefield(0, "Platinum Angel");
+    s.allow_priority_floats();
+    s.game_mut().state.players[0].life = 1;
+    assert!(offers_ability(&mut s, land, 0), "{name} at 1 life");
+    activate(&mut s, land, 0);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), 0);
+    assert!(!s.game().is_game_over());
+
+    let mut s = five_color_unfunded_setup(&[name, "Platinum Angel"]);
+    let land = s.force_permanent_on_battlefield(0, name);
+    s.force_permanent_on_battlefield(0, "Platinum Angel");
+    s.allow_priority_floats();
+    s.game_mut().state.players[0].life = 0;
+    assert!(!offers_ability(&mut s, land, 0), "{name} at 0 life");
+
+    let mut s = five_color_unfunded_setup(&[name, "Mountain"]);
+    let land = s.force_permanent_on_battlefield(0, name);
+    assert!(
+        !offers_ability(&mut s, land, 1),
+        "{name} cannot pay {{1}} itself"
+    );
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert!(
+        offers_ability(&mut s, land, 1),
+        "{name} with another source"
+    );
+}

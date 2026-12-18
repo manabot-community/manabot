@@ -4035,3 +4035,107 @@ fn landscapes_fetch_typed_basics_and_cycle_for_three_colors() {
         s.assert_zone_size(0, ZoneType::Hand, hand_size);
     }
 }
+
+/// MH3 Landscapes: `{T}: Add {C}` pays a real colorless cost.
+#[test]
+fn landscapes_tap_for_colorless_to_pay_a_real_spell() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::top_spell};
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Bountiful Landscape", "Prophetic Prism"]);
+    let lands = [
+        s.force_permanent_on_battlefield(0, "Bountiful Landscape"),
+        s.force_permanent_on_battlefield(0, "Bountiful Landscape"),
+    ];
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let prism = force_new_card_in_hand(&mut s, 0, "Prophetic Prism");
+    cast_card(&mut s, prism);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    assert!(lands.iter().all(|land| tapped(&s, *land)));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// CR 701.23b / 701.24a: the sacrifice cost is payable with no matching basic
+/// in the library; the search finds nothing, puts nothing onto the battlefield,
+/// and still shuffles. Declining with matches present does the same.
+#[test]
+fn landscape_search_without_a_find_still_shuffles() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::has_action,
+        play::{activate, offers_ability, pass_until},
+    };
+    use managym::{agent::action::Action, state::game_object::PlayerId};
+    let order = |s: &Scenario| {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .to_vec()
+    };
+    let lands = |s: &Scenario| {
+        ["Forest", "Island", "Mountain"]
+            .iter()
+            .map(|n| s.battlefield_permanents_named(0, n).len())
+            .sum::<usize>()
+    };
+
+    // No matching basic anywhere in the library.
+    let mut s = five_color_unfunded_setup(&["Bountiful Landscape", "Plains", "Swamp"]);
+    let land = s.force_permanent_on_battlefield(0, "Bountiful Landscape");
+    let land_card = card_of(&s, land);
+    let before = order(&s);
+    assert!(offers_ability(&mut s, land, 0), "sacrifice cost is payable");
+    activate(&mut s, land, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, land_card), Some(ZoneType::Graveyard));
+    assert_eq!(lands(&s), 0);
+    assert_eq!(order(&s).len(), before.len());
+    assert_ne!(order(&s), before, "the library is shuffled");
+
+    // Declining with matches present.
+    let mut s = five_color_unfunded_setup(&["Bountiful Landscape", "Forest", "Island", "Mountain"]);
+    let land = s.force_permanent_on_battlefield(0, "Bountiful Landscape");
+    let before = order(&s);
+    activate(&mut s, land, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert!(has_action(&s, |a| matches!(a, Action::Decline { .. })));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(lands(&s), 0);
+    assert_eq!(order(&s).len(), before.len());
+    assert_ne!(order(&s), before, "the library is shuffled");
+}
+
+/// Cycling costs exactly its three colors (`{3}` of generic mana does not
+/// pay it) and works at instant speed on the opponent's turn.
+#[test]
+fn landscape_cycling_rejects_generic_mana_and_works_on_the_opponents_turn() {
+    use crate::support::{
+        game::five_color_unfunded_setup, inspect::has_action, play::activate_card,
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&["Bountiful Landscape"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Bountiful Landscape");
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card)
+    ));
+
+    let mut s = five_color_unfunded_setup(&["Bountiful Landscape"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Bountiful Landscape");
+    s.set_player_mana_pool(0, "GUR");
+    while s.active_player() != 1 {
+        s.pass_priority();
+    }
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    s.set_player_mana_pool(0, "GUR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate_card(&mut s, card, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+}

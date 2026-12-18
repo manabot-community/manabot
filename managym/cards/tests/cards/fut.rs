@@ -1272,3 +1272,10 @@ fn horizon_land_pays_life_for_color_and_sacrifices_to_draw(name: &str, colors: [
 fn horizon_canopy_pays_life_for_either_color_and_sacrifices_to_draw() {
     horizon_land_pays_life_for_color_and_sacrifices_to_draw("Horizon Canopy", ["G", "W"]);
 }
+
+#[test]
+fn horizon_canopy_pays_real_spells_and_respects_life_and_self_payment_limits() {
+    use crate::support::play::{horizon_land_cost_edges, horizon_land_pays_real_spell};
+    horizon_land_pays_real_spell("Horizon Canopy", "GW");
+    horizon_land_cost_edges("Horizon Canopy");
+}

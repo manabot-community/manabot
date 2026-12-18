@@ -2399,3 +2399,17 @@ fn silent_clearing_pays_life_for_either_color_and_sacrifices_to_draw() {
 fn waterlogged_grove_pays_life_for_either_color_and_sacrifices_to_draw() {
     horizon_land_pays_life_for_color_and_sacrifices_to_draw("Waterlogged Grove", ["G", "U"]);
 }
+
+#[test]
+fn mh1_horizon_lands_pay_real_spells_and_respect_life_and_self_payment_limits() {
+    use crate::support::play::{horizon_land_cost_edges, horizon_land_pays_real_spell};
+    for (name, colors) in [
+        ("Fiery Islet", "UR"),
+        ("Nurturing Peatland", "BG"),
+        ("Silent Clearing", "WB"),
+        ("Waterlogged Grove", "GU"),
+    ] {
+        horizon_land_pays_real_spell(name, colors);
+        horizon_land_cost_edges(name);
+    }
+}

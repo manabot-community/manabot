@@ -1920,3 +1920,8 @@ fn botanical_sanctum_simultaneous_entry_ignores_other_entering_lands() {
     assert_eq!(sanctums.len(), 2);
     assert!(sanctums.into_iter().all(|land| !tapped(&s, land)));
 }
+
+#[test]
+fn botanical_sanctum_pays_either_printed_color_for_a_real_spell() {
+    crate::support::play::fastland_pays_real_spell("Botanical Sanctum", "GU", None);
+}

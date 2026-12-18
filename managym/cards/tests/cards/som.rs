@@ -1879,3 +1879,29 @@ fn fastlands_simultaneous_entry_ignores_other_entering_lands() {
         }
     }
 }
+
+#[test]
+fn fastlands_pay_either_printed_color_for_a_real_spell_but_not_both() {
+    use crate::support::play::fastland_pays_real_spell;
+    fastland_pays_real_spell("Blackcleave Cliffs", "BR", Some("Terminate"));
+    fastland_pays_real_spell("Copperline Gorge", "RG", None);
+    fastland_pays_real_spell("Darkslick Shores", "UB", None);
+    fastland_pays_real_spell("Razorverge Thicket", "GW", None);
+    fastland_pays_real_spell("Seachrome Coast", "WU", None);
+}
+
+/// CR 614.12 / 613.1f: Magus of the Moon removes Blackcleave Cliffs's abilities
+/// before it enters, so its replacement does not apply and it enters untapped
+/// even with three other lands.
+#[test]
+fn magus_of_the_moon_stops_blackcleave_cliffs_entering_tapped() {
+    use crate::support::{game::five_color_setup, inspect::tapped, play::play_land};
+    let mut s = five_color_setup(&["Blackcleave Cliffs", "Magus of the Moon"]);
+    s.force_permanent_on_battlefield(0, "Magus of the Moon");
+    for basic in ["Forest", "Island", "Swamp"] {
+        s.force_permanent_on_battlefield(0, basic);
+    }
+    let land = play_land(&mut s, "Blackcleave Cliffs");
+    assert!(!tapped(&s, land));
+    assert!(s.game().characteristics(land).has_subtype("Mountain"));
+}
