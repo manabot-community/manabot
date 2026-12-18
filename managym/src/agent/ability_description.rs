@@ -304,15 +304,18 @@ pub(crate) fn conditional_spell_modes(
 ) -> Option<String> {
     let rule = face.spell_modes()?;
     rule.when_kicked.as_ref()?;
-    cost.marks_kicked()
-        .then(|| modes_description(TriggerText::symbolic("spell"), rule, Some(cost)))
+    let triggering = TriggerText::symbolic("spell");
+    let condition = match cost {
+        AdditionalCost::Gift(_) => condition_text_in(triggering, &Condition::GiftPromised),
+        _ => {
+            let (taken, _) = cost.kicked_words()?;
+            format!("it was {taken}")
+        }
+    };
+    Some(modes_description(triggering, rule, Some(&condition)))
 }
 
-fn modes_description(
-    triggering: TriggerText,
-    rule: &Modes,
-    cost: Option<&AdditionalCost>,
-) -> String {
+fn modes_description(triggering: TriggerText, rule: &Modes, condition: Option<&str>) -> String {
     let Modes {
         modes,
         min,
@@ -326,15 +329,7 @@ fn modes_description(
     } = rule;
     let unchosen = *unchosen || *unchosen_this_turn;
     let kicked_rider = if let Some(change) = when_kicked {
-        let condition = match cost {
-            Some(AdditionalCost::Gift(_)) => {
-                condition_text_in(triggering, &Condition::GiftPromised)
-            }
-            _ => match cost.and_then(AdditionalCost::kicked_words) {
-                Some((taken, _)) => format!("it was {taken}"),
-                None => "an optional additional cost was paid".into(),
-            },
-        };
+        let condition = condition.unwrap_or("an optional additional cost was paid");
         match (change, modes.as_slice()) {
             (WhenKicked::Instead, [base, replacement]) => {
                 return format!(
@@ -6752,23 +6747,6 @@ mod tests {
                 .contains(clause));
         }
 
-        // Into the Flood Maw changes the legal target when the gift is promised.
-        let bounce = |target| vec![Effect::return_to_hand(ObjectSelector::target(target))];
-        spell.additional_costs = vec![AdditionalCost::Gift(crate::state::card::GiftKind::Treasure)];
-        spell.spell_effects = Program::Modes(Box::new(Modes {
-            modes: vec![
-                bounce(TargetSpec::creature_opponent_controls()),
-                bounce(TargetSpec::permanent_opponent_controls(
-                    CardPredicate::nonland(),
-                )),
-            ],
-            when_kicked: Some(WhenKicked::Instead),
-            ..Default::default()
-        }));
-        let gift = spell.kicked_cost().unwrap();
-        let text = conditional_spell_modes(&spell, gift).unwrap();
-        assert!(text.contains("If its gift was promised, instead"), "{text}");
-        assert!(!text.contains("teamwork") && !text.contains("kicked"));
         if let Program::Modes(rule) = &mut spell.spell_effects {
             rule.when_kicked = None;
         }

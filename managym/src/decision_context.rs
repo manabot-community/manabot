@@ -763,18 +763,21 @@ impl Game {
         }
         // The optional cost choice is named for what the card
         // offers: `CastCostChoice` asks bargain and alternative costs too.
-        let cast_option = match &self.pending_choice {
-            Some(PendingChoice::CastCostChoice { player, object, cast, step }) => match self
-                .cast_cost_prompt(*player, *object, cast, *step)
-                .inspect(|prompt| {
-                    if let CastCostPrompt::Additional(_, _, cost) = prompt {
-                        if let Some(text) = conditional_spell_modes(cast.spell(&self.state[*object]), cost) {
-                            view.pending.push(text);
-                        }
-                    }
-                })
-                .as_ref()
-            {
+        let cast_option = if let Some(PendingChoice::CastCostChoice {
+            player,
+            object,
+            cast,
+            step,
+        }) = &self.pending_choice
+        {
+            let prompt = self.cast_cost_prompt(*player, *object, cast, *step);
+            let spell = cast.spell(&self.state[*object]);
+            if let Some(CastCostPrompt::Additional(_, _, cost)) = &prompt {
+                if let Some(text) = conditional_spell_modes(spell, cost) {
+                    view.pending.push(text);
+                }
+            }
+            match prompt.as_ref() {
                 Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => match cost.life() {
                     0 => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
                     life => format!("Choose whether to pay {life} life and exile a card from hand rather than pay the mana cost."),
@@ -804,7 +807,7 @@ impl Game {
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Offspring(cost))) => format!("Choose whether to pay the offspring cost {}: if you do, a 1/1 token copy of this creature is created when it enters.", payment_description(cost)),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Entwine(_))) => "Choose whether to entwine: pay the entwine cost to choose every mode of this spell.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(cost)))
-                    if cast.spell(&self.state[*object]).additional_costs.iter()
+                    if spell.additional_costs.iter()
                         .filter(|cost| matches!(cost, AdditionalCost::Kicker(_)))
                         .nth(1).is_some() =>
                 {
@@ -813,8 +816,9 @@ impl Game {
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
-            },
-            _ => String::new(),
+            }
+        } else {
+            String::new()
         };
         let help_instruction;
         let discard_instruction;
