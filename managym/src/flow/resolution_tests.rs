@@ -12897,3 +12897,33 @@ fn public_vote_informs_both_viewers_and_heuristic() {
         );
     }
 }
+
+#[test]
+fn public_vote_frame_names_the_resolving_spell_as_source() {
+    use crate::agent::continuation::obligation;
+    let (mut game, controller, _) = public_vote_position();
+    game.tick().unwrap();
+    {
+        let frames = game.continuation_frames(controller);
+        let vote = frames
+            .iter()
+            .find(|frame| frame.decision == obligation::VOTE)
+            .unwrap_or_else(|| {
+                panic!(
+                    "no vote frame in {:?}",
+                    frames
+                        .iter()
+                        .map(|f| (f.kind, f.decision))
+                        .collect::<Vec<_>>()
+                )
+            });
+        let parent = &frames[vote.parent.expect("vote has a resolving parent")];
+        assert!(vote.source.object.is_some());
+        assert_eq!(vote.source, parent.source);
+    }
+    // The waiting seat reads the vote through the public decision, not private frames.
+    assert!(game
+        .continuation_frames(game.next_player(controller))
+        .iter()
+        .all(|frame| frame.decision != obligation::VOTE));
+}

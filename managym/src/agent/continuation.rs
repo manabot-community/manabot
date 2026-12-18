@@ -1080,7 +1080,14 @@ impl Game {
                     frame
                 }
                 ResolutionRef::Decision(decision) => {
-                    self.resolution_decision_frame(decision, viewer)
+                    let mut frame = self.resolution_decision_frame(decision, viewer);
+                    // A vote has no source of its own; it is the resolving spell's.
+                    if matches!(decision, Decision::Vote { .. }) {
+                        if let Some(parent) = parent {
+                            frame.source = frames[parent].source.clone();
+                        }
+                    }
+                    frame
                 }
             };
             frame.parent = parent;
