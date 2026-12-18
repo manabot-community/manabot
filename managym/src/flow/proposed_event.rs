@@ -8976,6 +8976,41 @@ mod tests {
     }
 
     #[test]
+    fn payment_lookahead_respects_player_graveyard_replacements() {
+        use crate::state::{
+            ability::Whose,
+            card::{GraveyardMover, ReplacementZone},
+            effect::{Affected, EffectDuration, Modification},
+        };
+
+        let (mut game, ogre) = game_with_ogre();
+        let player = PlayerId(0);
+        let card = game.library_from_top(player).next().unwrap();
+        let hand = game.move_object(card, ZoneType::Hand);
+        let check = |game: &Game, arrives| {
+            assert_eq!(
+                game.joins_graveyard_unreplaced(player, hand, ZoneType::Hand),
+                arrives
+            );
+            assert_eq!(game.sacrifice_feeds_graveyard(player)(ogre), arrives);
+        };
+        assert!(!game.state.effects.has_replacement());
+        check(&game, true);
+        game.apply_continuous(
+            game.permanent_object(ogre),
+            player,
+            [Affected::Player(player)],
+            Modification::replacement(ReplacementEffect::GraveyardInstead {
+                what: GraveyardMover::cards(Whose::owned_by(Actor::You), Default::default()),
+                to: ReplacementZone::Exile,
+                counter: None,
+            }),
+            EffectDuration::EndOfTurn,
+        );
+        check(&game, false);
+    }
+
+    #[test]
     fn graveyard_replacements_follow_the_spell_controller_then_the_card_owner() {
         use crate::state::{
             ability::Whose,
