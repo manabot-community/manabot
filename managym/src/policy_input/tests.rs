@@ -3223,6 +3223,13 @@ fn extra_turn_skip_order_projects_in_input_and_text() {
         step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
     }
     assert_eq!(game.action_space().unwrap().player, Some(affected));
+    // Existing extra-turn prompts retain their canonical hash representation.
+    let state = game.state.deterministic_hash_value();
+    assert!(state["turn"].get("skipped_turn_actions").is_none());
+    assert_eq!(
+        state["suspended_decision"]["frame"]["batch"]["events"][0]["event"],
+        serde_json::json!({"BeginExtraTurn": {"player": 0}})
+    );
     let input = project(&game).unwrap().admit().unwrap();
     assert!(ask_text(&input).contains(&EventWord::BeginExtraTurn.word()));
     assert_eq!(offers(&input).count(), 2);

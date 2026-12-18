@@ -987,6 +987,21 @@ impl ReplacementCandidate {
             .is_some_and(ReplacementEffect::is_optional)
     }
 
+    /// A mandatory skip consumes the entire turn. Other events can still
+    /// be modified after the player declines their optional replacements.
+    pub(crate) fn can_decline(candidates: &[Self]) -> bool {
+        candidates.iter().any(Self::is_optional)
+            && !candidates.iter().any(|candidate| {
+                matches!(
+                    candidate.effect.declared(),
+                    Some(ReplacementEffect::Skip {
+                        optional: false,
+                        ..
+                    })
+                )
+            })
+    }
+
     fn damage_transform(&self) -> Option<&DamageTransform> {
         match self.effect.declared()? {
             ReplacementEffect::ModifyDamage { transform, .. } => Some(transform),
@@ -1062,7 +1077,10 @@ impl ReplacementCandidate {
             ),
             // `functioning_replacements` hands out the wrapped replacement.
             ReplacementEffect::ActiveIf { .. } => "Apply a conditional replacement".into(),
-            ReplacementEffect::Skip {then,..} if !then.is_empty() => format!("Skip this turn, then {}",crate::agent::ability_description::effects_description(then)),
+            ReplacementEffect::Skip { then, .. } if !then.is_empty() => format!(
+                "Skip this turn, then {}",
+                crate::agent::ability_description::effects_description(then)
+            ),
             ReplacementEffect::Skip {
                 what: Skipped::Turn,
                 ..
@@ -4346,7 +4364,7 @@ impl Game {
                         replacement_index, ..
                     } => self.choose_entry_copy(batch, replacement_index, None),
                     Decision::OrderReplacement { candidates, .. }
-                        if candidates.iter().any(ReplacementCandidate::is_optional) =>
+                        if ReplacementCandidate::can_decline(&candidates) =>
                     {
                         self.decline_replacement(batch, &candidates)
                     }
