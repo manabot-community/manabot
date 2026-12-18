@@ -1515,13 +1515,9 @@ Mana offers and waterbend affordability ask whether payment can finish.
 Automatic production uses an executable witness from `flow/mana.rs`.
 A mana source is reserved while its printed
 upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
-and frame. When an inline mana ability has `{X}` in its activation cost (such
-as Wizard's Rockets), `Decision::ManaUpfront` announces a legal `X` first
-before tapping, sacrificing, or paying `{X}` (CR 601.2b, 601.2f–h, 605.3a).
-Only after the upfront obligation finishes do its tap/life/sacrifice costs
-commit and its output become a visible color decision; an X-announced
-combination output then picks its colors sequentially one unit at a time before
-adding the combined mana (see [inline X mana abilities](#manual-mana-sources)).
+and frame. [Choose X](#manual-mana-sources) before paying an inline mana
+ability's upfront cost. Once payment finishes, tap, life and sacrifice costs
+commit and the player chooses the output colors.
 Mana abilities do not create stack objects. A delayed mana trigger such as Molten Tide joins the
 same planner and production path through cleanup. The initial fixed-source witness keeps source order;
 [automatic source preference](#automatic-source-preference) selects the taps.
@@ -2309,38 +2305,18 @@ there is no reflexive trigger.
 Wildborn Preserver offers X from zero through three. Paying zero still creates
 the reflexive trigger.
 
-Inline mana abilities with `{X}` in their activation cost announce `X` before
-tapping, sacrificing, or paying `{X}` (CR 601.2b, 601.2f–h, 602.2b, 605.3a).
-With an untapped Wizard's Rockets and two untapped Mountains at priority (under
-`mana_floats="usable"` or `"all"`), activating Wizard's Rockets opens the
-upfront X prompt in ascending order while Wizard's Rockets stays untapped on
-the battlefield:
+With Wizard's Rockets and two Mountains untapped at priority, activating
+Rockets offers `X = 0`, `X = 1` and `X = 2` in order. Rockets stays untapped
+until you pay the chosen amount (CR 601.2b, 601.2f–h, 605.3a).
 
-```text
-0  ChooseMode  X = 0
-1  ChooseMode  X = 1
-2  ChooseMode  X = 2
-```
+- At `X = 0`, tap and sacrifice Rockets. Its draw trigger goes on the stack
+  immediately, with no color choice.
+- At `X = 2`, pay `{2}`, tap and sacrifice Rockets, then choose two colors
+  in WUBRG order. Picking `Choose {U} (2 remaining)` leaves blue through green
+  available, so each combination appears once. Picking green adds `{U}{G}`
+  together before the draw trigger goes on the stack (CR 605.3b, 603.3, 117.5).
 
-Choosing `X = 0` taps and sacrifices Wizard's Rockets for zero mana with no
-color choice, and puts its draw trigger on the stack. Choosing `X = 2` pays
-`{2}`, taps and sacrifices Wizard's Rockets, and resolves the two mana one
-color at a time in WUBRG order (never `{C}`, at most five offers per step):
-
-```text
-0  ChooseMode  Choose {W} (2 remaining)
-1  ChooseMode  Choose {U} (2 remaining)
-2  ChooseMode  Choose {B} (2 remaining)
-3  ChooseMode  Choose {R} (2 remaining)
-4  ChooseMode  Choose {G} (2 remaining)
-```
-
-Picking `Choose {U} (2 remaining)` advances to colors from `{U}` through `{G}`
-(`Choose {U} (1 remaining, 1{U} chosen)` through `Choose {G} (1 remaining,
-1{U} chosen)`) so each color multiset appears once. No partial mana enters the
-pool mid-split; picking `{G}` adds `{U}{G}` together before the draw trigger
-goes on the stack (CR 605.3b, 603.3, 117.5). Non-X combination mana abilities
-(such as Cascading Cataracts) keep their existing concrete choice offers.
+Fixed combinations such as Cascading Cataracts still offer complete outputs.
 
 During another spell's or ability's payment, the upfront X prompt lists only
 affordable values that leave the enclosing cost payable. Casting a `{U}{G}`

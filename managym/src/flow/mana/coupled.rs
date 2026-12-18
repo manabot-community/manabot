@@ -1017,31 +1017,12 @@ impl CoupledSearch<'_, '_> {
                     if self.policy == SourcePolicy::FixedOnly {
                         return None;
                     }
-                    if self.policy == SourcePolicy::All && !obligations.is_empty() {
-                        if let ManaProduction::Split {
-                            split,
-                            tapped,
-                            then,
-                            ..
-                        } = production
-                        {
-                            if then.is_empty()
-                                && tapped.as_ref().is_none_or(|tap| {
-                                    tap.multiplier == 1
-                                        && game.production_bonuses(player, tap).is_empty()
-                                })
-                            {
-                                if let Some(payable) =
-                                    self.split_payable(game, obligations, choices, split)
-                                {
-                                    // A witness keeps printed mode order, but can skip
-                                    // an entire prefix with no payable completion.
-                                    if !payable || self.mode == SearchMode::Feasibility {
-                                        return payable.then(Vec::new);
-                                    }
-                                }
-                            }
+                    match self.split_payable(game, obligations, choices, production) {
+                        Some(false) => return None,
+                        Some(true) if self.mode == SearchMode::Feasibility => {
+                            return Some(Vec::new())
                         }
+                        _ => {}
                     }
                     // Try missing colors before activating more sources. Witnesses
                     // must keep the printed output order.
@@ -1490,10 +1471,25 @@ impl CoupledSearch<'_, '_> {
         game: &Game,
         obligations: &[Obligation],
         choices: &[Mana],
-        split: &crate::flow::resolution::ManaSplit,
+        production: &ManaProduction,
     ) -> Option<bool> {
+        let ManaProduction::Split {
+            split,
+            tapped,
+            then,
+            ..
+        } = production
+        else {
+            return None;
+        };
         let player = self.payment.player;
-        if self.payment.graveyard.is_some()
+        if self.policy != SourcePolicy::All
+            || obligations.is_empty()
+            || !then.is_empty()
+            || tapped.as_ref().is_some_and(|tap| {
+                tap.multiplier != 1 || !game.production_bonuses(player, tap).is_empty()
+            })
+            || self.payment.graveyard.is_some()
             || self.payment.tapped_return.is_some()
             || game.life_to_mana_permission(player).is_some()
             || game.state.suspended_decision.as_ref()?.decisions().count() != 1

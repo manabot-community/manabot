@@ -7630,7 +7630,9 @@ impl Game {
             let Some(choice) = choices.get(mode) else {
                 return false;
             };
-            let (pool, obligations) = self.after_mana_choice(player, choice);
+            let Some((pool, obligations)) = self.after_mana_choice(player, choice) else {
+                return false;
+            };
             model.payable(PaymentQuery::new(&pool, &obligations))
         }
     }
@@ -7650,7 +7652,7 @@ impl Game {
                 Some(PaymentCandidate::Mode(mode)),
             );
         }
-        let (pool, obligations) = self.after_mana_choice(player, choices.get(mode)?);
+        let (pool, obligations) = self.after_mana_choice(player, choices.get(mode)?)?;
         model.plan(pool, obligations, SourcePolicy::All)
     }
 
@@ -7845,7 +7847,7 @@ impl Game {
         true
     }
 
-    fn after_mana_choice(&self, player: PlayerId, mana: &Mana) -> (Mana, Vec<Obligation>) {
+    fn after_mana_choice(&self, player: PlayerId, mana: &Mana) -> Option<(Mana, Vec<Obligation>)> {
         let mut pool = self.pooled_mana(player);
         pool.add(mana);
         let mut obligations = self.payment_obligations(player);
@@ -7860,7 +7862,7 @@ impl Game {
                     ..
                 } => (mana, self.production_bonuses(player, tapped)),
                 ManaProduction::Output { .. } => (mana, Vec::new()),
-                ManaProduction::Split { .. } => unreachable!("split requires coupled payment"),
+                ManaProduction::Split { .. } => return None,
                 ManaProduction::Bonus {
                     produced, pending, ..
                 } => (produced, pending.clone()),
@@ -7878,7 +7880,7 @@ impl Game {
                 );
             }
         }
-        (pool, obligations)
+        Some((pool, obligations))
     }
 
     pub(crate) fn activate_mana_ability(
@@ -8143,7 +8145,7 @@ impl Game {
                 let mut output = max_output(&ability.outputs);
                 if ability.facts.announces_x {
                     let ManaActivationKind::Activated(index) = ability.kind else {
-                        unreachable!()
+                        return (u64::from(u8::MAX), 0);
                     };
                     let definition = &board
                         .view(model.sources[source].permanent)
@@ -8228,14 +8230,12 @@ impl Game {
         let cost = self
             .mana_x_cost(mode)
             .ok_or_else(|| AgentError("invalid mana X".into()))?;
-        let Decision::ManaUpfront { activation, .. } = &mut self
-            .state
-            .suspended_decision_mut()
-            .as_mut()
-            .unwrap()
-            .decision
+        let Some(SuspendedResolution {
+            decision: Decision::ManaUpfront { activation, .. },
+            ..
+        }) = self.state.suspended_decision_mut()
         else {
-            unreachable!()
+            return Err(AgentError("expected mana X".into()));
         };
         activation.announced_x = Some(mode as u8);
         activation.mana_cost = cost;
@@ -8621,23 +8621,6 @@ impl Game {
         frame.bind_source(source, source);
         frame.spent = spent;
         frame.x = announced_x.map_or(0, i32::from);
-        // Fixed combinations retain their concrete modes. An announced X
-        // can be large, so choose one unit per decision (CR 608.2d).
-        let split = match (&output, announced_x) {
-            (
-                Effect::AddManaCombination {
-                    amount,
-                    colors,
-                    restriction,
-                },
-                Some(_),
-            ) => Some(super::resolution::ManaSplit::new(
-                self.effect_value(amount, &frame),
-                colors,
-                restriction,
-            )),
-            _ => None,
-        };
         let concrete = |mut choices: Vec<Mana>, tapped: Option<TappedForMana>, then| {
             if let Some(tapped) = &tapped {
                 scale_mana_choices(&mut choices, tapped.multiplier);
@@ -8651,20 +8634,33 @@ impl Game {
                 },
             )
         };
-        let (choices, production) = match split {
-            Some(split) => match split.completed() {
-                Some(mana) => concrete(vec![mana], tapped, then),
-                None => (
-                    split.step_choices().collect(),
-                    ManaProduction::Split {
-                        source,
-                        tapped,
-                        then,
-                        split: Box::new(split),
-                    },
-                ),
-            },
-            None => concrete(
+        // Fixed combinations retain their concrete modes. An announced X
+        // can be large, so choose one unit per decision (CR 608.2d).
+        let (choices, production) = match &output {
+            Effect::AddManaCombination {
+                amount,
+                colors,
+                restriction,
+            } if announced_x.is_some() => {
+                let split = super::resolution::ManaSplit::new(
+                    self.effect_value(amount, &frame),
+                    colors,
+                    restriction,
+                );
+                match split.completed() {
+                    Some(mana) => concrete(vec![mana], tapped, then),
+                    None => (
+                        split.step_choices().collect(),
+                        ManaProduction::Split {
+                            source,
+                            tapped,
+                            then,
+                            split: Box::new(split),
+                        },
+                    ),
+                }
+            }
+            _ => concrete(
                 self.concrete_mana_outputs(&output, &frame, chosen.as_deref()),
                 tapped,
                 then,
