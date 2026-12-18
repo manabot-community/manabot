@@ -2298,6 +2298,10 @@
           "TURN_STARTED": {
             "kind": "enum_member",
             "value": 11
+          },
+          "VOTED": {
+            "kind": "enum_member",
+            "value": 14
           }
         }
       },

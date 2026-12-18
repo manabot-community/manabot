@@ -138,6 +138,8 @@ execution_fields! {
     CARD_TYPE_TO_CHOOSE, "card type to choose", 793_427_075;
     CHOSEN_SO_FAR, "chosen so far", 1_868_745_638;
     CHOSEN_BY_EARLIER_PLAYERS, "chosen by earlier players", 1_399_316_420;
+    VOTER, "voter", 2_090_189_070;
+    VOTED_FOR, "voted for", 104_966_241;
     PLAYERS_STILL_TO_CHOOSE, "players still to choose", 2_121_124_200;
     AFTER_SELECTION, "after selection", 58_680_377;
     APPLIED_REPLACEMENTS, "applied replacements", 286_797_758;
@@ -2602,6 +2604,13 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     out.object_id(field::CAST_FROM_HAND, game.state.object_of(*card))
                 }
                 SpendCompletion::Upfront(_) => {}
+            }
+        }
+        Decision::Vote { waiting, votes, .. } => {
+            out.field(field::PLAYERS_STILL_TO_CHOOSE, waiting);
+            for vote in votes {
+                out.field(field::VOTER, &vote.voter);
+                out.object(field::VOTED_FOR, vote.object);
             }
         }
         Decision::SelectObjects {

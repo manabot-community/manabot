@@ -2875,6 +2875,30 @@
           "properties": {
             "kind": {
               "type": "string",
+              "const": "voted"
+            },
+            "object": {
+              "$ref": "#/$defs/ObjectRenderId"
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player",
+            "object"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
               "const": "coin_flipped"
             },
             "player": {

@@ -239,6 +239,7 @@ fn trigger_description(
         }
         event => (
             match event {
+                TriggerCarrier::Madness => Some("Madness".into()),
                 TriggerCarrier::Delayed => Some("delayed ability".into()),
                 TriggerCarrier::DungeonRoom(dungeon, room) => {
                     dungeon.room(room).map(|room| room.name.into())
@@ -4698,6 +4699,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             max.map(|max| format!(" and at most {max}")).unwrap_or_default(),
             effects_description_in(triggering, if_paid)
         ),
+        Vote { candidates, effects } => format!(
+            "Starting with you, each player votes for one of {}. For all tied for most votes: {}",
+            selector_description(triggering, candidates), effects_description_in(triggering, effects)
+        ),
         EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, greatest_power, card_types, effects } => format!(
             "{}{} chooses {}{}{} from among {}{}{}{}. Then: {}",
             if *by_you { "You choose for: " } else { "" },
@@ -6159,6 +6164,7 @@ pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
         PlayKeyword::Suspend => "suspend",
         PlayKeyword::Surge => "surge",
         PlayKeyword::Retrace => "retrace",
+        PlayKeyword::Madness => "madness",
         PlayKeyword::Aftermath => "aftermath",
         PlayKeyword::Plot => "plot",
         PlayKeyword::Harmonize => "harmonize",

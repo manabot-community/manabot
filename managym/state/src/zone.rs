@@ -420,11 +420,21 @@ impl ZoneManager {
             .and_then(|slot| slot.zone)
     }
 
+    /// Identity of the next appearance, even if it has since left its zone.
+    /// Callers must check liveness before using it as a current object.
+    #[inline]
+    pub fn successor_id(object: ObjectId) -> Option<ObjectId> {
+        Some(ObjectId::in_slot(
+            object.slot(),
+            object.generation().checked_add(1)?,
+        ))
+    }
+
     /// The object `object` became by its one next zone change, while that
     /// successor is still in a zone (CR 400.7e, j).
     #[inline]
     pub fn successor(&self, object: ObjectId) -> Option<ObjectId> {
-        let next = ObjectId::in_slot(object.slot(), object.generation().checked_add(1)?);
+        let next = Self::successor_id(object)?;
         self.zone_of(next).map(|_| next)
     }
 

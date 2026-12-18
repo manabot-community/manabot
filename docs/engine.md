@@ -3098,6 +3098,30 @@ Both viewers see `Player.monarch` across forks, replay and sampled worlds.
 Observation JSON and Experience v1 omit false values, and older captures
 default to false. Games without a monarch keep their existing state digests.
 
+### Voting
+
+`Effect::Vote` asks each player to vote publicly for one object, starting with
+the resolving controller and continuing in turn order
+([CR 701.38](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
+Evaluate `candidates` once at resolution from that controller’s perspective.
+A permanent that left and returned in response has a new `ObjectId` (CR 400.7).
+With no candidates, skip the vote and its effects. With one, `skip_trivial`
+can play both mandatory votes automatically.
+
+[Council's Judgment](../managym/cards/data/cns.json) offers nonland permanents
+the spell’s controller doesn’t control. Voting doesn’t target, so protection
+from white leaves a permanent eligible (CR 702.16b). If both seats vote for
+it, only it goes to exile. A split vote exiles both permanents simultaneously.
+The follow-up effects see all winners as `Selected` and the rest as
+`Unselected`. Nobody gets priority between votes or before those effects
+run (CR 117.2e).
+
+Each `SelectCard` vote emits `GameEvent::Voted` for both seats. In
+`recent_events`, `VOTED` identifies the voter as the source and the exact
+permanent as the target. The suspended decision retains earlier votes across
+forks. Once a permanent receives a vote, it stays distinct from identical
+unvoted copies so the next voter can agree or split the vote.
+
 ### Fading
 
 Add `{"Fading": N}` to `statics` ([CR 702.32a](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
@@ -3245,6 +3269,29 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   the stack.
 - **Foretell.** `StaticAbility::Foretell` is a hand special action that grants
   a later cast from exile.
+- **Madness** (CR 702.35). Use `"statics": [{"Madness": "{R}"}]` for Fiery
+  Temper or `"{0}"` for either Rootwalla. Only plain mana costs are supported.
+  Madness replaces a discard from hand to graveyard with face-up exile.
+  The discard still pays costs, counts for the turn and triggers abilities
+  such as Currency Converter. If Necrodominance applies first, the card
+  is already headed to exile and Madness no longer applies (CR 616.1e–f).
+
+  When Madness applies, its trigger goes above the spell paid for by the
+  discard, or waits for the discarding effect to finish. During cleanup it
+  creates a priority window and another cleanup step (CR 514.3a).
+  On resolution, `Effect::MayCast` offers that exact card for its madness
+  alternative cost (CR 702.35b) with normal targets, cost adjustments and
+  restrictions. The spell goes on the stack with `cast_with: "Madness"`. If
+  the owner declines or cannot cast, the card moves toward their graveyard
+  through normal replacements (CR 400.7k below); when it enters the graveyard
+  this way, it records `GraveyardArrival::Discarded` so Mayhem (CR 702.187b)
+  and other discard-tracking effects find it, whereas casting it with madness
+  first makes a separate object through the stack. Countering the trigger
+  leaves the card in exile. Neither a countered trigger nor a later appearance
+  grants permission to cast.
+
+  [Blazing Rootwalla](../managym/cards/data/mh2.json) ·
+  [Basking Rootwalla and Fiery Temper](../managym/cards/data/tor.json)
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Catalog validation limits `CastWindow.cost` to the costs available during
@@ -4353,7 +4400,8 @@ pub fn card_of(&self, object: ObjectId) -> Option<CardId>
 
 `GameState::live(id)` returns the id while it still names an object in a zone,
 and `ZoneManager::successor(id)` returns the object `id` became by its one next
-zone change while that object is still there (CR 400.7e, j). `GameState::card_id`
+zone change while that object is still there (CR 400.7e, j, and k when gated by
+`GameState::madness_fallbacks`). `GameState::card_id`
 reads which card an object is or was without checking that the object still
 exists. It serves a card outside the game (a sideboard is no zone), viewer
 captures of departed objects and stale cast grants; rules code that acts on a
@@ -4444,6 +4492,7 @@ crosses a zone change only as a field of it, with the rule that allows it:
 | CR 400.7g, h | a permission to cast a card, and the effect that granted it, find the spell on the stack | the grant holds the exact `ObjectId` in its permitted zone; casting returns the spell's `ObjectId`, and the spell records the zone it was cast from (`SpellOnStack.cast_from`) |
 | CR 400.7i | an effect that lets a land be played finds the land on the battlefield | the effect frame binds the arrivals when the entry batch completes, including after a replacement choice |
 | CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | follow the arrival through a result binding (`Moved`, `CreatedThisWay`), an exile link, or `Paid(How::Exiled)` for an exile cost. `ObjectSelector::This` does not follow a move made by its own ability. |
+| CR 400.7k | an effect, cost, or trigger that caused a Madness card to be discarded still finds it after the Madness trigger's fallback moves it from exile into a public zone | discard triggers bind the exiled arrival (`Target::ExiledCard`); `GameState::madness_fallbacks` records the fallback's face-up public-zone arrival (cleared when it departs), so `ZoneManager::successor` resolves that one hop for triggering-card and paid-discard readers (for example, Currency Converter exiling a declined Fiery Temper from the graveyard), and a graveyard fallback records `GraveyardArrival::Discarded` so Mayhem (`Green Goblin`) and `discarded_this_turn` observations find it; both stop if the card was cast, redirected away from the graveyard/public zone, or moved again |
 | CR 716.3d | resolving an Adventure can give its caster permission to cast the permanent spell from exile | the selected Adventure replacement grants access to the exact exile successor. Bilbo’s competing exile replacement creates no grant. |
 | [Tarkir: Dragonstorm release notes](https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-release-notes) | an Omen uses its own characteristics while casting and on the stack | Vizier permits Twinmaw Stormbrood from the library. Charring Bite resolves into its owner’s library and shuffles it. A counter or loss of its only target sends it to the graveyard. |
 | CR 111.12, 608.3f | a copy of a permanent spell becomes a token | the new object's kind |
@@ -4633,7 +4682,7 @@ type or color for that incarnation.
 
 CR 400.7a to c (effects and prevention applied to a permanent spell continuing
 on the permanent) carry nothing, because no supported effect applies to a
-spell. Madness and stickers (CR 400.7k, m) are not modeled.
+spell. Stickers (CR 400.7m) are not modeled.
 
 Each id handed across is itself an `ObjectId` and goes stale on the next move.
 A creature exiled "until this leaves the battlefield" that leaves exile and is
@@ -4679,8 +4728,11 @@ exile cost (`Toward::Delve`, `Toward::Forage`, or `Toward::GraveyardExile`),
 `PaymentReceipt` keeps the paying graveyard appearance before and after commit;
 `ObjectSelector::Paid` and post-cast `"Paid with:"` text follow that paying
 appearance to its immediate successor in exile through `Game::paid_appearance`
-(CR 400.7j). Otherwise `ObjectSelector::Paid` uses the paying appearance while
-still in a zone.
+(CR 400.7j). For a paid discard of a Madness card whose trigger's fallback
+moved it from exile into a public zone, paid-discard readers follow the exiled
+appearance one further hop through `ZoneManager::successor` gated by
+`GameState::madness_fallbacks` (CR 400.7k). Otherwise `ObjectSelector::Paid`
+uses the paying appearance while still in a zone.
 
 #### Names
 
@@ -5383,6 +5435,11 @@ a library and graveyard search, even graveyard picks stay private.
 Opposition Agent controls the entire search and grants play permission for
 the cards it exiles from either zone. Cards exiled by Doomsday's
 `Unselected` instruction receive no such permission.
+
+For a [public vote](#voting), both viewers see `AskTerm::Vote` and the current
+chooser (`Player`) in either `card_frames` layout. Each prior vote pairs the
+voter (`By`) and permanent (`Voted`) in the same slot. Only the chooser gets
+offers, each linking a candidate to the follow-up effects.
 
 When Yuyan Archers enters, the graph shows that the chooser is selecting from
 their own hand. Each offered card carries the discard and draw instructions.

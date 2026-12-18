@@ -4257,6 +4257,8 @@ pub enum StaticAbility {
     Companion(CompanionCondition),
     /// Fading N (CR 702.32a) supplies entry counters and an upkeep trigger.
     Fading(u8),
+    /// CR 702.35a. Discard into exile and offer this cost on resolution.
+    Madness(ManaCost),
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4472,6 +4474,7 @@ impl StaticAbility {
             | Self::FlashIf(_)
             | Self::CastOnlyIf(_)
             | Self::Foretell(_)
+            | Self::Madness(_)
             | Self::Suspend { .. }
             | Self::LookAtLibraryTop
             | Self::RevealLibraryTop
@@ -6131,6 +6134,13 @@ impl PrintedCharacteristics {
     pub fn plot(&self) -> Option<&ManaCost> {
         self.statics.iter().find_map(|ability| match ability {
             StaticAbility::Plot(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    pub fn madness_cost(&self) -> Option<&ManaCost> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Madness(cost) => Some(cost),
             _ => None,
         })
     }

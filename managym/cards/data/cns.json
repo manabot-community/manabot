@@ -19,6 +19,28 @@
     "text_box": "Hidden agenda (Start the game with this conspiracy face down in the command zone and secretly choose a card name. You may turn this conspiracy face up any time and reveal that name.)\nSpells with the chosen name you cast cost {1} less to cast."
   },
   {
+    "key": "cns.councils_judgment",
+    "scryfall_id": "17f28b16-da65-41a8-ba4f-f1c5e104aad6",
+    "name": "Council's Judgment",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Vote",
+        "candidates": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "none_of": [{"card_type": "Land"}]
+          }
+        },
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+      }
+    ],
+    "text_box": "Will of the council — Starting with you, each player votes for a nonland permanent you don't control. Exile each permanent with the most votes or tied for most votes."
+  },
+  {
     "key": "cns.immediate_action",
     "scryfall_id": "167c6740-0625-4987-8fac-516aab564ca1",
     "name": "Immediate Action",

@@ -936,8 +936,8 @@ The rail flows from the past into the present:
   the latest moves stay visible), each entry with its card, who controls it, and
   any cast-provenance badge when a spell was cast via a keyword alternative or
   special permission (such as `flashback`, `foretold`, `escape`, `warp`,
-  `evoke`, `harmonize`, `beam me up`, `disturb`, `adventure`, `mayhem`, `dash`,
-  `suspend`, `sneak`, or `prepare spell`);
+  `evoke`, `harmonize`, `beam me up`, `disturb`, `adventure`, `mayhem`,
+  `madness`, `dash`, `suspend`, `sneak`, or `prepare spell`);
   an ability quotes its whole recorded text ("“Dragon Token — Whenever this
   attacks: add one {R}”", in its controller's words, with that controller
   beneath it; hover a cut-off row for all of it) and shows its source while
@@ -1527,7 +1527,9 @@ drawn, discarded, milled ("You milled Grizzly Bears and Forest"), revealed or
 sacrificed, a library searched, a scry or surveil, an optional mill skipped for
 a short library ("You couldn't mill 2 cards · not enough cards in library"),
 life gained or lost other than by damage, becoming the monarch (`You became the
-monarch` / `Heuristic became the monarch`), a player losing. For example,
+monarch` / `Heuristic became the monarch`), voting for a permanent (`You voted
+for True-Name Nemesis` / `Heuristic voted for Grizzly Bears`, appearing as each
+vote commits before the next player votes), a player losing. For example,
 activating **Ral Zarek, Guest Lecturer**'s −7 and winning three of five flips
 records:
 
@@ -1538,8 +1540,17 @@ Activate Ral Zarek, Guest Lecturer, targeting Heuristic
 ```
 
 When your turn ends, the rail notes `Heuristic skipped a turn` before your next
-turn starts. An
-ability names its targets as a spell does. A fact about a card you may not
+turn starts. Resolving **Council's Judgment** on a split vote records each vote
+as it happens and the simultaneous exile once voting finishes:
+
+```
+Cast Council's Judgment
+  You voted for True-Name Nemesis
+  Heuristic voted for Grizzly Bears
+  True-Name Nemesis and Grizzly Bears were exiled
+```
+
+An ability names its targets as a spell does. A fact about a card you may not
 see names it by role ("a card", "a permanent"). Tapping for mana is never a line.
 
 **In what order.** The list is strictly the order things happened and is never
@@ -2618,7 +2629,7 @@ omitted when empty.)
 | Field | Meaning |
 |---|---|
 | `seq` | Position on this viewer's track. |
-| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `coin_flipped` (`player`, `results: bool[]`; coalesced across multi-flip effects), `turns_skipped` (`player`, `count`, `scheduled`: `true` when scheduled by a replacement, coalesced across repeat loops, and `false` when executed at a turn boundary), `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a keyword mill, grouped by player; reveal-and-put effects narrate as `revealed` with no `milled` line), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`), `day_night`, `monarch` (`player`). State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
+| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `coin_flipped` (`player`, `results: bool[]`; coalesced across multi-flip effects), `turns_skipped` (`player`, `count`, `scheduled`: `true` when scheduled by a replacement, coalesced across repeat loops, and `false` when executed at a turn boundary), `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a keyword mill, grouped by player; reveal-and-put effects narrate as `revealed` with no `milled` line), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`), `day_night`, `monarch` (`player`), `voted` (`player`, `object`). State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
 | `cause` | Optional; omitted when root. The `seq` of the earlier event this one follows from. A move is one of the player-choice kinds (`cast`, `activated`, `land_played`, `attack_group`, `blocked`, `passed`) with no `cause` and no `rule`. |
 | `rule` | Optional; omitted when chosen by a player. The state-based, turn-based, or resolution rule (`illegal_targets`) that did it. |
 | `labels` | Viewer-safe names and definition keys for the exact objects and stack entries cited by this event. Older recordings may omit them. See **Names and definition keys** below. |

@@ -988,6 +988,7 @@ effect_variants! {
     AdditionalStep,
     Paradigm,
     PayLifeBid,
+    Vote,
     EachPlayerChooses,
     NameAndExileFromTargetPlayer,
     ExileNamed,
@@ -1579,6 +1580,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::BindColor {
             color: Some(Color::White),
             iterating: true,
+        },
+        Effect::Vote {
+            candidates: ObjectSelector::each(ObjectClause::creature()),
+            effects: vec![],
         },
         Effect::EachPlayerChooses {
             from: ObjectSelector::each(ObjectClause::creature()),
@@ -2520,6 +2525,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "sos",
             "lorehold_miracle_reveals_before_the_second_draw_and_casts_for_two",
         ),
+        StaticAbility::Madness(_) => witnessed(
+            "StaticAbility::Madness",
+            Seen::Actions("a discarded card is offered from exile for its madness cost"),
+            "Fiery Temper",
+            "tor",
+            "fiery_temper_targets_above_thrill_and_pays_madness_plus_tax",
+        ),
         StaticAbility::Plot(_) => witnessed(
             "StaticAbility::Plot",
             Seen::Actions("plotting is offered from hand and is public in exile"),
@@ -2984,6 +2996,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::FlashIf(Condition::YourTurn),
         StaticAbility::FlashWithCleanupSacrifice,
         StaticAbility::Foretell(ManaCost::parse("{2}")),
+        StaticAbility::Madness(ManaCost::parse("{R}")),
         StaticAbility::Plot(ManaCost::parse("{1}{R}")),
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),
