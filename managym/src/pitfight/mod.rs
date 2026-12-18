@@ -269,7 +269,17 @@ impl Fight {
         let (second, b) = seat(1)?;
         Ok(GameSetup {
             decklists: options.decklists.into(),
-            sealed_packs: None,
+            sealed_packs: (opens_pack(&first) || opens_pack(&second)).then(|| {
+                crate::state::player::SealedPacks::Cube {
+                    pool: options
+                        .pool
+                        .cards()
+                        .iter()
+                        .map(|card| card.name.to_owned())
+                        .collect(),
+                }
+                .into()
+            }),
             format: Some(
                 FormatRules {
                     starting_life: 10,
@@ -510,4 +520,33 @@ fn one_build_admits_without_naming_a_seat() {
     let mut poisoned = preset("round1").unwrap().builds[0].clone();
     poisoned.poison = 10;
     assert_eq!(error(&poisoned, 3), "already has lethal poison");
+}
+
+fn opens_pack(player: &PlayerConfig) -> bool {
+    use crate::state::{
+        ability::Effect,
+        walk::{Visitor, Walk},
+    };
+    struct OpensPack(bool);
+    impl Visitor for OpensPack {
+        fn node(&mut self, node: &dyn std::any::Any) {
+            self.0 |= matches!(node.downcast_ref::<Effect>(), Some(Effect::OpenSealedPack));
+        }
+    }
+    let catalog = crate::cards::content_pack::default_content_pack();
+    player
+        .deck
+        .main
+        .keys()
+        .chain(player.deck.sideboard.keys())
+        .any(|name| {
+            let mut reads = OpensPack(false);
+            if let Some(definition) = catalog
+                .definition_id(name)
+                .and_then(|id| catalog.definition(id))
+            {
+                definition.walk(&mut reads);
+            }
+            reads.0
+        })
 }
