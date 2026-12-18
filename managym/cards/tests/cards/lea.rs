@@ -1340,6 +1340,7 @@ fn fastbond_counts_earlier_plays_and_its_trigger_survives_disenchant() {
         if prevent {
             cast(&mut s, "Morningtide's Light");
             settle(&mut s);
+            s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         }
         s.force_permanent_on_battlefield(0, "Exploration");
         play_land(&mut s, "Forest");
