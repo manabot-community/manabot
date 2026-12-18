@@ -2756,14 +2756,30 @@ can draw the game before the current spell finishes resolving (CR 104.4b).
 
 ### Skip replacements
 
-`ReplacementEffect::Skip { who, what }` skips a step (`{"Step": <TurnStep>}`),
-every combat phase (`"CombatPhases"`), an extra turn (`"ExtraTurn"`), or a whole
-turn (`"Turn"`) for a matching player (CR 614.1b, 614.10, 500.11). Printed skip
-abilities live in `replacement_effects`; spell and ability skip effects wrap the
-same `ReplacementEffect::Skip` in `Modification::Replacement` on the affected
-player:
+`ReplacementEffect::Skip { who, what, optional, then }` skips a step
+(`{"Step": <TurnStep>}`), every combat phase (`"CombatPhases"`), an extra turn
+(`"ExtraTurn"`), or a whole turn (`"Turn"`) for a matching player (CR 614.1b,
+614.10, 500.11). `optional` (default `false`) and `then` (default `[]`) are
+omitted from JSON unless set and apply only to turn-boundary skips (`"Turn"`
+and `"ExtraTurn"`). Printed skip abilities live in `replacement_effects`; spell
+and ability skip effects wrap the same `ReplacementEffect::Skip` in
+`Modification::Replacement` on the affected player:
 
 ```jsonc
+// Time Vault: "If you would begin your turn while this artifact is tapped,
+// you may skip that turn instead. If you do, untap this artifact."
+{
+  "replace": "ActiveIf",
+  "active_if": "SourceTapped",
+  "effect": {
+    "replace": "Skip",
+    "who": "You",
+    "what": "Turn",
+    "optional": true,
+    "then": [{"effect": "Untap", "what": "This"}]
+  }
+}
+
 // Necrodominance: "Skip your draw step."
 {"replace": "Skip", "who": "You", "what": {"Step": "Draw"}}
 
@@ -2781,7 +2797,22 @@ player:
 }
 ```
 
-A skipped step, phase, or extra turn never begins: no turn-based actions,
+When a player would begin an ordinary or extra turn while controlling a tapped
+Time Vault, the engine proposes `ProposedEvent::BeginTurn` at the turn boundary
+(after the previous turn's cleanup step and any expiring `NextTurn` player
+control end) and offers `Decision::OrderReplacement` with Time Vault and
+`Action::Decline`. Declining proceeds into that turn with Time Vault still
+tapped. Choosing Time Vault skips the turn — no beginning step, turn-counter
+increment, or scheduled turn effects (`ExtraTurn.during`,
+`PlayerControlDuration::NextTurn`) occur (CR 500.11, 614.10a) — and queues
+`Untap { what: This }` bound to that exact permanent (`ObjectId`, CR 400.7) to
+run in FIFO order as the first thing that happens in the next turn that
+actually occurs (CR 614.10b), before any `ExtraTurn.during` effects or untap
+step actions. If multiple turns are skipped in a row, all queued actions wait
+for the first unskipped turn; if that permanent has left the battlefield or is
+already untapped by then, the untap does nothing.
+
+A skipped step, phase, or turn never begins: no turn-based actions,
 beginning-of-step triggers, or priority windows occur in it (CR 500.11). On turn
 1, the starting player's draw step is skipped the same way by rule (CR 103.8a),
 so passing on an empty stack in turn 1's upkeep advances directly to the
@@ -2796,12 +2827,18 @@ precombat main phase (`step_after_passes` reports `PRECOMBAT_MAIN_STEP`).
   well.
 - `{"Step": "Combat"}` skips only the beginning-of-combat step; use
   `"CombatPhases"` to skip entire combat phases.
-- If two skips compete for an extra turn, the affected player chooses one
-  through `Decision::OrderReplacement` (CR 616.1, 614.6). Choosing `"Turn"`
-  spends one record from Ral Zarek, Guest Lecturer. Choosing `"ExtraTurn"`
-  from Trouble in Pairs leaves that record for the next turn.
+- When multiple turn skips apply to the same proposed turn, the affected player
+  chooses through `Decision::OrderReplacement` (CR 616.1, 614.6). `Action::Decline`
+  is offered only when every applicable candidate is optional (declining declines
+  all optional candidates for that proposed turn in one step). If a tapped Time
+  Vault competes with a mandatory `"Turn"` skip record from Ral Zarek, Guest
+  Lecturer or an `"ExtraTurn"` skip from Trouble in Pairs, only the replacement
+  choices appear (no `Decline`): choosing Time Vault untaps it and preserves the
+  mandatory `"Turn"` record for a later turn; choosing Ral Zarek's record spends
+  it and leaves Time Vault tapped. With two tapped Time Vaults, both remain
+  distinct choices alongside `Decline` so the player chooses which Vault untaps.
 
-[Necrodominance](../managym/cards/data/mh3.json) · [Trouble in Pairs](../managym/cards/data/mkc.json) · [Empty City Ruse](../managym/cards/data/ptk.json) · [Ral Zarek, Guest Lecturer](../managym/cards/data/sos.json)
+[Time Vault](../managym/cards/data/lea.json) · [Necrodominance](../managym/cards/data/mh3.json) · [Trouble in Pairs](../managym/cards/data/mkc.json) · [Empty City Ruse](../managym/cards/data/ptk.json) · [Ral Zarek, Guest Lecturer](../managym/cards/data/sos.json)
 
 ### Duplicate replacement folding
 
@@ -2831,7 +2868,7 @@ cards from a mill 2.
 | `ProposedEvent::CreateTokens` | Equal `MultiplyTokens` candidates. | Every eligible candidate must be `MultiplyTokens`, `AddTokens`, or a mandatory `ReplaceTokenCreation` naming a registered token; keyed on `multiplier.max(0)`. `AddTokens` and `ReplaceTokenCreation` never fold. |
 | `ProposedEvent::CounterChange`, battlefield `ProposedEvent::ZoneMove` | Equal `ModifyCounters` candidates (on entry, after non-counter entry replacements finish per CR 616.1g). | Every eligible candidate must be `ModifyCounters`; keyed on `(multiplier, additional)` when one counter kind is affected. On `CounterChange` from a cost or turn action, round 1 still folds equal `effects_only: false` copies: applying one marks the event replaced so round 2 collects any newly applicable `effects_only: true` replacement (such as Doubling Season) alongside the remaining copy. On a `ZoneMove` placing more than one positive counter kind, `kind: Option<CounterKind>` joins the key so a wildcard modifier (`kind: None`) stays separate from a single-kind modifier (`kind: Some(k)`). |
 | `ProposedEvent::Mill` | Equal `ModifyMill` candidates. | Every eligible candidate must be `ModifyMill`; keyed on `(multiplier, additional)`. |
-| `ProposedEvent::BeginExtraTurn` | Equal `Skip` kinds (`Skipped::Turn` or `Skipped::ExtraTurn`). | Every eligible candidate must be `Skip`; keyed on `Skipped`, so multiple turn-skip records or multiple extra-turn skips present one choice per kind. |
+| `ProposedEvent::BeginTurn` | Equal mandatory plain `Skip` kinds (`Skipped::Turn` or `Skipped::ExtraTurn` with `optional: false` and empty `then`). | Every eligible candidate must be `Skip`; keyed on `Skipped` only for mandatory plain skips, so multiple mandatory turn-skip records or multiple mandatory extra-turn skips present one choice per kind, while optional skips or skips with `then` effects (such as multiple tapped Time Vaults) never fold together. |
 
 Distinct parameters (such as `+1` with `+2`, or `*2` with `*3`) and all other
 replacement variants stay unfolded. Differential conformance inspects every raw
@@ -4973,7 +5010,10 @@ phased-out status, designations (`harnessed`, `suspected`, `prepared`), Class
 level, chosen ability modes, and `[CastWith, <keyword>]` on non-face-down
 permanents cast via a keyword alternative or permission (such as `Sneak`,
 `Evoke`, or `Warp`). `EntryController` identifies the original controller after
-control changes.
+control changes. When a skipped turn queues a CR 614.10b `then` action for the
+next actual turn, the policy graph projects that queued action program onto its
+source permanent node so chained pre-turn prompts distinguish a permanent
+already queued to act from another copy on the battlefield.
 Spent graveyard types belong to the granting permanent, with a false boolean
 when the other player spent the permission. `UsedAbility`, `AbilityResolved`,
 and `AbilityTriggered` identify the ability by its text. Acquired trigger
@@ -5152,8 +5192,9 @@ triggers again at pre-priority stabilization.
 A single instruction can make several changes between checks. The untap step
 also has no mid-step check.
 
-**Proposed events.** Damage, life change, mill, destruction, counter change and
-zone movement are submitted as a typed `ProposedEvent` before any state mutates.
+**Proposed events.** Damage, life change, mill, destruction, counter change,
+zone movement and turn beginning are submitted as a typed `ProposedEvent` before
+any state mutates.
 State-based destruction for lethal damage or damage from a source with
 deathtouch (CR 704.5g–h) submits `ProposedEvent::Destroy` with
 `EventCause::StateBasedAction`, sharing the single `Keyword::Indestructible`
