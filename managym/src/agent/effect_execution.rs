@@ -3127,7 +3127,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
         }
         Decision::ManaUpfront { activation, .. } => {
             if let Some(x) = activation.announced_x {
-                out.field("X", &x);
+                out.field(field::X, &x);
             }
             out.receipt(&activation.chosen, None, true, || false);
         }
@@ -3135,9 +3135,11 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             production: crate::flow::decision::ManaProduction::Split { split, .. },
             ..
         } => {
-            out.field_with_note("chosen so far", &(split.selected, split.remaining), || {
-                split.progress()
-            });
+            out.field_with_note(
+                field::CHOSEN_SO_FAR,
+                &(split.selected, split.remaining),
+                || split.progress(),
+            );
         }
         // Output and caller chains already have relation frames. Naming has name candidates.
         Decision::ManaChoice { .. } | Decision::Learn { .. } | Decision::NameCard { .. } => {}

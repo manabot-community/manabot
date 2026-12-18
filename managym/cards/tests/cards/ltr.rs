@@ -1375,14 +1375,31 @@ fn wizards_rockets_under_nyxbloom_funds_a_seven_mana_spell() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
         inspect::can_cast,
+        play::{cast_card, pay_rest},
     };
-    let mut s = five_color_unfunded_setup(&["Wizard's Rockets", "Nyxbloom Ancient", "Iron Giant"]);
-    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
-    s.force_permanent_on_battlefield(0, "Wizard's Rockets");
-    s.force_permanent_on_battlefield(0, "Mountain");
-    let spell = force_new_card_in_hand(&mut s, 0, "Iron Giant");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_cast(&s, spell));
+    use managym::state::player::ManaPayment;
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s =
+            five_color_unfunded_setup(&["Wizard's Rockets", "Nyxbloom Ancient", "Iron Giant"]);
+        s.game_mut().mana_payment = [payment; 2];
+        s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+        s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+        s.force_permanent_on_battlefield(0, "Mountain");
+        let spell = force_new_card_in_hand(&mut s, 0, "Iron Giant");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, spell));
+        cast_card(&mut s, spell);
+        if payment.is_manual() {
+            pay_rest(&mut s);
+        }
+        assert!(s
+            .battlefield_permanents_named(0, "Wizard's Rockets")
+            .is_empty());
+        assert_eq!(s.untapped_permanents_named(0, "Mountain"), 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Iron Giant").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    }
 
     let mut s = five_color_unfunded_setup(&["Wizard's Rockets", "Iron Giant"]);
     s.force_permanent_on_battlefield(0, "Wizard's Rockets");
