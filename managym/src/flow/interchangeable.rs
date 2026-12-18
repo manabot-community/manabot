@@ -2115,7 +2115,11 @@ impl<'a> ReferenceCensus<'a> {
                         self.mark_object(object);
                     }
                 }
-                if !is_current {
+                if !is_current
+                    || self
+                        .viewer
+                        .is_some_and(|viewer| self.game.hides_search_picks(viewer, decision))
+                {
                     for &object in pool {
                         self.mark_object(object);
                     }

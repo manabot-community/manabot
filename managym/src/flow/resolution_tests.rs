@@ -6235,6 +6235,88 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
 }
 
 #[test]
+fn combined_search_shares_the_quota_and_orders_both_zones() {
+    use crate::flow::decision::{Decision, EffectFrame};
+    let player = PlayerId(0);
+    let viewer = PlayerId(1);
+    let (mut game, _, _) = fixture(player);
+    let bolts: Vec<_> = game
+        .state
+        .latest_objects()
+        .filter(|(_, object)| object.owner == player && object.name == "Lightning Bolt")
+        .map(|(object, _)| object)
+        .collect();
+    for (i, &bolt) in bolts.iter().enumerate() {
+        game.move_object(
+            bolt,
+            if i < 2 {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Library
+            },
+        );
+    }
+    let search = Effect::select_cards(
+        ObjectSelector::Union(vec![
+            ObjectSelector::Zone(ZoneType::Library),
+            ObjectSelector::Zone(ZoneType::Graveyard),
+        ]),
+        CardPredicate {
+            card_type: Some(CardType::Instant),
+            ..Default::default()
+        },
+        3,
+        3.into(),
+        vec![Effect::put_in_library(
+            ObjectSelector::Selected,
+            LibraryEnd::Top,
+        )],
+        vec![],
+    );
+    game.run_frame(EffectFrame::new(player, vec![search]));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert!(game.inspects_zone(player, player, ZoneType::Library));
+    assert!(!game.inspects_zone(viewer, player, ZoneType::Library));
+    let choose = |game: &mut Game, object| {
+        let object = game.state.now(object);
+        checked_command(game, Action::SelectCard { player, object });
+    };
+    let mut alternate = game.clone();
+    choose(&mut alternate, bolts[2]);
+    choose(&mut game, bolts[0]);
+    let continuation =
+        |game| crate::agent::observation::Observation::for_player(game, viewer).continuation;
+    assert!(continuation(&game) == continuation(&alternate));
+    for frames in [false, true] {
+        let input =
+            |game, seat| crate::policy_input::project_for_player(game, seat, 512, frames).unwrap();
+        assert!(input(&game, viewer) == input(&alternate, viewer));
+        assert!(input(&game, player) != input(&alternate, player));
+    }
+    let mut sampled = game.clone();
+    sampled.determinize(viewer, 13).unwrap();
+    let Decision::SelectObjects {
+        candidates,
+        selected,
+        min,
+        ..
+    } = &sampled.state.suspended_decision.as_ref().unwrap().decision
+    else {
+        panic!()
+    };
+    assert_eq!(*min, 3);
+    assert_eq!(selected, &[game.state.now(bolts[0])]);
+    assert!(candidates.contains(&game.state.now(bolts[1])));
+    assert!(candidates.len() >= 3);
+    choose(&mut game, bolts[1]);
+    choose(&mut game, bolts[2]);
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderLibrary { .. }
+    ));
+}
+
+#[test]
 fn hidden_selection_library_commitments_survive_sampling_without_revealing_order() {
     use crate::{
         agent::observation::Observation,

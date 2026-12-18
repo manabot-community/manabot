@@ -574,8 +574,8 @@ impl Game {
                     .as_ref()
                     .is_some_and(|suspended| {
                         suspended.decisions().any(|decision| {
-                            matches!(decision, Decision::SelectObjects { from: Some(SelectionDomain::Zone(source)), .. }
-                                if source.owner == owner && source.zone == zone
+                            matches!(decision, Decision::SelectObjects { from: Some(domain), .. }
+                                if domain.whole_zones().iter().any(|source| source.owner == owner && source.zone == zone)
                                     && self.can_inspect_selection(viewer, decision))
                                 || matches!(decision, Decision::ExileLinked { player, owner: target_owner, zone: target_zone, .. }
                                     if *target_owner == owner && *target_zone == zone
@@ -1099,6 +1099,7 @@ impl Game {
                     }
                     ResolutionRef::Decision(Decision::SelectObjects {
                         from,
+                        candidates,
                         selected,
                         min,
                         walk,
@@ -1124,21 +1125,35 @@ impl Game {
                         // satisfying its predicate in every sampled world.
                         // A slotted pick fills one of its slots, so a resampled
                         // card must still match at least one.
-                        match (from.as_ref().map(SelectionDomain::selection), slots) {
-                            (Some(source), Some(slots)) => {
+                        let Some(domain) = from else { continue };
+                        for source in domain.sources() {
+                            if let Some(slots) = slots {
                                 let mut source = source.clone();
                                 source.predicate = CardPredicate {
                                     any_of: slots.to_vec(),
                                     ..CardPredicate::default()
                                 };
                                 retain(Some(&source), selected);
+                            } else {
+                                retain(Some(source), selected);
                             }
-                            (source, _) => retain(source, selected),
                         }
-                        if let Some(source) = from.as_ref().and_then(SelectionDomain::whole_zone) {
+                        for source in domain.whole_zones() {
+                            // Public candidates already satisfy part of the shared quota.
+                            let other = if domain.whole_zones().len() == 1 {
+                                0
+                            } else {
+                                candidates
+                                    .iter()
+                                    .filter(|&&object| {
+                                        self.state.zones.zone_of(object) != Some(source.zone)
+                                            || self.state[object].owner != source.owner
+                                    })
+                                    .count()
+                            };
                             minimums.push(SelectionMinimum {
-                                source: source.as_ref().clone(),
-                                min: *min,
+                                source: source.clone(),
+                                min: min.saturating_sub(other),
                                 hidden: hidden_from(self, source, viewer)
                                     && !self.inspects_zone(viewer, source.owner, source.zone),
                             });
@@ -1853,21 +1868,26 @@ impl Game {
                         .collect()
                 };
                 match from.as_ref() {
-                    Some(SelectionDomain::Zone(source))
-                        if hidden_from(self, source, rebinding.commitments.viewer)
-                            && self
-                                .state
-                                .zones
-                                .zone_objects(source.zone, source.owner)
-                                .iter()
-                                .any(|object| !rebinding.commitments.pins(*object)) =>
+                    Some(domain)
+                        if domain.whole_zones().iter().any(|source| {
+                            hidden_from(self, source, rebinding.commitments.viewer)
+                                && self
+                                    .state
+                                    .zones
+                                    .zone_objects(source.zone, source.owner)
+                                    .iter()
+                                    .any(|object| !rebinding.commitments.pins(*object))
+                        }) =>
                     {
-                        *pool = self
-                            .selection_zone_objects(source.owner, source.zone)
-                            .into_iter()
+                        *pool = domain
+                            .whole_zones()
+                            .iter()
+                            .flat_map(|source| {
+                                self.selection_zone_objects(source.owner, source.zone)
+                            })
                             .filter(|&object| self.state.card_of(object).is_some())
                             .collect();
-                        *candidates = eligible(pool, source);
+                        *candidates = eligible(pool, &domain.whole_zones()[0]);
                     }
                     Some(
                         SelectionDomain::LibraryTop(source) | SelectionDomain::LibraryPool(source),

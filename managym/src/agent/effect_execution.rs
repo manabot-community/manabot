@@ -2406,7 +2406,15 @@ fn project_frame(
         out.field(field::REMAINING_INSTRUCTIONS, &effect.queue);
         out.summary(|| format!("After this choice: {}", effect.queue.note()));
     }
-    out.objects(field::SELECTED, &effect.selected);
+    if effect.selected_revealed
+        || effect
+            .selected_from
+            .as_ref()
+            .is_none_or(|source| source.zone != crate::state::zone::ZoneType::Library)
+        || game.shares_information(out.visible.viewer, effect.controller)
+    {
+        out.objects(field::SELECTED, &effect.selected);
+    }
     out.objects(field::MOVED, &effect.moved);
     for departure in effect.moved_from.iter() {
         if let Some(lki) = out.visible.game.object_lki(departure.object) {
@@ -2617,7 +2625,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     out.field(field::MAXIMUM_TOTAL_POWER, &limit);
                 }
             }
-            out.objects(field::SELECTED_SO_FAR, selected);
+            if !game.hides_search_picks(visible.viewer, decision) {
+                out.objects(field::SELECTED_SO_FAR, selected);
+            }
             out.field_with_note(field::SELECTION_LIMITS, &(min, max), || {
                 format!("at least {min}, at most {max}")
             });

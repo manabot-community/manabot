@@ -1199,6 +1199,9 @@ pub enum SelectionDomain {
     /// nested pick among them). Resampling re-reads which qualify.
     #[serde(rename = "library_pool")]
     LibraryPool(Arc<ZoneSelection>),
+    /// One quota across several whole zones (CR 701.23).
+    #[serde(rename = "zones")]
+    Zones(Arc<[ZoneSelection]>),
     /// A search re-reads the whole zone. Its bare selection is the form
     /// recorded in existing state digests.
     #[serde(untagged)]
@@ -1206,19 +1209,38 @@ pub enum SelectionDomain {
 }
 
 impl SelectionDomain {
-    pub fn selection(&self) -> &ZoneSelection {
+    pub fn sources(&self) -> &[ZoneSelection] {
         match self {
-            Self::Zone(selection) | Self::LibraryTop(selection) | Self::LibraryPool(selection) => {
-                selection
+            Self::Zone(source) | Self::LibraryTop(source) | Self::LibraryPool(source) => {
+                std::slice::from_ref(source)
             }
+            Self::Zones(zones) => zones,
         }
     }
 
-    /// The selection when it spans its whole zone.
-    pub fn whole_zone(&self) -> Option<&Arc<ZoneSelection>> {
+    pub fn whole_zones(&self) -> &[ZoneSelection] {
         match self {
-            Self::Zone(selection) => Some(selection),
-            Self::LibraryTop(_) | Self::LibraryPool(_) => None,
+            Self::LibraryTop(_) | Self::LibraryPool(_) => &[],
+            _ => self.sources(),
+        }
+    }
+
+    pub fn library_zone(&self) -> Option<&ZoneSelection> {
+        self.whole_zones()
+            .iter()
+            .find(|s| s.zone == ZoneType::Library)
+    }
+
+    // A completed search retains the predicate of its hidden source.
+    fn retained_zone(&self) -> Option<Arc<ZoneSelection>> {
+        match self {
+            Self::Zone(source) => Some(Arc::clone(source)),
+            Self::Zones(zones) => self
+                .library_zone()
+                .or_else(|| zones.first())
+                .cloned()
+                .map(Arc::new),
+            _ => None,
         }
     }
 }
@@ -1720,9 +1742,14 @@ impl Decision {
             Self::SearchNamed { player, owner, .. } if player == owner => Some(*player),
             Self::SelectObjects {
                 player,
-                from: Some(SelectionDomain::Zone(source)),
+                from: Some(domain),
                 ..
-            } if source.owner == *player && source.zone == ZoneType::Library => Some(*player),
+            } if domain
+                .library_zone()
+                .is_some_and(|source| source.owner == *player) =>
+            {
+                Some(*player)
+            }
             _ => None,
         }
     }
@@ -6570,7 +6597,7 @@ impl Game {
             }
             effects
         };
-        let from = from.as_ref().and_then(SelectionDomain::whole_zone).cloned();
+        let from = from.as_ref().and_then(SelectionDomain::retained_zone);
         frame.select_scope(selected, unselected, from, effects);
         frame.selected_library_top = library_top;
         self.run_frame(frame);
