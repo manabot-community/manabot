@@ -266,3 +266,146 @@ fn bragos_favor_reduces_overload_and_kicker_but_preserves_colored_mana() {
     assert!(spell.announced_costs.was_kicked());
     assert_eq!(spell.spent.total(), 4);
 }
+
+use crate::support::{
+    game::{five_color_setup, force_new_card_in_hand, Scenario},
+    inspect::{card_of, now, zone_of},
+    play::{cast, cast_card, resolve_top, select_card},
+};
+use managym::{
+    agent::action::Action,
+    flow::event::GameEvent,
+    state::{
+        game_object::{ObjectId, Target},
+        player::ManaPayment,
+    },
+};
+
+const JUDGMENT: &str = "Council's Judgment";
+const URENI: &str = "Ureni, the Song Unending";
+
+fn judgment_position() -> Scenario {
+    let mut s = five_color_setup(&[
+        JUDGMENT,
+        URENI,
+        "Sol Ring",
+        "Gray Ogre",
+        "Ephemerate",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Island");
+    for seat in 0..2 {
+        force_new_card_in_hand(&mut s, seat, "Lightning Bolt");
+    }
+    s
+}
+
+fn assert_ballot(s: &Scenario, player: PlayerId, objects: &[ObjectId]) {
+    let space = s.action_space();
+    assert_eq!(space.player, Some(player));
+    assert_eq!(space.actions.len(), objects.len());
+    for &object in objects {
+        assert!(space
+            .actions
+            .contains(&Action::SelectCard { player, object }));
+    }
+}
+
+// CR 701.38, 702.16b, 117.2e. Both seats have an instant available outside resolution.
+#[test]
+fn councils_judgment_public_vote_exiles_protected_winner_and_any_tie() {
+    for split in [false, true] {
+        let mut s = judgment_position();
+        let dragon = s.force_permanent_on_battlefield(1, URENI);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let candidates @ [dragon, ring] = [card_of(&s, dragon), card_of(&s, ring)];
+        let spell = cast(&mut s, JUDGMENT);
+        resolve_top(&mut s);
+        assert_ballot(&s, PlayerId(0), &candidates);
+        select_card(&mut s, dragon);
+        assert_ballot(&s, PlayerId(1), &candidates);
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let context = s.game().decision_context(viewer).unwrap();
+            assert_eq!(context.actor, 1);
+            assert!(context
+                .recent_facts
+                .contains(&format!("Seat 1 voted for {URENI}.")));
+        }
+        s.assert_exact_restore(|s| {
+            select_card(s, if split { ring } else { dragon });
+            assert_eq!(zone_of(s, dragon), Some(ZoneType::Exile));
+            assert_eq!(
+                zone_of(s, ring),
+                Some(if split {
+                    ZoneType::Exile
+                } else {
+                    ZoneType::Battlefield
+                })
+            );
+            assert_eq!(zone_of(s, spell), Some(ZoneType::Graveyard));
+        });
+    }
+}
+
+// CR 400.7, 608.2h. Ephemerate returns a different object before voting begins.
+#[test]
+fn councils_judgment_votes_on_returned_object_after_response() {
+    let mut s = judgment_position();
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let original = card_of(&s, ogre);
+    let response = force_new_card_in_hand(&mut s, 1, "Ephemerate");
+    cast(&mut s, JUDGMENT);
+    s.pass_priority();
+    cast_card(&mut s, response);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    let returned = now(&s, original);
+    assert_ne!(original, returned);
+    assert!(!s
+        .drain_events()
+        .iter()
+        .any(|e| matches!(e, GameEvent::Voted { .. })));
+    resolve_top(&mut s);
+    for player in [PlayerId(0), PlayerId(1)] {
+        assert_ballot(&s, player, &[returned]);
+        select_card(&mut s, returned);
+    }
+    assert_eq!(zone_of(&s, returned), Some(ZoneType::Exile));
+}
+
+#[test]
+fn councils_judgment_skips_forced_votes_but_records_both() {
+    let mut s = judgment_position();
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring = card_of(&s, ring);
+    s.game_mut().skip_trivial = true;
+    cast(&mut s, JUDGMENT);
+    resolve_top(&mut s);
+    let votes: Vec<_> = s
+        .drain_events()
+        .into_iter()
+        .filter_map(|e| match e {
+            GameEvent::Voted { player, object } => Some((player, object)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(votes, [(PlayerId(0), ring), (PlayerId(1), ring)]);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Exile));
+}
+
+#[test]
+fn councils_judgment_without_candidates_exiles_nothing() {
+    let mut s = judgment_position();
+    let spell = cast(&mut s, JUDGMENT);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    assert!(!s
+        .drain_events()
+        .iter()
+        .any(|e| matches!(e, GameEvent::Voted { .. })));
+    for seat in 0..2 {
+        s.assert_zone_size(seat, ZoneType::Exile, 0);
+    }
+}
