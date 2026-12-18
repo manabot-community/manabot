@@ -921,7 +921,7 @@ fn wasteland_taps_for_colorless_and_stays() {
     use managym::state::mana::Mana;
     let mut s = five_color_unfunded_setup(&["Wasteland"]);
     s.allow_priority_floats();
-    let wasteland = s.force_permanent_on_battlefield(0, "Wasteland");
+    let _wasteland = s.force_permanent_on_battlefield(0, "Wasteland");
     s.set_player_mana_pool(0, "");
     s.game_mut().scenario_refresh_priority().unwrap();
     {

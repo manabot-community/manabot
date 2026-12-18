@@ -418,6 +418,42 @@ fn mox_diamond_declined_under_rest_in_peace_is_exiled() {
     assert_eq!(zone_of(&s, now(&s, land)), Some(ZoneType::Hand));
 }
 
+/// CR 614.12, 707.9: a Phyrexian Metamorph copying Mox Diamond enters as the
+/// Diamond, so the copy's own replacement asks for a land discard and
+/// otherwise goes to the graveyard.
+#[test]
+fn metamorph_copying_mox_diamond_discards_a_land_or_goes_to_the_graveyard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, permanent_of},
+        play::{choose, pay_rest, resolve_top},
+    };
+    use managym::agent::action::Action;
+
+    for accept in [true, false] {
+        let mut s = five_color_setup(&["Mox Diamond", "Phyrexian Metamorph", "Mountain"]);
+        let diamond = s.force_permanent_on_battlefield(0, "Mox Diamond");
+        let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+        let copy = cast(&mut s, "Phyrexian Metamorph");
+        spend_colorless(&mut s);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(diamond)));
+        if accept {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == land),
+            );
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(permanent_of(&s, copy).is_some(), accept);
+        let gone = if accept { land } else { copy };
+        assert_eq!(zone_of(&s, now(&s, gone)), Some(ZoneType::Graveyard));
+    }
+}
+
 /// CR 614.6: an artifact-enters watcher triggers when Mox Diamond enters, not
 /// when it is declined; the Diamond taps for each of the five colors.
 #[test]
