@@ -4106,3 +4106,60 @@ fn landscape_cycling_rejects_generic_mana_and_works_on_the_opponents_turn() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     s.assert_zone_size(0, ZoneType::Hand, hand);
 }
+
+/// CR 603.1, 608.2b: Witch Enchanter destroys target artifact or enchantment
+/// an opponent controls, and cannot target its controller's own.
+#[test]
+fn witch_enchanter_destroys_only_an_opponents_artifact_or_enchantment() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Witch Enchanter", "Mox Diamond", "Burgeoning"]);
+    let mine = s.force_permanent_on_battlefield(0, "Mox Diamond");
+    let theirs = s.force_permanent_on_battlefield(1, "Mox Diamond");
+    let ench = s.force_permanent_on_battlefield(1, "Burgeoning");
+    let (theirs_card, ench_card) = (card_of(&s, theirs), card_of(&s, ench));
+    enter_until_target(&mut s, "Witch Enchanter");
+    assert!(!s.choose_target(Target::Permanent(mine)), "own artifact is illegal");
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ench_card), Some(ZoneType::Battlefield));
+    assert!(s.game().state.permanents[mine].is_some());
+}
+
+/// CR 712.12, 614.12: Witch-Blessed Meadow's land face enters untapped for 3
+/// life, tapped otherwise, and is forced tapped when 3 life cannot be paid.
+#[test]
+fn witch_blessed_meadow_pays_three_life_or_enters_tapped() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{permanent_of, tapped},
+        play::choose,
+    };
+    use managym::agent::action::Action;
+
+    for paid in [false, true] {
+        let mut s = five_color_setup(&["Witch Enchanter"]);
+        let card = move_to_hand(&mut s, "Witch Enchanter");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == card),
+        );
+        choose(&mut s, |a| {
+            if paid {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        let meadow = permanent_of(&s, card).unwrap();
+        assert_eq!(s.game().characteristics(meadow).name, "Witch-Blessed Meadow");
+        assert_eq!(tapped(&s, meadow), !paid);
+        s.assert_life(0, if paid { 17 } else { 20 });
+    }
+}

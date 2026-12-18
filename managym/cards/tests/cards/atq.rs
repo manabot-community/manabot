@@ -192,3 +192,20 @@ fn the_rack_enters_choosing_an_opponent_and_still_damages_after_leaving() {
     );
     s.assert_life(1, life - 3);
 }
+
+/// CR 106.6, 601.2h: Mishra's Workshop's three colorless mana pays only for
+/// artifact spells: it funds an artifact spell, not a creature spell.
+#[test]
+fn mishras_workshop_pays_only_for_artifact_spells() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::castable,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Mishra's Workshop", "Pentad Prism", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Mishra's Workshop");
+    let prism = force_new_card_in_hand(&mut s, 0, "Pentad Prism");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(castable(&mut s, prism), "an artifact spell is payable");
+    assert!(!castable(&mut s, ogre), "a creature spell is not");
+}
