@@ -3014,6 +3014,28 @@ impl Game {
         }
     }
 
+    fn selection_zones(
+        &self,
+        selector: &ObjectSelector,
+        frame: &EffectFrame,
+    ) -> smallvec::SmallVec<[(PlayerId, ZoneType); 2]> {
+        let members = match selector {
+            ObjectSelector::Union(members) => members.as_slice(),
+            _ => std::slice::from_ref(selector),
+        };
+        let mut zones = smallvec::SmallVec::new();
+        for member in members {
+            let Some(zone) = self.selection_zone(member, frame) else {
+                // A union with outside-game cards has its own search rules.
+                return smallvec::SmallVec::new();
+            };
+            if !zones.contains(&zone) {
+                zones.push(zone);
+            }
+        }
+        zones
+    }
+
     /// The library a top-of-library selector reads: the controller's own for
     /// `LibraryTop`, the one resolved player's for `LibraryTopOf`.
     fn library_top_owner(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<PlayerId> {
@@ -3039,11 +3061,7 @@ impl Game {
             self.state.zones.zone_of(*object) == Some(ZoneType::Library)
                 && self.state[*object].owner == chooser
         };
-        let searches_zone = matches!(
-            from,
-            ObjectSelector::Zone(_) | ObjectSelector::ZoneOf { .. }
-        );
-        if searches_zone || pool.is_empty() || !pool.iter().all(in_library) {
+        if pool.is_empty() || !pool.iter().all(in_library) {
             return None;
         }
         if pool
@@ -3746,6 +3764,7 @@ impl Game {
                 } else if *who == PlayerSelector::You {
                     EventBinding::Moved {
                         holder: None,
+                        reordered: Vec::new(),
                         linked: None,
                         shuffle: false,
                         library_end: None,
@@ -3937,13 +3956,19 @@ impl Game {
                     }
                     events.push(self.zone_move_proposal(object, *to, entry));
                 }
-                let order =
-                    library_end.and_then(|end| self.reorder_library_cards(reordered, end, frame));
+                let order = match library_end {
+                    Some(LibraryEnd::Top | LibraryEnd::Bottom) if !events.is_empty() => None,
+                    Some(end) => {
+                        self.reorder_library_cards(std::mem::take(&mut reordered), &[], *end, frame)
+                    }
+                    None => None,
+                };
                 frame.batch = Some(
                     self.event_batch(
                         EventBinding::Moved {
                             holder: (*linked == Some(LinkedExile::UntilOpponentBecomesMonarch))
                                 .then(|| frame.effect_controller()),
+                            reordered,
                             linked: linked.and_then(|linked| {
                                 self.linked_ability_source(frame)
                                     .map(|source| (source, linked))
@@ -4380,14 +4405,15 @@ impl Game {
                 // a transient token there is not a candidate. Other selectors
                 // name objects: "create a token, then attach this to it" selects
                 // the token through `CreatedThisWay`.
-                let cards_only = matches!(
-                    from,
-                    ObjectSelector::Zone(_)
-                        | ObjectSelector::ZoneOf { .. }
-                        | ObjectSelector::CardsThisWay
-                        | ObjectSelector::LibraryTop(_)
-                        | ObjectSelector::LibraryTopOf { .. }
-                );
+                let zones = self.selection_zones(from, frame);
+                let searches_library = zones.iter().any(|(_, zone)| *zone == ZoneType::Library);
+                let cards_only = !zones.is_empty()
+                    || matches!(
+                        from,
+                        ObjectSelector::CardsThisWay
+                            | ObjectSelector::LibraryTop(_)
+                            | ObjectSelector::LibraryTopOf { .. }
+                    );
                 let outside_pool = if outside || searches_both {
                     self.outside_game_candidates(frame.controller, &predicate, Asker::Frame(frame))
                 } else {
@@ -4400,8 +4426,8 @@ impl Game {
                 };
                 // Choosing from another player's hand is looking at it; a
                 // random pick looks at nothing.
-                if let Some((owner, ZoneType::Hand)) = self.selection_zone(from, frame) {
-                    if !*random && owner != frame.controller {
+                for &(owner, zone) in &zones {
+                    if zone == ZoneType::Hand && !*random && owner != frame.controller {
                         self.remember_hand(owner);
                     }
                 }
@@ -4507,11 +4533,7 @@ impl Game {
                 };
                 let can_select = max > 0 && available > 0 && (!*may || available >= min);
                 let min = min.min(available);
-                if matches!(
-                    self.selection_zone(from, frame),
-                    Some((_, ZoneType::Library))
-                ) || searches_both
-                {
+                if searches_library || searches_both {
                     frame.complete_with_event(GameEvent::LibrarySearched {
                         player: frame.controller,
                     });
@@ -4533,14 +4555,17 @@ impl Game {
                     frame.select_scope(chosen, unchosen, None, effects.clone());
                     None
                 } else {
-                    let look = self.library_look(library_owner, from, &pool);
-                    let selection = |owner, zone| {
-                        Arc::new(ZoneSelection {
+                    let look = if zones.is_empty() {
+                        self.library_look(library_owner, from, &pool)
+                    } else {
+                        None
+                    };
+                    let selection =
+                        |owner, zone, predicate: Cow<'_, CardPredicate>| ZoneSelection {
                             owner,
                             zone,
                             predicate: predicate.into_owned(),
-                        })
-                    };
+                        };
                     Some(Decision::SelectObjects {
                         origin: match from {
                             ObjectSelector::OutsideGame => {
@@ -4550,13 +4575,7 @@ impl Game {
                             ObjectSelector::CardsThisWay => {
                                 super::decision::SelectionOrigin::Milled
                             }
-                            ObjectSelector::Zone(ZoneType::Library)
-                            | ObjectSelector::ZoneOf {
-                                zone: ZoneType::Library,
-                                ..
-                            }
-                            | ObjectSelector::LibraryTop(_)
-                            | ObjectSelector::LibraryTopOf { .. } => {
+                            _ if searches_library || library_top => {
                                 super::decision::SelectionOrigin::Library
                             }
                             ObjectSelector::Zone(ZoneType::Hand) => {
@@ -4565,19 +4584,23 @@ impl Game {
                             _ => super::decision::SelectionOrigin::Other,
                         },
                         player: frame.controller,
-                        from: if library_top {
-                            Some(SelectionDomain::LibraryTop(selection(
-                                library_owner,
-                                ZoneType::Library,
-                            )))
-                        } else if look.is_some() {
-                            Some(SelectionDomain::LibraryPool(selection(
-                                frame.controller,
-                                ZoneType::Library,
-                            )))
-                        } else {
-                            self.selection_zone(from, frame)
-                                .map(|(owner, zone)| SelectionDomain::Zone(selection(owner, zone)))
+                        from: match zones.as_slice() {
+                            [] if library_top => Some(SelectionDomain::LibraryTop(Arc::new(
+                                selection(library_owner, ZoneType::Library, predicate),
+                            ))),
+                            [] if look.is_some() => Some(SelectionDomain::LibraryPool(Arc::new(
+                                selection(frame.controller, ZoneType::Library, predicate),
+                            ))),
+                            [] => None,
+                            &[(owner, zone)] => Some(SelectionDomain::Zone(Arc::new(selection(
+                                owner, zone, predicate,
+                            )))),
+                            zones => Some(SelectionDomain::Zones(
+                                zones
+                                    .iter()
+                                    .map(|&(owner, zone)| selection(owner, zone, predicate.clone()))
+                                    .collect(),
+                            )),
                         },
                         pool,
                         look,
@@ -4871,6 +4894,7 @@ impl Game {
                 frame.batch = Some(self.event_batch(
                     EventBinding::Moved {
                         holder: None,
+                        reordered: Vec::new(),
                         linked: None,
                         shuffle: false,
                         library_end: None,
@@ -5618,7 +5642,7 @@ impl Game {
                     .filter(|&object| self.state.zones.contains(object, ZoneType::Library, owner))
                     .collect();
                 self.shuffle_library_excluding(owner, &placed);
-                self.reorder_library_cards(placed, *end, frame)
+                self.reorder_library_cards(placed, &[], *end, frame)
             }
             Effect::Counter { what, exile_if, to } => {
                 let by = frame.source();

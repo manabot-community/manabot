@@ -1188,8 +1188,7 @@ pub enum LibraryLook {
     Revealed,
 }
 
-/// The zone a card selection draws from and the predicate its candidates
-/// were read with.
+/// The sources of a card selection and their shared candidate predicate.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SelectionDomain {
     /// A privately inspected prefix. Resampling only re-reads its pool.
@@ -1199,6 +1198,9 @@ pub enum SelectionDomain {
     /// nested pick among them). Resampling re-reads which qualify.
     #[serde(rename = "library_pool")]
     LibraryPool(Arc<ZoneSelection>),
+    /// One quota across several whole zones (CR 701.23).
+    #[serde(rename = "zones")]
+    Zones(Arc<[ZoneSelection]>),
     /// A search re-reads the whole zone. Its bare selection is the form
     /// recorded in existing state digests.
     #[serde(untagged)]
@@ -1206,19 +1208,51 @@ pub enum SelectionDomain {
 }
 
 impl SelectionDomain {
-    pub fn selection(&self) -> &ZoneSelection {
+    pub fn sources(&self) -> &[ZoneSelection] {
         match self {
-            Self::Zone(selection) | Self::LibraryTop(selection) | Self::LibraryPool(selection) => {
-                selection
+            Self::Zone(source) | Self::LibraryTop(source) | Self::LibraryPool(source) => {
+                std::slice::from_ref(source)
             }
+            Self::Zones(zones) => zones,
         }
     }
 
-    /// The selection when it spans its whole zone.
-    pub fn whole_zone(&self) -> Option<&Arc<ZoneSelection>> {
+    pub fn whole_zones(&self) -> &[ZoneSelection] {
         match self {
-            Self::Zone(selection) => Some(selection),
-            Self::LibraryTop(_) | Self::LibraryPool(_) => None,
+            Self::LibraryTop(_) | Self::LibraryPool(_) => &[],
+            _ => self.sources(),
+        }
+    }
+
+    pub(crate) fn predicate(&self) -> &CardPredicate {
+        &self.sources()[0].predicate
+    }
+
+    pub(crate) fn whole_zone_objects<'a>(
+        &'a self,
+        game: &'a Game,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        self.whole_zones()
+            .iter()
+            .flat_map(|source| game.selection_zone_objects(source.owner, source.zone))
+    }
+
+    pub fn library_zone(&self) -> Option<&ZoneSelection> {
+        self.whole_zones()
+            .iter()
+            .find(|s| s.zone == ZoneType::Library)
+    }
+
+    // A completed search retains the predicate of its hidden source.
+    fn retained_zone(&self) -> Option<Arc<ZoneSelection>> {
+        match self {
+            Self::Zone(source) => Some(Arc::clone(source)),
+            Self::Zones(zones) => self
+                .library_zone()
+                .or_else(|| zones.first())
+                .cloned()
+                .map(Arc::new),
+            _ => None,
         }
     }
 }
@@ -1720,9 +1754,14 @@ impl Decision {
             Self::SearchNamed { player, owner, .. } if player == owner => Some(*player),
             Self::SelectObjects {
                 player,
-                from: Some(SelectionDomain::Zone(source)),
+                from: Some(domain),
                 ..
-            } if source.owner == *player && source.zone == ZoneType::Library => Some(*player),
+            } if domain
+                .library_zone()
+                .is_some_and(|source| source.owner == *player) =>
+            {
+                Some(*player)
+            }
             _ => None,
         }
     }
@@ -2679,7 +2718,17 @@ impl Game {
                         return Ok(());
                     }
                     BatchProgress::Complete { results, followups } => {
-                        let discarded = batch.discards_into_library(&results);
+                        let (end, mut arrivals) = batch.library_placement(&results);
+                        let in_library = |object: &ObjectId| {
+                            self.state.zones.zone_of(*object) == Some(ZoneType::Library)
+                        };
+                        arrivals.retain(in_library);
+                        let reordered = batch
+                            .reordered()
+                            .iter()
+                            .copied()
+                            .filter(in_library)
+                            .collect();
                         self.bind_event_results(&mut frame, batch, &results);
                         self.refresh_visible_cards();
                         // Cards returning as a linked exile ends are the
@@ -2696,16 +2745,12 @@ impl Game {
                         if self.is_game_over() {
                             return Ok(());
                         }
-                        // CR 401.4: cards discarded onto one library together
-                        // are ordered by their owner.
-                        if discarded.len() > 1 {
-                            if let Some(decision) =
-                                self.reorder_library_cards(discarded, LibraryEnd::Top, &frame)
-                            {
-                                *self.state.suspended_decision_mut() =
-                                    Some(SuspendedResolution { frame, decision });
-                                return Ok(());
-                            }
+                        if let Some(decision) =
+                            self.reorder_library_cards(reordered, &arrivals, end, &frame)
+                        {
+                            *self.state.suspended_decision_mut() =
+                                Some(SuspendedResolution { frame, decision });
+                            return Ok(());
                         }
                         if frame.batch.is_some() {
                             continue;
@@ -2918,6 +2963,7 @@ impl Game {
                         let land = self.state.object_of(card);
                         if self.state.zones.zone_of(land) == Some(ZoneType::Battlefield) {
                             self.emit_trigger_event(GameEvent::LandPlayed {
+                                nth_this_turn: self.state.turn.lands_played,
                                 player: frame.controller,
                                 land,
                                 from,
@@ -5512,6 +5558,7 @@ impl Game {
                 suspended.frame.batch = Some(self.discard_batch(
                     EventBinding::Moved {
                         holder: None,
+                        reordered: Vec::new(),
                         linked: None,
                         shuffle: false,
                         library_end: None,
@@ -5722,6 +5769,7 @@ impl Game {
                 suspended.frame.batch = Some(self.event_batch(
                     EventBinding::Moved {
                         holder: None,
+                        reordered: Vec::new(),
                         linked: None,
                         shuffle: false,
                         library_end: None,
@@ -6388,13 +6436,22 @@ impl Game {
     pub(crate) fn reorder_library_cards(
         &mut self,
         objects: Vec<ObjectId>,
+        arrivals: &[ObjectId],
         end: LibraryEnd,
         frame: &EffectFrame,
     ) -> Option<Decision> {
+        // A lone arrival was already placed by its zone change.
+        if objects.is_empty() && arrivals.len() < 2 {
+            return None;
+        }
         let mut order = None;
-        for (owner, mut objects) in self.by_library_owner(objects) {
+        for (owner, mut objects) in
+            self.by_library_owner(objects.into_iter().chain(arrivals.iter().copied()))
+        {
             match (end, objects.len()) {
+                (_, 1) if arrivals.contains(&objects[0]) => continue,
                 (LibraryEnd::Top | LibraryEnd::Bottom, count) if count > 1 && order.is_none() => {
+                    self.conceal_library_positions(owner, &objects);
                     order = Some(Decision::OrderLibrary {
                         player: owner,
                         object_ids: objects,
@@ -6555,7 +6612,7 @@ impl Game {
             }
             effects
         };
-        let from = from.as_ref().and_then(SelectionDomain::whole_zone).cloned();
+        let from = from.as_ref().and_then(SelectionDomain::retained_zone);
         frame.select_scope(selected, unselected, from, effects);
         frame.selected_library_top = library_top;
         self.run_frame(frame);
@@ -6661,7 +6718,15 @@ impl Game {
                     .into_id();
             }
         }
-        self.forget_public_library_prefix(player, objects.len());
+        if self
+            .library_from_top(player)
+            .take(objects.len())
+            .all(|object| objects.contains(&object))
+        {
+            self.forget_public_library_prefix(player, objects.len());
+        } else {
+            self.forget_library_order(player);
+        }
         for object in objects.iter().rev() {
             self.state.reposition_library(player, *object, usize::MAX);
         }
@@ -8625,6 +8690,7 @@ mod event_result_tests {
             let discarded = results[1].arrivals().next().unwrap();
             batch.binding = EventBinding::Moved {
                 holder: None,
+                reordered: Vec::new(),
                 linked: None,
                 shuffle: false,
                 library_end: None,

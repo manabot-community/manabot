@@ -3140,6 +3140,36 @@ fn choose_observed_target(env: &mut Env, id: i32) {
 }
 
 #[test]
+fn fastbond_replays_the_second_land_command_and_pending_damage() {
+    let (mut env, player) = replayable_announcement(&[("Forest", 39), ("Fastbond", 1)]);
+    env.edit_game_state([ready_permanent(player, "Fastbond")])
+        .unwrap();
+    execute_offer(&mut env, |offer| offer.verb == DecisionVerb::PlayLand);
+    let mut restored = cold_restore(&env);
+    let frame = env.semantic_decision_frame().unwrap();
+    let land = frame
+        .offers
+        .iter()
+        .find(|offer| offer.verb == DecisionVerb::PlayLand)
+        .unwrap();
+    let command = offer_command(&frame, land);
+    env.execute_semantic_command(&command).unwrap();
+    restored.execute_semantic_command(&command).unwrap();
+    assert_eq!(
+        env.state_digest().unwrap(),
+        restored.state_digest().unwrap()
+    );
+    let mut pending = cold_restore(&restored);
+    for game in [&mut env, &mut pending] {
+        for _ in 0..2 {
+            execute_offer(game, |offer| offer.verb == DecisionVerb::PassPriority);
+        }
+        assert_eq!(game.decision_observation().unwrap().agent.life, 19);
+    }
+    assert_eq!(env.state_digest().unwrap(), pending.state_digest().unwrap());
+}
+
+#[test]
 fn diaochan_replays_object_bound_commands_across_the_chooser_switch() {
     use crate::flow::{game::PendingChoice, state_edit::GameStateEdit};
 

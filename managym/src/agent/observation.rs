@@ -3,7 +3,7 @@ pub use permanent::{CharacteristicsData, PermanentData};
 
 use crate::cards::names::NameOption;
 use crate::fast_hash::FastHashMap;
-use crate::flow::decision::{SelectionDomain, SelectionOrigin};
+use crate::flow::decision::SelectionOrigin;
 use crate::permanent_details::projected_activations;
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
@@ -848,7 +848,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 113] = [
+pub const MODIFICATION_NAMES: [&str; 114] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -962,6 +962,7 @@ pub const MODIFICATION_NAMES: [&str; 113] = [
     "SourcesDamageCantBePrevented",
     "OpponentEffectsCantCauseDiscard",
     "OpponentEffectsCantCauseSacrifice",
+    "UnlimitedLandPlays",
 ];
 
 impl ContinuousEffectData {
@@ -1188,6 +1189,7 @@ impl ContinuousEffectData {
             | Modification::LoseAllAbilities
             | Modification::Saddled
             | Modification::AdditionalLandPlay
+            | Modification::UnlimitedLandPlays
             | Modification::NextCreatureCastFlash
             | Modification::NextSpellFree(_)
             | Modification::NextSpellHasStorm(_)
@@ -4694,9 +4696,8 @@ pub(crate) fn visit_visible_cards(
                     })
                     .collect(),
                 Decision::SelectObjects {
-                    from: Some(SelectionDomain::Zone(source)),
-                    ..
-                } => game.selection_zone_objects(source.owner, source.zone),
+                    from: Some(domain), ..
+                } if !domain.whole_zones().is_empty() => domain.whole_zone_objects(game).collect(),
                 // A search of the library and outside the game (CR 400.11)
                 // pools both; the library cards in it are as visible to the
                 // chooser as in a library-only search.

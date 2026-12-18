@@ -595,12 +595,15 @@ shuffle clears positional order as usual.
 A card whose printing is public as it enters
 a hidden zone likewise keeps that knowledge at its destination: bouncing a
 face-up creature or a manifested permanent (CR 708.9) to hand increments its
-owner's `known_hand` minimum by one, and putting it into a library records its
-placed position in `known_library`. A shuffle or an unspecified private reorder
-forgets the affected order while `known_decklist` retains any revealed printing.
-Public and private maps independently retain ten
-positions: eight nearest the top and two nearest the bottom among known facts.
-The owner reads their union, so private retention cannot erase a public fact.
+owner's `known_hand` minimum by one. A single public card entering a library
+keeps its known position. When the owner orders several cards together
+(CR 401.4), clear their public and opponent-known positions before opening
+`OrderLibrary`. Only the owner learns the final order. As with a shuffle,
+`known_decklist` retains revealed printings.
+
+Public and private maps each retain ten known positions, eight nearest the
+top and two nearest the bottom. The owner reads their union, so private
+retention cannot erase a public fact.
 
 Curator of Destinies lets its controller look at the top five cards and
 assign each one to a pile. Either pile can be empty. When the split is
@@ -1347,6 +1350,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   current cast and `"nth"` (CR 108.2, 601.1a). [Prosper, Tome-Bound](../managym/cards/data/afc.json)
   combines this restriction with `PlaysLand` in `AnyOf` so either kind of card
   played from exile creates a Treasure and a cast copy creates none.
+  For `PlaysLand.min_nth`, see [Land-play allowances](#land-play-allowances).
 
   `SpellTargetFilter::TargetsMatching` reads every announced target on
   the cast event and accepts a matching player or permanent. Danitha, Sword
@@ -2199,6 +2203,23 @@ row. Likewise, `TriggerCondition::ActiveIf` and
 `Effect::Modal` maps to `Effect::ChooseOne`, `TriggerProgram::Modes` and
 `Effect::TriggerModes` map to `Program::Modes`, and `PlayerSelector::Owner`
 maps to `EntersUnder::Owner`. [Token renames](../managym/src/cards/token_renames.rs)
+
+### Multi-zone search and library ordering
+
+In `SelectCards`, use a `Union` of `Zone` or `ZoneOf` selectors for one search
+with a shared quota (CR 701.23). A union containing `OutsideGame` follows
+the separate library and outside-game rules.
+
+[Doomsday](../managym/cards/data/wth.json) searches the library and graveyard
+for five cards. If fewer remain, the player takes all of them (CR 608.2).
+`Unselected` covers the rest of both zones. Even an empty search emits one
+`LibrarySearched` event and proceeds to the life loss.
+
+For a move to the top or bottom of a library, finish zone changes before
+ordering the surviving arrivals together with cards already in the library.
+The owner orders two or more cards privately (CR 401.4). This also covers
+[Stillness in Motion](../managym/cards/data/tdm.json), where every card
+comes from the graveyard.
 
 ### Conditions
 
@@ -3683,6 +3704,26 @@ a finite limit by −3, and Proft's Eidetic Memory makes it unlimited. A later
 setting establishes a new finite limit. The engine clamps the final finite
 result at zero.
 
+### Land-play allowances
+
+Use `PlayerHas` for a permanent's static grant or `ApplyContinuous` on players
+for a temporary grant. Each `AdditionalLandPlay` adds one to the normal limit
+of one land per turn. `UnlimitedLandPlays` removes the limit while it applies.
+Compare **all** plays this turn with the current limit (CR 305.2a–b). If you
+lose Fastbond while keeping Exploration, you can still play a second land if
+you've played one, but you can't play a third if you've played two.
+
+Timing, turn ownership and zone permissions still apply (CR 305.1, 305.3).
+Putting a land onto the battlefield, blinking it or creating a land token
+neither counts as a play nor triggers `PlaysLand` (CR 305.4).
+
+[Fastbond](../managym/cards/data/lea.json) pairs `UnlimitedLandPlays` with
+`{"when": "PlaysLand", "who": "You", "min_nth": 2}`. The optional minimum
+matches the second and every later play, including plays allowed by other
+effects. The play number is fixed at the event (CR 603.4). Removing Fastbond
+in response leaves its trigger on the stack to deal 1 preventable damage
+using last known information (CR 113.7a).
+
 ### Layer 6 keyword timestamps
 
 `Game::characteristics` applies Layer 6 keyword grants, removals and ability
@@ -4767,7 +4808,7 @@ its kind there; such a token can't return to the battlefield (CR 111.8), exile
 grants skip it, and `flow/sba.rs` removes it by its kind. A selection that
 reads a zone or the cards milled or discarded this way (`Effect::SelectObjects`,
 authored in card JSON as `"SelectCards"`,
-over `Zone`, `ZoneOf`, `LibraryTop`, `LibraryTopOf`, or `CardsThisWay`) offers
+over `Zone`, `ZoneOf`, a `Union` of zone selectors, `LibraryTop`, `LibraryTopOf`, or `CardsThisWay`) offers
 cards alone; a selection over other objects, such as the token an effect just
 created (`CreatedThisWay`), still offers that token.
 
@@ -5270,6 +5311,13 @@ The opponent's split shows the revealed lands and how many still go to
 the graveyard. The first pick stays revealed and marked until the split
 commits. Then the chosen lands go to the graveyard and the unchosen lands
 enter tapped.
+
+In a [multi-zone search](#multi-zone-search-and-library-ordering), the policy
+graph records each zone, one edge per owner and one remaining quota. During
+a library and graveyard search, even graveyard picks stay private.
+Opposition Agent controls the entire search and grants play permission for
+the cards it exiles from either zone. Cards exiled by Doomsday's
+`Unselected` instruction receive no such permission.
 
 When Yuyan Archers enters, the graph shows that the chooser is selecting from
 their own hand. Each offered card carries the discard and draw instructions.

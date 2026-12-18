@@ -12,7 +12,7 @@ from typing import Any, Literal
 import pytest
 
 from manabot.env.match import Match
-from manabot.policy.rows import PackedInputs
+from manabot.policy.rows import PackedInputs, PolicySpace
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.semantic.text_observation import (
     _OBLIGATIONS,
@@ -82,6 +82,7 @@ def test_every_native_decision_code_has_a_label() -> None:
         ("CantGainLife", "can't gain life"),
         ("DamageCantBePrevented", "damage can't be prevented"),
         ("AdditionalLandPlay", "may play an additional land each turn"),
+        ("UnlimitedLandPlays", "may play any number of lands each turn"),
         ("Suspected", "suspected (menace, can't block)"),
         ("NothingCanBeCountered", "spells and abilities can't be countered"),
         (
@@ -6099,6 +6100,56 @@ def test_deflecting_palm_source_choice_and_shield_reach_text() -> None:
     submit_response(env, asked, pick.reference)
     shielded = _advance_quietly(env, lambda d: "Effect 1:" in d.text)
     assert "The next time Mountain would deal damage to that player" in shielded.text
+
+
+def test_doomsday_keeps_search_and_order_private_in_both_policy_layouts() -> None:
+    from manabot.verify.modal_spells import choose
+
+    env = priority_root(("Dark Ritual", "Doomsday"), ("Swamp",))
+    for spell in ("Dark Ritual", "Doomsday"):
+        _choose(env, f"({spell})")
+        resolve(env)
+
+    def compare_picks(root: managym.Env, ritual_index: int) -> managym.Env:
+        decision = capture_text_decision(root)
+        left = _replay_text_choice(root, decision.actions[ritual_index].reference)
+        right = root.clone_env()
+        choose(right, "(Swamp)")
+        assert left.semantic_observation_json(1) == right.semantic_observation_json(1)
+        for frames in (False, True):
+            space = PolicySpace(card_frames=frames, complete_offers=True)
+            actor = space.encode(left)
+            assert actor.action_counts[0] == left.action_count()
+            assert actor.tables() != space.encode(right).tables()
+            hidden = [
+                _policy_input(branch, viewer=1, card_frames=frames)
+                for branch in (left, right)
+            ]
+            assert all(not offer_edges(graph) for graph in hidden)
+            assert (
+                PackedInputs.from_inputs([hidden[0]]).handle.tables()
+                == PackedInputs.from_inputs([hidden[1]]).handle.tables()
+            )
+        return left
+
+    own = env.observation_for_player(0)
+    [ritual] = [
+        card.id for card in own.agent_cards if card.zone == managym.ZoneEnum.GRAVEYARD
+    ]
+    buried = next(
+        i for i, offer in enumerate(own.action_space.actions) if ritual in offer.focus
+    )
+    env = compare_picks(env, buried)
+    for _ in range(4):
+        choose(env, "Select Swamp")
+    order = capture_text_decision(env)
+    assert len(order.actions) == 5
+    [arrived] = [
+        i
+        for i, action in enumerate(order.actions)
+        if "(Dark Ritual)" in action.description
+    ]
+    compare_picks(env, arrived)
 
 
 def test_opposition_agent_search_and_exile_permission_reach_policy_and_text() -> None:

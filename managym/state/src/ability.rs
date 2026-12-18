@@ -1069,6 +1069,9 @@ pub enum TriggerCondition {
     /// is "that player".
     PlaysLand {
         who: Actor,
+        /// Minimum one-based play number this turn, fixed when the land is played (CR 603.4).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_nth: Option<u32>,
         predicate: CardPredicate,
         /// The zone the land was played from ("a land from exile").
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1454,6 +1457,7 @@ impl TriggerCondition {
     pub fn plays_land(who: Actor, predicate: CardPredicate) -> Self {
         TriggerCondition::PlaysLand {
             who,
+            min_nth: None,
             predicate,
             played_from: None,
             outside_hand: false,

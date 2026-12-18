@@ -1,5 +1,35 @@
 [
   {
+    "key": "wth.doomsday",
+    "scryfall_id": "5b3c6d87-9383-450b-bba5-33435b6b0d08",
+    "name": "Doomsday",
+    "mana_cost": "{B}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Union": [{"Zone": "Library"}, {"Zone": "Graveyard"}]},
+        "min": 5,
+        "max": 5,
+        "effects": [
+          {"effect": "Move", "what": "Unselected", "to": "Exile"},
+          {"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"}
+        ]
+      },
+      {
+        "effect": "LoseLife",
+        "player": "You",
+        "amount": {
+          "value": "Arithmetic",
+          "op": "DivUp",
+          "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+          "right": 2
+        }
+      }
+    ],
+    "text_box": "Search your library and graveyard for five cards and exile the rest. Put the chosen cards on top of your library in any order. You lose half your life, rounded up."
+  },
+  {
     "key": "wth.fervor",
     "scryfall_id": "b4df70ea-2b6b-4e25-a564-655989ef16fa",
     "name": "Fervor",

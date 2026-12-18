@@ -749,6 +749,7 @@ impl ExecutionNote for EventBinding {
             EventBinding::CountersMoved => "the counters moved".into(),
             EventBinding::Moved {
                 holder,
+                reordered: _,
                 linked,
                 shuffle,
                 library_end,

@@ -414,6 +414,7 @@ impl BoardArithmeticProfile {
             | NothingCanBeCountered
             | EachCreatureAttacksAndAvoidsController
             | AdditionalLandPlay
+            | UnlimitedLandPlays
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
             | SpellCost(_)

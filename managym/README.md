@@ -1835,8 +1835,12 @@ move `Selected` and `Unselected` cards to their printed destinations.
 the remainder back in the library. Scattered Thoughts puts it in the graveyard.
 
 When several cards go to the top or bottom of the same library in a chosen
-order, `OrderLibrary` asks the owner for the first card to draw, then the next.
-`BottomRandom` shuffles the cards onto the bottom. Bottom ordering exposes the
+order — from the library, from another zone (such as Stillness in Motion from
+the graveyard), or from a mix of zones (such as Doomsday) — `OrderLibrary` asks
+the owner for the first card to draw, then the next (CR 401.4). Public library
+positions for those placed cards clear before `OrderLibrary` opens while
+`known_decklist` retains any public-zone printings, so opponent observations and
+sampled worlds reveal no rank. `BottomRandom` shuffles the cards onto the bottom. Bottom ordering exposes the
 remaining inspected cards to the chooser. Surveil uses the same decision for
 cards kept on top and keeps the chosen prefix private. The obligation codes
 are 27 for top order and 23 for bottom order. For top order, the mode gives
@@ -1930,9 +1934,14 @@ ordinary `MillCards`, `If`, `SelectObjects` (`"SelectCards"`), `DiscardCards`,
 An unrestricted `Effect::search_for_card` requires a choice while the library
 contains cards. Rune-Scarred Demon uses an unrevealed move into hand. Micromancer
 reveals the chosen card, which gives both viewers knowledge of it in hand.
-`ObjectSelector::Zone` records source-zone/predicate provenance; both hidden-world
-materializers refresh unknown selected subsets throughout saved callers and child
-scopes, preserving cardinality and exact viewer-known choices. Restricted partial
+`ObjectSelector::Zone`, `ZoneOf`, and pure-zone `Union` selectors (such as
+Doomsday's library and graveyard search) record source-zone/predicate provenance
+(`SelectionDomain::Zone` for one zone, `SelectionDomain::Zones` serialized under
+`"zones"` for two or more distinct zones). Picks remain private from viewers who
+cannot inspect every searched zone, and both hidden-world materializers refresh
+unknown hidden-zone subsets throughout saved callers and child scopes while
+accounting for public-zone matches and preserving cardinality and exact
+viewer-known choices. Restricted partial
 selections exclude incompatible count worlds. Foretold assignments use the same
 subset constraints: exact weights count only compatible ordered fills, and the
 materializer samples that conditional measure. Commitments are captured before
@@ -1954,7 +1963,10 @@ The controller can still inspect the printing in the sampled world. Restoring
 the original snapshot restores the actual printing.
 
 `Effect::Move.library_end` states top/bottom placement without a shuffle; its
-placement commits before linked returns can pause. `put_in_library` authors that
+placement commits before linked returns can pause. Pure in-library moves order
+immediately; moves that bring cards in from other zones defer CR 401.4
+`OrderLibrary` until the `EventBatch` completes so surviving arrivals and
+in-library cards share one ordering decision per owner. `put_in_library` authors that
 operation, and `ShuffleLibrary` can follow after all child work. Ordinary `move_to`
 retains shuffle-into-library behavior. Search instructions that shuffle and put a
 selected card at a library end (CR 701.24b — `Cruel Tutor`, `Campus Guide`,

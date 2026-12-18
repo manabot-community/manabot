@@ -1292,10 +1292,14 @@ impl Game {
                 ),
                 Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::Library,
-                    selected, ..
+                    selected,
+                    from,
+                    ..
                 } => (
                     "private_search",
-                    if selected.is_empty() {
+                    if selected.is_empty() && from.as_ref().is_some_and(|d| d.whole_zones().len() > 1) {
+                        "Choose an eligible card from the searched zones or find nothing when offered."
+                    } else if selected.is_empty() {
                         "Choose an eligible card from the library or find nothing when offered."
                     } else {
                         "Choose another eligible card or finish searching when offered."

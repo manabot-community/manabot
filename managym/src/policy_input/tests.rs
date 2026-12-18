@@ -9282,3 +9282,75 @@ fn monarch_and_source_less_draw_are_public_in_both_layouts() {
         assert_eq!(view.opponent.monarch, viewer != active);
     }
 }
+
+#[test]
+fn fastbond_projects_the_next_land_play_in_both_payment_modes() {
+    let me = PlayerId(0);
+    let pack = default_content_pack();
+    let id = pack.definition_id("Fastbond").unwrap();
+    let printed = definition_tokens_unchecked(pack.definition(id).unwrap(), pack).unwrap();
+    assert!(printed.contains(&variant("Modification::UnlimitedLandPlays")));
+    assert!(printed.contains(&variant("TriggerCondition::PlaysLand")));
+    assert!(printed
+        .windows(2)
+        .any(|pair| pair == [field("min_nth"), (TokenKind::Integer as u16, 2)]));
+
+    let [manual, auto] = [ManaPayment::Manual, ManaPayment::Auto].map(|payment| {
+        let mut game = priority_fixture(&["Fastbond", "Forest", "Mountain"]);
+        game.mana_payment[0] = payment;
+        game.scenario_force_battlefield(me, "Fastbond", true).unwrap();
+        let first = hand_card(&mut game, me, "Forest");
+        let second = hand_card(&mut game, me, "Mountain");
+        let hidden = game.state[second].definition_id;
+        game.refresh_priority_actions(me);
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::PlayLand {object,..} if *object == first),
+        );
+        for frames in [false, true] {
+            let input = admitted_input(&game, frames);
+            assert!(input.nodes.iter().any(|n| n.definition == Some(id.0)));
+            assert!(input.nodes.iter().any(|n| matches!(&n.data, NodeData::Player(p) if p.is_viewer == 1 && p.lands_played_this_turn == 1)));
+            let actions = &game.action_space().unwrap().actions;
+            let lands: Vec<_> = offers(&input)
+                .filter_map(|e| match actions[e.offered.unwrap()] {
+                    Action::PlayLand { object, .. } => Some(object),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(lands, [second]);
+            let opponent = project_for_player(&game, PlayerId(1), 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let mut opponent_hand = opponent.nodes.iter().filter(|n| {
+                matches!(
+                    &n.data,
+                    NodeData::Object(row)
+                        if row.zone == ZoneType::Hand as i32 + 1 && row.viewer_owns == 0
+                )
+            });
+            let hidden_card = opponent_hand.next().unwrap();
+            assert!(opponent_hand.next().is_none());
+            assert_eq!(hidden_card.definition, None);
+            assert_eq!(hidden_card.count, 1.0);
+            // Both seats share a cloned decklist in priority_fixture, so the opponent's
+            // own pool row may still name Mountain while the active player's hand stays hidden.
+            assert!(opponent
+                .nodes
+                .iter()
+                .filter(|n| n.definition == Some(hidden.0))
+                .all(|n| matches!(
+                    &n.data,
+                    NodeData::Object(row) if row.viewer_owns == 1 && row.zone == nodes::POOL_ZONE
+                )));
+        }
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::PlayLand {object,..} if *object == second),
+        );
+        assert_eq!(game.state.stack_objects.len(), 1);
+        game.state.deterministic_hash()
+    });
+    assert_eq!(manual, auto);
+}

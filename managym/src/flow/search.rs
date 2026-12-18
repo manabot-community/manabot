@@ -120,8 +120,7 @@ impl Game {
                                 fixed.extend(candidates);
                                 fixed.extend(selected);
                                 from.as_ref()
-                                    .and_then(SelectionDomain::whole_zone)
-                                    .filter(|s| s.zone == ZoneType::Library)
+                                    .and_then(SelectionDomain::library_zone)
                                     .map(|s| s.owner)
                             }
                             _ => None,

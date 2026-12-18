@@ -416,6 +416,7 @@ fn coarse_filter_admits_trigger_occurrences() {
     check(
         C::plays_land(who, predicate()),
         E::LandPlayed {
+            nth_this_turn: 1,
             player,
             land: mountain,
             from: Some(ZoneType::Hand),
