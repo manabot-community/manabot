@@ -4943,6 +4943,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Surveil { count } => format!("Surveil {}", value_description(triggering.targeting_only(), count)),
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
+        OpenSealedPack => "Open a sealed booster pack, reveal the cards, and put one of them into your hand".into(),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
         CounterUnlessPays { what, cost, x, exile_if, if_paid } => format!("Counter {} unless its controller pays {}{}{}{}",selector_description(triggering, what),payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_deref()), if if_paid.is_empty() { String::new() } else { format!(". If they do, {}", effects_description(if_paid)) }),
         Earthbend { count, what } => { let count = value_description(triggering.targeting_only(), count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },

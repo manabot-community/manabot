@@ -3616,12 +3616,7 @@ impl Game {
     }
 
     fn sideboard_card_key(&self, object: ObjectId) -> Option<SubjectKey> {
-        if self.state.zones.zone_of(object).is_some() || !self.state.zones.is_latest(object) {
-            return None;
-        }
-        let card = self.state.card_id(object)?;
-        let owner = self.state.cards[card].owner;
-        if !self.state.players[owner.0].sideboard.contains(&card) {
+        if !self.state.is_outside_game(object) {
             return None;
         }
         let obj = self.state.entry_object(object);

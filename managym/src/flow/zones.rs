@@ -968,7 +968,7 @@ impl Game {
         self.add_object(copy)
     }
 
-    /// Allocate a newly created token or spell copy outside every zone.
+    /// Allocate a new card, token or spell copy outside every zone.
     /// All companion stores grow here, in the same creation order.
     pub(super) fn add_object(&mut self, object: Object) -> ObjectId {
         if self.state.disclosure.is_open() {

@@ -1217,6 +1217,65 @@ impl From<CounterDestination> for CounterFate {
 }
 
 impl Game {
+    fn open_sealed_pack(&mut self, player: PlayerId) -> Option<Decision> {
+        use super::decision::LibraryLook;
+        use crate::state::{game_object::Card, player::SealedPacks};
+        const CUBE_BOOSTER_PACK_SIZE: usize = 15;
+
+        let packs = self.state.sealed_packs.as_ref()?;
+        let source = packs.source.clone();
+        let names: Vec<_> = match source.as_ref() {
+            SealedPacks::Packs { seats } => {
+                let pack = seats[player.0].get(packs.opened[player.0])?;
+                self.state.sealed_packs.as_mut()?.opened[player.0] += 1;
+                pack.iter().collect()
+            }
+            SealedPacks::Cube { pool } => rand::seq::index::sample(
+                self.state.rng_mut(),
+                pool.len(),
+                CUBE_BOOSTER_PACK_SIZE.min(pool.len()),
+            )
+            .into_iter()
+            .map(|index| &pool[index])
+            .collect(),
+        };
+        let mut pool = Vec::with_capacity(names.len());
+        for name in names {
+            let object = default_content_pack().instantiate(
+                name,
+                player,
+                self.state.id_gen_mut().next_id(),
+            )?;
+            let card = Card::of(&object);
+            let definition = card.definition;
+            let object = self.add_object(object);
+            self.state.register_pack_card(object, card);
+            pool.push(object);
+            self.emit(GameEvent::CardRevealed {
+                owner: player,
+                definition,
+            });
+        }
+        Some(Decision::SelectObjects {
+            origin: SelectionOrigin::OutsideGame,
+            player,
+            from: None,
+            candidates: pool.clone(),
+            pool,
+            look: Some(LibraryLook::Revealed),
+            selected: Vec::new(),
+            max_total_mana_value: None,
+            slots: None,
+            min: 1,
+            max: 1,
+            may: false,
+            distinct_names: false,
+            effects: vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+            if_declined: Vec::new(),
+            walk: None,
+        })
+    }
+
     /// A spell uses the characteristics of the face being cast.
     pub(super) fn face_targeting_source(
         &self,
@@ -6991,6 +7050,7 @@ impl Game {
                 }
                 None
             }
+            Effect::OpenSealedPack => self.open_sealed_pack(frame.controller),
             Effect::Learn => Some(Decision::Learn {
                 player: frame.controller,
             }),

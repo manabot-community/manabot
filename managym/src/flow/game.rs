@@ -400,9 +400,13 @@ impl GameState {
         if self.zones.is_latest(object)
             && self.card_id(object).is_some_and(|card| {
                 self.zones.object_of(card) == object
-                    && self.players[self.cards[card].owner.0]
+                    && (self.players[self.cards[card].owner.0]
                         .sideboard
                         .contains(&card)
+                        || self
+                            .sealed_packs
+                            .as_ref()
+                            .is_some_and(|packs| packs.open.contains(&card)))
             })
         {
             Ok(value)
@@ -1483,6 +1487,31 @@ impl TrackedState {
         self.state.priority.sba_done = false;
     }
 
+    pub(super) fn register_pack_card(
+        &mut self,
+        object: ObjectId,
+        card: crate::state::game_object::Card,
+    ) {
+        if let Some(packs) = self.state.sealed_packs.as_mut() {
+            packs
+                .open
+                .push(self.state.cards.insert_created(object, card));
+            self.note_write();
+        }
+    }
+
+    pub(super) fn finish_pack(&mut self) {
+        if let Some(packs) = self
+            .state
+            .sealed_packs
+            .as_mut()
+            .filter(|packs| !packs.open.is_empty())
+        {
+            packs.open.clear();
+            self.note_write();
+        }
+    }
+
     pub(crate) fn rng_mut(&mut self) -> &mut ChaCha8Rng {
         // The independent mana solver has no random transitions.
         self.note_debug_write();
@@ -2523,7 +2552,7 @@ impl TrackedState {
 
     // Zone changes feed the derivations that read the zones they touch.
 
-    /// Append an unzoned token or spell copy. Layer inputs change when it enters a zone.
+    /// Append an unzoned object. Layer inputs change when it enters a zone.
     pub(super) fn allocate_unzoned_object(
         &mut self,
         object: crate::state::game_object::Object,
@@ -2548,7 +2577,22 @@ impl TrackedState {
     ) -> Transition {
         let object = appearance.id();
         let from_zone = self.state.zones.zone_of(object);
-        if object.slot() >= self.state.cards.len() {
+        if let Some(card) = self
+            .state
+            .sealed_packs
+            .as_ref()
+            .filter(|_| from_zone.is_none())
+            .and_then(|packs| {
+                self.state
+                    .card_id(object)
+                    .filter(|card| packs.open.contains(card))
+            })
+        {
+            let owner = self.state.cards[card].owner;
+            let deck = &mut self.state.players[owner.0].deck;
+            *deck = deck.iter().copied().chain([card]).collect();
+        }
+        if object.slot() >= self.state.cards.initial_len() {
             self.transients_checked = false;
         }
         if from_zone == Some(ZoneType::Library) {

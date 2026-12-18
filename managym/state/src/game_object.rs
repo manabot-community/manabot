@@ -1,6 +1,6 @@
 //! Runtime objects, checked card ids, and exact identities across zone changes.
 //!
-//! `CardVec` owns the immutable physical-card roster; `ObjectVec` owns runtime
+//! `CardVec` owns the physical-card roster; `ObjectVec` owns runtime
 //! rows. `ObjectId` names one appearance. `PublicId` joins observations and
 //! orders timestamps.
 
@@ -281,28 +281,50 @@ impl Card {
     }
 }
 
-/// Flat physical-card roster, frozen after setup and shared by every clone
-/// of the game (search clones it per node). Tokens and copies belong solely
-/// to the object store.
+/// Setup cards occupy consecutive object slots. Later cards can have tokens
+/// and copies between them, so only those cards need a sparse index.
 #[derive(Clone, Debug, Default)]
-pub struct CardVec(Arc<[Card]>);
+pub struct CardVec {
+    initial: Arc<Vec<Card>>,
+    extra: Option<Arc<BTreeMap<CardId, Card>>>,
+}
 
 impl CardVec {
     pub fn new(cards: Vec<Card>) -> Self {
-        Self(cards.into())
+        Self {
+            initial: cards.into(),
+            extra: None,
+        }
+    }
+
+    pub fn initial_len(&self) -> usize {
+        self.initial.len()
+    }
+
+    pub fn insert_created(&mut self, object: ObjectId, card: Card) -> CardId {
+        let id = CardId::from_index(object.slot());
+        Arc::make_mut(self.extra.get_or_insert_with(Arc::default)).insert(id, card);
+        id
     }
 
     /// A private world's physical roster follows its assigned printings.
     pub fn assign_printing(&mut self, card: CardId, definition: CardDefId) {
-        Arc::make_mut(&mut self.0)[card.index()].definition = definition;
+        if card.index() < self.initial.len() {
+            Arc::make_mut(&mut self.initial)[card.index()].definition = definition;
+        } else {
+            Arc::make_mut(self.extra.as_mut().unwrap())
+                .get_mut(&card)
+                .unwrap()
+                .definition = definition;
+        }
     }
 
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.initial.len() + self.extra.as_ref().map_or(0, |cards| cards.len())
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.len() == 0
     }
 }
 
@@ -311,7 +333,9 @@ impl std::ops::Index<CardId> for CardVec {
 
     #[inline]
     fn index(&self, card: CardId) -> &Card {
-        &self.0[card.index()]
+        self.initial
+            .get(card.index())
+            .unwrap_or_else(|| &self.extra.as_ref().unwrap()[&card])
     }
 }
 
