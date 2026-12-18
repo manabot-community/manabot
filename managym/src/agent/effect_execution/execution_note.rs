@@ -648,6 +648,9 @@ impl ExecutionNote for CostComponent {
                 color.note(),
                 predicate.note()
             ),
+            Self::CollectEvidence { min_value, value } => {
+                format!("collect evidence {min_value} ({value} mana value so far)")
+            }
             Self::ExileFromGraveyardCardTypes {
                 predicate,
                 min_types,

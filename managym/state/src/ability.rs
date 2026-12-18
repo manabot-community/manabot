@@ -3568,6 +3568,10 @@ pub enum PaymentCost {
     },
     /// Opponent gains life as a cost (CR 119.7).
     OpponentGainsLife(u32),
+    /// "Collect evidence N" (CR 701.59a): exile cards from your graveyard
+    /// with total mana value N or greater, chosen one at a time; the payer
+    /// may add more once N is reached. All are exiled together.
+    CollectEvidence(u16),
 }
 
 impl PaymentCost {
@@ -3613,7 +3617,8 @@ impl PaymentCost {
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
-            | Self::ExileFromGraveyardCardTypes { .. } => false,
+            | Self::ExileFromGraveyardCardTypes { .. }
+            | Self::CollectEvidence(_) => false,
         }
     }
 
@@ -3791,6 +3796,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
+            | Self::CollectEvidence(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
             | Self::AnyOf(_)
@@ -3819,6 +3825,27 @@ impl PaymentCost {
                 .iter()
                 .filter_map(Self::mana)
                 .reduce(|a, b| a.plus(&b)),
+        }
+    }
+
+    /// The parts of this cost other than mana, or `None` when it is all mana
+    /// (an alternative cost's non-mana payment).
+    pub fn without_mana(&self) -> Option<Self> {
+        match self {
+            Self::Mana(_) => None,
+            Self::All(parts) => {
+                let mut rest: Vec<Self> = parts
+                    .iter()
+                    .filter(|part| part.mana().is_none())
+                    .cloned()
+                    .collect();
+                match rest.len() {
+                    0 => None,
+                    1 => rest.pop(),
+                    _ => Some(Self::All(rest)),
+                }
+            }
+            other => other.mana().is_none().then(|| other.clone()),
         }
     }
 
@@ -7234,7 +7261,8 @@ impl PaymentCost {
             | Self::DiscardX
             | Self::SacrificePower { .. }
             | Self::ExileFromGraveyardSymbols { .. }
-            | Self::ExileFromGraveyardCardTypes { .. } => false,
+            | Self::ExileFromGraveyardCardTypes { .. }
+            | Self::CollectEvidence(_) => false,
         }
     }
 
@@ -7280,7 +7308,8 @@ impl PaymentCost {
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
-            | Self::ExileFromGraveyardCardTypes { .. } => false,
+            | Self::ExileFromGraveyardCardTypes { .. }
+            | Self::CollectEvidence(_) => false,
         }
     }
 }

@@ -3,7 +3,7 @@
 use super::*;
 use crate::flow::history_reads::PlayerHistoryFact;
 use crate::flow::interchangeable::Representatives;
-use crate::flow::payment::{GraveyardExile, LifePayment, TapPayment};
+use crate::flow::payment::{GraveyardExile, GraveyardExileNeed, LifePayment, TapPayment};
 use crate::state::payment::Toward;
 use crate::state::predicate::GraveyardArrival;
 use std::borrow::Cow;
@@ -840,8 +840,16 @@ impl CoupledSearch<'_, '_> {
             if sacrifices_self {
                 let object = &game.state[source.object];
                 if object.is_card() && object.owner == player {
-                    // A melded permanent separates into two cards in the graveyard.
-                    potential += 2;
+                    match &need.need {
+                        GraveyardExileNeed::Count { .. } => {
+                            // A melded permanent separates into two cards in the graveyard.
+                            potential += 2;
+                        }
+                        // A physical card's graveyard mana value can differ from its
+                        // battlefield value (meld, copy, face-down), so let each
+                        // simulated end state's `graveyard_holds` decide exactly.
+                        GraveyardExileNeed::Evidence { .. } => return true,
+                    }
                 }
             }
         }
