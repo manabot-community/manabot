@@ -1327,7 +1327,9 @@ impl PaymentResources {
     }
 
     fn remove_counters(&mut self, source: usize, kind: CounterKind, amount: u16) {
-        let at = self.removed.partition_point(|&(s, k, _)| (s, k) < (source, kind));
+        let at = self
+            .removed
+            .partition_point(|&(s, k, _)| (s, k) < (source, kind));
         match self.removed.get_mut(at) {
             Some((s, k, total)) if (*s, *k) == (source, kind) => *total += u32::from(amount),
             _ => self.removed.insert(at, (source, kind, u32::from(amount))),
@@ -2964,7 +2966,8 @@ impl PaymentModel<'_> {
                             next.resources.use_ability(index, ability_index);
                         }
                         if let Some(cost) = &ability.counter_cost {
-                            next.resources.remove_counters(index, cost.kind, cost.amount);
+                            next.resources
+                                .remove_counters(index, cost.kind, cost.amount);
                         }
                         if let Some(mut path) = self.witness(next, policy, visited) {
                             path.insert(0, ability.kind.step(source.permanent));

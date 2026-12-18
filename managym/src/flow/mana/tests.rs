@@ -8,13 +8,13 @@ use super::{
     PaymentSearchState, PaymentStep, SourcePolicy, Taps,
 };
 use crate::cards::content_pack::ContentPack;
+use crate::state::permanent::CounterKind;
 use crate::state::{
     ability::PaymentCost,
     game_object::{ObjectId, PermanentId},
     mana::{Mana, ManaCost, ManaRestriction, ManaTypeSet, SpendEffect, SpendingContext},
     payment::How,
 };
-use crate::state::permanent::CounterKind;
 use std::sync::Arc;
 
 /// `cost` with `split` of its generic that any artifact or creature may tap
@@ -702,9 +702,18 @@ fn counter_cost_ability_is_not_a_bare_tap_and_bounds_uses_by_counters() {
 
 #[test]
 fn counter_cost_witness_spends_each_counter_once() {
-    for (counters, cost, payable) in [(1, "W", true), (1, "WW", false), (2, "WW", true), (2, "WWW", false)] {
+    for (counters, cost, payable) in [
+        (1, "W", true),
+        (1, "WW", false),
+        (2, "WW", true),
+        (2, "WWW", false),
+    ] {
         let model = counter_source(vec![counter_ability(CounterKind::Charge, 1, counters)]);
-        assert_eq!(counter_payable(&model, cost), payable, "{counters} counters for {cost}");
+        assert_eq!(
+            counter_payable(&model, cost),
+            payable,
+            "{counters} counters for {cost}"
+        );
     }
 }
 
