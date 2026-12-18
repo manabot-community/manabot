@@ -332,6 +332,11 @@ impl Game {
         // An unreplaced proposal advances the step at commit. A skip leaves
         // cleanup in place for the next proposal.
         let next = self.state.turn.peek_next_turn();
+        if let Some(timestamp) = self.sourceless_turn_skip(next) {
+            self.spend_turn_skip_record(next, timestamp);
+            self.commit_skipped_turn();
+            return None;
+        }
         let mut frame = EffectFrame::new(next.player, Vec::new());
         frame.batch = Some(self.event_batch(EventBinding::None, [ProposedEvent::BeginTurn(next)]));
         frame.completion = FrameCompletion::Continue;

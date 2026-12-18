@@ -2798,7 +2798,9 @@ and ability skip effects wrap the same `ReplacementEffect::Skip` in
 }
 ```
 
-After cleanup and expiring player control end, a tapped Time Vault offers its
+Tapping Time Vault to activate its ability queues an extra turn on resolution.
+Unless another turn is added above it, that extra turn is the first one you
+can skip. After cleanup and expiring player control end, a tapped Vault offers its
 controller a choice before each ordinary or extra turn (`ProposedEvent::BeginTurn`).
 Declining starts the turn with the Vault tapped. Accepting skips the turn
 without advancing turn counters, running `ExtraTurn.during`, or starting

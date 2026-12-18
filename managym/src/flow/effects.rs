@@ -585,6 +585,23 @@ impl Game {
             .sum()
     }
 
+    /// Records without an object cannot identify a replacement choice. Apply
+    /// the narrower skip first so a general skip survives an extra turn.
+    pub(super) fn sourceless_turn_skip(&self, next: NextTurn) -> Option<Timestamp> {
+        let find = |what| {
+            self.state.effects.iter().find_map(|record| {
+                (record.source_object.is_none() && held_skip(record, next.player, what))
+                    .then_some(record.timestamp)
+            })
+        };
+        if next.extra {
+            if let Some(timestamp) = find(Skipped::ExtraTurn) {
+                return Some(timestamp);
+            }
+        }
+        find(Skipped::Turn)
+    }
+
     pub(super) fn spend_turn_skip_record(&mut self, next: NextTurn, timestamp: Timestamp) {
         // A single resolution can give both players records with the same timestamp.
         self.state.effects.retain(|record| {
