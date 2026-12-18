@@ -2144,6 +2144,22 @@ impl PyPermanent {
         self.data.counters_put_this_turn = value;
     }
     #[getter]
+    fn targeted_this_turn(&self) -> bool {
+        self.data.targeted_this_turn
+    }
+    #[setter]
+    fn set_targeted_this_turn(&mut self, value: bool) {
+        self.data.targeted_this_turn = value;
+    }
+    #[getter]
+    fn opponent_targeted_this_turn(&self) -> bool {
+        self.data.opponent_targeted_this_turn
+    }
+    #[setter]
+    fn set_opponent_targeted_this_turn(&mut self, value: bool) {
+        self.data.opponent_targeted_this_turn = value;
+    }
+    #[getter]
     fn opponent_counters_put_this_turn(&self) -> Vec<String> {
         self.data.opponent_counters_put_this_turn.clone()
     }

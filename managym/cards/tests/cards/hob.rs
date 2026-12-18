@@ -11401,6 +11401,7 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
                     players: None,
                     spells: false,
                     abilities_only: false,
+                    first_this_turn: false,
                 }),
                 max: 1,
             },

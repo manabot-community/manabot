@@ -1,8 +1,8 @@
 //! Manifest Dread's private library choice and viewer-specific battlefield projection.
 use crate::support::{
-    game::{five_color_setup, move_to_hand, pin_top},
+    game::{five_color_setup, five_color_unfunded_setup, move_to_hand, pin_top},
     inspect::{counters_of, permanent_of},
-    play::{cast_card, choose, pay_rest, resolve_top, settle},
+    play::{cast_card, castable, choose, pay_rest, resolve_top, settle},
 };
 use managym::{
     agent::{action::Action, observation::Observation},
@@ -2217,4 +2217,240 @@ fn a_manifested_double_faced_card_turns_up_as_its_front_face() {
     assert!(!s.game().state[object].is_face_down());
     assert_eq!(s.game().state[object].name, "Jace, Vryn's Prodigy");
     let _ = permanent_named(&s, "Jace, Vryn's Prodigy");
+}
+
+mod chainsaw {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, permanent_named},
+        play::{cast, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, permanent::CounterKind, player::ManaPayment},
+    };
+
+    const NAME: &str = "Chainsaw";
+
+    /// The Equipment's enters trigger takes up to one creature: 3 damage kills
+    /// a Gray Ogre, and the resulting death puts a rev counter on it.
+    #[test]
+    fn enters_with_three_damage_and_counts_the_death() {
+        let mut s = five_color_setup(&[NAME, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, NAME);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let saw = permanent_named(&s, NAME);
+        assert_eq!(counters_of(&s, saw, CounterKind::Rev), 1);
+    }
+
+    /// "Up to one" may be declined even with a legal creature present: the
+    /// Ogre survives and no rev counter is added.
+    #[test]
+    fn enters_trigger_may_decline_its_target() {
+        use crate::support::play::choose;
+        use managym::agent::action::Action;
+        let mut s = five_color_setup(&[NAME, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, NAME);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert!(s.game().state.permanents[ogre].is_some(), "the Ogre lives");
+        let saw = permanent_named(&s, NAME);
+        assert_eq!(counters_of(&s, saw, CounterKind::Rev), 0);
+    }
+
+    /// A rev counter put on Chainsaw while it is already equipped raises the
+    /// bearer's power immediately.
+    #[test]
+    fn an_equipped_creature_gains_power_as_rev_counters_arrive() {
+        use crate::support::play::{activate, spend_colorless};
+        let mut s = five_color_setup(&["Pyroclasm", "Craw Wurm", "Gray Ogre", NAME]);
+        let saw = s.force_permanent_on_battlefield(0, NAME);
+        let bearer = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, saw, 0);
+        assert!(s.choose_target(Target::Permanent(bearer)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(bearer).pt(), (6, 4));
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Pyroclasm");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, saw, CounterKind::Rev), 1);
+        assert_eq!(s.game().characteristics(bearer).pt(), (7, 4));
+    }
+
+    /// CR 603.2c: simultaneous deaths add one rev counter, worth +1/+0.
+    #[test]
+    fn equipped_creature_gets_power_for_each_rev_counter() {
+        use crate::support::play::{activate, spend_colorless};
+        let mut s = five_color_setup(&["Pyroclasm", "Gray Ogre", NAME]);
+        let saw = s.force_permanent_on_battlefield(0, NAME);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Pyroclasm");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, saw, CounterKind::Rev), 1);
+        let bearer = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, saw, 0);
+        assert!(s.choose_target(Target::Permanent(bearer)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(bearer).pt(), (3, 2));
+    }
+}
+
+/// A Verge always taps for its first color; its second color needs a land of
+/// either named basic land type under its controller's control, dual lands
+/// with those types included and opposing lands excluded.
+#[test]
+fn verges_pay_their_second_color_only_with_a_matching_land_type() {
+    let spells = [
+        ("B", "Typhoid Rats"),
+        ("R", "Raging Goblin"),
+        ("G", "Llanowar Elves"),
+        ("W", "Savannah Lions"),
+        ("U", "Opt"),
+    ];
+    let cases = [
+        (
+            "Blazemire Verge",
+            "B",
+            "R",
+            [
+                ("Plains", false),
+                ("Forest", false),
+                ("Swamp", true),
+                ("Mountain", true),
+                ("Blood Crypt", true),
+            ],
+        ),
+        (
+            "Thornspire Verge",
+            "R",
+            "G",
+            [
+                ("Plains", false),
+                ("Swamp", false),
+                ("Mountain", true),
+                ("Forest", true),
+                ("Stomping Ground", true),
+            ],
+        ),
+        (
+            "Floodfarm Verge",
+            "W",
+            "U",
+            [
+                ("Swamp", false),
+                ("Mountain", false),
+                ("Plains", true),
+                ("Island", true),
+                ("Hallowed Fountain", true),
+            ],
+        ),
+        (
+            "Gloomlake Verge",
+            "U",
+            "B",
+            [
+                ("Plains", false),
+                ("Forest", false),
+                ("Island", true),
+                ("Swamp", true),
+                ("Watery Grave", true),
+            ],
+        ),
+        (
+            "Hushwood Verge",
+            "G",
+            "W",
+            [
+                ("Island", false),
+                ("Swamp", false),
+                ("Forest", true),
+                ("Plains", true),
+                ("Temple Garden", true),
+            ],
+        ),
+    ];
+    for (verge, first, second, lands) in cases {
+        let mut names = vec![verge];
+        names.extend(spells.map(|(_, spell)| spell));
+        names.extend(lands.iter().map(|(land, _)| *land));
+        for (land, enables) in lands.into_iter().chain([("", false)]) {
+            for owner in [0, 1] {
+                let mut s = five_color_unfunded_setup(&names);
+                s.force_permanent_on_battlefield(0, verge);
+                if !land.is_empty() {
+                    let other = s.force_permanent_on_battlefield(owner, land);
+                    s.game_mut().state.permanents[other]
+                        .as_mut()
+                        .unwrap()
+                        .tapped = true;
+                }
+                s.game_mut().scenario_refresh_priority().unwrap();
+                let expect =
+                    |color: &str| color == first || (color == second && enables && owner == 0);
+                for (color, spell) in spells {
+                    let id = move_to_hand(&mut s, spell);
+                    assert_eq!(
+                        castable(&mut s, id),
+                        expect(color),
+                        "{verge} with {land:?} of seat {owner} for {color}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Razorkin Needlehead has first strike only during its controller's turn and
+/// pings an opponent for 1 whenever that opponent draws (their draw step), but
+/// not when its own controller draws.
+#[test]
+fn razorkin_needlehead_has_first_strike_on_your_turn_and_pings_each_opponent_draw() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Razorkin Needlehead", "Mountain"]);
+    let needlehead = s.force_permanent_on_battlefield(0, "Razorkin Needlehead");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(keywords(&s, needlehead).has(Keyword::FirstStrike));
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, needlehead).has(Keyword::FirstStrike));
+    s.assert_life(1, 19);
+    s.assert_life(0, 20);
+}
+
+/// An opponent putting a card into their hand without drawing it does not
+/// trigger Razorkin Needlehead (CR 121.1).
+#[test]
+fn razorkin_needlehead_ignores_an_opponent_returning_a_card_to_hand() {
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Razorkin Needlehead", "Gray Ogre", "Unsummon"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Razorkin Needlehead");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.assert_life(1, 19);
+    let bounce = crate::support::game::force_new_card_in_hand(&mut s, 1, "Unsummon");
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    s.assert_life(1, 19);
 }

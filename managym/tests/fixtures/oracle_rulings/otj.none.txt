@@ -1,2 +1,4 @@
+otj.lavaspur_boots
+otj.nurturing_pixie
 otj.stoic_sphinx
 otj.treasure_dredger

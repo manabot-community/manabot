@@ -737,6 +737,17 @@ impl Projection<'_> {
                 }
                 self.nodes[node].programs.push(put);
             }
+            // CR 115.1: seats whose spells or abilities targeted this appearance
+            // this turn; `false` marks a seat other than its controller.
+            for seat in [perm.controller, PlayerId(1 - perm.controller.0)] {
+                if game.state.turn.targeted_by(perm.object, seat) {
+                    let mut targeted = vec![TextTerm::TargetedThisTurn.word()];
+                    if seat != perm.controller {
+                        targeted.extend(program(&false)?);
+                    }
+                    self.nodes[node].programs.push(targeted);
+                }
+            }
             if perm.entered_this_turn(game.state.turn.turn_number) {
                 self.nodes[node]
                     .programs

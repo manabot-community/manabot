@@ -2945,6 +2945,9 @@
           "opponent_counters_put_this_turn": {
             "kind": "attribute"
           },
+          "opponent_targeted_this_turn": {
+            "kind": "attribute"
+          },
           "owner_id": {
             "kind": "attribute"
           },
@@ -2973,6 +2976,9 @@
             "kind": "attribute"
           },
           "tapped_this_turn": {
+            "kind": "attribute"
+          },
+          "targeted_this_turn": {
             "kind": "attribute"
           },
           "temp_subtypes": {

@@ -3,7 +3,7 @@
 use crate::support::{
     game::five_color_setup,
     inspect::observed,
-    play::{cast, settle},
+    play::{cast, pass_until, settle, spend_colorless},
 };
 use crate::support::{
     game::{force_new_card_in_hand, plant_in_graveyard, Scenario},
@@ -1370,4 +1370,61 @@ mod deep_cavern_bat {
         select_card(s, card);
         settle(s);
     }
+}
+
+fn cast_get_lost(s: &mut Scenario, target: PermanentId) {
+    cast(s, "Get Lost");
+    spend_colorless(s);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+}
+
+/// Get Lost destroys the target, and *its* controller (not the caster)
+/// creates two Map tokens.
+#[test]
+fn get_lost_destroys_and_gives_its_controller_two_maps() {
+    use crate::support::inspect::{card_of, zone_of};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Get Lost", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm_object = card_of(&s, wurm);
+    cast_get_lost(&mut s, wurm);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, wurm_object), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(1, "Map Token").len(), 2);
+    assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
+}
+
+/// An indestructible target survives Get Lost's destroy, yet its controller
+/// still creates the two Map tokens (the sentence is not conditional on the
+/// destruction).
+#[test]
+fn get_lost_on_an_indestructible_creature_still_gives_two_maps() {
+    let mut s = five_color_setup(&["Get Lost", "Predator Ooze"]);
+    let ooze = s.force_permanent_on_battlefield(1, "Predator Ooze");
+    cast_get_lost(&mut s, ooze);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Predator Ooze").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(1, "Map Token").len(), 2);
+}
+
+/// Get Lost whose target left before resolution fizzles (CR 608.2b): nothing
+/// is destroyed and no Map token is created.
+#[test]
+fn get_lost_fizzles_and_creates_no_maps_when_its_target_is_gone() {
+    use crate::support::play::cast_card;
+
+    let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Unsummon"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    cast_get_lost(&mut s, wurm);
+    spend_colorless(&mut s);
+    let unsummon = force_new_card_in_hand(&mut s, 0, "Unsummon");
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, unsummon);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Map Token").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
 }
