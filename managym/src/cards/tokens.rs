@@ -322,48 +322,46 @@ impl TokenPath {
         }
     }
 
-    // Only static slices reach this cache. Equal strings at distinct addresses
-    // may miss, but a hit requires both addresses, both lengths and the path kind.
-    fn key(self) -> PathKey {
-        match self {
-            Self::Name(name) => (0, name, ""),
-            Self::Variant(name, variant) => (1, name, variant),
-            Self::Close(name, None) => (2, name, ""),
-            Self::Close(name, Some(variant)) => (3, name, variant),
-        }
-    }
-
     fn value(self) -> i32 {
-        const SLOTS: usize = 512;
-        thread_local! {
-            static VALUES: [Cell<Option<(PathKey, i32)>>; SLOTS] =
-                const { [const { Cell::new(None) }; SLOTS] };
-        }
         let value = match self {
             Self::Name("[") => 1_884_094_343,
             Self::Close("[", None) => 942_127_386,
             Self::Name("CardDefId") => 2_034_002_179,
             Self::Close("CardDefId", None) => 943_596_842,
-            _ => VALUES.with(|values| {
-                let key @ (tag, name, variant) = self.key();
-                let address = name.cast::<u8>() as usize
-                    ^ (variant.cast::<u8>() as usize).rotate_left(16)
-                    ^ (usize::from(tag) << 8);
-                let index = address.wrapping_mul(0x9e3779b97f4a7c15_u64 as usize)
-                    >> (usize::BITS - SLOTS.ilog2());
-                let slot = &values[index];
-                if let Some((path, value)) = slot.get() {
-                    if path == key {
-                        return value;
-                    }
-                }
-                let value = name_value(&self.spelling());
-                slot.set(Some((key, value)));
-                value
-            }),
+            Self::Name(name) => self.cached_value((0, name, "")),
+            Self::Variant(name, variant) => self.cached_value((1, name, variant)),
+            Self::Close(name, None) => self.cached_value((2, name, "")),
+            Self::Close(name, Some(variant)) => self.cached_value((3, name, variant)),
         };
         debug_assert_eq!(value, name_value(&self.spelling()));
         value
+    }
+
+    // Only static slices reach this cache. Equal strings at distinct addresses
+    // may miss, but a hit requires both addresses, both lengths and the path kind.
+    fn cached_value(self, key: PathKey) -> i32 {
+        const SLOTS: usize = 512;
+        thread_local! {
+            static VALUES: [Cell<Option<(PathKey, i32)>>; SLOTS] =
+                const { [const { Cell::new(None) }; SLOTS] };
+        }
+        let (tag, name, variant) = key;
+        let address = name.cast::<u8>() as usize
+            ^ (variant.cast::<u8>() as usize).rotate_left(16)
+            ^ (usize::from(tag) << 8);
+        let index =
+            address.wrapping_mul(0x9e3779b97f4a7c15_u64 as usize) >> (usize::BITS - SLOTS.ilog2());
+        VALUES.with(|values| {
+            let slot = &values[index];
+            match slot.get() {
+                Some((path, value)) if path == key => value,
+                _ => {
+                    let value = name_value(&self.spelling());
+                    slot.set(Some((key, value)));
+                    value
+                }
+            }
+        })
     }
 }
 

@@ -62,7 +62,7 @@ use execution_note::{
 #[cfg(test)]
 pub(crate) fn chosen_spell_modes(frame: &ContinuationFrame) -> impl Iterator<Item = usize> + '_ {
     use crate::cards::tokens::{name_value, TokenKind};
-    let label = (TokenKind::Text as u16, name_value("chosen modes"));
+    let label = (TokenKind::Text as u16, field::CHOSEN_MODES.value);
     let tokens = &frame.effect_execution;
     let list = (TokenKind::Structure as u16, name_value("["));
     tokens
@@ -493,8 +493,7 @@ impl<'a> Projection<'a> {
     /// fact opens the occurrence with a marker that separates it from the
     /// frame's captured program, which shares the fact id.
     fn field<T: Serialize + ExecutionNote>(&mut self, name: ExecutionField, value: &T) {
-        self.field_tokens(name, value);
-        self.note(|| format!("{name}: {}", value.note()));
+        self.field_with_note(name, value, || value.note());
     }
 
     /// [`Self::field`] for words the value cannot own: an anonymous tuple, or
