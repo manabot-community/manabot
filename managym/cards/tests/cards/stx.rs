@@ -2251,3 +2251,25 @@ mod rise_of_extus {
         assert!(s.game().state.stack_objects.is_empty());
     }
 }
+
+/// Witherbloom Apprentice drains one whenever its controller casts an instant
+/// or sorcery, and not for a creature spell or the opponent's spell.
+#[test]
+fn witherbloom_apprentice_drains_on_your_instants_and_sorceries() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_everything, settle_targeting_opponent},
+    };
+
+    let mut s = five_color_setup(&["Witherbloom Apprentice", "Lightning Bolt", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Witherbloom Apprentice");
+    cast(&mut s, "Gray Ogre");
+    resolve_everything(&mut s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+    cast(&mut s, "Lightning Bolt");
+    settle_targeting_opponent(&mut s);
+    resolve_everything(&mut s);
+    s.assert_life(0, 21);
+    s.assert_life(1, 16);
+}

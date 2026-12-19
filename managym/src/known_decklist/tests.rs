@@ -756,6 +756,56 @@ fn exile_returns_preserve_seen_copies_across_public_moves_and_shuffles() {
 }
 
 #[test]
+fn random_bottom_remembers_new_evidence_between_exile_returns() {
+    let mut game = game(&[("Island", 30)], &[]);
+    let mut moves = Vec::new();
+    for _ in 0..4 {
+        let top = game.library_from_top(OWNER).next().unwrap();
+        moves.push((exile_card(&mut game, top, false), ZoneType::Library));
+    }
+    let public = game.reveal_library_top(OWNER).unwrap();
+    // Until the final random ordering the first return is still public.
+    // Two new graveyard copies raise the minimum from five to seven.
+    let hand = game.state.zones.zone_objects(ZoneType::Hand, OWNER);
+    for &card in hand.iter().take(2) {
+        moves.insert(1, (card, ZoneType::Graveyard));
+    }
+    let proposal = |g: &Game, object, to, end| {
+        g.zone_move_proposal(
+            object,
+            to,
+            ZoneEntry {
+                library_end: (to == ZoneType::Library).then_some(end),
+                ..Default::default()
+            },
+        )
+    };
+    // Capture each departure separately, keeping positions until the whole
+    // group has arrived, just as the batch does before randomizing.
+    let mut single = game.clone();
+    for &(object, to) in &moves {
+        let event = proposal(&single, object, to, LibraryEnd::Bottom);
+        let batch = single.event_batch(EventBinding::None, [event]);
+        single.complete_immediate_batch(batch);
+    }
+    single.forget_library_order(OWNER);
+    let proposals = moves
+        .into_iter()
+        .map(|(object, to)| proposal(&game, object, to, LibraryEnd::BottomRandom));
+    let batch = game.event_batch(EventBinding::None, proposals);
+    game.complete_immediate_batch(batch);
+    let deck = Deck::new(counts(&[("Island", 7), ("Forest", 23)]), counts(&[]));
+    for branch in [&mut game, &mut single] {
+        branch.refresh_visible_cards();
+        assert_eq!(branch.library_from_top(OWNER).next(), Some(public));
+        let known = branch.known_decklist(VIEWER).unwrap();
+        assert_eq!(known.known_main, counts(&[("Island", 7)]));
+        let sampled = branch.hypothesize_decklist(&known, &deck, 19).unwrap();
+        assert_eq!(sampled.known_decklist(VIEWER).unwrap(), known);
+    }
+}
+
+#[test]
 fn large_exile_capture_preserves_order_and_separates_memory_from_look_permission() {
     let mut game = game(&[("Island", 30)], &[]);
     let mut frame = EffectFrame::new(OWNER, vec![]);

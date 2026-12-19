@@ -600,3 +600,30 @@ fn griselbrand_activated_at_seven_life_loses_to_the_zero_life_state_based_action
     assert_eq!(s.life(0), 0);
     assert!(s.game().is_game_over());
 }
+
+/// Zealous Conscripts steals any permanent until end of turn, untaps it and
+/// gives it haste.
+#[test]
+fn zealous_conscripts_steals_untaps_and_hastes_any_permanent() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, put_onto_battlefield},
+        play::settle,
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&["Zealous Conscripts", "Gray Ogre"]);
+    let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    enter_battlefield(&mut s, "Zealous Conscripts");
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Gray Ogre")
+        .contains(&ogre));
+    assert!(!crate::support::inspect::tapped(&s, ogre));
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Haste));
+}

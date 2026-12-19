@@ -100,3 +100,35 @@ fn najeela_warrior_token_chooses_its_own_defender() {
         Some(AttackTarget::Permanent(walker_object))
     );
 }
+
+/// Spellseeker offers an instant or sorcery with mana value 2 or less and
+/// withholds a costlier sorcery and a creature.
+#[test]
+fn spellseeker_finds_only_a_cheap_instant_or_sorcery() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{library_card, offered_cards, zone_of},
+        play::{choose_mode, select_card},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Spellseeker",
+        "Lightning Bolt",
+        "Day of Judgment",
+        "Gray Ogre",
+    ]);
+    enter_battlefield(&mut s, "Spellseeker");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    let bolt = library_card(&s, 0, "Lightning Bolt");
+    let wrath = library_card(&s, 0, "Day of Judgment");
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&bolt));
+    assert!(!offered.contains(&wrath) && !offered.contains(&ogre));
+    select_card(&mut s, bolt);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, wrath), Some(ZoneType::Library));
+}

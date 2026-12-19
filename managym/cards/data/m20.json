@@ -343,6 +343,58 @@
     "text_box": "Flying\nWhenever Drakuseth attacks, Drakuseth deals 4 damage to any target and 3 damage to each of up to two other targets."
   },
   {
+    "key": "m20.elvish_reclaimer",
+    "scryfall_id": "39c431d7-d94b-46c4-bb89-f3db56214ab4",
+    "name": "Elvish Reclaimer",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Land"}}
+        ],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"}
+            }
+          },
+          "op": "Ge",
+          "right": 3
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "This creature gets +2/+2 as long as there are three or more land cards in your graveyard.\n{2}, {T}, Sacrifice a land: Search your library for a land card, put it onto the battlefield tapped, then shuffle."
+  },
+  {
     "key": "m20.empyrean_eagle",
     "scryfall_id": "ac555709-c7cc-4c64-8a6f-8fe2bc149fcd",
     "name": "Empyrean Eagle",

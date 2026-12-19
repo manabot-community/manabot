@@ -221,6 +221,26 @@
     "text_box": "Vigilance, trample\nWhen this creature enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "snc.ledger_shredder",
+    "scryfall_id": "7ea4b5bc-18a4-45db-a56a-ab3f8bd2fb0d",
+    "name": "Ledger Shredder",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Advisor"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "nth": 2},
+          "program": [{"effect": "Connive", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever a player casts their second spell each turn, this creature connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
+  },
+  {
     "key": "snc.raffine_scheming_seer",
     "scryfall_id": "716a44b4-f6b0-4f14-a270-6442aed3251f",
     "name": "Raffine, Scheming Seer",

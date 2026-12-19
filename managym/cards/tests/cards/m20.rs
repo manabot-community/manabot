@@ -2070,3 +2070,42 @@ fn manifold_key_makes_a_creature_unblockable_before_blockers_only() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(1, 20);
 }
+
+/// Elvish Reclaimer is 3/4 only while three land cards sit in its owner's
+/// graveyard, and its ability sacrifices a land to fetch one tapped.
+#[test]
+fn elvish_reclaimer_grows_with_graveyard_lands_and_fetches_tapped() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{library_card, offered_cards, tapped},
+        play::{activate, pay_rest, resolve_everything, select_card, select_cost_cards},
+    };
+
+    let mut s = five_color_setup(&["Elvish Reclaimer"]);
+    let reclaimer = s.force_permanent_on_battlefield(0, "Elvish Reclaimer");
+    clear_summoning_sickness(&mut s, reclaimer);
+    assert_eq!(s.game().characteristics(reclaimer).pt(), (1, 2));
+    plant_in_graveyard(&mut s, 0, "Forest");
+    plant_in_graveyard(&mut s, 0, "Forest");
+    plant_in_graveyard(&mut s, 1, "Island");
+    assert_eq!(s.game().characteristics(reclaimer).pt(), (1, 2));
+    plant_in_graveyard(&mut s, 0, "Mountain");
+    assert_eq!(s.game().characteristics(reclaimer).pt(), (3, 4));
+
+    let fodder = s.force_permanent_on_battlefield(0, "Plains");
+    let fodder_object = s.game().permanent_object(fodder).unwrap();
+    let island = library_card(&s, 0, "Island");
+    activate(&mut s, reclaimer, 0);
+    pay_rest(&mut s);
+    select_cost_cards(&mut s);
+    s.advance_until(
+        |s| offered_cards(s).contains(&island),
+        "land search".to_string(),
+    );
+    select_card(&mut s, island);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanent_of(fodder_object).is_none());
+    let fetched = s.battlefield_permanents_named(0, "Island");
+    assert_eq!(fetched.len(), 1);
+    assert!(tapped(&s, fetched[0]));
+}

@@ -168,6 +168,9 @@ pub enum CounterKind {
     Level,
     /// Fading (CR 702.32a).
     Fade,
+    /// CR 122.1: no rules meaning of its own; Archfiend of the Dross counts
+    /// and removes it.
+    Oil,
     /// No rules meaning of its own; The One Ring counts it.
     Burden,
 }
@@ -249,6 +252,7 @@ impl CounterKind {
             CounterKind::Silver => "silver",
             CounterKind::Level => "level",
             CounterKind::Fade => "fade",
+            CounterKind::Oil => "oil",
             CounterKind::Burden => "burden",
         }
     }
@@ -362,6 +366,7 @@ impl CounterKind {
         CounterKind::Rev,
         CounterKind::Level,
         CounterKind::Fade,
+        CounterKind::Oil,
         CounterKind::Burden,
     ];
 }
