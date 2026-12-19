@@ -181,3 +181,7 @@ All slices use `.lf/scratch/batch.tsv` for card membership; slice names below ma
 4. **Fires of Invention wide-hand priority scan** (`Fires of Invention` + large hand + impulse-exile grants; priority offer generation): evaluates `SourceRelation::ManaValueAtMostYourLands` and free-cast alternative branches across every castable spell before the 2-spell cap is hit.
 5. **Fire Nation Occupation + Firebending attack burst** (`Fire Nation Occupation` + repeated opponent-turn casts; `DeclareAttackers`): accumulates `N` Soldier tokens with Firebending 1, each queuing a separate triggered ability on attack.
 6. **Court of Garenbrig repeated doubling** (`Court of Garenbrig` + `K` creatures across `T` upkeeps; upkeep resolution): +1/+1 counters grow as `2^T` per creature; verify saturating counter arithmetic and bounded per-creature counter updates.
+
+## Pass log
+- Pass 1 (slice-4: IsMonarch + 3 Courts) done, committed. Tests: cmr::courts::*, woc::*; catalog+observability green. Deferred to final slice-6 handoff: printings refresh (woc set mount in printings sources.rs), rulings fixtures (woc, cmr), token printing check for Spirit/Angel, clippy workspace. Note: snapshot reads with `gzip -dc` (macOS zcat fails).
+- Next: slice-3 (`CardPredicate::enchanted` + Calix), then slice-2, slice-1, slice-5, slice-6.
