@@ -3861,10 +3861,10 @@ through the same pricing, payment, and stack-receipt pipeline without aliasing
 ```
 
 ```jsonc
-// Securitron Squadron (Squad {2}, CR 702.157a)
+// Securitron Squadron (Squad {3}, CR 702.157a)
 {
   "mana_cost": "{1}{W}",
-  "additional_costs": [{"Squad": {"Mana": "{2}"}}],
+  "additional_costs": [{"Squad": {"Mana": "{3}"}}],
   "abilities": [
     {
       "Triggered": {
@@ -3882,9 +3882,9 @@ through the same pricing, payment, and stack-receipt pipeline without aliasing
 With `{4}` available, casting [Everflowing Chalice](../managym/cards/data/wwk.json)
 opens a single count choice offering `0`, `1`, and `2` kicker payments. Choosing
 `2` locks a total cost of `{4}` while keeping mana value `0` (CR 202.3); the
-artifact enters with two charge counters and taps for `{C}{C}`. With `{5}{W}`
+artifact enters with two charge counters and taps for `{C}{C}`. With `{7}{W}`
 available, casting [Securitron Squadron](../managym/cards/data/pip.json) and
-choosing Squad `2` locks `{5}{W}` (mana value `2`). When the original creature
+choosing Squad `2` locks `{7}{W}` (mana value `2`). When the original creature
 enters, its Squad trigger resolves and creates two distinct token copies
 simultaneously: each entering token and the original triggers for every token
 that entered, while the token copies themselves have no cast-payment receipt

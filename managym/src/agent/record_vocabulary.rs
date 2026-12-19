@@ -1062,12 +1062,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
 
-    use crate::state::card::AdditionalCost;
-    let payment = PaymentCost::Mana(ManaCost::default());
-    register_rules(out, &AdditionalCost::Multikicker(payment.clone()));
-    register_rules(out, &AdditionalCost::Squad(payment));
-    register_rules(out, &EffectValue::TimesKicked);
-    register_rules(out, &EffectValue::TimesSquadPaid);
     register_rules(out, &CastChoices::default());
     register_rules(
         out,

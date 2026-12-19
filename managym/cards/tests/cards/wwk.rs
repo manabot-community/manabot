@@ -1291,3 +1291,59 @@ fn stoneforge_mystic_puts_any_equipment_card_from_hand_onto_the_battlefield() {
     settle(&mut s);
     assert!(permanent_of(&s, jitte).is_some());
 }
+
+#[test]
+fn everflowing_chalice_prices_the_total_and_taps_for_each_counter() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{counters_of, permanent_named, top_spell},
+        play::tap_for_mana,
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+    const NAME: &str = "Everflowing Chalice";
+    const REDUCER: &str = "Voyager Quickwelder";
+    const TAX: &str = "Thalia, Guardian of Thraben";
+    for payment in [ManaPayment::Auto, ManaPayment::Manual] {
+        for (modifier, mana, count) in [
+            (None, 4, 0),
+            (None, 2, 1),
+            (Some(REDUCER), 3, 2),
+            (Some(TAX), 5, 2),
+        ] {
+            let mut s = five_color_unfunded_setup(&[NAME, REDUCER, TAX]);
+            s.game_mut().mana_payment[0] = payment;
+            if let Some(name) = modifier {
+                s.force_permanent_on_battlefield(0, name);
+            }
+            let card = force_new_card_in_hand(&mut s, 0, NAME);
+            s.set_player_mana_pool(0, &mana.to_string());
+            cast_card(&mut s, card);
+            let max = if mana == 2 { 1 } else { 2 };
+            assert!(s
+                .action_space()
+                .actions
+                .iter()
+                .map(|a| match a {
+                    Action::ChooseMode { mode, .. } => *mode,
+                    _ => panic!("{a:?}"),
+                })
+                .eq(0..=max));
+            choose_mode(&mut s, count);
+            let spell = top_spell(&s);
+            assert_eq!(spell.spent.total(), if count == 0 { 0 } else { mana });
+            assert_eq!(spell.announced_costs.kicker_count() as usize, count);
+            assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 0);
+            settle(&mut s);
+            let chalice = permanent_named(&s, NAME);
+            assert_eq!(counters_of(&s, chalice, CounterKind::Charge), count as i32);
+            s.allow_priority_floats();
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let before = s.game().state.players[0].mana_pool.total();
+            tap_for_mana(&mut s, chalice);
+            assert_eq!(
+                s.game().state.players[0].mana_pool.total() - before,
+                count as u16
+            );
+        }
+    }
+}
