@@ -1,5 +1,28 @@
 [
   {
+    "key": "c19.anjes_ravager",
+    "scryfall_id": "22924c44-5551-4a48-a574-dfef91a5d4d7",
+    "name": "Anje's Ravager",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Berserker"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "DiscardHand", "who": "You"}, {"effect": "DrawCards", "count": 3}]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "Restriction", "scope": "This", "kind": "AttacksEachCombat"},
+      {"Madness": "{1}{R}"}
+    ],
+    "text_box": "This creature attacks each combat if able.\nWhenever this creature attacks, discard your hand, then draw three cards.\nMadness {1}{R} (If you discard this card, discard it into exile. When you do, cast it for its madness cost or put it into your graveyard.)"
+  },
+  {
     "key": "c19.bone_miser",
     "scryfall_id": "a7fa6901-e74f-448c-9d26-99a692092512",
     "name": "Bone Miser",

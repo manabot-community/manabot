@@ -388,6 +388,31 @@
     "text_box": "When this creature enters, it deals 1 damage to any target."
   },
   {
+    "key": "m19.stitchers_supplier",
+    "scryfall_id": "2b737126-50b5-4678-91bf-197b64086fe4",
+    "name": "Stitcher's Supplier",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "MillCards", "count": 3}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "MillCards", "count": 3}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters or dies, mill three cards. (Put the top three cards of your library into your graveyard.)"
+  },
+  {
     "key": "m19.vampire_neonate",
     "scryfall_id": "167822a5-2ab5-42f5-afa4-562fe2d7501b",
     "name": "Vampire Neonate",

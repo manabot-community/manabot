@@ -187,7 +187,7 @@ fn silkguard_applies_counters_before_selecting_modified_creatures() {
 /// and an attacker is removed from combat (CR 506.4).
 #[test]
 fn swift_reconfiguration_makes_a_vehicle_and_removes_an_attacker_from_combat() {
-    use crate::support::play::{cast_card, castable, settle};
+    use crate::support::play::{cast_card, settle};
     use managym::state::card::CardType;
 
     let mut s = five_color_setup(&["Swift Reconfiguration", "Gray Ogre"]);

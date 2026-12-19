@@ -8,3 +8,4 @@ mh3.sheltering_landscape
 mh3.tranquil_landscape
 mh3.twisted_landscape
 mh3.warren_soultrader
+mh3.wight_of_the_reliquary

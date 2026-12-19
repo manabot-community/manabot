@@ -3089,9 +3089,15 @@ impl Game {
         let source_permanent = || source_id().and_then(|id| self.state.permanents[id].as_ref());
         let announced_costs = || match frame {
             Some(frame) => Some(&frame.announced_costs),
-            None => source
-                .and_then(|object| self.state.spell_entry(object))
-                .map(|entry| &entry.announced_costs),
+            None => source.and_then(|object| {
+                self.spell_on_stack(object)
+                    .map(|spell| &spell.announced_costs)
+                    .or_else(|| {
+                        self.state
+                            .spell_entry(object)
+                            .map(|entry| &entry.announced_costs)
+                    })
+            }),
         };
         let asker = frame
             .filter(|frame| frame.source().is_some())
@@ -3303,18 +3309,26 @@ impl Game {
             }
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
-                    source
-                        .and_then(|object| self.state.spell_entry(object))
-                        .and_then(|entry| entry.payment.as_ref())
-                        .is_some_and(|paid| paid.paid_toward(*toward))
+                    source.is_some_and(|object| match self.spell_on_stack(object) {
+                        Some(spell) => spell.spent.paid_toward(*toward),
+                        None => self
+                            .state
+                            .spell_entry(object)
+                            .and_then(|entry| entry.payment.as_ref())
+                            .is_some_and(|paid| paid.paid_toward(*toward)),
+                    })
                 },
                 |frame| frame.spent.paid_toward(*toward),
             ),
             Condition::CastWithKeyword(keyword) => frame.map_or_else(
                 || {
-                    source
-                        .and_then(|object| self.state.spell_entry(object))
-                        .is_some_and(|entry| entry.was_cast_with(*keyword))
+                    source.is_some_and(|object| match self.spell_on_stack(object) {
+                        Some(spell) => spell.spent.was_cast_with(*keyword),
+                        None => self
+                            .state
+                            .spell_entry(object)
+                            .is_some_and(|entry| entry.was_cast_with(*keyword)),
+                    })
                 },
                 |frame| frame.spent.was_cast_with(*keyword),
             ),
