@@ -3498,7 +3498,7 @@ def test_a_wait_for_your_next_turn_survives_a_saved_decision() -> None:
     payload["frames"].append(frame)
     managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
     assert "on their next turn" in render_decision(_redigest(payload)).text
-    frame["decision"] = 11
+    frame["decision"] = 0
     with pytest.raises(ValueError, match="invalid continuation frame relationship"):
         managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
 
