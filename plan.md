@@ -184,4 +184,5 @@ All slices use `.lf/scratch/batch.tsv` for card membership; slice names below ma
 
 ## Pass log
 - Pass 1 (slice-4: IsMonarch + 3 Courts) done, committed. Tests: cmr::courts::*, woc::*; catalog+observability green. Deferred to final slice-6 handoff: printings refresh (woc set mount in printings sources.rs), rulings fixtures (woc, cmr), token printing check for Spirit/Angel, clippy workspace. Note: snapshot reads with `gzip -dc` (macOS zcat fails).
-- Next: slice-3 (`CardPredicate::enchanted` + Calix), then slice-2, slice-1, slice-5, slice-6.
+- Pass 2 (slice-3: CardPredicate::enchanted + Calix) done, committed 89c58e51a. 4 mat::calix* tests (own/opponent Aura, Calix itself, unenchanted negative); catalog+observability green. Not yet tested: once-per-turn cap, legendary exclusion, Aura-copy attach; clippy deferred. Token vocabulary needed no edit (no cards/src/tokens.rs; predicate fields are serde-walked).
+- Next: slice-2 (Fires of Invention, SourceRelation::ManaValueAtMostYourLands), then slice-1, slice-5, slice-6.
