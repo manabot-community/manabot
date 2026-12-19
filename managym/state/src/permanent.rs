@@ -875,10 +875,13 @@ impl Permanent {
         ability: &ActivatedAbilityDefinition,
         loyalty_adjustment: i32,
     ) -> bool {
-        if let Some((kind, count)) = ability.remove_counters() {
-            if (kind != CounterKind::Loyalty || ability.loyalty_cost().is_none())
-                && self.counter_count(kind) < i32::from(count)
-            {
+        let mut owed = Counters::default();
+        for (kind, count) in ability.remove_source_counters() {
+            if kind == CounterKind::Loyalty && ability.loyalty_cost().is_some() {
+                continue;
+            }
+            owed.change(kind, i32::from(count));
+            if self.counter_count(kind) < owed.get(kind) {
                 return false;
             }
         }

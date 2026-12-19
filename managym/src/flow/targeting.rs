@@ -690,6 +690,7 @@ impl Game {
                     &frame,
                     &CostComponent::Unattach(predicate),
                     PaymentReceipt::none(),
+                    &[],
                 )
             })
             .filter(move |&object| {

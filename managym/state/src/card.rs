@@ -2640,7 +2640,6 @@ impl ActivatedAbilityDefinition {
     pub fn announces_x(&self) -> bool {
         self.mana_cost.x > 0
             || self.loyalty_cost() == Some(LoyaltyCost::MinusX)
-            || self.remove_counters_x().is_some()
             || self.has_counted_cost_x()
     }
 
@@ -2655,6 +2654,7 @@ impl ActivatedAbilityDefinition {
                     | PaymentCost::TapX(_)
                     | PaymentCost::ExileFromGraveyardX { .. }
                     | PaymentCost::DiscardX
+                    | PaymentCost::RemoveCountersX { .. }
             ) || matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
         })
     }
@@ -2701,8 +2701,10 @@ impl ActivatedAbilityDefinition {
         // Tapping zero permanents or paying zero life is no cost at all.
         announced.costs.retain(|cost| {
             x > 0
-                || !matches!(cost, PaymentCost::TapX(_))
-                    && !matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
+                || !matches!(
+                    cost,
+                    PaymentCost::TapX(_) | PaymentCost::RemoveCountersX { .. }
+                ) && !matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
         });
         if let Some(at) = announced
             .costs
@@ -2741,16 +2743,23 @@ impl ActivatedAbilityDefinition {
                 PaymentCost::LifeValue(value) if **value == EffectValue::X => {
                     *cost = PaymentCost::Life(u32::try_from(x).unwrap_or(0));
                 }
+                PaymentCost::RemoveCountersX { from, kind } => {
+                    *cost = PaymentCost::RemoveCounters {
+                        from: from.clone(),
+                        kind: Some(*kind),
+                        count: u16::try_from(x).unwrap_or(u16::MAX),
+                    };
+                }
                 _ => {}
             }
         }
         Some(announced)
     }
 
-    /// The kind of counter the source removes in the announced number X.
-    pub fn remove_counters_x(&self) -> Option<CounterKind> {
+    /// Whose counters, and of what kind, are removed in the announced number X.
+    pub fn remove_counters_x(&self) -> Option<(&ObjectSelector, CounterKind)> {
         self.costs.iter().find_map(|cost| match cost {
-            PaymentCost::RemoveCountersX { kind } => Some(*kind),
+            PaymentCost::RemoveCountersX { from, kind } => Some((from, *kind)),
             _ => None,
         })
     }
@@ -3007,7 +3016,11 @@ impl ActivatedAbilityDefinition {
     /// Counters removed from the source as a cost ("Remove a +1/+1 counter
     /// from this"), paid without a choice.
     pub fn remove_counters(&self) -> Option<(CounterKind, u16)> {
-        self.costs.iter().find_map(|cost| match cost {
+        self.remove_source_counters().next()
+    }
+
+    pub fn remove_source_counters(&self) -> impl Iterator<Item = (CounterKind, u16)> + '_ {
+        self.costs.iter().filter_map(|cost| match cost {
             PaymentCost::RemoveCounters {
                 from: ObjectSelector::This,
                 kind: Some(kind),
@@ -3120,8 +3133,8 @@ impl ActivatedAbilityDefinition {
         self.costs.iter().find_map(|cost| match cost {
             PaymentCost::Object {
                 what: ObjectSelector::This,
-                how: how @ (How::Sacrificed | How::Exiled | How::Returned),
-            } => Some(*how),
+                how,
+            } if how.leaves_battlefield() => Some(*how),
             _ => None,
         })
     }
