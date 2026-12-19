@@ -317,27 +317,6 @@ impl CastChoices {
         answered
     }
 
-    fn printed_payments<'a>(
-        &'a self,
-        spell: &'a PrintedCharacteristics,
-    ) -> impl Iterator<Item = &'a PaymentCost> {
-        self.announced_costs.printed().flat_map(|(slot, _, count)| {
-            let payment = match spell.additional_costs.get(slot) {
-                Some(
-                    AdditionalCost::Kicker(cost)
-                    | AdditionalCost::Entwine(cost)
-                    | AdditionalCost::Optional(cost)
-                    | AdditionalCost::Offspring(cost)
-                    | AdditionalCost::FlashSurcharge(cost),
-                ) => Some(cost),
-                _ => None,
-            };
-            payment
-                .into_iter()
-                .flat_map(move |cost| std::iter::repeat_n(cost, usize::from(count)))
-        })
-    }
-
     pub(super) fn matches_spell(
         &self,
         game: &Game,
@@ -471,15 +450,6 @@ struct HarmonizeCreature {
 pub(super) enum XAnnouncements {
     Menu,
     Scan(RangeInclusive<u8>),
-}
-
-fn cost_announces_x(cost: &PaymentCost) -> bool {
-    match cost {
-        PaymentCost::LifeValue(value) => matches!(**value, EffectValue::X),
-        PaymentCost::BlightX { .. } | PaymentCost::SacrificeX(_) => true,
-        PaymentCost::AnyOf(parts) | PaymentCost::All(parts) => parts.iter().any(cost_announces_x),
-        _ => false,
-    }
 }
 
 impl PlayerPlayRules {
@@ -1422,7 +1392,9 @@ impl Game {
                 owe(cost);
             }
         }
-        cast.printed_payments(spell).for_each(&mut owe);
+        cast.announced_costs
+            .printed_payments(spell)
+            .for_each(&mut owe);
         if let Some(cost) = escalate {
             for _ in 0..extra_modes {
                 owe(cost);
@@ -1844,7 +1816,7 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
-        if self.cast_needs_x_announcement(object, &cast) {
+        if self.cast_needs_x_before_costs(object, &cast) {
             self.pending_choice = Some(PendingChoice::AnnounceX {
                 player,
                 object,
@@ -1895,7 +1867,7 @@ impl Game {
 
     /// Announcement and read-only explanation use the selected casting cost,
     /// including a fixed zone permission that can replace a printed X.
-    pub(crate) fn cast_needs_x_announcement(&self, object: ObjectId, cast: &CastChoices) -> bool {
+    pub(crate) fn cast_needs_x_before_costs(&self, object: ObjectId, cast: &CastChoices) -> bool {
         let card = cast.spell(&self.state[object]);
         let printed_x = card.mana_cost.as_ref().is_some_and(|cost| cost.x > 0);
         let selected_x = self
@@ -1904,8 +1876,7 @@ impl Game {
         // CR 107.3a/b: additional X applies to a free cast when the printed
         // cost has no X; a replaced printed X is zero. Replicate announces
         // its count at the same boundary (CR 702.56a).
-        let additional_x = card.required_waterbend().is_some_and(|cost| cost.x > 0)
-            || card.payment_costs().any(cost_announces_x)
+        let additional_x = card.payment_costs().any(PaymentCost::announces_x)
             || self
                 .cast_play_permission(object, cast)
                 .is_some_and(|permission| {
@@ -1913,9 +1884,20 @@ impl Game {
                         .terms()
                         .additional_costs
                         .iter()
-                        .any(cost_announces_x)
+                        .any(PaymentCost::announces_x)
                 });
         selected_x || (!printed_x && additional_x) || card.replicate().is_some()
+    }
+
+    fn cast_needs_x_after_costs(&self, object: ObjectId, cast: &CastChoices) -> bool {
+        if cast.announced_costs.is_empty() {
+            return false;
+        }
+        let spell = cast.spell(&self.state[object]);
+        // A printed X (including one waived to zero) or mandatory X already binds all costs.
+        cast.announced_costs.has_announced_x(spell)
+            && spell.mana_cost.as_ref().is_none_or(|cost| cost.x == 0)
+            && !self.cast_needs_x_before_costs(object, cast)
     }
 
     /// Whether `player` can pay the total cost of `card` with `cast`'s
@@ -2486,7 +2468,7 @@ impl Game {
         cast: &CastChoices,
         prohibitions: &[CastProhibition],
     ) -> Result<(), AgentError> {
-        if self.cast_needs_x_announcement(object, cast) {
+        if self.cast_needs_x_before_costs(object, cast) {
             if self
                 .legal_x_values(player, object, cast, XAnnouncements::Scan(0..=u8::MAX))
                 .next()
@@ -2567,21 +2549,28 @@ impl Game {
             })
         };
         let limit = u8::try_from(target_limit.min(cost_limit)).unwrap_or(u8::MAX);
+        let min = spell.x_min;
         let (candidates, checked) = match request {
-            XAnnouncements::Menu if spell.payment_costs().any(cost_announces_x) => {
-                let (mut low, mut high) = (0, limit);
-                while low < high {
-                    let mid = low + (high - low).div_ceil(2);
-                    if payable(mid) {
-                        low = mid;
-                    } else {
-                        high = mid - 1;
+            XAnnouncements::Menu if spell.payment_costs().any(PaymentCost::announces_x) => {
+                let (mut low, mut high) = (min, limit);
+                if min > limit || !payable(min) {
+                    (RangeInclusive::new(1, 0), true)
+                } else {
+                    while low < high {
+                        let mid = low + (high - low).div_ceil(2);
+                        if payable(mid) {
+                            low = mid;
+                        } else {
+                            high = mid - 1;
+                        }
                     }
+                    (min..=low, true)
                 }
-                (0..=low, true)
             }
-            XAnnouncements::Menu => (0..=limit, false),
-            XAnnouncements::Scan(range) => (*range.start()..=limit.min(*range.end()), false),
+            XAnnouncements::Menu => (min..=limit, false),
+            XAnnouncements::Scan(range) => {
+                (min.max(*range.start())..=limit.min(*range.end()), false)
+            }
         };
         // Payability is monotone in X only once the mana value reaches the
         // restriction (CR 106.6): below `reach`, an unpayable X is a gap
@@ -2596,7 +2585,7 @@ impl Game {
         });
         let board = self.layer_board();
         candidates
-            .take_while(move |&x| checked || x == 0 || x < reach || payable(x))
+            .take_while(move |&x| checked || x < reach || payable(x))
             // `take_while` already probed everything from `reach` up.
             .filter(move |&x| permission_allows(x) && (checked || x >= reach || payable(x)))
             .filter(move |&x| {
@@ -2653,12 +2642,12 @@ impl Game {
         }
         let cast = cast.clone();
         self.pending_choice = None;
-        self.begin_cast_cost_choice(
-            player,
-            object,
-            self.announced(object, cast, x),
-            CastChoiceStep::Alternative(0),
-        )
+        let cast = self.announced(object, cast, x);
+        if self.cast_needs_x_after_costs(object, &cast) {
+            self.offer_splice(player, object, cast)
+        } else {
+            self.begin_cast_cost_choice(player, object, cast, CastChoiceStep::Alternative(0))
+        }
     }
 
     /// CR 601.2b — offer the optional additional cost when the total cost
@@ -2671,6 +2660,14 @@ impl Game {
         step: CastChoiceStep,
     ) -> Result<(), AgentError> {
         match self.settle_cast_cost_choice(player, object, cast, step) {
+            SettledChoice::Fixed(cast) if self.cast_needs_x_after_costs(object, &cast) => {
+                self.pending_choice = Some(PendingChoice::AnnounceX {
+                    player,
+                    object,
+                    cast,
+                });
+                Ok(())
+            }
             SettledChoice::Fixed(fixed) => self.offer_splice(player, object, fixed),
             SettledChoice::Ask { cast, step } => {
                 self.pending_choice = Some(PendingChoice::CastCostChoice {
@@ -2800,7 +2797,7 @@ impl Game {
         cast: CastChoices,
     ) -> Option<ManaCost> {
         let cast = self.settle_free_cast_choice(player, object, cast)?;
-        if self.cast_needs_x_announcement(object, &cast) {
+        if self.cast_needs_x_before_costs(object, &cast) {
             return None;
         }
         let cast =
@@ -2829,10 +2826,9 @@ impl Game {
         step: CastChoiceStep,
     ) -> Option<CastChoices> {
         match self.settle_cast_cost_choice(player, object, cast, step) {
-            SettledChoice::Fixed(cast) => {
-                let open = self.splice_options(player, object, &cast).next().is_some();
-                (!open).then_some(cast)
-            }
+            SettledChoice::Fixed(cast) => (!self.cast_needs_x_after_costs(object, &cast)
+                && self.splice_options(player, object, &cast).next().is_none())
+            .then_some(cast),
             SettledChoice::Ask { .. } => None,
         }
     }
@@ -2854,7 +2850,19 @@ impl Game {
                 cast
             }
         };
-        self.effective_spell_cost(player, object, &cast, None)
+        let mut price = self.effective_spell_cost(player, object, &cast, None)?;
+        if self.cast_needs_x_after_costs(object, &cast) {
+            price.x = self.casting_mana_cost(object, &cast)?.x;
+            for cost in cast
+                .announced_costs
+                .printed_payments(cast.spell(&self.state[object]))
+            {
+                if let Some(mana) = cost.mana() {
+                    price.x = price.x.saturating_add(mana.x);
+                }
+            }
+        }
+        Some(price)
     }
 
     fn settle_cast_cost_choice(
@@ -2992,7 +3000,19 @@ impl Game {
         cast: &CastChoices,
     ) -> Option<ManaCost> {
         let spell = cast.spell(&self.state[object]);
-        if (!spell.spell_effects.is_empty() || cast.announced_costs.spliced().next().is_some())
+        // Splice choices follow announcement, so they must pay the chosen X.
+        let spliced = cast.announced_costs.spliced().next().is_some();
+        let announced;
+        let cast = if !spliced && self.cast_needs_x_after_costs(object, cast) {
+            let x = self
+                .legal_x_values(player, object, cast, XAnnouncements::Scan(0..=u8::MAX))
+                .next()?;
+            announced = self.announced(object, cast.clone(), x);
+            &announced
+        } else {
+            cast
+        };
+        if (!spell.spell_effects.is_empty() || spliced)
             && !self.spell_targets_available(
                 player,
                 object,
@@ -3262,7 +3282,7 @@ impl Game {
         cast: CastChoices,
         price: impl Fn(CastChoices) -> Option<ManaCost>,
     ) -> Option<ManaCost> {
-        if !self.cast_needs_x_announcement(object, &cast) {
+        if !self.cast_needs_x_before_costs(object, &cast) {
             return None;
         }
         let result = self
@@ -3466,7 +3486,7 @@ impl Game {
         let card_ref = cast.spell(&self.state[object]);
         let waterbend = card_ref
             .payment_costs()
-            .chain(cast.printed_payments(card_ref))
+            .chain(cast.announced_costs.printed_payments(card_ref))
             .fold(0u8, |sum, cost| {
                 sum.saturating_add(cost.waterbend_generic(cast.x))
             });

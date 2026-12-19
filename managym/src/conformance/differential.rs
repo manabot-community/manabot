@@ -144,12 +144,17 @@ impl HistoryFold {
                 self.day_night = Some(to);
             }
             GameEvent::CardDrawn {
+                first_in_draw_step,
                 player,
                 nth_this_turn,
             } => {
                 let draws = &mut history[player.0].cards_drawn;
                 *draws += 1;
                 equal("CardDrawn.nth_this_turn", draws, &nth_this_turn)?;
+                let first = Some(player) == self.active
+                    && self.step == Some(StepKind::Draw)
+                    && !self.active_drew;
+                equal("CardDrawn.first_in_draw_step", &first, &first_in_draw_step)?;
                 self.active_drew |= player == self.active.unwrap_or(PlayerId(0));
             }
             GameEvent::LifeChanged {
@@ -885,8 +890,17 @@ mod tests {
                 GameEvent::CardDrawn {
                     player,
                     nth_this_turn: 1,
+                    first_in_draw_step: false,
                 },
                 "CardDrawn.nth_this_turn",
+            ),
+            (
+                GameEvent::CardDrawn {
+                    player,
+                    nth_this_turn: 2,
+                    first_in_draw_step: true,
+                },
+                "CardDrawn.first_in_draw_step",
             ),
             (
                 GameEvent::DamageDealt {

@@ -99,6 +99,19 @@ fn misplaced_value_reads(definition: &PrintedCharacteristics) -> Vec<String> {
     found
 }
 
+fn binds_announced_x(mut condition: &Value) -> bool {
+    while let Some(inner) = condition
+        .get("While")
+        .or_else(|| condition.get("OnceEachTurn"))
+    {
+        condition = &inner["condition"];
+    }
+    condition == "YouCastThis"
+        || condition
+            .pointer("/EntersTheBattlefield/subject")
+            .is_some_and(|subject| subject == "This")
+}
+
 fn walk_values(
     value: &Value,
     path: &str,
@@ -159,6 +172,11 @@ fn walk_values(
                     // A delayed trigger checks its condition with the frame
                     // that created it (`EffectFrame::for_delayed_check`).
                     ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,
+                    ("Triggered", "intervening_if") if binds_announced_x(&fields["condition"]) => {
+                        Needs::SOURCE
+                            .union(Needs::TRIGGERING)
+                            .union(Needs::ANNOUNCED_X)
+                    }
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "CastOnlyIf") => Needs::SOURCE,
                     (_, "FlashIf") | ("AlternativeMana", "condition") => Needs::default(),
@@ -284,7 +302,7 @@ fn walk_values(
                         let available = if that_much {
                             bindings
                         } else {
-                            ValueNeeds::FRAME
+                            ValueNeeds::FRAME.union(Needs::ANNOUNCED_X)
                         };
                         if value_needs(field).is_some_and(|needs| !needs.fits(available)) {
                             found.push(child);
@@ -1843,6 +1861,42 @@ fn values_and_conditions_read_only_the_context_available_to_them() {
         check(&meld.printed);
     }
     assert!(misplaced.is_empty(), "{}", misplaced.join("\n"));
+}
+
+#[test]
+fn announced_x_is_bound_only_for_cast_and_self_entry_checks() {
+    let Ability::Triggered {
+        condition: enters, ..
+    } = Ability::enters(vec![]);
+    for (condition, allowed) in [
+        (TriggerCondition::YouCastThis, true),
+        (
+            TriggerCondition::While {
+                holds: Condition::Always,
+                condition: Box::new(enters),
+            },
+            true,
+        ),
+        (
+            TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+            false,
+        ),
+    ] {
+        let definition = PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition,
+                intervening_if: Some(Condition::at_least(EffectValue::X, 5)),
+                program: vec![Effect::discard()].into(),
+            }],
+            ..Default::default()
+        };
+        assert_eq!(
+            misplaced_value_reads(&definition).is_empty(),
+            allowed,
+            "{:?}",
+            definition.abilities
+        );
+    }
 }
 
 #[test]

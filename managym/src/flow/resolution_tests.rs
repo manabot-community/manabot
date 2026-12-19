@@ -10892,13 +10892,24 @@ fn effect_value_respects_resolution_and_static_bindings() {
     assert_eq!(read_value(&pricing, &discount), Some(1));
     assert_eq!(read_value(&cost, &discount), None);
     let intervening = GameValueEnv {
-        triggering: Some(TriggeringContext(None)),
+        triggering: Some(TriggeringContext {
+            target: None,
+            announced_x: None,
+        }),
         ..cost
     };
     assert_read_availability(
         &intervening,
         ValueNeeds::SOURCE.union(ValueNeeds::TRIGGERING),
     );
+    let ravenous = crate::state::ability::Condition::at_least(EffectValue::X, 5);
+    for x in [0, 4, 5] {
+        assert_eq!(
+            game.check_intervening_if(&ravenous, controller, source, None, Some(x)),
+            x >= 5
+        );
+    }
+    assert_eq!(read_value(&intervening, &EffectValue::X), None);
     let triggering = ObjectSelector::Triggering.count();
     assert_eq!(read_value(&cost, &triggering), None);
     assert_eq!(read_value(&intervening, &triggering), Some(0));

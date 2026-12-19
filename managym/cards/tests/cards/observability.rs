@@ -1913,6 +1913,13 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: Per::Batch,
         },
         TriggerCondition::Draws {
+            except_first_in_draw_step: false,
+            who: Actor::AnyPlayer,
+            nth: None,
+            player_condition: None,
+        },
+        TriggerCondition::Draws {
+            except_first_in_draw_step: true,
             who: Actor::AnyPlayer,
             nth: None,
             player_condition: None,
@@ -2109,6 +2116,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::InGraveyard {
             condition: Box::new(TriggerCondition::Draws {
+                except_first_in_draw_step: false,
                 who: Actor::You,
                 nth: Some(2),
                 player_condition: None,
@@ -3299,6 +3307,10 @@ fn every_trigger_condition_and_ability_reaches_the_learning_tokens() {
             );
         }
         let (field, present) = match condition {
+            TriggerCondition::Draws {
+                except_first_in_draw_step,
+                ..
+            } => ("except_first_in_draw_step", except_first_in_draw_step),
             TriggerCondition::Blocks { attacker, .. } => ("attacker", attacker.is_some()),
             TriggerCondition::BecomesBlocked { by, .. } => ("by", by.is_some()),
             TriggerCondition::Casts { card_only, .. } => ("card_only", card_only),
@@ -3382,6 +3394,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
     let mut expected = Vec::new();
     for who in [Actor::You, Actor::Opponent, Actor::AnyPlayer] {
         conditions.push(TriggerCondition::Draws {
+            except_first_in_draw_step: false,
             who,
             nth: None,
             player_condition: None,

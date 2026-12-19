@@ -701,6 +701,7 @@ mod tests {
         game.state[object].statics = statics;
         game.state[object].abilities = vec![Ability::Triggered {
             condition: TriggerCondition::Draws {
+                except_first_in_draw_step: false,
                 who: Actor::You,
                 nth: None,
                 player_condition: None,
@@ -1143,6 +1144,7 @@ mod tests {
         // 3. Graveyard opt-in: InGraveyard trigger functions in graveyard, not on battlefield.
         let gy_trigger = TriggerCondition::InGraveyard {
             condition: Box::new(TriggerCondition::Draws {
+                except_first_in_draw_step: false,
                 who: Actor::You,
                 nth: None,
                 player_condition: None,

@@ -773,6 +773,28 @@ impl GameState {
 }
 
 impl Game {
+    // CR 107.3m, 400.7d. Only the entry event carries X from this spell.
+    fn entering_spell(
+        &self,
+        source: ObjectId,
+        event: &GameEvent,
+    ) -> Option<&crate::state::permanent::SpellEntry> {
+        let enters = |event: &GameEvent| {
+            matches!(event, GameEvent::CardMoved {
+            object_id, to: ZoneType::Battlefield, ..
+        } if *object_id == source)
+        };
+        let entered = match event {
+            GameEvent::Simultaneous { events } => events.iter().any(enters),
+            _ => enters(event),
+        };
+        if entered {
+            self.state.spell_entry(source)
+        } else {
+            None
+        }
+    }
+
     /// A waiting trigger keeps the definition of the appearance that fired it.
     pub(crate) fn pending_trigger_definition(&self, trigger: &PendingTrigger) -> CardDefId {
         trigger.source_lki.as_ref().map_or_else(
@@ -1780,11 +1802,22 @@ impl Game {
                             event,
                         );
                         if rule.intervening_if.is_some_and(|condition| {
+                            let announced_x = match leaf {
+                                TriggerCondition::EntersTheBattlefield {
+                                    subject: TriggerSubject::This,
+                                    ..
+                                } => Some(
+                                    self.entering_spell(source.object, event)
+                                        .map_or(0, |spell| i32::from(spell.x)),
+                                ),
+                                _ => None,
+                            };
                             !self.check_intervening_if(
                                 condition,
                                 source.controller,
                                 source.object,
                                 context,
+                                announced_x,
                             )
                         }) {
                             return;
@@ -2017,47 +2050,16 @@ impl Game {
                     trigger.spent.cast_with(keyword);
                 }
             }
-            match event {
+            if let GameEvent::CardCycled { x, .. } = event {
                 // CR 702.29: cycling {X}'s trigger knows the X it was paid with.
-                GameEvent::CardCycled { x, .. } => trigger.x = i32::from(*x),
-                // CR 107.3m, 400.7d: an entering permanent's own trigger
-                // remembers the choices and payment from its spell.
-                GameEvent::CardMoved {
-                    object_id,
-                    to: ZoneType::Battlefield,
-                    ..
-                } if *object_id == source_object => {
-                    if let Some(spell) = self.state.spell_entry(source_object) {
-                        trigger.x = i32::from(spell.x);
-                        trigger.spent = spell.payment.clone().unwrap_or_default();
-                        // CR 707.10: a copy was never cast but copies the cast choice.
-                        if let (None, Some(keyword)) = (&spell.payment, spell.cast_keyword) {
-                            trigger.spent.cast_with(keyword);
-                        }
-                    }
+                trigger.x = i32::from(*x);
+            } else if let Some(spell) = self.entering_spell(source_object, event) {
+                trigger.x = i32::from(spell.x);
+                trigger.spent = spell.payment.clone().unwrap_or_default();
+                // CR 707.10: a copy was never cast but copies the cast choice.
+                if let (None, Some(keyword)) = (&spell.payment, spell.cast_keyword) {
+                    trigger.spent.cast_with(keyword);
                 }
-                GameEvent::Simultaneous { events }
-                    if events.iter().any(|inner| {
-                        matches!(
-                            inner,
-                            GameEvent::CardMoved {
-                                object_id,
-                                to: ZoneType::Battlefield,
-                                ..
-                            } if *object_id == source_object
-                        )
-                    }) =>
-                {
-                    if let Some(spell) = self.state.spell_entry(source_object) {
-                        trigger.x = i32::from(spell.x);
-                        trigger.spent = spell.payment.clone().unwrap_or_default();
-                        // CR 707.10: a copy was never cast but copies the cast choice.
-                        if let (None, Some(keyword)) = (&spell.payment, spell.cast_keyword) {
-                            trigger.spent.cast_with(keyword);
-                        }
-                    }
-                }
-                _ => {}
             }
             if let Some(fact) = cause {
                 self.presentation_trigger_cause(trigger.id, fact);
@@ -3453,7 +3455,10 @@ impl Game {
                         controller,
                         None,
                         object,
-                        Some(super::value::TriggeringContext(None)),
+                        Some(super::value::TriggeringContext {
+                            target: None,
+                            announced_x: None,
+                        }),
                     ),
                     _ => unreachable!("non-state condition passed the state trigger check"),
                 };
@@ -3654,7 +3659,13 @@ impl Game {
                     || self.once_each_turn_spent(key),
                     |max| self.once_each_turn_reached(key, max),
                 ) || intervening_if.as_ref().is_some_and(|condition| {
-                    !self.check_intervening_if(condition, caster, object, context)
+                    !self.check_intervening_if(
+                        condition,
+                        caster,
+                        object,
+                        context,
+                        Some(i32::from(cast_x)),
+                    )
                 }) {
                     return None;
                 }
@@ -3915,7 +3926,7 @@ impl Game {
                     );
                     if let Some(cause) = matched.filter(|_| {
                         intervening_if.as_ref().is_none_or(|condition| {
-                            self.check_intervening_if(condition, owner, object, None)
+                            self.check_intervening_if(condition, owner, object, None, None)
                         })
                     }) {
                         fired.push((object, ability_index, owner, limit.map(|_| key), cause));
@@ -5182,6 +5193,7 @@ impl Game {
             ) => new < old && who.includes(source_controller, *player),
             (
                 TriggerCondition::Draws {
+                    except_first_in_draw_step,
                     who,
                     nth,
                     player_condition,
@@ -5189,9 +5201,11 @@ impl Game {
                 GameEvent::CardDrawn {
                     player,
                     nth_this_turn,
+                    first_in_draw_step,
                 },
             ) => {
                 who.includes(source_controller, *player)
+                    && !(*except_first_in_draw_step && *first_in_draw_step)
                     && nth.is_none_or(|n| n == *nth_this_turn)
                     && player_condition.as_ref().is_none_or(|condition| {
                         self.check_source_condition(condition, *player, source_object)

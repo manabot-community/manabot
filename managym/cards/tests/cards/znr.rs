@@ -912,3 +912,193 @@ mod skyclave_apparition {
             .is_empty());
     }
 }
+
+mod thieving_skydiver {
+    use super::*;
+    use crate::support::{
+        game::{animate, enter_battlefield, five_color_unfunded_setup, move_card, Scenario},
+        inspect::{card_of, permanent, permanent_named, top_spell},
+        play::{cast_clone_as, choose, choose_mode, copy_creature_spell, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{card::CardType, game_object::AttachmentTarget, zone::ZoneType},
+    };
+
+    const DIVER: &str = "Thieving Skydiver";
+
+    fn kick(s: &mut Scenario, x: usize) {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. })));
+        choose_mode(s, x);
+        spend_colorless(s);
+        let spell = top_spell(s);
+        assert!(spell.announced_costs.was_kicked());
+        assert_eq!(spell.x as usize, x);
+        assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 2);
+    }
+
+    #[test]
+    fn kicker_is_optional_and_requires_one_extra_mana() {
+        for (pool, kicked) in [("1U", false), ("2U", false), ("2U", true)] {
+            let mut s = five_color_unfunded_setup(&[DIVER, "Sol Ring"]);
+            if !kicked {
+                s.force_permanent_on_battlefield(1, "Sol Ring");
+            }
+            s.set_player_mana_pool(0, pool);
+            cast(&mut s, DIVER);
+            if kicked {
+                kick(&mut s, 1);
+            } else {
+                if pool == "2U" {
+                    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+                }
+                spend_colorless(&mut s);
+                assert!(!top_spell(&s).announced_costs.was_kicked());
+            }
+            resolve_top(&mut s);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            assert!(s.game().state.stack_objects.is_empty());
+            assert_eq!(s.battlefield_permanents_named(0, DIVER).len(), 1);
+        }
+    }
+
+    #[test]
+    fn kicker_survives_a_discount_or_a_waived_base_cost() {
+        for (source, pool) in [("The Water Crystal", "1U"), ("Omniscience", "1")] {
+            let mut s = five_color_unfunded_setup(&[DIVER, source, "Sol Ring"]);
+            s.force_permanent_on_battlefield(0, source);
+            let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+            s.set_player_mana_pool(0, pool);
+            cast(&mut s, DIVER);
+            kick(&mut s, 1);
+            resolve_top(&mut s);
+            assert!(s.choose_target(Target::Permanent(ring)));
+            settle(&mut s);
+            assert_eq!(permanent(&s, ring).controller, PlayerId(0));
+        }
+    }
+
+    #[test]
+    fn theft_checks_targets_twice_and_attaches_only_when_legal() {
+        for case in [
+            "own",
+            "steal",
+            "left",
+            "animated",
+            "lost type",
+            "too expensive",
+        ] {
+            let mut s = five_color_setup(&[
+                DIVER,
+                "Swiftfoot Boots",
+                "Sol Ring",
+                "Chromatic Lantern",
+                "Mox Opal",
+                "Gray Ogre",
+            ]);
+            let boots =
+                s.force_permanent_on_battlefield(usize::from(case != "own"), "Swiftfoot Boots");
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let host = AttachmentTarget::Permanent(card_of(&s, ogre));
+            if case != "animated" {
+                s.game_mut().state.permanents[boots]
+                    .as_mut()
+                    .unwrap()
+                    .attached_to = Some(host);
+            }
+            let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+            let mox = s.force_permanent_on_battlefield(1, "Mox Opal");
+            let lantern = s.force_permanent_on_battlefield(1, "Chromatic Lantern");
+            cast(&mut s, DIVER);
+            kick(&mut s, 2);
+            resolve_top(&mut s);
+            let targets = offered_targets(&s);
+            for id in [mox, ring, boots] {
+                assert!(targets.contains(&Target::Permanent(id)));
+            }
+            assert!(!targets.contains(&Target::Permanent(lantern)));
+            assert!(s.choose_target(Target::Permanent(boots)));
+            let diver = card_of(&s, permanent_named(&s, DIVER));
+            match case {
+                "left" => {
+                    move_card(&mut s, diver, ZoneType::Graveyard);
+                }
+                "animated" => {
+                    animate(&mut s, boots);
+                    until_end_of_turn(
+                        &mut s,
+                        boots,
+                        Modification::ModifyPt {
+                            power: 1,
+                            toughness: 1,
+                        },
+                    );
+                }
+                "too expensive" => {
+                    let card = card_of(&s, boots);
+                    s.game_mut().state[card].mana_cost =
+                        Some(managym::state::mana::ManaCost::parse("{3}"));
+                }
+                "lost type" => until_end_of_turn(
+                    &mut s,
+                    boots,
+                    Modification::SetTypes {
+                        types: vec![CardType::Enchantment],
+                        subtypes: vec![],
+                    },
+                ),
+                _ => {}
+            }
+            settle(&mut s);
+            assert_eq!(
+                permanent(&s, boots).controller == PlayerId(0),
+                !matches!(case, "lost type" | "too expensive"),
+                "{case}"
+            );
+            let expected = match case {
+                "left" | "too expensive" => Some(host),
+                "animated" | "lost type" => None,
+                _ => Some(AttachmentTarget::Permanent(diver)),
+            };
+            assert_eq!(permanent(&s, boots).attached_to, expected, "{case}");
+        }
+    }
+
+    #[test]
+    fn only_spell_copies_keep_kicker_and_x() {
+        let mut s = five_color_setup(&[
+            DIVER,
+            "Sol Ring",
+            "Swiftfoot Boots",
+            "Clone",
+            "Choreographed Sparks",
+        ]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let boots = s.force_permanent_on_battlefield(1, "Swiftfoot Boots");
+        let spell = cast(&mut s, DIVER);
+        kick(&mut s, 1);
+        copy_creature_spell(&mut s, spell);
+        for _ in 0..2 {
+            resolve_top(&mut s);
+            assert!(!offered_targets(&s).contains(&Target::Permanent(boots)));
+            assert!(s.choose_target(Target::Permanent(ring)));
+            resolve_top(&mut s);
+        }
+        assert_eq!(permanent(&s, ring).controller, PlayerId(0));
+        assert!(permanent(&s, ring).attached_to.is_none());
+        let diver = permanent_named(&s, DIVER);
+        cast_clone_as(&mut s, diver);
+        enter_battlefield(&mut s, DIVER);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Swiftfoot Boots"),
+            [boots]
+        );
+    }
+}

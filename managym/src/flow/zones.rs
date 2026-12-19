@@ -758,17 +758,14 @@ impl Game {
         let drawn = self.put_library_top_in_hand(appearance);
         self.capture_drawing = None;
         let drawn = drawn?;
-        let nth_this_turn = self.state.record_draw(player);
+        let event = self.state.record_draw(player);
         if self
             .history_reads()
             .reads(super::history_reads::HistoryReads::DRAWN)
         {
             self.state.record_drawn_card(drawn.arrival.id());
         }
-        self.emit(GameEvent::CardDrawn {
-            player,
-            nth_this_turn,
-        });
+        self.emit(event);
         self.presentation_drawn(player, drawn.arrival.id(), draw_step);
         self.refresh_visible_cards();
         Some(drawn)

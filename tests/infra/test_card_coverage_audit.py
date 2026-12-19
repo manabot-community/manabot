@@ -1202,17 +1202,20 @@ def test_refresh_printings_resolve_bulk_downloads_caches_and_reuses(
     assert len(downloads) == 2
 
 
-def test_coverage_script_prepends_repo_root_without_pythonpath() -> None:
-    script = coverage.ROOT / "scripts/cards/coverage.py"
+def test_coverage_cli_imports_checkout_extension_without_pythonpath(tmp_path):
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    probe = (
-        "import importlib.util, runpy, sys\n"
-        f"sys.path[0] = {str(script.parent)!r}\n"
-        f"runpy.run_path({str(script)!r}, run_name='coverage_script')\n"
-        f"assert sys.path[0] == {str(coverage.ROOT)!r}, sys.path[:3]\n"
-        "spec = importlib.util.find_spec('managym')\n"
-        f"assert spec is not None and spec.origin == {str(coverage.ROOT / 'managym/__init__.py')!r}, spec\n"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(coverage.ROOT / "scripts/cards/coverage.py"),
+            "report",
+            "--set",
+            "blc",
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
     )
-    subprocess.run(
-        [sys.executable, "-c", probe], cwd=coverage.ROOT, env=env, check=True
-    )
+    assert "## blc — Authored set" in result.stdout

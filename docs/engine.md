@@ -1360,12 +1360,21 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   the cast event and accepts a matching player or permanent. Danitha, Sword
   of Hope uses `AnyOf` for its Equipment and creature-targeting conditions.
   One cast can satisfy both alternatives and still count as one occurrence.
-  The same actor and count vocabulary applies to draws (`Draws { who, nth }`), steps
+  The same actor and count vocabulary applies to draws
+  (`Draws { who, nth, except_first_in_draw_step }`), steps
   (`BeginningOf { step, whose }`), keyword actions such as searching, scrying,
   investigating or bending (`Performs { who, any_of }`), cards reaching a graveyard
   (`PutIntoGraveyard { whose, predicate }`) and putting counters
-  (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
-  instead. `{"Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"card_type": "Creature"}}}`
+  (`PutsCounters { who, kind, on }`).
+
+  [Orcish Bowmasters](../managym/cards/data/ltr.json) uses
+  `{"when": "Draws", "who": "Opponent", "except_first_in_draw_step": true}`.
+  Like `DrawInstead`, this skips only the active player's first actual draw
+  in their draw step. An upkeep draw still triggers Bowmasters. If exile
+  replaces the turn-based draw, the next draw that step is the first. If two
+  draws replace it, only the second triggers Bowmasters (CR 504.1, 614.6).
+
+  Object events name a `TriggerSubject`. `{"Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"card_type": "Creature"}}}`
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as `ObjectClause`, static and entry scopes, and
   damage, graveyard and connive replacements.
@@ -2239,6 +2248,7 @@ card or gained the life. The ability still belongs to its source controller.
 | `Compare` over `EffectValue::PermanentsEnteredThisTurn` | Use `{"if": "Compare", "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}}, "op": "Ge", "right": 1}` for a land entering under your control this turn. Set `"another": true` on the value to exclude the source, or raise `"right"` for thresholds such as Spider-UK’s two creatures. |
 | `PermanentLeftThisTurn` and `WarpedThisTurn` | For Void, use `AnyPlayer` on both reads and require a nonland departure or a committed Warp cast. Use last battlefield characteristics for the departure. Phasing doesn't count, and countering a warped spell doesn't undo the cast. Use an intervening condition on end-step triggers a price-lock condition on cost reductions, and a resolution condition on spell effects. |
 | `Compare` over `EffectValue::AttackedThisTurn` | Use `{"if": "Compare", "left": {"value": "AttackedThisTurn"}, "op": "Ge", "right": 1}` for unrestricted Raid (“you attacked this turn”). Add predicate fields such as `"subtype": "Spacecraft"` to the value to filter attackers. |
+| `Compare` over `EffectValue::X` (cast / ETB `intervening_if`) | Available in `intervening_if` on `YouCastThis` and `EntersTheBattlefield { subject: This }` triggers (`ValueNeeds::ANNOUNCED_X`), reading the spell's announced X when the trigger fires and again from the trigger's recorded X at resolution (CR 107.3m, 603.4). Static abilities and `While { holds }` conditions still reject `EffectValue::X`. |
 | `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Omit `"whose"` or `"predicate"` when only one restriction applies. |
 
 [Condition definitions](../managym/state/src/ability.rs) · [Checkpoint token mappings](../managym/src/cards/token_renames.rs)
@@ -2599,6 +2609,13 @@ Slumbering Trudge uses `EntersWithCounters.tapped_if` to set tap state in the
 same replacement, before any later counter modifier. A counter modifier checks
 who controls the recipient (`controlled_by`, default `You`) separately from who
 places the counters.
+
+[Jacked Rabbit](../managym/cards/data/blc.json) implements Ravenous with
+`EntersWithCounters(X)` and a self-entry draw trigger (CR 702.156a).
+The trigger checks `X >= 5` on entry and again at resolution. Doubling four
+counters to eight still leaves X at four. A spell copy keeps X, while a
+battlefield copy or reanimated Rabbit enters with X equal to zero.
+
 [Orb of Dreams](../managym/cards/data/bok.json) ·
 [Authority of the Consuls](../managym/cards/data/kld.json) ·
 [Radiant Restraints](../managym/cards/data/vow.json) ·
@@ -3520,6 +3537,15 @@ its trigger active — including on stack copies.
   costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
   those payments from the spell's announcement, including when a copy of that
   spell becomes a permanent (CR 707.10).
+  If a chosen optional additional cost introduces X, announce it after
+  cost choices and before splice. Printed X, mandatory X, text-swap X
+  (such as Cleave), and Replicate still prompt before cost choices. Set `x_min` on a face with an X cost to require
+  a minimum announcement (default zero, incompatible with Replicate).
+  [Thieving Skydiver](../managym/cards/data/znr.json) pairs
+  `{"Kicker": {"Mana": "{X}"}}` with `"x_min": 1`. Offer kicker only if at
+  least one legal X is payable after reductions or a base-cost waiver. The
+  spell's mana value stays two. Its entry trigger checks the artifact's mana
+  value against X at target selection and resolution (CR 608.2b).
   `StaticAbility::SpellsHaveCasualty { predicate, power }` grants Casualty
   to matching spells (Silverquill, the Disputant). Like Conspire, each paid
   instance triggers only if the same granting object and static ability
@@ -5782,6 +5808,10 @@ Only declining makes the ability's controller (`ResolvingController`) draw.
 The graph prices each offer using the same `CastCostPrompt::answer` transition
 as casting. With five Mountains and no modifiers, Burst Lightning shows
 `{4}{R}` for paying kicker and `{R}` for declining before targets are chosen.
+When an optional additional cost introduces an unannounced `{X}` (such as
+variable kicker `Kicker {X}`), the Pay offer retains the `{X}` pip (for
+example, `{1}{U}{X}` vs `{1}{U}` for Decline) instead of collapsing `{X}` to
+zero.
 The stack shows the choice so an opponent can distinguish four damage from two.
 When a temporary free-cast grant covers a spell with kicker (such as World War
 Hulk with Goblin Bushwhacker), the graph first shows the free-cast choice pricing

@@ -14,19 +14,16 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-if not __package__:
+if not __package__ and sys.path[:1] != [str(ROOT)]:
     sys.path.insert(0, str(ROOT))
 
-if __package__:
-    from . import coverage_records
-    from .limited_sheets import collation_cards
-    from .printing_records import read_printings
-    from .seventeen_lands import trophy_corpus_paths, trophy_pool_cards_path
-else:
-    import coverage_records
-    from limited_sheets import collation_cards
-    from printing_records import read_printings
-    from seventeen_lands import trophy_corpus_paths, trophy_pool_cards_path
+from scripts.cards import coverage_records  # noqa: E402
+from scripts.cards.limited_sheets import collation_cards  # noqa: E402
+from scripts.cards.printing_records import read_printings  # noqa: E402
+from scripts.cards.seventeen_lands import (  # noqa: E402
+    trophy_corpus_paths,
+    trophy_pool_cards_path,
+)
 
 RECORDS = ROOT / ".lf/wave/coverage"
 DATA_MANIFEST = ROOT / "experiments/data.manifest.json"

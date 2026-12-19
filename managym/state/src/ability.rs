@@ -53,6 +53,7 @@ impl Ability {
     pub fn on_second_draw(effects: Vec<Effect>) -> Self {
         Self::Triggered {
             condition: TriggerCondition::Draws {
+                except_first_in_draw_step: false,
                 who: Actor::You,
                 nth: Some(2),
                 player_condition: None,
@@ -929,6 +930,9 @@ pub enum TriggerCondition {
     /// "that player".
     Draws {
         who: Actor,
+        /// Exclude the first card drawn in each of that player's draw steps.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        except_first_in_draw_step: bool,
         nth: Option<u32>,
         /// Event-time restriction on the player who performed the action (CR 603.2).
         /// "You" within this condition refers to that player.
@@ -3165,6 +3169,7 @@ pub struct ValueNeeds {
     pub triggering: bool,
     pub affected: bool,
     pub frame: bool,
+    pub announced_x: bool,
 }
 
 impl ValueNeeds {
@@ -3174,6 +3179,7 @@ impl ValueNeeds {
         triggering: false,
         affected: false,
         frame: false,
+        announced_x: false,
     };
     pub const SOURCE: Self = Self {
         source: true,
@@ -3195,7 +3201,14 @@ impl ValueNeeds {
         frame: true,
         ..Self::NONE
     };
-    pub const RESOLUTION: Self = Self::SOURCE.union(Self::TRIGGERING).union(Self::FRAME);
+    pub const ANNOUNCED_X: Self = Self {
+        announced_x: true,
+        ..Self::NONE
+    };
+    pub const RESOLUTION: Self = Self::SOURCE
+        .union(Self::TRIGGERING)
+        .union(Self::FRAME)
+        .union(Self::ANNOUNCED_X);
 
     pub const fn union(self, other: Self) -> Self {
         Self {
@@ -3204,6 +3217,7 @@ impl ValueNeeds {
             triggering: self.triggering || other.triggering,
             affected: self.affected || other.affected,
             frame: self.frame || other.frame,
+            announced_x: self.announced_x || other.announced_x,
         }
     }
 
@@ -3213,6 +3227,7 @@ impl ValueNeeds {
             && (!self.triggering || bindings.triggering)
             && (!self.affected || bindings.affected)
             && (!self.frame || bindings.frame)
+            && (!self.announced_x || bindings.announced_x)
     }
 
     fn predicate(predicate: &CardPredicate) -> Self {
@@ -3577,6 +3592,17 @@ pub enum PaymentCost {
 }
 
 impl PaymentCost {
+    pub fn announces_x(&self) -> bool {
+        match self {
+            Self::Mana(cost) => cost.x > 0,
+            Self::Waterbend { x, .. } => *x > 0,
+            Self::LifeValue(value) => matches!(**value, EffectValue::X),
+            Self::BlightX { .. } | Self::SacrificeX(_) => true,
+            Self::AnyOf(parts) | Self::All(parts) => parts.iter().any(Self::announces_x),
+            _ => false,
+        }
+    }
+
     /// Whether paying this could move a card to or from a library (CR 605.1a).
     /// Exhaustive so a new cost must be classified.
     pub(crate) fn moves_library_card(&self) -> bool {
@@ -9696,8 +9722,8 @@ impl EffectValue {
             }
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::CardTypesAmongExiledWithSource => Needs::SOURCE,
-            Self::X
-            | Self::TimesKicked
+            Self::X => Needs::ANNOUNCED_X,
+            Self::TimesKicked
             | Self::TimesPaid
             | Self::ChosenNumber
             | Self::TargetDivision
