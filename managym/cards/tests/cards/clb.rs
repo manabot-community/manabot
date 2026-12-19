@@ -555,3 +555,103 @@ mod displacer_kitten {
         );
     }
 }
+
+/// Resolve the stack, taking the first real choice at each decision (accept a
+/// "may") rather than declining.
+fn settle_choosing(s: &mut crate::support::game::Scenario) {
+    use managym::agent::action::{Action, ActionSpaceKind};
+    for _ in 0..100 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            if s.game().state.stack_objects.is_empty()
+                && s.game().state.suspended_decision.is_none()
+            {
+                return;
+            }
+            s.pass_priority();
+            continue;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| !matches!(a, Action::Decline { .. } | Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    panic!("resolution did not settle")
+}
+
+const MINSC_BOO: &str = "Minsc & Boo, Timeless Heroes";
+
+fn minsc_boo_for(
+    s: &mut crate::support::game::Scenario,
+    loyalty: i32,
+) -> managym::state::game_object::PermanentId {
+    use managym::state::permanent::CounterKind;
+    let walker = s.force_permanent_on_battlefield(0, MINSC_BOO);
+    crate::support::game::set_counters(s, walker, CounterKind::Loyalty, loyalty);
+    walker
+}
+
+/// +1: three +1/+1 counters on a creature with trample or haste, never on
+/// one with neither.
+#[test]
+fn minsc_and_boo_plus_one_pumps_only_tramplers_and_hasters() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, offered_targets},
+        play::activate,
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[MINSC_BOO, "Gray Ogre"]);
+    let walker = minsc_boo_for(&mut s, 3);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let boo = s.game_mut().create_token("token.boo", PlayerId(0)).unwrap();
+    activate(&mut s, walker, 0);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(boo)));
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(boo)));
+    settle_choosing(&mut s);
+    assert_eq!(counters_of(&s, boo, CounterKind::PlusOnePlusOne), 3);
+}
+
+/// Entering, and each upkeep, offers a Boo.
+#[test]
+fn minsc_and_boo_makes_boo_on_entering() {
+    use crate::support::{game::five_color_setup, play::cast};
+    let mut s = five_color_setup(&[MINSC_BOO]);
+    cast(&mut s, MINSC_BOO);
+    crate::support::play::spend_colorless(&mut s);
+    settle_choosing(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Boo").len(), 1);
+}
+
+/// −2: sacrifice a creature, then X damage where X is its power; a Hamster
+/// also draws X cards, anything else draws none.
+#[test]
+fn minsc_and_boo_minus_two_deals_power_and_draws_only_for_a_hamster() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{activate, resolve_top, select_card},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    for (sacrifice_boo, power, draws) in [(false, 3, 0), (true, 4, 4)] {
+        let mut s = five_color_setup(&[MINSC_BOO, "Hill Giant"]);
+        let walker = minsc_boo_for(&mut s, 3);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let boo = s.game_mut().create_token("token.boo", PlayerId(0)).unwrap();
+        crate::support::game::set_counters(&mut s, boo, CounterKind::PlusOnePlusOne, 3);
+        let victim = if sacrifice_boo { boo } else { giant };
+        let before = hand(&s, 0).len();
+        activate(&mut s, walker, 1);
+        resolve_top(&mut s);
+        let object = s.game().state.permanents[victim].as_ref().unwrap().object;
+        select_card(&mut s, object);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle_choosing(&mut s);
+        s.assert_life(1, 20 - power);
+        assert_eq!(hand(&s, 0).len(), before + draws, "boo={sacrifice_boo}");
+    }
+}

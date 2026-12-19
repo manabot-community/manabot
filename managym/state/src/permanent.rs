@@ -168,6 +168,8 @@ pub enum CounterKind {
     Level,
     /// Fading (CR 702.32a).
     Fade,
+    /// No rules meaning of its own; The One Ring counts it.
+    Burden,
 }
 
 impl CounterKind {
@@ -247,6 +249,7 @@ impl CounterKind {
             CounterKind::Silver => "silver",
             CounterKind::Level => "level",
             CounterKind::Fade => "fade",
+            CounterKind::Burden => "burden",
         }
     }
 
@@ -285,7 +288,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 73] = [
+    pub const ALL: [CounterKind; 74] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -359,6 +362,7 @@ impl CounterKind {
         CounterKind::Rev,
         CounterKind::Level,
         CounterKind::Fade,
+        CounterKind::Burden,
     ];
 }
 

@@ -3576,3 +3576,83 @@ fn robber_of_the_rich_any_color_mana_does_not_change_the_colors_sunburst_counts(
         assert_eq!(counters, expected, "{pool}");
     }
 }
+
+const OKO: &str = "Oko, Thief of Crowns";
+
+fn oko_for(s: &mut Scenario, loyalty: i32) -> managym::state::game_object::PermanentId {
+    let walker = s.force_permanent_on_battlefield(0, OKO);
+    crate::support::game::set_counters(s, walker, CounterKind::Loyalty, loyalty);
+    walker
+}
+
+/// +2: create a Food token.
+#[test]
+fn oko_plus_two_creates_a_food() {
+    let mut s = five_color_setup(&[OKO]);
+    let walker = oko_for(&mut s, 4);
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    let food = permanent_named(&s, "Food Token");
+    assert!(s.game().characteristics(food).types.is_artifact());
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 6);
+}
+
+/// +1 turns a Food into a 3/3 green Elk creature that is no longer an
+/// artifact and has lost its abilities (Oko ruling 2019-10-04).
+#[test]
+fn oko_plus_one_makes_a_food_a_vanilla_green_elk() {
+    let mut s = five_color_setup(&[OKO]);
+    let walker = oko_for(&mut s, 4);
+    let food = s
+        .game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(food)));
+    settle(&mut s);
+    let c = s.game().characteristics(food);
+    assert!(c.types.is_creature());
+    assert!(!c.types.is_artifact());
+    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+    assert_eq!((c.power, c.toughness), (3, 3));
+}
+
+/// +1 on a creature overwrites its base power and toughness and creature
+/// types; it also loses its abilities, so a keyword creature loses flying.
+#[test]
+fn oko_plus_one_strips_a_creatures_abilities_and_types() {
+    let mut s = five_color_setup(&[OKO, "Serra Angel"]);
+    let walker = oko_for(&mut s, 4);
+    let flyer = s.force_permanent_on_battlefield(1, "Serra Angel");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(flyer)));
+    settle(&mut s);
+    let c = s.game().characteristics(flyer);
+    assert_eq!((c.power, c.toughness), (3, 3));
+    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+    assert!(!c.keywords.has(managym::state::card::Keyword::Flying));
+}
+
+/// −5 exchanges an artifact or creature you control with an opponent's
+/// creature of power 3 or less; a bigger creature isn't a legal target.
+#[test]
+fn oko_minus_five_exchanges_for_a_small_creature_only() {
+    let mut s = five_color_setup(&[OKO, "Gray Ogre", "Serra Angel", "Hill Giant"]);
+    let walker = oko_for(&mut s, 5);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let big = s.force_permanent_on_battlefield(1, "Serra Angel");
+    let _ = big;
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(small)));
+    assert!(!offered.contains(&Target::Permanent(big)));
+    assert!(s.choose_target(Target::Permanent(small)));
+    settle(&mut s);
+    let controller = |s: &Scenario, id: managym::state::game_object::PermanentId| {
+        s.game().state.permanents[id].as_ref().unwrap().controller
+    };
+    assert_eq!(controller(&s, mine), PlayerId(1));
+    assert_eq!(controller(&s, small), PlayerId(0));
+}

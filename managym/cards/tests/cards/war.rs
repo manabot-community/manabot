@@ -2199,3 +2199,92 @@ mod evolution_sage {
         );
     }
 }
+
+const JACE: &str = "Jace, Wielder of Mysteries";
+
+fn jace_for(
+    s: &mut crate::support::game::Scenario,
+    loyalty: i32,
+) -> managym::state::game_object::PermanentId {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+    let walker = s.force_permanent_on_battlefield(0, JACE);
+    set_counters(s, walker, CounterKind::Loyalty, loyalty);
+    walker
+}
+
+/// +1: target player mills two cards, then you draw a card.
+#[test]
+fn jace_wielder_of_mysteries_plus_one_mills_the_target_then_draws() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&[JACE]);
+    let walker = jace_for(&mut s, 4);
+    let (lib1, hand0) = (library(&s, 1).len(), hand(&s, 0).len());
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), lib1 - 2);
+    assert_eq!(hand(&s, 0).len(), hand0 + 1);
+    assert!(!s.game().is_game_over());
+}
+
+/// Isd Laboratory Maniac's draw replacement: milling your own library empty
+/// and then drawing wins the game.
+#[test]
+fn jace_wielder_of_mysteries_wins_when_drawing_from_an_empty_library() {
+    use crate::support::{
+        game::shorten_library,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&[JACE]);
+    let walker = jace_for(&mut s, 4);
+    shorten_library(&mut s, 0, 2);
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert!(s.game().is_game_over());
+    s.assert_winner(0);
+}
+
+/// An opponent's empty library doesn't win Jace's controller the game.
+#[test]
+fn jace_wielder_of_mysteries_draw_replacement_is_yours_alone() {
+    use crate::support::{
+        game::shorten_library,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&[JACE]);
+    let walker = jace_for(&mut s, 4);
+    shorten_library(&mut s, 1, 1);
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+}
+
+/// −8: draw seven cards, then win if the library is empty (Fra Fblthp's
+/// draw-then-check shape).
+#[test]
+fn jace_wielder_of_mysteries_minus_eight_wins_only_with_an_empty_library() {
+    use crate::support::{
+        game::shorten_library,
+        inspect::hand,
+        play::{activate, settle},
+    };
+    for (library_size, wins) in [(7, true), (8, false)] {
+        let mut s = five_color_setup(&[JACE]);
+        let walker = jace_for(&mut s, 8);
+        shorten_library(&mut s, 0, library_size);
+        let before = hand(&s, 0).len();
+        activate(&mut s, walker, 1);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 7, "library={library_size}");
+        assert_eq!(s.game().is_game_over(), wins, "library={library_size}");
+    }
+}

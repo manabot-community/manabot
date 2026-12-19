@@ -411,3 +411,122 @@ fn councils_judgment_without_candidates_exiles_nothing() {
         s.assert_zone_size(seat, ZoneType::Exile, 0);
     }
 }
+
+/// Resolve the stack, taking the first real choice at each decision (accept a
+/// "may", pick the first discard) rather than declining.
+fn settle_choosing(s: &mut crate::support::game::Scenario) {
+    use managym::agent::action::{Action, ActionSpaceKind};
+    for _ in 0..100 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            if s.game().state.stack_objects.is_empty()
+                && s.game().state.suspended_decision.is_none()
+            {
+                return;
+            }
+            s.pass_priority();
+            continue;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| !matches!(a, Action::Decline { .. } | Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    panic!("resolution did not settle")
+}
+
+const DACK: &str = "Dack Fayden";
+
+fn dack_for(
+    s: &mut crate::support::game::Scenario,
+    loyalty: i32,
+) -> managym::state::game_object::PermanentId {
+    use managym::state::permanent::CounterKind;
+    let walker = s.force_permanent_on_battlefield(0, DACK);
+    crate::support::game::set_counters(s, walker, CounterKind::Loyalty, loyalty);
+    walker
+}
+
+/// +1: the target player draws two cards, then discards two cards.
+#[test]
+fn dack_fayden_plus_one_loots_twice_for_the_target_player() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::activate,
+    };
+    use managym::state::game_object::Target;
+    for seat in [0usize, 1] {
+        let mut s = crate::support::game::five_color_setup(&[DACK]);
+        let walker = dack_for(&mut s, 3);
+        let (cards, deck) = (hand(&s, seat).len(), library(&s, seat).len());
+        activate(&mut s, walker, 0);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(seat))));
+        settle_choosing(&mut s);
+        assert_eq!(hand(&s, seat).len(), cards, "seat={seat}");
+        assert_eq!(library(&s, seat).len(), deck - 2, "seat={seat}");
+    }
+}
+
+/// −2: gain control of target artifact; creatures are not legal targets.
+#[test]
+fn dack_fayden_minus_two_steals_only_artifacts() {
+    use crate::support::{inspect::offered_targets, play::activate};
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = crate::support::game::five_color_setup(&[DACK, "Sol Ring", "Gray Ogre"]);
+    let walker = dack_for(&mut s, 3);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, walker, 1);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(ring)));
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle_choosing(&mut s);
+    let controller = |s: &crate::support::game::Scenario,
+                      id: managym::state::game_object::PermanentId| {
+        s.game().state.permanents[id].as_ref().unwrap().controller
+    };
+    assert_eq!(controller(&s, ring), PlayerId(0));
+    assert_eq!(controller(&s, ogre), PlayerId(1));
+}
+
+/// −6: the emblem steals the permanents a spell you cast targets, but a spell
+/// that targets only a player takes nothing.
+#[test]
+fn dack_fayden_emblem_gains_control_of_targeted_permanents() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{activate, cast_card},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = crate::support::game::five_color_setup(&[DACK, "Lightning Bolt", "Serra Angel"]);
+    let walker = dack_for(&mut s, 6);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    activate(&mut s, walker, 2);
+    settle_choosing(&mut s);
+    let controller = |s: &crate::support::game::Scenario| {
+        s.game().state.permanents[angel]
+            .as_ref()
+            .unwrap()
+            .controller
+    };
+    assert_eq!(controller(&s), PlayerId(1));
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle_choosing(&mut s);
+    assert_eq!(
+        controller(&s),
+        PlayerId(1),
+        "a player target steals nothing"
+    );
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle_choosing(&mut s);
+    assert_eq!(controller(&s), PlayerId(0));
+}

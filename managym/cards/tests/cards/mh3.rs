@@ -10,8 +10,8 @@ use crate::support::{
         tapped, top_spell, zone_of,
     },
     play::{
-        activate, bolt, cast, cast_card, cast_profile, choose, choose_mode, enter_and_settle,
-        pay_rest, resolve_top, settle, spend_colorless, target_opponent,
+        activate, activate_first, bolt, cast, cast_card, cast_profile, choose, choose_mode,
+        enter_and_settle, pay_rest, resolve_top, settle, spend_colorless, target_opponent,
     },
 };
 use managym::{
@@ -4577,6 +4577,99 @@ fn detectives_phoenix_evidence_supplied_by_mana_abilities() {
             s.battlefield_permanents_named(0, "Phyrexian Wurm Token")
                 .len(),
             2
+        );
+    }
+}
+
+const SORIN_HOUSE_MARKOV: &str = "Sorin of House Markov";
+const SORIN_NEONATE: &str = "Sorin, Ravenous Neonate";
+
+/// Gains `eaten` Foods' worth of life (3 each) on the active player's turn,
+/// then moves to the postcombat main phase so Sorin's trigger can check.
+fn sorin_after_gaining(s: &mut Scenario, foods: usize) {
+    use managym::state::game_object::PlayerId;
+    for _ in 0..foods {
+        let food = s
+            .game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_first(s, food);
+        spend_colorless(s);
+        settle(s);
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(s);
+}
+
+fn is_planeswalker(s: &Scenario, card: ObjectId) -> bool {
+    use managym::state::card::CardType;
+    crate::support::inspect::current_object(s, card)
+        .types
+        .types
+        .contains(&CardType::Planeswalker)
+}
+
+/// Sorin of House Markov transforms only after you gained 3 or more life
+/// this turn (an intervening "if" at the postcombat main phase).
+#[test]
+fn sorin_of_house_markov_transforms_after_gaining_three_life() {
+    for (foods, flips) in [(0, false), (1, true)] {
+        let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV]);
+        let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+        let card = card_of(&s, front);
+        sorin_after_gaining(&mut s, foods);
+        assert_eq!(is_planeswalker(&s, card), flips, "foods={foods}");
+    }
+}
+
+/// Neonate −1 deals damage equal to the life gained this turn; +2 makes a
+/// Food. Extort drains an opponent for {W/B} whenever you cast a spell.
+#[test]
+fn sorin_ravenous_neonate_minus_one_deals_the_life_gained_this_turn() {
+    use crate::support::play::target_opponent;
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    let card = card_of(&s, front);
+    sorin_after_gaining(&mut s, 1);
+    assert!(is_planeswalker(&s, card));
+    let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+    activate(&mut s, walker, 1);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// Neonate −6 gains control, adds Vampire, and gives lifelink only with
+/// another white permanent besides the creature and Sorin.
+#[test]
+fn sorin_ravenous_neonate_minus_six_steals_and_grants_lifelink_with_a_white_permanent() {
+    use managym::state::permanent::CounterKind;
+    for (white, lifelink) in [(false, 0), (true, 1)] {
+        let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "Gray Ogre", "Savannah Lions"]);
+        let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+        let card = card_of(&s, front);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if white {
+            s.force_permanent_on_battlefield(0, "Savannah Lions");
+        }
+        sorin_after_gaining(&mut s, 1);
+        let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+        crate::support::game::set_counters(&mut s, walker, CounterKind::Loyalty, 6);
+        activate(&mut s, walker, 2);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let owner = s.game().state.permanents[ogre].as_ref().unwrap().controller;
+        assert_eq!(owner, PlayerId(0), "white={white}");
+        assert!(s
+            .game()
+            .characteristics(ogre)
+            .subtypes
+            .contains(&"Vampire".to_string()));
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, ogre, CounterKind::Lifelink),
+            lifelink,
+            "white={white}"
         );
     }
 }

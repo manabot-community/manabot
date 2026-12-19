@@ -1020,6 +1020,67 @@
     "text_box": "({T}: Add {U}.)\nThis land enters tapped unless you control three or more other Islands.\nWhen this land enters untapped, you may put target instant or sorcery card from your graveyard on top of your library."
   },
   {
+    "key": "eld.oko_thief_of_crowns",
+    "scryfall_id": "3462a3d0-5552-49fa-9eb7-100960c55891",
+    "name": "Oko, Thief of Crowns",
+    "mana_cost": "{1}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Oko"],
+    "loyalty": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 2}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "ApplyContinuous", "affected": "Target", "modification": "LoseAllAbilities", "duration": "Indefinite"},
+              {"effect": "ApplyContinuous", "affected": "Target", "modification": {"SetTypes": {"types": ["Creature"], "subtypes": ["Elk"]}}, "duration": "Indefinite"},
+              {"effect": "ApplyContinuous", "affected": "Target", "modification": {"SetColors": ["Green"]}, "duration": "Indefinite"},
+              {"effect": "ApplyContinuous", "affected": "Target", "modification": {"SetBasePt": {"power": 3, "toughness": 3}}, "duration": "Indefinite"}
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -5}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]},
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}, "card_type": "Creature", "max_power": 3},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "ExchangeControl", "what": "AllTargets"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "+2: Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n+1: Target artifact or creature loses all abilities and becomes a green Elk creature with base power and toughness 3/3.\n\u22125: Exchange control of target artifact or creature you control and target creature an opponent controls with power 3 or less."
+  },
+  {
     "key": "eld.once_upon_a_time",
     "scryfall_id": "4034e5ba-9974-43e3-bde7-8d9b4586c3a4",
     "name": "Once Upon a Time",

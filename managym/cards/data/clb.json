@@ -159,6 +159,101 @@
     "text_box": "Whenever you attack, you may sacrifice another creature or an artifact. If you do, create a 4/1 black Skeleton creature token with menace that's tapped and attacking. (It can't be blocked except by two or more creatures.)\nChoose a Background (You can have a Background as a second commander.)"
   },
   {
+    "key": "clb.minsc_and_boo_timeless_heroes",
+    "scryfall_id": "928036c9-11b8-493e-b9f2-8fbd3487cd19",
+    "name": "Minsc & Boo, Timeless Heroes",
+    "mana_cost": "{2}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Minsc"],
+    "loyalty": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "BeginningOf", "step": "Upkeep", "whose": "You"}
+            ]
+          },
+          "program": [
+            {"effect": "May", "effects": [{"effect": "CreateToken", "token": "token.boo", "count": 1}]}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "card_type": "Creature",
+                "any_of": [{"keyword": "trample"}, {"keyword": "haste"}]
+              },
+              "min": 0,
+              "max": 1
+            },
+            "effects": [{"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 3}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Sacrifice",
+            "what": {
+              "select": "Chosen",
+              "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Creature"}
+            }
+          },
+          {
+            "effect": "If",
+            "condition": "Moved",
+            "then": [
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "MovedMatching",
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"subtype": "Hamster"}
+                },
+                "then": [{
+          "effect": "WhenYouDo",
+          "x": {"value": "Property", "of": "Moved", "property": "Power"},
+          "program": [{"effect": "DealDamage", "amount": "X", "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }},
+                {"effect": "DrawCards", "count": "X"}]
+        }],
+                "otherwise": [{
+          "effect": "WhenYouDo",
+          "x": {"value": "Property", "of": "Moved", "property": "Power"},
+          "program": [{"effect": "DealDamage", "amount": "X", "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }}]
+        }]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When Minsc & Boo enters and at the beginning of your upkeep, you may create Boo, a legendary 1/1 red Hamster creature token with trample and haste.\n+1: Put three +1/+1 counters on up to one target creature with trample or haste.\n\u22122: Sacrifice a creature. When you do, Minsc & Boo deals X damage to any target, where X is that creature's power. If the sacrificed creature was a Hamster, draw X cards.\nMinsc & Boo, Timeless Heroes can be your commander."
+  },
+  {
     "key": "clb.nobles_purse",
     "scryfall_id": "be533558-3b16-4df0-a0ca-faa1ebf2e641",
     "name": "Noble's Purse",
