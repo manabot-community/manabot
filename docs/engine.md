@@ -3445,7 +3445,7 @@ creature, so removing the Ring-bearer's own abilities in Layer 6 keeps both the
 | 1+ | Your Ring-bearer is legendary and can't be blocked by creatures with greater power. | Always active: Layer 4 `StaticAbility::Continuous` (`Modification::Legendary`) and `StaticAbility::ScopedBlockRestriction` (`CantBeBlockedBy` with `PowerGreaterThanSource`) scoped to your `"ring_bearer"` permanent. |
 | 2+ | Whenever your Ring-bearer attacks, draw a card, then discard a card. | `TriggerCondition::Attacks` gated by `While` comparing `PlayerQuantity::RingTemptations >= 2`; draw runs before the discard choice. |
 | 3+ | Whenever your Ring-bearer becomes blocked by a creature, that creature's controller sacrifices it at end of combat. | `TriggerCondition::BecomesBlocked` (`by: Creature`) gated by `RingTemptations >= 3`; creates one delayed end-of-combat trigger per blocking creature remembering that exact `ObjectId`, sacrificing via `who: EachPlayer, what: Remembered` so whichever player controls the blocker at end of combat sacrifices it. |
-| 4+ | Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life. | `TriggerCondition::DealsCombatDamage` (`to: Player`) gated by `RingTemptations >= 4`; resolves after combat damage is dealt. |
+| 4+ | Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life. | `TriggerCondition::DealsCombatDamage` (`to: AnyPlayer`) gated by `RingTemptations >= 4`; resolves after combat damage is dealt. |
 
 **Ring-bearer selection and lifecycle (CR 701.54a–b, e).** After advancing
 `ring_temptations` (and creating `emblem.the_ring` on the first temptation):

@@ -2147,4 +2147,242 @@ mod samwise {
         assert!(!permanent(&s, returned).has_designation(Designation::RingBearer));
         assert!(!s.game().characteristics(returned).is_legendary);
     }
+
+    #[test]
+    fn solver_combines_ring_bearer_restriction_with_menace_and_must_block() {
+        use managym::state::card::{Keyword, Keywords, Restriction};
+
+        // Menace with 1 equal-power and 1 greater-power defender: no legal pair exists.
+        let mut s = five_color_setup(&[SAM, "Gray Ogre", "Craw Wurm"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+        enter_battlefield(&mut s, SAM);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let object = card_of(&s, ogre);
+        select_card(&mut s, object);
+        settle(&mut s);
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
+        );
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::DeclareBlocker
+                    || s.current_step() == StepKind::CombatDamage
+            },
+            "combat never reached blockers or damage".into(),
+        );
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            assert!(
+                !s.action_space().actions.iter().any(|a| matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        attacker: Some(target),
+                        ..
+                    } if *target == ogre
+                )),
+                "greater-power Craw Wurm cannot pair with Gray Ogre to satisfy menace"
+            );
+            s.step_action(0);
+        }
+
+        // Menace with 2 equal-power and 1 greater-power defender: committing one forces the second.
+        let mut s = five_color_setup(&[SAM, "Gray Ogre", "Craw Wurm"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let b1 = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let b2 = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        enter_battlefield(&mut s, SAM);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let object = card_of(&s, ogre);
+        select_card(&mut s, object);
+        settle(&mut s);
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
+        );
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        let mut committed = 0usize;
+        let mut forced_second = false;
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            assert!(!s.action_space().actions.iter().any(|a| matches!(
+                a,
+                Action::DeclareBlocker {
+                    blocker,
+                    attacker: Some(target),
+                    ..
+                } if *blocker == wurm && *target == ogre
+            )));
+            if s.action_space().actions.iter().any(|a| {
+                matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        blocker,
+                        attacker: Some(target),
+                        ..
+                    } if (*blocker == b1 || *blocker == b2) && *target == ogre
+                )
+            }) {
+                if committed == 1 {
+                    assert!(
+                        !s.action_space().actions.iter().any(|a| matches!(
+                            a,
+                            Action::DeclareBlocker {
+                                blocker,
+                                attacker: None,
+                                ..
+                            } if *blocker == b1 || *blocker == b2
+                        )),
+                        "second equal-power blocker must complete the menace pair"
+                    );
+                    forced_second = true;
+                }
+                choose(&mut s, |a| {
+                    matches!(
+                        a,
+                        Action::DeclareBlocker {
+                            blocker,
+                            attacker: Some(target),
+                            ..
+                        } if (*blocker == b1 || *blocker == b2) && *target == ogre
+                    )
+                });
+                committed += 1;
+            } else {
+                s.step_action(0);
+            }
+        }
+        assert_eq!(committed, 2);
+        assert!(forced_second);
+
+        // MustBeBlocked with 1 equal-power and 1 greater-power defender: equal must block, larger cannot.
+        let mut s = five_color_setup(&[SAM, "Gray Ogre", "Craw Wurm"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let equal = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        enter_battlefield(&mut s, SAM);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let object = card_of(&s, ogre);
+        select_card(&mut s, object);
+        settle(&mut s);
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::Restriction(Restriction::MustBeBlocked),
+        );
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        let mut saw_equal_forced = false;
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            assert!(!s.action_space().actions.iter().any(|a| matches!(
+                a,
+                Action::DeclareBlocker {
+                    blocker,
+                    attacker: Some(target),
+                    ..
+                } if *blocker == wurm && *target == ogre
+            )));
+            if s.action_space().actions.iter().any(|a| {
+                matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        blocker,
+                        attacker: Some(target),
+                        ..
+                    } if *blocker == equal && *target == ogre
+                )
+            }) {
+                assert!(
+                    !s.action_space().actions.iter().any(|a| matches!(
+                        a,
+                        Action::DeclareBlocker {
+                            blocker,
+                            attacker: None,
+                            ..
+                        } if *blocker == equal
+                    )),
+                    "equal-power blocker must satisfy MustBeBlocked"
+                );
+                saw_equal_forced = true;
+            }
+            s.step_action(0);
+        }
+        assert!(saw_equal_forced);
+    }
+
+    #[test]
+    fn cloning_a_ring_bearer_does_not_copy_the_designation_or_legendary() {
+        use crate::support::play::cast_clone_as;
+
+        let mut s = five_color_setup(&[SAM, "Gray Ogre", "Clone"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_battlefield(&mut s, SAM);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let object = card_of(&s, ogre);
+        select_card(&mut s, object);
+        settle(&mut s);
+        assert!(permanent(&s, ogre).has_designation(Designation::RingBearer));
+        assert!(s.game().characteristics(ogre).is_legendary);
+
+        let copy_obj = cast_clone_as(&mut s, ogre);
+        let copy = permanent_of(&s, copy_obj).expect("clone stayed on battlefield");
+        assert!(permanent(&s, ogre).has_designation(Designation::RingBearer));
+        assert!(s.game().characteristics(ogre).is_legendary);
+        assert!(!permanent(&s, copy).has_designation(Designation::RingBearer));
+        assert!(!s.game().characteristics(copy).is_legendary);
+    }
+
+    #[test]
+    fn planeswalker_is_not_offered_and_noncreature_bearer_keeps_designation() {
+        use crate::support::game::planeswalker_with_loyalty;
+
+        // With only a planeswalker on board, temptation advances without offering it.
+        let mut s = five_color_setup(&[SAM, "Jace, the Mind Sculptor", "Sol Ring"]);
+        let jace = planeswalker_with_loyalty(&mut s, "Jace, the Mind Sculptor", 3);
+        let ring_artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+        s.set_player_mana_pool(0, "WW");
+        cast_owned(&mut s, SAM);
+        resolve_top(&mut s);
+        let sam = s.battlefield_permanents_named(0, SAM)[0];
+        let sam_obj = card_of(&s, sam);
+        move_card(&mut s, sam_obj, ZoneType::Hand);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].ring_temptations, 1);
+        assert!(!permanent(&s, jace).has_designation(Designation::RingBearer));
+        assert!(!permanent(&s, ring_artifact).has_designation(Designation::RingBearer));
+
+        // An animated noncreature chosen as Ring-bearer keeps the designation after reverting.
+        until_end_of_turn(&mut s, ring_artifact, Modification::BecomeCreature);
+        until_end_of_turn(
+            &mut s,
+            ring_artifact,
+            Modification::SetBasePt {
+                power: Some(3),
+                toughness: Some(3),
+            },
+        );
+        enter_battlefield(&mut s, SAM);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let artifact_obj = card_of(&s, ring_artifact);
+        select_card(&mut s, artifact_obj);
+        settle(&mut s);
+        assert!(permanent(&s, ring_artifact).has_designation(Designation::RingBearer));
+        assert!(s.game().characteristics(ring_artifact).is_legendary);
+
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!s.game().characteristics(ring_artifact).types.is_creature());
+        assert!(permanent(&s, ring_artifact).has_designation(Designation::RingBearer));
+        assert!(s.game().characteristics(ring_artifact).is_legendary);
+    }
 }
