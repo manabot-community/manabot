@@ -5214,3 +5214,104 @@ fn sorin_of_house_markov_extort_drains_a_protected_opponent() {
     settle(&mut s);
     assert_eq!((s.life(0), s.life(1)), (19, 21));
 }
+
+/// Sorin ruling 2024-06-07: the life gained this turn counts even when it was
+/// gained before Sorin was cast, so a creature Sorin cast in the first main
+/// phase still transforms at the postcombat main phase, and the walker side
+/// can activate on the turn it entered.
+#[test]
+fn sorin_of_house_markov_cast_after_gaining_life_transforms_and_activates_that_turn() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV]);
+    let food = s
+        .game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_first(&mut s, food);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1B");
+    cast(&mut s, SORIN_HOUSE_MARKOV);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let [sorin] = s.battlefield_permanents_named(0, SORIN_HOUSE_MARKOV)[..] else {
+        panic!("Sorin entered");
+    };
+    let card = card_of(&s, sorin);
+    assert!(!is_planeswalker(&s, card));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert!(is_planeswalker(&s, card));
+    let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+    activate(&mut s, walker, 1);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// Sorin ruling 2024-06-07: −1 counts the life gained this turn without
+/// subtracting life lost, so gaining 3 and losing 3 still deals 3.
+#[test]
+fn sorin_ravenous_neonate_minus_one_ignores_life_lost_this_turn() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "Lightning Bolt"]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    let card = card_of(&s, front);
+    sorin_after_gaining(&mut s, 1);
+    let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt_card);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    s.pass_priority();
+    s.pass_priority();
+    settle(&mut s);
+    s.assert_life(0, 20);
+    let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+    activate(&mut s, walker, 1);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// Sorin ruling 2024-06-07: the −6 control effect is indefinite; it survives
+/// Sorin leaving the battlefield and the turn ending.
+#[test]
+fn sorin_ravenous_neonate_stolen_creature_outlasts_sorin_and_the_turn() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "Gray Ogre"]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    let card = card_of(&s, front);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    sorin_after_gaining(&mut s, 1);
+    let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+    crate::support::game::set_counters(&mut s, walker, CounterKind::Loyalty, 6);
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(
+        s.game().state.permanents[ogre].as_ref().unwrap().controller,
+        PlayerId(0)
+    );
+}
+
+/// Sorin ruling 2024-06-07: extort gains life equal to the life actually lost,
+/// so an opponent whose life total can't change (Teferi's Protection) neither
+/// loses nor gives Sorin's controller any life.
+#[test]
+fn sorin_of_house_markov_extort_gains_nothing_from_a_locked_life_total() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "Teferi's Protection", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, SORIN_HOUSE_MARKOV);
+    cast(&mut s, "Teferi's Protection");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    s.set_player_mana_pool(1, "2RWWB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (20, 20));
+}

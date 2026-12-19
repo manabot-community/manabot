@@ -1186,3 +1186,34 @@ fn forensic_gadgeteer_investigates_and_discounts_artifact_abilities() {
     settle(&mut s2);
     assert_eq!(s2.game().state.players[0].mana_pool.total(), 9);
 }
+
+/// Forensic Gadgeteer ruling 2024-02-02: only abilities of artifacts on the
+/// battlefield are discounted; an artifact card's cycling in hand still costs
+/// its full {2}.
+#[test]
+fn forensic_gadgeteer_does_not_discount_cycling_from_hand() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{choose, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Forensic Gadgeteer", "Skybox Ferry"]);
+    s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
+    let ferry = force_new_card_in_hand(&mut s, 0, "Skybox Ferry");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == ferry)));
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == ferry),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ferry), Some(ZoneType::Graveyard));
+}

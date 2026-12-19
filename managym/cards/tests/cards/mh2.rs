@@ -3356,3 +3356,34 @@ fn kaldra_compleat_exiles_an_indestructible_creature_it_damages_in_combat() {
         Some(managym::state::zone::ZoneType::Battlefield)
     );
 }
+
+/// Archon of Cruelty ruling 2021-06-18: the opponent loses 3 life while the
+/// sacrificed creature is already gone, and if that loss is lethal the
+/// creature's death trigger never reaches the stack.
+#[test]
+fn archon_of_cruelty_lethal_life_loss_stops_the_opponents_death_trigger() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, settle, target_opponent},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    for (life, over) in [(3, true), (20, false)] {
+        let mut s = five_color_setup(&["Archon of Cruelty", "Vengeful Bloodwitch"]);
+        s.force_permanent_on_battlefield(1, "Vengeful Bloodwitch");
+        s.game_mut().state.players[1].life = life;
+        enter_and_settle(&mut s, "Archon of Cruelty");
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target_opponent(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(s.game().is_game_over(), over, "life={life}");
+        if over {
+            // Bloodwitch's drain never happened: only Archon's own gain.
+            s.assert_life(0, 23);
+        } else {
+            // The trigger waited, then drained after Archon resolved.
+            s.assert_life(0, 22);
+            s.assert_life(1, 18);
+        }
+    }
+}

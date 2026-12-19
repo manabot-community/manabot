@@ -2317,3 +2317,44 @@ fn jace_wielder_of_mysteries_active_player_wins_first_when_both_draw_empty() {
     assert!(s.game().is_game_over());
     s.assert_winner(0);
 }
+
+/// Jace ruling 2019-05-03: with fewer than seven cards left, the −8 draws what
+/// it can and wins even though Jace already left the battlefield.
+#[test]
+fn jace_wielder_of_mysteries_minus_eight_draws_a_short_library_and_wins() {
+    use crate::support::{
+        game::shorten_library,
+        inspect::hand,
+        play::{activate, settle},
+    };
+    let mut s = five_color_setup(&[JACE]);
+    let walker = jace_for(&mut s, 8);
+    shorten_library(&mut s, 0, 3);
+    let before = hand(&s, 0).len();
+    activate(&mut s, walker, 1);
+    settle(&mut s);
+    assert!(s.game().state.permanents[walker].is_none());
+    assert_eq!(hand(&s, 0).len(), before + 3);
+    assert!(s.game().is_game_over());
+    s.assert_winner(0);
+}
+
+/// Jace ruling 2019-05-03: when Platinum Angel stops you from winning, the
+/// replaced draw from an empty library neither wins nor loses.
+#[test]
+fn jace_wielder_of_mysteries_draw_under_platinum_angel_neither_wins_nor_loses() {
+    use crate::support::{
+        game::shorten_library,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&[JACE, "Platinum Angel"]);
+    s.force_permanent_on_battlefield(1, "Platinum Angel");
+    let walker = jace_for(&mut s, 4);
+    shorten_library(&mut s, 0, 2);
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    assert_eq!(s.game().winner_index(), None);
+}

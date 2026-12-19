@@ -558,3 +558,70 @@ fn dack_fayden_stolen_artifact_outlasts_dack_and_the_turn() {
         PlayerId(0)
     );
 }
+
+/// Dack ruling 2016-06-08: the target draws two and discards two in a single
+/// resolution; the discard is chosen before anyone gets priority again.
+#[test]
+fn dack_fayden_plus_one_discards_before_anyone_gets_priority() {
+    use crate::support::{inspect::hand, play::activate};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = crate::support::game::five_color_setup(&[DACK]);
+    let walker = dack_for(&mut s, 3);
+    let cards = hand(&s, 0).len();
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    s.pass_priority();
+    s.pass_priority();
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(hand(&s, 0).len(), cards + 2, "both cards drawn first");
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "ability still resolving"
+    );
+    settle_choosing(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards);
+}
+
+/// Dack ruling 2016-06-08: the emblem's trigger goes above the spell that
+/// caused it and resolves first, so the stolen permanent is yours while the
+/// spell is still on the stack.
+#[test]
+fn dack_fayden_emblem_trigger_resolves_before_the_spell() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{activate, cast_card},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        stack_object::StackObject,
+    };
+    let mut s = crate::support::game::five_color_setup(&[DACK, "Lightning Bolt", "Serra Angel"]);
+    let walker = dack_for(&mut s, 6);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    activate(&mut s, walker, 2);
+    settle_choosing(&mut s);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    assert!(!matches!(
+        s.game().state.stack_objects.last(),
+        Some(StackObject::Spell(_))
+    ));
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(
+        s.game().state.permanents[angel]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(0)
+    );
+    assert!(matches!(
+        s.game().state.stack_objects.last(),
+        Some(StackObject::Spell(_))
+    ));
+}

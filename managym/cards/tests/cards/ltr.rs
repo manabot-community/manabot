@@ -1861,3 +1861,26 @@ fn the_one_ring_burdens_accumulate_cards_and_life_loss() {
     settle(&mut s);
     assert_eq!(s.life(0), life - 2);
 }
+
+/// The One Ring ruling 2023-06-16: protection from everything prevents damage
+/// to you, but damage that can't be prevented (Questing Beast) still reduces
+/// your life total.
+#[test]
+fn the_one_ring_does_not_stop_unpreventable_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, cast, settle, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["The One Ring", "Questing Beast"]);
+    cast(&mut s, "The One Ring");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    let beast = s.force_permanent_on_battlefield(1, "Questing Beast");
+    clear_summoning_sickness(&mut s, beast);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, beast);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    s.assert_life(0, 16);
+}

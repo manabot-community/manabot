@@ -3777,3 +3777,33 @@ fn oko_exchange_does_not_take_equipment_attached_to_the_creature() {
     let o = s.game().state.permanents[small].as_ref().unwrap();
     assert_eq!(o.controller, PlayerId(0));
 }
+
+/// Oko ruling 2019-10-04: the Elk's base 3/3 overwrites an earlier setter, and
+/// a setter that starts later overwrites the Elk's.
+#[test]
+fn oko_elk_base_size_overwrites_earlier_and_yields_to_later_setters() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    let mut s = five_color_setup(&[OKO, "Serra Angel", "Diminish"]);
+    let walker = oko_for(&mut s, 5);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    let size = |s: &Scenario| {
+        let c = s.game().characteristics(angel);
+        (c.power, c.toughness)
+    };
+    let diminish = |s: &mut Scenario| {
+        s.set_player_mana_pool(0, "U");
+        let card = force_new_card_in_hand(s, 0, "Diminish");
+        cast_card(s, card);
+        assert!(s.choose_target(Target::Permanent(angel)));
+        s.pass_priority();
+        s.pass_priority();
+    };
+    diminish(&mut s);
+    assert_eq!(size(&s), (1, 1));
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    assert_eq!(size(&s), (3, 3), "Oko's later effect wins");
+    diminish(&mut s);
+    assert_eq!(size(&s), (1, 1), "a later setter wins");
+}
