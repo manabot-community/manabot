@@ -145,17 +145,22 @@ Checked against `main` at `e8c8f24f1`; no code on the branch yet. Applied above:
 
 ## Review targets
 
-Pass 5 done in 0f118220b. Shared zone depth reaches public and viewer observations, text and Academy. Two Rust checks, four Python cases, one Academy test, Rustfmt and Ruff lint passed. No-reader JSON and text identical to pre-slice, main renderer text identical on the same capture. Native main byte comparison deferred.
+Pass 5 done in 0f118220b; the graveyard-depth target is met (concept review pass 2).
+
+1. `tests/test_public_api_contract.py` passes without publishing a private name. Today `uv run --no-sync python scripts/public_api.py check` exits 1 with three additions, one of them `managym.GameSetup._closed_graveyard_order`. In `scripts/public_api.py` `stub_class`, skip annotated attributes whose name starts with `_`, as the `FunctionDef` branch already does for methods (no private name is in `tests/public_api.json` today, so nothing recorded moves); add a case to the script's test; then run `uv run python scripts/public_api.py record`. Check: `git diff tests/public_api.json` adds only `managym.Card.graveyard_rank` and `managym.StackObject.buyback`, and `uv run python -m pytest tests/test_public_api_contract.py -q` passes. No native build needed.
 
 ## Deferred findings
 
 - `closed_graveyard_order` is a per-rule wire key in closed recordings and Pitfight snapshots; a second closed-stream-changing rule would want a recorded rules revision instead. Directed by steers 66f255d3 and df761937, irreversible once a 0.4.x release writes it. A person decides before that release.
-- Fresh closed matches now prompt, rank and unfold in every game; `closed-cost.md` predates the catalog readers. If Engine Budget or a pinned pilot moves in CI, re-recording is a person's call.
+- Fresh closed matches now prompt, rank, unfold and carry `graveyard_rank` in every game; `closed-cost.md` predates the catalog readers. If Engine Budget or a pinned pilot moves in CI, re-recording is a person's call.
 - Graveyard duplicates stop folding at any depth once order is read, including noncreature cards no reader distinguishes. Note only.
 - `StackObjectData` grows a sixth cast flag (`kicked`, `flashback`, `from_prepared`, `flash_cleanup_sacrifice`, `gift_recipient`, now `buyback`), while a paid Offspring is on no observation at all. One omit-empty `announced_costs` list would carry all of them. Separate outcome: it adds a wire field every consumer must read and leaves the old booleans in place until `0.5.0`.
 - `Decision::OrderGraveyard.rest` holds exactly one further owner; fine for two seats, a list if seats ever exceed two.
 - Two same-`CardDefId` arrivals are skipped as indistinguishable; they can differ in `GRAVEYARD_ARRIVAL` / `DISCARDED` facts, which no current top-of-graveyard reader asks about. Note only.
 - Flashback + paid Buyback asks `OrderReplacement` although both orders exile. Note only.
+
+- `Observation::rank_graveyards` builds a hash map per seat per observation when order is read; closed training pays it. Engine Budget in CI is the check. Note only.
+- No-reader output has not been byte-compared against a native build of `main`; key absence is asserted on the branch. Note only.
 
 ## Docs
 

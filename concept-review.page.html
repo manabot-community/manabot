@@ -1,78 +1,73 @@
-<h1>Concept review: Buyback and ordered graveyard return (built)</h1>
-<p>Area: the casting, stack-exit and graveyard-ordering rules behind Corpse Dance and Shallow Grave, as they run in open-decklist cube matches, closed-decklist training and Pitfight matches, and for a person playing either card in Academy. This is a built review of <code>b487a8c95</code> against <code>main</code>. Nothing was compiled or run in this pass; it is a read of the diff, the docs and the recorded direction.</p>
+<h1>Concept review: Buyback and ordered graveyard return (built, pass 2)</h1>
+<p>Area: the casting, stack-exit and graveyard-ordering rules behind Corpse Dance and Shallow Grave, as they run in open-decklist cube matches, closed-decklist training and Pitfight matches, and for a person playing either card in Academy. This pass reads <code>0f118220b</code> against the previous review of <code>b487a8c95</code>. Run here: the graveyard-depth text test (2 passed) and <code>tests/test_public_api_contract.py</code> (1 failed, 21 passed). No native build ran in this pass.</p>
 
 <h2>Verdict</h2>
-<p><strong>Iterate, one target.</strong> The rules types match the Comprehensive Rules and reuse the engine's existing paths. One surface is unfinished: the depth of a graveyard card decides what both spells return, and only the policy input says what that depth is. The text observation and Academy list graveyard cards with no statement of which end is the top. <code>.lf/scratch/plan.md</code> had no <code>## Review targets</code> before this pass; it has one now.</p>
+<p><strong>Iterate, one target.</strong> The previous target is met: graveyard depth is one fact with one producer and every viewer reads it. A new blocker turned up while checking it. The published-API contract test fails on this branch, and the documented repair (<code>public_api.py record</code>) would write a private recording hook, <code>GameSetup._closed_graveyard_order</code>, into the frozen 0.4 contract.</p>
+
+<h2>Review targets</h2>
+<table>
+<thead><tr><th>Target from pass 1</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Graveyard depth is stated to the text and Academy viewers from one observation field, gated like <code>rank</code>, with unchanged output where no reader is in play.</td><td><strong>Met</strong></td><td><code>Game::graveyard_ranks</code> feeds both <code>CardData.graveyard_rank</code> and <code>ObjectNode.rank</code>. Text says "top of graveyard" or "graveyard position N from top"; Academy sorts the tray top first and marks the top card. <code>test_graveyard_rank_in_text_and_both_academy_views</code> passes with and without a reader, and asserts the key is absent from the capture when no reader is in the match. The Rust test now checks the public observation alongside both policy layouts.</td></tr>
+</tbody>
+</table>
+<lf-file path="managym/src/agent/observation.rs" lines="2144-2167"></lf-file>
+<p>The lookup <code>ranks[&amp;card.id]</code> cannot miss: a card's observed zone comes from the live zone walk, cards sit in their owner's graveyard, and both sides use <code>object.id</code>. Cards pushed by <code>push_public_card</code> are all listed before <code>rank_graveyards</code> runs.</p>
 
 <h2>Domain vs code concepts</h2>
 <table>
 <thead><tr><th>Rules concept</th><th>Code concept</th><th>Fit</th></tr></thead>
 <tbody>
-<tr><td>Buyback cost (CR 702.27a, 601.2b)</td><td><code>AdditionalCost::Buyback(PaymentCost)</code>, <code>AnnouncedPrintedCost::Buyback</code></td><td>Matches. Joins the existing arms beside Offspring; never sets <code>kicked</code>; copies keep it through <code>for_copy()</code>.</td></tr>
-<tr><td>"Into its owner's hand instead of the graveyard as it resolves"</td><td><code>CandidateEffect::BuybackHand</code>, offered only when <code>graveyard &amp;&amp; entry.resolved_spell</code></td><td>Matches. Countered and fizzled spells never see it; a competing graveyard replacement yields the ordinary <code>OrderReplacement</code>.</td></tr>
-<tr><td>Top creature card of a graveyard (CR 404.2)</td><td><code>ObjectSelector::GraveyardTopMatching { owner, predicate }</code> scanning the existing ordered zone in reverse</td><td>Matches. No second store, no target, no choice.</td></tr>
-<tr><td>Owner arranges simultaneous arrivals (CR 404.3)</td><td><code>Decision::OrderGraveyard</code>, sharing <code>order_next</code> with <code>OrderLibrary</code> and <code>OrderSpellCopies</code></td><td>Matches. The three prefix-rotation copies became one function.</td></tr>
-<tr><td>"Order can matter in this match"</td><td><code>HistoryReads::GRAVEYARD_ORDER</code>; open matches read the admitted pool, closed matches read the public catalog</td><td>Matches the recorded direction: a hidden roster never changes prompts, folding or rank.</td></tr>
-<tr><td>"This recording predates the rule"</td><td><code>GameSetup.closed_graveyard_order</code>, written per seat and omitted when false</td><td>Works, and Pitfight restore carries it. It is a one-rule spelling of a recorded rules revision. See finding 2.</td></tr>
-<tr><td>Where a card sits in a graveyard, as a viewer sees it</td><td><code>ObjectNode.rank</code> in the policy input; list position everywhere else</td><td><strong>Mismatch.</strong> See below.</td></tr>
-<tr><td>Paid Buyback visible on the stack</td><td><code>buyback: bool</code> on <code>StackObjectData</code>, a <code>CastWith</code> program, "buyback paid" in text and Academy</td><td>Present on every surface. The boolean is the sixth of its family. Deferred as before.</td></tr>
+<tr><td>Buyback cost and its return to hand (CR 702.27, 601.2b)</td><td><code>AdditionalCost::Buyback(PaymentCost)</code>, <code>AnnouncedPrintedCost::Buyback</code>, <code>CandidateEffect::BuybackHand</code></td><td>Matches, unchanged since pass 1.</td></tr>
+<tr><td>Top creature card of a graveyard (CR 404.2)</td><td><code>ObjectSelector::GraveyardTopMatching</code> over the existing ordered zone</td><td>Matches.</td></tr>
+<tr><td>Owner arranges simultaneous arrivals (CR 404.3)</td><td><code>Decision::OrderGraveyard</code> sharing <code>order_next</code></td><td>Matches.</td></tr>
+<tr><td>Where a card sits in a graveyard, as a viewer sees it</td><td><code>Game::graveyard_ranks</code>, read into <code>CardData.graveyard_rank</code> and <code>ObjectNode.rank</code></td><td><strong>Now matches.</strong> One producer, gated on <code>GRAVEYARD_ORDER</code>, omitted when zero.</td></tr>
+<tr><td>"This recording predates the rule"</td><td><code>GameSetup.closed_graveyard_order</code> on the wire; <code>GameSetup._closed_graveyard_order</code> in the Python stub</td><td><strong>Mismatch.</strong> An internal hook is about to become a published attribute. See below.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: graveyard depth has one labeled viewer</h2>
-<p>Walk it from the seat of someone holding Shallow Grave with Gray Ogre and Llanowar Elves in their graveyard. The decision is whether to cast, and it turns on which creature is on top.</p>
-<ul>
-<li><strong>Policy input:</strong> each graveyard card carries <code>rank</code>, 1 for the top. Tested in both layouts.</li>
-<li><strong>Text observation:</strong> two card lines, each saying <code>zone graveyard</code>. They happen to be emitted bottom to top. No sentence says so.</li>
-<li><strong>Academy:</strong> the graveyard tray shows <code>player.graveyard</code> in the same order with no mark on the top card.</li>
-</ul>
-<p>The list order is also not a contract. <code>visit_visible_cards</code> emits public entrants and cards named by a pending decision before it walks the zones, then drops the repeat, so a graveyard card can appear ahead of its zone position while a decision is open.</p>
+<h2>Biggest mismatch: a private hook enters the published contract</h2>
+<p><code>managym/recording.py</code> needs to read the flag back from a setup, so the stub declares it. The contract script skips private methods but counts every annotated attribute, private or not. This is the first private attribute in the stub, so the script's rule had never been exercised.</p>
 
 <lf-component name="before-after">
 <div slot="before">
-<p>The policy input states depth; this is the only place it is stated.</p>
-<lf-file path="managym/src/policy_input/objects.rs" lines="130-144"></lf-file>
-<p>Text says only which zone and how the card arrived.</p>
-<lf-file path="manabot/semantic/text_observation.py" lines="1434-1440"></lf-file>
-<p>Academy hands the tray the bare list.</p>
-<lf-file path="academy/ui/src/lib/board/view.ts" lines="227-234"></lf-file>
+<p>The stub declares a private attribute next to a private constructor.</p>
+<lf-file path="managym/__init__.pyi" lines="1558-1561"></lf-file>
+<p>The script drops <code>_from_recording</code> and keeps <code>_closed_graveyard_order</code>.</p>
+<lf-file path="scripts/public_api.py" lines="319-336"></lf-file>
+<p>What <code>uv run --no-sync python scripts/public_api.py check</code> prints today, exit 1:</p>
+<pre>ADDED managym.Card.graveyard_rank: attribute added
+ADDED managym.GameSetup._closed_graveyard_order: attribute added
+ADDED managym.StackObject.buyback: property added
+Update the 0.4 contract with: uv run python scripts/public_api.py record</pre>
 </div>
 <div slot="after">
-<p><em>Proposed, not built.</em> One fact at its producer, read by every viewer:</p>
-<ul>
-<li><code>CardData.graveyard_rank</code>: 1 for the top card, written under the same <code>GRAVEYARD_ORDER</code> gate as <code>ObjectNode.rank</code>, omitted from JSON when 0 and defaulted on read. An appended field, so 0.4.x stays patch-clean and matches without readers keep their bytes.</li>
-<li>The policy projection reads that value instead of walking the zone a second time.</li>
-<li>Text adds the depth to the card line, for example "; 1st from the top of the graveyard".</li>
-<li>Academy's graveyard tray marks or leads with the top card.</li>
-</ul>
-<p>Check: with Gray Ogre under Llanowar Elves and a reader in the match, text and both seats' Academy views name Llanowar Elves as the top card; with no reader, text and JSON are byte-identical to <code>main</code>.</p>
+<p><em>Proposed, not built.</em> One rule for private names: the script skips an annotated attribute whose name starts with an underscore, as it already does for methods. <code>tests/public_api.json</code> holds no private names today, so nothing already recorded moves.</p>
+<p>Then <code>record</code> writes exactly two additions:</p>
+<pre>managym.Card.graveyard_rank
+managym.StackObject.buyback</pre>
+<p>Check: <code>uv run python -m pytest tests/test_public_api_contract.py -q</code> passes, and <code>git diff tests/public_api.json</code> shows those two names and no <code>_closed_graveyard_order</code>.</p>
 </div>
 </lf-component>
-
-<h2>Review targets</h2>
-<p>None existed before this pass. Added to <code>plan.md</code>:</p>
-<ol>
-<li>Graveyard depth is stated to the text and Academy viewers from one observation field, gated like <code>rank</code>, with unchanged output where no reader is in play.</li>
-</ol>
 
 <h2>Findings and open questions</h2>
 
-<lf-component name="decision" id="f1" title="1. Text and Academy do not say which graveyard card is on top" recommendation="Fix here">
-<p><em>This work.</em> It is the fact both cards are decided on, and the Task asks for viewer projections where arrival order can matter. Cost: one appended observation field through <code>observation.rs</code>, <code>observation_json.rs</code>, the Python binding and stub, one text clause, one Academy tray mark, and a test per surface. Needs one extension rebuild.</p>
+<lf-component name="decision" id="f1" title="1. The public API contract test fails, and recording as-is would publish a private attribute" recommendation="Fix here">
+<p><em>This work.</em> The Task asks for regular CI, and this test is in it. Recording without the script fix would make removing <code>_closed_graveyard_order</code> read as a breaking change for the rest of 0.4.x, which hardens the wire key that finding 2 leaves open for a person. Cost: one condition in <code>scripts/public_api.py</code>, a case in its test, and one <code>record</code>. No native build.</p>
 </lf-component>
 
 <lf-component name="decision" id="f2" title="2. closed_graveyard_order is a wire key named for one rule" recommendation="Drop">
-<p><em>Flag for a person; irreversible once 0.4.x ships it.</em> The key lands in every new closed recording and Pitfight snapshot. The next rule that changes a closed decision stream will want a second such boolean, where a single recorded rules revision would carry both. The steers asked for the smallest reversible shape and later named this flag when directing the Pitfight repair, so this review does not reopen it. If a rules revision is wanted instead, the time to say so is before the release that first writes the key.</p>
-<lf-file path="managym/src/agent/env/provenance.rs" lines="215-220"></lf-file>
+<p><em>Flag for a person; irreversible once a 0.4.x release writes it.</em> Unchanged from pass 1. It was directed by steers, so this review does not reopen it. Finding 1 keeps the Python side of it out of the frozen contract so the choice stays open until release.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Fresh closed matches all change: prompts, rank, unfolded graveyards" recommendation="Drop">
-<p><em>Directed, so not a finding against the design; the cost is unmeasured.</em> Every new closed game now asks an owner to order two different creature cards that die together, writes graveyard <code>rank</code>, and stops folding duplicate graveyard cards. <code>closed-cost.md</code> measured the catalog before the readers existed. If CI's Engine Budget or a pinned pilot moves, recording a new baseline is a person's call.</p>
+<lf-component name="decision" id="f3" title="3. Fresh closed matches all change: prompts, rank, unfolded graveyards, and now a graveyard_rank key" recommendation="Drop">
+<p><em>Directed; cost still unmeasured.</em> Closed matches read the public catalog, so every new closed observation with a graveyard card now carries <code>graveyard_rank</code> as well. If Engine Budget or a pinned pilot moves in CI, recording a new baseline is a person's call.</p>
 </lf-component>
 
 <h3>Notes</h3>
 <ul>
-<li>Graveyard duplicates stop folding at any depth once order is read, including noncreature cards whose depth no current reader can see. Safe, slightly wider than needed.</li>
-<li><code>StackObjectData</code> cast flags, <code>OrderGraveyard.rest</code> holding one further owner, same-definition arrivals skipped, and Flashback with paid Buyback asking a moot order all stand as recorded under <code>## Deferred findings</code>.</li>
-<li>Full clippy, package parity, Engine Budget and the broad suites have not run on this branch; they are left to CI.</li>
+<li><code>rank_graveyards</code> builds a hash map per seat per observation when order is read. It is off the path for matches without readers; closed training pays it. Engine Budget in CI is the check.</li>
+<li>The byte comparison of no-reader output against a native build of <code>main</code> has not run; the branch test asserts key absence and the main renderer gave identical text on the same capture.</li>
+<li>The cast-flag family on <code>StackObjectData</code>, <code>OrderGraveyard.rest</code>, same-definition arrivals and the moot Flashback order stand as recorded under <code>## Deferred findings</code>.</li>
+<li>Full clippy, package parity, Engine Budget and the broad suites are left to CI.</li>
 </ul>

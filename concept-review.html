@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: Buyback and ordered graveyard return (built)</title>
+<title>Concept review: Buyback and ordered graveyard return (built, pass 2)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1077,114 +1077,125 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: Buyback and ordered graveyard return (built)</h1>
-<p>Area: the casting, stack-exit and graveyard-ordering rules behind Corpse Dance and Shallow Grave, as they run in open-decklist cube matches, closed-decklist training and Pitfight matches, and for a person playing either card in Academy. This is a built review of <code>b487a8c95</code> against <code>main</code>. Nothing was compiled or run in this pass; it is a read of the diff, the docs and the recorded direction.</p>
+<h1>Concept review: Buyback and ordered graveyard return (built, pass 2)</h1>
+<p>Area: the casting, stack-exit and graveyard-ordering rules behind Corpse Dance and Shallow Grave, as they run in open-decklist cube matches, closed-decklist training and Pitfight matches, and for a person playing either card in Academy. This pass reads <code>0f118220b</code> against the previous review of <code>b487a8c95</code>. Run here: the graveyard-depth text test (2 passed) and <code>tests/test_public_api_contract.py</code> (1 failed, 21 passed). No native build ran in this pass.</p>
 
 <h2>Verdict</h2>
-<p><strong>Iterate, one target.</strong> The rules types match the Comprehensive Rules and reuse the engine's existing paths. One surface is unfinished: the depth of a graveyard card decides what both spells return, and only the policy input says what that depth is. The text observation and Academy list graveyard cards with no statement of which end is the top. <code>.lf/scratch/plan.md</code> had no <code>## Review targets</code> before this pass; it has one now.</p>
+<p><strong>Iterate, one target.</strong> The previous target is met: graveyard depth is one fact with one producer and every viewer reads it. A new blocker turned up while checking it. The published-API contract test fails on this branch, and the documented repair (<code>public_api.py record</code>) would write a private recording hook, <code>GameSetup._closed_graveyard_order</code>, into the frozen 0.4 contract.</p>
+
+<h2>Review targets</h2>
+<table>
+<thead><tr><th>Target from pass 1</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Graveyard depth is stated to the text and Academy viewers from one observation field, gated like <code>rank</code>, with unchanged output where no reader is in play.</td><td><strong>Met</strong></td><td><code>Game::graveyard_ranks</code> feeds both <code>CardData.graveyard_rank</code> and <code>ObjectNode.rank</code>. Text says "top of graveyard" or "graveyard position N from top"; Academy sorts the tray top first and marks the top card. <code>test_graveyard_rank_in_text_and_both_academy_views</code> passes with and without a reader, and asserts the key is absent from the capture when no reader is in the match. The Rust test now checks the public observation alongside both policy layouts.</td></tr>
+</tbody>
+</table>
+<div class="lf-codeblock" data-path="managym/src/agent/observation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/agent/observation.rs</span><span class="lf-codeblock-range">:2144-2167</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2144"><td class="lf-ln lf-ln-single">2144</td><td>    fn rank_graveyards(&amp;mut self, game: &amp;Game) {</td></tr>
+<tr class="lf-code-row" data-line="2145"><td class="lf-ln lf-ln-single">2145</td><td>        if !game</td></tr>
+<tr class="lf-code-row" data-line="2146"><td class="lf-ln lf-ln-single">2146</td><td>            .history_reads()</td></tr>
+<tr class="lf-code-row" data-line="2147"><td class="lf-ln lf-ln-single">2147</td><td>            .reads(crate::flow::history_reads::HistoryReads::GRAVEYARD_ORDER)</td></tr>
+<tr class="lf-code-row" data-line="2148"><td class="lf-ln lf-ln-single">2148</td><td>        {</td></tr>
+<tr class="lf-code-row" data-line="2149"><td class="lf-ln lf-ln-single">2149</td><td>            return;</td></tr>
+<tr class="lf-code-row" data-line="2150"><td class="lf-ln lf-ln-single">2150</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="2151"><td class="lf-ln lf-ln-single">2151</td><td>        // A decision can expose a card before its normal turn in the zone walk.</td></tr>
+<tr class="lf-code-row" data-line="2152"><td class="lf-ln lf-ln-single">2152</td><td>        for (player, cards) in [</td></tr>
+<tr class="lf-code-row" data-line="2153"><td class="lf-ln lf-ln-single">2153</td><td>            (&amp;self.agent, &amp;mut self.agent_cards),</td></tr>
+<tr class="lf-code-row" data-line="2154"><td class="lf-ln lf-ln-single">2154</td><td>            (&amp;self.opponent, &amp;mut self.opponent_cards),</td></tr>
+<tr class="lf-code-row" data-line="2155"><td class="lf-ln lf-ln-single">2155</td><td>        ] {</td></tr>
+<tr class="lf-code-row" data-line="2156"><td class="lf-ln lf-ln-single">2156</td><td>            let ranks: FastHashMap&lt;_, _&gt; = game</td></tr>
+<tr class="lf-code-row" data-line="2157"><td class="lf-ln lf-ln-single">2157</td><td>                .graveyard_ranks(PlayerId(player.player_index as usize))</td></tr>
+<tr class="lf-code-row" data-line="2158"><td class="lf-ln lf-ln-single">2158</td><td>                .map(|(object, rank)| (game.state[object].id.0 as i32, rank))</td></tr>
+<tr class="lf-code-row" data-line="2159"><td class="lf-ln lf-ln-single">2159</td><td>                .collect();</td></tr>
+<tr class="lf-code-row" data-line="2160"><td class="lf-ln lf-ln-single">2160</td><td>            for card in cards</td></tr>
+<tr class="lf-code-row" data-line="2161"><td class="lf-ln lf-ln-single">2161</td><td>                .iter_mut()</td></tr>
+<tr class="lf-code-row" data-line="2162"><td class="lf-ln lf-ln-single">2162</td><td>                .filter(|card| card.zone == ZoneType::Graveyard)</td></tr>
+<tr class="lf-code-row" data-line="2163"><td class="lf-ln lf-ln-single">2163</td><td>            {</td></tr>
+<tr class="lf-code-row" data-line="2164"><td class="lf-ln lf-ln-single">2164</td><td>                card.graveyard_rank = ranks[&amp;card.id];</td></tr>
+<tr class="lf-code-row" data-line="2165"><td class="lf-ln lf-ln-single">2165</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="2166"><td class="lf-ln lf-ln-single">2166</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="2167"><td class="lf-ln lf-ln-single">2167</td><td>    }</td></tr>
+</tbody></table></div></div>
+<p>The lookup <code>ranks[&amp;card.id]</code> cannot miss: a card's observed zone comes from the live zone walk, cards sit in their owner's graveyard, and both sides use <code>object.id</code>. Cards pushed by <code>push_public_card</code> are all listed before <code>rank_graveyards</code> runs.</p>
 
 <h2>Domain vs code concepts</h2>
 <table>
 <thead><tr><th>Rules concept</th><th>Code concept</th><th>Fit</th></tr></thead>
 <tbody>
-<tr><td>Buyback cost (CR 702.27a, 601.2b)</td><td><code>AdditionalCost::Buyback(PaymentCost)</code>, <code>AnnouncedPrintedCost::Buyback</code></td><td>Matches. Joins the existing arms beside Offspring; never sets <code>kicked</code>; copies keep it through <code>for_copy()</code>.</td></tr>
-<tr><td>"Into its owner's hand instead of the graveyard as it resolves"</td><td><code>CandidateEffect::BuybackHand</code>, offered only when <code>graveyard &amp;&amp; entry.resolved_spell</code></td><td>Matches. Countered and fizzled spells never see it; a competing graveyard replacement yields the ordinary <code>OrderReplacement</code>.</td></tr>
-<tr><td>Top creature card of a graveyard (CR 404.2)</td><td><code>ObjectSelector::GraveyardTopMatching { owner, predicate }</code> scanning the existing ordered zone in reverse</td><td>Matches. No second store, no target, no choice.</td></tr>
-<tr><td>Owner arranges simultaneous arrivals (CR 404.3)</td><td><code>Decision::OrderGraveyard</code>, sharing <code>order_next</code> with <code>OrderLibrary</code> and <code>OrderSpellCopies</code></td><td>Matches. The three prefix-rotation copies became one function.</td></tr>
-<tr><td>"Order can matter in this match"</td><td><code>HistoryReads::GRAVEYARD_ORDER</code>; open matches read the admitted pool, closed matches read the public catalog</td><td>Matches the recorded direction: a hidden roster never changes prompts, folding or rank.</td></tr>
-<tr><td>"This recording predates the rule"</td><td><code>GameSetup.closed_graveyard_order</code>, written per seat and omitted when false</td><td>Works, and Pitfight restore carries it. It is a one-rule spelling of a recorded rules revision. See finding 2.</td></tr>
-<tr><td>Where a card sits in a graveyard, as a viewer sees it</td><td><code>ObjectNode.rank</code> in the policy input; list position everywhere else</td><td><strong>Mismatch.</strong> See below.</td></tr>
-<tr><td>Paid Buyback visible on the stack</td><td><code>buyback: bool</code> on <code>StackObjectData</code>, a <code>CastWith</code> program, "buyback paid" in text and Academy</td><td>Present on every surface. The boolean is the sixth of its family. Deferred as before.</td></tr>
+<tr><td>Buyback cost and its return to hand (CR 702.27, 601.2b)</td><td><code>AdditionalCost::Buyback(PaymentCost)</code>, <code>AnnouncedPrintedCost::Buyback</code>, <code>CandidateEffect::BuybackHand</code></td><td>Matches, unchanged since pass 1.</td></tr>
+<tr><td>Top creature card of a graveyard (CR 404.2)</td><td><code>ObjectSelector::GraveyardTopMatching</code> over the existing ordered zone</td><td>Matches.</td></tr>
+<tr><td>Owner arranges simultaneous arrivals (CR 404.3)</td><td><code>Decision::OrderGraveyard</code> sharing <code>order_next</code></td><td>Matches.</td></tr>
+<tr><td>Where a card sits in a graveyard, as a viewer sees it</td><td><code>Game::graveyard_ranks</code>, read into <code>CardData.graveyard_rank</code> and <code>ObjectNode.rank</code></td><td><strong>Now matches.</strong> One producer, gated on <code>GRAVEYARD_ORDER</code>, omitted when zero.</td></tr>
+<tr><td>"This recording predates the rule"</td><td><code>GameSetup.closed_graveyard_order</code> on the wire; <code>GameSetup._closed_graveyard_order</code> in the Python stub</td><td><strong>Mismatch.</strong> An internal hook is about to become a published attribute. See below.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: graveyard depth has one labeled viewer</h2>
-<p>Walk it from the seat of someone holding Shallow Grave with Gray Ogre and Llanowar Elves in their graveyard. The decision is whether to cast, and it turns on which creature is on top.</p>
-<ul>
-<li><strong>Policy input:</strong> each graveyard card carries <code>rank</code>, 1 for the top. Tested in both layouts.</li>
-<li><strong>Text observation:</strong> two card lines, each saying <code>zone graveyard</code>. They happen to be emitted bottom to top. No sentence says so.</li>
-<li><strong>Academy:</strong> the graveyard tray shows <code>player.graveyard</code> in the same order with no mark on the top card.</li>
-</ul>
-<p>The list order is also not a contract. <code>visit_visible_cards</code> emits public entrants and cards named by a pending decision before it walks the zones, then drops the repeat, so a graveyard card can appear ahead of its zone position while a decision is open.</p>
+<h2>Biggest mismatch: a private hook enters the published contract</h2>
+<p><code>managym/recording.py</code> needs to read the flag back from a setup, so the stub declares it. The contract script skips private methods but counts every annotated attribute, private or not. This is the first private attribute in the stub, so the script's rule had never been exercised.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p>The policy input states depth; this is the only place it is stated.</p>
-<div class="lf-codeblock" data-path="managym/src/policy_input/objects.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/policy_input/objects.rs</span><span class="lf-codeblock-range">:130-144</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>            if self.reads.reads(super::HistoryReads::GRAVEYARD_ORDER) {</td></tr>
-<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>                for (position, &amp;object) in game</td></tr>
-<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>                    .state</td></tr>
-<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>                    .zones</td></tr>
-<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>                    .zone_objects(ZoneType::Graveyard, seat)</td></tr>
-<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>                    .iter()</td></tr>
-<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>                    .rev()</td></tr>
-<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>                    .enumerate()</td></tr>
-<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>                {</td></tr>
-<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>                    let node = self.card(object)?;</td></tr>
-<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>                    if let NodeData::Object(data) = &amp;mut self.nodes[node].data {</td></tr>
-<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>                        data.rank = position as i32 + 1;</td></tr>
-<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>            }</td></tr>
+<p>The stub declares a private attribute next to a private constructor.</p>
+<div class="lf-codeblock" data-path="managym/__init__.pyi"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/__init__.pyi</span><span class="lf-codeblock-range">:1558-1561</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1558"><td class="lf-ln lf-ln-single">1558</td><td></td></tr>
+<tr class="lf-code-row" data-line="1559"><td class="lf-ln lf-ln-single">1559</td><td>class GameSetup(Sequence[PlayerConfig]):</td></tr>
+<tr class="lf-code-row" data-line="1560"><td class="lf-ln lf-ln-single">1560</td><td>    _closed_graveyard_order: bool</td></tr>
+<tr class="lf-code-row" data-line="1561"><td class="lf-ln lf-ln-single">1561</td><td>    @property</td></tr>
 </tbody></table></div></div>
-<p>Text says only which zone and how the card arrived.</p>
-<div class="lf-codeblock" data-path="manabot/semantic/text_observation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">manabot/semantic/text_observation.py</span><span class="lf-codeblock-range">:1434-1440</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1434"><td class="lf-ln lf-ln-single">1434</td><td>            if any(permission.plotted for permission in card.cast_permissions):</td></tr>
-<tr class="lf-code-row" data-line="1435"><td class="lf-ln lf-ln-single">1435</td><td>                optional += &quot;; plotted, cast only as a sorcery on a later turn&quot;</td></tr>
-<tr class="lf-code-row" data-line="1436"><td class="lf-ln lf-ln-single">1436</td><td>            if card.from_battlefield_this_turn:</td></tr>
-<tr class="lf-code-row" data-line="1437"><td class="lf-ln lf-ln-single">1437</td><td>                optional += &quot;; put into the graveyard from the battlefield this turn&quot;</td></tr>
-<tr class="lf-code-row" data-line="1438"><td class="lf-ln lf-ln-single">1438</td><td>            elif card.put_into_graveyard_this_turn:</td></tr>
-<tr class="lf-code-row" data-line="1439"><td class="lf-ln lf-ln-single">1439</td><td>                optional += &quot;; put into the graveyard this turn&quot;</td></tr>
-<tr class="lf-code-row" data-line="1440"><td class="lf-ln lf-ln-single">1440</td><td>            if card.discarded_this_turn:</td></tr>
+<p>The script drops <code>_from_recording</code> and keeps <code>_closed_graveyard_order</code>.</p>
+<div class="lf-codeblock" data-path="scripts/public_api.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">scripts/public_api.py</span><span class="lf-codeblock-range">:319-336</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="319"><td class="lf-ln lf-ln-single">319</td><td>            members.update(exports[base].members)</td></tr>
+<tr class="lf-code-row" data-line="320"><td class="lf-ln lf-ln-single">320</td><td>    for item in node.body:</td></tr>
+<tr class="lf-code-row" data-line="321"><td class="lf-ln lf-ln-single">321</td><td>        if isinstance(item, ast.FunctionDef) and (</td></tr>
+<tr class="lf-code-row" data-line="322"><td class="lf-ln lf-ln-single">322</td><td>            item.name == &quot;__init__&quot; or not item.name.startswith(&quot;_&quot;)</td></tr>
+<tr class="lf-code-row" data-line="323"><td class="lf-ln lf-ln-single">323</td><td>        ):</td></tr>
+<tr class="lf-code-row" data-line="324"><td class="lf-ln lf-ln-single">324</td><td>            members[item.name] = stub_function(item, marked, method=True)</td></tr>
+<tr class="lf-code-row" data-line="325"><td class="lf-ln lf-ln-single">325</td><td>        elif isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):</td></tr>
+<tr class="lf-code-row" data-line="326"><td class="lf-ln lf-ln-single">326</td><td>            if kind == &quot;typed_dict&quot;:</td></tr>
+<tr class="lf-code-row" data-line="327"><td class="lf-ln lf-ln-single">327</td><td>                optional = (</td></tr>
+<tr class="lf-code-row" data-line="328"><td class="lf-ln lf-ln-single">328</td><td>                    isinstance(item.annotation, ast.Subscript)</td></tr>
+<tr class="lf-code-row" data-line="329"><td class="lf-ln lf-ln-single">329</td><td>                    and ast.unparse(item.annotation.value) == &quot;NotRequired&quot;</td></tr>
+<tr class="lf-code-row" data-line="330"><td class="lf-ln lf-ln-single">330</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="331"><td class="lf-ln lf-ln-single">331</td><td>                member = Symbol(kind=&quot;field&quot;, required=not optional)</td></tr>
+<tr class="lf-code-row" data-line="332"><td class="lf-ln lf-ln-single">332</td><td>            else:</td></tr>
+<tr class="lf-code-row" data-line="333"><td class="lf-ln lf-ln-single">333</td><td>                member = Symbol(kind=&quot;attribute&quot;)</td></tr>
+<tr class="lf-code-row" data-line="334"><td class="lf-ln lf-ln-single">334</td><td>            member.deprecated = item.lineno in marked</td></tr>
+<tr class="lf-code-row" data-line="335"><td class="lf-ln lf-ln-single">335</td><td>            members[item.target.id] = member</td></tr>
+<tr class="lf-code-row" data-line="336"><td class="lf-ln lf-ln-single">336</td><td>        elif kind == &quot;enum&quot; and isinstance(item, ast.Assign):</td></tr>
 </tbody></table></div></div>
-<p>Academy hands the tray the bare list.</p>
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/view.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">academy/ui/src/lib/board/view.ts</span><span class="lf-codeblock-range">:227-234</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="227"><td class="lf-ln lf-ln-single">227</td><td>/** The cards a player&#39;s listed zone shows this viewer. */</td></tr>
-<tr class="lf-code-row" data-line="228"><td class="lf-ln lf-ln-single">228</td><td>export function zoneCards(player: PlayerState, zone: ListedZone): CardState[] {</td></tr>
-<tr class="lf-code-row" data-line="229"><td class="lf-ln lf-ln-single">229</td><td>  switch (zone) {</td></tr>
-<tr class="lf-code-row" data-line="230"><td class="lf-ln lf-ln-single">230</td><td>    case &#39;Graveyard&#39;: return player.graveyard;</td></tr>
-<tr class="lf-code-row" data-line="231"><td class="lf-ln lf-ln-single">231</td><td>    case &#39;Command&#39;: return player.command ?? [];</td></tr>
-<tr class="lf-code-row" data-line="232"><td class="lf-ln lf-ln-single">232</td><td>    case &#39;Exile&#39;: return player.exile;</td></tr>
-<tr class="lf-code-row" data-line="233"><td class="lf-ln lf-ln-single">233</td><td>  }</td></tr>
-<tr class="lf-code-row" data-line="234"><td class="lf-ln lf-ln-single">234</td><td>}</td></tr>
-</tbody></table></div></div>
+<p>What <code>uv run --no-sync python scripts/public_api.py check</code> prints today, exit 1:</p>
+<pre>ADDED managym.Card.graveyard_rank: attribute added
+ADDED managym.GameSetup._closed_graveyard_order: attribute added
+ADDED managym.StackObject.buyback: property added
+Update the 0.4 contract with: uv run python scripts/public_api.py record</pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><em>Proposed, not built.</em> One fact at its producer, read by every viewer:</p>
-<ul>
-<li><code>CardData.graveyard_rank</code>: 1 for the top card, written under the same <code>GRAVEYARD_ORDER</code> gate as <code>ObjectNode.rank</code>, omitted from JSON when 0 and defaulted on read. An appended field, so 0.4.x stays patch-clean and matches without readers keep their bytes.</li>
-<li>The policy projection reads that value instead of walking the zone a second time.</li>
-<li>Text adds the depth to the card line, for example "; 1st from the top of the graveyard".</li>
-<li>Academy's graveyard tray marks or leads with the top card.</li>
-</ul>
-<p>Check: with Gray Ogre under Llanowar Elves and a reader in the match, text and both seats' Academy views name Llanowar Elves as the top card; with no reader, text and JSON are byte-identical to <code>main</code>.</p>
+<p><em>Proposed, not built.</em> One rule for private names: the script skips an annotated attribute whose name starts with an underscore, as it already does for methods. <code>tests/public_api.json</code> holds no private names today, so nothing already recorded moves.</p>
+<p>Then <code>record</code> writes exactly two additions:</p>
+<pre>managym.Card.graveyard_rank
+managym.StackObject.buyback</pre>
+<p>Check: <code>uv run python -m pytest tests/test_public_api_contract.py -q</code> passes, and <code>git diff tests/public_api.json</code> shows those two names and no <code>_closed_graveyard_order</code>.</p>
 
   </div>
 </div>
 
-
-<h2>Review targets</h2>
-<p>None existed before this pass. Added to <code>plan.md</code>:</p>
-<ol>
-<li>Graveyard depth is stated to the text and Academy viewers from one observation field, gated like <code>rank</code>, with unchanged output where no reader is in play.</li>
-</ol>
 
 <h2>Findings and open questions</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Text and Academy do not say which graveyard card is on top</span>
+    <span class="lf-decision-title">1. The public API contract test fails, and recording as-is would publish a private attribute</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> It is the fact both cards are decided on, and the Task asks for viewer projections where arrival order can matter. Cost: one appended observation field through <code>observation.rs</code>, <code>observation_json.rs</code>, the Python binding and stub, one text clause, one Academy tray mark, and a test per surface. Needs one extension rebuild.</p>
+<p><em>This work.</em> The Task asks for regular CI, and this test is in it. Recording without the script fix would make removing <code>_closed_graveyard_order</code> read as a breaking change for the rest of 0.4.x, which hardens the wire key that finding 2 leaves open for a person. Cost: one condition in <code>scripts/public_api.py</code>, a case in its test, and one <code>record</code>. No native build.</p>
 </div>
-  <div data-choice="f1" data-label="1. Text and Academy do not say which graveyard card is on top">
+  <div data-choice="f1" data-label="1. The public API contract test fails, and recording as-is would publish a private attribute">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1198,15 +1209,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Flag for a person; irreversible once 0.4.x ships it.</em> The key lands in every new closed recording and Pitfight snapshot. The next rule that changes a closed decision stream will want a second such boolean, where a single recorded rules revision would carry both. The steers asked for the smallest reversible shape and later named this flag when directing the Pitfight repair, so this review does not reopen it. If a rules revision is wanted instead, the time to say so is before the release that first writes the key.</p>
-<div class="lf-codeblock" data-path="managym/src/agent/env/provenance.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/agent/env/provenance.rs</span><span class="lf-codeblock-range">:215-220</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>            skip_serializing_if = &quot;is_constructed_minimum&quot;</td></tr>
-<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td>        )]</td></tr>
-<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>        minimum_deck_size: u16,</td></tr>
-<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>        #[serde(default, skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>        closed_graveyard_order: bool,</td></tr>
-<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>    }</td></tr>
-</tbody></table></div></div>
+<p><em>Flag for a person; irreversible once a 0.4.x release writes it.</em> Unchanged from pass 1. It was directed by steers, so this review does not reopen it. Finding 1 keeps the Python side of it out of the frozen contract so the choice stays open until release.</p>
 </div>
   <div data-choice="f2" data-label="2. closed_graveyard_order is a wire key named for one rule">
     <button type="button" data-value="Fix here">Fix here</button>
@@ -1218,13 +1221,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Fresh closed matches all change: prompts, rank, unfolded graveyards</span>
+    <span class="lf-decision-title">3. Fresh closed matches all change: prompts, rank, unfolded graveyards, and now a graveyard_rank key</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Directed, so not a finding against the design; the cost is unmeasured.</em> Every new closed game now asks an owner to order two different creature cards that die together, writes graveyard <code>rank</code>, and stops folding duplicate graveyard cards. <code>closed-cost.md</code> measured the catalog before the readers existed. If CI's Engine Budget or a pinned pilot moves, recording a new baseline is a person's call.</p>
+<p><em>Directed; cost still unmeasured.</em> Closed matches read the public catalog, so every new closed observation with a graveyard card now carries <code>graveyard_rank</code> as well. If Engine Budget or a pinned pilot moves in CI, recording a new baseline is a person's call.</p>
 </div>
-  <div data-choice="f3" data-label="3. Fresh closed matches all change: prompts, rank, unfolded graveyards">
+  <div data-choice="f3" data-label="3. Fresh closed matches all change: prompts, rank, unfolded graveyards, and now a graveyard_rank key">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1234,12 +1237,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <h3>Notes</h3>
 <ul>
-<li>Graveyard duplicates stop folding at any depth once order is read, including noncreature cards whose depth no current reader can see. Safe, slightly wider than needed.</li>
-<li><code>StackObjectData</code> cast flags, <code>OrderGraveyard.rest</code> holding one further owner, same-definition arrivals skipped, and Flashback with paid Buyback asking a moot order all stand as recorded under <code>## Deferred findings</code>.</li>
-<li>Full clippy, package parity, Engine Budget and the broad suites have not run on this branch; they are left to CI.</li>
+<li><code>rank_graveyards</code> builds a hash map per seat per observation when order is read. It is off the path for matches without readers; closed training pays it. Engine Budget in CI is the check.</li>
+<li>The byte comparison of no-reader output against a native build of <code>main</code> has not run; the branch test asserts key absence and the main renderer gave identical text on the same capture.</li>
+<li>The cast-flag family on <code>StackObjectData</code>, <code>OrderGraveyard.rest</code>, same-definition arrivals and the moot Flashback order stand as recorded under <code>## Deferred findings</code>.</li>
+<li>Full clippy, package parity, Engine Budget and the broad suites are left to CI.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and","work":{"kind":"task","issue":"0e4841"},"steer":{"kind":"work","work_id":"0e4841b8-ec6d-8ec5-af88-ba306c667700"},"operations":[],"base":"08baaed1c5a3690f8e5426477c1358ee012ec316","head":"b487a8c95","path":".lf/scratch/concept-review.html","build_id":"a50afa6df6bfee65","controls":[{"kind":"choice","id":"f1","label":"1. Text and Academy do not say which graveyard card is on top","reference":"`.lf/scratch/concept-review.html` § 1. Text and Academy do not say which graveyard card is on top: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"2. closed_graveyard_order is a wire key named for one rule","reference":"`.lf/scratch/concept-review.html` § 2. closed_graveyard_order is a wire key named for one rule: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. Fresh closed matches all change: prompts, rank, unfolded graveyards","reference":"`.lf/scratch/concept-review.html` § 3. Fresh closed matches all change: prompts, rank, unfolded graveyards: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":36,"min_revision":36}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and","work":{"kind":"task","issue":"0e4841"},"steer":{"kind":"work","work_id":"0e4841b8-ec6d-8ec5-af88-ba306c667700"},"operations":[],"base":"08baaed1c5a3690f8e5426477c1358ee012ec316","head":"0f118220b","path":".lf/scratch/concept-review.html","build_id":"8c12bb32cf3976dc","controls":[{"kind":"choice","id":"f1","label":"1. The public API contract test fails, and recording as-is would publish a private attribute","reference":"`.lf/scratch/concept-review.html` § 1. The public API contract test fails, and recording as-is would publish a private attribute: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"2. closed_graveyard_order is a wire key named for one rule","reference":"`.lf/scratch/concept-review.html` § 2. closed_graveyard_order is a wire key named for one rule: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. Fresh closed matches all change: prompts, rank, unfolded graveyards, and now a graveyard_rank key","reference":"`.lf/scratch/concept-review.html` § 3. Fresh closed matches all change: prompts, rank, unfolded graveyards, and now a graveyard_rank key: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":36,"min_revision":36}}</script>
 <script>
 (function () {
   "use strict";
