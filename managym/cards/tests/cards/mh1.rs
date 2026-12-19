@@ -3,20 +3,22 @@
 use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
 use crate::support::inspect::now;
 use crate::support::{
-    game::{five_color_setup, set_counters},
+    game::{
+        clear_summoning_sickness, five_color_setup, put_onto_battlefield, set_counters, Scenario,
+    },
     inspect::{find_owned_card, has_action, offered_cards, offered_targets, zone_of},
     play::{activate, cast, choose, choose_mode, settle, target_opponent},
 };
 use crate::support::{
     inspect::{library, tapped},
-    play::{cast_card, cast_profile},
+    play::{cast_card, cast_profile, pass_until, search_select, select_card},
 };
 use managym::state::card::{SpellProfile, TextSwap};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{
-        game_object::{PlayerId, Target},
+        game_object::{PermanentId, PlayerId, Target},
         mana::Mana,
         permanent::CounterKind,
         zone::ZoneType,
@@ -2616,61 +2618,57 @@ fn hexdrinker_attachments_fall_off_at_level_eight() {
     assert_eq!(permanent(&s, sword).attached_object(), None);
 }
 
-use managym::state::zone::ZoneType as EngineerZone;
-
-fn goblin_engineer_entering(extra: &[&str]) -> crate::support::game::Scenario {
-    let mut names = vec!["Goblin Engineer"];
-    names.extend_from_slice(extra);
-    let mut s = crate::support::game::five_color_setup(&names);
-    let engineer = crate::support::inspect::library_card(&s, 0, "Goblin Engineer");
-    crate::support::game::move_card(&mut s, engineer, EngineerZone::Battlefield);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    if !s.game().state.pending_triggers.is_empty() {
-        s.pass_priority();
-    }
-    s
-}
-
-/// The enter trigger may put a library artifact into the graveyard.
 #[test]
-fn goblin_engineer_enters_and_mills_a_chosen_artifact() {
-    let mut s = goblin_engineer_entering(&["Sol Ring", "Dolmen Gate"]);
-    let offered = crate::support::play::search_select(&mut s, |n| n == "Dolmen Gate");
+fn goblin_engineer_enter_trigger_puts_a_chosen_artifact_in_the_graveyard_or_skips_search() {
+    let mut s = five_color_setup(&["Goblin Engineer", "Sol Ring", "Dolmen Gate"]);
+    put_onto_battlefield(&mut s, 0, "Goblin Engineer");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    let before = library(&s, 0);
+    let mut skip = s.clone();
+    choose_mode(&mut skip, 1);
+    settle(&mut skip);
+    assert_eq!(library(&skip, 0), before);
+    skip.assert_zone_size(0, ZoneType::Graveyard, 0);
+
+    choose_mode(&mut s, 0);
+    let mut decline = s.clone();
+    search_select(&mut decline, |_| false);
+    decline.assert_zone_size(0, ZoneType::Graveyard, 0);
+    let offered = search_select(&mut s, |name| name == "Dolmen Gate");
     assert!(offered
         .iter()
-        .all(|n| n == "Sol Ring" || n == "Dolmen Gate"));
-    let stone = crate::support::inspect::library(&s, 0)
-        .into_iter()
-        .filter(|c| s.game().state[*c].name == "Dolmen Gate")
-        .count();
-    assert_eq!(stone, 3, "one Dolmen Gate left the library");
+        .all(|name| name == "Sol Ring" || name == "Dolmen Gate"));
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    let gate = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(0))[0];
+    assert_eq!(s.game().state[gate].name, "Dolmen Gate");
+    assert_eq!(library(&s, 0).len(), before.len() - 1);
+}
+
+fn goblin_engineer_ready(extra: &[&str]) -> (Scenario, PermanentId) {
+    let mut names = vec!["Goblin Engineer"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    let engineer = s.force_permanent_on_battlefield(0, "Goblin Engineer");
+    clear_summoning_sickness(&mut s, engineer);
+    (s, engineer)
 }
 
 /// Sacrificing an artifact returns an artifact card with mana value 3 or
 /// less from the graveyard to the battlefield; mana value 4 stays put.
 #[test]
 fn goblin_engineer_returns_only_cheap_artifacts_from_the_graveyard() {
-    use crate::support::{
-        game::{clear_summoning_sickness, move_card},
-        inspect::{library_card, permanent_named},
-        play::{activate, search_select, settle},
-    };
-    let mut s = goblin_engineer_entering(&[
-        "Sol Ring",
-        "Dolmen Gate",
-        "Hedron Archive",
-        "Expedition Map",
-        "Orb of Dreams",
-    ]);
-    search_select(&mut s, |_| false);
-    settle(&mut s);
-    let engineer = permanent_named(&s, "Goblin Engineer");
-    clear_summoning_sickness(&mut s, engineer);
-    s.force_permanent_on_battlefield(0, "Expedition Map");
-    let stone = library_card(&s, 0, "Dolmen Gate");
-    move_card(&mut s, stone, EngineerZone::Graveyard);
+    use crate::support::{game::move_card, inspect::library_card};
+    let (mut s, engineer) =
+        goblin_engineer_ready(&["Dolmen Gate", "Hedron Archive", "Expedition Map"]);
+    let map = s.force_permanent_on_battlefield(0, "Expedition Map");
+    let gate = library_card(&s, 0, "Dolmen Gate");
+    move_card(&mut s, gate, ZoneType::Graveyard);
     let archive = library_card(&s, 0, "Hedron Archive");
-    move_card(&mut s, archive, EngineerZone::Graveyard);
+    move_card(&mut s, archive, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, engineer, 0);
     let offered = crate::support::inspect::offered_targets(&s);
@@ -2679,7 +2677,6 @@ fn goblin_engineer_returns_only_cheap_artifacts_from_the_graveyard() {
         1,
         "Hedron Archive (mana value 4) is not a target"
     );
-    let map = permanent_named(&s, "Expedition Map");
     assert!(
         s.choose_target(offered[0]),
         "Dolmen Gate (mana value 2) is offered"
@@ -2690,50 +2687,8 @@ fn goblin_engineer_returns_only_cheap_artifacts_from_the_graveyard() {
         s.game().state.permanents[map].is_none(),
         "Expedition Map was sacrificed"
     );
-    assert_eq!(
-        crate::support::inspect::zone_of(&s, stone),
-        Some(EngineerZone::Battlefield)
-    );
-    assert_eq!(
-        crate::support::inspect::zone_of(&s, archive),
-        Some(EngineerZone::Graveyard)
-    );
-}
-
-fn goblin_engineer_ready(
-    extra: &[&str],
-) -> (
-    crate::support::game::Scenario,
-    managym::state::game_object::PermanentId,
-) {
-    let mut s = goblin_engineer_entering(extra);
-    crate::support::play::search_select(&mut s, |_| false);
-    crate::support::play::settle(&mut s);
-    let engineer = crate::support::inspect::permanent_named(&s, "Goblin Engineer");
-    crate::support::game::clear_summoning_sickness(&mut s, engineer);
-    (s, engineer)
-}
-
-/// The chosen library artifact lands in the graveyard; declining mills nothing.
-#[test]
-fn goblin_engineer_enter_trigger_mills_the_choice_or_nothing() {
-    use crate::support::inspect::{library, library_card};
-    let mut s = goblin_engineer_entering(&["Sol Ring", "Dolmen Gate"]);
-    let before = library(&s, 0).len();
-    crate::support::play::search_select(&mut s, |n| n == "Dolmen Gate");
-    let graveyard = s.zone_size(0, EngineerZone::Graveyard);
-    assert_eq!(graveyard, 1);
-    let gate = s.game().state.zones.zone_objects(
-        EngineerZone::Graveyard,
-        managym::state::game_object::PlayerId(0),
-    )[0];
-    assert_eq!(s.game().state[gate].name, "Dolmen Gate");
-    assert!(library(&s, 0).len() < before);
-
-    let mut s = goblin_engineer_entering(&["Sol Ring", "Dolmen Gate"]);
-    let _ = library_card(&s, 0, "Sol Ring");
-    crate::support::play::search_select(&mut s, |_| false);
-    assert_eq!(s.zone_size(0, EngineerZone::Graveyard), 0);
+    assert_eq!(zone_of(&s, gate), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, archive), Some(ZoneType::Graveyard));
 }
 
 /// An {X} artifact in the graveyard has mana value 0 (CR 202.3e) and returns.
@@ -2743,65 +2698,43 @@ fn goblin_engineer_enter_trigger_mills_the_choice_or_nothing() {
 fn goblin_engineer_returns_an_x_artifact_and_cannot_target_its_own_sacrifice() {
     use crate::support::{
         game::move_card,
-        inspect::{can_activate, library_card, offered_targets, permanent_named},
-        play::{activate, select_card, settle},
+        inspect::{can_activate, card_of, library_card},
     };
     let (mut s, engineer) = goblin_engineer_ready(&["Engineered Explosives", "Sol Ring"]);
-    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_activate(&s, engineer), "empty graveyard: no target");
 
     let explosives = library_card(&s, 0, "Engineered Explosives");
-    move_card(&mut s, explosives, EngineerZone::Graveyard);
+    move_card(&mut s, explosives, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate(&s, engineer));
     activate(&mut s, engineer, 0);
     let offered = offered_targets(&s);
     assert_eq!(offered.len(), 1, "only the graveyard card is offered");
     assert!(s.choose_target(offered[0]));
-    let ring = permanent_named(&s, "Sol Ring");
-    let ring_object = s.game().state.permanents[ring].as_ref().unwrap().object;
+    let ring_object = card_of(&s, ring);
     select_card(&mut s, ring_object);
     settle(&mut s);
-    assert_eq!(
-        crate::support::inspect::zone_of(&s, explosives),
-        Some(EngineerZone::Battlefield)
-    );
-    assert_eq!(
-        crate::support::inspect::zone_of(&s, ring_object),
-        Some(EngineerZone::Graveyard)
-    );
+    assert_eq!(zone_of(&s, explosives), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ring_object), Some(ZoneType::Graveyard));
 }
 
 /// Summoning sickness, missing {R} and no artifact to sacrifice each block it.
 #[test]
 fn goblin_engineer_activation_gates() {
-    use crate::support::{
-        game::move_card,
-        inspect::{can_activate, library_card},
-    };
-    let setup = || {
-        let (mut s, engineer) = goblin_engineer_ready(&["Dolmen Gate", "Sol Ring"]);
-        let gate = library_card(&s, 0, "Dolmen Gate");
-        move_card(&mut s, gate, EngineerZone::Graveyard);
-        (s, engineer)
-    };
-    let (mut s, engineer) = setup();
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!can_activate(&s, engineer), "no artifact to sacrifice");
+    use crate::support::{game::move_card, inspect::library_card, play::offers_ability};
+    let (mut s, engineer) = goblin_engineer_ready(&["Dolmen Gate", "Sol Ring"]);
+    let gate = library_card(&s, 0, "Dolmen Gate");
+    move_card(&mut s, gate, ZoneType::Graveyard);
+    assert!(
+        !offers_ability(&mut s, engineer, 0),
+        "no artifact to sacrifice"
+    );
+    let sick = s.force_permanent_on_battlefield(0, "Goblin Engineer");
     s.force_permanent_on_battlefield(0, "Sol Ring");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_activate(&s, engineer));
+    assert!(!offers_ability(&mut s, sick, 0), "summoning sickness");
+    assert!(offers_ability(&mut s, engineer, 0));
     s.set_player_mana_pool(0, "WWUUBBGG");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!can_activate(&s, engineer), "{{R}} is required");
-
-    let (mut s, engineer) = setup();
-    s.force_permanent_on_battlefield(0, "Sol Ring");
-    s.game_mut().state.permanents[engineer]
-        .as_mut()
-        .unwrap()
-        .without_continuous_control = true;
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!can_activate(&s, engineer), "summoning sickness");
+    assert!(!offers_ability(&mut s, engineer, 0), "{{R}} is required");
 }

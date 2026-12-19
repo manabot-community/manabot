@@ -3,17 +3,17 @@
 use crate::support::game::move_card;
 use crate::support::inspect::zone_of;
 use crate::support::{
-    game::{five_color_setup, ready},
+    game::{five_color_setup, ready, Scenario},
     inspect::{can_cast, library_card, permanent_named},
     play::{
-        activate_first, activate_named, cast, choose, choose_mode, enter_and_settle,
-        play_and_settle, select_card, settle, spend_colorless,
+        activate, activate_first, activate_named, cast, choose, choose_mode, enter_and_settle,
+        play_and_settle, search_select, select_card, settle, spend_colorless,
     },
 };
 use managym::{
     agent::action::Action,
     state::{
-        game_object::{PlayerId, Target},
+        game_object::{PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
 };
@@ -1430,25 +1430,13 @@ mod shambling_ghast {
     }
 }
 
-fn oswald_sacrificing(fodder: &str, library: &[&str]) -> crate::support::game::Scenario {
-    use crate::support::game::{clear_summoning_sickness, put_onto_battlefield};
-    let mut names = vec!["Oswald Fiddlebender", fodder];
-    names.extend_from_slice(library);
-    let mut s = five_color_setup(&names);
-    let oswald = put_onto_battlefield(&mut s, 0, "Oswald Fiddlebender");
-    clear_summoning_sickness(&mut s, oswald);
-    s.force_permanent_on_battlefield(0, fodder);
-    crate::support::play::activate(&mut s, oswald, 0);
-    crate::support::play::select_cost_cards(&mut s);
-    s
-}
-
 /// Oswald searches for an artifact with mana value exactly one higher than
 /// the sacrificed artifact's and puts it onto the battlefield.
 #[test]
 fn oswald_fiddlebender_finds_an_artifact_one_mana_value_higher() {
-    let mut s = oswald_sacrificing("Sol Ring", &["Dolmen Gate", "Hedron Archive"]);
-    let offered = crate::support::play::search_select(&mut s, |_| true);
+    let (mut s, oswald) = oswald_ready(&["Sol Ring", "Dolmen Gate", "Hedron Archive"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let offered = oswald_sacrifice_and_search(&mut s, oswald, ring);
     assert!(!offered.is_empty());
     assert!(
         offered.iter().all(|n| n == "Dolmen Gate"),
@@ -1461,19 +1449,15 @@ fn oswald_fiddlebender_finds_an_artifact_one_mana_value_higher() {
 /// A mana value 0 artifact makes Oswald fetch mana value 1.
 #[test]
 fn oswald_fiddlebender_reads_a_mana_value_zero_sacrifice_as_zero() {
-    let mut s = oswald_sacrificing("Black Lotus", &["Sol Ring", "Dolmen Gate"]);
-    let offered = crate::support::play::search_select(&mut s, |_| true);
+    let (mut s, oswald) = oswald_ready(&["Black Lotus", "Sol Ring", "Dolmen Gate"]);
+    let lotus = s.force_permanent_on_battlefield(0, "Black Lotus");
+    let offered = oswald_sacrifice_and_search(&mut s, oswald, lotus);
     assert!(offered.iter().all(|n| n == "Sol Ring"), "{offered:?}");
     assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
 }
 
 /// Oswald with the named cards in the library, ready to activate.
-fn oswald_ready(
-    names: &[&str],
-) -> (
-    crate::support::game::Scenario,
-    managym::state::game_object::PermanentId,
-) {
+fn oswald_ready(names: &[&str]) -> (Scenario, PermanentId) {
     use crate::support::game::{clear_summoning_sickness, put_onto_battlefield};
     let mut all = vec!["Oswald Fiddlebender"];
     all.extend_from_slice(names);
@@ -1484,14 +1468,14 @@ fn oswald_ready(
 }
 
 fn oswald_sacrifice_and_search(
-    s: &mut crate::support::game::Scenario,
-    oswald: managym::state::game_object::PermanentId,
-    fodder: managym::state::game_object::PermanentId,
+    s: &mut Scenario,
+    oswald: PermanentId,
+    fodder: PermanentId,
 ) -> Vec<String> {
-    let object = s.game().state.permanents[fodder].as_ref().unwrap().object;
-    crate::support::play::activate(s, oswald, 0);
+    let object = crate::support::inspect::card_of(s, fodder);
+    activate(s, oswald, 0);
     select_card(s, object);
-    crate::support::play::search_select(s, |_| true)
+    search_select(s, |_| true)
 }
 
 /// A copy has the mana value of what it copies: Copy Artifact copying a
@@ -1544,40 +1528,35 @@ fn oswald_fiddlebender_reads_an_x_artifact_as_x_zero() {
 /// and an artifact to sacrifice.
 #[test]
 fn oswald_fiddlebender_activation_gates() {
-    use crate::support::game::put_onto_battlefield;
-    use crate::support::inspect::can_activate;
+    use crate::support::{inspect::can_activate, play::offers_ability};
     let (mut s, oswald) = oswald_ready(&["Sol Ring", "Dolmen Gate"]);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!can_activate(&s, oswald), "no artifact to sacrifice");
+    assert!(
+        !offers_ability(&mut s, oswald, 0),
+        "no artifact to sacrifice"
+    );
     s.force_permanent_on_battlefield(0, "Sol Ring");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_activate(&s, oswald));
-
+    assert!(offers_ability(&mut s, oswald, 0));
     s.set_player_mana_pool(0, "UUUU");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!can_activate(&s, oswald), "{{W}} is required");
+    assert!(!offers_ability(&mut s, oswald, 0), "{{W}} is required");
 
-    let (mut s, oswald) = oswald_ready(&["Sol Ring", "Dolmen Gate"]);
+    let mut s = five_color_setup(&["Oswald Fiddlebender", "Sol Ring", "Dolmen Gate"]);
+    let oswald = s.force_permanent_on_battlefield(0, "Oswald Fiddlebender");
     s.force_permanent_on_battlefield(0, "Sol Ring");
-    s.game_mut().state.permanents[oswald]
-        .as_mut()
-        .unwrap()
-        .without_continuous_control = true;
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!can_activate(&s, oswald), "summoning sickness");
-
-    let (mut s, oswald) = oswald_ready(&["Sol Ring", "Dolmen Gate"]);
-    s.force_permanent_on_battlefield(0, "Sol Ring");
+    assert!(!offers_ability(&mut s, oswald, 0), "summoning sickness");
+    ready(&mut s, "Oswald Fiddlebender");
+    assert!(can_activate(&s, oswald));
     cast(&mut s, "Dolmen Gate");
     assert!(!can_activate(&s, oswald), "a spell is on the stack");
-    let _ = put_onto_battlefield;
 }
 
 /// Declining the found card still leaves the sacrifice paid and nothing new.
 #[test]
 fn oswald_fiddlebender_can_fail_to_find() {
-    let mut s = oswald_sacrificing("Sol Ring", &["Dolmen Gate"]);
-    crate::support::play::search_select(&mut s, |_| false);
+    let (mut s, oswald) = oswald_ready(&["Sol Ring", "Dolmen Gate"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    activate(&mut s, oswald, 0);
+    crate::support::play::select_cost_cards(&mut s);
+    search_select(&mut s, |_| false);
     assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
     assert!(s.battlefield_permanents_named(0, "Dolmen Gate").is_empty());
 }
