@@ -2340,6 +2340,9 @@ Simultaneous graveyard arrivals follow CR 404.3 through
 - **Decklists.** Open matches enable ordering when the admitted pool contains
   a `GraveyardTopMatching` reader. Closed matches consult the public catalog.
   The legal choices and visible ranks are independent of both hidden rosters.
+  New closed recordings retain `closed_graveyard_order: true` on both seats.
+  Its absence preserves the earlier action indices, folding and unranked
+  graveyards when replaying closed games. Open games omit this setting.
 - **When a prompt opens.** When a single event batch — including combat or
   lethal-damage state-based deaths, board wipes, mill, or multi-card discard —
   puts two or more cards matching a catalog graveyard-order predicate with
@@ -5698,7 +5701,9 @@ its boast ability reads that history. The attacker then carries
 `AttackedThisTurn` and has its own node. The graph and
 [object interchangeability](../managym/README.md#indistinguishable-objects)
 use the same history mask over both rosters, sideboards and reachable cards.
-Closed decklists enable all history. Source-specific reads also follow the
+Closed decklists enable all history except for the
+[graveyard ordering](#graveyard-order-and-top-matching-selectors) replay rule.
+Source-specific reads also follow the
 permanent's effective abilities.
 
 - Player nodes carry positive counts as `[word, n]` and previous-turn counts as

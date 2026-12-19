@@ -1,6 +1,5 @@
 //! Batched games with native reset-seed ownership and admitted per-game roster sampling.
 
-use crate::state::player::{ManaFloats, ManaPayment};
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 mod slots;
@@ -599,17 +598,10 @@ impl VectorEnv {
         Ok(())
     }
 
-    /// Each current game's resolved disclosure, never mixed.
-    pub fn current_decklists(&self) -> Vec<crate::state::player::DecklistDisclosure> {
-        self.envs.iter().map(Env::decklists).collect()
-    }
-
-    pub fn current_mana_payment(&self) -> Vec<[ManaPayment; 2]> {
-        self.envs.iter().map(Env::mana_payment).collect()
-    }
-
-    pub fn current_mana_floats(&self) -> Vec<[ManaFloats; 2]> {
-        self.envs.iter().map(Env::mana_floats).collect()
+    /// Keep resolved seats and game rules together when recapturing a vector root.
+    #[cfg(feature = "python")]
+    pub fn current_setups(&self) -> impl Iterator<Item = Option<&GameSetup>> {
+        self.envs.iter().map(|env| env.reset_setup.as_deref())
     }
 
     /// The setups each game was actually reset with, in seat order.
@@ -1358,6 +1350,7 @@ impl VectorEnv {
                 decklists: player_configs.decklists,
                 mana_floats: player_configs.mana_floats,
                 mana_payment: player_configs.mana_payment,
+                closed_graveyard_order: player_configs.closed_graveyard_order,
                 minimum_deck_size: player_configs.minimum_deck_size,
             }
         };

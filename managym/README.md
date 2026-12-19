@@ -2102,7 +2102,9 @@ Two objects in the same zone (or outside-game sideboard entries for
   layered abilities, so a single `power_up` card in the pool does not stop
   plain lands from folding across turn of entry. Under a closed opposing
   decklist, history reads are conservative. Graveyard ordering uses the
-  public catalog, so hidden rosters cannot change the choices or ranks. Always-active legality
+  public catalog, so hidden rosters cannot change the choices or ranks.
+  Closed recordings without `closed_graveyard_order` retain their original
+  folding and action indices on replay. Always-active legality
   fields (such as `loyalty_activated_this_turn`, `ability_history` for spent
   abilities and scoped chosen modes, `control_differs_from_entry`, `casts`, and
   per-turn ability use or resolution counts) remain unconditionally compared.

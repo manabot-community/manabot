@@ -251,3 +251,29 @@ def test_legacy_decision_capture_setting_keeps_its_replay_meaning() -> None:
         GameInputs.model_validate(disabled.model_dump(mode="json")).decision_memory
         is False
     )
+
+
+def test_closed_graveyard_order_survives_indexed_replay_and_recapture() -> None:
+    from managym.recording import GameInputs, _retain_players
+
+    players = [managym.PlayerConfig(name, {"Forest": 40}) for name in ("a", "b")]
+    fresh = managym.GameSetup(players, decklists="closed")
+    wire = GameInputs(seed=419, players=_retain_players(fresh, 419)).model_dump(
+        mode="json"
+    )
+    current = GameInputs.model_validate(wire).setup()
+    assert _retain_players(current, 419) == _retain_players(fresh, 419)
+    assert wire["players"][0].pop("closed_graveyard_order") is True
+    with pytest.raises(ValueError, match="graveyard ordering values disagree"):
+        GameInputs.model_validate(wire)
+    assert wire["players"][1].pop("closed_graveyard_order") is True
+
+    legacy = GameInputs.model_validate(wire).setup()
+    copied = managym.GameSetup(legacy)[:]
+    vector = managym.VectorEnv(num_envs=1, seed=419, skip_trivial=True, threads=1)
+    vector.reset_all(copied)
+    (root,) = vector.current_player_configs()
+    recaptured = GameInputs(seed=419, players=_retain_players(root, 419))
+    assert recaptured.model_dump(mode="json") == wire
+    for seat in _retain_players(managym.GameSetup(players), 419):
+        assert "closed_graveyard_order" not in seat.model_dump()

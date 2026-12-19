@@ -1555,6 +1555,7 @@ class Heuristic:
     def reset(self) -> None: ...
 
 class GameSetup(Sequence[PlayerConfig]):
+    _closed_graveyard_order: bool
     @property
     def players(self) -> tuple[PlayerConfig, ...]: ...
     @property
@@ -1574,6 +1575,17 @@ class GameSetup(Sequence[PlayerConfig]):
         mana_payment: tuple[ManaPayment, ManaPayment] | None = None,
         minimum_deck_size: int | None = None,
     ) -> None: ...
+    @classmethod
+    def _from_recording(
+        cls,
+        players: Sequence[PlayerConfig],
+        *,
+        decklists: DecklistSampling,
+        mana_floats: tuple[ManaFloats, ManaFloats],
+        mana_payment: tuple[ManaPayment, ManaPayment],
+        closed_graveyard_order: bool,
+        minimum_deck_size: int = 60,
+    ) -> GameSetup: ...
     def __len__(self) -> int: ...
     @overload
     def __getitem__(self, index: int) -> PlayerConfig: ...

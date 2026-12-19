@@ -280,7 +280,7 @@ impl Game {
             }
             reads
         } else {
-            HistoryReads::ALL
+            HistoryReads::closed(player_configs.closed_graveyard_order)
         };
 
         let pool_morph_or_suspend = !disclosure.is_open()

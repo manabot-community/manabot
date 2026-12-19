@@ -238,7 +238,7 @@ pub struct Env {
     decision_events: bool,
     provenance: Option<GameProvenance>,
     slot_replay: Option<Box<provenance::SlotReplay>>,
-    reset_setup: Option<Arc<GameSetup>>,
+    pub(super) reset_setup: Option<Arc<GameSetup>>,
     collect_statistics: bool,
     retained_statistics: Vec<crate::flow::statistics::GameStatistics>,
     drained_generation: Option<u64>,

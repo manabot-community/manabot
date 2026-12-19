@@ -3307,7 +3307,7 @@ impl Game {
         if self.state.disclosure.is_open() {
             self.pool_history_reads.for_pool()
         } else {
-            HistoryReads::closed()
+            self.pool_history_reads
         }
     }
 

@@ -255,8 +255,8 @@ impl HistoryReads {
     pub(crate) const EMPTY: Self = Self([0; WORDS]);
     pub(crate) const ALL: Self = Self([u64::MAX; WORDS]);
     // Choices and visible ranks must not depend on either hidden roster.
-    pub(crate) fn closed() -> Self {
-        if Self::graveyard_order_predicates().is_empty() {
+    pub(crate) fn closed(order: bool) -> Self {
+        if !order || Self::graveyard_order_predicates().is_empty() {
             Self::ALL.without(Self::GRAVEYARD_ORDER)
         } else {
             Self::ALL

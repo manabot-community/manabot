@@ -11385,14 +11385,16 @@ fn graveyard_order_ranks_are_public_only_when_order_can_matter() {
         });
         game.publish_action_space(game.priority_action_space(PlayerId(0)));
         for reader in [false, true] {
-            game.pool_history_reads = if reader {
+            game.pool_history_reads = if mode == DecklistMode::Closed {
+                HistoryReads::closed(reader)
+            } else if reader {
                 HistoryReads::GRAVEYARD_ORDER
             } else {
                 HistoryReads::EMPTY
             };
             let ranked = match mode {
                 DecklistMode::Open => reader,
-                _ => HistoryReads::closed().reads(HistoryReads::GRAVEYARD_ORDER),
+                _ => HistoryReads::closed(reader).reads(HistoryReads::GRAVEYARD_ORDER),
             };
             for frames in [false, true] {
                 let input = admitted_input(&game, frames);
