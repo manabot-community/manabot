@@ -11930,3 +11930,91 @@ fn additional_count_squad_is_public_on_spell_and_trigger() {
         });
     }
 }
+
+/// CR 406.3 / 400.3: Bomat Courier's face-down exile has no look-at grant, so
+/// neither seat sees the card in `Observation` or `PolicyInput` (both
+/// layouts), `known_decklist` learns nothing, and a thief who gains control
+/// of the Courier returns the card to its owner's hand.
+#[test]
+fn bomat_courier_face_down_exile_is_hidden_from_both_viewers_and_returns_to_its_owner() {
+    let [owner, thief] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Bomat Courier"]);
+    let courier = game
+        .scenario_force_battlefield(owner, "Bomat Courier", true)
+        .unwrap();
+    let known = [owner, thief].map(|viewer| game.known_decklist(viewer).unwrap().known_main);
+    game.scenario_refresh_priority().unwrap();
+    for _ in 0..40 {
+        if !game.state.zones.zone_objects(ZoneType::Exile, owner).is_empty() {
+            break;
+        }
+        step_offer(&mut game, |a| {
+            pass_priority(a) || matches!(a, Action::DeclareAttacker { attack: Some(_), .. })
+        });
+    }
+    let exiled = game.state.zones.zone_objects(ZoneType::Exile, owner)[0];
+    let card = game.state.card_id(exiled).unwrap();
+    let definition = game.state[exiled].definition_id.0;
+
+    let assert_hidden = |game: &mut Game| {
+        for viewer in [owner, thief] {
+            game.refresh_priority_actions(viewer);
+            for card_frames in [false, true] {
+                let input = project_for_player(game, viewer, usize::MAX, card_frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                let exile = input
+                    .nodes
+                    .iter()
+                    .filter(|node| matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1))
+                    .collect::<Vec<_>>();
+                assert_eq!(exile.len(), 1, "{viewer:?} frames={card_frames}");
+                assert_eq!(exile[0].definition, None, "{viewer:?} frames={card_frames}");
+                assert!(exile[0].programs.is_empty());
+            }
+            let view = Observation::for_player(game, viewer);
+            assert!(view
+                .agent_cards
+                .iter()
+                .chain(&view.opponent_cards)
+                .all(|card| card.zone != ZoneType::Exile));
+        }
+        let now = [owner, thief].map(|viewer| game.known_decklist(viewer).unwrap().known_main);
+        assert_eq!(now, known);
+    };
+    assert_hidden(&mut game);
+
+    let source = game.state.object_of(game.state.card_id(game.state.permanents[courier].as_ref().unwrap().object).unwrap());
+    gain_control_until_end_of_turn(&mut game, thief, source);
+    assert_eq!(
+        game.state.permanents[courier].as_ref().unwrap().controller,
+        thief
+    );
+    assert_hidden(&mut game);
+    *game.state.mana_pool_mut(thief) = Mana::parse("R").into();
+    let holder = game.state.priority.holder;
+    game.refresh_priority_actions(holder);
+    if holder != thief {
+        step_offer(&mut game, |a| pass_priority(a));
+    }
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == courier)
+    });
+    for _ in 0..20 {
+        if game.state.stack_objects.is_empty() && game.state.suspended_decision.is_none() {
+            break;
+        }
+        step_offer(&mut game, |a| pass_priority(a));
+    }
+    let returned = game.state.object_of(card);
+    assert_eq!(game.state.zones.zone_of(returned), Some(ZoneType::Hand));
+    assert_eq!(game.state[returned].owner, owner);
+    assert_eq!(game.state[returned].definition_id.0, definition);
+    assert!(game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, thief)
+        .iter()
+        .all(|&object| game.state.card_id(object) != Some(card)));
+}
