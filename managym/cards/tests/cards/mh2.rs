@@ -3380,6 +3380,17 @@ mod urzas_saga {
     }
 
     #[test]
+    fn urzas_land_type_alone_does_not_complete_tron() {
+        let mut s = five_color_setup(&[SAGA]);
+        let saga = play_land(&mut s, SAGA);
+        let view = s.game().characteristics(saga);
+        assert!(view.has_subtype("Urza's"));
+        for subtype in ["Mine", "Power-Plant", "Tower"] {
+            assert!(!view.has_subtype(subtype));
+        }
+    }
+
+    #[test]
     fn cr_400_7_land_grants_belong_to_one_incarnation() {
         let mut s = five_color_setup(&[SAGA]);
         let mut hand = s.clone();

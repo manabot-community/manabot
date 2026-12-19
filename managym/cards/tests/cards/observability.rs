@@ -7216,6 +7216,23 @@ fn wedding_ring_event_player_conditions_reach_learning_tokens() {
 }
 
 #[test]
+fn urzas_saga_catalog_tokens_include_both_printed_search_costs() {
+    let pack = default_content_pack();
+    let tokens = definition_tokens_unchecked(&card_definition("Urza's Saga"), pack).unwrap();
+    let start = tokens
+        .iter()
+        .position(|token| *token == (TokenKind::Field as u16, name_value("any_of")))
+        .unwrap();
+    let alternatives = &tokens[start..];
+    for cost in ["{0}", "{1}"] {
+        let expected = rules_tokens_unchecked(&ManaCost::parse(cost), pack).unwrap();
+        assert!(alternatives
+            .windows(expected.len())
+            .any(|tokens| tokens == expected));
+    }
+}
+
+#[test]
 fn mazes_end_exposes_its_distinct_name_threshold_and_win_instruction() {
     let maze = tokens_of(&card_definition("Maze's End"));
     let passage = tokens_of(&card_definition("Fabled Passage"));
