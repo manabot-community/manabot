@@ -651,7 +651,7 @@ impl Game {
                         | AdditionalCost::Entwine(_)
                         | AdditionalCost::Optional(_)
                         | AdditionalCost::Pay(_)
-                        | AdditionalCost::Replicate(_) => None,
+                        | AdditionalCost::Multikicker(_) | AdditionalCost::Squad(_) | AdditionalCost::Replicate(_) => None,
                         AdditionalCost::Offspring(cost) => {
                             Some(format!("Offspring {}", payment_description(cost)))
                         }
@@ -1034,6 +1034,22 @@ impl Game {
     }
 
     fn mode_description(&self, mode: usize) -> Option<String> {
+        if let Some(PendingChoice::AnnounceAdditionalCount {
+            object, cast, slot, ..
+        }) = &self.pending_choice
+        {
+            let cost = &cast.spell(&self.state[*object]).additional_costs[*slot];
+            let payment = payment_description(cost.payment()?);
+            return Some(match (cost, mode) {
+                (AdditionalCost::Multikicker(_), 0) => "Don't kick".into(),
+                (AdditionalCost::Multikicker(_), 1) => format!("Kick once ({payment})"),
+                (AdditionalCost::Multikicker(_), _) => {
+                    format!("Kick {mode} times ({payment} each)")
+                }
+                (_, 0) => "Don't pay squad".into(),
+                _ => format!("Squad {mode} ({payment} each)"),
+            });
+        }
         let mana_label = |mana: &crate::state::mana::Mana| {
             let unit = mana_description(mana);
             Some(match self.state.suspended_decision.as_ref()?.mana_split() {
@@ -2274,6 +2290,18 @@ impl Game {
                     focus: vec![self.state[object].id],
                 })
             }
+            PendingChoice::AnnounceAdditionalCount {
+                player,
+                object,
+                cast,
+                slot,
+            } => Some(x_action_space(
+                *player,
+                self.additional_count_options(*player, *object, cast, *slot)
+                    .into_iter()
+                    .map(i32::from),
+                vec![self.state[object].id],
+            )),
             PendingChoice::AnnounceX {
                 player,
                 object,
@@ -2897,6 +2925,14 @@ impl Game {
                 if matches!(self.pending_choice, Some(PendingChoice::SpellMode { .. })) =>
             {
                 self.spell_mode_action(action)
+            }
+            Action::ChooseMode { player, mode }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::AnnounceAdditionalCount { .. })
+                ) =>
+            {
+                self.announce_additional_count_action(*player, *mode)
             }
             Action::ChooseMode { player, mode }
                 if matches!(self.pending_choice, Some(PendingChoice::AnnounceX { .. })) =>

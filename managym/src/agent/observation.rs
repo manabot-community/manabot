@@ -698,6 +698,8 @@ pub struct StackObjectData {
     /// A spell owns identity and characteristics; abilities do not.
     #[serde(default)]
     pub spell: Option<SpellData>,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_cost_count: u8,
 }
 
 /// The live code of a printed spell profile. Offers and announcement frames
@@ -1446,6 +1448,7 @@ impl crate::flow::game::PendingChoice {
             | Self::EmergeSacrifice { object, .. }
             | Self::FreeCastChoice { object, .. }
             | Self::CastCostChoice { object, .. }
+            | Self::AnnounceAdditionalCount { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),
             Self::ChooseTargets { targeting, .. } => Some(targeting.object),
             Self::DivideAmount {
@@ -2926,6 +2929,9 @@ impl Observation {
             },
             cast_with: cast_with.map(|keyword| format!("{keyword:?}")),
             kicked: stack_object.kicked(),
+            additional_cost_count: game
+                .stack_additional_count(stack_object)
+                .map_or(0, |(_, n)| n),
             gift_recipient: match stack_object {
                 StackObject::Spell(spell) => spell
                     .gift_recipient

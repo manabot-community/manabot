@@ -411,6 +411,15 @@ pub(super) fn target(board: &Board<'_>) -> Option<usize> {
 
 pub(super) fn mode(board: &Board<'_>) -> Option<usize> {
     let (ctx, effects, frame) = prompt_context(board)?;
+    if effects.modes.is_empty() && ctx.profile.printed.counted_additional_cost().is_some() {
+        return board
+            .actions
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.action_type == Action::ChooseMode && !a.announces_x)
+            .max_by_key(|(_, a)| a.mode_index)
+            .map(|(i, _)| i);
+    }
     let impact = |offer: &ActionOption| {
         if offer.action_type != Action::ChooseMode {
             return None;

@@ -2231,6 +2231,32 @@ impl<'game> Projection<'game> {
             game.pending_choice.as_ref(),
             game.state.trigger_placement.as_deref(),
         ) {
+            (
+                Some(PendingChoice::AnnounceAdditionalCount {
+                    player,
+                    object,
+                    cast,
+                    slot,
+                }),
+                _,
+            ) => {
+                self.announce(*object)?;
+                self.ask_term = Some(AskTerm::AdditionalCosts);
+                self.ask_text =
+                    program(&[&cast.spell(&game.state[*object]).additional_costs[*slot]])?;
+                self.offers(actions, |_, action| {
+                    let Action::ChooseMode { mode, .. } = action else {
+                        return Err(unsupported(action));
+                    };
+                    let choice = game.with_additional_count(*object, cast, *slot, *mode as u8);
+                    let price = game
+                        .effective_spell_cost(*player, *object, &choice, None)
+                        .ok_or_else(|| unsupported(action))?;
+                    let mut text = program(mode)?;
+                    text.extend(pips(&price)?);
+                    Ok((text, None))
+                })
+            }
             (Some(PendingChoice::AnnounceX { object, .. }), _) => {
                 self.announce(*object)?;
                 self.announce_x(actions)

@@ -24,6 +24,7 @@ pub enum AnnouncedPrintedCost {
     Replicate,
     Entwine,
     Offspring,
+    Squad,
 }
 
 fn is_one(n: &u8) -> bool {
@@ -121,6 +122,8 @@ impl AnnouncedCosts {
             AdditionalCost::FlashSurcharge(_) => Kind::FlashSurcharge,
             AdditionalCost::Replicate(_) => Kind::Replicate,
             AdditionalCost::Offspring(_) => Kind::Offspring,
+            AdditionalCost::Multikicker(_) => Kind::Kicker,
+            AdditionalCost::Squad(_) => Kind::Squad,
         };
         self.record(AnnouncedCost::Printed { slot, kind, count });
     }
@@ -188,6 +191,10 @@ impl AnnouncedCosts {
 
     pub fn was_offspring_paid(&self) -> bool {
         self.count(AnnouncedPrintedCost::Offspring) > 0
+    }
+
+    pub fn squad_count(&self) -> u8 {
+        self.count(AnnouncedPrintedCost::Squad)
     }
 
     pub fn replicate_count(&self) -> u8 {

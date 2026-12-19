@@ -379,6 +379,7 @@ impl ExecutionNote for CastChoices {
             limited_route,
             flash_cleanup_sacrifice,
             from_prepared,
+            count_announced: _,
             alternative,
             x,
             announced_costs,
@@ -418,7 +419,7 @@ impl ExecutionNote for CastChoices {
                 announced_costs.has_flash_surcharge(),
                 "paying extra for flash",
             ),
-            (announced_costs.was_kicked(), "kicked"),
+            (announced_costs.kicker_count() == 1, "kicked"),
             (announced_costs.was_bargained(), "bargained"),
             (announced_costs.was_offspring_paid(), "offspring paid"),
             (announced_costs.gift_promised().is_some(), "gift promised"),
@@ -428,6 +429,12 @@ impl ExecutionNote for CastChoices {
             if set {
                 facts.push(words.into());
             }
+        }
+        if announced_costs.kicker_count() > 1 {
+            facts.push(format!("kicked {}", announced_costs.kicker_count()));
+        }
+        if announced_costs.squad_count() > 0 {
+            facts.push(format!("squad {}", announced_costs.squad_count()));
         }
         match alternative {
             None => {}

@@ -209,6 +209,18 @@ impl Game {
                         "Choose the optional or alternative cost before previewing payment.",
                     ));
                 };
+                if !cast.count_announced
+                    && cast
+                        .spell(&self.state[*object])
+                        .counted_additional_cost()
+                        .is_some_and(|(slot, _)| {
+                            self.additional_count_options(player, *object, &cast, slot)
+                                .len()
+                                > 1
+                        })
+                {
+                    return Ok(PaymentPreview::needs_additional_cost());
+                }
                 let cast = if self.spell_cost_branches(*object, &cast).len() > 1 {
                     let options = self.spell_cost_options(player, *object, &cast);
                     let [index] = options.as_slice() else {

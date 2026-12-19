@@ -1951,6 +1951,88 @@ impl Game {
             .is_some()
     }
 
+    pub(crate) fn with_additional_count(
+        &self,
+        object: ObjectId,
+        cast: &CastChoices,
+        slot: usize,
+        count: u8,
+    ) -> CastChoices {
+        let cost = &cast.spell(&self.state[object]).additional_costs[slot];
+        let mut choice = cast.clone();
+        choice.count_announced = true;
+        choice.announced_costs.record_additional(slot, cost, count);
+        choice
+    }
+
+    pub(super) fn additional_count_options(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+        slot: usize,
+    ) -> Vec<u8> {
+        let payable = |n| {
+            self.payable_cast_branch(
+                player,
+                object,
+                &self.with_additional_count(object, cast, slot, n),
+            )
+            .is_some()
+        };
+        if !payable(0) {
+            return vec![];
+        }
+        // Each payment adds to the same total. Bracket the last payable
+        // count before bisecting so small mana pools need only a few probes.
+        let mut low = 0;
+        let mut high = 1u8;
+        while payable(high) {
+            low = high;
+            if high == u8::MAX {
+                break;
+            }
+            high = high.saturating_mul(2);
+        }
+        while high - low > 1 {
+            let mid = low.midpoint(high);
+            if payable(mid) {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        (0..=low).collect()
+    }
+
+    pub(super) fn announce_additional_count_action(
+        &mut self,
+        player: PlayerId,
+        mode: usize,
+    ) -> Result<(), AgentError> {
+        let Some(PendingChoice::AnnounceAdditionalCount {
+            player: chooser,
+            object,
+            ref cast,
+            slot,
+        }) = self.pending_choice
+        else {
+            return Err(AgentError("no additional count pending".into()));
+        };
+        let count =
+            u8::try_from(mode).map_err(|_| AgentError("additional count too large".into()))?;
+        if player != chooser
+            || !self
+                .additional_count_options(player, object, cast, slot)
+                .contains(&count)
+        {
+            return Err(AgentError("illegal additional count".into()));
+        }
+        let choice = self.with_additional_count(object, cast, slot, count);
+        self.pending_choice = None;
+        self.begin_mode_selection(player, object, choice)
+    }
+
     pub(super) fn payable_spell_cost(
         &self,
         player: PlayerId,
@@ -2833,7 +2915,12 @@ impl Game {
         }
         let cast =
             self.fixed_cast_cost_choices(player, object, cast, CastChoiceStep::Alternative(0))?;
-        if self.spell_priced_by_targets(object, &cast)
+        if (!cast.count_announced
+            && cast
+                .spell(&self.state[object])
+                .counted_additional_cost()
+                .is_some())
+            || self.spell_priced_by_targets(object, &cast)
             || self.cast_harmonizes(object, &cast)
             || self.cast_emerge_from(object, &cast).is_some()
             || (cast.priced_modes == 0
@@ -3676,6 +3763,26 @@ impl Game {
         object: ObjectId,
         mut cast: CastChoices,
     ) -> Result<(), AgentError> {
+        if !cast.count_announced {
+            if let Some((slot, _)) = cast.spell(&self.state[object]).counted_additional_cost() {
+                match self
+                    .additional_count_options(player, object, &cast, slot)
+                    .as_slice()
+                {
+                    [] => return Err(AgentError("no payable additional count".into())),
+                    &[only] => cast = self.with_additional_count(object, &cast, slot, only),
+                    _ => {
+                        self.pending_choice = Some(PendingChoice::AnnounceAdditionalCount {
+                            player,
+                            object,
+                            cast,
+                            slot,
+                        });
+                        return Ok(());
+                    }
+                }
+            }
+        }
         if cast.emerge.is_none() && self.cast_emerge_from(object, &cast).is_some() {
             match self.emerge_options(player, object, &cast).as_slice() {
                 [] => return Err(AgentError("no payable emerge cost".into())),
@@ -4408,7 +4515,8 @@ impl Game {
     /// The stack object and casting provenance for the active announcement.
     pub(crate) fn pending_spell_cast(&self) -> Option<(ObjectId, &CastChoices)> {
         match self.pending_choice.as_ref()? {
-            PendingChoice::AnnounceX { object, cast, .. }
+            PendingChoice::AnnounceAdditionalCount { object, cast, .. }
+            | PendingChoice::AnnounceX { object, cast, .. }
             | PendingChoice::FreeCastChoice { object, cast, .. }
             | PendingChoice::CastCostChoice { object, cast, .. }
             | PendingChoice::AdditionalCost { object, cast, .. }
@@ -5901,6 +6009,8 @@ mod alternative_cost_tests {
             AdditionalCost::Gift(crate::state::card::GiftKind::Treasure),
             AdditionalCost::FlashSurcharge(PaymentCost::Mana(mana())),
             AdditionalCost::Replicate(mana()),
+            AdditionalCost::Multikicker(PaymentCost::Mana(mana())),
+            AdditionalCost::Squad(PaymentCost::Mana(mana())),
             AdditionalCost::Entwine(PaymentCost::Mana(mana())),
         ]
     }

@@ -1168,6 +1168,11 @@ describe('stack provenance', () => {
     expect(stackProvenance({ ...spell, cast_with })).toEqual([label]);
   });
 
+  it('shows repeatable costs on spells and triggers', () => {
+    expect(stackProvenance({ ...spell, kicked: true, additional_cost_count: 3 })).toEqual(['kicked 3']);
+    expect(stackProvenance({ ...spell, additional_cost_count: 2 })).toEqual(['squad 2']);
+  });
+
   it('shows the number of Phyrexian symbols paid with life for Compleated', () => {
     expect(stackProvenance({ ...spell, phyrexian_paid_with_life: 2 })).toEqual([
       '2 Phyrexian paid with life',

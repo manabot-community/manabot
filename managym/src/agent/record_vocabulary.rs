@@ -1062,6 +1062,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
 
+    use crate::state::card::AdditionalCost;
+    let payment = PaymentCost::Mana(ManaCost::default());
+    register_rules(out, &AdditionalCost::Multikicker(payment.clone()));
+    register_rules(out, &AdditionalCost::Squad(payment));
+    register_rules(out, &EffectValue::TimesKicked);
+    register_rules(out, &EffectValue::TimesSquadPaid);
     register_rules(out, &CastChoices::default());
     register_rules(
         out,
@@ -1075,6 +1081,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             limited_route: true,
             flash_cleanup_sacrifice: true,
             from_prepared: true,
+            count_announced: true,
             alternative: Some(CastAlternative::Cost(1)),
             x: 1,
             announced_costs: {
@@ -1093,6 +1100,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Gift(crate::state::card::GiftKind::Card),
                     Gift(crate::state::card::GiftKind::TappedFish),
                     Offspring,
+                    Squad,
                 ]
                 .into_iter()
                 .enumerate()

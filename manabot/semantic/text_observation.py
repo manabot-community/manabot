@@ -1978,7 +1978,10 @@ class _Renderer:
                 details.append("cast from graveyard")
             if item.mana_spent:
                 details.append(f"spent {item.mana_spent} mana to cast")
-            if item.kicked:
+            if count := item.additional_cost_count:
+                label = "kicked" if item.kicked else "squad"
+                details.append(f"{label} {count}")
+            elif item.kicked:
                 details.append(self.taken_cost(item.source_card_registry_key).taken)
             beamed = item.cast_with == "BeamMeUp"
             if item.cast_with:
