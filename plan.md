@@ -2,7 +2,7 @@
 
 ## Outcome & demo
 
-Add one shared rules mechanism for optional variable-count hand-exile additional costs with generic cost reduction (CR 118.8, 601.2b, 601.2f, 601.2h), and ship both designated Paper NEO March spells with exact printings, directed rules tests, dual-layout `PolicyInput` / `Observation` / privacy checks, and Oracle rulings entries:
+Model the Marches' two printed sentences as two composed concepts — an optional additional cost paid any number of times (CR 118.8, 601.2b, 601.2h) and the spell's own cost reduction that counts those payments (CR 601.2f) — and ship both designated Paper NEO March spells with exact printings, directed rules tests, dual-layout `PolicyInput` / `Observation` / privacy checks, and Oracle rulings entries:
 
 - **March of Otherworldly Light** (`neo.march_of_otherworldly_light`, Oracle ID `ed06e421-480c-40c8-8c3e-1e466e5327b2`, first printing `neo#28`, Scryfall `553fb946-2706-475b-89f9-e4355ec9ea2b`) — moved from Staples 13 (`a26fa5`).
 - **March of Wretched Sorrow** (`neo.march_of_wretched_sorrow`, Oracle ID `6e638332-fba1-4e91-9237-fdff23826640`, first printing `neo#111`, Scryfall `050a604e-6146-4e2e-88a5-863ecb3dfa1f`) — moved from Staples 38 (`129e90`).
@@ -45,33 +45,36 @@ Proves both March spells cast cleanly from hand through `AnnounceX` -> independe
 
 ### 1. Canonical rules types (`managym/state/src/`)
 - **`managym/state/src/card.rs`**:
-  - Append `AdditionalCost::ExileFromHandDiscount { predicate: Box<CardPredicate>, generic_reduction: u8 }` at the end of `enum AdditionalCost` (preserves all existing enum discriminants and learning-token ordinals).
-  - `payment()` -> `None`; `tail_choice_rank()` -> `None`; `may_spend_mana()` -> `false`; `marks_kicked()` -> `false`; `kicked_words()` -> `None`.
-  - Add `PrintedCharacteristics::exile_from_hand_discount(&self) -> Option<(usize, &CardPredicate, u8)>`.
+  - Append `AdditionalCost::AnyNumber(PaymentCost)` at the end of `enum AdditionalCost` ("you may [cost] any number of times"; preserves all existing enum discriminants and learning-token ordinals). The Marches author it as `AnyNumber(PaymentCost::ExileFromHand(predicate))`. It carries **no** reduction: the discount is the card's own static (below).
+  - `payment()` -> `Some(cost)` so `AnnouncedCosts::printed_payments` (which already repeats a payment `count` times) is the one source of what the announced count owes; `tail_choice_rank()` -> `None` (a count, not a yes/no); `may_spend_mana()` -> `cost.may_spend_mana()`; `marks_kicked()` -> `false`; `kicked_words()` -> `None`.
+  - Add `PrintedCharacteristics::any_number_cost(&self) -> Option<(usize, &PaymentCost)>`.
+- **`managym/state/src/ability.rs`**:
+  - Append `EffectValue::TimesAdditionalCostPaid` (the announced count of the spell's `AnyNumber` cost: "for each card exiled this way"), with the same `ContextRead::SourceCastPayment` classification as `TimesKicked`. At pricing it reads the cast's `AnnouncedCosts` (add an `announced_costs` field to `GameValueEnv`, set by `spell_cost_value`); at resolution it reads `frame.announced_costs` like `TimesKicked`.
 - **`managym/state/src/stack_object.rs`**:
-  - Append `AnnouncedPrintedCost::ExileFromHandDiscount` at the end of `enum AnnouncedPrintedCost`.
-  - `AnnouncedCosts::record_additional` maps `AdditionalCost::ExileFromHandDiscount { .. } => Kind::ExileFromHandDiscount` (count `0` stays omitted -> zero allocation and `kicked: false` canonical serialization on ordinary casts and 0-exile casts).
-  - Add `AnnouncedCosts::exile_from_hand_discount_count(&self) -> u8`.
+  - Append `AnnouncedPrintedCost::AnyNumber` at the end of `enum AnnouncedPrintedCost`.
+  - `AnnouncedCosts::record_additional` maps `AdditionalCost::AnyNumber(_) => Kind::AnyNumber` (count `0` stays omitted -> zero allocation and `kicked: false` canonical serialization on ordinary casts and 0-exile casts).
+  - Add `AnnouncedCosts::any_number_count(&self) -> u8`.
 - **`managym/state/src/payment.rs`**:
   - Add `PaymentReceipt::rebind_exiled(&mut self, mut map: impl FnMut(ObjectId) -> Option<ObjectId>)` so `commit_spell_payment` (and `FrameCompletion::Activated`) rebinds reserved hand-exile receipt entries to their post-batch arrival `ObjectId`s (preserving existing `spell.spent.contributed(How::Exiled, Toward::Alternative)` expectations such as `policy_input/tests.rs:1311`).
 
 ### 2. Casting announcement, affordability, pricing & payment (`managym/src/flow/`)
 - **`managym/src/flow/game.rs`**:
-  - Add `pub exile_discount_chosen: bool` on `CastChoices` (`#[serde(skip_serializing_if = "std::ops::Not::not")]` in manual `Serialize` impl -> zero serialized diff for all casts without `ExileFromHandDiscount`).
+  - Add `pub count_announced: bool` on `CastChoices` (omitted when `false` in the manual `Serialize` impl -> zero serialized diff for all casts without an `AnyNumber` cost). It exists only because an unannounced count must price optimistically while an announced `0` must price exactly, and `AnnouncedCosts::record` drops zero counts; name it for the count, not for exile.
   - Add `PendingChoice::AnnounceAdditionalCount { player: PlayerId, #[serde(rename = "card")] object: ObjectId, #[serde(flatten)] cast: CastChoices, slot: usize }` (CR 601.2b count choice, independent of `cast.x` and `AnnounceX`).
 - **`managym/src/flow/cost_modification.rs`**:
-  - In `price_spell_cost`: guard the early-exit check with `&& cast.announced_costs.exile_from_hand_discount_count() == 0`.
-  - Apply `count.saturating_mul(generic_reduction).min(cost.generic())` generic reduction in the CR 601.2f reductions stage (after all cost increases like Thalia and after battlefield floored reductions like `CostChange::Reduce { minimum_mana }`, alongside `harmonize` and `emerge`), leaving colored pips (`{W}`/`{B}`) and stack mana value (`X + 1`) untouched.
+  - **No March-specific pricing.** The discount is each March's own `StaticAbility::CostModification` (`subject: This`, `Reduce { Generic(Arithmetic Mul 2 × TimesAdditionalCostPaid) }`, the Scion of Draco shape at `managym/cards/data/mh2.json:1072`). `own_spell_modifiers` is then non-empty, so `price_spell_cost` skips its early exit and applies the reduction in the existing `for modifier in untargeted()` reduction loop (`cost_modification.rs:511`): after every increase (Thalia), generic-only, clamped by `reduce_spell_cost`, colored pips and stack mana value (`X + 1`) untouched.
+  - The only change here is passing `&cast.announced_costs` through `spell_cost_value` so `TimesAdditionalCostPaid` evaluates during pricing.
+  - Ordering against a battlefield floored reduction follows the engine's existing rule for every self-reducing spell (own reductions first, each floor limiting only its own reduction). Write the floor test's expected totals from that rule; do not add a March-specific stage.
 - **`managym/src/flow/play.rs` & `managym/src/flow/action.rs`**:
-  - **`spell_cost_branches`**: for each announced `AdditionalCost::ExileFromHandDiscount { predicate, .. }` with `count > 0`, push one `CostComponent::ExileFromHand { predicate: predicate.clone(), remaining: count, toward: Toward::Printed }`.
-  - **Affordability before count is chosen (`payable_spell_cost`)**: when `!cast.exile_discount_chosen` and `spell.exile_from_hand_discount()` is `Some((slot, predicate, _))`, compute `max_exiles = self.hand_exile_objects(player, Some(object), predicate).len().min(u8::MAX as usize) as u8`. Fast-path `count = max_exiles` when no other hand-consuming nonmana cost exists (since generic reduction is monotone and consumes no battlefield mana sources); fall back downward `(0..=max_exiles).rev()` only when another hand-consuming cost (`Discard*`/`ExileFromHand`/`Behold`/`Reveal`) could compete for the same hand cards.
+  - **`spell_cost_branches`**: no bespoke push. The announced `AnyNumber` payments arrive through the existing `printed_payments` chain (`play.rs:1421`), `count` copies of `PaymentCost::ExileFromHand`; coalesce adjacent equal hand-exile components into one `CostComponent::ExileFromHand { predicate, remaining: count, toward: Toward::Printed }` where `PaymentCost` becomes components (`payment.rs:559`).
+  - **Affordability before count is chosen (`payable_spell_cost`)**: when `!cast.count_announced` and `spell.any_number_cost()` is `Some((slot, PaymentCost::ExileFromHand(predicate)))`, compute `max_exiles = self.hand_exile_objects(player, Some(object), predicate).len().min(u8::MAX as usize) as u8`. Probe by recording the count on a scratch `CastChoices` (the static then prices it). Fast-path `count = max_exiles` when no other hand-consuming nonmana cost exists (since generic reduction is monotone and consumes no battlefield mana sources); fall back downward `(0..=max_exiles).rev()` only when another hand-consuming cost (`Discard*`/`ExileFromHand`/`Behold`/`Reveal`) could compete for the same hand cards.
   - **Exact reachable X & targets (`castable_mana_value`, `free_cast_branch_cost`, `legal_x_values`)**:
     - Add `spell_targets_depend_on_x(object, cast)` checking whether any spell `TargetRequirement` has `max_mana_value` or `exact_mana_value` reading `ContextRead::X`.
     - In `castable_mana_value` (`action.rs`) and `free_cast_branch_cost` (`play.rs`), probe `nonzero_x_cost` when `restricted_spend_mana_value(player) > 0 || self.spell_targets_depend_on_x(object, cast)` so March of Otherworldly Light is castable when only a MV >= 1 target exists.
     - In `legal_x_values`, keep `take_while` gated only on payability (monotone once `x >= reach`), and filter by `spell_targets_available(player, object, &announced, &clauses)` when `spell.spell_modes().is_none() && spell_targets_depend_on_x(object, cast)` so un-targetable low values of X (e.g. X=0..3 when the only permanent has MV 4) are never offered while legal high values (X=4..6) are all offered.
-  - **Count announcement (`begin_mode_selection`, `exile_discount_options`, `announce_additional_count_action`)**:
-    - Immediately after `offer_splice` (at entry to `begin_mode_selection`, after `AnnounceX` / `CastCostChoice` / `Splice` and before `EmergeSacrifice` / `HarmonizeTap` / `AdditionalCost` / `AnnounceHybrid` / `SpellMode` / `ChooseTargets` / `Pay`), settle `ExileFromHandDiscount`:
-      - Compute legal counts in `0..=max_exiles` via `exile_discount_options`: binary-search `k_min` in $O(\log W)$ when no competing hand-consuming cost exists (returning `(k_min..=max_exiles).collect()`, with a `debug_assert!` verifying equality against naive linear scan), or linear check otherwise. Preserves every legal over-exile count up to `max_exiles`.
+  - **Count announcement (`begin_mode_selection`, `additional_count_options`, `announce_additional_count_action`)**:
+    - Immediately after `offer_splice` (at entry to `begin_mode_selection`, after `AnnounceX` / `CastCostChoice` / `Splice` and before `EmergeSacrifice` / `HarmonizeTap` / `AdditionalCost` / `AnnounceHybrid` / `SpellMode` / `ChooseTargets` / `Pay`), settle the `AnyNumber` count:
+      - Compute legal counts in `0..=max_exiles` via `additional_count_options`: binary-search `k_min` in $O(\log W)$ when no competing hand-consuming cost exists (returning `(k_min..=max_exiles).collect()`, with a `debug_assert!` verifying equality against naive linear scan), or linear check otherwise. Preserves every legal over-exile count up to `max_exiles`.
       - `[]` -> `Err("no payable exile count")`; `&[only]` -> auto-settle without a trivial prompt (e.g. 0 eligible cards in hand or forced max exile); `len >= 2` -> `PendingChoice::AnnounceAdditionalCount`.
     - Wire `PendingChoice::AnnounceAdditionalCount` into `pending_spell_cast`, `write_announced_choices`, `fixed_cast_price`, `action.rs` (`pending_choice_action_space` via `x_action_space`, `mode_description`, `Action::ChooseMode` dispatch), `interchangeable.rs`, `mana/preview.rs`.
     - Keep `Game::announces_x()` `false` for `AnnounceAdditionalCount` (it is a count, not X; native heuristic falls through to `Prompt::Mode`, picking the minimum legal exile count instead of blindly over-exiling).
@@ -90,9 +93,9 @@ Proves both March spells cast cleanly from hand through `AnnounceX` -> independe
 - **`managym/src/decision_context.rs`, `decision_view.rs`, `agent/observation.rs`, `agent/ability_description.rs`, `agent/effect_execution.rs`, `agent/effect_execution/execution_note.rs`, `agent/record_vocabulary.rs`**:
   - Project `PendingChoice::AnnounceAdditionalCount` (prompt kind `"additional_cost"`, clear instruction naming the exiled card predicate and generic reduction, action labels `"Exile 0 white cards"`, `"Exile 1 white card"`, etc.).
   - Preserve existing `Toward::Alternative` wording for `CostComponent::ExileFromHand`; add clear additional-cost wording (with remaining count when > 1) for `Toward::Printed`.
-  - Register `AdditionalCost::ExileFromHandDiscount`, `AnnouncedPrintedCost::ExileFromHandDiscount`, `CastChoices { exile_discount_chosen: true, .. }`, and `CostComponent::ExileFromHand` in `record_vocabulary.rs` and `managym/cards/tests/cards/observability.rs`.
+  - Register `AdditionalCost::AnyNumber`, `AnnouncedPrintedCost::AnyNumber`, `EffectValue::TimesAdditionalCostPaid`, `CastChoices { count_announced: true, .. }`, and `CostComponent::ExileFromHand` in `record_vocabulary.rs` and `managym/cards/tests/cards/observability.rs`.
 - **Card definitions & fixtures**:
-  - `managym/cards/data/neo.json`: add `neo.march_of_otherworldly_light` (`{X}{W}`, `ExileFromHandDiscount { colors_any: [White], generic_reduction: 2 }`, `TargetClause(Artifact|Creature|Enchantment, max_mana_value: X)` -> `Move(Target, Exile)`) and `neo.march_of_wretched_sorrow` (`{X}{B}`, `ExileFromHandDiscount { colors_any: [Black], generic_reduction: 2 }`, `DealDamage(X, Target(Creature|Planeswalker))` + `GainLife(X)`).
+  - `managym/cards/data/neo.json`: add `neo.march_of_otherworldly_light` (`{X}{W}`, additional cost `AnyNumber(ExileFromHand { colors_any: [White] })`, static `CostModification(This, Reduce Generic 2 × TimesAdditionalCostPaid)`, `TargetClause(Artifact|Creature|Enchantment, max_mana_value: X)` -> `Move(Target, Exile)`) and `neo.march_of_wretched_sorrow` (`{X}{B}`, additional cost `AnyNumber(ExileFromHand { colors_any: [Black] })`, the same static, `DealDamage(X, Target(Creature|Planeswalker))` + `GainLife(X)`).
   - `managym/cards/tests/cards/neo.rs`: comprehensive directed rules tests + dual-layout `PolicyInput` / `Observation` / privacy / replay tests.
   - `managym/tests/fixtures/oracle_rulings/neo.jsonl`: all 5 WotC rulings (3 for March of Otherworldly Light: `9ad7a58251f5`, `6ff71cd6417c`, `3fed971be1a4`; 2 for March of Wretched Sorrow: `26edaad9c82e`, `c355ac724be0`).
   - Refresh printings (`scripts/cards/refresh_printings.py`) and Scryfall card fixture (`scripts/refresh_card_fixture.py`) using the local snapshot.
@@ -102,8 +105,8 @@ Proves both March spells cast cleanly from hand through `AnnounceX` -> independe
 ## Boundaries & security
 
 - **Complexity / performance limits:**
-  - Ordinary spells (no `ExileFromHandDiscount`, no X-dependent targets) hit existing fast paths (`exile_discount_chosen == false` omitted from serde; `price_spell_cost` early-exit preserved; `legal_x_values` unchanged).
-  - White/black-rich hands ($W \le 25$ eligible cards, $M \le 12$ mana): zero $\binom{W}{k}$ subset enumeration; `payable_spell_cost` is $O(H)$ (1 probe at `k = max_exiles`), `exile_discount_options` is $O(\log W)$ binary search on `k_min`, `legal_x_values` is $O(M + 2W)$.
+  - Ordinary spells (no `AnyNumber` cost, no X-dependent targets) hit existing fast paths (`count_announced == false` omitted from serde; `price_spell_cost` early-exit preserved; `legal_x_values` unchanged).
+  - White/black-rich hands ($W \le 25$ eligible cards, $M \le 12$ mana): zero $\binom{W}{k}$ subset enumeration; `payable_spell_cost` is $O(H)$ (1 probe at `k = max_exiles`), `additional_count_options` is $O(\log W)$ binary search on `k_min`, `legal_x_values` is $O(M + 2W)$.
   - All native builds/tests stay single-job under both locks and < 290 s execution alarm.
 - **Privacy & atomicity boundary:**
   - Reserved hand-exile picks remain in `ZoneType::Hand` until `complete_announced_payment` commits `announced_cost_batch`; opponent `Observation`, `DecisionContext`, `PolicyInput` (both `card_frames` layouts), and `recent_events` must expose zero hand-card identities before commit.
@@ -125,8 +128,8 @@ Proves both March spells cast cleanly from hand through `AnnounceX` -> independe
 ## Passes
 
 ### Pass 1 — Core shared mechanism + both NEO March definitions & directed rules suite (riskiest slice first)
-1. Add `AdditionalCost::ExileFromHandDiscount`, `AnnouncedPrintedCost::ExileFromHandDiscount`, `PrintedCharacteristics::exile_from_hand_discount`, and `PaymentReceipt::rebind_exiled` in `managym-state`.
-2. Add `CastChoices.exile_discount_chosen`, `PendingChoice::AnnounceAdditionalCount`, CR 601.2f reduction in `cost_modification.rs`, `CostComponent::ExileFromHand { predicate, remaining, toward }` with reservation + `chosen_card_events` batch commit + arrival rebind in `payment.rs`, and exact reachable `X`/targets + $O(\log W)$ `exile_discount_options` in `play.rs` and `action.rs`.
+1. Add `AdditionalCost::AnyNumber`, `AnnouncedPrintedCost::AnyNumber`, `EffectValue::TimesAdditionalCostPaid`, `PrintedCharacteristics::any_number_cost`, and `PaymentReceipt::rebind_exiled` in `managym-state`.
+2. Add `CastChoices.count_announced`, `PendingChoice::AnnounceAdditionalCount`, `announced_costs` on the pricing value environment (no new pricing stage), `CostComponent::ExileFromHand { predicate, remaining, toward }` with reservation + `chosen_card_events` batch commit + arrival rebind in `payment.rs`, and exact reachable `X`/targets + $O(\log W)$ `additional_count_options` in `play.rs` and `action.rs`.
 3. Wire every consumer surface: `decision_context.rs`, `decision_view.rs`, `observation.rs`, `ability_description.rs`, `effect_execution.rs`, `execution_note.rs`, `interchangeable.rs`, `mana/preview.rs`, `policy_input/{choices,mod}.rs`, `record_vocabulary.rs`, `observability.rs`.
 4. Author `neo.march_of_otherworldly_light` and `neo.march_of_wretched_sorrow` in `managym/cards/data/neo.json` and canonicalize JSON (`MANAGYM_CARDS_FORMAT=write`).
 5. Add directed Rust tests in `managym/cards/tests/cards/neo.rs` (plus unit tests in `play.rs` / `policy_input/tests.rs`) covering:
@@ -159,3 +162,29 @@ Proves both March spells cast cleanly from hand through `AnnounceX` -> independe
    - `(cd managym && cargo test --test rules_tests -- oracle_rulings mechanic_rulings cr_citations)`
    - `uv run --no-sync python -m pytest tests/infra/test_check_scryfall.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q`
    - Bounded seeded QA check (a few seeds per payment mode — automatic and manual — exercising both March spells in real games under both locks with `alarm 290`).
+
+---
+
+## Review targets
+
+Set by the concept review of this plan (no code yet). Each is checkable in the diff.
+
+1. `managym/cards/data/neo.json` authors each March as two parts: an `AnyNumber` additional cost holding the existing `PaymentCost::ExileFromHand`, and a `CostModification` static with `subject: This`. No type in `managym/state/src` names both hand exile and a discount.
+2. `managym/src/flow/cost_modification.rs` gains no stage or branch that names the March cost; the reduction is applied by the existing own-modifier loop.
+3. `PendingChoice::AnnounceAdditionalCount` and `CastChoices.count_announced` carry nothing exile-specific (slot-addressed, so Replicate could use them).
+4. Hand cards chosen for the cost stay in hand until `complete_announced_payment` and leave together through `announced_cost_batch`, the way reserved discards already do (`payment.rs:4412`).
+
+## Deferred findings
+
+- **Replicate still announces its count through `PendingChoice::AnnounceX`** (`Game::announced`, `play.rs:2635`), so "how many times to pay a printed additional cost" has two announcement choices once `AnnounceAdditionalCount` lands. Moving Replicate changes the serialized pending choice and prompt for six shipped cards (`gpt`, `mh2`, `mh3`), a 0.4.x wire change: hold for `0.5.0` or a person's call. Cost: small once the slot-addressed choice exists.
+- **Note:** `PaymentReceipt::rebind_exiled` exists to keep `spent` holding arrival `ObjectId`s. Before adding it, check what reads `spent.contributed(How::Exiled, ..)` after the cast; reserved discards do not rebind.
+
+## Docs edited
+
+- `docs/engine.md` (`### Spell costs`, `### Cost modifications`, policy-graph `AskTerm::AdditionalCosts` / `AskTerm::ExileFromHand`, and `#delve-exile-batching`)
+- `managym/README.md` (payment batching, `AdditionalCost::AnyNumber`, `PendingChoice::AnnounceAdditionalCount`, `CastChoices.count_announced`, `AnnouncedPrintedCost::AnyNumber`, X-dependent target probing, and `CostComponent::ExileFromHand`)
+
+## Open questions from docs
+
+- **Catalog validation of unsupported `AdditionalCost::AnyNumber` shapes:** `AdditionalCost::AnyNumber(PaymentCost)` accepts any `PaymentCost` in the state type, while this Task supports at most one `AnyNumber` entry per face and only `PaymentCost::ExileFromHand` payloads. Should `managym/cards/tests/cards/definitions.rs` reject multiple `AnyNumber` entries on one face and non-`ExileFromHand` payloads in `--test catalog` so card authors fail fast instead of hitting a silent no-op or runtime error?
+- **Catalog vocabulary naming (carrying over from `questions.md` #4):** Documenting `EffectValue::TimesAdditionalCostPaid` beside `EffectValue::TimesKicked` highlighted that `TimesAdditionalCostPaid` counts only the spell's `AnyNumber` additional cost (not Kicker, Entwine, Optional, Bargain, Gift, or Replicate). Confirm `AnyNumber` and `TimesAdditionalCostPaid` before merge, since card JSON tokens are append-only on `0.4.x`.

@@ -11,3 +11,12 @@
 3. **Cost floor test scope**
    - **Chosen:** Test cost increases (`Thalia, Guardian of Thraben`, `+{1}`), floored reductions (`CostModification::reduce_with_floor`), and the colored mana floor (`{W}`/`{B}`) using the existing `CostModification` vocabulary.
    - **Passed over:** Speculatively adding a Trinisphere-style global minimum-total-cost static outside the task scope.
+
+4. **Shape of the March cost in card data (irreversible once shipped: card tokens and catalog fields are append-only on 0.4.x)**
+   - **Chosen (concept review):** compose. `AdditionalCost::AnyNumber(PaymentCost)` holds the existing `ExileFromHand` payment; the discount is the card's own `CostModification(This, Reduce)` reading a new `EffectValue::TimesAdditionalCostPaid`. Two printed sentences, two existing concepts, one appended count read.
+   - **Passed over:** `AdditionalCost::ExileFromHandDiscount { predicate, generic_reduction }` with its own pricing stage. It fuses a cost, a count and a reduction into a variant only the March cycle can use, and gives the reduction a second ordering rule beside the one every self-reducing spell already follows.
+   - **For a person:** the names `AnyNumber` and `TimesAdditionalCostPaid` become catalog vocabulary when this merges. Rename before merge if they read wrong.
+
+5. **Replicate keeps announcing through `AnnounceX`**
+   - **Chosen:** leave Replicate alone in this Task; make the new count choice slot-addressed so it can move later.
+   - **Why not now:** it changes the serialized pending choice for shipped replicate cards on the 0.4.x line.
