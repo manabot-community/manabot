@@ -1271,11 +1271,9 @@ a strict JSON serialization of `managym-state`'s types:
     selection's `effects`, `Condition::Moved` and `ObjectSelector::Moved` are
     rejected after `DiscardCards` unless an intervening `Effect::Move` writes
     `Moved`.
-  - `PaymentCost::GenericMana(Box<EffectValue>)` is resolution-only: rejected in
-    announced spell or activation costs (additional, alternative, or
-    activated-ability costs) and rejected with a fixed `EffectValue::Fixed(_)`
-    literal (fixed mana costs must use `PaymentCost::Mana`). Its `EffectValue`
-    bindings are validated alongside `LifeValue`.
+  - Use `PaymentCost::Mana` for fixed costs. Only `OptionalPayment`,
+    `CounterUnlessPays`, and `Ward` accept `GenericMana`, including inside
+    `All` and `AnyOf`.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -5772,44 +5770,14 @@ sets X to zero (CR 107.3g), and reduces only generic mana. The resulting
 unpayable cost (CR 118.6). Flash sacrifices the creature during the same
 resolution if the cost goes unpaid.
 
-`PaymentCost::GenericMana(Box<EffectValue>)` evaluates an `EffectValue` to a
-generic mana cost when a resolution payment binds (CR 107.1b, 608.2h). For
-example, Esper Sentinel prompts the opponent who cast their first noncreature
-spell this turn to pay `{X}`, where X is the Sentinel's power, or lets the
-Sentinel's controller draw a card:
-
-```jsonc
-{
-  "effect": "ForPlayer",
-  "player": "TriggeringPlayer",
-  "effects": [
-    {
-      "effect": "OptionalPayment",
-      "cost": {
-        "GenericMana": {
-          "value": "Property",
-          "of": "This",
-          "property": "Power"
-        }
-      },
-      "if_declined": [
-        {"effect": "DrawCards", "who": "ResolvingController", "count": 1}
-      ]
-    }
-  ]
-}
-```
-
-At resolution, `Game::bind_resolution_cost` evaluates the `EffectValue`
-(reading live layered characteristics or last known information if the source
-has left the battlefield, CR 608.2h) and clamps the signed result to
-`{0}`–`{255}` via `cost_modification::generic_amount` (CR 107.1b). With power 3,
-the payer is offered paying `{3}` or declining (drawing a card for
-`ResolvingController`); with power `0` or negative, the bound cost is `{0}`,
-and both paying `{0}` (payable even tapped out) and declining are offered under
-both `Auto` and `Manual` mana payment. `GenericMana` composes wherever
-`bind_resolution_cost` runs (`OptionalPayment`, `CounterUnlessPays`, `Ward`,
-`All`, `AnyOf`) and stays off announced spell and activation costs.
+`PaymentCost::GenericMana` evaluates an `EffectValue` when the payment is
+offered. [Esper Sentinel](../managym/cards/data/mh2.json) uses
+`{"GenericMana": {"value": "Property", "of": "This", "property": "Power"}}`.
+`Game::bind_resolution_cost` reads the Sentinel's current power or its last
+known power if it left the battlefield (CR 608.2h), then clamps the result
+to `{0}`–`{255}`. At zero or negative power (CR 107.1b), the caster can
+still pay `{0}` even tapped out or decline in either mana payment mode.
+Only declining makes the ability's controller (`ResolvingController`) draw.
 
 The graph prices each offer using the same `CastCostPrompt::answer` transition
 as casting. With five Mountains and no modifiers, Burst Lightning shows

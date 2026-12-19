@@ -3158,7 +3158,7 @@ mod esper_sentinel {
     fn caster_can_pay_or_decline_even_at_nonpositive_power() {
         for mode in [ManaPayment::Auto, ManaPayment::Manual] {
             for power in [1, 0, -1] {
-                let mut s = five_color_setup(&["Esper Sentinel", "Swiftfoot Boots"]);
+                let mut s = five_color_setup(&["Esper Sentinel", "Mishra's Bauble"]);
                 s.game_mut().mana_payment = [mode; 2];
                 let sentinel = s.force_permanent_on_battlefield(1, "Esper Sentinel");
                 until_end_of_turn(
@@ -3169,16 +3169,10 @@ mod esper_sentinel {
                         toughness: 0,
                     },
                 );
-                if power <= 0 {
-                    s.set_player_mana_pool(0, "2");
-                }
-                let boots = cast(&mut s, "Swiftfoot Boots");
-                spend_colorless(&mut s);
-                if power <= 0 {
-                    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
-                }
+                s.set_player_mana_pool(0, if power > 0 { "1" } else { "" });
+                let bauble = cast(&mut s, "Mishra's Bauble");
                 check_payment(&mut s, u16::from(power > 0));
-                assert_eq!(zone_of(&s, boots), Some(ZoneType::Stack));
+                assert_eq!(zone_of(&s, bauble), Some(ZoneType::Stack));
             }
         }
     }
@@ -3188,13 +3182,12 @@ mod esper_sentinel {
         for bounce in [false, true] {
             let mut s = five_color_setup(&[
                 "Esper Sentinel",
-                "Swiftfoot Boots",
+                "Mishra's Bauble",
                 "Giant Growth",
                 "Unsummon",
             ]);
             let sentinel = s.force_permanent_on_battlefield(1, "Esper Sentinel");
-            cast(&mut s, "Swiftfoot Boots");
-            spend_colorless(&mut s);
+            cast(&mut s, "Mishra's Bauble");
             cast(&mut s, "Giant Growth");
             assert!(s.choose_target(Target::Permanent(sentinel)));
             spend_colorless(&mut s);
@@ -3210,12 +3203,11 @@ mod esper_sentinel {
 
     #[test]
     fn each_caster_has_a_first_spell_even_on_the_same_turn() {
-        let mut s = five_color_setup(&["Esper Sentinel", "Swiftfoot Boots", "Giant Growth"]);
+        let mut s = five_color_setup(&["Esper Sentinel", "Mishra's Bauble", "Giant Growth"]);
         let sentinel = s.force_permanent_on_battlefield(0, "Esper Sentinel");
         s.force_permanent_on_battlefield(1, "Esper Sentinel");
         let growth = force_new_card_in_hand(&mut s, 1, "Giant Growth");
-        cast(&mut s, "Swiftfoot Boots");
-        spend_colorless(&mut s);
+        cast(&mut s, "Mishra's Bauble");
         check_payment(&mut s, 1);
         s.pass_priority();
         cast_card(&mut s, growth);
@@ -3230,7 +3222,7 @@ mod esper_sentinel {
     #[test]
     fn first_opposing_noncreature_counts_before_entry_and_resets_each_turn() {
         for late in [false, true] {
-            let mut s = five_color_setup(&["Esper Sentinel", "Gray Ogre", "Swiftfoot Boots"]);
+            let mut s = five_color_setup(&["Esper Sentinel", "Gray Ogre", "Mishra's Bauble"]);
             if !late {
                 s.force_permanent_on_battlefield(1, "Esper Sentinel");
             }
@@ -3238,8 +3230,7 @@ mod esper_sentinel {
             spend_colorless(&mut s);
             settle(&mut s);
             assert!(hand(&s, 1).is_empty());
-            cast(&mut s, "Swiftfoot Boots");
-            spend_colorless(&mut s);
+            cast(&mut s, "Mishra's Bauble");
             if !late {
                 check_payment(&mut s, 1);
             }
@@ -3247,16 +3238,14 @@ mod esper_sentinel {
             if late {
                 s.force_permanent_on_battlefield(1, "Esper Sentinel");
             }
-            cast(&mut s, "Swiftfoot Boots");
-            spend_colorless(&mut s);
+            cast(&mut s, "Mishra's Bauble");
             assert_eq!(s.game().state.stack_objects.len(), 1);
             settle(&mut s);
             assert_eq!(hand(&s, 1).len(), usize::from(!late));
             s.advance_to_active_step(1, StepKind::Main);
             s.advance_to_active_step(0, StepKind::Main);
-            s.set_player_mana_pool(0, "3");
-            cast(&mut s, "Swiftfoot Boots");
-            spend_colorless(&mut s);
+            s.set_player_mana_pool(0, "1");
+            cast(&mut s, "Mishra's Bauble");
             check_payment(&mut s, 1);
         }
     }

@@ -236,10 +236,17 @@ fn walk_values(
                     }
                     "GenericMana" => {
                         let amount = serde_json::from_value::<EffectValue>(field.clone()).unwrap();
-                        if matches!(amount, EffectValue::Fixed(_))
-                            || path.contains("/additional_costs/")
-                            || path.contains("/alternative_costs/")
-                            || path.contains("/activated_abilities/") && path.contains("/costs/")
+                        // Only these slots call bind_resolution_cost, including nested costs.
+                        let mut slot = path.rsplit('/').skip_while(|part| {
+                            matches!(*part, "All" | "AnyOf") || part.parse::<usize>().is_ok()
+                        });
+                        let resolves = matches!(
+                            (slot.next(), slot.next()),
+                            (Some("Ward"), _)
+                                | (Some("cost"), Some("OptionalPayment" | "CounterUnlessPays"))
+                        );
+                        if !resolves
+                            || matches!(amount, EffectValue::Fixed(_))
                             || !amount.needs().fits(bindings)
                         {
                             found.push(child);
@@ -1960,7 +1967,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
 
 #[test]
 fn generic_mana_requires_a_dynamic_resolution_value() {
-    use managym::state::{ability::PaymentCost, card::AdditionalCost};
+    use managym::state::card::{AdditionalCost, EntryUnless};
 
     let power = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
     let generic = |value| PaymentCost::GenericMana(Box::new(value));
@@ -1969,12 +1976,16 @@ fn generic_mana_requires_a_dynamic_resolution_value() {
         ..Default::default()
     };
     assert!(misplaced_value_reads(&definition).is_empty());
-    definition.additional_costs = vec![AdditionalCost::Pay(PaymentCost::All(vec![generic(power)]))];
+    definition.additional_costs = vec![AdditionalCost::Pay(generic(EffectValue::X))];
+    definition.replacement_effects = vec![ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(
+        PaymentCost::All(vec![generic(power)]),
+    ))];
     definition.statics = vec![StaticAbility::Ward(generic(1.into()))];
     assert_eq!(
         misplaced_value_reads(&definition),
         [
-            "/additional_costs/0/Pay/All/0/GenericMana",
+            "/additional_costs/0/Pay/GenericMana",
+            "/replacement_effects/0/EntersTappedUnless/Pay/All/0/GenericMana",
             "/statics/0/Ward/GenericMana",
         ]
     );
