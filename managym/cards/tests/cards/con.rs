@@ -386,3 +386,20 @@ fn knight_of_the_reliquary_grows_and_sacrifices_only_forest_or_plains() {
     assert!(!tapped(&s, fetched[0]));
     assert_eq!(s.game().characteristics(knight).pt(), (5, 5));
 }
+
+/// Knight of the Reliquary's +1/+1 per graveyard land applies only on the
+/// battlefield; in hand or the graveyard it stays its printed 2/2.
+#[test]
+fn knight_of_the_reliquary_is_two_by_two_off_the_battlefield_until_lands_are_in_the_graveyard() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+
+    let mut s = five_color_setup(&["Knight of the Reliquary"]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Knight of the Reliquary");
+    let in_graveyard = plant_in_graveyard(&mut s, 0, "Knight of the Reliquary");
+    plant_in_graveyard(&mut s, 0, "Forest");
+    plant_in_graveyard(&mut s, 0, "Mountain");
+    assert_eq!(s.game().object_pt(in_hand), (2, 2));
+    assert_eq!(s.game().object_pt(in_graveyard), (2, 2));
+    let on_board = s.force_permanent_on_battlefield(0, "Knight of the Reliquary");
+    assert_eq!(s.game().characteristics(on_board).pt(), (4, 4));
+}

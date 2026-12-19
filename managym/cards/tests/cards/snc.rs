@@ -875,3 +875,39 @@ fn ledger_shredder_connives_on_the_second_spell_each_turn() {
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
     assert_eq!(counters(&s, shredder), 1);
 }
+
+/// Spells cast before Ledger Shredder entered still count toward the second spell.
+#[test]
+fn ledger_shredder_counts_spells_cast_before_it_entered() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::counters,
+        play::{
+            cast, pass_until, resolve_everything, select_cost_cards, settle_targeting_opponent,
+            target_opponent,
+        },
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    let mut s = five_color_setup(&["Ledger Shredder", "Lightning Bolt", "Gray Ogre"]);
+    cast(&mut s, "Lightning Bolt");
+    settle_targeting_opponent(&mut s);
+    let shredder = s.force_permanent_on_battlefield(0, "Ledger Shredder");
+    assert_eq!(counters(&s, shredder), 0);
+    pin_top(&mut s, &["Gray Ogre"]);
+    cast(&mut s, "Lightning Bolt");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    s.advance_until(
+        |s| {
+            s.action_space()
+                .actions
+                .first()
+                .is_some_and(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "connive discard".to_string(),
+    );
+    select_cost_cards(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, shredder), 1);
+}
