@@ -500,5 +500,51 @@
       }
     ],
     "text_box": "Landfall — Whenever a land you control enters, this creature deals 1 damage to each opponent."
+  },
+  {
+    "key": "znr.thieving_skydiver",
+    "scryfall_id": "ff84ea71-e477-44f7-a3f8-77fef708efeb",
+    "name": "Thieving Skydiver",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "additional_costs": [{"Kicker": {"Mana": "{X}"}}],
+    "x_min": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "Kicked",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1,
+                "max_mana_value": "X"
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"subtype": "Equipment"}},
+                  "then": [{"effect": "Attach", "attachment": "Target", "what": "This"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Kicker {X}. X can't be 0. (You may pay an additional {X} as you cast this spell.)\nFlying\nWhen this creature enters, if it was kicked, gain control of target artifact with mana value X or less. If that artifact is an Equipment, attach it to this creature."
   }
 ]
