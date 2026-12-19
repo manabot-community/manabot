@@ -162,6 +162,8 @@ struct TargetContext<'a> {
     triggering_amount: i32,
     spent: &'a PaymentReceipt,
     kicked: bool,
+    /// Costs the source announced; `TimesKicked` bounds read them (CR 702.33c).
+    announced_costs: Option<&'a crate::state::stack_object::AnnouncedCosts>,
     follows_departure: bool,
     /// The triggering event's object (CR 603.3d), read by `Triggering` bounds.
     trigger_context: Option<Target>,
@@ -180,6 +182,7 @@ impl<'a> TargetContext<'a> {
             triggering_amount: 0,
             spent: PaymentReceipt::none(),
             kicked: cast.announced_costs.has_optional_additional_cost(),
+            announced_costs: Some(&cast.announced_costs),
             follows_departure: false,
             trigger_context: None,
             triggering_player: None,
@@ -196,6 +199,7 @@ impl<'a> TargetContext<'a> {
             triggering_amount: trigger.triggering_amount,
             spent: &trigger.spent,
             kicked: trigger.announced_costs.has_optional_additional_cost(),
+            announced_costs: Some(&trigger.announced_costs),
             follows_departure: trigger.follows_departure,
             trigger_context: trigger.context,
             triggering_player: trigger.player,
@@ -298,6 +302,7 @@ impl Game {
             triggering_amount: 0,
             spent,
             kicked: false,
+            announced_costs: None,
             follows_departure: false,
             trigger_context: None,
             triggering_player: None,
@@ -735,6 +740,7 @@ impl Game {
             );
             frame.triggering_amount = context.triggering_amount;
             frame.spent = context.spent.clone();
+            frame.announced_costs = context.announced_costs.cloned().unwrap_or_default();
             frame
         };
         if let Some(value) = clause.max_value() {

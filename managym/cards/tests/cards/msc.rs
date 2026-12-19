@@ -220,3 +220,57 @@ fn okoye_watches_again_in_an_extra_combat_after_trampling_twice() {
     assert_eq!(s.game().state.stack_objects.len(), 1);
     assert_eq!(counters(&s, ogre), 1);
 }
+
+const BATROC: &str = "Batroc the Leaper";
+
+/// Cast Batroc paying Multikicker `kicks` times (CR 702.33c) and stop at the
+/// ETB trigger's target announcement, or at a settled board when X is 0.
+fn cast_batroc(s: &mut Scenario, kicks: u8) {
+    use crate::support::{game::move_to_hand, play::cast_card};
+    s.set_player_mana_pool(0, &format!("1R{}", "C".repeat(2 * usize::from(kicks))));
+    let batroc = move_to_hand(s, BATROC);
+    cast_card(s, batroc);
+    if kicks > 0 {
+        choose(s, |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == usize::from(kicks)));
+    }
+    for _ in 0..256 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            return;
+        }
+        if !s.take_action_by_type(managym::agent::action::ActionType::PriorityPassPriority) {
+            return;
+        }
+    }
+}
+
+#[test]
+fn batroc_the_leaper_unkicked_is_a_two_two_with_no_targets() {
+    let mut s = five_color_setup(&[BATROC]);
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_batroc(&mut s, 0);
+    settle(&mut s);
+    let batroc = permanent_named(&s, BATROC);
+    assert_eq!(counters(&s, batroc), 0);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn batroc_the_leaper_kicked_twice_hits_up_to_two_targets_for_its_power() {
+    let mut s = five_color_setup(&[BATROC, "Gray Ogre", "Craw Wurm"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bears = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    cast_batroc(&mut s, 2);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(
+        !s.choose_target(Target::Permanent(bears)),
+        "a third target exceeds X = 2"
+    );
+    settle(&mut s);
+    let batroc = permanent_named(&s, BATROC);
+    assert_eq!(counters(&s, batroc), 2);
+    s.assert_life(1, 16);
+    assert!(s.game().permanent_object(ogre).is_none());
+}
