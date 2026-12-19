@@ -2748,40 +2748,39 @@ impl Game {
         }
     }
 
-    pub(super) fn graveyard_order(
-        &self,
-        results: &[EventResult],
-        predicates: &[CardPredicate],
-    ) -> Option<Decision> {
+    fn graveyard_order(&self, results: &[EventResult]) -> Option<Decision> {
+        if results.len() < 2 || !self.history_reads().reads(HistoryReads::GRAVEYARD_ORDER) {
+            return None;
+        }
+        let predicates = HistoryReads::graveyard_order_predicates();
         let mut owners = [self.active_player(), self.non_active_player()]
             .into_iter()
             .filter_map(|player| {
                 let mut cards = Vec::new();
-                let mut first_event = None;
-                let mut multiple = false;
-                for (event, result) in results.iter().enumerate() {
-                    for id in result.arrivals() {
-                        if self.state.zones.zone_of(id) != Some(ZoneType::Graveyard) {
-                            continue;
-                        }
-                        let card = &self.state[id];
-                        if card.owner == player
-                            && card.is_card()
+                let mut events = 0;
+                for result in results {
+                    let before = cards.len();
+                    cards.extend(result.arrivals().filter(|&id| {
+                        self.state.zones.zone_of(id) == Some(ZoneType::Graveyard)
+                            && self.state[id].owner == player
+                            && self.state[id].is_card()
                             && predicates
                                 .iter()
                                 .any(|p| self.object_matches_predicate(id, p, Asker::Rules))
-                        {
-                            multiple |= *first_event.get_or_insert(event) != event;
-                            cards.push(id);
-                        }
+                    }));
+                    if cards.len() > before {
+                        events += 1;
                     }
                 }
                 // A single melded permanent already had its two cards ordered.
-                (multiple
-                    && cards.iter().any(|&id| {
-                        self.state[id].definition_id != self.state[cards[0]].definition_id
-                    }))
-                .then_some((player, cards))
+                if events < 2 {
+                    return None;
+                }
+                let first = self.state[cards[0]].definition_id;
+                cards
+                    .iter()
+                    .any(|&id| self.state[id].definition_id != first)
+                    .then_some((player, cards))
             });
         let (player, object_ids) = owners.next()?;
         Some(Decision::OrderGraveyard {
@@ -2902,30 +2901,20 @@ impl Game {
                             return Ok(());
                         }
                         let library = self.reorder_library_cards(reordered, &arrivals, end, &frame);
-                        let graveyard = if results.len() > 1
-                            && self.history_reads().reads(HistoryReads::GRAVEYARD_ORDER)
-                        {
-                            self.graveyard_order(
-                                &results,
-                                HistoryReads::graveyard_order_predicates(),
-                            )
-                        } else {
-                            None
-                        };
-                        if let Some(decision) = graveyard {
-                            if let Some(decision) = library {
+                        let decision = match (self.graveyard_order(&results), library) {
+                            (Some(graveyard), Some(decision)) => {
+                                // Resume library ordering after both graveyards are ordered.
                                 frame = EffectFrame {
                                     completion: FrameCompletion::Decision(Box::new(
                                         SuspendedResolution { frame, decision },
                                     )),
                                     ..EffectFrame::new(self.active_player(), Vec::new())
                                 };
+                                Some(graveyard)
                             }
-                            *self.state.suspended_decision_mut() =
-                                Some(SuspendedResolution { frame, decision });
-                            return Ok(());
-                        }
-                        if let Some(decision) = library {
+                            (graveyard, library) => graveyard.or(library),
+                        };
+                        if let Some(decision) = decision {
                             *self.state.suspended_decision_mut() =
                                 Some(SuspendedResolution { frame, decision });
                             return Ok(());
