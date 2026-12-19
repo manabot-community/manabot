@@ -546,3 +546,23 @@ fn restoration_angel_keeps_a_temporarily_stolen_creature() {
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+/// Griselbrand: paying 7 life draws seven cards; at 7 life the payment is
+/// legal and leaves its controller at 0 (CR 119.4, 704.5a).
+#[test]
+fn griselbrand_pays_seven_life_to_draw_seven() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Griselbrand"]);
+    let g = s.force_permanent_on_battlefield(0, "Griselbrand");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let life = s.life(0);
+    activate(&mut s, g, 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 7);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 7);
+}

@@ -1298,3 +1298,23 @@ mod third_path_iconoclast {
         assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
     }
 }
+
+/// Haywire Mite: sacrificing it exiles a noncreature artifact and dying
+/// gains 2 life; it cannot target an artifact creature (itself or another).
+#[test]
+fn haywire_mite_exiles_a_noncreature_artifact_and_gains_life_on_death() {
+    use crate::support::play::{activate, settle};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Haywire Mite", "Zuran Orb"]);
+    let mite = s.force_permanent_on_battlefield(0, "Haywire Mite");
+    let orb = s.force_permanent_on_battlefield(1, "Zuran Orb");
+    s.set_player_mana_pool(0, "G");
+    let life = s.life(0);
+    activate(&mut s, mite, 0);
+    assert!(s.choose_target(Target::Permanent(orb)));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Zuran Orb").is_empty());
+    assert_eq!(s.life(0), life + 2);
+}

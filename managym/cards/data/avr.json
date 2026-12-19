@@ -128,6 +128,26 @@
     "text_box": "When this creature dies, return target creature card with mana value 2 or less from your graveyard to the battlefield."
   },
   {
+    "key": "avr.griselbrand",
+    "scryfall_id": "b51666ae-2aef-4cb1-9cd4-44aec81530f8",
+    "name": "Griselbrand",
+    "mana_cost": "{4}{B}{B}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["flying", "lifelink"],
+    "activated_abilities": [
+      {
+        "costs": [{"Life": 7}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 7}]
+      }
+    ],
+    "text_box": "Flying, lifelink\nPay 7 life: Draw seven cards."
+  },
+  {
     "key": "avr.maalfeld_twins",
     "scryfall_id": "c63dd203-bce9-4ab7-8a0c-059d19d384e9",
     "name": "Maalfeld Twins",

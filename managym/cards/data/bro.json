@@ -387,6 +387,48 @@
     "text_box": "Flash\n{7}, {T}, Sacrifice this artifact: Destroy target permanent."
   },
   {
+    "key": "bro.haywire_mite",
+    "scryfall_id": "847a175e-ead1-4596-baf3-5f7f57859e0b",
+    "name": "Haywire Mite",
+    "mana_cost": "{1}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Insect"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{G}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "any_of": [
+                  {"none_of": [{"card_type": "Creature"}], "card_type": "Artifact"},
+                  {"none_of": [{"card_type": "Creature"}], "card_type": "Enchantment"}
+                ]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature dies, you gain 2 life.\n{G}, Sacrifice this creature: Exile target noncreature artifact or noncreature enchantment."
+  },
+  {
     "key": "bro.loran_of_the_third_path",
     "scryfall_id": "59faa45d-868b-4bc7-934c-0e077642e129",
     "name": "Loran of the Third Path",

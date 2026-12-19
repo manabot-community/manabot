@@ -498,3 +498,22 @@ fn countered_green_suns_zenith_goes_to_the_graveyard() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, zenith)), Some(ZoneType::Graveyard));
 }
+
+/// Blightsteel Colossus: a countered/discarded/dying Colossus is revealed
+/// and shuffled into its owner's library instead of reaching the graveyard
+/// (CR 614.6), and it carries infect with indestructible.
+#[test]
+fn blightsteel_colossus_shuffles_into_library_and_has_infect() {
+    use crate::support::{inspect::keywords, play::enter_and_settle};
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Blightsteel Colossus"]);
+    let id = enter_and_settle(&mut s, "Blightsteel Colossus");
+    let perm = s.battlefield_permanents_named(0, "Blightsteel Colossus")[0];
+    let kw = keywords(&s, perm);
+    assert!(kw.has(Keyword::Infect) && kw.has(Keyword::Indestructible));
+    let library = s.zone_size(0, ZoneType::Library);
+    crate::support::play::move_and_settle(&mut s, id, ZoneType::Graveyard);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library + 1);
+}

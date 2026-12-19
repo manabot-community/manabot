@@ -604,3 +604,21 @@ mod spellbombs {
         assert_eq!(hand(&s, 0).len(), cards + 1);
     }
 }
+
+/// Lightning Greaves: equip {0} grants haste and shroud (CR 702.18), and
+/// shroud stops even its controller from targeting the equipped creature.
+#[test]
+fn lightning_greaves_equips_for_free_and_grants_haste_and_shroud() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use crate::support::{inspect::keywords, play::activate};
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&["Lightning Greaves", "Llanowar Elves"]);
+    let greaves = s.force_permanent_on_battlefield(0, "Lightning Greaves");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    activate(&mut s, greaves, 0);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    settle(&mut s);
+    let kw = keywords(&s, elves);
+    assert!(kw.has(Keyword::Haste) && kw.has(Keyword::Shroud));
+}

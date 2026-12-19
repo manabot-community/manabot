@@ -17,6 +17,21 @@
     "text_box": "Put X -1/-1 counters on each creature. Shuffle Black Sun's Zenith into its owner's library."
   },
   {
+    "key": "mbs.blightsteel_colossus",
+    "scryfall_id": "7928bb14-7631-4830-a756-26d1ea832ba2",
+    "name": "Blightsteel Colossus",
+    "mana_cost": "{12}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Golem"],
+    "power": 11,
+    "toughness": 11,
+    "keywords": ["trample", "indestructible", "infect"],
+    "replacement_effects": [
+      {"replace": "GraveyardInstead", "what": "This", "to": {"OwnerLibrary": {"reveal": true}}}
+    ],
+    "text_box": "Trample, infect, indestructible\nIf Blightsteel Colossus would be put into a graveyard from anywhere, reveal Blightsteel Colossus and shuffle it into its owner's library instead."
+  },
+  {
     "key": "mbs.contested_war_zone",
     "scryfall_id": "bee9b696-5203-4235-9bdd-f2a389d69813",
     "name": "Contested War Zone",
