@@ -3,20 +3,22 @@
 use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
 use crate::support::inspect::now;
 use crate::support::{
-    game::{five_color_setup, set_counters},
+    game::{
+        clear_summoning_sickness, five_color_setup, put_onto_battlefield, set_counters, Scenario,
+    },
     inspect::{find_owned_card, has_action, offered_cards, offered_targets, zone_of},
     play::{activate, cast, choose, choose_mode, settle, target_opponent},
 };
 use crate::support::{
     inspect::{library, tapped},
-    play::{cast_card, cast_profile},
+    play::{cast_card, cast_profile, pass_until, search_select, select_card},
 };
 use managym::state::card::{SpellProfile, TextSwap};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{
-        game_object::{PlayerId, Target},
+        game_object::{PermanentId, PlayerId, Target},
         mana::Mana,
         permanent::CounterKind,
         zone::ZoneType,
@@ -2660,4 +2662,125 @@ mod archmages_charm_tests {
         resolve_everything(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Mox Diamond").len(), 1);
     }
+}
+
+#[test]
+fn goblin_engineer_enter_trigger_puts_a_chosen_artifact_in_the_graveyard_or_skips_search() {
+    let mut s = five_color_setup(&["Goblin Engineer", "Sol Ring", "Dolmen Gate"]);
+    put_onto_battlefield(&mut s, 0, "Goblin Engineer");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    let before = library(&s, 0);
+    let mut skip = s.clone();
+    choose_mode(&mut skip, 1);
+    settle(&mut skip);
+    assert_eq!(library(&skip, 0), before);
+    skip.assert_zone_size(0, ZoneType::Graveyard, 0);
+
+    choose_mode(&mut s, 0);
+    let mut decline = s.clone();
+    search_select(&mut decline, |_| false);
+    decline.assert_zone_size(0, ZoneType::Graveyard, 0);
+    let offered = search_select(&mut s, |name| name == "Dolmen Gate");
+    assert!(offered
+        .iter()
+        .all(|name| name == "Sol Ring" || name == "Dolmen Gate"));
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    let gate = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(0))[0];
+    assert_eq!(s.game().state[gate].name, "Dolmen Gate");
+    assert_eq!(library(&s, 0).len(), before.len() - 1);
+}
+
+fn goblin_engineer_ready(extra: &[&str]) -> (Scenario, PermanentId) {
+    let mut names = vec!["Goblin Engineer"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    let engineer = s.force_permanent_on_battlefield(0, "Goblin Engineer");
+    clear_summoning_sickness(&mut s, engineer);
+    (s, engineer)
+}
+
+/// Sacrificing an artifact returns an artifact card with mana value 3 or
+/// less from the graveyard to the battlefield; mana value 4 stays put.
+#[test]
+fn goblin_engineer_returns_only_cheap_artifacts_from_the_graveyard() {
+    use crate::support::{game::move_card, inspect::library_card};
+    let (mut s, engineer) =
+        goblin_engineer_ready(&["Dolmen Gate", "Hedron Archive", "Expedition Map"]);
+    let map = s.force_permanent_on_battlefield(0, "Expedition Map");
+    let gate = library_card(&s, 0, "Dolmen Gate");
+    move_card(&mut s, gate, ZoneType::Graveyard);
+    let archive = library_card(&s, 0, "Hedron Archive");
+    move_card(&mut s, archive, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, engineer, 0);
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert_eq!(
+        offered.len(),
+        1,
+        "Hedron Archive (mana value 4) is not a target"
+    );
+    assert!(
+        s.choose_target(offered[0]),
+        "Dolmen Gate (mana value 2) is offered"
+    );
+    crate::support::play::select_cost_cards(&mut s);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[map].is_none(),
+        "Expedition Map was sacrificed"
+    );
+    assert_eq!(zone_of(&s, gate), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, archive), Some(ZoneType::Graveyard));
+}
+
+/// An {X} artifact in the graveyard has mana value 0 (CR 202.3e) and returns.
+/// The sacrificed artifact is not a legal target (it is paid for after
+/// targeting, CR 601.2c/601.2h), and nothing is offered with an empty graveyard.
+#[test]
+fn goblin_engineer_returns_an_x_artifact_and_cannot_target_its_own_sacrifice() {
+    use crate::support::{
+        game::move_card,
+        inspect::{can_activate, card_of, library_card},
+    };
+    let (mut s, engineer) = goblin_engineer_ready(&["Engineered Explosives", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, engineer), "empty graveyard: no target");
+
+    let explosives = library_card(&s, 0, "Engineered Explosives");
+    move_card(&mut s, explosives, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, engineer));
+    activate(&mut s, engineer, 0);
+    let offered = offered_targets(&s);
+    assert_eq!(offered.len(), 1, "only the graveyard card is offered");
+    assert!(s.choose_target(offered[0]));
+    let ring_object = card_of(&s, ring);
+    select_card(&mut s, ring_object);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, explosives), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ring_object), Some(ZoneType::Graveyard));
+}
+
+/// Summoning sickness, missing {R} and no artifact to sacrifice each block it.
+#[test]
+fn goblin_engineer_activation_gates() {
+    use crate::support::{game::move_card, inspect::library_card, play::offers_ability};
+    let (mut s, engineer) = goblin_engineer_ready(&["Dolmen Gate", "Sol Ring"]);
+    let gate = library_card(&s, 0, "Dolmen Gate");
+    move_card(&mut s, gate, ZoneType::Graveyard);
+    assert!(
+        !offers_ability(&mut s, engineer, 0),
+        "no artifact to sacrifice"
+    );
+    let sick = s.force_permanent_on_battlefield(0, "Goblin Engineer");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    assert!(!offers_ability(&mut s, sick, 0), "summoning sickness");
+    assert!(offers_ability(&mut s, engineer, 0));
+    s.set_player_mana_pool(0, "WWUUBBGG");
+    assert!(!offers_ability(&mut s, engineer, 0), "{{R}} is required");
 }

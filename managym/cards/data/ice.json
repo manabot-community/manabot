@@ -45,6 +45,18 @@
     "text_box": "As an additional cost to cast this spell, pay X life.\nFire Covenant deals X damage divided as you choose among any number of target creatures."
   },
   {
+    "key": "ice.fyndhorn_elves",
+    "scryfall_id": "3ba95ffa-990a-4013-98b7-5d8c0b34e9c4",
+    "name": "Fyndhorn Elves",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "{T}: Add {G}."
+  },
+  {
     "key": "ice.lost_order_of_jarkeld",
     "scryfall_id": "0f8fe1e5-69d2-401f-97cb-3cc01064bad3",
     "name": "Lost Order of Jarkeld",
