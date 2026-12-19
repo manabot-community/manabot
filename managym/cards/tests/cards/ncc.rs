@@ -244,6 +244,62 @@ fn lethal_scheme_connives_each_convoker_even_one_it_destroyed() {
     }
 }
 
+/// Lethal Scheme: a convoker an opponent took control of before the spell
+/// resolves connives under its current controller, who draws, discards, and
+/// takes the counter (CR 702.51a, 701.50a); the caster's hand is untouched.
+#[test]
+fn lethal_scheme_connives_a_stolen_convoker_for_its_new_controller() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand, pin_library_top},
+        inspect::{counters_of, hand, permanent_of},
+        play::{cast_card, choose, pass_until, pay_rest, resolve_everything},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Lethal Scheme",
+        "Gray Ogre",
+        "Hill Giant",
+        "Swamp",
+        "Swamp",
+        "Island",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    clear_hand(&mut s, 0);
+    clear_hand(&mut s, 1);
+    let scheme = force_new_card_in_hand(&mut s, 0, "Lethal Scheme");
+    pin_library_top(&mut s, 1, &["Hill Giant"]);
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    cast_card(&mut s, scheme);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == ogre),
+    );
+    pay_rest(&mut s);
+    // The opponent gains control of the convoker while the spell is on the stack.
+    s.game_mut().state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(1);
+    resolve_everything(&mut s);
+    let stolen = permanent_of(&s, ogre_card).expect("the convoker survives");
+    assert_eq!(counters_of(&s, stolen, CounterKind::PlusOnePlusOne), 1);
+    assert!(hand(&s, 0).is_empty() && hand(&s, 1).is_empty());
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    s.assert_zone_size(1, ZoneType::Graveyard, 2);
+}
+
 /// Lethal Scheme cast with no convoke: nothing connives (CR 702.51a), so the
 /// hand and graveyard change only by the spell itself.
 #[test]
