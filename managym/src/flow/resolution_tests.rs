@@ -10929,9 +10929,10 @@ fn effect_value_respects_resolution_and_static_bindings() {
     assert_read_availability(&cost, ValueNeeds::SOURCE);
     let pricing = GameValueEnv {
         cast_spell: Some(&game.state[source]),
+        announced_costs: Some(&frame.announced_costs),
         ..cost
     };
-    assert_read_availability(&pricing, ValueNeeds::SOURCE.union(ValueNeeds::CAST_SPELL));
+    assert_read_availability(&pricing, ValueNeeds::SPELL_PRICING);
     let discount = EffectValue::SharedCardTypesWithExiledWithSource.plus(1);
     assert_eq!(read_value(&pricing, &discount), Some(1));
     assert_eq!(read_value(&cost, &discount), None);
@@ -13110,5 +13111,67 @@ fn madness_offers_only_the_discarded_appearance_during_trigger_resolution() {
     assert_eq!(
         game.state.zones.zone_of(game.state.now(card)),
         Some(ZoneType::Battlefield)
+    );
+}
+
+#[test]
+fn pitch_evoke_reserves_distinct_hand_cards_until_the_cost_batch() {
+    use crate::state::{card::AlternativeCost, mana::Color};
+    let names = ["Catharsis", "Hill Giant", "Lightning Bolt"];
+    let mut game = preparation_position(&names);
+    let player = game.active_player();
+    for name in names {
+        if game.state.zones.zone_of(fixture_card(&game, player, name)) != Some(ZoneType::Hand) {
+            game.scenario_force_card_in_hand(player, name).unwrap();
+        }
+    }
+    let [spell, first, second] = names.map(|name| fixture_card(&game, player, name));
+    let exile = PaymentCost::ExileFromHand(Box::new(CardPredicate {
+        colors_any: vec![Color::Red],
+        ..Default::default()
+    }));
+    game.state[spell].alternative_costs =
+        vec![AlternativeCost::Evoke(PaymentCost::All(vec![exile; 2]))];
+    let mut short = game.clone();
+    short.move_object(second, ZoneType::Graveyard);
+    short.publish_action_space(short.priority_action_space(player));
+    assert!(cast_offer(&short, spell).is_none());
+
+    game.publish_action_space(game.priority_action_space(player));
+    let cast = cast_offer(&game, spell).unwrap();
+    checked_command(&mut game, cast);
+    let pick = |object| Action::SelectCard { player, object };
+    checked_command(&mut game, pick(first));
+    assert_eq!(game.state.zones.zone_of(first), Some(ZoneType::Hand));
+    assert_eq!(
+        game.action_space().unwrap().actions.as_slice(),
+        &[pick(second)]
+    );
+    checked_command(&mut game, pick(second));
+    for card in [first, second] {
+        assert_eq!(
+            game.state.zones.zone_of(appearance(&game, card)),
+            Some(ZoneType::Exile)
+        );
+    }
+}
+
+#[test]
+fn pitch_evoke_single_card_preserves_the_pending_cost_wire_shape() {
+    use crate::{
+        flow::payment::CostComponent,
+        state::{mana::Color, payment::Toward},
+    };
+    let predicate = CardPredicate {
+        colors_any: vec![Color::Red],
+        ..Default::default()
+    };
+    let parts = CostComponent::resolving_toward(
+        &PaymentCost::ExileFromHand(Box::new(predicate.clone())),
+        Toward::Alternative,
+    );
+    assert_eq!(
+        serde_json::to_value(parts).unwrap(),
+        serde_json::json!([{"ExileFromHand":predicate}])
     );
 }

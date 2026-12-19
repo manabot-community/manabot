@@ -547,7 +547,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
-        Harmonize, BeamMeUp, Ninjutsu, Emerge,
+        Harmonize, BeamMeUp, Ninjutsu, Emerge, HandExile,
     );
     register_rules(
         out,
@@ -1067,6 +1067,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         out,
         &CastChoices {
             harmonize: HarmonizeTap::Declined,
+            count_announced: true,
             emerge: None,
             leave_stack: LeaveStack::ExileInsteadOfGraveyard,
             profile: SpellProfile::Omen,
@@ -1093,6 +1094,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Gift(crate::state::card::GiftKind::Card),
                     Gift(crate::state::card::GiftKind::TappedFish),
                     Offspring,
+                    AnyNumber,
                 ]
                 .into_iter()
                 .enumerate()
@@ -1211,6 +1213,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     register_rules(out, &EffectValue::CounteredThisWay);
+    register_rules(out, &EffectValue::TimesAdditionalCostPaid);
     register_rules(out, &crate::state::ability::SpellTargetFilter::Single);
     register_rules(out, &TriggerCondition::YouCycleThis);
     register_rules(

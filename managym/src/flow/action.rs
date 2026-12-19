@@ -654,7 +654,7 @@ impl Game {
                         | AdditionalCost::Entwine(_)
                         | AdditionalCost::Optional(_)
                         | AdditionalCost::Pay(_)
-                        | AdditionalCost::Replicate(_) => None,
+                        | AdditionalCost::AnyNumber(_) | AdditionalCost::Replicate(_) => None,
                         AdditionalCost::Offspring(cost) => {
                             Some(format!("Offspring {}", payment_description(cost)))
                         }
@@ -729,7 +729,7 @@ impl Game {
                     }
                 };
                 let paying = self.paying().and_then(|(payer, payment, component)| match component {
-                    CostComponent::ExileFromHand(_) | CostComponent::Exile { .. } => {
+                    CostComponent::ExileFromHand { .. } | CostComponent::Exile { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
@@ -1037,6 +1037,18 @@ impl Game {
     }
 
     fn mode_description(&self, mode: usize) -> Option<String> {
+        if let Some(PendingChoice::AnnounceAdditionalCount {
+            object, cast, slot, ..
+        }) = &self.pending_choice
+        {
+            let crate::state::ability::PaymentCost::ExileFromHand(predicate) =
+                cast.spell(&self.state[*object]).additional_costs[*slot].payment()?
+            else {
+                return None;
+            };
+            let cards = predicate_description(predicate, if mode == 1 { "card" } else { "cards" });
+            return Some(format!("Exile {mode} {cards}"));
+        }
         let mana_label = |mana: &crate::state::mana::Mana| {
             let unit = mana_description(mana);
             Some(match self.state.suspended_decision.as_ref()?.mana_split() {
@@ -2215,7 +2227,7 @@ impl Game {
 
         self.payable_cast_cost(player, object, cast)
             .or_else(|| {
-                if self.restricted_spend_mana_value(player) == 0 {
+                if !self.nonzero_x_can_help(player, object, cast) {
                     return None;
                 }
                 self.nonzero_x_cost(player, object, cast.clone(), |cast| {
@@ -2277,6 +2289,18 @@ impl Game {
                     focus: vec![self.state[object].id],
                 })
             }
+            PendingChoice::AnnounceAdditionalCount {
+                player,
+                object,
+                cast,
+                slot,
+            } => Some(x_action_space(
+                *player,
+                self.additional_count_options(*player, *object, cast, *slot)
+                    .into_iter()
+                    .map(i32::from),
+                vec![self.state[object].id],
+            )),
             PendingChoice::AnnounceX {
                 player,
                 object,
@@ -2581,7 +2605,7 @@ impl Game {
                     source_focus(),
                 )
             }
-            CostComponent::ExileFromHand(_) => (
+            CostComponent::ExileFromHand { .. } => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.exile_payment_objects(player, payment)),
                 Vec::new(),
@@ -2900,6 +2924,14 @@ impl Game {
                 if matches!(self.pending_choice, Some(PendingChoice::SpellMode { .. })) =>
             {
                 self.spell_mode_action(action)
+            }
+            Action::ChooseMode { player, mode }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::AnnounceAdditionalCount { .. })
+                ) =>
+            {
+                self.announce_additional_count_action(*player, *mode)
             }
             Action::ChooseMode { player, mode }
                 if matches!(self.pending_choice, Some(PendingChoice::AnnounceX { .. })) =>

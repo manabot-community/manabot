@@ -235,7 +235,7 @@ fn walk_values(
                             subject == "This" || subject.get("Spells").is_some()
                         }) =>
                     {
-                        Needs::SOURCE.union(Needs::CAST_SPELL)
+                        Needs::SPELL_PRICING
                     }
                     (_, "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove") => {
                         Needs::RESOLUTION
@@ -3427,5 +3427,23 @@ fn any_zone_restrictions_target_activations_of_matching_sources() {
     let mut check = Check(&supported);
     for definition in authored_definitions() {
         definition.walk(&mut check);
+    }
+}
+
+#[test]
+fn any_number_costs_have_one_supported_payment_per_face() {
+    use managym::state::card::AdditionalCost;
+    for face in authored_definitions() {
+        let mut seen = false;
+        for cost in &face.additional_costs {
+            if let AdditionalCost::AnyNumber(payment) = cost {
+                assert!(
+                    !seen && matches!(payment, PaymentCost::ExileFromHand(_)),
+                    "unsupported repeated cost on {}",
+                    face.name
+                );
+                seen = true;
+            }
+        }
     }
 }

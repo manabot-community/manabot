@@ -3105,6 +3105,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of {} you attacked with this turn",
             predicate_description(predicate, "creatures"),
         ),
+        EffectValue::TimesAdditionalCostPaid => {
+            "the number of times the additional cost was paid".into()
+        }
         EffectValue::TimesKicked => "the number of times it was kicked".into(),
         EffectValue::TimesPaid => "the number of times it was paid".into(),
         EffectValue::ChosenNumber => "the chosen number".into(),
@@ -6225,6 +6228,7 @@ pub(crate) fn toward_words(toward: Toward) -> &'static str {
         Toward::Harmonize => "harmonize",
         Toward::BeamMeUp => "beam me up",
         Toward::Ninjutsu => "ninjutsu",
+        Toward::HandExile => "hand exile",
         Toward::Emerge => "emerge",
     }
 }

@@ -3661,6 +3661,14 @@ its trigger active — including on stack copies.
 }
 ```
 
+[March of Otherworldly Light and March of Wretched Sorrow](../managym/cards/data/neo.json)
+each reduce generic mana by twice the announced hand-exile count. For example,
+with one Plains and two other white cards in hand, the caster can announce
+`X = 4` and two exiles for March of Otherworldly Light, then target a
+mana-value 4 artifact. The spell costs `{W}` and has mana value 5 on the stack.
+Both cards leave the hand together at payment. At `X = 1`, both exiles are
+still legal even though one would cover the generic cost.
+
 - **Alternative costs (`alternative_costs: Vec<AlternativeCost>`, CR 118.9).**
   Mutually exclusive replacements for the mana cost:
   `Pay { cost: PaymentCost, condition: Option<Condition> }` (Force of Negation,
@@ -3686,11 +3694,22 @@ its trigger active — including on stack copies.
   alternative (CR 118.9d): mandatory `Pay(PaymentCost)`, optional
   `Kicker(PaymentCost)`, `Entwine(PaymentCost)`, `Optional(PaymentCost)`
   (teamwork, optional waterbend), `Bargain`, `Gift(GiftKind)`,
-  `FlashSurcharge(PaymentCost)`, and `Replicate(ManaCost)`. `AnnouncedCosts` records which printed slots the caster
+  `FlashSurcharge(PaymentCost)`, `Replicate(ManaCost)`, and
+  `AnyNumber(PaymentCost)`. `AnnouncedCosts` records which printed slots the caster
   chose and how many times. `PaymentReceipt` records what they spent. For
   example, a Gift promise costs nothing (CR 702.174b), and paying Bargain
   alone never promises a Gift. Replicate counts are independent of X
-  (CR 702.56a). Card JSON `Condition::Kicked` and wire `kicked` fields group
+  (CR 702.56a). `AnyNumber(PaymentCost)` models an optional additional cost
+  paid any number of times (CR 118.8, 601.2b, 601.2h); it does not mark the
+  spell kicked and carries no built-in discount — pair it with the spell's own
+  `StaticAbility::CostModification` (`"subject": "This"`) reading
+  `EffectValue::TimesAdditionalCostPaid` (which counts only the spell's
+  `AnyNumber` payments, distinct from `EffectValue::TimesKicked`). After
+  `AnnounceX`, cost choices, and splice (and before modes, targets, and
+  payment), the caster announces a legal count independently of X, folding
+  singleton counts (such as zero eligible cards in hand or a forced maximum).
+  One `AnyNumber` cost with a `PaymentCost::ExileFromHand` payload is supported
+  per face. Card JSON `Condition::Kicked` and wire `kicked` fields group
   Kicker, Entwine, Optional, Bargain and Gift together. Paying Entwine
   selects every mode in printed order (CR 702.42a). Separate printed kicker
   costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
@@ -3699,7 +3718,11 @@ its trigger active — including on stack copies.
   If a chosen optional additional cost introduces X, announce it after
   cost choices and before splice. Printed X, mandatory X, text-swap X
   (such as Cleave), and Replicate still prompt before cost choices. Set `x_min` on a face with an X cost to require
-  a minimum announcement (default zero, incompatible with Replicate).
+  a minimum announcement (default zero, incompatible with Replicate). When a
+  spell's target clause bounds mana value by `X` (`max_mana_value: "X"` or
+  `exact_mana_value: "X"`), castability probes nonzero `X` up to what mana plus
+  available reductions can pay, and `AnnounceX` offers only values of `X` that
+  both are payable and admit a legal target.
   [Thieving Skydiver](../managym/cards/data/znr.json) pairs
   `{"Kicker": {"Mana": "{X}"}}` with `"x_min": 1`. Offer kicker only if at
   least one legal X is payable after reductions or a base-cost waiver. The
@@ -3915,7 +3938,9 @@ and `{0}` with three or more.
   spell or ability carrying the text. A static on the spell functions in casting
   zones (CR 113.6f); in an activated ability's `cost_modifications` list,
   `"This"` modifies that ability itself. Use `EffectValue` for per-permanent
-  counts (`Objects`) or source power (`Property`). `CostSubject::Spells`
+  counts (`Objects`), source power (`Property`), or announced `AnyNumber`
+  additional-cost counts (`TimesAdditionalCostPaid`, read from the cast's
+  `AnnouncedCosts` during pricing and resolution). `CostSubject::Spells`
   (`{"subject": "Spells", "predicate": ..., "origin": ...}`) and
   `CostSubject::Activated` (`{"subject": "Activated", "source": ...}`, or
   `"ability": "Equip"` for equip abilities) function on the battlefield. `"who"`
@@ -6121,7 +6146,11 @@ from that selection. Alternative-cost prompts (printed or granted web-slinging,
 sneak, evoke, or conditional alternatives) use `alternative_costs`
 (`AskTerm::AlternativeCosts`), while additional-cost prompts use
 `additional_costs` (`AskTerm::AdditionalCosts`); both preserve the
-`"additional_cost"` wire stage. On granted Casualty and Conspire prompts — and
+`"additional_cost"` wire stage. An `AnyNumber` count prompt uses the same
+`AskTerm::AdditionalCosts` stage, showing the `AnyNumber` cost in the question
+and each legal count beside its post-discount mana price, while multi-card
+hand-exile payment (`AskTerm::ExileFromHand`) reports the remaining count
+whenever more than one card is still owed. On granted Casualty and Conspire prompts — and
 on pending spell payments while those grants are announced — the graph attaches
 `From` provenance edges to each granting permanent (for example, Silverquill,
 the Disputant or Raiding Schemes), matching the `#id` grantor labels and
@@ -6233,6 +6262,15 @@ Treasure Cruise therefore triggers Laelia, the Blade Reforged once
 Convoke, improvise and waterbend taps see the graveyard before that batch.
 The engine cannot offer a sequence that needs a delve exile to change a
 creature's color before it convokes.
+
+Hand-exile costs (`PaymentCost::ExileFromHand`, whether an alternative cost
+such as Force of Negation or a printed `AnyNumber` cost) follow the same
+reservation rule: each pick reserves a distinct card on the receipt while
+keeping it in hand and hidden from the opponent through multi-card selection
+and CR 601.2g mana abilities. When payment completes, all reserved hand exiles
+move together in the announced cost batch (CR 601.2h), running replacement
+effects on the hand-to-exile move and leaving state unchanged if payment is
+rejected.
 
 For Countersculpt, the graph shows the choice of beholding a Jace or paying
 {1} before targeting. The behold prompt distinguishes choosing a Jace on

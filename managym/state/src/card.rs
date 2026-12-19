@@ -4712,6 +4712,7 @@ impl AdditionalCost {
     pub fn payment(&self) -> Option<&PaymentCost> {
         match self {
             Self::Pay(cost)
+            | Self::AnyNumber(cost)
             | Self::Kicker(cost)
             | Self::Entwine(cost)
             | Self::Optional(cost)
@@ -4786,6 +4787,7 @@ pub enum AdditionalCost {
     /// `Condition::OffspringPaid`.
     #[serde(serialize_with = "serialize_mana_bare")]
     Offspring(PaymentCost),
+    AnyNumber(PaymentCost),
 }
 
 /// An alternative cost of casting a spell (CR 118.9): paid rather than the
@@ -5898,7 +5900,7 @@ impl AdditionalCost {
             Self::Gift(_) => Some(7),
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Offspring(_) => Some(9),
-            Self::Pay(_) | Self::Replicate(_) => None,
+            Self::Pay(_) | Self::AnyNumber(_) | Self::Replicate(_) => None,
         }
     }
 
@@ -5912,6 +5914,7 @@ impl AdditionalCost {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
             Self::Pay(cost)
+            | Self::AnyNumber(cost)
             | Self::Kicker(cost)
             | Self::Entwine(cost)
             | Self::Optional(cost)
@@ -5932,9 +5935,11 @@ impl AdditionalCost {
             | Self::Optional(_)
             | Self::Bargain
             | Self::Gift(_) => true,
-            Self::FlashSurcharge(_) | Self::Offspring(_) | Self::Pay(_) | Self::Replicate(_) => {
-                false
-            }
+            Self::FlashSurcharge(_)
+            | Self::Offspring(_)
+            | Self::Pay(_)
+            | Self::AnyNumber(_)
+            | Self::Replicate(_) => false,
         }
     }
 
@@ -5952,7 +5957,11 @@ impl AdditionalCost {
             Self::Optional(_) => ("cast with its optional cost paid", "optional cost"),
             Self::Bargain => ("bargained", "bargain"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
-            Self::FlashSurcharge(_) | Self::Offspring(_) | Self::Pay(_) | Self::Replicate(_) => {
+            Self::FlashSurcharge(_)
+            | Self::Offspring(_)
+            | Self::Pay(_)
+            | Self::AnyNumber(_)
+            | Self::Replicate(_) => {
                 return None;
             }
         })
@@ -6114,6 +6123,16 @@ impl PrintedCharacteristics {
         self.payment_costs()
             .find(|cost| matches!(cost, PaymentCost::Waterbend { .. }))
             .and_then(PaymentCost::mana)
+    }
+
+    pub fn any_number_cost(&self) -> Option<(usize, &PaymentCost)> {
+        self.additional_costs
+            .iter()
+            .enumerate()
+            .find_map(|(slot, cost)| match cost {
+                AdditionalCost::AnyNumber(payment) => Some((slot, payment)),
+                _ => None,
+            })
     }
 
     /// The replicate cost, paid once per announced copy.
