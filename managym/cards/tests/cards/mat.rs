@@ -142,3 +142,19 @@ fn cosmic_rebirth_declined_small_card_goes_to_hand() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
     s.assert_life(0, 23);
 }
+
+/// Nissa, Resurgent Animist: each landfall adds one mana of the chosen color.
+#[test]
+fn nissa_resurgent_animist_landfall_adds_one_chosen_mana() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, settle},
+    };
+    let mut s = five_color_setup(&["Nissa, Resurgent Animist", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Nissa, Resurgent Animist");
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    enter_and_settle(&mut s, "Forest");
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}

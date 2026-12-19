@@ -2058,3 +2058,28 @@ fn getaway_glamer_returns_a_stolen_creature_under_its_owners_control() {
         PlayerId(1)
     );
 }
+
+/// Gisa, the Hellraiser: a crime makes two tapped Zombie Rogues once each
+/// turn, and her lord ability pumps them (2/2 base, +1/+1 as Zombies).
+#[test]
+fn gisa_the_hellraiser_makes_two_pumped_zombies_once_per_turn() {
+    let mut s = five_color_setup(&["Gisa, the Hellraiser", "Disenchant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Gisa, the Hellraiser");
+    let rings = [
+        s.force_permanent_on_battlefield(1, "Sol Ring"),
+        s.force_permanent_on_battlefield(1, "Sol Ring"),
+    ];
+    for victim in rings {
+        cast(&mut s, "Disenchant");
+        target(&mut s, &[Target::Permanent(victim)]);
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    let zombies = s.battlefield_permanents_named(0, "Zombie Rogue Token");
+    assert_eq!(zombies.len(), 2);
+    for z in zombies {
+        assert!(crate::support::inspect::tapped(&s, z));
+        let c = s.game().characteristics(z);
+        assert_eq!((c.power, c.toughness), (3, 3));
+    }
+}
