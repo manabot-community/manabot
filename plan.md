@@ -127,9 +127,11 @@ Proves both March spells cast cleanly from hand through `AnnounceX` -> independe
 
 ## Passes
 
-### Pass 1 — Core shared mechanism + both NEO March definitions & directed rules suite (riskiest slice first)
-1. Add `AdditionalCost::AnyNumber`, `AnnouncedPrintedCost::AnyNumber`, `EffectValue::TimesAdditionalCostPaid`, `PrintedCharacteristics::any_number_cost`, and `PaymentReceipt::rebind_exiled` in `managym-state`.
-2. Add `CastChoices.count_announced`, `PendingChoice::AnnounceAdditionalCount`, `announced_costs` on the pricing value environment (no new pricing stage), `CostComponent::ExileFromHand { predicate, remaining, toward }` with reservation + `chosen_card_events` batch commit + arrival rebind in `payment.rs`, and exact reachable `X`/targets + $O(\log W)$ `additional_count_options` in `play.rs` and `action.rs`.
+Pass 1a complete in 6a489e0ca — counted hand-exile reservation, batching, arrival receipts, policy remaining count and single-card wire preservation passed six focused engine checks. Printed reservations use Toward::HandExile until commit to preserve battlefield exile LKI.
+
+### Pass 1b — Core shared mechanism + both NEO March definitions & directed rules suite (riskiest slice first)
+1. Add `AdditionalCost::AnyNumber`, `AnnouncedPrintedCost::AnyNumber`, `EffectValue::TimesAdditionalCostPaid`, `PrintedCharacteristics::any_number_cost`, in `managym-state`.
+2. Add `CastChoices.count_announced`, `PendingChoice::AnnounceAdditionalCount`, `announced_costs` on the pricing value environment (no new pricing stage), and exact reachable `X`/targets + $O(\log W)$ `additional_count_options` in `play.rs` and `action.rs`.
 3. Wire every consumer surface: `decision_context.rs`, `decision_view.rs`, `observation.rs`, `ability_description.rs`, `effect_execution.rs`, `execution_note.rs`, `interchangeable.rs`, `mana/preview.rs`, `policy_input/{choices,mod}.rs`, `record_vocabulary.rs`, `observability.rs`.
 4. Author `neo.march_of_otherworldly_light` and `neo.march_of_wretched_sorrow` in `managym/cards/data/neo.json` and canonicalize JSON (`MANAGYM_CARDS_FORMAT=write`).
 5. Add directed Rust tests in `managym/cards/tests/cards/neo.rs` (plus unit tests in `play.rs` / `policy_input/tests.rs`) covering:

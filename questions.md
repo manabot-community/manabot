@@ -20,3 +20,5 @@
 5. **Replicate keeps announcing through `AnnounceX`**
    - **Chosen:** leave Replicate alone in this Task; make the new count choice slot-addressed so it can move later.
    - **Why not now:** it changes the serialized pending choice for shipped replicate cards on the 0.4.x line.
+
+6. Printed exiles also record battlefield departures. Use Toward::HandExile during reservation and convert to Printed at commit, preserving the identity of permanent costs. Alternative pitch retains Toward::Alternative throughout. Split out this payment slice before adding the March catalog vocabulary.
