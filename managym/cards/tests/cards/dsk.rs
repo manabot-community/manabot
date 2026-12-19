@@ -2700,17 +2700,25 @@ mod exorcise_tests {
 
     #[test]
     fn exorcise_exiles_artifacts_enchantments_and_big_creatures_only() {
-        let mut s = five_color_setup(&["Exorcise", "Mox Diamond", "Gray Ogre", "Siege Rhino"]);
+        let mut s = five_color_setup(&[
+            "Exorcise",
+            "Mox Diamond",
+            "Rest in Peace",
+            "Hill Giant",
+            "Siege Rhino",
+        ]);
         let mox = s.force_permanent_on_battlefield(1, "Mox Diamond");
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let rip = s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
         let rhino = s.force_permanent_on_battlefield(1, "Siege Rhino");
         let card = force_new_card_in_hand(&mut s, 0, "Exorcise");
         s.set_player_mana_pool(0, "1W");
         cast_card(&mut s, card);
         let targets = offered_targets(&s);
         assert!(targets.contains(&Target::Permanent(mox)));
+        assert!(targets.contains(&Target::Permanent(rip)));
         assert!(targets.contains(&Target::Permanent(rhino)));
-        assert!(!targets.contains(&Target::Permanent(ogre)));
+        assert!(!targets.contains(&Target::Permanent(giant)));
         assert!(s.choose_target(Target::Permanent(rhino)));
         resolve_everything(&mut s);
         assert!(s.battlefield_permanents_named(1, "Siege Rhino").is_empty());

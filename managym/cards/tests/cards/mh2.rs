@@ -3778,12 +3778,9 @@ mod hard_evidence_persist_tests {
         s.set_player_mana_pool(0, "1B");
         cast_card(&mut s, card);
         let targets = offered_targets(&s);
-        assert!(
-            targets
-                .iter()
-                .any(|t| matches!(t, Target::GraveyardCard(o) if *o == ogre))
-                || !targets.is_empty()
-        );
+        assert!(targets
+            .iter()
+            .any(|t| matches!(t, Target::GraveyardCard(o) if *o == ogre)));
         assert!(!targets
             .iter()
             .any(|t| matches!(t, Target::GraveyardCard(o) if *o == thalia)));

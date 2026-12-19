@@ -2629,7 +2629,28 @@ mod archmages_charm_tests {
     };
     use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
 
-    use crate::support::play::choose_mode;
+    use crate::support::{
+        inspect::top_spell,
+        play::{choose_mode, settle},
+    };
+
+    #[test]
+    fn archmages_charm_counters_a_spell() {
+        let mut s = five_color_setup(&["Archmage's Charm", "Gray Ogre"]);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let charm = force_new_card_in_hand(&mut s, 1, "Archmage's Charm");
+        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(1, "UUU");
+        cast_card(&mut s, ogre);
+        let spell = top_spell(&s).object;
+        s.pass_priority();
+        cast_card(&mut s, charm);
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    }
 
     #[test]
     fn archmages_charm_draws_two() {

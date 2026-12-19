@@ -774,4 +774,27 @@ mod gitaxian_probe_tests {
         assert_eq!(s.life(0), 18);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
     }
+
+    #[test]
+    fn gitaxian_probe_learns_the_targets_hand_without_revealing_it() {
+        use managym::{
+            agent::observation::Observation, flow::event::GameEvent, state::game_object::PlayerId,
+        };
+        let mut s = five_color_unfunded_setup(&["Gitaxian Probe", "Lightning Bolt"]);
+        crate::support::game::clear_hand(&mut s, 1);
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        let bolt_def = s.game().state[bolt].definition_id.catalog_id().unwrap().0;
+        let card = force_new_card_in_hand(&mut s, 0, "Gitaxian Probe");
+        s.drain_events();
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        crate::support::play::pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let obs = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(obs.opponent.known_hand.get(&bolt_def).copied(), Some(1));
+        assert!(!s
+            .drain_events()
+            .iter()
+            .any(|event| matches!(event, GameEvent::CardRevealed { .. })));
+    }
 }
