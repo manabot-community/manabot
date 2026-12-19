@@ -1,5 +1,31 @@
 [
   {
+    "key": "atq.candelabra_of_tawnos",
+    "scryfall_id": "5e8416b8-aae1-4599-9e22-650dd86aefcb",
+    "name": "Candelabra of Tawnos",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{X}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Land"},
+              "min": 1,
+              "max": 1,
+              "max_x": true
+            },
+            "effects": [{"effect": "Untap", "what": "Targets"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{X}, {T}: Untap X target lands."
+  },
+  {
     "key": "atq.feldons_cane",
     "scryfall_id": "bb6af436-bcfd-4d47-a1aa-e84b587a725a",
     "name": "Feldon's Cane",

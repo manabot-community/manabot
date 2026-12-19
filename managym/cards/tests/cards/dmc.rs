@@ -127,3 +127,59 @@ fn dane_retains_its_state_and_grants_a_copiable_activation() {
     assert_eq!(s.game().characteristics(copy).activated_abilities.len(), 1);
     assert!(!tapped(&s, copy));
 }
+
+/// Torsten (ETB): of the top seven cards, any chosen creature and land cards go
+/// to hand; everything else goes to the library bottom. Dying makes seven
+/// 1/1 white Soldiers.
+#[test]
+fn torsten_takes_chosen_creatures_and_lands_and_leaves_seven_soldiers() {
+    use crate::support::{
+        game::{enters_battlefield_with_triggers, pin_top},
+        inspect::card_of,
+        play::{select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = crate::support::game::five_color_setup_counts(&[
+        ("Torsten, Founder of Benalia", 1),
+        ("Gray Ogre", 1),
+        ("Lightning Bolt", 5),
+    ]);
+    let top = pin_top(
+        &mut s,
+        &[
+            "Gray Ogre",
+            "Forest",
+            "Lightning Bolt",
+            "Lightning Bolt",
+            "Lightning Bolt",
+            "Lightning Bolt",
+            "Lightning Bolt",
+        ],
+    );
+    let torsten = enters_battlefield_with_triggers(&mut s, 0, "Torsten, Founder of Benalia");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let library = s.zone_size(0, ZoneType::Library);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::LookAndSelect,
+    );
+    select_card(&mut s, top[0]);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, top[2]),
+        Some(ZoneType::Library)
+    );
+
+    let card = card_of(&s, torsten);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 7);
+}

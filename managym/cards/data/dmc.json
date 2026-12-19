@@ -24,5 +24,46 @@
       }
     ],
     "text_box": "{1}, Sacrifice another creature: The Ever-Changing 'Dane becomes a copy of the sacrificed creature, except it has this ability."
+  },
+  {
+    "key": "dmc.torsten_founder_of_benalia",
+    "scryfall_id": "0783b426-a527-42c1-9271-be28b229e1c6",
+    "name": "Torsten, Founder of Benalia",
+    "mana_cost": "{4}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier", "Warrior"],
+    "power": 7,
+    "toughness": 7,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 7},
+              "predicate": {"any_of": [{"card_type": "Creature"}, {"card_type": "Land"}]},
+              "max": 7,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+              ],
+              "if_declined": [
+                {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.soldier_1_1_w", "count": 7}]
+        }
+      }
+    ],
+    "text_box": "When Torsten enters, reveal the top seven cards of your library. Put all creature and land cards from among them into your hand and the rest on the bottom of your library in a random order.\nWhen Torsten dies, create seven 1/1 white Soldier creature tokens."
   }
 ]
