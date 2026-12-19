@@ -1490,6 +1490,85 @@ fn get_lost_fizzles_and_creates_no_maps_when_its_target_is_gone() {
     assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
 }
 
+/// Bonehoard Dracosaur: each upkeep exiles two cards; a land makes a
+/// Dinosaur and a nonland makes a Treasure, once each however many were exiled.
+#[test]
+fn bonehoard_dracosaur_upkeep_rewards_each_kind_once() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::library,
+        play::settle,
+    };
+    use managym::flow::turn::StepKind;
+
+    for (top, dinosaurs, treasures) in [
+        (["Forest", "Forest"], 1, 0),
+        (["Gray Ogre", "Gray Ogre"], 0, 1),
+        (["Forest", "Gray Ogre"], 1, 1),
+    ] {
+        let mut s = five_color_setup(&["Bonehoard Dracosaur", "Forest", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Bonehoard Dracosaur");
+        pin_top(&mut s, &top);
+        let before = library(&s, 0).len();
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), before - 2, "{top:?}");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Dinosaur Token").len(),
+            dinosaurs,
+            "{top:?}"
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            treasures,
+            "{top:?}"
+        );
+    }
+}
+
+/// Bonehoard Dracosaur: exiled cards are played with normal timing and costs
+/// (an exiled land only as a land play in a main phase, an exiled nonland
+/// spell only at sorcery speed) and only through the turn they were exiled.
+#[test]
+fn bonehoard_dracosaur_exiled_cards_follow_normal_timing_and_expire() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{can_cast, can_play_land},
+        play::settle,
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Bonehoard Dracosaur", "Forest", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Bonehoard Dracosaur");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    let top = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+    let (forest, ogre) = (top[0], top[1]);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    assert!(!can_play_land(&s, forest), "no land play during upkeep");
+    assert!(
+        !can_cast(&s, ogre),
+        "a sorcery-speed spell waits for a main phase"
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(
+        can_play_land(&s, forest),
+        "exiled land is playable in a main phase"
+    );
+    assert!(
+        can_cast(&s, ogre),
+        "exiled spell is castable in a main phase"
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(
+        !can_play_land(&s, forest),
+        "permission expires with the turn"
+    );
+    assert!(!can_cast(&s, ogre));
+}
+
 /// Trumpeting Carnosaur's hand ability discards it for 3 damage to a creature.
 #[test]
 fn trumpeting_carnosaur_discards_itself_to_deal_three() {

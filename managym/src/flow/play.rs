@@ -676,15 +676,22 @@ impl Game {
     pub(super) fn can_sneak(&self, player: PlayerId) -> bool {
         self.is_active_player(player)
             && self.state.turn.current_step_kind() == StepKind::DeclareBlockers
-            && self
-                .iter_battlefield_permanents(player)
-                .any(|id| self.is_unblocked_attacker(id))
+            && self.unblocked_attackers().next().is_some()
     }
 
     pub(crate) fn is_unblocked_attacker(&self, permanent: PermanentId) -> bool {
-        self.state.combat.as_ref().is_some_and(|combat| {
-            combat.attackers().any(|attacker| attacker == permanent)
-                && !combat.is_blocked(permanent)
+        self.unblocked_attackers().any(|(id, _)| id == permanent)
+    }
+
+    pub(super) fn unblocked_attackers(
+        &self,
+    ) -> impl Iterator<Item = (PermanentId, Option<super::combat::AttackTarget>)> + '_ {
+        self.state.combat.iter().flat_map(|combat| {
+            combat
+                .attack_targets
+                .iter()
+                .copied()
+                .filter(|&(id, _)| !combat.is_blocked(id) && self.still_in_combat(id))
         })
     }
 

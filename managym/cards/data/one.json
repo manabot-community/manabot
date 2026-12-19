@@ -234,6 +234,52 @@
     "text_box": "Counter target spell unless its controller pays {2}.\nCorrupted — Counter that spell instead if its controller has three or more poison counters."
   },
   {
+    "key": "one.cankerbloom",
+    "scryfall_id": "02272f89-dd8e-4a07-8bd4-b33ad4e12888",
+    "name": "Cankerbloom",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Fungus"],
+    "power": 3,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": {
+          "Modes": {
+            "modes": [
+              [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [{"effect": "Destroy", "what": "Target"}]
+                }
+              ],
+              [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Enchantment"},
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [{"effect": "Destroy", "what": "Target"}]
+                }
+              ],
+              ["Proliferate"]
+            ]
+          }
+        }
+      }
+    ],
+    "text_box": "{1}, Sacrifice this creature: Choose one —\n• Destroy target artifact.\n• Destroy target enchantment.\n• Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)"
+  },
+  {
     "key": "one.drivnod_carnage_dominus",
     "scryfall_id": "682cdf8e-6248-49bc-816d-35e75de64a1f",
     "name": "Drivnod, Carnage Dominus",

@@ -2786,6 +2786,10 @@ battlefield blocking, or make an attacker blocked without a blocker. Each
 route sets the combat state used by damage, observations and block triggers.
 [Block triggers and effect-added blockers (CR 509.3)](../docs/engine.md#block-triggers-and-effect-added-blockers)
 
+[Unblocked attack triggers](../docs/engine.md#unblocked-attack-triggers)
+check once when blocker declaration ends, before priority in
+`COMBAT_DECLARE_BLOCKERS`, even when no blockers were declared.
+
 Unconditional static "can't block" rules (`StaticAbility::restriction(..., Restriction::CantBlock)`)
 and duration-limited `Modification::Restriction(Restriction::CantBlock)` effects
 exclude the creature from eligible blockers and report

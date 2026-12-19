@@ -34,6 +34,8 @@ mod ecl;
 mod eld;
 #[path = "cards/emn.rs"]
 mod emn;
+#[path = "cards/eoc.rs"]
+mod eoc;
 #[path = "cards/eoe.rs"]
 mod eoe;
 #[path = "cards/eve.rs"]

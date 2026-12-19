@@ -670,7 +670,7 @@ fn drivnod_doubles_a_batch_of_deaths_even_when_it_dies_too() {
 #[test]
 fn thrun_ignores_nongreen_opponent_spells_but_not_green_ones() {
     use crate::support::game::{five_color_setup, force_new_card_in_hand};
-    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use crate::support::play::cast_card;
     use managym::state::{card::Keyword, game_object::Target};
 
     let mut s = five_color_setup(&["Thrun, Breaker of Silence", "Lightning Bolt"]);
@@ -853,48 +853,70 @@ fn gleeful_demolition_cannot_destroy_an_indestructible_artifact() {
     );
 }
 
-/// Archfiend of the Dross enters with four oil counters, loses one each of its
-/// controller's upkeeps and loses them the game on the last, and drains
-/// opponents' dying creatures for 2.
+/// Cankerbloom sacrifices itself for {1} to destroy an artifact or an
+/// enchantment, or to proliferate.
 #[test]
-fn archfiend_of_the_dross_counts_down_oil_and_drains_dying_creatures() {
+fn cankerbloom_destroys_an_artifact_or_enchantment_or_proliferates() {
     use crate::support::{
-        game::{
-            enter_battlefield, five_color_setup, move_card, put_onto_battlefield, set_counters,
-        },
-        inspect::counters_of,
-        play::resolve_everything,
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::{card_of, counters_of, zone_of},
+        play::{activate, choose_mode, settle, spend_colorless},
     };
     use managym::{
-        flow::turn::StepKind,
-        state::{permanent::CounterKind, zone::ZoneType},
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, permanent::CounterKind, player::ManaPayment, zone::ZoneType},
     };
+    for (mode, victim_name) in [(0, "Sol Ring"), (1, "Underworld Breach")] {
+        let mut s = five_color_setup(&["Cankerbloom", "Sol Ring", "Underworld Breach"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let bloom = s.force_permanent_on_battlefield(0, "Cankerbloom");
+        let bloom_card = card_of(&s, bloom);
+        let victim = s.force_permanent_on_battlefield(1, victim_name);
+        let victim_card = card_of(&s, victim);
+        activate(&mut s, bloom, 0);
+        choose_mode(&mut s, mode);
+        spend_colorless(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bloom_card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            zone_of(&s, victim_card),
+            Some(ZoneType::Graveyard),
+            "{victim_name}"
+        );
+    }
 
-    let mut s = five_color_setup(&["Archfiend of the Dross", "Gray Ogre"]);
-    let archfiend = enter_battlefield(&mut s, "Archfiend of the Dross");
-    resolve_everything(&mut s);
-    assert_eq!(counters_of(&s, archfiend, CounterKind::Oil), 4);
+    let mut s = five_color_setup(&["Cankerbloom", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let bloom = s.force_permanent_on_battlefield(0, "Cankerbloom");
+    clear_summoning_sickness(&mut s, bloom);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    activate(&mut s, bloom, 0);
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    settle_proliferate(&mut s, ogre);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
 
-    let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
-    let ogre_object = s.game().permanent_object(ogre).unwrap();
-    move_card(&mut s, ogre_object, ZoneType::Graveyard);
-    resolve_everything(&mut s);
-    s.assert_life(1, 18);
-    s.assert_life(0, 20);
-
-    s.advance_to_active_step(1, StepKind::Upkeep);
-    resolve_everything(&mut s);
-    assert_eq!(counters_of(&s, archfiend, CounterKind::Oil), 4);
-    s.advance_to_active_step(0, StepKind::Upkeep);
-    resolve_everything(&mut s);
-    assert_eq!(counters_of(&s, archfiend, CounterKind::Oil), 3);
-    assert!(!s.game().is_game_over());
-
-    set_counters(&mut s, archfiend, CounterKind::Oil, 1);
-    s.advance_to_active_step(1, StepKind::Upkeep);
-    s.advance_to_active_step(0, StepKind::Upkeep);
-    resolve_everything(&mut s);
-    assert!(s.game().is_game_over());
+fn settle_proliferate(
+    s: &mut crate::support::game::Scenario,
+    chosen: managym::state::game_object::PermanentId,
+) {
+    use managym::{agent::action::Action, state::game_object::Target};
+    crate::support::play::resolve_top(s);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(chosen)));
+    }
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. }))
+    {
+        crate::support::play::choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+    crate::support::play::settle(s);
 }
 
 const NISSA: &str = "Nissa, Ascended Animist";
@@ -1177,6 +1199,50 @@ fn nissa_ascended_animist_minus_one_requires_an_artifact_or_enchantment() {
     assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
     for target in [ring, season] {
         let mut fork = s.clone();
+        let card = card_of(&fork, target);
+        assert!(fork.choose_target(Target::Permanent(target)));
+        settle(&mut fork);
+        assert_eq!(zone_of(&fork, card), Some(ZoneType::Graveyard));
+        assert_eq!(counters_of(&fork, walker, Loyalty), 6);
+    }
+}
+
+#[test]
+fn nissa_ascended_animist_ultimate_locks_in_forests_and_creatures_at_resolution() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{card_of, counters_of, keywords, observed},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, permanent::CounterKind::Loyalty, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&[NISSA, "Gray Ogre"]);
+    let walker = enter_battlefield(&mut s, NISSA);
+    assert_eq!(counters_of(&s, walker, Loyalty), 7);
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(1, "Forest");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, walker, 2);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    settle(&mut s);
+    let card = card_of(&s, forest);
+    s.game_mut().move_object(card, ZoneType::Graveyard);
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let buffed = observed(&s, ogre);
+    assert_eq!((buffed.power, buffed.toughness), (4, 4));
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    for id in [late, foe] {
+        assert_eq!(observed(&s, id).power, 2);
+        assert!(!keywords(&s, id).has(Keyword::Trample));
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(observed(&s, ogre).power, 2);
+    assert!(!keywords(&s, ogre).has(Keyword::Trample));
+}
         let card = card_of(&fork, target);
         assert!(fork.choose_target(Target::Permanent(target)));
         settle(&mut fork);

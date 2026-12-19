@@ -19,6 +19,64 @@
     "text_box": "As an additional cost to cast this spell, discard a card or pay 3 life.\nDestroy target creature or planeswalker."
   },
   {
+    "key": "lci.bonehoard_dracosaur",
+    "scryfall_id": "2220ed60-3f8f-4dd2-8319-6a06896a5350",
+    "name": "Bonehoard Dracosaur",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur", "Dragon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying", "first_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true}
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {"select": "Matching", "of": "Moved", "predicate": {"card_type": "Land"}}
+                },
+                "op": "Ge",
+                "right": 1
+              },
+              "then": [{"effect": "CreateToken", "token": "token.dinosaur_3_1_r", "count": 1}]
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Matching",
+                    "of": "Moved",
+                    "predicate": {"none_of": [{"card_type": "Land"}]}
+                  }
+                },
+                "op": "Ge",
+                "right": 1
+              },
+              "then": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, first strike\nAt the beginning of your upkeep, exile the top two cards of your library. You may play them this turn. If you exiled a land card this way, create a 3/1 red Dinosaur creature token. If you exiled a nonland card this way, create a Treasure token."
+  },
+  {
     "key": "lci.deep_cavern_bat",
     "scryfall_id": "444190a9-5ad7-4132-aae4-247ad3d9ea01",
     "name": "Deep-Cavern Bat",
