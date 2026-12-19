@@ -1503,6 +1503,8 @@ def test_shared_observation_edits_select_the_card_witness(
         "tests/env/test_observation.py",
         verify_plan.NATIVE_CAPACITIES,
     }
+    if path == "managym/src/agent/observation.rs":
+        expected_python.add(verify_plan.TEXT_OBSERVATION)
     if effect_projection:
         expected_python.update(EFFECT_PYTHON_CHECKS)
     assert set(plan.python) == expected_python
@@ -1695,7 +1697,9 @@ def test_benchmark_only_inputs_need_no_ordinary_route(
     assert plan.cargo_metadata is None
 
 
-def test_binding_edit_selects_only_snapshot_checks(card_checkout: Path) -> None:
+def test_binding_edit_selects_snapshot_and_public_api_checks(
+    card_checkout: Path,
+) -> None:
     path = "managym/src/python/bindings.rs"
     plan = verify_plan.build_plan(card_checkout, (path,))
 
@@ -1704,6 +1708,40 @@ def test_binding_edit_selects_only_snapshot_checks(card_checkout: Path) -> None:
     assert set(plan.python) == {
         verify_plan.VECTOR_SNAPSHOTS,
         "tests/env/test_game_snapshot.py",
+        verify_plan.PUBLIC_API,
+    }
+
+
+def test_experience_protocol_and_text_observation_edits_select_contract_checks(
+    card_checkout: Path,
+) -> None:
+    schema_plan = verify_plan.build_plan(
+        card_checkout, ("protocol/experience-v1.schema.json",)
+    )
+    assert schema_plan.rust == (verify_plan.EXPERIENCE_PROTOCOL_RUST,)
+    assert schema_plan.python == (verify_plan.EXPERIENCE_PROTOCOL,)
+
+    for py_path in ("managym/experience.py", "managym/experience_projection.py"):
+        py_plan = verify_plan.build_plan(card_checkout, (py_path,))
+        assert py_plan.rust == ()
+        assert set(py_plan.python) == {
+            verify_plan.EXPERIENCE_PROTOCOL,
+            verify_plan.MODULE_HYGIENE,
+            verify_plan.PUBLIC_API,
+        }
+
+    rust_plan = verify_plan.build_plan(card_checkout, ("managym/src/experience.rs",))
+    assert verify_plan.EXPERIENCE_PROTOCOL_RUST in rust_plan.rust
+    assert verify_plan.EXPERIENCE_PROTOCOL in rust_plan.python
+
+    text_plan = verify_plan.build_plan(
+        card_checkout, ("manabot/semantic/text_observation.py",)
+    )
+    assert text_plan.rust == ()
+    assert set(text_plan.python) == {
+        verify_plan.TEXT_OBSERVATION,
+        verify_plan.MODULE_HYGIENE,
+        verify_plan.PUBLIC_API,
     }
 
 

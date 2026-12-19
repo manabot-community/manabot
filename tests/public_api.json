@@ -3657,6 +3657,9 @@
           "ability_resolutions": {
             "kind": "attribute"
           },
+          "additional_cost_count": {
+            "kind": "property"
+          },
           "announced_x": {
             "kind": "attribute"
           },

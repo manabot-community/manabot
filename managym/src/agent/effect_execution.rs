@@ -2310,6 +2310,28 @@ impl Game {
         }
     }
 
+    pub(crate) fn stack_additional_count(&self, object: &StackObject) -> Option<(EffectValue, u8)> {
+        use crate::state::card::AdditionalCost;
+        let (face, costs) = match object {
+            StackObject::Spell(spell) if !spell.announced_costs.is_empty() => {
+                (&*self.state[spell.object], &spell.announced_costs)
+            }
+            StackObject::TriggeredAbility(trigger) if !trigger.announced_costs.is_empty() => (
+                crate::flow::resolution::stacked_trigger_face(trigger)?,
+                &trigger.announced_costs,
+            ),
+            _ => return None,
+        };
+        let (slot, cost) = face.counted_additional_cost()?;
+        let (_, _, count) = costs.printed().find(|(index, _, _)| *index == slot)?;
+        let value = match cost {
+            AdditionalCost::Multikicker(_) => EffectValue::TimesKicked,
+            AdditionalCost::Squad(_) => EffectValue::TimesSquadPaid,
+            _ => return None,
+        };
+        Some((value, count))
+    }
+
     pub(crate) fn stack_paid_amount(&self, object: &StackObject) -> Option<(EffectValue, i32)> {
         let StackObject::ActivatedAbility(ability) = object else {
             return None;
