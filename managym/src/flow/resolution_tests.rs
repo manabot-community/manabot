@@ -12643,6 +12643,35 @@ fn inline_mana_split_commits_the_complete_replaced_output_once() {
     assert_eq!(game.state.players[0].mana_pool.mana(), &expected);
 }
 
+/// CR 726.2: "you're the monarch" / "an opponent is the monarch" / "there is a
+/// monarch" read the crown relative to the ability's controller, and the
+/// crown changing invalidates cached layer state.
+#[test]
+fn monarch_condition_reads_the_crown_relative_to_the_controller() {
+    let (me, them) = (PlayerId(0), PlayerId(1));
+    let (mut game, _, _) = fixture(me);
+    let holds = |game: &Game, who: Actor| {
+        game.check_condition(&crate::state::ability::Condition::Monarch { who }, me, None)
+    };
+    for who in [Actor::You, Actor::Opponent, Actor::AnyPlayer] {
+        assert!(!holds(&game, who), "no monarch yet: {who:?}");
+    }
+    game.become_monarch(me);
+    assert!(holds(&game, Actor::You));
+    assert!(!holds(&game, Actor::Opponent));
+    assert!(holds(&game, Actor::AnyPlayer));
+    let revision = game.state.revisions();
+    game.become_monarch(them);
+    assert!(!holds(&game, Actor::You));
+    assert!(holds(&game, Actor::Opponent));
+    assert!(holds(&game, Actor::AnyPlayer));
+    assert_ne!(
+        game.state.revisions(),
+        revision,
+        "crown change must invalidate layers"
+    );
+}
+
 #[test]
 fn monarch_draw_captures_the_active_monarch_and_survives_a_fork() {
     let (active, other) = (PlayerId(0), PlayerId(1));
