@@ -5315,3 +5315,61 @@ fn sorin_of_house_markov_extort_gains_nothing_from_a_locked_life_total() {
     settle(&mut s);
     assert_eq!((s.life(0), s.life(1)), (20, 20));
 }
+
+/// Neonate +2 creates a Food token.
+#[test]
+fn sorin_ravenous_neonate_plus_two_creates_a_food() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    let card = card_of(&s, front);
+    sorin_after_gaining(&mut s, 1);
+    let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
+
+/// The back face keeps extort: casting a spell and paying {W/B} drains.
+#[test]
+fn sorin_ravenous_neonate_keeps_extort() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "Gray Ogre"]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    let card = card_of(&s, front);
+    sorin_after_gaining(&mut s, 1);
+    assert!(is_planeswalker(&s, card));
+    let (mine, theirs) = (s.life(0), s.life(1));
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2RWWB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (mine + 1, theirs - 1));
+}
+
+/// Neonate -6 on a white creature grants no lifelink counter when no other
+/// white permanent is controlled (neither Sorin nor the creature counts).
+#[test]
+fn sorin_ravenous_neonate_minus_six_on_a_white_creature_needs_another_white_permanent() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "Savannah Lions"]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    let card = card_of(&s, front);
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    sorin_after_gaining(&mut s, 1);
+    let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+    crate::support::game::set_counters(&mut s, walker, CounterKind::Loyalty, 6);
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[lions]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(0)
+    );
+    assert_eq!(counters_of(&s, lions, CounterKind::Lifelink), 0);
+}

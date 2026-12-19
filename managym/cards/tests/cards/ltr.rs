@@ -1884,3 +1884,25 @@ fn the_one_ring_does_not_stop_unpreventable_damage() {
     s.advance_to_active_step(1, StepKind::PostcombatMain);
     s.assert_life(0, 16);
 }
+
+/// The One Ring: with its ability on the stack, the Ring leaving the
+/// battlefield makes the draw count use its last-known burden counters; no
+/// new counter is placed on the departed Ring.
+#[test]
+fn the_one_ring_draw_uses_last_known_burden_counters() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{card_of, hand},
+        play::{activate, move_and_settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[ONE_RING]);
+    let ring = s.force_permanent_on_battlefield(0, ONE_RING);
+    set_counters(&mut s, ring, CounterKind::Burden, 2);
+    let card = card_of(&s, ring);
+    let before = hand(&s, 0).len();
+    activate(&mut s, ring, 0);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), before + 2);
+}

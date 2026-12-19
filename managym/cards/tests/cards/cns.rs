@@ -625,3 +625,46 @@ fn dack_fayden_emblem_trigger_resolves_before_the_spell() {
         Some(StackObject::Spell(_))
     ));
 }
+
+/// Dack ruling 2016-06-08: the emblem trigger resolves before the spell, so the
+/// permanent stays stolen even when the spell is then countered.
+#[test]
+fn dack_fayden_emblem_still_steals_when_the_spell_is_countered() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{activate, cast_card, pay_rest},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = crate::support::game::five_color_setup(&[
+        DACK,
+        "Lightning Bolt",
+        "Serra Angel",
+        "Counterspell",
+    ]);
+    let walker = dack_for(&mut s, 6);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    activate(&mut s, walker, 2);
+    settle_choosing(&mut s);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    s.pass_priority();
+    s.pass_priority();
+    let spell = top_spell(&s).object;
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    settle_choosing(&mut s);
+    assert_eq!(
+        s.game().state.permanents[angel]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(0)
+    );
+}

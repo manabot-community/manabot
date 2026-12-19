@@ -1499,3 +1499,18 @@ fn scrapwork_mutt_loots_on_entering_and_unearths_with_haste() {
     settle(&mut s);
     assert_eq!(zone_of(&s, mutt), Some(ZoneType::Exile));
 }
+
+/// The Mightstone and Weakstone: its {C}{C} restriction covers only spells, so
+/// the mana can pay an activated ability's cost (Skullclamp equip {1}).
+#[test]
+fn the_mightstone_and_weakstone_mana_can_pay_an_activated_ability() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::can_activate};
+
+    let mut s =
+        five_color_unfunded_setup(&["The Mightstone and Weakstone", "Skullclamp", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "The Mightstone and Weakstone");
+    let clamp = s.force_permanent_on_battlefield(0, "Skullclamp");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, clamp));
+}
