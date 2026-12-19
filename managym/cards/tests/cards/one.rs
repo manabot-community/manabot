@@ -79,10 +79,9 @@ fn ovika_composite_ward_and_haste_tokens() {
     cast_card(&mut s, ogre);
     spend_colorless(&mut s);
     settle(&mut s);
-    assert!(
-        s.battlefield_permanents_named(0, "Phyrexian Goblin Token")
-            .is_empty()
-    );
+    assert!(s
+        .battlefield_permanents_named(0, "Phyrexian Goblin Token")
+        .is_empty());
 
     let rupture = move_to_hand(&mut s, "Seismic Rupture");
     cast_card(&mut s, rupture);
@@ -126,11 +125,9 @@ fn blazing_crescendo_is_a_fra_reprint_and_lets_you_play_an_exiled_land_next_turn
         state::{game_object::Target, zone::ZoneType},
     };
 
-    assert!(
-        managym_cards::cards_printed_in("fra")
-            .unwrap()
-            .contains("one.blazing_crescendo")
-    );
+    assert!(managym_cards::cards_printed_in("fra")
+        .unwrap()
+        .contains("one.blazing_crescendo"));
     let mut s = five_color_setup(&["Blazing Crescendo", "Gray Ogre", "Opt"]);
     s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -581,14 +578,12 @@ fn drivnod_does_not_double_a_leave_trigger_no_creature_death_caused() {
     crate::support::play::choose_mode(&mut s, 5);
     let before = hand(&s, 0).len();
     settle(&mut s);
-    assert!(
-        s.battlefield_permanents_named(0, "Drivnod, Carnage Dominus")
-            .is_empty()
-    );
-    assert!(
-        s.battlefield_permanents_named(0, "Cryogen Relic")
-            .is_empty()
-    );
+    assert!(s
+        .battlefield_permanents_named(0, "Drivnod, Carnage Dominus")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Cryogen Relic")
+        .is_empty());
     assert_eq!(hand(&s, 0).len(), before + 1);
 
     let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "Ninja Teen", "Unsummon"]);
