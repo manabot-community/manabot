@@ -1985,6 +1985,7 @@ impl Env {
             controller: PlayerId(controller),
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         game.scenario_refresh_priority().unwrap();
     }

@@ -355,6 +355,7 @@ fn cr_117_3c_controlled_caster_keeps_priority_while_the_controller_chooses() {
         controller: PlayerId(0),
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
     s.pass_priority();
     assert_eq!(s.action_space().player, Some(PlayerId(0)));

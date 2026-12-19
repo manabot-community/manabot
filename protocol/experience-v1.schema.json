@@ -2227,6 +2227,9 @@
         "effective": {
           "type": "boolean"
         },
+        "extra_turn_after": {
+          "type": "boolean"
+        },
         "player": {
           "type": "integer",
           "format": "uint8",

@@ -4148,6 +4148,7 @@ mod focus_tests {
             controller: owner,
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         assert_eq!(game.action_space().unwrap().player, Some(owner));
@@ -5079,6 +5080,7 @@ mod tests {
                     controller: viewer,
                     duration: PlayerControlDuration::NextTurn,
                     active: true,
+                    extra_turn_after: false,
                 });
             }
             let hidden = if controlled { card } else { absent };
