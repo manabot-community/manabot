@@ -212,6 +212,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         enduring_story: _,
         citys_blessing: _,
         speed: _,
+        ring_temptations: _,
         counters: _,
         mana_pool: _,
         dungeon: _,
@@ -240,6 +241,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         ("enduring_story", Seen::Via("PlayerData.enduring_story")),
         ("citys_blessing", Seen::Via("PlayerData.citys_blessing")),
         ("speed", Seen::Via("PlayerData.speed")),
+        ("ring_temptations", Seen::Via("PlayerData.ring_temptations")),
         ("counters", Seen::Via("counters")),
         ("mana_pool", Seen::Via("PlayerData.mana")),
         (
@@ -1052,6 +1054,8 @@ effect_variants! {
     Move,
     Prepare,
     Unprepare,
+    RingTemptsYou,
+    ChooseRingBearer,
     Harness,
     Monstrosity,
     Suspect,
@@ -1207,6 +1211,10 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Unprepare {
             what: ObjectSelector::Attached,
+        },
+        Effect::RingTemptsYou,
+        Effect::ChooseRingBearer {
+            what: ObjectSelector::Selected,
         },
         Effect::Harness {
             what: ObjectSelector::This,
@@ -2514,6 +2522,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "hob",
             "thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links",
         ),
+        StaticAbility::ScopedBlockRestriction { .. } => witnessed(
+            "StaticAbility::ScopedBlockRestriction",
+            Seen::Actions("block offers omit forbidden pairs"),
+            "emblem.the_ring",
+            "ltr",
+            "samwise_bearer_cannot_be_blocked_by_greater_power",
+        ),
         StaticAbility::BlockRestriction(_) => witnessed(
             "StaticAbility::BlockRestriction",
             Seen::Actions("block offers omit forbidden pairs"),
@@ -3057,6 +3072,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
             source: InheritedAbilitySource::Graveyard(Actor::You),
             predicate: CardPredicate::subtype("Elf"),
             scope: StaticScope::This,
+        },
+        StaticAbility::ScopedBlockRestriction {
+            scope: StaticScope::Attached,
+            restriction: Box::new(BlockRestriction::CantBlock(creature())),
         },
         StaticAbility::BlockRestriction(BlockRestriction::CantBlock(creature())),
         StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(creature())),
@@ -4332,7 +4351,10 @@ fn learning_tokens_never_carry_names_or_printed_text() {
 /// (`token.*`), in the default pack.
 fn card_definition(name: &str) -> ObjectDefinition {
     let pack = default_content_pack();
-    let id = if name.starts_with("token.") {
+
+    let id = if name.starts_with("emblem.") {
+        pack.emblem_id(name)
+    } else if name.starts_with("token.") {
         pack.token_id(name)
     } else {
         pack.definition_id(name)

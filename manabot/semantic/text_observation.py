@@ -1329,6 +1329,8 @@ class _Renderer:
                 lines.append("Is the monarch.")
             if player.citys_blessing:
                 lines.append("Has the city's blessing for the rest of the game.")
+            if player.ring_temptations:
+                lines.append(f"Ring temptations {player.ring_temptations}.")
             if player.speed:
                 lines.append(f"Has speed {player.speed}.")
             if player.venture_marker is not None:
@@ -1579,7 +1581,7 @@ class _Renderer:
             if permanent.phased_out:
                 optional += "; phased out"
             for designation in permanent.designations:
-                optional += f"; {designation}"
+                optional += f"; {designation.replace('_', '-')}"
             if permanent.class_level:
                 optional += f"; class level {permanent.class_level}"
             if permanent.chosen_modes:

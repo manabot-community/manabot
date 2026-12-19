@@ -2394,6 +2394,7 @@ impl Game {
         }
         let state = &mut *self.state;
         let permanent = state.permanents[permanent_id].as_mut().unwrap();
+        permanent.set_designation(Designation::RingBearer, false);
         permanent.control_differs_from_entry = controller != permanent.entry_controller();
         let from = permanent.controller;
         permanent.controller = controller;

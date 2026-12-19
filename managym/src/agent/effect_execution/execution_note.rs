@@ -898,6 +898,7 @@ pub(super) fn keyword_and_counter_facts(keywords: &Keywords, counters: &Counters
 /// origins, grant keys and object ids stay internal.
 pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
     let PermanentLki {
+        designations: _,
         copiable: _,
         transforms,
         inherited_from,

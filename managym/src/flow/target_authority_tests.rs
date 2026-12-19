@@ -5099,3 +5099,36 @@ fn additional_count_reduces_price_independently_of_x() {
         );
     }
 }
+
+#[test]
+fn ring_bearer_follows_the_exact_appearance_until_control_changes() {
+    use crate::state::permanent::Designation::{RingBearer, Suspected};
+    let (mut game, _, _, Target::Permanent(id), _) = fixture() else {
+        unreachable!()
+    };
+    let object = game.permanent_object(id).unwrap();
+    let predicate: CardPredicate =
+        serde_json::from_str(r#"{"designation":"ring_bearer"}"#).unwrap();
+    let matches = |game: &Game, object| {
+        game.recorded_object_matches_predicate(object, &predicate, Asker::Rules)
+    };
+    assert!(!matches(&game, object));
+    game.state.edit_permanent(id, |p| {
+        p.set_designation(Suspected, true);
+        p.set_designation(RingBearer, true);
+    });
+    assert!(matches(&game, object));
+    game.commit_control_change(id, PlayerId(1), None, None);
+    assert!(!matches(&game, object));
+    game.commit_control_change(id, PlayerId(0), None, None);
+    assert!(!matches(&game, object));
+    assert!(game.state.permanents[id]
+        .as_ref()
+        .unwrap()
+        .has_designation(Suspected));
+    game.state
+        .edit_permanent(id, |p| p.set_designation(RingBearer, true));
+    let buried = game.move_object(object, ZoneType::Graveyard);
+    assert!(matches(&game, object));
+    assert!(!matches(&game, buried));
+}

@@ -1263,6 +1263,7 @@ impl TargetAudit {
                 | Effect::Unprepare { .. }
                 | Effect::Unattach { .. }
                 | Effect::SetClassLevel(_)
+                | Effect::ChooseRingBearer { .. }
                 | Effect::Harness { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
@@ -1317,6 +1318,7 @@ impl TargetAudit {
                 | Effect::Fabricate { .. }
                 | Effect::Incubate { .. }
                 | Effect::LoseLife { .. }
+                | Effect::RingTemptsYou
                 | Effect::CreateEmblem { .. }
                 | Effect::CreateToken { .. }
                 | Effect::Amass { .. }
@@ -2312,7 +2314,13 @@ fn block_restrictions<'a>(value: &'a Value, path: &str, found: &mut Vec<(String,
         Value::Object(map) => {
             for (key, child) in map {
                 let path = format!("{path}/{key}");
-                if let ("BlockRestriction", Value::Object(restriction)) = (key.as_str(), child) {
+                if let ("BlockRestriction" | "ScopedBlockRestriction", Value::Object(restriction)) =
+                    (key.as_str(), child)
+                {
+                    let restriction = restriction
+                        .get("restriction")
+                        .and_then(Value::as_object)
+                        .unwrap_or(restriction);
                     for (kind, predicate) in restriction {
                         found.push((format!("{path}/{kind}"), predicate));
                     }
@@ -3279,6 +3287,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "The Inner Light",
             "The Last Ronin",
             "The Naked Time",
+            "The Ring",
             "The Wrath of Khan",
             "Thunder of Unity",
             "Thunder of Unity",
@@ -3291,7 +3300,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
 
 /// Frozen v11 policy inputs number a waiting delayed trigger's event. Every
 /// card whose watcher was a dedicated event before they all became trigger
-/// conditions keeps its number; code 8 stays what it was.
+/// conditions keeps its number. New generic watchers, including The Ring, use code 8.
 #[test]
 fn migrated_delayed_triggers_keep_their_v11_codes() {
     struct Watchers(Vec<u8>);

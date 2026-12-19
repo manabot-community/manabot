@@ -2008,6 +2008,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         attacking,
         attacking_you,
         tapped,
+        designation,
         untapped,
         entered_this_turn,
         from_battlefield_this_turn,
@@ -2050,6 +2051,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     let mut terms = Vec::new();
     if *tapped {
         terms.push("tapped".into());
+    }
+    if let Some(d) = designation {
+        terms.push(d.name().replace('_', "-"));
     }
     if *untapped {
         terms.push("untapped".into());
@@ -3502,6 +3506,10 @@ fn player_value_description(
         ),
         PlayerQuantity::LifeTotal => format!("{} life total", possessive()),
         PlayerQuantity::StartingLife => format!("{} starting life total", possessive()),
+        PlayerQuantity::RingTemptations => format!(
+            "the number of times the Ring has tempted {}",
+            player_description(triggering, who)
+        ),
         PlayerQuantity::Speed => format!("{} speed", possessive()),
         PlayerQuantity::CardsInHand => format!("the number of cards in {} hand", possessive()),
         PlayerQuantity::CardsInLibrary => {
@@ -4441,6 +4449,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, what)
         ),
         Suspect { what } => format!("Suspect {}", selector_description(triggering, what)),
+        RingTemptsYou => "The Ring tempts you".into(),
+        ChooseRingBearer { what } => format!("Choose {} as your Ring-bearer", selector_description(triggering, what)),
         Harness { what } => format!("Harness {}", selector_description(triggering, what)),
         PhaseOut { what } => format!("Phase out {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
