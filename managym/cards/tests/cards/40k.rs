@@ -264,10 +264,7 @@ fn old_one_eye_may_decline_to_discard() {
 /// and the card in hand (ruling: no player can respond in between).
 #[test]
 fn old_one_eye_returns_to_hand_after_discarding_two_cards() {
-    use crate::support::{
-        inspect::offered_cards,
-        play::pass_until,
-    };
+    use crate::support::{inspect::offered_cards, play::pass_until};
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         state::zone::ZoneType,
