@@ -464,6 +464,43 @@
     "text_box": "Trample\nWhenever this creature attacks, another target creature you control gets +2/+0 and gains trample until end of turn.\nMountaincycling {1} ({1}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)"
   },
   {
+    "key": "ltr.orcish_bowmasters",
+    "scryfall_id": "7c024bae-5631-4e20-ac69-df392ac9e109",
+    "name": "Orcish Bowmasters",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Orc", "Archer"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Draws", "who": "Opponent", "except_first_in_draw_step": true}
+            ]
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 1,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            },
+            {"effect": "Amass", "subtype": "Orc", "token": "token.orc_army", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters and whenever an opponent draws a card except the first one they draw in each of their draw steps, this creature deals 1 damage to any target. Then amass Orcs 1."
+  },
+  {
     "key": "ltr.palantir_of_orthanc",
     "scryfall_id": "4c27c6ac-889f-4591-8789-4a6f1a264d98",
     "name": "Palantír of Orthanc",

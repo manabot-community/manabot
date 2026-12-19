@@ -147,6 +147,18 @@ fn faces(face: &PrintedCharacteristics) -> Result<(), String> {
     impl Visitor for Rules {
         fn node(&mut self, node: &dyn Any) {
             let broken = if let Some(face) = node.downcast_ref::<PrintedCharacteristics>() {
+                if face.x_min > 0
+                    && (face.replicate().is_some()
+                        || !(face.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
+                            || face
+                                .additional_costs
+                                .iter()
+                                .any(|cost| cost.payment().is_some_and(|p| p.announces_x()))
+                            || face.alternative_costs.iter().any(|cost| cost.mana().x > 0)))
+                {
+                    self.0 = Some("x_min requires an X cost and cannot accompany replicate");
+                    return;
+                }
                 face.statics
                     .iter()
                     .flat_map(StaticAbility::keyword_triggers)

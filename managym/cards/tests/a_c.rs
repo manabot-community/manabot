@@ -36,6 +36,8 @@ mod bfz;
 mod big;
 #[path = "cards/blb.rs"]
 mod blb;
+#[path = "cards/blc.rs"]
+mod blc;
 #[path = "cards/bng.rs"]
 mod bng;
 #[path = "cards/bok.rs"]

@@ -476,7 +476,7 @@ coverage!(SPELL, SpellData {
     owner_id => Column("viewer_owns"),
     registry_key => Definition,
     is_copy => Column("is_copy"),
-    has_announced_x => Derived("definition's mana cost or replicate ability"),
+    has_announced_x => Derived("printed and chosen costs or replicate ability"),
     cast_from_graveyard => Term(TextTerm::CastFrom),
     effective_mana_value => Column("mana_value"),
     characteristics => Derived("CharacteristicsData coverage above"),

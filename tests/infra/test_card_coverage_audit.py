@@ -5,7 +5,6 @@ from itertools import combinations
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -1203,51 +1202,20 @@ def test_refresh_printings_resolve_bulk_downloads_caches_and_reuses(
     assert len(downloads) == 2
 
 
-def test_coverage_cli_imports_checkout_managym_without_pythonpath(
-    tmp_path, cards_dir, wave
-):
-    """Running scripts/cards/coverage.py directly finds its checkout's managym first."""
-    scripts_dir = tmp_path / "scripts" / "cards"
-    scripts_dir.mkdir(parents=True)
-    source_dir = Path(coverage.__file__).resolve().parent
-    for name in (
-        "coverage.py",
-        "coverage_records.py",
-        "limited_sheets.py",
-        "printing_records.py",
-        "seventeen_lands.py",
-    ):
-        shutil.copy2(source_dir / name, scripts_dir / name)
-
-    shutil.copytree(wave, tmp_path / ".lf" / "wave" / "coverage")
-    (tmp_path / "experiments").mkdir()
-    (tmp_path / "experiments" / "data.manifest.json").write_text(
-        '{"files": {}}\n', encoding="utf-8"
-    )
-    (cards_dir.parent / "__init__.py").write_text(
-        "def content_pool(kind):\n"
-        "    assert kind == 'world'\n"
-        "    return {'definitions': [{'key': 'fin.hero', 'registry_name': 'Hero', 'eligibility': 'eligible', 'scryfall_id': None}]}\n"
-        "def set_cards(codes):\n"
-        "    return [{'key': 'fin.hero', 'eligibility': 'eligible'}] if codes == ['fin'] else []\n",
-        encoding="utf-8",
-    )
-
+def test_coverage_cli_imports_checkout_extension_without_pythonpath(tmp_path):
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     result = subprocess.run(
         [
             sys.executable,
-            str(scripts_dir / "coverage.py"),
+            str(coverage.ROOT / "scripts/cards/coverage.py"),
             "report",
             "--set",
-            "example",
-            "--members",
+            "blc",
         ],
-        cwd=tmp_path.parent,
+        cwd=tmp_path,
         env=env,
         capture_output=True,
         text=True,
-        check=False,
+        check=True,
     )
-    assert result.returncode == 0, result.stderr
-    assert "fin.hero" in result.stdout
+    assert "## blc — Authored set" in result.stdout

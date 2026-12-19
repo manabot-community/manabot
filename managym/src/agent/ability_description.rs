@@ -859,13 +859,18 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::Draws { who, nth, player_condition } => {
+        TriggerCondition::Draws { who, nth, player_condition, except_first_in_draw_step } => {
+            let exception = match (*except_first_in_draw_step, who) {
+                (false, _) => "",
+                (true, Actor::You) => " except the first one you draw in each of your draw steps",
+                (true, _) => " except the first one they draw in each of their draw steps",
+            };
             let draws = actor_does(*who, "draw", "draws");
             let restriction = event_player_condition_text(player_condition.as_deref());
             match nth {
-                None => format!("Whenever {draws} a card{restriction}"),
+                None => format!("Whenever {draws} a card{exception}{restriction}"),
                 Some(n) => format!(
-                    "Whenever {draws} {} {} card each turn{restriction}",
+                    "Whenever {draws} {} {} card each turn{exception}{restriction}",
                     actor_possessive(*who),
                     ordinal(*n)
                 ),
@@ -7202,11 +7207,16 @@ mod tests {
             ),
             (
                 TriggerCondition::Draws {
+                    except_first_in_draw_step: false,
                     who: Actor::You,
                     nth: Some(2),
                     player_condition: None,
                 },
                 "Whenever you draw your second card each turn",
+            ),
+            (
+                TriggerCondition::Draws { who: Actor::Opponent, nth: None, player_condition: None, except_first_in_draw_step: true },
+                "Whenever an opponent draws a card except the first one they draw in each of their draw steps",
             ),
             (
                 TriggerCondition::beginning_of(TurnStep::Draw, Actor::AnyPlayer),

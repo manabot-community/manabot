@@ -1597,7 +1597,7 @@ impl Game {
                 if let Action::CastSpell { object, .. } = action {
                     let spell = cast.spell(&self.state[object]);
                     spell_spends = mana_value > 0
-                        || self.cast_needs_x_announcement(object, cast)
+                        || self.cast_needs_x_before_costs(object, cast)
                         || spell
                             .additional_costs
                             .iter()

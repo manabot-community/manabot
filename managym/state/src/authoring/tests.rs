@@ -224,3 +224,19 @@ fn a_short_catalog_names_its_row() {
     1usize.encode(&mut bytes);
     Reader::new(bytes.leak()).rows::<BTreeSet<u8>>();
 }
+
+#[test]
+fn variable_kicker_minimum_requires_an_x_cost_without_replicate() {
+    use crate::{card::AdditionalCost, mana::ManaCost};
+    let mut spell =
+        card(r#""mana_cost":"{1}{U}","x_min":1,"additional_costs":[{"Kicker":{"Mana":"{X}"}}]"#);
+    spell.validate().unwrap();
+    assert_eq!(binary(&spell), spell);
+    spell
+        .printed
+        .additional_costs
+        .push(AdditionalCost::Replicate(ManaCost::parse("{1}")));
+    assert!(spell.validate().unwrap_err().contains("x_min"));
+    spell.printed.additional_costs.clear();
+    assert!(spell.validate().unwrap_err().contains("x_min"));
+}
