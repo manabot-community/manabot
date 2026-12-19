@@ -533,6 +533,7 @@ impl CostComponent {
             // Other values are read when the resolving ability starts paying.
             PaymentCost::LifeValue(_)
             | PaymentCost::GenericMana(_)
+            | PaymentCost::RemoveCountersValue { .. }
             | PaymentCost::ObjectManaCost { .. } => Vec::new(),
             PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],

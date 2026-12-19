@@ -3692,6 +3692,9 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         ),
         PaymentCost::GenericMana(value) => format!("{{X}}, where X is {}", describe_value(value)),
         PaymentCost::LifeValue(value) => format!("life equal to {}", describe_value(value)),
+        PaymentCost::RemoveCountersValue { kind, count, .. } => {
+            format!("{} {} counters", describe_value(count), kind.name())
+        }
         PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
             .map(payment_description)
@@ -3818,6 +3821,12 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             format!("Get {}", counters_description(*count, Some(*kind)))
         }
         PaymentCost::GenericMana(_) | PaymentCost::ObjectManaCost { .. } => format!("Pay {}", payment_description(cost)),
+        PaymentCost::RemoveCountersValue { from, kind, count } if from.is_you() => {
+            format!("Pay {} {} counters", describe_value(count), kind.name())
+        }
+        PaymentCost::RemoveCountersValue { kind, count, .. } => {
+            format!("Remove {} {} counters", describe_value(count), kind.name())
+        }
         PaymentCost::LifeValue(value) => {
             format!("Pay life equal to {}", describe_value(value))
         }

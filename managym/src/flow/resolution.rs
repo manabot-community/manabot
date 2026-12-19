@@ -8357,6 +8357,13 @@ impl Game {
             PaymentCost::LifeValue(value) => {
                 PaymentCost::Life(self.effect_value(value, frame).max(0) as u32)
             }
+            PaymentCost::RemoveCountersValue { from, kind, count } => {
+                PaymentCost::RemoveCounters {
+                    from: from.clone(),
+                    kind: Some(*kind),
+                    count: self.effect_value(count, frame).clamp(0, i32::from(u16::MAX)) as u16,
+                }
+            }
             PaymentCost::ObjectManaCost { of, reduce_generic } => self
                 .select_one_or_lki(of, frame)
                 .and_then(|object| self.copiable_values_or_lki(object))

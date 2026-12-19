@@ -495,3 +495,68 @@ fn bloodbraid_challenger_escapes_by_exiling_three_other_cards() {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
 }
+
+const SATYA: &str = "Satya, Aetherflux Genius";
+
+fn energy_of(s: &crate::support::game::Scenario, player: usize) -> i32 {
+    s.game().state.players[player]
+        .counters
+        .get(managym::state::permanent::CounterKind::Energy)
+}
+
+/// Satya attacks alone with `copied` as her target; returns at the next end
+/// step, with the copy's energy payment waiting.
+fn satya_attacks(copied: &str, energy: i32) -> (crate::support::game::Scenario, usize) {
+    use crate::support::play::attack_with;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[SATYA, copied]);
+    s.game_mut().state.players[0]
+        .counters
+        .change(managym::state::permanent::CounterKind::Energy, energy);
+    let satya = s.force_permanent_on_battlefield(0, SATYA);
+    clear_summoning_sickness(&mut s, satya);
+    let other = s.force_permanent_on_battlefield(0, copied);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, satya);
+    assert!(s.choose_target(Target::Permanent(other)));
+    settle(&mut s);
+    (s, 0)
+}
+
+/// CR 107.14, 608.2h: the copy's mana value is read when the end-step trigger
+/// resolves; paying that much energy keeps the token.
+#[test]
+fn satya_keeps_the_copy_only_when_its_mana_value_in_energy_is_paid() {
+    for (pay, kept, energy_left) in [(true, true, 0), (false, false, 3)] {
+        let (mut s, _) = satya_attacks("Gray Ogre", 1);
+        assert_eq!(energy_of(&s, 0), 3, "Satya gives {{E}}{{E}} on attack");
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+        s.advance_to_active_step(0, StepKind::End);
+        s.pass_priority();
+        s.pass_priority();
+        let labels = crate::support::inspect::offer_labels(&s);
+        assert!(labels.len() >= 2, "pay or decline: {labels:?}");
+        s.step_action(if pay { 0 } else { labels.len() - 1 });
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            if kept { 2 } else { 1 },
+            "pay={pay} labels={labels:?}"
+        );
+        assert_eq!(energy_of(&s, 0), energy_left);
+    }
+}
+
+/// "Up to one" target: with none, Satya still gives {E}{E}.
+#[test]
+fn satya_without_a_target_still_gets_energy() {
+    use crate::support::play::attack_with;
+    let mut s = five_color_setup(&[SATYA]);
+    let satya = s.force_permanent_on_battlefield(0, SATYA);
+    clear_summoning_sickness(&mut s, satya);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, satya);
+    settle(&mut s);
+    assert_eq!(energy_of(&s, 0), 2);
+    assert_eq!(s.battlefield_permanents_named(0, SATYA).len(), 1);
+}
