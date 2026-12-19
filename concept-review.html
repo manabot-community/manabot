@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp;amp; Card Review — Cube Staples 14 (5cbec2)</title>
+<title>Concept &amp;amp; Card Review (Pass 2) — Cube Staples 14 (5cbec2)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1078,120 +1078,137 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <header>
-  <h1>Concept &amp; Card Review — Cube Staples 14 (<code>5cbec2</code>)</h1>
+  <h1>Concept &amp; Card Review (Pass 2) — Cube Staples 14 (<code>5cbec2</code>)</h1>
   <p><strong>Area &amp; setup:</strong> Casting-cost, mana-trigger, and tutor cards (7 assigned Cube staples: <code>High Tide</code>, <code>Utopia Sprawl</code>, <code>Oswald Fiddlebender</code>, <code>Goblin Engineer</code>, <code>Survival of the Fittest</code>, <code>Basalt Monolith</code>, <code>Fyndhorn Elves</code>) plus any-player delayed mana-trigger projection (<code>WaitingEvent::AnyPlayerTapForMana</code>) in <code>managym</code> and <code>manabot</code>, serving self-play RL training, LLM text observation, and human play on <code>mini-heart</code>.</p>
 </header>
 
 <section>
-  <h2>Domain vs. Code Concepts</h2>
+  <h2>Concept Check (Pass 2)</h2>
+  <p>No rules types, enums, observation/token kinds, <code>Command</code>s, or decision shapes changed since Pass 1 — nothing to change on the conceptual model (<code>WaitingEvent::AnyPlayerTapForMana</code> code <code>11</code>, <code>PolicyInput</code>, <code>text_observation.py</code>, and all 7 card definitions remain aligned and 0.4.x patch-clean). This page records Pass 1 target completion and the remaining Pass 2 verification targets.</p>
+</section>
+
+<section>
+  <h2>Pass 1 Review Targets — Status</h2>
   <table>
     <thead>
       <tr>
-        <th>Concept</th>
-        <th>CR / Domain Rule</th>
-        <th>Code Representation</th>
-        <th>Alignment</th>
+        <th>Target</th>
+        <th>Status</th>
+        <th>Evidence</th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td>Any-player delayed mana trigger</td>
-        <td>CR 605.1b, 605.4a, 603.7, 106.12a: each player tapping a matching permanent adds mana to that tapping player, distinct from controller-only triggers (<code>Pyre Rhymer</code>).</td>
-        <td>Rules execution in <code>managym/src/flow/mana.rs</code> already routes via <code>Actor::AnyPlayer</code>; branch appends <code>WaitingEvent::AnyPlayerTapForMana</code> (code <code>11</code>, <code>MAX_DELAYED_EVENT_CODE = 11</code>) in <code>decision_view.rs</code>, formats <code>who</code> in <code>continuation.rs</code>, and appends <code>_DELAYED_EVENTS[11]</code> in <code>text_observation.py</code>. <code>PolicyInput</code> already projects the printed <code>DelayedEvent</code>.</td>
-        <td><strong>Aligned</strong> — single CR meaning, 0.4.x patch-clean (code 9 preserved for <code>Pyre Rhymer</code>), public API / pinned pilot / input readings intact.</td>
+        <td>1. Close 4 shelved Oracle rulings &amp; Oswald <code>{X}</code> witness</td>
+        <td><strong>Met</strong></td>
+        <td>All 11 rulings across the 7 batch cards are <code>status: "tested"</code> (<code>rulings_census.py</code>: 0 missing, 0 stale, 0 new <code>needs</code>). Oswald copy (<code>Copy Artifact</code>), token (<code>Treasure Token</code>), and <code>{X}</code> (<code>Engineered Explosives</code>) witnesses plus Goblin Engineer <code>{X}</code>-graveyard and target-before-sacrifice witnesses pass in <code>afr.rs</code> and <code>mh1.rs</code>. Shared <code>ruling_hash</code> summaries are intentionally identical across cards per ledger invariant.</td>
       </tr>
       <tr>
-        <td>Seven card definitions</td>
-        <td>Oracle text of all 7 assigned Cube staples (zero card-specific dispatch or new AST variants).</td>
-        <td>Pure composition in <code>managym/cards/data/{afr,dis,exo,fem,ice,lea,mh1}.json</code> reusing <code>CreateDelayedTrigger</code>, <code>TriggeredManaAbility</code> (<code>enchanted: true</code>, <code>ChosenColor</code>, default <code>Actor::AnyPlayer</code>), <code>SelectCards</code> with <code>Paid(Sacrificed)</code>, <code>TargetClause</code>, <code>DiscardMatching</code>, <code>DoesntUntap</code>, and inline mana abilities.</td>
-        <td><strong>Aligned</strong> — orthogonal shared primitives, zero duplicated rules state, zero Clippy warnings in touched files.</td>
+        <td>2. Complete <code>Goblin Engineer</code> tests (<code>mh1.rs</code>)</td>
+        <td><strong>Met</strong></td>
+        <td><code>goblin_engineer_returns_only_cheap_artifacts_from_the_graveyard</code> now targets <code>Dolmen Gate</code>, sacrifices <code>Expedition Map</code>, settles, and verifies zones. ETB graveyard landing/decline and summoning-sickness / <code>{R}</code> / no-artifact gates pass.</td>
       </tr>
       <tr>
-        <td>Oracle rulings ledger &amp; directed card tests</td>
-        <td>Every testable card ruling is verified by a directed Rust witness against the CR and other engines' (Phase, Forge, XMage) real edge cases; <code>needs</code> is reserved for missing engine mechanics or missing catalog cards.</td>
-        <td>3 rulings shelved as <code>status: "needs"</code> with invented slugs despite required cards already existing in the catalog; 1 Goblin Engineer ruling marked <code>out-of-scope</code>; 2 summaries copy-pasted from other cards; Goblin Engineer's second-ability test stops before targeting/sacrificing/resolving; core multi-player and payment-mode behaviors for High Tide, Utopia Sprawl, Survival of the Fittest, Oswald Fiddlebender, and Basalt Monolith are untested.</td>
-        <td><strong>Mismatch (blocks advance)</strong> — tests and ledger do not prove the domain rules the definitions implement.</td>
+        <td>3. <code>High Tide</code> rules, Phase <code>#11910</code> &amp; two-viewer observability</td>
+        <td><strong>Unmet (partial)</strong></td>
+        <td>Stacked High Tides (<code>{U}{U}{U}</code>) and non-Island blue land (<code>Otawara, Soaring City</code>) pass in <code>fem.rs</code>. Still missing: opponent tapping an Island credits seat 1 (not seat 0), Phase <code>#11910</code> costed mana ability (<code>Prophetic Prism</code>) in <code>Auto</code> + <code>Manual</code> modes, and live two-viewer <code>ContinuationFrame</code> (code <code>11</code>) + <code>PolicyInput</code> witness in <code>observability.rs</code>.</td>
+      </tr>
+      <tr>
+        <td>4. <code>Utopia Sprawl</code> opponent Forest, CR 704.5m SBA &amp; <code>Auto</code> payment</td>
+        <td><strong>Unmet (partial)</strong></td>
+        <td>Nonbasic Forest (<code>Breeding Pool</code>) + <code>Auto</code> payment passes in <code>dis.rs</code>. Still missing: enchanting an opponent's Forest credits opponent (not Sprawl's controller), and <code>Harbinger of the Seas</code> removing <code>Forest</code> subtype triggers CR 704.5m SBA.</td>
+      </tr>
+      <tr>
+        <td>5. Oswald gates, <code>Survival of the Fittest</code> privacy &amp; <code>Basalt Monolith</code> cycles</td>
+        <td><strong>Unmet (partial)</strong></td>
+        <td><code>oswald_fiddlebender_activation_gates</code> passes in <code>afr.rs</code>. Still missing: <code>Survival of the Fittest</code> opponent reveal privacy + <code>{G}</code> gate + chaining (<code>exo.rs</code>), and <code>Basalt Monolith</code> repeated untaps in one turn (ruling <code data-no-check>afa27f50c040</code>) + untap while untapped + <code>Auto</code> payment (<code>lea.rs</code>).</td>
+      </tr>
+      <tr>
+        <td>6. Re-run cross-consumer handoff checks</td>
+        <td><strong>Unmet (stale extension)</strong></td>
+        <td><code>cargo fmt</code>, 22 targeted card tests, <code>coverage.py report --batch</code> (7/7 Ready, 0 Blocked), <code>rulings_census.py</code>, <code>judge_qa_census.py</code>, <code>public_api.py</code>, <code>test_text_observation.py</code>, <code>test_input_readings.py</code>, <code>test_pinned_pilot.py</code>, and <code>test_card_coverage_audit.py</code> pass. However, <code>tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement</code> failed because local <code>managym/_managym*.so</code> (built 02:07) predates merge <code>dd75ff4f0</code> (02:42, 21 staples-12 cards) and must be rebuilt via <code>scripts/build_managym_extension.py</code>.</td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Review Targets</h2>
-  <p>Pass 1 (no prior <code>## Review targets</code> in <code>.lf/scratch/plan.md</code>). Assigned batch (<code>.lf/scratch/batch.tsv</code>) matches the 7 assigned Oracle IDs (7/7 Printed, Eligible, Ready, 0 Blocked in <code>coverage.py report --batch</code>). Mechanical handoff checks pass (<code>conformance_tests</code>, <code>printings::</code>, <code>catalog</code>, <code>observability</code>, <code>oracle_rulings_ledger</code>, <code>cr_citations</code>, <code>state_edit</code>, <code>rulings_census.py</code>, <code>judge_qa_census.py</code>, <code>public_api.py</code>, <code>test_input_readings.py</code>, <code>test_pinned_pilot.py</code>, <code>test_text_observation.py</code>, <code>cargo fmt</code>, <code>cargo clippy</code> clean on touched files). Concrete verification targets have been written to <code>## Review targets</code> in <code>.lf/scratch/plan.md</code>.</p>
-</section>
-
-<section>
   <h2>Biggest Mismatch &amp; Recommendation</h2>
-  <p>The rules engine and card JSONs compose cleanly, but the rulings ledger and card tests short-circuit the exact rules interactions this batch exists to prove — most visibly in <code>Goblin Engineer</code> (where the test calls <code>select_cost_cards</code> before <code>offered_targets</code> and exits before resolving the ability) and in three invented <code>needs</code> slugs whose witness cards are already in the catalog.</p>
+  <p>Pass 1's rulings-ledger and <code>Goblin Engineer</code>/<code>Oswald Fiddlebender</code> gaps are closed, but the remaining four card-coverage targets stalled partly on a false assumption that opponent-seat mana taps need a custom harness. Existing <code>Scenario</code> helpers already drive seat 1 directly in three lines.</p>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Current: partial test &amp; invented <code>needs</code> / wrong summaries</h4>
-      <div class="lf-codeblock" data-path="managym/cards/tests/cards/mh1.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/mh1.rs</span><span class="lf-codeblock-range">:2650-2683</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -2615,3 +2615,69 @@ fn hexdrinker_attachments_fall_off_at_level_eight() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2650"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2650</td><td class="lf-sign">+</td><td>/// less from the graveyard to the battlefield; mana value 4 stays put.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2651"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2651</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="2652"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2652</td><td class="lf-sign">+</td><td>fn goblin_engineer_returns_only_cheap_artifacts_from_the_graveyard() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2653"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2653</td><td class="lf-sign">+</td><td>    use crate::support::{</td></tr>
-<tr class="lf-add lf-code-row" data-line="2654"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2654</td><td class="lf-sign">+</td><td>        game::{clear_summoning_sickness, move_card},</td></tr>
-<tr class="lf-add lf-code-row" data-line="2655"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2655</td><td class="lf-sign">+</td><td>        inspect::{library_card, permanent_named},</td></tr>
-<tr class="lf-add lf-code-row" data-line="2656"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2656</td><td class="lf-sign">+</td><td>        play::{activate, search_select, settle},</td></tr>
-<tr class="lf-add lf-code-row" data-line="2657"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2657</td><td class="lf-sign">+</td><td>    };</td></tr>
-<tr class="lf-add lf-code-row" data-line="2658"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2658</td><td class="lf-sign">+</td><td>    let mut s = goblin_engineer_entering(&amp;[</td></tr>
-<tr class="lf-add lf-code-row" data-line="2659"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2659</td><td class="lf-sign">+</td><td>        &quot;Sol Ring&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2660"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2660</td><td class="lf-sign">+</td><td>        &quot;Dolmen Gate&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2661"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2661</td><td class="lf-sign">+</td><td>        &quot;Hedron Archive&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2662"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2662</td><td class="lf-sign">+</td><td>        &quot;Expedition Map&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2663"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2663</td><td class="lf-sign">+</td><td>        &quot;Orb of Dreams&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2664"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2664</td><td class="lf-sign">+</td><td>    ]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2665"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2665</td><td class="lf-sign">+</td><td>    search_select(&amp;mut s, |_| false);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2666"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2666</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2667"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2667</td><td class="lf-sign">+</td><td>    let engineer = permanent_named(&amp;s, &quot;Goblin Engineer&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2668"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2668</td><td class="lf-sign">+</td><td>    clear_summoning_sickness(&amp;mut s, engineer);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2669"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2669</td><td class="lf-sign">+</td><td>    s.force_permanent_on_battlefield(0, &quot;Expedition Map&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2670"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2670</td><td class="lf-sign">+</td><td>    let stone = library_card(&amp;s, 0, &quot;Dolmen Gate&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2671"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2671</td><td class="lf-sign">+</td><td>    move_card(&amp;mut s, stone, EngineerZone::Graveyard);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2672"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2672</td><td class="lf-sign">+</td><td>    let archive = library_card(&amp;s, 0, &quot;Hedron Archive&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2673"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2673</td><td class="lf-sign">+</td><td>    move_card(&amp;mut s, archive, EngineerZone::Graveyard);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2674"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2674</td><td class="lf-sign">+</td><td>    s.game_mut().scenario_refresh_priority().unwrap();</td></tr>
-<tr class="lf-add lf-code-row" data-line="2675"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2675</td><td class="lf-sign">+</td><td>    activate(&amp;mut s, engineer, 0);</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">No-op: CR 602.2b offers ChooseTarget before SelectCard, and the test never chooses a target, pays the sacrifice, or resolves the return.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2676"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2676</td><td class="lf-sign">+</td><td>    crate::support::play::select_cost_cards(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2677"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2677</td><td class="lf-sign">+</td><td>    let offered = crate::support::inspect::offered_targets(&amp;s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2678"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2678</td><td class="lf-sign">+</td><td>    assert_eq!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="2679"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2679</td><td class="lf-sign">+</td><td>        offered.len(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2680"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2680</td><td class="lf-sign">+</td><td>        1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2681"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2681</td><td class="lf-sign">+</td><td>        &quot;Hedron Archive (mana value 4) is not a target&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="2682"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2682</td><td class="lf-sign">+</td><td>    );</td></tr>
-<tr class="lf-add lf-code-row" data-line="2683"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2683</td><td class="lf-sign">+</td><td>}</td></tr>
+      <h4>Current: Pass 9 stopped at single-seat taps</h4>
+      <div class="lf-codeblock" data-path="managym/cards/tests/cards/fem.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/fem.rs</span><span class="lf-codeblock-range">:120-156</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td>    );</td></tr>
+<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td>    s.force_permanent_on_battlefield(0, &quot;Island&quot;);</td></tr>
+<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>    assert!(castable(&amp;mut s, divination));</td></tr>
+<tr class="lf-code-row" data-line="123"><td class="lf-ln lf-ln-single">123</td><td>}</td></tr>
+<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td></td></tr>
+<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>/// Two resolved High Tides each add `{U}`, so one Island tap makes `{U}{U}{U}`.</td></tr>
+<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>#[test]</td></tr>
+<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>fn two_high_tides_stack_on_each_island_tap() {</td></tr>
+<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>    use crate::support::play::tap_for_mana;</td></tr>
+<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>    use managym::state::{mana::Mana, player::ManaFloats};</td></tr>
+<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>    let mut s = five_color_unfunded_setup(&amp;[&quot;High Tide&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>    let first = force_new_card_in_hand(&amp;mut s, 0, &quot;High Tide&quot;);</td></tr>
+<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>    let second = force_new_card_in_hand(&amp;mut s, 0, &quot;High Tide&quot;);</td></tr>
+<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>    s.game_mut().mana_floats[0] = ManaFloats::All;</td></tr>
+<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>    resolve_high_tide(&amp;mut s, first);</td></tr>
+<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>    resolve_high_tide(&amp;mut s, second);</td></tr>
+<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>    let island = s.force_permanent_on_battlefield(0, &quot;Island&quot;);</td></tr>
+<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>    s.game_mut().scenario_refresh_priority().unwrap();</td></tr>
+<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>    tap_for_mana(&amp;mut s, island);</td></tr>
+<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(&quot;UUU&quot;));</td></tr>
+<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>}</td></tr>
+<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td></td></tr>
+<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>/// High Tide watches the Island subtype, not the color: a nonbasic land that</td></tr>
+<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>/// taps for `{U}` without being an Island adds nothing extra.</td></tr>
+<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>#[test]</td></tr>
+<tr class="lf-code-row" data-line="145"><td class="lf-ln lf-ln-single">145</td><td>fn high_tide_ignores_a_non_island_land_that_taps_for_blue() {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Covers stacked High Tides and Otawara, but never tests seat 1 tapping an Island, Prophetic Prism / Manual funding, or two-viewer observability.</td></tr>
+<tr class="lf-code-row" data-line="146"><td class="lf-ln lf-ln-single">146</td><td>    use crate::support::play::tap_for_mana;</td></tr>
+<tr class="lf-code-row" data-line="147"><td class="lf-ln lf-ln-single">147</td><td>    use managym::state::{mana::Mana, player::ManaFloats};</td></tr>
+<tr class="lf-code-row" data-line="148"><td class="lf-ln lf-ln-single">148</td><td>    let mut s = five_color_unfunded_setup(&amp;[&quot;High Tide&quot;, &quot;Otawara, Soaring City&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="149"><td class="lf-ln lf-ln-single">149</td><td>    let tide = force_new_card_in_hand(&amp;mut s, 0, &quot;High Tide&quot;);</td></tr>
+<tr class="lf-code-row" data-line="150"><td class="lf-ln lf-ln-single">150</td><td>    s.game_mut().mana_floats[0] = ManaFloats::All;</td></tr>
+<tr class="lf-code-row" data-line="151"><td class="lf-ln lf-ln-single">151</td><td>    resolve_high_tide(&amp;mut s, tide);</td></tr>
+<tr class="lf-code-row" data-line="152"><td class="lf-ln lf-ln-single">152</td><td>    let otawara = s.force_permanent_on_battlefield(0, &quot;Otawara, Soaring City&quot;);</td></tr>
+<tr class="lf-code-row" data-line="153"><td class="lf-ln lf-ln-single">153</td><td>    s.game_mut().scenario_refresh_priority().unwrap();</td></tr>
+<tr class="lf-code-row" data-line="154"><td class="lf-ln lf-ln-single">154</td><td>    tap_for_mana(&amp;mut s, otawara);</td></tr>
+<tr class="lf-code-row" data-line="155"><td class="lf-ln lf-ln-single">155</td><td>    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(&quot;U&quot;));</td></tr>
+<tr class="lf-code-row" data-line="156"><td class="lf-ln lf-ln-single">156</td><td>}</td></tr>
 </tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/mh1.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/mh1.jsonl</span><span class="lf-codeblock-range">:85-88</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -84,3 +84,5 @@</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="85" data-line="85"><td class="lf-ln lf-ln-old">85</td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign"> </td><td>{&quot;card&quot;:&quot;mh1.fallen_shinobi&quot;,&quot;published_at&quot;:&quot;2019-06-14&quot;,&quot;ruling_hash&quot;:&quot;e4d5b7b91742&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::mh1::fallen_shinobi_exiled_cards_keep_their_timing_and_stay_exiled&quot;,&quot;summary&quot;:&quot;Cards not cast stay in exile.&quot;}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="86" data-line="86"><td class="lf-ln lf-ln-old">86</td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign"> </td><td>{&quot;card&quot;:&quot;mh1.wrenn_and_six&quot;,&quot;published_at&quot;:&quot;2019-06-14&quot;,&quot;ruling_hash&quot;:&quot;1d44d3db6409&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;A retraced spell returns to the graveyard after resolving and may be cast again.&quot;,&quot;test&quot;:&quot;cards::mh1::wrenn_and_six::emblem_retraces_an_instant_by_discarding_a_land_again_and_again&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh1.goblin_engineer&quot;,&quot;published_at&quot;:&quot;2021-03-19&quot;,&quot;ruling_hash&quot;:&quot;5ab426b8f484&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;summary&quot;:&quot;X in a graveyard card&#39;s mana cost counts as zero for Midnight Scavengers&#39; mana-value limit.&quot;,&quot;needs&quot;:[&quot;x-graveyard-artifact-witness&quot;]}</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Copy-pasted "Midnight Scavengers'" summary and invented slug — Walking Ballista / Engineered Explosives are already in the catalog.</td></tr>
-<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh1.goblin_engineer&quot;,&quot;published_at&quot;:&quot;2021-03-19&quot;,&quot;ruling_hash&quot;:&quot;9d2bf88313ce&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;reason&quot;:&quot;Restates CR 601.2c ordering of targets before costs; no Goblin Engineer behavior beyond the generic target-then-cost rule.&quot;,&quot;summary&quot;:&quot;The second ability cannot target the artifact sacrificed to pay its cost.&quot;}</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Testable Goblin Engineer ruling (cannot target the sacrificed artifact) marked out-of-scope.</td></tr>
-</tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/afr.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/afr.jsonl</span><span class="lf-codeblock-range">:34-37</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -32,3 +32,6 @@</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="34" data-line="34"><td class="lf-ln lf-ln-old">34</td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign"> </td><td>{&quot;card&quot;:&quot;afr.portable_hole&quot;,&quot;published_at&quot;:&quot;2021-07-23&quot;,&quot;ruling_hash&quot;:&quot;c6fed29ffa80&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;An exiled token ceases to exist and does not return to the battlefield.&quot;,&quot;test&quot;:&quot;cards::bfz::stasis_snare_breaks_attachments_and_returns_a_new_nontoken_object&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;afr.oswald_fiddlebender&quot;,&quot;published_at&quot;:&quot;2021-07-23&quot;,&quot;ruling_hash&quot;:&quot;1c012231f701&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;needs&quot;:[&quot;copied-artifact-witness&quot;],&quot;summary&quot;:&quot;A copying artifact has the mana value of what it copies.&quot;}</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Copy Artifact / Phyrexian Metamorph are already in the catalog.</td></tr>
-<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;afr.oswald_fiddlebender&quot;,&quot;published_at&quot;:&quot;2021-07-23&quot;,&quot;ruling_hash&quot;:&quot;3fb7006dcba0&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;needs&quot;:[&quot;artifact-token-witness&quot;],&quot;summary&quot;:&quot;A token has mana value 0 unless it copies something else.&quot;}</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Thraben Inspector / Strike It Rich already produce artifact tokens.</td></tr>
-<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;afr.oswald_fiddlebender&quot;,&quot;published_at&quot;:&quot;2021-07-23&quot;,&quot;ruling_hash&quot;:&quot;5f089f1fc494&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::afr::oswald_fiddlebender_reads_a_mana_value_zero_sacrifice_as_zero&quot;,&quot;summary&quot;:&quot;An artifact&#39;s mana value comes from its printed mana cost, zero when it has none.&quot;}</td></tr>
-</tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/exo.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/exo.jsonl</span><span class="lf-codeblock-range">:6-8</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -5,3 +5,4 @@</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="6" data-line="6"><td class="lf-ln lf-ln-old">6</td><td class="lf-ln lf-ln-new">6</td><td class="lf-sign"> </td><td>{&quot;card&quot;:&quot;exo.oath_of_druids&quot;,&quot;published_at&quot;:&quot;2009-10-01&quot;,&quot;ruling_hash&quot;:&quot;332169d1cb62&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;The upkeep player can target only their opponent.&quot;,&quot;test&quot;:&quot;cards::exo::oath_of_druids_upkeep_player_chooses_opponent_and_may_reveal&quot;}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="7" data-line="7"><td class="lf-ln lf-ln-old">7</td><td class="lf-ln lf-ln-new">7</td><td class="lf-sign"> </td><td>{&quot;card&quot;:&quot;exo.oath_of_druids&quot;,&quot;published_at&quot;:&quot;2009-10-01&quot;,&quot;ruling_hash&quot;:&quot;a8f1447f2795&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;The opponent must control more creatures than the upkeep player both when chosen and when the ability resolves.&quot;,&quot;test&quot;:&quot;cards::exo::oath_of_druids_rechecks_creature_counts_before_offering_reveal&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="8"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">8</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;exo.survival_of_the_fittest&quot;,&quot;published_at&quot;:&quot;2004-10-04&quot;,&quot;ruling_hash&quot;:&quot;f7b88c8075da&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::exo::survival_of_the_fittest_may_decline_a_creature_that_is_present&quot;,&quot;summary&quot;:&quot;A player may fail to find a Forest in a qualified library search even when one is present.&quot;}</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Copy-paste error: summary says "a Forest" instead of "a creature card".</td></tr>
+      <div class="lf-codeblock" data-path="managym/cards/tests/cards/lea.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/lea.rs</span><span class="lf-codeblock-range">:3267-3292</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="3267"><td class="lf-ln lf-ln-single">3267</td><td>/// Basalt Monolith stays tapped through the untap step, taps for {C}{C}{C},</td></tr>
+<tr class="lf-code-row" data-line="3268"><td class="lf-ln lf-ln-single">3268</td><td>/// and untaps for {3} (net zero mana per cycle, ruling 2004-10-04).</td></tr>
+<tr class="lf-code-row" data-line="3269"><td class="lf-ln lf-ln-single">3269</td><td>#[test]</td></tr>
+<tr class="lf-code-row" data-line="3270"><td class="lf-ln lf-ln-single">3270</td><td>fn basalt_monolith_stays_tapped_through_untap_but_untaps_for_three() {</td></tr>
+<tr class="lf-code-row" data-line="3271"><td class="lf-ln lf-ln-single">3271</td><td>    use crate::support::{game::five_color_unfunded_setup, inspect::tapped, play::activate};</td></tr>
+<tr class="lf-code-row" data-line="3272"><td class="lf-ln lf-ln-single">3272</td><td>    let mut s = five_color_unfunded_setup(&amp;[&quot;Basalt Monolith&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="3273"><td class="lf-ln lf-ln-single">3273</td><td>    let monolith = s.force_permanent_on_battlefield(0, &quot;Basalt Monolith&quot;);</td></tr>
+<tr class="lf-code-row" data-line="3274"><td class="lf-ln lf-ln-single">3274</td><td>    s.allow_priority_floats();</td></tr>
+<tr class="lf-code-row" data-line="3275"><td class="lf-ln lf-ln-single">3275</td><td>    crate::support::play::choose(</td></tr>
+<tr class="lf-code-row" data-line="3276"><td class="lf-ln lf-ln-single">3276</td><td>        &amp;mut s,</td></tr>
+<tr class="lf-code-row" data-line="3277"><td class="lf-ln lf-ln-single">3277</td><td>        |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == monolith),</td></tr>
+<tr class="lf-code-row" data-line="3278"><td class="lf-ln lf-ln-single">3278</td><td>    );</td></tr>
+<tr class="lf-code-row" data-line="3279"><td class="lf-ln lf-ln-single">3279</td><td>    assert!(tapped(&amp;s, monolith));</td></tr>
+<tr class="lf-code-row" data-line="3280"><td class="lf-ln lf-ln-single">3280</td><td>    s.advance_to_active_step(1, StepKind::Upkeep);</td></tr>
+<tr class="lf-code-row" data-line="3281"><td class="lf-ln lf-ln-single">3281</td><td>    s.advance_to_active_step(0, StepKind::Upkeep);</td></tr>
+<tr class="lf-code-row" data-line="3282"><td class="lf-ln lf-ln-single">3282</td><td>    assert!(tapped(&amp;s, monolith));</td></tr>
+<tr class="lf-code-row" data-line="3283"><td class="lf-ln lf-ln-single">3283</td><td>    s.set_player_mana_pool(0, &quot;2&quot;);</td></tr>
+<tr class="lf-code-row" data-line="3284"><td class="lf-ln lf-ln-single">3284</td><td>    assert!(</td></tr>
+<tr class="lf-code-row" data-line="3285"><td class="lf-ln lf-ln-single">3285</td><td>        !crate::support::play::offers_ability(&amp;mut s, monolith, 1),</td></tr>
+<tr class="lf-code-row" data-line="3286"><td class="lf-ln lf-ln-single">3286</td><td>        &quot;{{2}} is not enough&quot;</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Untaps Basalt Monolith once with forced mana; never witnesses repeated cycles in one turn (ruling afa27f50c040), untap while untapped, or Auto payment.</td></tr>
+<tr class="lf-code-row" data-line="3287"><td class="lf-ln lf-ln-single">3287</td><td>    );</td></tr>
+<tr class="lf-code-row" data-line="3288"><td class="lf-ln lf-ln-single">3288</td><td>    s.set_player_mana_pool(0, &quot;3&quot;);</td></tr>
+<tr class="lf-code-row" data-line="3289"><td class="lf-ln lf-ln-single">3289</td><td>    activate(&amp;mut s, monolith, 1);</td></tr>
+<tr class="lf-code-row" data-line="3290"><td class="lf-ln lf-ln-single">3290</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="3291"><td class="lf-ln lf-ln-single">3291</td><td>    assert!(!tapped(&amp;s, monolith));</td></tr>
+<tr class="lf-code-row" data-line="3292"><td class="lf-ln lf-ln-single">3292</td><td>}</td></tr>
 </tbody></table></div></div>
     
   </div>
@@ -1200,9 +1217,9 @@ button.lf-btn-quiet[aria-pressed="true"] {
     
       <h4>Recommended (for next <code>implement</code> pass)</h4>
       <ul>
-        <li><strong>Close all 4 shelved rulings as <code>tested</code></strong> using existing catalog cards: <code>Copy Artifact</code> / <code>Phyrexian Metamorph</code> and <code>Thraben Inspector</code> / <code>Strike It Rich</code> for Oswald Fiddlebender (<code>afr.jsonl</code>); <code>Walking Ballista</code> / <code>Engineered Explosives</code> and target-before-sacrifice for Goblin Engineer (<code>mh1.jsonl</code>); fix the two copy-pasted summaries in <code>mh1.jsonl</code> and <code>exo.jsonl</code>.</li>
-        <li><strong>Complete Goblin Engineer's second-ability test</strong> in <code>mh1.rs</code>: assert empty-graveyard activation is illegal, choose <code>Dolmen Gate</code> as target first, then sacrifice <code>Expedition Map</code>, settle, and assert <code>Expedition Map</code> is in the graveyard while <code>Dolmen Gate</code> is on the battlefield.</li>
-        <li><strong>Test the defining cross-player &amp; payment-mode edge cases</strong> from Phase/Forge/XMage: opponent tapping an Island under <code>High Tide</code>, stacked <code>High Tide</code>s + <code>Prophetic Prism</code> / <code>Manual</code> funding + non-Island blue land + live two-viewer <code>Observation</code>/<code>PolicyInput</code>; opponent's Forest + <code>Harbinger of the Seas</code> CR 704.5m SBA + nonbasic Forest <code>Auto</code> payment for <code>Utopia Sprawl</code>; opponent reveal privacy + insufficient <code>{G}</code> + chaining for <code>Survival of the Fittest</code>; sorcery timing &amp; cost gates + <code>{X}</code>-cost artifact for <code>Oswald Fiddlebender</code>; repeated untaps in one turn + <code>Auto</code> payment for <code>Basalt Monolith</code>.</li>
+        <li><strong>Seat-1 mana tap (no new harness):</strong> after resolving <code>High Tide</code> or attaching <code>Utopia Sprawl</code> to seat 1's Forest, set <code>s.game_mut().mana_floats[1] = ManaFloats::All</code>, call <code>s.pass_priority()</code> so seat 1 holds priority, and call <code>tap_for_mana(&amp;mut s, opp_land)</code>. Assert seat 1's pool gets the bonus and seat 0's stays empty.</li>
+        <li><strong>Two-viewer observability (<code>observability.rs</code>):</strong> follow <code>a_waiting_delayed_trigger_is_observed_until_it_fires_or_expires</code> to assert <code>High Tide</code>'s <code>kind == 10</code>, <code>decision == 11</code> frame and <code>PolicyInput</code> node for both viewers until cleanup.</li>
+        <li><strong>Remaining 3 witnesses + rebuild extension:</strong> add <code>Prophetic Prism</code> (<code>Auto</code> + <code>Manual</code>) in <code>fem.rs</code>, <code>Harbinger of the Seas</code> SBA in <code>dis.rs</code>, opponent reveal privacy + <code>{G}</code> gate + chaining in <code>exo.rs</code>, repeated tap/untap + untap-while-untapped + <code>Auto</code> payment in <code>lea.rs</code>, rebuild <code>managym/_managym*.so</code>, and re-run handoff checks.</li>
       </ul>
     
   </div>
@@ -1211,77 +1228,17 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </section>
 
 <section>
-  <h2>Engine Projection Check (Clean)</h2>
-  <p>The shared projection change cleanly separates controller-only (<code>9</code>) and any-player (<code>11</code>) delayed mana triggers without disturbing frozen v11 codes or <code>PolicyInput</code>:</p>
-  <div class="lf-codeblock" data-path="managym/src/decision_view.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/decision_view.rs</span><span class="lf-codeblock-range">:395-430</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -395,6 +395,8 @@ pub enum WaitingEvent {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="395" data-line="395"><td class="lf-ln lf-ln-old">395</td><td class="lf-ln lf-ln-new">395</td><td class="lf-sign"> </td><td>    YourEndStep,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="396" data-line="396"><td class="lf-ln lf-ln-old">396</td><td class="lf-ln lf-ln-new">396</td><td class="lf-sign"> </td><td>    YourNextEndStep,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="397" data-line="397"><td class="lf-ln lf-ln-old">397</td><td class="lf-ln lf-ln-new">397</td><td class="lf-sign"> </td><td>    TapForMana,</td></tr>
-<tr class="lf-add lf-code-row" data-line="398"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">398</td><td class="lf-sign">+</td><td>    /// Any player taps a matching permanent for mana (CR 605.1b).</td></tr>
-<tr class="lf-add lf-code-row" data-line="399"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">399</td><td class="lf-sign">+</td><td>    AnyPlayerTapForMana,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="398" data-line="400"><td class="lf-ln lf-ln-old">398</td><td class="lf-ln lf-ln-new">400</td><td class="lf-sign"> </td><td>    /// Any other `TriggerCondition`.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="399" data-line="401"><td class="lf-ln lf-ln-old">399</td><td class="lf-ln lf-ln-new">401</td><td class="lf-sign"> </td><td>    Condition,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="400" data-line="402"><td class="lf-ln lf-ln-old">400</td><td class="lf-ln lf-ln-new">402</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -416,8 +418,12 @@ impl WaitingEvent {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="416" data-line="418"><td class="lf-ln lf-ln-old">416</td><td class="lf-ln lf-ln-new">418</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="417" data-line="419"><td class="lf-ln lf-ln-old">417</td><td class="lf-ln lf-ln-new">419</td><td class="lf-sign"> </td><td>    /// The watchers that cards print most are told apart.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="418" data-line="420"><td class="lf-ln lf-ln-old">418</td><td class="lf-ln lf-ln-new">420</td><td class="lf-sign"> </td><td>    fn watching(condition: &amp;TriggerCondition) -&gt; Self {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="419"><td class="lf-ln lf-ln-old">419</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if condition.mana_tap().is_some() {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="420"><td class="lf-ln lf-ln-old">420</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return Self::TapForMana;</td></tr>
-<tr class="lf-add lf-code-row" data-line="421"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">421</td><td class="lf-sign">+</td><td>        if let Some((who, _)) = condition.mana_tap() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="422"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">422</td><td class="lf-sign">+</td><td>            return match who {</td></tr>
-<tr class="lf-add lf-code-row" data-line="423"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">423</td><td class="lf-sign">+</td><td>                Actor::You =&gt; Self::TapForMana,</td></tr>
-<tr class="lf-add lf-code-row" data-line="424"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">424</td><td class="lf-sign">+</td><td>                Actor::AnyPlayer =&gt; Self::AnyPlayerTapForMana,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Matches BeginningOf(End, whose) split; keeps Actor::You on code 9 for 0.4.x patch compatibility.</td></tr>
-<tr class="lf-add lf-code-row" data-line="425"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">425</td><td class="lf-sign">+</td><td>                Actor::Opponent =&gt; Self::Condition,</td></tr>
-<tr class="lf-add lf-code-row" data-line="426"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">426</td><td class="lf-sign">+</td><td>            };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="421" data-line="427"><td class="lf-ln lf-ln-old">421</td><td class="lf-ln lf-ln-new">427</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="422" data-line="428"><td class="lf-ln lf-ln-old">422</td><td class="lf-ln lf-ln-new">428</td><td class="lf-sign"> </td><td>        match condition {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="423" data-line="429"><td class="lf-ln lf-ln-old">423</td><td class="lf-ln lf-ln-new">429</td><td class="lf-sign"> </td><td>            TriggerCondition::Dies {</td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/src/agent/continuation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/agent/continuation.rs</span><span class="lf-codeblock-range">:815-840</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -813,7 +816,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="813" data-line="816"><td class="lf-ln lf-ln-old">813</td><td class="lf-ln lf-ln-new">816</td><td class="lf-sign"> </td><td>                *body = format!(&quot;{event}, {body}&quot;);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="814" data-line="817"><td class="lf-ln lf-ln-old">814</td><td class="lf-ln lf-ln-new">817</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="815" data-line="818"><td class="lf-ln lf-ln-old">815</td><td class="lf-ln lf-ln-new">818</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="816"><td class="lf-ln lf-ln-old">816</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if let Some((_, predicate)) = trigger.is_mana_trigger() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="819"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">819</td><td class="lf-sign">+</td><td>        if let Some((who, predicate)) = trigger.is_mana_trigger() {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="817" data-line="820"><td class="lf-ln lf-ln-old">817</td><td class="lf-ln lf-ln-new">820</td><td class="lf-sign"> </td><td>            let mut predicate_program = crate::cards::tokens::rules_tokens(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="818" data-line="821"><td class="lf-ln lf-ln-old">818</td><td class="lf-ln lf-ln-new">821</td><td class="lf-sign"> </td><td>                predicate,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="819" data-line="822"><td class="lf-ln lf-ln-old">819</td><td class="lf-ln lf-ln-new">822</td><td class="lf-sign"> </td><td>                crate::cards::content_pack::default_content_pack(),</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -825,7 +828,12 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="825" data-line="828"><td class="lf-ln lf-ln-old">825</td><td class="lf-ln lf-ln-new">828</td><td class="lf-sign"> </td><td>                let permanent = super::ability_description::with_indefinite_article(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="826" data-line="829"><td class="lf-ln lf-ln-old">826</td><td class="lf-ln lf-ln-new">829</td><td class="lf-sign"> </td><td>                    &amp;super::ability_description::predicate_description(predicate, &quot;permanent&quot;),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="827" data-line="830"><td class="lf-ln lf-ln-old">827</td><td class="lf-ln lf-ln-new">830</td><td class="lf-sign"> </td><td>                );</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="828"><td class="lf-ln lf-ln-old">828</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                *description = format!(&quot;Whenever you tap {permanent} for mana, {description}&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="831"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">831</td><td class="lf-sign">+</td><td>                let who = match who {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Program description now reflects the exact TriggerCondition actor.</td></tr>
-<tr class="lf-add lf-code-row" data-line="832"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">832</td><td class="lf-sign">+</td><td>                    Actor::You =&gt; &quot;you tap&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="833"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">833</td><td class="lf-sign">+</td><td>                    Actor::Opponent =&gt; &quot;an opponent taps&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="834"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">834</td><td class="lf-sign">+</td><td>                    Actor::AnyPlayer =&gt; &quot;a player taps&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="835"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">835</td><td class="lf-sign">+</td><td>                };</td></tr>
-<tr class="lf-add lf-code-row" data-line="836"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">836</td><td class="lf-sign">+</td><td>                *description = format!(&quot;Whenever {who} {permanent} for mana, {description}&quot;);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="829" data-line="837"><td class="lf-ln lf-ln-old">829</td><td class="lf-ln lf-ln-new">837</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="830" data-line="838"><td class="lf-ln lf-ln-old">830</td><td class="lf-ln lf-ln-new">838</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="831" data-line="839"><td class="lf-ln lf-ln-old">831</td><td class="lf-ln lf-ln-new">839</td><td class="lf-sign"> </td><td>        frame</td></tr>
-</tbody></table></div></div>
-</section>
-
-<section>
   <h2>Findings &amp; Open Questions</h2>
   <ul>
-    <li><strong>[This work] Close 4 shelved Oracle rulings &amp; fix 2 copy-paste summaries:</strong> Replace <code>needs</code> on <code>afr.oswald_fiddlebender</code> (<code data-no-check>1c012231f701</code>, <code data-no-check>3fb7006dcba0</code>) and <code>mh1.goblin_engineer</code> (<code data-no-check>5ab426b8f484</code>), promote <code>mh1.goblin_engineer</code> (<code data-no-check>9d2bf88313ce</code>) from <code>out-of-scope</code> to <code>tested</code>, expand <code data-no-check>5f089f1fc494</code> to include an <code>{X}</code>-cost artifact, and fix summaries in <code>mh1.jsonl</code> (<code>"Midnight Scavengers'"</code>) and <code>exo.jsonl</code> (<code>"a Forest"</code>).</li>
-    <li><strong>[This work] Fix Goblin Engineer second-ability test &amp; ETB assertions (<code>mh1.rs</code>):</strong> Remove the misleading no-op <code>select_cost_cards</code> before <code>offered_targets</code>, complete target -&gt; sacrifice -&gt; resolution, assert empty graveyard blocks activation and ETB lands in graveyard / declining <code>May</code> mills nothing, plus summoning sickness / <code>{R}</code> / no-artifact gates.</li>
-    <li><strong>[This work] Cover High Tide defining rules &amp; two-viewer observability (<code>fem.rs</code>, <code>observability.rs</code>):</strong> Opponent tapping an Island credits seat 1 (not seat 0); two High Tides stack to <code>{U}{U}{U}</code>; non-Island <code>{U}</code> land (<code>Otawara, Soaring City</code> or <code>Mana Confluence</code>) does not trigger; Phase <code>#11910</code> costed mana ability (<code>Prophetic Prism</code>) + <code>Manual</code> payment mode; live resolved High Tide projects code <code>11</code> and <code>PolicyInput</code> to both viewers until cleanup.</li>
-    <li><strong>[This work] Cover Utopia Sprawl opponent Forest, CR 704.5m SBA &amp; Auto payment (<code>dis.rs</code>):</strong> Enchanting opponent's Forest credits opponent; <code>Harbinger of the Seas</code> removing <code>Forest</code> subtype from <code>Breeding Pool</code> triggers CR 704.5m SBA moving Utopia Sprawl to graveyard; nonbasic Forest + <code>Auto</code> cast payment.</li>
-    <li><strong>[This work] Cover Survival of the Fittest reveal privacy, Oswald gates, and Basalt Monolith repeated untaps (<code>exo.rs</code>, <code>afr.rs</code>, <code>lea.rs</code>):</strong> Opponent observation sees the revealed tutored creature while unfound library stays hidden + insufficient <code>{G}</code> + chaining (<code>exo.rs</code>); sorcery timing / summoning sickness / <code>{W}</code> / no-artifact gates (<code>afr.rs</code>); repeated tap/untap cycles in one turn per ruling <code data-no-check>afa27f50c040</code> + legal untap while untapped + <code>Auto</code> payment (<code>lea.rs</code>).</li>
-    <li><strong>[Separate outcome / note, low cost]</strong> <code>Actor::Opponent</code> delayed mana trigger still maps to <code>WaitingEvent::Condition</code> (code 8) and omits <code>who</code> from <code>frame.program</code>; no card in the catalog uses an opponent-only delayed mana trigger yet, so leaving code 8 untouched is right until one arrives.</li>
-    <li><strong>[Note — CI deferred]</strong> <code>scripts/card_tests.py</code> requires <code>cargo-nextest</code> (not installed locally on <code>mini-heart</code>); targeted card roots ran via <code>cargo test</code> and full nextest ownership remains covered by CI.</li>
+    <li><strong>[This work] High Tide opponent seat, Phase <code>#11910</code> &amp; two-viewer observability (<code>fem.rs</code>, <code>observability.rs</code>):</strong> Seat 1 tapping an Island credits seat 1 with <code>{U}{U}</code>; <code>Prophetic Prism</code> funded in <code>Auto</code> and <code>Manual</code> modes; live code-11 frame + <code>PolicyInput</code> visible to both viewers until cleanup.</li>
+    <li><strong>[This work] Utopia Sprawl opponent Forest &amp; CR 704.5m SBA (<code>dis.rs</code>):</strong> Seat 1's enchanted Forest credits seat 1 with <code>GU</code>; <code>Harbinger of the Seas</code> detaches Sprawl to graveyard on <code>Breeding Pool</code>.</li>
+    <li><strong>[This work] Survival of the Fittest privacy &amp; Basalt Monolith cycles (<code>exo.rs</code>, <code>lea.rs</code>):</strong> Opponent <code>Observation</code> sees revealed tutored creature while library stays hidden + <code>{G}</code> gate + chaining; two tap/untap cycles in one turn + untap while untapped + <code>Auto</code> payment.</li>
+    <li><strong>[This work] Rebuild stale Python extension after merge <code>dd75ff4f0</code>:</strong> Run <code>scripts/build_managym_extension.py</code> under locks so <code>tests/infra/test_check_scryfall.py</code> matches the merged snapshot.</li>
+    <li><strong>[Note — CI deferred]</strong> <code>scripts/card_tests.py</code> requires <code>cargo-nextest</code> (not installed locally on <code>mini-heart</code>); targeted card roots ran via <code>cargo test</code>.</li>
   </ul>
 </section>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14","work":{"kind":"task","issue":"5cbec2"},"steer":{"kind":"work","work_id":"5cbec202-e77f-815a-8897-825d6c667700"},"operations":[],"base":"cb6d995e122bb5d60eac2fe6480697d3933df035","head":"17c6301e8","path":".lf/scratch/concept-review.html","build_id":"c2c0c5ac5a7b4946","controls":[],"protocol":{"revision":36,"min_revision":36}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14","work":{"kind":"task","issue":"5cbec2"},"steer":{"kind":"work","work_id":"5cbec202-e77f-815a-8897-825d6c667700"},"operations":[],"base":"ef746e0c579268698ab7847ec21c020e6b2eac67","head":"b478a0994","path":".lf/scratch/concept-review.html","build_id":"960fc49feec10a82","controls":[],"protocol":{"revision":36,"min_revision":36}}</script>
 <script>
 (function () {
   "use strict";
