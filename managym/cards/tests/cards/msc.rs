@@ -220,3 +220,74 @@ fn okoye_watches_again_in_an_extra_combat_after_trampling_twice() {
     assert_eq!(s.game().state.stack_objects.len(), 1);
     assert_eq!(counters(&s, ogre), 1);
 }
+
+mod the_fantasticar {
+    use crate::support::{
+        game::{five_color_setup, Scenario},
+        inspect::permanent_named,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    const NAME: &str = "The Fantasticar";
+
+    fn is_creature(s: &Scenario) -> bool {
+        let id = permanent_named(s, NAME);
+        s.game().characteristics(id).types.is_creature()
+    }
+
+    /// Cast Dark Ritual (a noncreature spell), then answer every "you may"
+    /// with `accept`.
+    fn cast_noncreature(s: &mut Scenario, accept: bool) {
+        cast_spell(s, "Dark Ritual", "B", accept);
+    }
+
+    fn cast_spell(s: &mut Scenario, name: &str, pool: &str, accept: bool) {
+        s.set_player_mana_pool(0, pool);
+        cast(s, name);
+        for _ in 0..8 {
+            match s.action_space().kind {
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
+                ActionSpaceKind::Modal => choose_mode(s, if accept { 0 } else { 1 }),
+                _ => s.step_action(0),
+            }
+        }
+        settle(s);
+    }
+
+    #[test]
+    fn the_fantasticar_animates_on_a_noncreature_cast_only_when_accepted() {
+        for accept in [true, false] {
+            let mut s = five_color_setup(&[NAME, "Dark Ritual", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(0, NAME);
+            assert!(!is_creature(&s));
+            cast_noncreature(&mut s, accept);
+            assert_eq!(is_creature(&s), accept);
+        }
+    }
+
+    /// The fourth noncreature spell of the turn may sacrifice the Fantasticar
+    /// for four 4/4 flying haste Constructs; creature spells never count.
+    #[test]
+    fn the_fantasticar_trades_itself_for_four_constructs_on_the_fourth_noncreature_spell() {
+        let mut s = five_color_setup(&[NAME, "Dark Ritual", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, NAME);
+        cast_spell(&mut s, "Gray Ogre", "2R", false);
+        for _ in 0..3 {
+            cast_noncreature(&mut s, false);
+        }
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Construct Token").len(),
+            0
+        );
+        cast_noncreature(&mut s, true);
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 0);
+        let constructs = s.battlefield_permanents_named(0, "Construct Token");
+        assert_eq!(constructs.len(), 4);
+        let kw = crate::support::inspect::keywords(&s, constructs[0]);
+        assert!(kw.has(managym::state::card::Keyword::Flying));
+        assert!(kw.has(managym::state::card::Keyword::Haste));
+    }
+}

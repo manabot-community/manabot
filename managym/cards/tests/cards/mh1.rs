@@ -2615,3 +2615,66 @@ fn hexdrinker_attachments_fall_off_at_level_eight() {
     assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
     assert_eq!(permanent(&s, sword).attached_object(), None);
 }
+
+/// Collector Ouphe stops every activated ability of artifacts, mana
+/// abilities and Equip included, while triggered abilities and cards in other
+/// zones are untouched (CR 602.5, CR 605.1a).
+#[test]
+fn collector_ouphe_blocks_artifact_activated_and_mana_abilities() {
+    use crate::support::inspect::{can_activate, can_cast};
+    let mut s = five_color_unfunded_setup(&[
+        "Collector Ouphe",
+        "Talisman of Creativity",
+        "Swiftfoot Boots",
+        "Gray Ogre",
+        "Sol Ring",
+        "Island",
+    ]);
+    s.force_permanent_on_battlefield(0, "Talisman of Creativity");
+    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, boots));
+    assert!(can_cast(&s, ring), "the Talisman pays for Sol Ring");
+    let ouphe = s.force_permanent_on_battlefield(1, "Collector Ouphe");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, boots));
+    assert!(!can_cast(&s, ring), "no artifact mana while Ouphe is out");
+    let ouphe_card = crate::support::inspect::card_of(&s, ouphe);
+    crate::support::game::move_card(&mut s, ouphe_card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ring));
+}
+
+/// Rulings `f2b434c81f52`, `538000d30633`: triggered abilities of artifacts
+/// still work, and an artifact ability whose cost would sacrifice the Ouphe
+/// itself or the artifact still cannot be activated.
+#[test]
+fn collector_ouphe_blocks_artifact_ability_that_would_sacrifice_it() {
+    use crate::support::{game::plant_in_graveyard, inspect::can_activate};
+    let mut s = five_color_unfunded_setup(&["Collector Ouphe", "Soul-Guide Lantern", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Collector Ouphe");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let lantern = crate::support::play::enter_until_target(&mut s, "Soul-Guide Lantern");
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    crate::support::play::settle(&mut s);
+    // The enters trigger ran: it exiled the Ogre from the graveyard.
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    let lantern = crate::support::inspect::permanent_of(&s, lantern).unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, lantern));
+}
+
+/// Ruling `e06a5f90db0d`: only artifacts on the battlefield are stopped, so
+/// an artifact card in hand still cycles.
+#[test]
+fn collector_ouphe_allows_off_battlefield_artifact_cycling() {
+    use crate::support::inspect::can_activate_card;
+    let mut s = five_color_setup(&["Collector Ouphe", "Kree Sentinel"]);
+    let sentinel = force_new_card_in_hand(&mut s, 0, "Kree Sentinel");
+    s.force_permanent_on_battlefield(1, "Collector Ouphe");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, sentinel));
+}

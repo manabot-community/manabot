@@ -869,3 +869,43 @@ mod intrepid_adversary {
         assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
     }
 }
+
+/// Each creature gets -X/-X when the Massacre enters; deaths pay out by who
+/// controlled the creature as it died, and a creature arriving afterwards is
+/// untouched (CR 611.2c, CR 603.10a).
+#[test]
+fn the_meathook_massacre_shrinks_every_creature_and_pays_out_by_last_controller() {
+    use crate::support::play::choose_mode;
+    let mut s = five_color_setup(&["The Meathook Massacre", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.set_player_mana_pool(0, "2BB");
+    cast(&mut s, "The Meathook Massacre");
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    // Craw Wurm 6/4 shrank to 4/2 and lives.
+    assert!(s.game().state.permanents[wurm].is_some());
+    // Own Ogre died: the opponent lost 1. Their Ogre died: we gained 1.
+    s.assert_life(0, 21);
+    s.assert_life(1, 19);
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    settle(&mut s);
+    assert!(s.game().state.permanents[late].is_some());
+}
+
+/// Ruling 2021-09-24: put onto the battlefield without being cast, X is 0, so
+/// the enter trigger shrinks nothing and no creature dies.
+#[test]
+fn the_meathook_massacre_not_cast_triggers_with_x_zero() {
+    use crate::support::game::enters_battlefield_with_triggers;
+    let mut s = five_color_setup(&["The Meathook Massacre", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enters_battlefield_with_triggers(&mut s, 0, "The Meathook Massacre");
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some());
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+}

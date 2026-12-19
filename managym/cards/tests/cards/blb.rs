@@ -3444,3 +3444,154 @@ fn manifold_mouse_grants_double_strike_or_trample_chosen_on_resolution() {
         .keywords
         .has(Keyword::Trample));
 }
+
+mod heartfire_hero {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, counters, now},
+        play::{cast, cast_card, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::game_object::{PermanentId, Target},
+        state::zone::ZoneType,
+    };
+
+    const NAME: &str = "Heartfire Hero";
+
+    fn setup() -> (crate::support::game::Scenario, PermanentId) {
+        let mut s = five_color_setup(&[
+            NAME,
+            "Giant Growth",
+            "Redirect",
+            "Fork",
+            "Lightning Bolt",
+            "Gray Ogre",
+        ]);
+        let hero = s.force_permanent_on_battlefield(0, NAME);
+        (s, hero)
+    }
+
+    fn pump(s: &mut crate::support::game::Scenario, target: PermanentId) {
+        cast(s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+    }
+
+    fn order(s: &mut crate::support::game::Scenario) {
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+    }
+
+    /// Valiant: only the controller's first targeting each turn adds a counter;
+    /// an opponent's targeting neither triggers nor uses it up; it resets next turn.
+    #[test]
+    fn heartfire_hero_valiant_counts_only_the_controllers_first_targeting_each_turn() {
+        let (mut s, hero) = setup();
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "G");
+        let bolt = force_new_card_in_hand(&mut s, 1, "Giant Growth");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(hero)));
+        assert_eq!(s.game().state.stack_objects.len(), 1, "no Valiant trigger");
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "GGGG");
+        pump(&mut s, hero);
+        assert_eq!(counters(&s, hero), 1);
+        pump(&mut s, hero);
+        assert_eq!(counters(&s, hero), 1, "second targeting this turn");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "G");
+        pump(&mut s, hero);
+        assert_eq!(counters(&s, hero), 2, "next turn triggers again");
+    }
+
+    /// Ruling `e95f335ca261`: the Valiant trigger resolves before the spell
+    /// that targeted the creature.
+    #[test]
+    fn heartfire_hero_valiant_resolves_before_targeting_spell() {
+        let (mut s, hero) = setup();
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(hero)));
+        order(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        resolve_top(&mut s);
+        assert_eq!(counters(&s, hero), 1);
+        assert_eq!(s.game().state.stack_objects.len(), 1, "Giant Growth waits");
+    }
+
+    /// Ruling `65e5bcb0c58a`: a spell retargeted at the creature is a new targeting.
+    #[test]
+    fn heartfire_hero_valiant_triggers_on_retargeted_spell() {
+        let (mut s, hero) = setup();
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let growth = cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        cast(&mut s, "Redirect");
+        assert!(s.choose_target(Target::StackSpell(growth)));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::ChooseTarget,
+            "no new target".into(),
+        );
+        assert!(s.choose_target(Target::Permanent(hero)));
+        settle(&mut s);
+        assert_eq!(counters(&s, hero), 1);
+    }
+
+    /// Ruling `87b1c5f8a9bb`: a copy of a spell you control, given the creature
+    /// as its new target, triggers Valiant.
+    #[test]
+    fn heartfire_hero_valiant_triggers_on_spell_copy_targeting_it() {
+        let (mut s, hero) = setup();
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        order(&mut s);
+        let growth = s
+            .game()
+            .state
+            .stack_objects
+            .iter()
+            .find(|o| matches!(o, managym::state::stack_object::StackObject::Spell(_)))
+            .unwrap()
+            .as_target();
+        s.set_player_mana_pool(0, "RR");
+        cast(&mut s, "Fork");
+        assert!(s.choose_target(growth));
+        assert_eq!(counters(&s, hero), 0);
+        while s.action_space().kind != ActionSpaceKind::ChooseTarget {
+            order(&mut s);
+            if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+                resolve_top(&mut s);
+            }
+        }
+        assert!(s.choose_target(Target::Permanent(hero)));
+        settle(&mut s);
+        assert_eq!(counters(&s, hero), 1);
+    }
+
+    /// Ruling `6775331d2a70`: dying deals damage equal to its last known power.
+    #[test]
+    fn heartfire_hero_death_trigger_uses_last_known_power() {
+        let (mut s, hero) = setup();
+        pump(&mut s, hero); // 1/1 + counter + Giant Growth = 5/5
+        let card = card_of(&s, hero);
+        crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_now(&s, card), Some(ZoneType::Graveyard));
+        s.assert_life(1, 15);
+        s.assert_life(0, 20);
+    }
+
+    fn zone_now(
+        s: &crate::support::game::Scenario,
+        card: managym::state::game_object::ObjectId,
+    ) -> Option<ZoneType> {
+        crate::support::inspect::zone_of(s, now(s, card))
+    }
+}
