@@ -127,8 +127,10 @@ pub(crate) struct TargetingSource {
     colors: u8,
     types: u16,
     subtypes: SubtypeSet,
-    /// The source is an ability, not a spell (CR 115.9, 113.3).
+    /// The targeting stack object is an ability (CR 115.9).
     pub(super) from_ability: bool,
+    /// The source itself is a spell. Both flags hold for a cast trigger (CR 702.16b).
+    source_is_spell: bool,
 }
 
 #[inline]
@@ -150,6 +152,7 @@ impl TargetingSource {
             colors,
             types: types_mask(&face.types),
             subtypes: SubtypeSet::new(&face.subtypes, face.has_all_creature_types()),
+            source_is_spell: false,
             from_ability: false,
         }
     }
@@ -162,6 +165,7 @@ impl TargetingSource {
             colors: 0,
             types: 0,
             subtypes: SubtypeSet::new(&[], false),
+            source_is_spell: false,
             from_ability: true,
         }
     }
@@ -173,6 +177,7 @@ impl TargetingSource {
             colors: Color::bits(&view.colors),
             types: types_mask(&view.types),
             subtypes: SubtypeSet::new(&view.subtypes, view.has_all_creature_types()),
+            source_is_spell: false,
             from_ability: false,
         }
     }
@@ -187,6 +192,7 @@ impl TargetingSource {
                 &facts.subtypes,
                 lki.creature_types.is_all() && facts.types.has_creature_subtypes(),
             ),
+            source_is_spell: false,
             from_ability: false,
         }
     }
@@ -207,6 +213,7 @@ impl TargetingSource {
         matches_source_quality(
             quality,
             self.colors,
+            self.source_is_spell,
             |kind| self.types & card_type_bit(kind) != 0,
             |subtype| self.subtypes.contains(subtype),
         )
@@ -216,6 +223,7 @@ impl TargetingSource {
 pub(crate) fn matches_source_quality(
     quality: SourceQuality,
     colors: u8,
+    source_is_spell: bool,
     has_type: impl FnOnce(CardType) -> bool,
     has_subtype: impl FnOnce(&str) -> bool,
 ) -> bool {
@@ -226,6 +234,7 @@ pub(crate) fn matches_source_quality(
         SourceQuality::Opponents | SourceQuality::Player(_) | SourceQuality::OpponentsOf(_) => {
             false
         }
+        SourceQuality::ColoredSpells => source_is_spell && colors != 0,
         SourceQuality::Monocolored => colors.count_ones() == 1,
         SourceQuality::NotColor(color) => colors & color.bit() == 0,
         SourceQuality::Color(Color::Colorless) => colors == 0,
@@ -384,6 +393,7 @@ impl<'a> GameValueEnv<'a> {
             of,
             &|predicate| {
                 predicate.matches_printing_with_source(
+                    None,
                     |_| false,
                     printing,
                     ObjectKind::Card,
@@ -1299,6 +1309,17 @@ impl Game {
     }
 
     /// A spell uses the characteristics of the face being cast.
+    pub(super) fn spell_targeting_source(
+        &self,
+        controller: PlayerId,
+        face: &PrintedCharacteristics,
+    ) -> TargetingSource {
+        TargetingSource {
+            source_is_spell: true,
+            ..self.face_targeting_source(controller, face)
+        }
+    }
+
     pub(super) fn face_targeting_source(
         &self,
         controller: PlayerId,
@@ -1321,7 +1342,7 @@ impl Game {
         match stacked {
             StackObject::Spell(spell) => {
                 let face = copy_face.unwrap_or_else(|| &self.state[spell.object]);
-                self.face_targeting_source(spell.controller, face)
+                self.spell_targeting_source(spell.controller, face)
             }
             StackObject::ActivatedAbility(_) | StackObject::TriggeredAbility(_) => {
                 self.ability_targeting_source(stacked.controller(), stacked.effect_source())
@@ -1352,9 +1373,14 @@ impl Game {
             TargetingSource::layered(controller, &self.layer_view(id))
         } else if let Some(lki) = self.object_lki(source) {
             TargetingSource::from_lki(controller, lki)
+        } else if self.spell_on_stack(source).is_some() {
+            self.spell_targeting_source(controller, &self.state[source])
         } else if let Some(spell) = self.state.spell_lki.get(&source) {
             let printing = self.recorded_spell_printing(source, spell.profile);
-            TargetingSource::from_face(controller, printing, Color::bits(&spell.colors))
+            TargetingSource {
+                source_is_spell: true,
+                ..TargetingSource::from_face(controller, printing, Color::bits(&spell.colors))
+            }
         } else {
             self.face_targeting_source(controller, self.state.source_base(source).1)
         };
@@ -3064,6 +3090,12 @@ impl Game {
             .live(object)
             .map(|object| self.state[object].owner)
             .or_else(|| self.object_lki(object).map(|lki| lki.owner))
+            .or_else(|| {
+                self.state
+                    .objects
+                    .provenance(object)
+                    .map(|(_, owner, _)| owner)
+            })
     }
 
     /// A spell or permanent's controller, using last known information after it leaves.
@@ -8262,6 +8294,7 @@ impl Game {
                 colors: 0,
                 types: 0,
                 subtypes: SubtypeSet::default(),
+                source_is_spell: false,
                 from_ability: false,
             },
             Asker::Rules,
@@ -8341,7 +8374,7 @@ impl Game {
         if !battlefield && !spec.accepts_players() {
             return Some(false);
         }
-        let source = self.face_targeting_source(controller, face);
+        let source = self.spell_targeting_source(controller, face);
         let asker = Asker::Linked(self.linked_with(object, None));
         if spec.accepts_players()
             && [PlayerId(0), PlayerId(1)]

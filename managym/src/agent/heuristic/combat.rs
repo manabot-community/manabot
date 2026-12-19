@@ -106,7 +106,7 @@ impl<'a> Fighter<'a> {
                         SourceQuality::OpponentsOf(seat) => body.controller_id != seat.0 as i32,
                         _ => false,
                     }
-                    || matches_source_quality(quality, source.colors, has_type, |name| {
+                    || matches_source_quality(quality, source.colors, false, has_type, |name| {
                         has_subtype(body, name)
                     })
             })
@@ -850,6 +850,15 @@ mod tests {
         artifact.colors = Some(vec![]);
         artifact.card_types.is_artifact = true;
         assert!(Fighter::new(&artifact).can_block(Fighter::new(&fear)));
+    }
+
+    #[test]
+    fn heuristic_colored_blockers_are_not_spells() {
+        let mut attacker = creature(1, 10, 3, 3);
+        attacker.protection_from = vec!["colored spells".into()];
+        let mut blocker = creature(2, 20, 2, 2);
+        blocker.colors = Some(vec!["red".into()]);
+        assert!(Fighter::new(&blocker).can_block(Fighter::new(&attacker)));
     }
 
     #[test]

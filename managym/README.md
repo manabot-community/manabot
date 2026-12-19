@@ -2571,7 +2571,10 @@ search or training calls it.
 
 When choosing targets, a spell uses the colors and card types of the face being
 cast. An ability uses its source’s current characteristics, or its last known
-characteristics if the source has left. The engine checks each target again
+characteristics if the source has left. A cast trigger can have both `from_ability`
+and `source_is_spell` set. The first describes the targeting ability, the
+second its source (live spell or `spell_lki`). Protection from colored spells
+checks the source. The engine checks each target again
 on resolution. Knight of Grace therefore permits its controller’s black
 spells and excludes an opponent’s black spells and abilities from black
 sources. Shroud bars both players from targeting a permanent. Python exposes

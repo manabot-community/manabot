@@ -335,6 +335,7 @@ impl CastChoices {
         let spell = self.spell(card);
         game.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printed_spell(
+                Some(object),
                 spell,
                 card.kind(),
                 source.as_ref(),
@@ -375,6 +376,7 @@ impl CastChoices {
                 &prohibition.spells,
                 |source| {
                     prohibition.spells.matches_printing_with_source(
+                        Some(object),
                         |_| false,
                         face,
                         card.kind(),
@@ -5775,7 +5777,7 @@ impl Game {
             requirement,
             Some(AbilitySource::new(object, None)),
             None,
-            self.face_targeting_source(player, face),
+            self.spell_targeting_source(player, face),
             0,
             PaymentReceipt::none(),
             false,
