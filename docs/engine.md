@@ -1271,6 +1271,9 @@ a strict JSON serialization of `managym-state`'s types:
     selection's `effects`, `Condition::Moved` and `ObjectSelector::Moved` are
     rejected after `DiscardCards` unless an intervening `Effect::Move` writes
     `Moved`.
+  - Use `PaymentCost::Mana` for fixed costs. Only `OptionalPayment`,
+    `CounterUnlessPays`, and `Ward` accept `GenericMana`, including inside
+    `All` and `AnyOf`.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -5806,11 +5809,12 @@ equivalent routes for Revenge of the Rats appear as one offer. A payment that
 exiles a card from hand points to each eligible payment card for the chooser.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
-with a `PaymentCost` (mana, waterbend taps against a generic
-obligation, or life) and `if_paid` / `if_declined` effect lists. Free "you
-may" instructions are not optional payments (`--test catalog` rejects a `{0}`
-mana cost): use `Effect::May` for a single optional branch or a two-branch
-`Effect::ChooseOne` when declining runs its own effects. `PaymentProgress` owns the payer, the
+with a `PaymentCost` (fixed or resolution-evaluated generic mana, an object's
+mana cost, waterbend taps against a generic obligation, or life) and `if_paid`
+/ `if_declined` effect lists. Free "you may" instructions are not optional
+payments (`--test catalog` rejects a printed `{0}` mana cost): use `Effect::May`
+for a single optional branch or a two-branch `Effect::ChooseOne` when declining
+runs its own effects. `PaymentProgress` owns the payer, the
 `CostComponent` still owed and a `PaymentReceipt` of what has paid, the same
 two records a cast or activation keeps. `CostComponent::resolving` converts a
 fixed resolution cost into obligations. Waterbend taps and life payments use
@@ -5843,6 +5847,15 @@ sets X to zero (CR 107.3g), and reduces only generic mana. The resulting
 `{0}` can still be accepted or declined. An object with no mana cost has an
 unpayable cost (CR 118.6). Flash sacrifices the creature during the same
 resolution if the cost goes unpaid.
+
+`PaymentCost::GenericMana` evaluates an `EffectValue` when the payment is
+offered. [Esper Sentinel](../managym/cards/data/mh2.json) uses
+`{"GenericMana": {"value": "Property", "of": "This", "property": "Power"}}`.
+`Game::bind_resolution_cost` reads the Sentinel's current power or its last
+known power if it left the battlefield (CR 608.2h), then clamps the result
+to `{0}`–`{255}`. At zero or negative power (CR 107.1b), the caster can
+still pay `{0}` even tapped out or decline in either mana payment mode.
+Only declining makes the ability's controller (`ResolvingController`) draw.
 
 The graph prices each offer using the same `CastCostPrompt::answer` transition
 as casting. With five Mountains and no modifiers, Burst Lightning shows
