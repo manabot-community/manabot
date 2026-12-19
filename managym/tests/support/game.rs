@@ -617,6 +617,12 @@ pub fn player_effect(
     );
 }
 
+pub fn planeswalker_with_loyalty(s: &mut Scenario, name: &str, loyalty: i32) -> PermanentId {
+    let walker = s.force_permanent_on_battlefield(0, name);
+    set_counters(s, walker, CounterKind::Loyalty, loyalty);
+    walker
+}
+
 /// Set a permanent's counters of one kind, without events (scenario setup).
 pub fn set_counters(s: &mut Scenario, id: PermanentId, kind: CounterKind, count: i32) {
     let current = s.game().state.permanents[id]

@@ -499,6 +499,128 @@ fn countered_green_suns_zenith_goes_to_the_graveyard() {
     assert_eq!(zone_of(&s, now(&s, zenith)), Some(ZoneType::Graveyard));
 }
 
+/// Blightsteel Colossus: a countered/discarded/dying Colossus is revealed
+/// and shuffled into its owner's library instead of reaching the graveyard
+/// (CR 614.6), and it carries infect with indestructible.
+#[test]
+fn blightsteel_colossus_shuffles_into_library_and_has_infect() {
+    use crate::support::{inspect::keywords, play::enter_and_settle};
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Blightsteel Colossus"]);
+    let id = enter_and_settle(&mut s, "Blightsteel Colossus");
+    let perm = s.battlefield_permanents_named(0, "Blightsteel Colossus")[0];
+    let kw = keywords(&s, perm);
+    assert!(kw.has(Keyword::Infect) && kw.has(Keyword::Indestructible));
+    let library = s.zone_size(0, ZoneType::Library);
+    crate::support::play::move_and_settle(&mut s, id, ZoneType::Graveyard);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library + 1);
+}
+
+/// CR 614.6, 701.20: the replacement applies from the hand, the library and
+/// the stack, reveals the card publicly, and never reaches the graveyard.
+#[test]
+fn blightsteel_colossus_is_revealed_and_shuffled_from_hand_library_and_stack() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        inspect::library_card,
+        play::{cast_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::event::GameEvent,
+        state::{game_object::Target, player::ManaPayment},
+    };
+
+    for from in ["hand", "library", "stack"] {
+        let mut s = five_color_setup(&["Blightsteel Colossus", "Counterspell"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let colossus = if from == "library" {
+            library_card(&s, 0, "Blightsteel Colossus")
+        } else {
+            force_new_card_in_hand(&mut s, 0, "Blightsteel Colossus")
+        };
+        let library = s.zone_size(0, ZoneType::Library);
+        s.drain_events();
+        if from == "stack" {
+            s.set_player_mana_pool(0, "12");
+            cast_card(&mut s, colossus);
+            let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+            s.pass_priority();
+            cast_card(&mut s, counter);
+            let target = Target::StackSpell(crate::support::inspect::now(&s, colossus));
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(target));
+            }
+            crate::support::play::resolve_top(&mut s);
+            settle(&mut s);
+        } else {
+            move_card(&mut s, colossus, ZoneType::Graveyard);
+        }
+        s.assert_zone_size(0, ZoneType::Graveyard, 0);
+        let expected = if from == "library" {
+            library
+        } else {
+            library + 1
+        };
+        s.assert_zone_size(0, ZoneType::Library, expected);
+        let definition = s.game().state[crate::support::inspect::now(&s, colossus)].definition_id;
+        let events = s.drain_events();
+        assert!(
+            events.iter().any(|event| matches!(
+                event, GameEvent::CardRevealed { definition: shown, .. } if *shown == definition
+            )),
+            "{from}: the shuffled Colossus is revealed"
+        );
+    }
+}
+
+/// CR 616.1: with Rest in Peace in play the Colossus's owner orders the two
+/// replacements, so the card ends in exile or in the library, never the graveyard.
+#[test]
+fn blightsteel_colossus_and_rest_in_peace_follow_the_owners_chosen_order() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_replacement, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, player::ManaPayment},
+    };
+
+    let mut outcomes = Vec::new();
+    for pick in 0..2 {
+        let mut s = five_color_setup(&["Blightsteel Colossus", "Rest in Peace", "Counterspell"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let colossus = force_new_card_in_hand(&mut s, 0, "Blightsteel Colossus");
+        s.set_player_mana_pool(0, "12");
+        cast_card(&mut s, colossus);
+        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+        s.pass_priority();
+        cast_card(&mut s, counter);
+        let target = Target::StackSpell(crate::support::inspect::now(&s, colossus));
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(target));
+        }
+        resolve_top(&mut s);
+        choose_replacement(&mut s, pick);
+        crate::support::play::settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Graveyard, 0);
+        outcomes.push((
+            s.zone_size(0, ZoneType::Exile),
+            s.zone_size(0, ZoneType::Library),
+        ));
+    }
+    outcomes.sort();
+    assert_eq!(outcomes.len(), 2);
+    assert_ne!(
+        outcomes[0], outcomes[1],
+        "the two orders differ: {outcomes:?}"
+    );
+}
+
 /// Hero of Bladehold: each attack makes two tapped Soldiers that are
 /// attacking but were never declared as attackers, so only the battle cry
 /// trigger put on the stack after them can pump them.

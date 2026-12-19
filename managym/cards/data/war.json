@@ -179,6 +179,56 @@
     "text_box": "Draw X cards. If X is 10 or more, instead shuffle your graveyard into your library, draw X cards, untap up to five lands, and you have no maximum hand size for the rest of the game.\nExile Finale of Revelation."
   },
   {
+    "key": "war.jace_wielder_of_mysteries",
+    "scryfall_id": "6adb7d73-4482-4930-8497-cffd169b57e2",
+    "name": "Jace, Wielder of Mysteries",
+    "mana_cost": "{1}{U}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Jace"],
+    "loyalty": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "MillCards", "player": {"Target": {"players": "AnyPlayer"}}, "count": 2},
+          {"effect": "DrawCards", "count": 1}
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -8}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 7},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": {"Zone": "Library"}},
+              "op": "Eq",
+              "right": 0
+            },
+            "then": ["WinGame"]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+          "op": "Eq",
+          "right": 0
+        },
+        "effect": {"replace": "DrawInstead", "who": "You", "effects": ["WinGame"]}
+      }
+    ],
+    "text_box": "If you would draw a card while your library has no cards in it, you win the game instead.\n+1: Target player mills two cards. Draw a card.\n−8: Draw seven cards. Then if your library has no cards in it, you win the game."
+  },
+  {
     "key": "war.liliana_dreadhorde_general",
     "scryfall_id": "d75ebba8-34ca-47a0-bf13-8318ad73b343",
     "name": "Liliana, Dreadhorde General",
