@@ -2824,46 +2824,20 @@ If opposing effects keep generating mandatory retaliation, the event pipeline
 can draw the game before the current spell finishes resolving (CR 104.4b).
 [Anti-Venom](../managym/cards/data/spm.json) · [Nine Lives](../managym/cards/data/m21.json) · [Comeuppance](../managym/cards/data/c14.json)
 
-`ReplaceWithCounters` (`{"ReplaceWithCounters": "<counter_kind>"}`) substitutes
-a proposed damage event in place with a counter placement of that `CounterKind`
-on the damage recipient, attributed to the replacement's controller (CR 614.1a,
-614.6). Soul-Scar Mage replaces noncombat damage from your sources to opponents'
-creatures with `-1/-1` counters:
+[Soul-Scar Mage](../managym/cards/data/akh.json) uses
+`{"ReplaceWithCounters": "minus_one_minus_one"}` for noncombat damage your
+sources would deal to opposing creatures. The creature's controller orders
+damage replacements (CR 616.1). With Twinflame Tyrant, applying the Mage
+first turns Lightning Bolt into three counters. Applying the Tyrant first
+doubles the damage, so the Mage puts six counters on the creature.
 
-```jsonc
-// Soul-Scar Mage: "If a source you control would deal noncombat damage to
-// a creature an opponent controls, put that many -1/-1 counters on that
-// creature instead."
-{
-  "replace": "ModifyDamage",
-  "source": {"Matching": {"whose": {"controlled_by": "You"}}},
-  "recipient": {
-    "Matching": {
-      "whose": {"controlled_by": "Opponent"},
-      "permanents": {"card_type": "Creature"}
-    }
-  },
-  "kind": "Noncombat",
-  "transform": {"ReplaceWithCounters": "minus_one_minus_one"}
-}
-```
-
-With Soul-Scar Mage on the battlefield, casting Lightning Bolt at an opponent's
-creature puts three `-1/-1` counters on it instead of dealing 3 damage; if
-Twinflame Tyrant is also on the battlefield, the creature's controller orders
-the two replacements (CR 616.1) to receive either three or six `-1/-1`
-counters. Unlike `PreventAndAddCounters`, `ReplaceWithCounters` is a
-replacement effect rather than a prevention effect: it still applies when
-damage can't be prevented (CR 615.12), never triggers "when damage is
-prevented" abilities (CR 615.13), and leaves no original damage event (no
-`DamageDealt`, marked damage, excess damage, lifelink life gain, or deathtouch
-kill), even if the recipient can't have counters put on it (CR 614.6, 614.17c).
-Because substitution rewrites the pending event in place inside the same event
-batch (`ProposedEvent::CounterChange` with `replaced = true` for a permanent,
-or `ProposedEvent::PlayerCounterChange` for a player), counter modifiers such
-as Doubling Season apply before the batch commits (CR 614.16, 616.1f) and are
-skipped when placement is prohibited.
-[Soul-Scar Mage](../managym/cards/data/akh.json)
+The replacement's controller puts one counter of the specified kind on the
+recipient per point of remaining damage. Counter modifiers such as Doubling
+Season apply in the same batch before it commits (CR 614.16, 616.1f).
+Even if the recipient can't receive counters, the damage never happens
+(CR 614.6, 614.17c). It leaves no marked or excess damage and has no
+lifelink or deathtouch consequences. The Mage works even when damage can't
+be prevented and never triggers prevention abilities (CR 615.12–13).
 
 ### Skip replacements
 

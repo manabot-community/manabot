@@ -8029,7 +8029,7 @@ mod tests {
             card::Restriction,
             effect::{Affected, EffectDuration, Modification},
         };
-        for prohibited in [false, true] {
+        for (prohibited, expected) in [(false, 2), (true, 0)] {
             let (mut game, ogre) = game_with_ogre();
             let target = game.permanent_object(ogre).unwrap();
             let cat = game
@@ -8037,19 +8037,15 @@ mod tests {
                 .unwrap();
             let source = game.permanent_object(cat).unwrap();
             let kind = CounterKind::MinusOneMinusOne;
+            let modify_damage = |transform| ReplacementEffect::ModifyDamage {
+                source: DamageSource::any(),
+                recipient: DamageRecipient::This,
+                kind: DamageKind::Any,
+                transform,
+            };
             game.state[target].replacement_effects = vec![
-                ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(),
-                    recipient: DamageRecipient::This,
-                    kind: DamageKind::Any,
-                    transform: DamageTransform::ReplaceWithCounters(kind),
-                },
-                ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(),
-                    recipient: DamageRecipient::This,
-                    kind: DamageKind::Any,
-                    transform: DamageTransform::PreventAll,
-                },
+                modify_damage(DamageTransform::ReplaceWithCounters(kind)),
+                modify_damage(DamageTransform::PreventAll),
                 ReplacementEffect::ModifyCounters {
                     controlled_by: Actor::You,
                     effects_only: true,
@@ -8103,10 +8099,7 @@ mod tests {
             game.complete_immediate_batch(batch);
             let permanent = game.state.permanents[ogre].as_ref().unwrap();
             assert_eq!(permanent.damage, 0);
-            assert_eq!(
-                permanent.counter_count(kind),
-                if prohibited { 0 } else { 2 }
-            );
+            assert_eq!(permanent.counter_count(kind), expected);
             assert_eq!(game.state.players[1].life, 23);
             assert_eq!(
                 game.state
