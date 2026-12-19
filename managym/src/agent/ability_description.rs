@@ -1192,6 +1192,11 @@ fn attack_with_defender(
     use crate::state::ability::AttackedKind;
     match (attacked, attacked_kind) {
         (Actor::AnyPlayer, AttackedKind::Any) => attack,
+        (Actor::AnyPlayer, AttackedKind::Monarch) => format!("{attack} the monarch"),
+        (Actor::You, AttackedKind::Monarch) => format!("{attack} you while you're the monarch"),
+        (Actor::Opponent, AttackedKind::Monarch) => {
+            format!("{attack} an opponent who is the monarch")
+        }
         (who, AttackedKind::Player) => format!("{attack} {}", actor_noun(who)),
         (Actor::You, AttackedKind::PlayerOrPlaneswalker) => {
             format!("{attack} you or a planeswalker you control")
@@ -4339,7 +4344,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         }
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
         AddSpellEntryCounters { spell, kind, amount } => format!("{} enters with {} additional {} counters on it", selector_subject(triggering, spell), value_description(triggering, amount), counter_description(*kind)),
-        Connive { what } => format!("{} connives", selector_description(triggering, what)),
+        Connive { what, count } => {
+            let subject = selector_description(triggering, what);
+            match count {
+                EffectValue::Fixed(1) => format!("{subject} connives"),
+                _ => format!("{subject} connives {}", value_description(triggering, count)),
+            }
+        },
         ShareAbilities { among, keywords, protection, landwalk, duration } => {
             let mut shared = keywords.names().iter().map(|name| name.to_string()).collect::<Vec<_>>();
             if *protection {

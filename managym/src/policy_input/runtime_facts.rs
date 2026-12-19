@@ -74,6 +74,13 @@ pub(super) fn stack_object_programs(
             if let Some(keyword) = spent.cast_keyword() {
                 programs.push(fact(TextTerm::CastWith, program(&keyword)?));
             }
+            let paid = game.stack_compleated_payment(item);
+            if paid > 0 {
+                programs.push(fact(
+                    TextTerm::PhyrexianPaidWithLife,
+                    number(i32::from(paid)),
+                ));
+            }
             let units = spent.mana();
             if !units.is_empty()
                 && (reads.reads(HistoryReads::MANA_SPENT)

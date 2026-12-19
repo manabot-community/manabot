@@ -937,8 +937,10 @@ The rail flows from the past into the present:
   any cast-provenance badge when a spell was cast via a keyword alternative or
   special permission (such as `flashback`, `foretold`, `escape`, `warp`,
   `evoke`, `harmonize`, `beam me up`, `disturb`, `adventure`, `mayhem`,
-  `madness`, `dash`, `suspend`, `sneak`, or `prepare spell`), plus any spliced card names in
-  resolution order (for example, `spliced Through the Breach → Goryo's Vengeance`).
+  `madness`, `dash`, `suspend`, `sneak`, or `prepare spell`), any spliced card names in
+  resolution order (for example, `spliced Through the Breach → Goryo's Vengeance`),
+  and, for a Compleated spell with printed Phyrexian symbols paid with life, the
+  life-paid count (for example, `1 Phyrexian paid with life` or `2 Phyrexian paid with life`).
   An ability quotes its whole recorded text ("“Dragon Token — Whenever this
   attacks: add one {R}”", in its controller's words, with that controller
   beneath it; hover a cut-off row for all of it) and shows its source while

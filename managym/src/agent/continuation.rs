@@ -1448,6 +1448,7 @@ mod tests {
                 bid: None,
             },
             Decision::ChooseConniver {
+                count: 1,
                 player,
                 candidates: Vec::new(),
                 others: Vec::new(),

@@ -92,6 +92,7 @@ pub(super) const SOURCES: &[(&str, &str)] = &[
     ("mom", include_str!("mom.tsv")),
     ("mor", include_str!("mor.tsv")),
     ("mrd", include_str!("mrd.tsv")),
+    ("msc", include_str!("msc.tsv")),
     ("msh", include_str!("msh.tsv")),
     ("ncc", include_str!("ncc.tsv")),
     ("nec", include_str!("nec.tsv")),

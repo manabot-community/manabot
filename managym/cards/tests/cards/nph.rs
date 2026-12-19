@@ -42,6 +42,25 @@ fn triumph_of_the_hordes_pumps_and_grants_trample_and_infect_to_your_creatures()
     assert_eq!(s.game().characteristics(wurm).pt(), (6, 4));
 }
 
+fn check_life_receipt(s: &crate::support::game::Scenario, symbols: u8, expected: &str) {
+    let spent = &crate::support::inspect::top_spell(s).spent;
+    assert_eq!(spent.phyrexian_paid_with_life(), symbols);
+    assert_eq!(serde_json::to_string(spent).unwrap(), expected);
+}
+
+#[test]
+fn dismember_paid_with_life() {
+    let mut s = five_color_setup(&["Dismember", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    cast_owned(&mut s, "Dismember");
+    s.choose_target_named("Gray Ogre");
+    spend_colorless(&mut s);
+    crate::support::play::pay_rest(&mut s);
+    assert_eq!(s.life(0), 16);
+    check_life_receipt(&s, 0, r#"{"mana":[{"color":5}],"life":4}"#);
+}
+
 /// A Phyrexian symbol counts 1 toward mana value even when life pays for it.
 #[test]
 fn dismember_mana_value_is_three_when_life_pays_the_phyrexian_symbols() {
@@ -639,7 +658,24 @@ fn phyrexian_metamorph_pays_its_phyrexian_blue_with_two_life() {
     spend_colorless(&mut s);
     crate::support::play::pay_rest(&mut s);
     assert_eq!(s.life(0), 18);
-    assert_eq!(s.game().state.stack_objects.len(), 1);
+    check_life_receipt(
+        &s,
+        1,
+        r#"{"mana":[{"color":5},{"color":5},{"color":5}],"life":2,"phyrexian_paid_with_life":1}"#,
+    );
+
+    // Same mana and total life as the old receipt. Exact state must
+    // distinguish the symbol before the entry copy choice is made.
+    let paid = s.snapshot();
+    let Some(managym::state::stack_object::StackObject::Spell(spell)) =
+        s.game_mut().state.stack_objects.last_mut()
+    else {
+        panic!("expected Metamorph on the stack");
+    };
+    let mut legacy = spell.spent.without_mana();
+    legacy.record_mana(spell.spent.mana().iter().cloned());
+    spell.spent = legacy;
+    assert_ne!(paid.state_digest(), s.snapshot().state_digest());
 }
 
 /// Cranial Insertion 4324#q5 (CR 712.14): a Phyrexian Metamorph copying

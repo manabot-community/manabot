@@ -1419,12 +1419,14 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   leave those counts intact. Both Delney scopes require `"card_type": "Creature"`
   because noncreatures have no power (CR 208.3).
 - Delayed triggers (`Effect::CreateDelayedTrigger`) reuse `TriggerCondition`
-  through `DelayedEvent::Whenever` for step, cast, death, mana-tap, and damage
-  events. A damage condition with `source: Remembered` matches the exact
-  captured appearance, including a source that left after dealing damage.
-  Use `"Dies"` for exact-object death watchers such as Searing Blood.
-  Cityscape Leveler's unearth watches the next end step and exiles the captured
-  object. [Cityscape Leveler definition](../managym/cards/data/bro.json)
+  through `DelayedEvent::Whenever`. For permanent events, `"subject": "Remembered"`
+  matches the exact appearances (`ObjectId`s) captured by `remember`. A card
+  that leaves and returns has a new identity (CR 400.7). Printed triggers
+  have no captures. Damage conditions can match a remembered source or
+  recipient even if it left as damage was dealt. Use `"Dies"` for exact-object death
+  watchers such as Searing Blood. Cityscape Leveler's unearth watches the next
+  end step and exiles the captured object.
+  [Cityscape Leveler definition](../managym/cards/data/bro.json)
 
   ```json
   {
@@ -1863,6 +1865,10 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   // not for Forecasting Fortune Teller or Academy Manufactor replacing a Food.
   {"when": "Performs", "who": "You", "any_of": ["Investigate"]}
   ```
+- Write plain connive as `{"effect": "Connive", "what": "This"}`. The default
+  count of one is omitted on serialization. For connive N, supply an
+  `EffectValue` as `count`. [Raffine, Scheming Seer](../managym/cards/data/snc.json)
+  counts attacking creatures when the trigger resolves.
 - The engine registers each card, back face and token as one
   `ObjectDefinition`, the row a `CardDefId` names: its identity, its
   `PrintedCharacteristics` and whether it is a token. Token status is not a
@@ -2095,6 +2101,11 @@ Three discard verbs cover hand-to-graveyard discards:
 
 All three bind their committed discards to `ObjectSelector::CardsThisWay`
 (including cards redirected by a graveyard replacement) and never write `Moved`.
+Cards discarded into a public zone (such as exile) keep their characteristics;
+cards put into a hidden zone without being revealed (such as a library) have
+undefined characteristics and do not match predicates through
+`Condition::CardsThisWayMatch`, `SelectCards`, or `ObjectSelector::Matching`
+(CR 701.9c).
 Because `SelectCards` skips `effects` when nothing is selected, optional
 follow-ups sit directly after `DiscardCards` without an `If(Condition::Moved)`
 wrapper, and counted follow-ups read `CardsThisWay`:
@@ -3188,6 +3199,16 @@ An opponent who already holds the crown must become monarch again. When that
 happens, each object still in that exile returns immediately under its owner’s
 control, without using the stack (CR 610.3). Entry choices can pause resolution.
 
+Attack triggers with `"attacked_kind": "Monarch"` check who holds the crown
+as attackers are declared (CR 508.3a, 726.1). The defender must also match
+`attacked`. Attacks on a planeswalker or battle and creatures entering
+attacking do not qualify (CR 506.3b, 310.8, 508.4). A later change of monarch
+does not undo the trigger (CR 603.2).
+
+[Okoye, Mighty and Adored](../managym/cards/data/msc.json) combines this
+filter with `"subject": "Remembered"` so only the creature targeted at the
+beginning of combat can earn double strike and trample that turn.
+
 Both viewers see `Player.monarch` across forks, replay and sampled worlds.
 Observation JSON and Experience v1 omit false values, and older captures
 default to false. Games without a monarch keep their existing state digests.
@@ -4031,6 +4052,41 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
   these pips. Generic requirements keep their numbered notation.
   Two-color hybrid Phyrexian symbols (`{G/W/P}`, etc.) and colored cost
   reductions over Phyrexian pips are not modeled.
+
+#### Compleated
+
+Add `"compleated"` to the planeswalker's `keywords` as in
+[Nissa, Ascended Animist](../managym/cards/data/one.json). For spells with Compleated or an
+`EntersAsCopy` replacement,
+`PaymentReceipt.phyrexian_paid_with_life` counts printed Phyrexian symbols
+paid with life (CR 107.4f, 702.150a). Other life costs and substitutions
+through `PayLifeForMana` contribute nothing. Stack copies and planeswalkers
+that enter without being cast start with full loyalty (CR 707.10).
+
+After base loyalty applies, Compleated makes the planeswalker enter with
+two fewer counters per symbol. The controller orders this `ModifyCounters` replacement
+with Doubling Season through `Decision::OrderReplacement` (CR 306.5b, 614.15,
+616.1e–g). Nissa's mana value stays 7 in every zone. Both payment modes give
+the same starting loyalty. At zero, only Doubling Season applies and there
+is no order prompt.
+
+| `{G/P}` paid with life | No Doubling Season | Compleated first | Doubling Season first |
+| ---: | ---: | ---: | ---: |
+| 0 | 7 | 14 | 14 |
+| 1 | 5 | 10 | 12 |
+| 2 | 3 | 6 | 10 |
+
+Applied Geometry can make a Fractal creature copy of Nissa. Keep the token
+under the legend rule. Phyrexian Metamorph copying that token enters with
+5 loyalty if its `{U/P}` was paid with life or 7 if paid with blue mana.
+Check loyalty at the next legend choice. The six +1/+1 counters stay on
+the token, so the 0/0 Metamorph dies when state-based actions apply.
+
+The copy choice happens after casting. A life-paid Metamorph therefore
+changes the exact state digest wherever its receipt is retained, even if
+it eventually copies something else. Only spells with Compleated on the
+stack show the count publicly. Zero counts stay omitted, preserving the
+receipt and digest for mana-paid copies and unrelated spells like Dismember.
 
 ### Maximum hand size
 
@@ -5403,7 +5459,9 @@ program (main effects followed by each spliced card's effects with independent
 target clauses) in both `card_frames` layouts, hides uncommitted splice picks
 from the opponent until simultaneous reveal, and exposes spliced card names in
 resolution order on `StackObject.spliced_cards` (omitted when empty;
-`description` stays absent on spells). Stack objects carry source power when their instructions
+`description` stays absent on spells). For [Compleated](#compleated) spells, both seats
+see nonzero `phyrexian_paid_with_life` counts in policy facts, text observations
+and Academy. Stack objects carry source power when their instructions
 read it, including last known power after a sacrifice. Activated abilities
 carry the paid amount when their effects read it.
 When the source has left the battlefield, its stacked activation carries any
@@ -5593,18 +5651,33 @@ before a damage doubler applies. Lifelink uses the damage actually dealt by
 each source. Angels of Vitality replace that source's gain before the damage
 batch commits.
 
-Permanents instructed to connive together finish one at a time (CR 701.50c).
+`Effect::Connive { what, count }` evaluates N once as the instruction resolves
+(CR 608.2h). For N ≤ 0, there is no event to replace or trigger on
+([CR 701.50e](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
+Otherwise the creature’s controller draws N cards, discards N cards together
+(or their entire hand if smaller), then puts one batch of +1/+1 counters on
+the creature, one per nonland discarded this way (CR 701.50a, d). Public
+discards to exile count. Unrevealed discards to hidden zones have undefined
+characteristics (CR 701.9c). Even if Eruth replaces every draw, the controller
+still discards from their existing hand. The creature connives once even if
+nothing was drawn or discarded (CR 701.50f).
+
+Permanents instructed to connive together use the same N and finish one at a
+time (CR 701.50c).
 The first player in turn order, starting with the active player, who controls
 a remaining permanent chooses which one connives next. If it has left the
-battlefield, use its last controller and never put its counter on a new
-appearance. Draw replacements and discard choices finish before the next
-permanent connives. No one receives priority in between.
+battlefield, use its last controller and never put its counters on a new
+appearance (CR 701.50b, 400.7). Draw replacements, simultaneous discard choices
+and counter placement finish before the next permanent connives. No one
+receives priority in between.
 
 `ReplacementEffect::ConniveInstead` checks the conniver's owner, its current
 or last controller, and the card predicate. Its effects run under the
-replacement source's controller with the conniver remembered. Leader,
-Super-Genius makes you draw before your creature connives. The same replacement
-can apply only once to that event (CR 614.5). [Leader, Super-Genius](../managym/cards/data/msh.json)
+replacement source's controller with the conniver remembered.
+[Leader, Super-Genius](../managym/cards/data/msh.json) runs its authored draw
+and plain connive effects when it replaces a connive event. The same replacement
+can apply only once to that event (CR 614.5). In the policy graph, connive
+replacement and multi-conniver selection prompts omit `count` only for N = 1.
 
 At a damage or counter replacement choice, the graph points the prompt at the
 recipient. It shows the proposed amount and the source the chooser can see.

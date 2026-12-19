@@ -583,6 +583,7 @@ pub(crate) enum ProposedEvent {
     /// binding runs the draw, discard and counter when nothing replaced it.
     /// `controller` is the creature's controller, or its last known one.
     Connive {
+        count: i32,
         conniver: ObjectId,
         controller: PlayerId,
     },
@@ -780,11 +781,19 @@ impl serde::Serialize for ProposedEvent {
                 variant.end()
             }
             Self::Connive {
+                count,
                 conniver,
                 controller,
             } => {
-                let mut variant =
-                    serializer.serialize_struct_variant("ProposedEvent", 9, "Connive", 2)?;
+                let mut variant = serializer.serialize_struct_variant(
+                    "ProposedEvent",
+                    9,
+                    "Connive",
+                    if *count == 1 { 2 } else { 3 },
+                )?;
+                if *count != 1 {
+                    variant.serialize_field("count", count)?;
+                }
                 variant.serialize_field("conniver", &RecordedExact(&Some(*conniver)))?;
                 variant.serialize_field("controller", controller)?;
                 variant.end()
@@ -1223,7 +1232,13 @@ impl ReplacementCandidate {
                 multiplier,
                 additional,
                 ..
-            } => format!("Place {multiplier} times the counters, plus {additional}"),
+            } => {
+                if *multiplier == 1 && *additional < 0 {
+                    format!("Place {} fewer counters", additional.unsigned_abs())
+                } else {
+                    format!("Place {multiplier} times the counters, plus {additional}")
+                }
+            }
             ReplacementEffect::AsEntersChoose { kind, .. } => {
                 format!(
                     "{} as this enters",
@@ -4933,7 +4948,7 @@ impl Game {
             ProposedEvent::Draw { player, .. } => self.draw_replacements(*player).collect(),
             ProposedEvent::Connive {
                 conniver,
-                controller,
+                controller, ..
             } => self
                 .matching_replacements(None, |source, source_controller, effect| {
                     matches!(effect, ReplacementEffect::ConniveInstead {
@@ -5375,17 +5390,16 @@ impl Game {
                 .iter()
                 .filter_map(StaticAbility::entry_counters)
                 .map(|(kind, n)| (kind, Some(i32::from(n))));
-            for (offset, (kind, count)) in
-                [(CounterKind::Loyalty, loyalty), (CounterKind::Lore, lore)]
-                    .into_iter()
-                    .chain(keyword_counters)
-                    .enumerate()
+            let mut next_offset = 0;
+            for (kind, count) in [(CounterKind::Loyalty, loyalty), (CounterKind::Lore, lore)]
+                .into_iter()
+                .chain(keyword_counters)
             {
                 if let Some(count) = count {
                     entries.push(ReplacementCandidate::rule(
                         object,
                         &face.replacement_effects,
-                        offset,
+                        next_offset,
                         ReplacementEffect::EntersWithCounters {
                             tapped_if: None,
                             on: EntryScope::This,
@@ -5396,6 +5410,35 @@ impl Game {
                                 EffectValue::Fixed(count)
                             },
                             condition: None,
+                        },
+                    ));
+                }
+                next_offset += 1;
+            }
+            // CR 702.150a, 616.1g: once loyalty would be placed, the
+            // controller orders Compleated with other counter modifiers.
+            if entry.counters.get(CounterKind::Loyalty) > 0
+                && face.keywords.has(Keyword::Compleated)
+            {
+                use crate::state::ability::Actor;
+                let paid = entry
+                    .spell
+                    .as_ref()
+                    .and_then(|spell| spell.payment.as_ref())
+                    .map_or(0, |receipt| i32::from(receipt.phyrexian_paid_with_life()));
+                if paid > 0 {
+                    entries.push(ReplacementCandidate::rule(
+                        object,
+                        &face.replacement_effects,
+                        next_offset,
+                        ReplacementEffect::ModifyCounters {
+                            controlled_by: Actor::You,
+                            effects_only: false,
+                            kind: Some(CounterKind::Loyalty),
+                            predicate: CardPredicate::default(),
+                            multiplier: 1,
+                            additional: -2 * paid,
+                            who: Actor::AnyPlayer,
                         },
                     ));
                 }
@@ -8838,6 +8881,7 @@ mod tests {
             .unwrap();
         let source = game.permanent_object(watcher).unwrap();
         let connive = ProposedEvent::Connive {
+            count: 1,
             conniver: target,
             controller,
         };

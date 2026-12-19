@@ -2312,6 +2312,20 @@ impl Game {
         })
     }
 
+    pub(super) fn card_this_way_matches(
+        &self,
+        frame: &EffectFrame,
+        object: ObjectId,
+        predicate: &CardPredicate,
+        asker: Asker<'_>,
+    ) -> bool {
+        // An unrevealed discard to a hidden zone has no known characteristics (CR 701.9c).
+        if frame.hidden_this_way.contains(&object) {
+            return *predicate == CardPredicate::default();
+        }
+        self.recorded_object_matches_predicate(object, predicate, asker)
+    }
+
     /// A recorded event can still ask what its departed card was. Read the
     /// retained base and LKI independently of the object's later appearances.
     pub(super) fn recorded_object_matches_predicate(
@@ -3447,8 +3461,7 @@ impl Game {
                 frame
                     .this_way
                     .iter()
-                    .filter(|object| !frame.hidden_this_way.contains(object))
-                    .any(|object| self.recorded_object_matches_predicate(*object, predicate, asker))
+                    .any(|object| self.card_this_way_matches(frame,*object,predicate,asker))
             }),
             Condition::AttachedTo {
                 attachment,
