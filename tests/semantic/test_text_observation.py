@@ -173,6 +173,13 @@ def _advance_quietly(
     raise AssertionError("the awaited decision was never offered")
 
 
+def test_ursine_monstrosity_names_the_required_defender() -> None:
+    env = priority_root((), ("Ursine Monstrosity",), opponent=("Ajani Resolute",))
+    defender = "b" if env.current_agent_index() == 0 else "a"
+    decision = _advance_quietly(env, lambda d: "AttackRequirement" in d.capture_json)
+    assert f"attacks {defender} if able" in decision.text
+
+
 def test_summon_fenrir_counter_effect_names_the_creature_spell() -> None:
     env = priority_root(
         ("Summon: Fenrir", "Gray Ogre"), ("Forest",) * 5 + ("Mountain",) * 3

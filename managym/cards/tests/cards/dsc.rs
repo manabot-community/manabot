@@ -445,3 +445,309 @@ fn metamorphosis_fanatic_tutoring_is_not_a_draw() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     draw_fanatic(&mut s);
 }
+
+mod ursine_monstrosity {
+    use super::*;
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters, shorten_library, until_end_of_turn},
+        inspect::pt_modifications,
+        play::{attack_requirements, command, pay_rest},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::decision_group::{DecisionChoice, DecisionSpec, PlannedAttack},
+        state::{
+            card::{CardType, Restriction, StaticAbility, StaticRestriction, StaticScope},
+            effect::Modification,
+            game_object::{AttackTarget, PermanentId},
+            predicate::CardPredicate,
+        },
+    };
+
+    const BEAR: &str = "Ursine Monstrosity";
+    const WALKER: &str = "Ajani Resolute";
+    const TAX: &str = "Dáin, Lord of the Iron Hills";
+    const PLAYER: Option<AttackTarget> = Some(AttackTarget::Player(PlayerId(1)));
+
+    fn setup() -> (Scenario, PermanentId) {
+        let mut s = five_color_unfunded_setup(&[
+            BEAR,
+            WALKER,
+            TAX,
+            "Gray Ogre",
+            "Ancient Cellarspawn",
+            "Relentless Assault",
+        ]);
+        s.game_mut().skip_trivial = false;
+        let bear = s.force_permanent_on_battlefield(0, BEAR);
+        clear_summoning_sickness(&mut s, bear);
+        (s, bear)
+    }
+
+    fn walker(s: &mut Scenario) -> Option<AttackTarget> {
+        let id = s.force_permanent_on_battlefield(1, WALKER);
+        set_counters(s, id, CounterKind::Loyalty, 3);
+        Some(AttackTarget::Permanent(card_of(s, id)))
+    }
+
+    fn tax(s: &mut Scenario) {
+        s.force_permanent_on_battlefield(1, TAX);
+        s.game_mut().state.players[1].enduring_story = true;
+    }
+
+    fn offers(s: &Scenario) -> Vec<Option<AttackTarget>> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::DeclareAttacker { attack, .. } => Some(*attack),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn mill_locks_types_and_only_the_bear_must_attack_the_player() {
+        let (mut s, bear) = setup();
+        let ajani = walker(&mut s);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let battle = plant_in_graveyard(&mut s, 0, "Island");
+        // The catalog has no Siege yet.
+        s.game_mut().state[battle].types.types = [CardType::Battle].into();
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Ancient Cellarspawn"])[0];
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Graveyard));
+        assert_eq!(pt_modifications(&s, bear), (3, 3));
+        for keyword in [Keyword::Indestructible, Keyword::Trample] {
+            assert!(keywords(&s, bear).has(keyword));
+        }
+        move_card(&mut s, battle, ZoneType::Exile);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let d = s.game().decision(Some(PlayerId(0))).unwrap();
+        let DecisionSpec::DeclareAttackers { declarable, .. } = d.spec else {
+            panic!("expected attackers")
+        };
+        let [first, second] = declarable.as_slice() else {
+            panic!("expected bear and ogre")
+        };
+        let (forced, free) = if first.label.contains(BEAR) {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        assert!(
+            forced.label.contains(BEAR) && forced.must_attack && forced.can_attack.is_empty(),
+            "{declarable:?}"
+        );
+        assert!(!free.must_attack);
+        let [defender] = free.can_attack.as_slice() else {
+            panic!("expected Ajani")
+        };
+        for attackers in [
+            vec![],
+            vec![PlannedAttack {
+                creature: forced.item,
+                defender: Some(*defender),
+            }],
+        ] {
+            let invalid = DecisionChoice::DeclareAttackers { attackers };
+            assert!(s.game_mut().submit(Some(&d.address), &invalid).is_err());
+        }
+        for _ in 0..2 {
+            let Action::DeclareAttacker { permanent, .. } = s.action_space().actions[0] else {
+                panic!("expected attack offer")
+            };
+            if permanent == ogre {
+                assert_eq!(offers(&s), [PLAYER, None, ajani]);
+                s.decline_attack();
+                continue;
+            }
+            assert_eq!(permanent, bear);
+            assert_eq!(offers(&s), [PLAYER]);
+            let before = s.snapshot();
+            let (_, attack) = command(&mut s, |a| {
+                matches!(a, Action::DeclareAttacker { attack: PLAYER, .. })
+            });
+            let after = s.snapshot();
+            s.restore(&before);
+            s.game_mut().execute_semantic_command(&attack).unwrap();
+            assert_eq!(s.snapshot().state_digest(), after.state_digest());
+        }
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(s.life(1), 14);
+        assert_eq!(pt_modifications(&s, bear), (3, 3));
+        assert!(keywords(&s, bear).has(Keyword::Indestructible));
+        assert!(!s
+            .game()
+            .effects_on(bear)
+            .any(|e| matches!(e.modification, Modification::AttackRequirement(_))));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(pt_modifications(&s, bear), (0, 0));
+        assert!(!keywords(&s, bear).has(Keyword::Indestructible));
+    }
+
+    #[test]
+    fn empty_library_still_chooses_and_pumps() {
+        let (mut s, bear) = setup();
+        walker(&mut s);
+        plant_in_graveyard(&mut s, 0, "Forest");
+        shorten_library(&mut s, 0, 0);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(offers(&s), [PLAYER]);
+        assert_eq!(pt_modifications(&s, bear), (1, 1));
+        assert!(keywords(&s, bear).has(Keyword::Indestructible));
+    }
+
+    #[test]
+    fn barred_player_leaves_walker_and_decline() {
+        let (mut s, _) = setup();
+        let ajani = walker(&mut s);
+        let source = s.force_permanent_on_battlefield(1, "Forest");
+        until_end_of_turn(
+            &mut s,
+            source,
+            Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+                any_zone: false,
+                scope: StaticScope::matching(Default::default(), CardPredicate::creature(), false),
+                kind: Restriction::CantAttackYou,
+                unless: None,
+            }))),
+        );
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(offers(&s), [ajani, None]);
+    }
+
+    #[test]
+    fn tax_is_optional_even_when_payable_and_other_requirements_still_count() {
+        for payable in [false, true] {
+            for other in [
+                None,
+                Some(Modification::Restriction(Restriction::AttacksEachCombat)),
+                Some(Modification::EachCreatureAttacksAndAvoidsController),
+            ] {
+                let (mut s, bear) = setup();
+                let ajani = walker(&mut s);
+                tax(&mut s);
+                if payable {
+                    s.force_permanent_on_battlefield(0, "Forest");
+                }
+                let must_attack = other.is_some();
+                if let Some(Modification::EachCreatureAttacksAndAvoidsController) = other {
+                    crate::support::game::player_effect(
+                        &mut s,
+                        0,
+                        Modification::EachCreatureAttacksAndAvoidsController,
+                        managym::state::effect::EffectDuration::EndOfTurn,
+                    );
+                } else if let Some(rule) = other {
+                    until_end_of_turn(&mut s, bear, rule);
+                }
+                s.advance_to_active_step(0, StepKind::DeclareAttackers);
+                let choices = offers(&s);
+                assert!(choices.contains(&ajani));
+                assert_eq!(choices.contains(&PLAYER), payable);
+                assert_eq!(choices.contains(&None), !must_attack);
+                if !must_attack {
+                    s.decline_attack();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cannot_attack_alone_requires_a_partner_only_for_a_free_attack() {
+        for taxed in [false, true] {
+            for partner in [false, true] {
+                let (mut s, bear) = setup();
+                walker(&mut s);
+                until_end_of_turn(
+                    &mut s,
+                    bear,
+                    Modification::Restriction(Restriction::CantAttackAlone),
+                );
+                if taxed {
+                    tax(&mut s);
+                }
+                if partner {
+                    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                    clear_summoning_sickness(&mut s, ogre);
+                }
+                s.advance_to_active_step(0, StepKind::DeclareAttackers);
+                let (forced, optional) = attack_requirements(&mut s);
+                assert_eq!(forced.len(), if partner && !taxed { 2 } else { 0 });
+                assert_eq!(optional.contains(&bear), partner && taxed);
+            }
+        }
+    }
+
+    #[test]
+    fn unable_creatures_still_mill_and_gain_indestructible() {
+        let (mut s, bear) = setup();
+        let sick = s.force_permanent_on_battlefield(0, BEAR);
+        let tapped = s.force_permanent_on_battlefield(0, BEAR);
+        clear_summoning_sickness(&mut s, tapped);
+        s.game_mut().state.permanents[tapped]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        until_end_of_turn(
+            &mut s,
+            bear,
+            Modification::Restriction(Restriction::CantAttack),
+        );
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let before = s.zone_size(0, ZoneType::Library);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(s.zone_size(0, ZoneType::Library), before - 3);
+        for id in [bear, sick, tapped] {
+            assert!(keywords(&s, id).has(Keyword::Indestructible));
+        }
+        assert_eq!(attack_requirements(&mut s), (vec![], vec![ogre]));
+    }
+
+    #[test]
+    fn removing_source_in_response_keeps_mill_but_leaves_no_requirement() {
+        let (mut s, bear) = setup();
+        let top = pin_top(&mut s, &["Forest"])[0];
+        let source = card_of(&s, bear);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        move_card(&mut s, source, ZoneType::Exile);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Graveyard));
+        assert!(!s.game().state.effects.has_attack_requirement());
+    }
+
+    #[test]
+    fn extra_combat_needs_a_fresh_trigger() {
+        for loses_abilities in [true, false] {
+            let (mut s, bear) = setup();
+            walker(&mut s);
+            let assault = force_new_card_in_hand(&mut s, 0, "Relentless Assault");
+            pin_top(&mut s, &["Forest", "Island"]);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            assert_eq!(offers(&s), [PLAYER]);
+            s.declare_attack();
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            if loses_abilities {
+                until_end_of_turn(&mut s, bear, Modification::LoseAllAbilities);
+            }
+            s.set_player_mana_pool(0, "2RR");
+            cast_card(&mut s, assault);
+            pay_rest(&mut s);
+            settle(&mut s);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            if loses_abilities {
+                assert!(offers(&s).contains(&None));
+                assert_eq!(pt_modifications(&s, bear), (1, 1));
+            } else {
+                assert_eq!(offers(&s), [PLAYER]);
+                // The second trigger counts lands and the resolved sorcery.
+                assert_eq!(pt_modifications(&s, bear), (3, 3));
+            }
+        }
+    }
+}

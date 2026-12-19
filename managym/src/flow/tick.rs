@@ -788,7 +788,7 @@ impl Game {
             true
         };
         let obligation = self.attack_obligation(attacker);
-        let must_attack = obligation == AttackObligation::MustAttack;
+        let must_attack = obligation.must_attack();
         let can_decline = !must_attack && can_finish(None);
         let suppress_attack = obligation == AttackObligation::CantAttack
             || (can_decline && self.declined_interchangeable_attacker(attacker));
@@ -802,7 +802,9 @@ impl Game {
         } else {
             let can_exert = self.any_can_exert_as_attacks(std::iter::once(attacker));
             let mut targets = self.declaration_targets(active).filter(|&target| {
-                self.attack_affordable(attacker, target) && can_finish(Some(target))
+                obligation.allows_target(target)
+                    && self.attack_affordable(attacker, target)
+                    && can_finish(Some(target))
             });
             targets
                 .next()

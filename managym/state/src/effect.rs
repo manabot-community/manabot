@@ -66,6 +66,23 @@ pub enum EnchantCreature {
     Exact(#[serde(serialize_with = "super::game_object::exact")] Option<ObjectId>),
 }
 
+/// CR 508.1d. Resolution locks the defender to its exact identity.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum RequiredDefender {
+    Player(crate::ability::PlayerSelector),
+    #[author(runtime)]
+    Exact(crate::game_object::AttackTarget),
+}
+
 /// What a continuous effect changes. `N` is the type of its P/T amounts:
 /// `EffectValue` for a static ability (read in its layer, CR 613.4) or a
 /// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
@@ -343,9 +360,20 @@ pub enum Modification<N = i32> {
     SpendAnyColorToActivate(Box<crate::predicate::CardPredicate>),
     /// CR 305.2: no limit on the number of lands played on your turn.
     UnlimitedLandPlays,
+    AttackRequirement(Box<RequiredDefender>),
 }
 
 impl<N> Modification<N> {
+    pub fn required_defender(&self) -> Option<crate::game_object::AttackTarget> {
+        let Self::AttackRequirement(defender) = self else {
+            return None;
+        };
+        match defender.as_ref() {
+            RequiredDefender::Exact(target) => Some(*target),
+            RequiredDefender::Player(_) => None,
+        }
+    }
+
     pub fn grants_mana_ability(&self) -> bool {
         match self {
             Self::GrantActivated(ability) => ability.is_mana_ability(),
@@ -399,6 +427,7 @@ impl<N> Modification<N> {
             | Self::DamageCantBePrevented(_)
             | Self::SourcesDamageCantBePrevented { .. }
             | Self::NothingCanBeCountered
+            | Self::AttackRequirement(_)
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::AdditionalLandPlay
             | Self::UnlimitedLandPlays
@@ -497,6 +526,7 @@ impl<N> Modification<N> {
             | Self::DamageCantBePrevented(_)
             | Self::SourcesDamageCantBePrevented { .. }
             | Self::NothingCanBeCountered
+            | Self::AttackRequirement(_)
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::AdditionalLandPlay
             | Self::UnlimitedLandPlays
@@ -612,6 +642,7 @@ impl<N> Modification<N> {
             Self::TriggersAdditionalTime => Modification::TriggersAdditionalTime,
             Self::NoManaCost => Modification::NoManaCost,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
+            Self::AttackRequirement(defender) => Modification::AttackRequirement(defender.clone()),
             Self::SetEnchant(enchant) => Modification::SetEnchant(enchant.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
@@ -1333,6 +1364,7 @@ struct EffectRecordsInner {
     spell_cost_bits: u8,
     has_additional_trigger: bool,
     has_copy: bool,
+    has_attack_requirement: bool,
     has_card_ability: bool,
     has_replacement: bool,
     /// A prevention shield watches one exact damage source (CR 615.12).
@@ -1367,6 +1399,7 @@ impl EffectRecordsInner {
         }
         match record.modification {
             Modification::TriggersAdditionalTime => self.has_additional_trigger = true,
+            Modification::AttackRequirement(_) => self.has_attack_requirement = true,
             Modification::Copy(_) => self.has_copy = true,
             Modification::GrantActivated(ref ability)
                 if ability.zone != ActivationZone::Battlefield =>
@@ -1488,6 +1521,13 @@ impl EffectRecords {
         self.inner
             .as_deref()
             .is_some_and(|inner| inner.has_card_ability)
+    }
+
+    #[inline]
+    pub fn has_attack_requirement(&self) -> bool {
+        self.inner
+            .as_deref()
+            .is_some_and(|inner| inner.has_attack_requirement)
     }
 
     /// Activated abilities granted to this card that function outside the

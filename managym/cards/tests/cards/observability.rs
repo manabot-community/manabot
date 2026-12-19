@@ -292,6 +292,11 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::SetBasicLandType("Swamp".into())),
         permanent(Modification::SetChosenBasicLandType),
         permanent(Modification::AddColors([Color::Blue].into_iter().collect())),
+        permanent(Modification::AttackRequirement(Box::new(
+            managym::state::effect::RequiredDefender::Player(
+                managym::state::ability::PlayerSelector::ChosenPlayer,
+            ),
+        ))),
         permanent(Modification::SetEnchant(Box::new(
             managym::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
         ))),
@@ -1317,6 +1322,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::EachPlayerMay { effects: draw() },
         Effect::ChooseValue {
+            random: false,
             kind: managym::state::card::ValueChoiceKind::CreatureType,
             effects: draw(),
         },

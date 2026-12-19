@@ -3030,6 +3030,7 @@ the player affected by the damage-doubling or skip record.
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
+| Attack-specific-defender requirement (CR 508.1d) | — | `{"AttackRequirement": {"Player": <selector>}}` (`Modification::AttackRequirement`; [Attack requirements](#attack-requirements)) |
 | Permanent or source restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ..., "any_zone": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
 | Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (`StaticAbility::BlockRestriction`) | `Modification::BlockRestriction(restriction)` |
 | Creature rule (defender, damage stat, crew/saddle/station) | `{"static": "CreatureRule", "scope": ..., "rule": ..., "condition": ...}` (`StaticAbility::CreatureRule`) | `Modification::CreatureRule(rule)` on a player |
@@ -4421,6 +4422,48 @@ points the entry prompt at the token about to enter, shows whether it enters
 tapped, and links each attack offer to its defending player or permanent.
 After entry, the token's attack link points to the chosen defender.
 
+### Attack requirements
+
+Use `AttackRequirement` to require an attack on a specific player (CR 508.1d).
+[Ursine Monstrosity](../managym/cards/data/dsc.json) chooses that player at
+random each combat.
+
+```json
+{
+  "effect": "ChooseValue",
+  "kind": "Opponent",
+  "random": true,
+  "effects": [{
+    "effect": "ApplyContinuous",
+    "affected": "This",
+    "modification": {"AttackRequirement": {"Player": "ChosenPlayer"}},
+    "duration": "EndOfCombat"
+  }]
+}
+```
+
+With `random: true`, `ChooseValue` samples its ordinary choices without a
+prompt. It draws once from the game RNG only when multiple choices exist.
+`ChosenPlayer` reads the enclosing choice first, then the source's as-enters
+choice. At resolution, `ApplyContinuous` records the exact defender for each
+live affected creature if a player resolves (CR 608.2h). `EndOfCombat` expires
+before any extra combat.
+
+A legal, untaxed attack on the required player also satisfies
+`AttacksEachCombat`. Attacking their planeswalker cannot substitute for it.
+If `CantAttackYou` bars that player or `AttackTax` makes the attack optional,
+the creature may stay home unless another requirement applies. For example,
+an untaxed planeswalker can still make `AttacksEachCombat` binding (CR 506.3).
+The controller can always decline to pay an attack cost.
+
+`CantAttackAlone` can force the only available partner to join a required
+attack. The partner keeps its own defender requirement.
+
+Observations and `shared_effects` use `ChosenPlayer` in the program and the
+player's public name in the description. Academy shows one `Must attack`
+badge. In both policy layouts, the effect node links to the creature via
+`Affects` and the defender via `Attacks`.
+
 ### Blocking restrictions
 
 Unconditional blocking rules use `Restriction`, while predicate-filtered
@@ -5470,9 +5513,11 @@ disclose that inventory on its own.
 
 Effects hold text for abilities, continuous rules (including
 `NextCreatureCastFlash`, `CantActivatePowerUp`, `CastOnlyFromHand`,
-`GraveyardInstead` replacements, and continuous `MinBlockers`),
+`GraveyardInstead` replacements, continuous `MinBlockers`, and
+`AttackRequirement`),
 and resolving instructions, linked to their subject permanent or player by
-`Affects` edges. The turn node holds the game clock (turn, phase, step, step
+`Affects` edges (and to their required defender by an `Attacks` edge for
+`AttackRequirement`). The turn node holds the game clock (turn, phase, step, step
 after passes, and remaining count) and carries the active `day_night` program
 (`DayNight::Day` or `DayNight::Night`) when day or night is set. Encoding
 runtime facts as sparse node programs and standing edges leaves both the
