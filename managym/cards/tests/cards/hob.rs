@@ -5880,6 +5880,7 @@ mod attack_tax {
             s,
             elves,
             Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+                any_zone: false,
                 kind: Restriction::AttacksEachCombat,
                 scope: StaticScope::This,
                 unless: None,

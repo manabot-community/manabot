@@ -261,6 +261,7 @@ impl BoardArithmeticProfile {
             | CastOnlyIf(_)
             | Foretell(_)
             | Madness(_)
+            | Miracle(_)
             | Companion(_)
             | Plot(_)
             | Morph(_)

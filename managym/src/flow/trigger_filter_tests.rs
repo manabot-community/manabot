@@ -833,7 +833,10 @@ fn coarse_filter_admits_cast_graveyard_and_state_triggers() {
     };
     assert!(condition_event_kinds(&graveyard).contains(upkeep.kind()));
     game.state[buried].abilities = vec![ability(graveyard)];
+    game.graveyard_event_kinds(|_, _| true);
+    assert!(game.state.graveyard_triggers_absent());
     let buried = game.move_object(buried, ZoneType::Graveyard);
+    assert!(!game.state.graveyard_triggers_absent());
     game.graveyard_triggers(&upkeep, &[], &mut None);
     assert_eq!(game.state.pending_triggers.len(), 2);
 

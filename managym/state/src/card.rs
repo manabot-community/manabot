@@ -992,6 +992,10 @@ pub struct StaticTriggeredGrant {
 pub struct StaticRestriction {
     pub scope: StaticScope,
     pub kind: Restriction,
+    /// Activation restrictions on sources in every zone (CR 113.6).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[author(default = false)]
+    pub any_zone: bool,
     /// "... unless [condition]" for the source's controller (The Lion-Turtle).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unless: Option<Condition>,
@@ -3659,6 +3663,8 @@ pub enum SourceQuality {
     /// `Opponents` when a resolving effect grants the ability (Vines of Vastwood).
     #[author(runtime)]
     OpponentsOf(PlayerId),
+    /// Spells that are one or more colors (CR 702.16a).
+    ColoredSpells,
 }
 
 impl SourceQuality {
@@ -3685,6 +3691,7 @@ impl SourceQuality {
         Self::NotColor(Color::Black),
         Self::NotColor(Color::Red),
         Self::NotColor(Color::Green),
+        Self::ColoredSpells,
     ];
 
     /// Plain domain name exposed on wire, Python, and Academy surfaces.
@@ -3697,6 +3704,7 @@ impl SourceQuality {
             Self::OpponentsOf(_) => "your opponents",
             Self::Opponents => "your opponents",
             Self::Monocolored => "monocolored",
+            Self::ColoredSpells => "colored spells",
             Self::NotColor(Color::White) => "nonwhite",
             Self::NotColor(Color::Blue) => "nonblue",
             Self::NotColor(Color::Black) => "nonblack",
@@ -3769,6 +3777,7 @@ impl SourceQuality {
             Self::Everything => QualityLeaf::Variant("SourceQuality::Everything".into()),
             Self::ChosenColor => QualityLeaf::Variant("SourceQuality::ChosenColor".into()),
             Self::Opponents => QualityLeaf::Variant("SourceQuality::Opponents".into()),
+            Self::ColoredSpells => QualityLeaf::Variant("SourceQuality::ColoredSpells".into()),
             Self::Monocolored => QualityLeaf::Variant("SourceQuality::Monocolored".into()),
             Self::NotColor(color) => QualityLeaf::Variant(format!("NotColor::{color:?}")),
             Self::ChosenPlayer => QualityLeaf::Variant("SourceQuality::ChosenPlayer".into()),
@@ -4268,6 +4277,8 @@ pub enum StaticAbility {
     Fading(u8),
     /// CR 702.35a. Discard into exile and offer this cost on resolution.
     Madness(ManaCost),
+    /// CR 702.94a. Reveal on the first draw to trigger a cast at this cost.
+    Miracle(ManaCost),
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4485,6 +4496,7 @@ impl StaticAbility {
             | Self::CastOnlyIf(_)
             | Self::Foretell(_)
             | Self::Madness(_)
+            | Self::Miracle(_)
             | Self::Suspend { .. }
             | Self::LookAtLibraryTop
             | Self::RevealLibraryTop
@@ -4525,6 +4537,7 @@ impl StaticAbility {
     /// Restriction::CantBlock)` is "This creature can't block."
     pub fn restriction(scope: StaticScope, kind: Restriction) -> Self {
         Self::Restriction(StaticRestriction {
+            any_zone: false,
             kind,
             scope,
             unless: None,
@@ -6162,6 +6175,13 @@ impl PrintedCharacteristics {
     pub fn plot(&self) -> Option<&ManaCost> {
         self.statics.iter().find_map(|ability| match ability {
             StaticAbility::Plot(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    pub fn miracle_costs(&self) -> impl Iterator<Item = &ManaCost> {
+        self.statics.iter().filter_map(|ability| match ability {
+            StaticAbility::Miracle(cost) => Some(cost),
             _ => None,
         })
     }

@@ -229,6 +229,28 @@
     "text_box": "When this creature enters, creatures your opponents control get -2/-2 until end of turn.\nWhenever a creature an opponent controls dies, that player loses 2 life."
   },
   {
+    "key": "mbs.phyrexian_revoker",
+    "scryfall_id": "7c7bec21-61b0-4e72-848b-82f38e1910e0",
+    "name": "Phyrexian Revoker",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Horror"],
+    "power": 2,
+    "toughness": 1,
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"source_relation": "ChosenName"}}},
+        "kind": "CantActivateAbilities",
+        "any_zone": true
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"CardName": {"filter": "Nonland"}}}
+    ],
+    "text_box": "As this creature enters, choose a nonland card name.\nActivated abilities of sources with the chosen name can't be activated."
+  },
+  {
     "key": "mbs.slagstorm",
     "scryfall_id": "9e318b03-2aad-462b-a2a9-8b6bdf0e93d6",
     "name": "Slagstorm",

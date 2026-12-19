@@ -498,6 +498,7 @@ impl TokenSource {
                 .and_then(|id| pack.definition(id))
                 .is_some_and(|row| {
                     predicate.matches_printed_spell(
+                        None,
                         &row.printed,
                         ObjectKind::Token,
                         source.as_ref(),
@@ -509,7 +510,7 @@ impl TokenSource {
                 for exception in exceptions {
                     exception.apply(face.to_mut());
                 }
-                predicate.matches_printed_spell(&face, ObjectKind::Token, source.as_ref(), 0)
+                predicate.matches_printed_spell(None, &face, ObjectKind::Token, source.as_ref(), 0)
             }
         }
     }
