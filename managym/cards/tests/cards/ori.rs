@@ -1538,6 +1538,58 @@ fn days_undoing_wheels_both_players_then_ends_the_turn() {
     assert_eq!(s.active_player(), 1);
 }
 
+/// With an empty hand and graveyard Day's Undoing still shuffles the library
+/// before the draw, so the seven cards dealt are not the seven that were on
+/// top (Oracle ruling 2015-06-22).
+#[test]
+fn days_undoing_shuffles_even_with_empty_hand_and_graveyard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Day's Undoing", "Gray Ogre"]);
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, undoing);
+    assert!(crate::support::inspect::hand(&s, 0).is_empty());
+    let top_seven: Vec<_> = crate::support::inspect::library(&s, 0)
+        .into_iter()
+        .rev()
+        .take(7)
+        .collect();
+    assert_eq!(top_seven.len(), 7, "fixture library too small to witness a shuffle");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let mut drawn = crate::support::inspect::hand(&s, 0);
+    drawn.sort();
+    let mut before = top_seven.clone();
+    before.sort();
+    assert_ne!(drawn, before, "the library was not shuffled before the draw");
+}
+
+/// Abilities that trigger while Day's Undoing wheels the table cease to
+/// exist when the turn ends: the opponent's Orcish Bowmasters never gets to
+/// put its seven "draws a card" triggers on the stack (Oracle ruling
+/// 2017-04-18).
+#[test]
+fn days_undoing_draw_triggers_cease_when_the_turn_ends() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Day's Undoing", "Orcish Bowmasters"]);
+    s.force_permanent_on_battlefield(1, "Orcish Bowmasters");
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, undoing);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.active_player(), 1);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
+    assert_eq!(s.life(0), 20, "a draw trigger resolved after the turn ended");
+    assert!(s.battlefield_permanents_named(1, "Orc Army").is_empty());
+}
+
 /// Cast on the opponent's turn through High Fae Trickster, Day's Undoing
 /// wheels both players but leaves that turn running (Cranial Insertion
 /// 4328 Q9).
