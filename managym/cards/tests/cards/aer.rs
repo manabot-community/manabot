@@ -1347,7 +1347,9 @@ fn kari_zev_ragavan_is_exiled_at_end_of_combat_after_kari_dies() {
     assert_eq!(s.battlefield_permanents_named(0, "Ragavan").len(), 1);
     bolt(&mut s, kari);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Kari Zev, Skyship Raider").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Kari Zev, Skyship Raider")
+        .is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Ragavan").len(), 1);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert!(s.battlefield_permanents_named(0, "Ragavan").is_empty());
@@ -1384,16 +1386,33 @@ fn kari_zev_ragavan_chooses_a_planeswalker_independently_of_kari() {
         .action_space()
         .actions
         .iter()
-        .position(|a| matches!(a, Action::ChooseTarget { target: Target::Permanent(_), .. }))
+        .position(|a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Permanent(_),
+                    ..
+                }
+            )
+        })
         .expect("the planeswalker is offered");
     assert!(s.action_space().actions.iter().any(|a| matches!(
         a,
-        Action::ChooseTarget { target: Target::Player(PlayerId(1)), .. }
+        Action::ChooseTarget {
+            target: Target::Player(PlayerId(1)),
+            ..
+        }
     )));
     s.step_action(i);
     crate::support::play::settle(&mut s);
     let ragavan = s.battlefield_permanents_named(0, "Ragavan")[0];
     let combat = s.game().state.combat.as_ref().unwrap();
-    assert!(matches!(combat.defender(ragavan), Some(AttackTarget::Permanent(_))));
-    assert!(matches!(combat.defender(kari), Some(AttackTarget::Player(_))));
+    assert!(matches!(
+        combat.defender(ragavan),
+        Some(AttackTarget::Permanent(_))
+    ));
+    assert!(matches!(
+        combat.defender(kari),
+        Some(AttackTarget::Player(_))
+    ));
 }

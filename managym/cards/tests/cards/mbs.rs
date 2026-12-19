@@ -560,7 +560,10 @@ fn order_and_settle(s: &mut crate::support::game::Scenario, first: usize) {
         let pick = s.action_space().actions.iter().position(|a| {
             matches!(
                 a,
-                Action::ChooseTarget { target: Target::Player(PlayerId(1)), .. }
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(1)),
+                    ..
+                }
             )
         });
         s.step_action(pick.unwrap_or(0));

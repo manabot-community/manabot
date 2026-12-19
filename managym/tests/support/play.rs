@@ -303,12 +303,7 @@ impl Scenario {
 /// Returns which creatures are offered an attack but no stay-home option
 /// ("attacks each combat if able"), and which are offered a stay-home option,
 /// then attacks with every forced attacker.
-pub fn attack_requirements(
-    s: &mut Scenario,
-) -> (
-    Vec<PermanentId>,
-    Vec<PermanentId>,
-) {
+pub fn attack_requirements(s: &mut Scenario) -> (Vec<PermanentId>, Vec<PermanentId>) {
     let (mut forced, mut optional) = (Vec::new(), Vec::new());
     while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
         let mut stay = Vec::new();
