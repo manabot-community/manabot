@@ -10,3 +10,5 @@ mh1.ravenous_giant
 mh1.silent_clearing
 mh1.sunbaked_canyon
 mh1.waterlogged_grove
+mh1.talisman_of_conviction
+mh1.talisman_of_creativity

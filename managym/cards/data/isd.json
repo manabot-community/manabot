@@ -10,6 +10,18 @@
     "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards."
   },
   {
+    "key": "isd.avacyns_pilgrim",
+    "scryfall_id": "7eb39e97-53c2-4df0-9fb3-a3d6a24ec41f",
+    "name": "Avacyn's Pilgrim",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 1,
+    "toughness": 1,
+    "mana_abilities": [{"mana": "{W}"}],
+    "text_box": "{T}: Add {W}."
+  },
+  {
     "key": "isd.blasphemous_act",
     "scryfall_id": "509ce648-fb76-486d-8b39-183e368b7cb7",
     "name": "Blasphemous Act",
