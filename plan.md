@@ -364,3 +364,6 @@ Review Pass 1 audited commit `bc863a745` (`.lf/scratch/concept-review.html`). No
 - Pass 14: item (d) partial: ncc lethal_scheme 0-convoker witness done. Left in (d): ncc steal/flicker/tighten counters; otj getaway_glamer; clb delayed_blast_fireball; woe beseech; usg exhume APNAP; ons chain_of_smog. Then (e).
 - Pass 15: otj getaway_glamer end-step return + token-skip witness done. Left in (d): ncc steal/flicker/tighten; clb non-foretell exile cast; woe beseech; usg exhume APNAP; ons chain_of_smog. Then (e).
 - Pass 16: clb delayed_blast_fireball non-foretell exile cast witness done (d123ce612, a_c passes 2/2). Beseech and Chain of Smog existing tests already cover the planned cases (no new witness). Left in (d): ncc steal/flicker/tighten counters; usg exhume APNAP 2+ creatures; otj getaway_glamer stolen creature. Then (e).
+
+## Pass 18
+Witnesses committed f695c797b: Getaway Glamer stolen creature, Lethal Scheme exact counter (ncc/otj, n_r 7/7 pass). Exhume APNAP already covered by usg.rs:1222. Deferred: conformance, test_pinned_pilot, rulings census, coverage report, fmt, clippy.
