@@ -2739,6 +2739,16 @@ stops Wind Drake, a lone Gray Ogre gets `must_attack=True`. With two identical
 Ogres, a grouped plan can name either one. Sequential offers rule out both
 copies on a decline, so the first Ogre must attack.
 
+When a creature must attack a specific player (such as Ursine Monstrosity's
+`AttackRequirement` or Maximum Carnage's `EachCreatureAttacksAndAvoidsController`),
+its `AttackerItem` reports `must_attack=True` and restricts `can_attack` to
+permitted required defenders — omitting planeswalkers when required to attack
+the defending player. Omitting the creature or naming a non-required defender
+is refused by `env.preview` / `env.submit` and returns `AgentError` on direct
+declaration. If `CantAttackYou` or an `AttackTax` applies to that player, the
+specific-player requirement does not bind and never forces paying a cost
+([attack requirements](../docs/engine.md#attack-requirements)).
+
 During attacker selection both viewers can see the attackers chosen so far.
 Raid becomes true for the attacking player when a nonempty
 declaration finishes and lasts through the turn, even if those creatures leave.

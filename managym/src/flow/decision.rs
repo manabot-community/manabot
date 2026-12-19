@@ -2241,6 +2241,68 @@ pub(crate) fn payment_x_cost(unit: Option<&ManaCost>, count: impl TryInto<u8>) -
 }
 
 impl Game {
+    pub(super) fn entry_value(
+        &mut self,
+        player: PlayerId,
+        kind: &crate::state::card::ValueChoiceKind,
+        row: usize,
+    ) -> Result<ValueChoice, AgentError> {
+        use crate::state::{card::ValueChoiceKind, mana::Color, subtype::creature_type_names};
+        Ok(match kind {
+            ValueChoiceKind::Color => ValueChoice::Color(Color::COLORS[row]),
+            ValueChoiceKind::ColorOrColorless => {
+                ValueChoice::Color(Color::COLORS_OR_COLORLESS[row])
+            }
+            &ValueChoiceKind::PlayerCountersToPay(kind) => {
+                let count = row as u32;
+                if !self.can_pay_player_counters(player, kind, count) {
+                    return Err(AgentError("unpayable counters".into()));
+                }
+                self.pay_player_counters(player, kind, count);
+                ValueChoice::Number(count)
+            }
+            ValueChoiceKind::Opponent => ValueChoice::Opponent(self.next_player(player)),
+            ValueChoiceKind::Player => ValueChoice::Player(if row == 0 {
+                player
+            } else {
+                self.next_player(player)
+            }),
+            ValueChoiceKind::CreatureType => {
+                ValueChoice::CreatureType(creature_type_names()[row].into())
+            }
+            ValueChoiceKind::LorwynCreatureType => {
+                ValueChoice::CreatureType(crate::state::subtype::LORWYN_CREATURE_TYPES[row].into())
+            }
+            ValueChoiceKind::Number { min, .. } => {
+                ValueChoice::Number(u32::from(*min) + row as u32)
+            }
+            ValueChoiceKind::LifeToPay => {
+                let life = row as u32;
+                if !self.can_pay_life(player, life) {
+                    return Err(AgentError("unpayable life".into()));
+                }
+                if life > 0 {
+                    self.change_life(player, -(life as i32));
+                }
+                ValueChoice::Number(life)
+            }
+            kind @ (ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType) => {
+                ValueChoice::CardType(kind.card_types()[row])
+            }
+            ValueChoiceKind::BasicLandType => {
+                ValueChoice::BasicLandType(crate::state::subtype::BASIC_LAND_TYPES[row].into())
+            }
+            ValueChoiceKind::Parity => {
+                ValueChoice::Parity(crate::state::permanent::Parity::ALL[row])
+            }
+            ValueChoiceKind::Riot => return Err(AgentError("riot requires an entry event".into())),
+            ValueChoiceKind::AnchorWord(words) => ValueChoice::AnchorWord(words[row].clone()),
+            ValueChoiceKind::CardName { .. } => {
+                return Err(AgentError("card naming requires a name vocabulary".into()))
+            }
+        })
+    }
+
     /// Outermost first, including the caller saved while a nested spell is cast.
     pub(crate) fn resolution_continuation(&self) -> Vec<ResolutionRef<'_>> {
         let mut parts = Vec::new();
@@ -4660,10 +4722,7 @@ impl Game {
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
-                use crate::state::{
-                    card::ValueChoiceKind, mana::Color, permanent::ValueChoice,
-                    subtype::creature_type_names,
-                };
+                use crate::state::card::ValueChoiceKind;
                 match scope.option(*mode) {
                     Some(NameOption::Group(child)) => {
                         *scope = child;
@@ -4727,64 +4786,11 @@ impl Game {
                             self.run_frame(suspended.frame);
                             return Ok(());
                         }
-                        let value = match &question.kind {
-                            ValueChoiceKind::Color => ValueChoice::Color(Color::COLORS[row]),
-                            ValueChoiceKind::ColorOrColorless => {
-                                ValueChoice::Color(Color::COLORS_OR_COLORLESS[row])
-                            }
-                            &ValueChoiceKind::PlayerCountersToPay(kind) => {
-                                let count = row as u32;
-                                if !self.can_pay_player_counters(*player, kind, count) {
-                                    *self.state.suspended_decision_mut() = Some(suspended);
-                                    return Err(AgentError("unpayable counters".into()));
-                                }
-                                self.pay_player_counters(*player, kind, count);
-                                ValueChoice::Number(count)
-                            }
-                            ValueChoiceKind::Opponent => {
-                                ValueChoice::Opponent(self.next_player(*player))
-                            }
-                            ValueChoiceKind::Player => ValueChoice::Player(if row == 0 {
-                                *player
-                            } else {
-                                self.next_player(*player)
-                            }),
-                            ValueChoiceKind::CreatureType => {
-                                ValueChoice::CreatureType(creature_type_names()[row].into())
-                            }
-                            ValueChoiceKind::LorwynCreatureType => ValueChoice::CreatureType(
-                                crate::state::subtype::LORWYN_CREATURE_TYPES[row].into(),
-                            ),
-                            ValueChoiceKind::Number { min, .. } => {
-                                ValueChoice::Number(u32::from(*min) + row as u32)
-                            }
-                            ValueChoiceKind::LifeToPay => {
-                                let life = row as u32;
-                                if !self.can_pay_life(*player, life) {
-                                    *self.state.suspended_decision_mut() = Some(suspended);
-                                    return Err(AgentError("unpayable life".into()));
-                                }
-                                if life > 0 {
-                                    self.change_life(*player, -(life as i32));
-                                }
-                                ValueChoice::Number(life)
-                            }
-                            kind @ (ValueChoiceKind::NoncreatureCardType
-                            | ValueChoiceKind::CardType) => {
-                                ValueChoice::CardType(kind.card_types()[row])
-                            }
-                            ValueChoiceKind::BasicLandType => ValueChoice::BasicLandType(
-                                crate::state::subtype::BASIC_LAND_TYPES[row].into(),
-                            ),
-                            ValueChoiceKind::Parity => {
-                                ValueChoice::Parity(crate::state::permanent::Parity::ALL[row])
-                            }
-                            ValueChoiceKind::Riot => unreachable!("riot answers apply directly"),
-                            ValueChoiceKind::AnchorWord(words) => {
-                                ValueChoice::AnchorWord(words[row].clone())
-                            }
-                            ValueChoiceKind::CardName { .. } => {
-                                unreachable!("card naming has its own vocabulary")
+                        let value = match self.entry_value(*player, &question.kind, row) {
+                            Ok(value) => value,
+                            Err(error) => {
+                                *self.state.suspended_decision_mut() = Some(suspended);
+                                return Err(error);
                             }
                         };
                         suspended.frame.bind_chosen_value(question.object, value);

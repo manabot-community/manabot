@@ -854,7 +854,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 114] = [
+pub const MODIFICATION_NAMES: [&str; 115] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -969,6 +969,7 @@ pub const MODIFICATION_NAMES: [&str; 114] = [
     "OpponentEffectsCantCauseDiscard",
     "OpponentEffectsCantCauseSacrifice",
     "UnlimitedLandPlays",
+    "AttackRequirement",
 ];
 
 impl ContinuousEffectData {
@@ -1009,6 +1010,8 @@ impl ContinuousEffectData {
         modification: &Modification,
         affected: &crate::state::ability::ObjectSelector,
     ) {
+        let public = crate::cards::tokens::public_modification(modification);
+        let modification = public.as_ref();
         self.program = crate::cards::tokens::rules_tokens(modification, default_content_pack())
             .expect("registered rules payload");
         match modification {
@@ -1096,20 +1099,14 @@ impl ContinuousEffectData {
             | Modification::SetChosenBasicLandType
             | Modification::GrantEmbalm
             | Modification::TriggersAdditionalTime
+            | Modification::AttackRequirement(_)
+            | Modification::SetEnchant(_)
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
             }
             Modification::GrantStatic(_) => {
                 data.describe_program(modification, subject);
-            }
-            Modification::SetEnchant(_) => {
-                data.describe_program(
-                    &Modification::SetEnchant(Box::new(
-                        crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
-                    )),
-                    &ObjectSelector::This,
-                );
             }
             Modification::SpellCost(_) | Modification::NextSpellCost(_) => {
                 data.describe_program(modification, &ObjectSelector::you());
@@ -1143,25 +1140,6 @@ impl ContinuousEffectData {
                 data.describe_program(modification, &ObjectSelector::This);
             }
             Modification::Replacement(effect) => {
-                // The pinned object is no rules token; the program reads as
-                // authored and `name_chosen_source` names the choice.
-                let authored;
-                let modification = if matches!(
-                    effect.as_ref(),
-                    ReplacementEffect::ModifyDamage {
-                        source: DamageSource::Exact(_),
-                        ..
-                    }
-                ) {
-                    let mut effect = effect.clone();
-                    if let ReplacementEffect::ModifyDamage { source, .. } = &mut *effect {
-                        *source = DamageSource::Selected;
-                    }
-                    authored = Modification::Replacement(effect);
-                    &authored
-                } else {
-                    modification
-                };
                 data.amount = match effect.as_ref() {
                     ReplacementEffect::MultiplyTokens { multiplier, .. } => Some(*multiplier),
                     ReplacementEffect::EntersWithCounters {
@@ -1235,8 +1213,17 @@ impl ContinuousEffectData {
         data
     }
 
-    /// "A source of your choice" is public once chosen (CR 609.7a): name it.
-    pub(super) fn name_chosen_source(&mut self, game: &Game, effect: &ContinuousEffect) {
+    /// Name the public choice while keeping runtime identities out of the program.
+    pub(super) fn name_public_choice(&mut self, game: &Game, effect: &ContinuousEffect) {
+        if let Some(crate::state::game_object::AttackTarget::Player(player)) =
+            effect.modification.required_defender()
+        {
+            self.description = self
+                .description
+                .take()
+                .map(|text| text.replace("the chosen player", &game.state.players[player.0].name));
+            return;
+        }
         let Modification::Replacement(replacement) = &effect.modification else {
             return;
         };
@@ -1255,7 +1242,7 @@ impl ContinuousEffectData {
 
     fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
         let mut data = Self::new(effect);
-        data.name_chosen_source(game, effect);
+        data.name_public_choice(game, effect);
         data
     }
 

@@ -126,7 +126,7 @@ pub fn project(game: &Game) -> Vec<SharedEffectData> {
         (count > 16).then(|| HashMap::<i32, SmallVec<[usize; 2]>>::with_capacity(count));
     for (order, record) in game.state.effects.iter().chain(&statics).enumerate() {
         let mut effect = ContinuousEffectData::new(record);
-        effect.name_chosen_source(game, record);
+        effect.name_public_choice(game, record);
         let controller_id = game.state.players[record.controller.0].id.0 as i32;
         let source = record
             .source_object
