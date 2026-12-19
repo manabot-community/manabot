@@ -1568,3 +1568,105 @@ fn bonehoard_dracosaur_exiled_cards_follow_normal_timing_and_expire() {
     );
     assert!(!can_cast(&s, ogre));
 }
+
+/// Trumpeting Carnosaur's hand ability discards it for 3 damage to a creature.
+#[test]
+fn trumpeting_carnosaur_discards_itself_to_deal_three() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, put_onto_battlefield},
+        inspect::zone_of,
+        play::{activate_card, resolve_everything},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Trumpeting Carnosaur", "Gray Ogre"]);
+    let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    let ogre_object = s.game().permanent_object(ogre).unwrap();
+    let card = force_new_card_in_hand(&mut s, 0, "Trumpeting Carnosaur");
+    activate_card(&mut s, card, 0);
+    s.choose_target_named("Gray Ogre");
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_ne!(zone_of(&s, ogre_object), Some(ZoneType::Battlefield));
+}
+
+fn discover_with_carnosaur(s: &mut Scenario, cards: &[&str]) -> Vec<ObjectId> {
+    use crate::support::game::{enter_battlefield, pin_top};
+
+    let top = pin_top(s, cards);
+    enter_battlefield(s, "Trumpeting Carnosaur");
+    s.advance_until(
+        |s| s.action_space().kind != ActionSpaceKind::Priority || now(s, top[0]) != top[0],
+        "resolve discover".into(),
+    );
+    top
+}
+
+#[test]
+fn trumpeting_carnosaur_discover_puts_an_uncastable_hit_into_hand() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+
+    // Disenchant has no legal target, so discover skips the cast decision.
+    let mut s = five_color_setup(&["Trumpeting Carnosaur", "Disenchant"]);
+    let top = discover_with_carnosaur(&mut s, &["Disenchant"]);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+}
+
+#[test]
+fn trumpeting_carnosaur_discover_casts_or_hands_the_first_cheap_nonland() {
+    use crate::support::{
+        inspect::{library, zone_of},
+        play::select_card,
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    for expected in [ZoneType::Battlefield, ZoneType::Hand] {
+        let mut s = five_color_setup(&["Trumpeting Carnosaur", "Gray Ogre"]);
+        let top = discover_with_carnosaur(&mut s, &["Forest", "Island", "Forest", "Gray Ogre"]);
+        let hit = top[3];
+        if expected == ZoneType::Battlefield {
+            select_card(&mut s, hit);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, hit)), Some(expected));
+        let bottom = &library(&s, 0)[..3];
+        for &land in &top[..3] {
+            assert!(bottom.contains(&now(&s, land)));
+        }
+        let known = s.game().known_decklist(PlayerId(1)).unwrap().known_main;
+        assert_eq!(known["Forest"], 2);
+        assert_eq!(known["Island"], 1);
+        assert_eq!(known["Gray Ogre"], 1);
+        assert!(s
+            .game()
+            .known_decklist(PlayerId(0))
+            .unwrap()
+            .known_main
+            .is_empty());
+    }
+}
+
+/// Both the split card's combined mana value and Fetch Quest's mana value exceed five.
+#[test]
+fn trumpeting_carnosaur_discover_bottoms_split_and_casts_only_adventure_front() {
+    use crate::support::{
+        inspect::{library, offered_cards, zone_of},
+        play::select_card,
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Trumpeting Carnosaur",
+        "Consign // Oblivion",
+        "Bramble Familiar",
+    ]);
+    let top = discover_with_carnosaur(&mut s, &["Consign // Oblivion", "Bramble Familiar"]);
+    assert_eq!(offered_cards(&s), [now(&s, top[1])]);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(library(&s, 0).first().copied(), Some(now(&s, top[0])));
+    assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Battlefield));
+}

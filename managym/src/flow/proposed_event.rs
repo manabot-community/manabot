@@ -2991,15 +2991,30 @@ impl Game {
         let mut recorded = [false; 2];
         for (pending, (departing_lki, reveals_departure)) in batch.events.iter().zip(departing) {
             let event = &pending.event;
-            // CR 400.7, 406.3: returning cards from exile to a hidden hand
-            // can only lose evidence. Any other event can expose new cards
-            // (including through changed statics), even for the other seat.
+            let explicit_end = match event {
+                ProposedEvent::ZoneMove {
+                    to: ZoneType::Library,
+                    entry,
+                    ..
+                } => entry.library_end,
+                _ => None,
+            };
+            let end = explicit_end.or(match batch.binding {
+                EventBinding::Moved { library_end, .. } => library_end,
+                _ => None,
+            });
+            // CR 400.7, 406.3: hidden exile returns can only reduce evidence.
+            // Other events can change either seat's visibility through statics.
             let returning = !shuffle_moved
+                && !pending.suppressed
+                && pending.applied.is_empty()
                 && pending.counter_removal.is_none()
                 && matches!(event,
                     ProposedEvent::ZoneMove {
-                        from: Some(ZoneType::Exile), to: ZoneType::Hand, entry, ..
+                        from: Some(ZoneType::Exile), to, entry, ..
                     } if entry.shuffle_library.is_none()
+                        && (*to == ZoneType::Hand
+                            || (*to == ZoneType::Library && end == Some(LibraryEnd::BottomRandom)))
                 );
             if !returning {
                 recorded = [false; 2];
@@ -3133,7 +3148,15 @@ impl Game {
                 .and_then(CardDefId::catalog_id);
                 if returning
                     && card.is_card()
-                    && !self.sees_entire_hand(PlayerId(1 - owner.0), owner)
+                    && match to {
+                        ZoneType::Hand => !self.sees_entire_hand(PlayerId(1 - owner.0), owner),
+                        // An empty library can expose the arrival as a public top.
+                        ZoneType::Library => {
+                            self.state.zones.size(ZoneType::Library, owner) > 0
+                                && !self.is_face_down_in_exile(*object_id)
+                        }
+                        _ => false,
+                    }
                 {
                     knowledge.decklist_recorded = recorded[owner.0];
                     recorded[owner.0] = true;
@@ -3261,18 +3284,6 @@ impl Game {
                 if let Some(player) = discarding {
                     discards[player.0].extend(result.arrivals());
                 }
-                let explicit_end = match event {
-                    ProposedEvent::ZoneMove {
-                        to: ZoneType::Library,
-                        entry,
-                        ..
-                    } => entry.library_end,
-                    _ => None,
-                };
-                let end = explicit_end.or(match batch.binding {
-                    EventBinding::Moved { library_end, .. } => library_end,
-                    _ => None,
-                });
                 if let Some(end) = end.filter(|end| *end != LibraryEnd::Top) {
                     self.place_library_arrivals(&result, end);
                 }
