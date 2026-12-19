@@ -579,3 +579,27 @@ fn sevinnes_reclamation_copies_only_when_cast_from_a_graveyard() {
     assert_eq!(zone_of(&s, elves), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
 }
+
+/// Cast from the graveyard, Sevinne's Reclamation whose target has left does
+/// not resolve, so it makes no copy and is still exiled by flashback.
+#[test]
+fn sevinnes_reclamation_with_an_illegal_target_makes_no_copy() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        play::resolve_everything,
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Sevinne's Reclamation", "Gray Ogre", "Savannah Lions"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let spell = crate::support::game::plant_in_graveyard(&mut s, 0, "Sevinne's Reclamation");
+    s.set_player_mana_pool(0, "4W");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    let ogre = move_card(&mut s, ogre, ZoneType::Exile);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}

@@ -403,6 +403,20 @@ mod natures_lore_tests {
     use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
 
     #[test]
+    fn natures_lore_finds_a_nonbasic_land_with_the_forest_type() {
+        let mut s = five_color_setup(&["Nature's Lore", "Breeding Pool"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Nature's Lore");
+        s.set_player_mana_pool(0, "1G");
+        cast_card(&mut s, card);
+        crate::support::play::resolve_top(&mut s);
+        let pool = crate::support::inspect::library_card(&s, 0, "Breeding Pool");
+        crate::support::play::select_card(&mut s, pool);
+        resolve_everything(&mut s);
+        let now = s.battlefield_permanents_named(0, "Breeding Pool");
+        assert_eq!(now.len(), 1);
+    }
+
+    #[test]
     fn natures_lore_fetches_a_forest_untapped() {
         let mut s = five_color_setup(&["Nature's Lore", "Forest"]);
         let card = force_new_card_in_hand(&mut s, 0, "Nature's Lore");

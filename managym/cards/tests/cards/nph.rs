@@ -721,8 +721,25 @@ mod gitaxian_probe_tests {
     use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
 
     #[test]
+    fn gitaxian_probe_is_blue_with_mana_value_one_and_needs_two_life_to_skip_the_mana() {
+        use crate::support::play::castable_with_pool;
+        use managym::state::mana::Color;
+        let mut s = five_color_unfunded_setup(&["Gitaxian Probe"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Gitaxian Probe");
+        let probe = &s.game().state[card];
+        assert_eq!(probe.mana_value_with_x(0), 1);
+        assert_eq!(probe.colors(), [Color::Blue].into());
+        assert!(castable_with_pool(&mut s, "", card));
+        s.game_mut().state.players[0].life = 1;
+        assert!(!castable_with_pool(&mut s, "", card));
+        assert!(castable_with_pool(&mut s, "U", card));
+    }
+
+    #[test]
     fn gitaxian_probe_pays_life_looks_and_draws() {
         let mut s = five_color_unfunded_setup(&["Gitaxian Probe"]);
+        // The target may have no cards in hand; the caster still draws.
+        crate::support::game::clear_hand(&mut s, 1);
         let card = force_new_card_in_hand(&mut s, 0, "Gitaxian Probe");
         let hand = s.zone_size(0, ZoneType::Hand);
         cast_card(&mut s, card);

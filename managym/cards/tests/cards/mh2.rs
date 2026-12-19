@@ -3547,7 +3547,9 @@ mod hard_evidence_persist_tests {
         cast_card(&mut s, card);
         assert!(s.choose_target(Target::GraveyardCard(lions)));
         resolve_everything(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Savannah Lions").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Savannah Lions")
+            .is_empty());
         assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
     }
 

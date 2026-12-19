@@ -5124,6 +5124,24 @@ mod brainsurge_ghostfire_tests {
     use crate::support::play::castable_with_pool;
 
     #[test]
+    fn brainsurge_may_put_back_a_card_that_was_already_in_hand() {
+        let mut s = five_color_setup(&["Brainsurge", "Gray Ogre"]);
+        crate::support::game::clear_hand(&mut s, 0);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let card = force_new_card_in_hand(&mut s, 0, "Brainsurge");
+        s.set_player_mana_pool(0, "2U");
+        cast_card(&mut s, card);
+        crate::support::play::resolve_top(&mut s);
+        crate::support::play::select_card(&mut s, ogre);
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::SelectCard { .. })
+        });
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 3);
+    }
+
+    #[test]
     fn brainsurge_draws_four_then_puts_two_back() {
         let mut s = five_color_setup(&["Brainsurge"]);
         let card = force_new_card_in_hand(&mut s, 0, "Brainsurge");
