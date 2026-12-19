@@ -1056,5 +1056,60 @@
       }
     ],
     "text_box": "{T}: Add {R}.\n{T}: Add {G}. Activate only if you control a Mountain or a Forest."
+  },
+  {
+    "key": "dsk.toby_beastie_befriender",
+    "scryfall_id": "f33d3948-fe7b-4c3b-ab67-1022623fbb2b",
+    "name": "Toby, Beastie Befriender",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.beast_4_4_w_cant_attack_or_block_alone",
+              "count": 1
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"token": true, "card_type": "Creature"}
+          }
+        },
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "token": true,
+                "card_type": "Creature"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "modifications": [{"AddKeywords": ["flying"]}]
+      }
+    ],
+    "text_box": "When Toby enters, create a 4/4 white Beast creature token with \"This token can't attack or block alone.\"\nAs long as you control four or more creature tokens, creature tokens you control have flying."
   }
 ]

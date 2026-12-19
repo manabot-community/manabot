@@ -4563,7 +4563,7 @@ fn power_up_counts_both_wonder_man_activations_and_tracks_entry_separately() {
 }
 
 #[test]
-fn cant_be_blocked_and_min_blockers_effects_bind_to_their_exact_permanent() {
+fn blocking_restrictions_bind_to_their_exact_permanent() {
     let actor = PlayerId(0);
     let ogre = "Gray Ogre";
     let robot = "Relentless X-ATM092";
@@ -4609,29 +4609,48 @@ fn cant_be_blocked_and_min_blockers_effects_bind_to_their_exact_permanent() {
         Modification::Restriction(Restriction::MinBlockers(4)),
         EffectDuration::EndOfTurn,
     );
+    game.apply_continuous(
+        None,
+        actor,
+        [Affected::Object(target)],
+        Modification::Restriction(Restriction::CantBlockAlone),
+        EffectDuration::EndOfTurn,
+    );
     game.scenario_refresh_priority().unwrap();
-    let input = project(&game).unwrap().admit().unwrap();
-    let harness = effect_target(&input, variant("Restriction::CantBeBlocked"));
-    let minimum = effect_target(&input, variant("Restriction::MinBlockers"));
-    assert_eq!(harness.target, minimum.target);
-    assert!(ogres(&input).iter().any(|&(row, _)| row == harness.target));
-    assert!(input.nodes[minimum.source].programs[0].contains(&(TokenKind::Integer as u16, 4)));
-    let robot = input
-        .nodes
-        .iter()
-        .find(|node| node.definition == Some(robot_id.0))
-        .unwrap();
-    let printed = definition_tokens_unchecked(
-        pack.definition(CardDefId(robot.definition.unwrap()))
-            .unwrap(),
-        pack,
-    )
-    .unwrap();
+    let public = game.state.permanents[harnessed].as_ref().unwrap().id.0;
+    for viewer in [actor, PlayerId(1)] {
+        assert!(game.permanent_details(viewer)[&public]
+            .restrictions
+            .iter()
+            .any(
+                |rule| rule.kind == crate::experience::PermanentRestriction::CantBlockAlone
+                    && rule.source.is_none()
+            ));
+    }
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let harness = effect_target(&input, variant("Restriction::CantBeBlocked"));
+        let minimum = effect_target(&input, variant("Restriction::MinBlockers"));
+        let alone = effect_target(&input, variant("Restriction::CantBlockAlone"));
+        assert!(input
+            .nodes
+            .iter()
+            .any(|node| node.definition == Some(robot_id.0)));
+        assert_eq!(harness.target, minimum.target);
+        assert_eq!(harness.target, alone.target);
+        assert!(ogres(&input).iter().any(|&(row, _)| row == harness.target));
+        assert!(input.nodes[minimum.source].programs[0].contains(&(TokenKind::Integer as u16, 4)));
+    }
+    let printed = definition_tokens_unchecked(pack.definition(robot_id).unwrap(), pack).unwrap();
     assert!(printed.windows(2).any(|words| words
         == [
             variant("Restriction::MinBlockers"),
             (TokenKind::Integer as u16, 3),
         ]));
+    assert_eq!(
+        crate::agent::observation::MODIFICATION_NAMES[115],
+        "CantBlockAlone"
+    );
     let observation = Observation::for_player(&game, actor);
     assert!(observation
         .agent_permanents
