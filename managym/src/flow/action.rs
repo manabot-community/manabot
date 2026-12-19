@@ -884,6 +884,7 @@ impl Game {
                                 OrderedEnd::Bottom => "bottom",
                             }
                         )),
+                        Decision::OrderGraveyard {..} => Some(format!("Put {name} next in your graveyard (top first)")),
                         Decision::OrderSpellCopies { .. } => {
                             let recipient = self.observed_object_name(*object_id);
                             Some(format!("Resolve the copy targeting {recipient} next"))

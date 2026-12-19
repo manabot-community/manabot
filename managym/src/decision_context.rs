@@ -1181,6 +1181,7 @@ impl Game {
                         "Choose which remaining card to draw next. Earlier choices stay above later choices; the last card is placed automatically.",
                     ),
                 },
+                Decision::OrderGraveyard {..} => ("order_graveyard","Order the cards in your graveyard, top card first."),
                 Decision::OrderSpellCopies {
                     recipients, next, ..
                 } => {

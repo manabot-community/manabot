@@ -2337,11 +2337,9 @@ creature card, nothing moves and no delayed trigger is created.
 Simultaneous graveyard arrivals follow CR 404.3 through
 `Decision::OrderGraveyard`, gated on `HistoryReads::GRAVEYARD_ORDER`:
 
-- **Open vs. closed decklists.** In an open-decklist match, graveyard ordering
-  is active only when a card in the match pool uses `GraveyardTopMatching`, so
-  ordinary open matches never prompt and keep unchanged state digests, folding,
-  and policy inputs. Closed-decklist matches enable `HistoryReads::ALL` so the
-  presence of a graveyard-order card in a hidden list cannot leak via prompts.
+- **Decklists.** Open matches enable ordering when the admitted pool contains
+  a `GraveyardTopMatching` reader. Closed matches consult the public catalog.
+  The legal choices and visible ranks are independent of both hidden rosters.
 - **When a prompt opens.** When a single event batch — including combat or
   lethal-damage state-based deaths, board wipes, mill, or multi-card discard —
   puts two or more cards matching a catalog graveyard-order predicate with
@@ -5717,8 +5715,8 @@ permanent's effective abilities.
   from the battlefield also carries `FromBattlefieldThisTurn`. With
   Spider-Islanders in the roster, `DiscardedThisTurn` distinguishes the copy
   eligible for Mayhem.
-- With a graveyard-order reader such as Corpse Dance or Shallow Grave in the
-  match pool (or under closed decklists), graveyard cards carry their 1-based
+- When [graveyard ordering](#graveyard-order-and-top-matching-selectors) is
+  enabled, graveyard cards carry their 1-based
   depth from the top in `ObjectNode.rank` (`1` = top, matching remembered
   library ranks) in both `card_frames` layouts, and duplicate graveyard cards
   at different depths stop folding.

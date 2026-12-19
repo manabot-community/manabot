@@ -11373,3 +11373,46 @@ fn phyrexian_revoker_publishes_the_nonland_choice_in_both_layouts() {
         }
     }
 }
+
+#[test]
+fn graveyard_order_ranks_are_public_only_when_order_can_matter() {
+    for mode in [DecklistMode::Open, DecklistMode::Closed] {
+        let mut game = priority_fixture_with_decklists(&["Gray Ogre", "Llanowar Elves"], mode);
+        let definitions = ["Gray Ogre", "Llanowar Elves"].map(|name| {
+            let id = hand_card(&mut game, PlayerId(1), name);
+            let card = game.move_object(id, ZoneType::Graveyard);
+            game.state[card].definition_id
+        });
+        game.publish_action_space(game.priority_action_space(PlayerId(0)));
+        for reader in [false, true] {
+            game.pool_history_reads = if reader {
+                HistoryReads::GRAVEYARD_ORDER
+            } else {
+                HistoryReads::EMPTY
+            };
+            let ranked = match mode {
+                DecklistMode::Open => reader,
+                _ => HistoryReads::closed().reads(HistoryReads::GRAVEYARD_ORDER),
+            };
+            for frames in [false, true] {
+                let input = admitted_input(&game, frames);
+                let ranks = definitions.map(|definition| {
+                    input
+                        .nodes
+                        .iter()
+                        .find_map(|node| match &node.data {
+                            NodeData::Object(row)
+                                if node.definition == Some(definition.0)
+                                    && row.zone == ZoneType::Graveyard as i32 + 1 =>
+                            {
+                                Some(row.rank)
+                            }
+                            _ => None,
+                        })
+                        .unwrap()
+                });
+                assert_eq!(ranks, if ranked { [2, 1] } else { [0, 0] });
+            }
+        }
+    }
+}

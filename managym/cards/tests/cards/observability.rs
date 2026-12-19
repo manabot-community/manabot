@@ -494,6 +494,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Amassed => "ObjectSelector::Amassed",
         ObjectSelector::LibraryTop(_) => "ObjectSelector::LibraryTop",
         ObjectSelector::LibraryTopOf { .. } => "ObjectSelector::LibraryTopOf",
+        ObjectSelector::GraveyardTopMatching { .. } => "ObjectSelector::GraveyardTopMatching",
         ObjectSelector::LibraryExceptBottom => "ObjectSelector::LibraryExceptBottom",
         ObjectSelector::ExiledWithSource => "ObjectSelector::ExiledWithSource",
         ObjectSelector::Remembered => "ObjectSelector::Remembered",
@@ -547,6 +548,10 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::CreatedThisWay,
         ObjectSelector::Amassed,
         ObjectSelector::Remembered,
+        ObjectSelector::GraveyardTopMatching {
+            owner: PlayerSelector::You,
+            predicate: Box::new(CardPredicate::creature()),
+        },
         ObjectSelector::LibraryExceptBottom,
         ObjectSelector::ExiledWithSource,
         ObjectSelector::Grantor,

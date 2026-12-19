@@ -4214,6 +4214,11 @@ pub enum ObjectSelector {
     NextSpellOfType(crate::card::CardType),
     /// CR 113.7a: sources of abilities countered by the preceding instruction.
     CounteredAbilitySources,
+    /// First matching card from the top, determined at resolution (CR 404.2).
+    GraveyardTopMatching {
+        owner: PlayerSelector,
+        predicate: Box<CardPredicate>,
+    },
 }
 
 /// A player binding that further restricts the controller of an `Each` match.
@@ -4457,9 +4462,9 @@ impl ObjectSelector {
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads_target(),
             Self::Union(members) => members.iter().any(Self::reads_target),
             Self::CanEquip { equipment, hosts } => equipment.reads_target() || hosts.reads_target(),
-            Self::LibraryTopOf { player, .. } | Self::ZoneOf { player, .. } => {
-                player.reads_target()
-            }
+            Self::GraveyardTopMatching { owner: player, .. }
+            | Self::LibraryTopOf { player, .. }
+            | Self::ZoneOf { player, .. } => player.reads_target(),
             _ => false,
         }
     }
@@ -4473,9 +4478,9 @@ impl ObjectSelector {
             Self::CanEquip { equipment, hosts } => equipment
                 .declared_target()
                 .or_else(|| hosts.declared_target()),
-            Self::LibraryTopOf { player, .. } | Self::ZoneOf { player, .. } => {
-                player.declared_target()
-            }
+            Self::GraveyardTopMatching { owner: player, .. }
+            | Self::LibraryTopOf { player, .. }
+            | Self::ZoneOf { player, .. } => player.declared_target(),
             Self::Each {
                 controller: Some(BoundController::TargetPlayer),
                 ..
@@ -7146,6 +7151,9 @@ impl ObjectSelector {
                     )
             }
             Self::ZoneOf { player, .. } => Needs::FRAME.union(player.needs()),
+            Self::GraveyardTopMatching { owner, predicate } => Needs::FRAME
+                .union(owner.needs())
+                .union(Needs::predicate(predicate)),
             Self::LibraryTop(count) => Needs::FRAME.union(count.needs()),
             Self::LibraryTopOf { player, count } => {
                 Needs::FRAME.union(player.needs()).union(count.needs())
@@ -7199,6 +7207,7 @@ impl ObjectSelector {
             Self::Union(members) => members.iter().any(|member| member.reads(read)),
             Self::CanEquip { equipment, hosts } => equipment.reads(read) || hosts.reads(read),
             Self::ZoneOf { player, .. } => player.reads(read),
+            Self::GraveyardTopMatching { owner, .. } => owner.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::LibraryTopOf { player, count } => player.reads(read) || count.reads(read),
             Self::Each {

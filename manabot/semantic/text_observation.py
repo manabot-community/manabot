@@ -208,6 +208,7 @@ _STAGES = frozenset(
         "surveil",
         "order_library_bottom",
         "order_library_top",
+        "order_graveyard",
         "order_spell_copies",
         "choose_conniver",
         "choose_damage_source",
@@ -317,6 +318,7 @@ _OBLIGATIONS = (
     "behold",
     "choose next conniver",
     "vote",
+    "order graveyard",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (

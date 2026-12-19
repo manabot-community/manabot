@@ -586,6 +586,7 @@ fn every_object_history_bit_maps_to_a_input_fact() {
             HistoryReads::SOURCE_DAMAGE => vec![HasDealtDamage.word()],
             HistoryReads::DISCARDED => vec![DiscardedThisTurn.word()],
             HistoryReads::DRAWN => vec![DrawnThisTurn.word()],
+            HistoryReads::GRAVEYARD_ORDER => vec![AnswerLabel::Order.word()],
             HistoryReads::MANA_SOURCES => vec![AnswerLabel::Context.word()],
             HistoryReads::MANA_SPENT => program(&ManaSpent {
                 amounts: [1, 0, 0, 0, 0, 0],

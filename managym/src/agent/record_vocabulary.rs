@@ -1201,6 +1201,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &Condition::DuringEndStep);
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &ObjectSelector::NextSpellOfType(CardType::Creature));
+    register_rules(
+        out,
+        &ObjectSelector::GraveyardTopMatching {
+            owner: crate::state::ability::PlayerSelector::You,
+            predicate: Box::new(creature()),
+        },
+    );
     register_rules(out, &ObjectSelector::CounteredAbilitySources);
     register_rules(out, &Condition::SourceSuspended);
     register_rules(out, &ObjectSelector::TriggeringSpellTargets);

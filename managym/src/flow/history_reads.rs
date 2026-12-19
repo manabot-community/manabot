@@ -248,11 +248,21 @@ object_history_bits! {
     DRAWN = 16,
     MANA_SOURCES = 17,
     TARGETED_THIS_TURN = 18,
+    GRAVEYARD_ORDER = 19,
 }
 
 impl HistoryReads {
     pub(crate) const EMPTY: Self = Self([0; WORDS]);
     pub(crate) const ALL: Self = Self([u64::MAX; WORDS]);
+    // Choices and visible ranks must not depend on either hidden roster.
+    pub(crate) fn closed() -> Self {
+        if Self::graveyard_order_predicates().is_empty() {
+            Self::ALL.without(Self::GRAVEYARD_ORDER)
+        } else {
+            Self::ALL
+        }
+    }
+
     /// Only rollover (or a conservative ALL write) changes the turn owner and counts.
     pub(super) const TURN: Self = Self::from_bit(TURN_BIT);
     const SOURCE_FACTS: Self = Self::SOURCE_COMBAT_DAMAGE
@@ -357,32 +367,51 @@ impl HistoryReads {
         READS.get(id.0 as usize).copied().unwrap_or(Self::ALL)
     }
 
+    pub(super) fn graveyard_order_predicates() -> &'static [CardPredicate] {
+        static PREDICATES: LazyLock<Vec<CardPredicate>> = LazyLock::new(|| {
+            HistoryReads::catalog_predicates(|node| {
+                match node.downcast_ref::<crate::state::ability::ObjectSelector>()? {
+                    crate::state::ability::ObjectSelector::GraveyardTopMatching {
+                        predicate,
+                        ..
+                    } => Some(predicate),
+                    _ => None,
+                }
+            })
+        });
+        &PREDICATES
+    }
+
     /// Every producer predicate a catalog rule can ask of the mana that paid
     /// for a spell (CR 601.2h). Producers that agree on all of them leave the
     /// same future, so a payment has no reason to tell them apart.
     pub(super) fn mana_source_predicates() -> &'static [CardPredicate] {
-        struct Collector(Vec<CardPredicate>);
+        static PREDICATES: LazyLock<Vec<CardPredicate>> = LazyLock::new(|| {
+            HistoryReads::catalog_predicates(|node| match node.downcast_ref::<Condition>()? {
+                Condition::SpellManaFrom(predicate)
+                | Condition::TriggeringSpellManaFrom(predicate) => Some(predicate),
+                _ => None,
+            })
+        });
+        &PREDICATES
+    }
+
+    fn catalog_predicates(select: fn(&dyn Any) -> Option<&CardPredicate>) -> Vec<CardPredicate> {
+        struct Collector(Vec<CardPredicate>, fn(&dyn Any) -> Option<&CardPredicate>);
         impl Visitor for Collector {
             fn node(&mut self, node: &dyn Any) {
-                if let Some(
-                    Condition::SpellManaFrom(predicate)
-                    | Condition::TriggeringSpellManaFrom(predicate),
-                ) = node.downcast_ref::<Condition>()
-                {
+                if let Some(predicate) = (self.1)(node) {
                     if !self.0.contains(predicate) {
                         self.0.push(predicate.clone());
                     }
                 }
             }
         }
-        static PREDICATES: LazyLock<Vec<CardPredicate>> = LazyLock::new(|| {
-            let mut collector = Collector(Vec::new());
-            for definition in default_content_pack().definitions() {
-                definition.walk(&mut collector);
-            }
-            collector.0
-        });
-        &PREDICATES
+        let mut collector = Collector(Vec::new(), select);
+        for definition in default_content_pack().definitions() {
+            definition.walk(&mut collector);
+        }
+        collector.0
     }
 
     pub(super) fn program(program: &impl Walk) -> Self {
@@ -599,6 +628,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
         const NIGHTBOUND: &str = Keyword::Nightbound.name();
         let reads = match name {
             "Expend" => Player::ManaSpentCasting.bit(ThisTurn),
+            "GraveyardTopMatching" => HistoryReads::GRAVEYARD_ORDER,
             "ManaSpentToCast" => HistoryReads::MANA_SPENT,
             "SpellManaFrom" => HistoryReads::MANA_SPENT.union(HistoryReads::MANA_SOURCES),
             "TriggeringSpellManaFrom" => HistoryReads::MANA_SOURCES,

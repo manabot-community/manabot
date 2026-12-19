@@ -127,6 +127,21 @@ impl Projection<'_> {
         }
 
         for (seat, [mut hand, exile, command]) in seats.into_iter().zip(concealed) {
+            if self.reads.reads(super::HistoryReads::GRAVEYARD_ORDER) {
+                for (position, &object) in game
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, seat)
+                    .iter()
+                    .rev()
+                    .enumerate()
+                {
+                    let node = self.card(object)?;
+                    if let NodeData::Object(data) = &mut self.nodes[node].data {
+                        data.rank = position as i32 + 1;
+                    }
+                }
+            }
             let mut ranked = HashSet::new();
             let mut library = game.library_from_top(seat).enumerate();
             for (position, definition) in game.library_facts(seat, self.viewer) {

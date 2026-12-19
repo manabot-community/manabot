@@ -2101,9 +2101,8 @@ Two objects in the same zone (or outside-game sideboard entries for
   source-scoped counter checks) additionally check the candidates' shared
   layered abilities, so a single `power_up` card in the pool does not stop
   plain lands from folding across turn of entry. Under a closed opposing
-  decklist, every gated history fact counts as read so folded action spaces
-  never depend on hidden rosters; a `hypothesize_decklist` branch uses the same
-  closed-decklist gate throughout its continuation. Always-active legality
+  decklist, history reads are conservative. Graveyard ordering uses the
+  public catalog, so hidden rosters cannot change the choices or ranks. Always-active legality
   fields (such as `loyalty_activated_this_turn`, `ability_history` for spent
   abilities and scoped chosen modes, `control_differs_from_entry`, `casts`, and
   per-turn ability use or resolution counts) remain unconditionally compared.
