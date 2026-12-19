@@ -1525,3 +1525,46 @@ fn bonehoard_dracosaur_upkeep_rewards_each_kind_once() {
         );
     }
 }
+
+/// Bonehoard Dracosaur: exiled cards are played with normal timing and costs
+/// (an exiled land only as a land play in a main phase, an exiled nonland
+/// spell only at sorcery speed) and only through the turn they were exiled.
+#[test]
+fn bonehoard_dracosaur_exiled_cards_follow_normal_timing_and_expire() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{can_cast, can_play_land},
+        play::settle,
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Bonehoard Dracosaur", "Forest", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Bonehoard Dracosaur");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    let top = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+    let (forest, ogre) = (top[0], top[1]);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    assert!(!can_play_land(&s, forest), "no land play during upkeep");
+    assert!(
+        !can_cast(&s, ogre),
+        "a sorcery-speed spell waits for a main phase"
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(
+        can_play_land(&s, forest),
+        "exiled land is playable in a main phase"
+    );
+    assert!(
+        can_cast(&s, ogre),
+        "exiled spell is castable in a main phase"
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(
+        !can_play_land(&s, forest),
+        "permission expires with the turn"
+    );
+    assert!(!can_cast(&s, ogre));
+}
