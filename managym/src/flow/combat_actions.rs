@@ -1181,6 +1181,11 @@ impl Game {
             && view.is_creature()
             && !self.has_restriction_on(board, id, Restriction::CantAttackOrBlock)
             && !self.has_restriction_on(board, id, Restriction::CantBlock)
+            // CR 611.2c: a player-scoped rule also binds creatures that arrive later.
+            && !self.player_has(
+                permanent.controller,
+                &crate::state::effect::Modification::Restriction(Restriction::CantBlock),
+            )
             // CR 702.147a.
             && !view.keywords.has(Keyword::Decayed)
     }

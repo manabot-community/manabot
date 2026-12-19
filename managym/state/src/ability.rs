@@ -5502,13 +5502,18 @@ pub enum Effect {
         keyword: Option<crate::permission::PlayKeyword>,
     },
     /// Let the designated player look at each face-down exiled card `what`
-    /// names (CR 406.3), until it leaves exile, while `condition` holds.
+    /// names (CR 406.3), until it leaves exile (or `until` ends, CR 514.2),
+    /// while `condition` holds.
     MayLookAtWhileExiled {
         what: ObjectSelector,
         #[serde(skip_serializing_if = "ExileViewer::is_you")]
         viewer: ExileViewer,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Box<Condition>>,
+        /// Only `ThisTurn` ends the look-at permission early; the card stays
+        /// face down.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        until: Option<crate::permission::PlayDuration>,
     },
     /// Append the live objects `what` names to this frame's `remembered`
     /// bindings (deduplicated by exact object), for later exclusion or use.
@@ -9635,6 +9640,7 @@ impl Effect {
                 what: ObjectSelector::Moved,
                 viewer,
                 condition: None,
+                until: None,
             },
         ]
     }

@@ -1255,6 +1255,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Moved,
             viewer: managym::state::ability::ExileViewer::You,
             condition: None,
+            until: None,
         },
         Effect::OptionalPayment {
             cost: Box::new(PaymentCost::waterbend(2)),

@@ -65,3 +65,107 @@ fn carnage_interpreter_stays_blocked_after_gaining_menace() {
     s.assert_life(1, 20);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
+
+/// Headliner Scarlett's upkeep exile is face down; for this turn only, its
+/// controller sees it and may play it. After cleanup neither player may look
+/// at it or play it, and it stays in exile face down (CR 406.3, 514.2).
+#[test]
+fn headliner_scarlett_look_and_play_permission_end_with_the_turn() {
+    use crate::support::{game::five_color_setup_counts, play::settle};
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup_counts(&[("Headliner Scarlett", 1), ("Gray Ogre", 20)]);
+    s.force_permanent_on_battlefield(0, "Headliner Scarlett");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    settle(&mut s);
+
+    let exiled = |s: &managym_test_support::game::Scenario, viewer: usize| {
+        let view = Observation::for_player(s.game(), PlayerId(viewer));
+        view.agent_cards
+            .iter()
+            .chain(&view.opponent_cards)
+            .filter(|c| c.zone == ZoneType::Exile)
+            .map(|c| (c.face_down, !c.cast_permissions.is_empty(), c.registry_key))
+            .collect::<Vec<_>>()
+    };
+    let mine = exiled(&s, 0);
+    assert_eq!(mine.len(), 1, "one card exiled: {mine:?}");
+    assert!(mine[0].0 && mine[0].1, "owner looks at it and may play it");
+    assert!(
+        exiled(&s, 1).iter().all(|c| !c.0 && !c.1),
+        "opponent sees neither identity nor permission"
+    );
+
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    for viewer in 0..2 {
+        assert!(
+            exiled(&s, viewer).iter().all(|c| !c.0 && !c.1),
+            "after cleanup nobody looks at or plays it (viewer {viewer})"
+        );
+    }
+}
+
+/// Scarlett's enters trigger stops every creature the targeted player controls
+/// from blocking this turn, including one that arrives afterward (CR 611.2c);
+/// it does not stop the other player's creatures.
+#[test]
+fn headliner_scarlett_stops_present_and_later_creatures_of_the_target_player_blocking() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::has_action,
+        play::{attack_with, enter_until_target, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::PlayerId, target::Target},
+    };
+
+    for (target, opponent_blocks) in [(1, false), (0, true)] {
+        let mut s = five_color_setup_counts(&[
+            ("Headliner Scarlett", 1),
+            ("Gray Ogre", 4),
+            ("Savannah Lions", 4),
+        ]);
+        s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        enter_until_target(&mut s, "Headliner Scarlett");
+        assert!(s.choose_target(Target::Player(PlayerId(target))));
+        settle(&mut s);
+        let late = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, ogre);
+        let may_block = |s: &_| {
+            has_action(s, |a| {
+                matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        attacker: Some(_),
+                        ..
+                    }
+                )
+            })
+        };
+        if opponent_blocks {
+            pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+            assert!(may_block(&s), "untargeted player's creatures may block");
+            let _ = late;
+        } else {
+            for _ in 0..30 {
+                assert!(
+                    !may_block(&s),
+                    "no creature of the targeted player may block"
+                );
+                if s.game().state.players[1].life < 20 {
+                    break;
+                }
+                s.pass_priority();
+            }
+            s.assert_life(1, 18);
+        }
+    }
+}

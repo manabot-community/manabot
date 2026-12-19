@@ -259,6 +259,10 @@ pub struct FaceDownExile {
     pub viewer: Option<FaceDownViewer>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub condition: Option<crate::state::ability::Condition>,
+    /// `Some(ThisTurn)`: the permission ends at cleanup (CR 514.2) and the
+    /// card stays face down, hidden from every player.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub until: Option<PlayDuration>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -294,6 +298,7 @@ impl FaceDownExile {
             object,
             viewer: None,
             condition: None,
+            until: None,
         }
     }
 }
@@ -444,7 +449,7 @@ impl Game {
                     },
                 )
             });
-            self.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
+            self.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None, None);
         }
         self.complete_announcement(Announcement::Foretell);
         self.state.priority_mut().on_non_pass_action();
@@ -601,6 +606,7 @@ impl Game {
         object: ObjectId,
         viewer: FaceDownViewer,
         condition: Option<crate::state::ability::Condition>,
+        until: Option<PlayDuration>,
     ) {
         if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
             return;
@@ -614,6 +620,7 @@ impl Game {
         {
             record.viewer = Some(viewer);
             record.condition = condition;
+            record.until = until;
         }
     }
 
@@ -704,11 +711,13 @@ impl Game {
         let stale = |game: &Self, record: &FaceDownExile| {
             game.state.zones.zone_of(record.object) != Some(ZoneType::Exile)
         };
+        let look_ends = |record: &FaceDownExile| record.until == Some(PlayDuration::ThisTurn);
         let permissions = &self.state.cast_permissions;
         // Cleanup with nothing to expire writes nothing, so warmed caches
         // survive every ordinary turn boundary.
         if permissions.spent_types.is_empty()
             && permissions.grants.iter().all(keeps)
+            && !permissions.face_down.iter().any(look_ends)
             && !permissions
                 .face_down
                 .iter()
@@ -727,6 +736,11 @@ impl Game {
         permissions
             .face_down
             .retain(|_| live.next().unwrap_or(true));
+        for record in permissions.face_down.iter_mut().filter(|r| look_ends(r)) {
+            record.viewer = None;
+            record.condition = None;
+            record.until = None;
+        }
         permissions.grants.retain(keeps);
     }
 

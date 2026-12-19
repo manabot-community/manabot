@@ -4654,14 +4654,14 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             "Record {} as the chosen creature",
             selector_description(triggering, what)
         ),
-        MayLookAtWhileExiled { what, viewer, condition } => format!(
-            "{} {} for as long as {} exiled{}",
+        MayLookAtWhileExiled { what, viewer, condition, until } => format!(
+            "{} {} {}{}",
             match viewer {
                 ExileViewer::You => "You may look at",
                 ExileViewer::SourceController => "Each player who controls this permanent may look at",
             },
             selector_description(triggering, what),
-            if plural_objects(triggering, what) { "they remain" } else { "it remains" },
+            if *until == Some(PlayDuration::ThisTurn) { "this turn".to_string() } else { format!("for as long as {} exiled", if plural_objects(triggering, what) { "they remain" } else { "it remains" }) },
             condition.as_ref().map(|condition| format!(" if {}", condition_text_in(triggering, condition))).unwrap_or_default()
         ),
         ExileLinked { chooser, zone, predicate, up_to, terms, player, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::Owner => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, player_description(triggering, player), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),

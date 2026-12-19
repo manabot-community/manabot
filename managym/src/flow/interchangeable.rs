@@ -705,6 +705,7 @@ impl<'a> ReferenceCensus<'a> {
             object,
             viewer,
             condition: _,
+            until: _,
         } in face_down
         {
             self.mark_object(*object);
