@@ -4034,49 +4034,29 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
 
 #### Compleated
 
-Add `"compleated"` to `keywords` on a planeswalker with printed Phyrexian mana
-symbols (CR 702.150a). Nissa, Ascended Animist
-([`managym/cards/data/one.json`](../managym/cards/data/one.json)) pairs two
-`{G/P}` pips with printed loyalty 7:
+Add `"compleated"` to the planeswalker's `keywords` as in
+[Nissa, Ascended Animist](../managym/cards/data/one.json). On that cast face,
+`PaymentReceipt.phyrexian_paid_with_life` counts printed Phyrexian symbols
+paid with life (CR 107.4f, 702.150a). Other life costs and substitutions
+through `PayLifeForMana` contribute nothing. Stack copies and planeswalkers
+that enter without being cast start with full loyalty (CR 707.10).
 
-```json
-{
-  "mana_cost": "{3}{G/P}{G/P}{G}{G}",
-  "loyalty": 7,
-  "keywords": ["compleated"]
-}
-```
+After base loyalty applies, Compleated makes the planeswalker enter with
+two fewer counters per symbol. The controller orders this `ModifyCounters` replacement
+with Doubling Season through `Decision::OrderReplacement` (CR 306.5b, 614.15,
+616.1e–g). Nissa's mana value stays 7 in every zone. Both payment modes give
+the same starting loyalty. At zero, only Doubling Season applies and there
+is no order prompt.
 
-Casting Nissa with 0, 1, or 2 printed `{G/P}` pips paid with 2 life puts her
-onto the battlefield with **7, 5, or 3** loyalty counters respectively, in both
-manual and automatic mana payment modes. Her mana value stays 7 in every zone.
+| `{G/P}` paid with life | No Doubling Season | Compleated first | Doubling Season first |
+| ---: | ---: | ---: | ---: |
+| 0 | 7 | 14 | 14 |
+| 1 | 5 | 10 | 12 |
+| 2 | 3 | 6 | 10 |
 
-- **What counts (CR 702.150a, 107.4f).** Each printed Phyrexian symbol paid
-  with 2 life increments `PaymentReceipt.phyrexian_paid_with_life` (a symbol
-  count, omitted from serialized receipts when zero). Life paid for
-  non-Phyrexian costs (such as additional or alternative pay-life costs) and
-  permission-based substitutions (`Modification::PayLifeForMana`, such as
-  Defiler of Vigor on `{G}`) do not count. Putting a Compleated planeswalker
-  onto the battlefield without casting it or resolving a stack copy (CR 707.10)
-  leaves the count at zero and enters with full printed loyalty.
-- **Entry replacement ordering (CR 306.5b, 614.15, 616.1e–g).** Intrinsic base
-  loyalty applies first, then Compleated enters as a `ModifyCounters`
-  replacement (`-2` loyalty counters per life-paid Phyrexian symbol, labeled
-  `"Place N fewer counters"` in replacement prompts). When Compleated is the
-  only counter modifier, it applies without prompting. Alongside **Doubling
-  Season**, `Decision::OrderReplacement` offers both orders to the controller:
-  paying 1 `{G/P}` with life yields **10** (Compleated first) or **12**
-  (Doubling Season first), paying 2 yields **6** or **10**, and paying 0 yields
-  **14**.
-- **Stack visibility.** While the spell is on the stack, a nonzero
-  `phyrexian_paid_with_life` count is projected to both seats through the stack
-  object's public observation (policy graph fact, text observation, and Academy
-  stack provenance) and omitted when zero.
-- **Scope limit.** The engine records `phyrexian_paid_with_life` only when the
-  cast spell face has `Keyword::Compleated`, keeping serialized receipts and
-  state digests unchanged for non-Compleated Phyrexian cards (such as Dismember
-  and Phyrexian Metamorph). A non-Compleated Phyrexian clone entering as a copy
-  of a Compleated permanent is not currently tracked.
+Zero counts are omitted. Restricting tracking to Compleated casts preserves
+existing receipts and state digests, but misses life paid for a Phyrexian
+clone that enters as a copy of a Compleated permanent.
 
 ### Maximum hand size
 
@@ -5449,9 +5429,9 @@ program (main effects followed by each spliced card's effects with independent
 target clauses) in both `card_frames` layouts, hides uncommitted splice picks
 from the opponent until simultaneous reveal, and exposes spliced card names in
 resolution order on `StackObject.spliced_cards` (omitted when empty;
-`description` stays absent on spells). A Compleated spell with one or more
-printed Phyrexian symbols paid with life carries its nonzero
-`phyrexian_paid_with_life` count on the stack (omitted when zero). Stack objects carry source power when their instructions
+`description` stays absent on spells). For [Compleated](#compleated) spells, both seats
+see nonzero `phyrexian_paid_with_life` counts in policy facts, text observations
+and Academy. Stack objects carry source power when their instructions
 read it, including last known power after a sacrifice. Activated abilities
 carry the paid amount when their effects read it.
 When the source has left the battlefield, its stacked activation carries any

@@ -1223,14 +1223,13 @@ impl ReplacementCandidate {
                 multiplier,
                 additional,
                 ..
-            } if *multiplier == 1 && *additional < 0 => {
-                format!("Place {} fewer counters", additional.unsigned_abs())
+            } => {
+                if *multiplier == 1 && *additional < 0 {
+                    format!("Place {} fewer counters", additional.unsigned_abs())
+                } else {
+                    format!("Place {multiplier} times the counters, plus {additional}")
+                }
             }
-            ReplacementEffect::ModifyCounters {
-                multiplier,
-                additional,
-                ..
-            } => format!("Place {multiplier} times the counters, plus {additional}"),
             ReplacementEffect::AsEntersChoose { kind, .. } => {
                 format!(
                     "{} as this enters",
@@ -5383,18 +5382,15 @@ impl Game {
                 .filter_map(StaticAbility::entry_counters)
                 .map(|(kind, n)| (kind, Some(i32::from(n))));
             let mut next_offset = 0;
-            for (offset, (kind, count)) in
-                [(CounterKind::Loyalty, loyalty), (CounterKind::Lore, lore)]
-                    .into_iter()
-                    .chain(keyword_counters)
-                    .enumerate()
+            for (kind, count) in [(CounterKind::Loyalty, loyalty), (CounterKind::Lore, lore)]
+                .into_iter()
+                .chain(keyword_counters)
             {
-                next_offset = offset + 1;
                 if let Some(count) = count {
                     entries.push(ReplacementCandidate::rule(
                         object,
                         &face.replacement_effects,
-                        offset,
+                        next_offset,
                         ReplacementEffect::EntersWithCounters {
                             tapped_if: None,
                             on: EntryScope::This,
@@ -5408,6 +5404,7 @@ impl Game {
                         },
                     ));
                 }
+                next_offset += 1;
             }
             // CR 702.150a, 616.1g: once loyalty would be placed, the
             // controller orders Compleated with other counter modifiers.

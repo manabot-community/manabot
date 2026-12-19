@@ -17,7 +17,7 @@ mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
 use super::history_reads::HistoryReads;
 use super::layers::{ReadSet, StateReads};
-use crate::cards::content_pack::default_content_pack;
+use crate::cards::content_pack::{default_content_pack, spell_face};
 use crate::fast_hash::{FastHashMap, FastHashSet, FastHasher};
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
@@ -69,7 +69,7 @@ use crate::{
         },
         card::{
             fixed_tap, mana_output_choices, ActivatedAbilityDefinition, ActivationZone,
-            EffectiveActivation, FixedTap, ReplacementEffect, SacrificeCost, TapCost,
+            EffectiveActivation, FixedTap, Keyword, ReplacementEffect, SacrificeCost, TapCost,
             TriggeredManaOutput,
         },
         effect::{ContinuousEffect, Modification},
@@ -6469,8 +6469,8 @@ impl Game {
         choice.apply(&mut payment.owed);
         if choice.pays_phyrexian()
             && matches!(&payment.operation, Operation::Spell { object, cast, .. }
-                if crate::cards::content_pack::spell_face(&self.state[*object], cast.profile)
-                    .is_some_and(|face| face.keywords.has(crate::state::card::Keyword::Compleated)))
+                if spell_face(&self.state[*object], cast.profile)
+                    .is_some_and(|face| face.keywords.has(Keyword::Compleated)))
         {
             payment.receipt.pay_phyrexian_with_life();
         }

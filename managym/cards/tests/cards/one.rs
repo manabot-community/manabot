@@ -855,12 +855,26 @@ fn gleeful_demolition_cannot_destroy_an_indestructible_artifact() {
 
 const NISSA: &str = "Nissa, Ascended Animist";
 
+fn cast_nissa(s: &mut crate::support::game::Scenario, mana: &str) {
+    use crate::support::{
+        game::move_to_hand,
+        play::{cast_card, pay_rest, spend_colorless},
+    };
+
+    let card = move_to_hand(s, NISSA);
+    assert_eq!(s.game().state[card].mana_value_with_x(0), 7);
+    s.set_player_mana_pool(0, mana);
+    cast_card(s, card);
+    spend_colorless(s);
+    pay_rest(s);
+}
+
 #[test]
 fn nissa_ascended_animist_compleated_orders_with_doubling_season() {
     use crate::support::{
-        game::{five_color_setup, move_to_hand},
+        game::five_color_setup,
         inspect::{counters_of, permanent, top_spell},
-        play::{cast_card, choose_replacement, pay_rest, settle, spend_colorless},
+        play::{choose_replacement, settle},
     };
     use managym::state::{permanent::CounterKind, player::ManaPayment};
 
@@ -876,12 +890,7 @@ fn nissa_ascended_animist_compleated_orders_with_doubling_season() {
                 if season {
                     s.force_permanent_on_battlefield(0, "Doubling Season");
                 }
-                let card = move_to_hand(&mut s, NISSA);
-                assert_eq!(s.game().state[card].mana_value_with_x(0), 7);
-                s.set_player_mana_pool(0, mana);
-                cast_card(&mut s, card);
-                spend_colorless(&mut s);
-                pay_rest(&mut s);
+                cast_nissa(&mut s, mana);
                 let spell = top_spell(&s);
                 assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 7);
                 assert_eq!(spell.spent.phyrexian_paid_with_life(), paid);
@@ -949,7 +958,7 @@ fn nissa_ascended_animist_permission_to_pay_life_for_green_does_not_add_to_compl
     use crate::support::{
         game::{five_color_setup, layer_fixture},
         inspect::{counters_of, top_spell},
-        play::{cast, pay_rest, settle, spend_colorless},
+        play::settle,
     };
     use managym::state::{
         ability::Actor,
@@ -973,10 +982,7 @@ fn nissa_ascended_animist_permission_to_pay_life_for_green_does_not_add_to_compl
             ..Default::default()
         },
     );
-    s.set_player_mana_pool(0, "3");
-    cast(&mut s, NISSA);
-    spend_colorless(&mut s);
-    pay_rest(&mut s);
+    cast_nissa(&mut s, "3");
     assert_eq!(top_spell(&s).spent.life(), 8);
     assert_eq!(top_spell(&s).spent.phyrexian_paid_with_life(), 2);
     settle(&mut s);
@@ -989,17 +995,14 @@ fn nissa_ascended_animist_spell_copy_enters_with_full_loyalty() {
     use crate::support::{
         game::{enter_battlefield, five_color_setup, set_speed},
         inspect::{counters_of, top_spell},
-        play::{activate, cast, pay_rest, resolve_top, spend_colorless},
+        play::{activate, resolve_top, spend_colorless},
     };
     use managym::state::{game_object::Target, permanent::CounterKind::Loyalty};
 
     let mut s = five_color_setup(&[NISSA, "Slick Imitator"]);
     let slick = enter_battlefield(&mut s, "Slick Imitator");
     set_speed(&mut s, 0, 4);
-    s.set_player_mana_pool(0, "4GG");
-    cast(&mut s, NISSA);
-    spend_colorless(&mut s);
-    pay_rest(&mut s);
+    cast_nissa(&mut s, "4GG");
     let original = top_spell(&s).object;
     assert_eq!(top_spell(&s).spent.phyrexian_paid_with_life(), 2);
     activate(&mut s, slick, 0);
@@ -1017,15 +1020,12 @@ fn nissa_ascended_animist_horror_locks_in_live_or_last_known_loyalty() {
     use crate::support::{
         game::{five_color_setup, set_counters},
         inspect::{card_of, counters_of, observed},
-        play::{activate, cast, pay_rest, settle, spend_colorless},
+        play::{activate, settle},
     };
     use managym::state::{permanent::CounterKind::Loyalty, zone::ZoneType};
 
     let mut s = five_color_setup(&[NISSA]);
-    s.set_player_mana_pool(0, "3GGG");
-    cast(&mut s, NISSA);
-    spend_colorless(&mut s);
-    pay_rest(&mut s);
+    cast_nissa(&mut s, "3GGG");
     settle(&mut s);
     let walker = s.battlefield_permanents_named(0, NISSA)[0];
     let card = card_of(&s, walker);
