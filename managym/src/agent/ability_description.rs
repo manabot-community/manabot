@@ -1817,9 +1817,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::PaidToward(toward) => {
             format!("it paid a {} cost", toward_words(*toward))
         }
-        Condition::CastWithKeyword(PlayKeyword::AlternativeCost) => {
-            "its alternative cost was paid".into()
-        }
         Condition::CastWithKeyword(keyword) => {
             format!("its {} cost was paid", play_keyword_words(*keyword))
         }
@@ -6252,7 +6249,7 @@ pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
         PlayKeyword::Surge => "surge",
         PlayKeyword::Retrace => "retrace",
         PlayKeyword::Madness => "madness",
-        PlayKeyword::AlternativeCost => "its alternative cost",
+        PlayKeyword::AlternativeCost => "alternative",
         PlayKeyword::Aftermath => "aftermath",
         PlayKeyword::Plot => "plot",
         PlayKeyword::Harmonize => "harmonize",
@@ -7605,6 +7602,25 @@ mod tests {
                 &ObjectSelector::Moved.count()
             ),
             "the number of objects moved this way"
+        );
+    }
+
+    #[test]
+    fn alternative_cost_wording_avoids_doubled_phrases() {
+        assert_eq!(
+            condition_text(
+                "spell",
+                &Condition::CastWithKeyword(PlayKeyword::AlternativeCost)
+            ),
+            "its alternative cost was paid"
+        );
+        let predicate = CardPredicate {
+            cast_with: Some(PlayKeyword::AlternativeCost),
+            ..Default::default()
+        };
+        assert_eq!(
+            predicate_description(&predicate, "spell"),
+            "spell that was cast for its alternative cost"
         );
     }
 
