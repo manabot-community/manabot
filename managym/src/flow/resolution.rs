@@ -4210,6 +4210,43 @@ impl Game {
                 self.phase_out(selected);
                 None
             }
+            Effect::Monstrosity { what, amount } => {
+                let objects: Vec<ObjectId> = self
+                    .select(what, frame)
+                    .into_iter()
+                    .filter(|&object| {
+                        self.lookup_current_permanent(object).is_ok_and(|id| {
+                            !self
+                                .live_permanent(id)
+                                .has_designation(crate::state::permanent::Designation::Monstrous)
+                        })
+                    })
+                    .collect();
+                if objects.is_empty() {
+                    return None;
+                }
+                let count = self.effect_value(amount, frame).max(0);
+                let events: Vec<_> = objects
+                    .iter()
+                    .filter_map(|&object| {
+                        ProposedEvent::put_counters(
+                            Affected::Object(object),
+                            CounterKind::PlusOnePlusOne,
+                            count,
+                            frame.controller,
+                        )
+                    })
+                    .collect();
+                let batch = self.event_batch(
+                    EventBinding::Monstrosity {
+                        permanents: objects,
+                        amount: count,
+                    },
+                    events,
+                );
+                frame.batch = Some(batch);
+                None
+            }
             Effect::Harness { what } => {
                 for id in self.selected_permanents(what, frame) {
                     self.harness(id);

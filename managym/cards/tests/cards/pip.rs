@@ -1,9 +1,15 @@
 use crate::support::{
-    game::{five_color_setup, move_to_hand, set_counters},
-    inspect::{card_of, permanent_named, tapped, top_spell},
-    play::{cast_card, castable_with_pool, settle},
+    game::{five_color_setup, move_to_hand, set_counters, Scenario},
+    inspect::{card_of, counters_of, observed, permanent_named, tapped, top_spell},
+    play::{activate, cast_card, castable_with_pool, pass_until, settle, spend_colorless},
 };
-use managym::state::{permanent::CounterKind, player::ManaPayment};
+use managym::flow::event::GameEvent;
+use managym::state::{
+    game_object::PermanentId,
+    permanent::{CounterKind, Designation},
+    player::ManaPayment,
+    target::Target,
+};
 
 #[test]
 fn lumbering_megasloth_counts_every_counter_and_keeps_printed_mana_value() {
@@ -27,4 +33,205 @@ fn lumbering_megasloth_counts_every_counter_and_keeps_printed_mana_value() {
     let sloth = permanent_named(&s, "Lumbering Megasloth");
     assert!(tapped(&s, sloth));
     assert_eq!(s.game().state[card_of(&s, sloth)].mana_value_with_x(0), 12);
+}
+
+fn monstrous(s: &Scenario, id: PermanentId) -> bool {
+    s.game().state.permanents[id]
+        .as_ref()
+        .unwrap()
+        .has_designation(Designation::Monstrous)
+}
+
+fn settle_destroying_ogre(s: &mut Scenario) {
+    pass_until(s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+    s.choose_target_named("Gray Ogre");
+    settle(s);
+}
+
+#[test]
+fn alpha_deathclaw_enters_and_destroys_target_permanent() {
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_setup(&["Alpha Deathclaw", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = payment;
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let claw = move_to_hand(&mut s, "Alpha Deathclaw");
+        s.set_player_mana_pool(0, "4BG");
+        cast_card(&mut s, claw);
+        settle_destroying_ogre(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none());
+        let claw = permanent_named(&s, "Alpha Deathclaw");
+        assert!(!monstrous(&s, claw));
+
+        let next = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "5BG");
+        activate(&mut s, claw, 0);
+        settle_destroying_ogre(&mut s);
+        assert!(s.game().state.permanents[next].is_none());
+        assert!(monstrous(&s, claw));
+    }
+}
+
+#[test]
+fn alpha_deathclaw_monstrosity_only_happens_once() {
+    let mut s = five_color_setup(&["Alpha Deathclaw", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let claw = s.force_permanent_on_battlefield(0, "Alpha Deathclaw");
+    // Two stacked activations: the first resolves normally, the second does nothing.
+    s.set_player_mana_pool(0, "10BBGG");
+    activate(&mut s, claw, 0);
+    spend_colorless(&mut s);
+    activate(&mut s, claw, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    settle_destroying_ogre(&mut s);
+    assert_eq!(counters_of(&s, claw, CounterKind::PlusOnePlusOne), 4);
+    assert!(monstrous(&s, claw));
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert!(observed(&s, claw)
+        .designations
+        .iter()
+        .any(|d| d == "monstrous"));
+    // A later activation also does nothing.
+    s.set_player_mana_pool(0, "5BG");
+    activate(&mut s, claw, 0);
+    s.assert_exact_restore(settle);
+    assert!(monstrous(&s, claw));
+    assert_eq!(counters_of(&s, claw, CounterKind::PlusOnePlusOne), 4);
+}
+
+#[test]
+fn alpha_deathclaw_leaving_before_monstrosity_resolves_does_not_trigger() {
+    use crate::support::game::move_card;
+    let mut s = five_color_setup(&["Alpha Deathclaw", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let claw = s.force_permanent_on_battlefield(0, "Alpha Deathclaw");
+    let object = card_of(&s, claw);
+    s.set_player_mana_pool(0, "5BG");
+    activate(&mut s, claw, 0);
+    move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some());
+    assert!(s.game().state.pending_triggers.is_empty());
+}
+
+#[test]
+fn alpha_deathclaw_stays_monstrous_after_losing_abilities() {
+    use crate::support::{game::until_end_of_turn, play::offers_ability};
+    use managym::state::effect::Modification;
+    let mut s = five_color_setup(&["Alpha Deathclaw", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let claw = s.force_permanent_on_battlefield(0, "Alpha Deathclaw");
+    s.set_player_mana_pool(0, "5BG");
+    activate(&mut s, claw, 0);
+    settle_destroying_ogre(&mut s);
+    assert!(monstrous(&s, claw));
+    until_end_of_turn(&mut s, claw, Modification::LoseAllAbilities);
+    assert!(monstrous(&s, claw));
+    s.set_player_mana_pool(0, "5BG");
+    assert!(!offers_ability(&mut s, claw, 0));
+}
+
+#[test]
+fn alpha_deathclaw_leaving_and_returning_is_not_monstrous() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Alpha Deathclaw", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let claw = s.force_permanent_on_battlefield(0, "Alpha Deathclaw");
+    s.set_player_mana_pool(0, "5BG");
+    activate(&mut s, claw, 0);
+    settle_destroying_ogre(&mut s);
+    assert!(monstrous(&s, claw));
+    let object = card_of(&s, claw);
+    let hand = move_card(&mut s, object, ZoneType::Hand);
+    let back = s.game_mut().move_object(hand, ZoneType::Battlefield);
+    let claw = s.game().state.permanent_of(back).unwrap();
+    assert!(!monstrous(&s, claw));
+}
+
+#[test]
+fn alpha_deathclaw_losing_abilities_before_resolution_does_not_trigger() {
+    let mut s = five_color_setup(&["Alpha Deathclaw", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let claw = s.force_permanent_on_battlefield(0, "Alpha Deathclaw");
+    s.set_player_mana_pool(0, "5BG");
+    activate(&mut s, claw, 0);
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        claw,
+        managym::state::effect::Modification::LoseAllAbilities,
+    );
+    settle(&mut s);
+    assert!(monstrous(&s, claw));
+    assert_eq!(counters_of(&s, claw, CounterKind::PlusOnePlusOne), 4);
+    assert!(s.game().state.permanents[ogre].is_some());
+}
+
+#[test]
+fn alpha_deathclaw_becomes_monstrous_even_when_counter_count_changes() {
+    use managym::state::ability::{Effect, ObjectSelector};
+    for (amount, bound, expected) in [(4, false, 8), (4, true, 0), (0, false, 0)] {
+        let mut s = five_color_setup(&[
+            "Alpha Deathclaw",
+            "Gray Ogre",
+            "Doubling Season",
+            "Blossombind",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let claw = s.force_permanent_on_battlefield(0, "Alpha Deathclaw");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        if bound {
+            let aura = move_to_hand(&mut s, "Blossombind");
+            cast_card(&mut s, aura);
+            assert!(s.choose_target(Target::Permanent(claw)));
+            settle(&mut s);
+            assert!(tapped(&s, claw));
+        }
+        if amount == 0 {
+            let card = card_of(&s, claw);
+            s.game_mut().state[card].activated_abilities[0].effects = vec![Effect::Monstrosity {
+                what: ObjectSelector::This,
+                amount: 0.into(),
+            }]
+            .into();
+        }
+        s.set_player_mana_pool(0, "5BG");
+        activate(&mut s, claw, 0);
+        settle_destroying_ogre(&mut s);
+        assert!(monstrous(&s, claw));
+        assert_eq!(counters_of(&s, claw, CounterKind::PlusOnePlusOne), expected);
+        let events = &s.game().state.events;
+        assert!(events.iter().any(|event| matches!(event,
+            GameEvent::BecameMonstrous { permanent, amount: n } if *permanent == claw && *n == amount
+        )));
+        if expected == 0 {
+            assert!(!events.iter().any(|event| matches!(event,
+                GameEvent::CountersPut { permanent, .. } if *permanent == claw
+            )));
+        }
+        assert!(s.game().state.permanents[ogre].is_none());
+    }
+}
+
+#[test]
+fn clone_of_alpha_deathclaw_does_not_copy_monstrosity() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{cast, resolve_top},
+    };
+    let mut s = five_color_setup(&["Alpha Deathclaw", "Clone", "Gray Ogre"]);
+    let claw = s.force_permanent_on_battlefield(0, "Alpha Deathclaw");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "5BG");
+    activate(&mut s, claw, 0);
+    settle_destroying_ogre(&mut s);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast(&mut s, "Clone");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(claw)));
+    settle_destroying_ogre(&mut s);
+    let copy = permanent_of(&s, clone).unwrap();
+    assert!(monstrous(&s, claw));
+    assert!(!monstrous(&s, copy));
+    assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
 }

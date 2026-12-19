@@ -195,7 +195,7 @@ export interface PermanentState {
   /** Power-up activations this object has used. */
   power_up_activations?: number;
   phased_out?: boolean;
-  /** Designations held, by lowercase name: harnessed, suspected, prepared. */
+  /** Designations held, by lowercase name: harnessed, suspected, prepared, monstrous. */
   designations?: string[];
   /** Class level; absent is level 1 or not a Class. */
   class_level?: number;

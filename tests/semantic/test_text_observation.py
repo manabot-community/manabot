@@ -2322,7 +2322,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "exhausted_abilities": "exhaust abilities used",
         "power_up_activations": "power-up abilities activated",
         "phased_out": "phased out",
-        "designations": "harnessed, suspected, prepared",
+        "designations": "harnessed, suspected, prepared, monstrous",
         "class_level": "class level",
         "chosen_modes": "modes already chosen",
         "once_each_turn_used": "once-each-turn abilities used this turn",

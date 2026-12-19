@@ -1262,6 +1262,7 @@ impl TargetAudit {
                 | Effect::Unattach { .. }
                 | Effect::SetClassLevel(_)
                 | Effect::Harness { .. }
+                | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
                 | Effect::PhaseOut { .. }
                 | Effect::Untap { .. }

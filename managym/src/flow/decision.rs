@@ -3421,6 +3421,13 @@ impl Game {
                 }
                 self.record_bending(player, kind);
             }
+            EventBinding::Monstrosity { permanents, amount } => {
+                for object in permanents {
+                    if let Some(id) = self.state.permanent_of(object) {
+                        self.become_monstrous(id, amount);
+                    }
+                }
+            }
             EventBinding::Shuffle { players } => {
                 for player in players {
                     self.shuffle_library(player);
