@@ -354,3 +354,5 @@ Review Pass 1 audited commit `bc863a745` (`.lf/scratch/concept-review.html`). No
 ## Implement pass (review targets 1-3 done, commit pending hash below)
 - Done: items 1 (canonical JSON, Getaway Glamer v11 code, CR 725.1a, judge_qa row), 2 (beseech min 1, chain_of_smog Discard{count:2}, dreams Remember+Move), 3 (PaidToward value_of LKI + description). Not yet compiled/tested beyond catalog.
 - Next: compile + run touched card tests (woe/ons/bro/usg), then items 4 (NAP walk.chosen projection), 5 (10 rulings), 6 (witnesses), 7 (handoff).
+- Pass 9 (a) done at a74aef390: `cargo test --no-run` for a_c/n_r/s_z compiles; bro:: (50), ons:: (23), woe:: (106), usg:: (44) pass. Lock queue on shared host is slow (10+ min per locked command); run prebuilt test binaries under the locks (target/debug/deps/<bin> filter) and background them.
+- Remaining: (b) item 4 NAP walk.chosen projection (policy_input/choices.rs ~1722, decision_context.rs ~1488) + usg.exhume test; (c) item 5 rulings; (d) item 6 witnesses; (e) item 7 handoff.
