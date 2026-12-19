@@ -258,7 +258,7 @@ assert ogre.chosen_modes == []
 | Field on `Permanent` | Meaning | Default (omitted in JSON) | Clears when |
 | --- | --- | --- | --- |
 | `phased_out` | Phased-out status (CR 110.5, 702.26); card definitions phase permanents out with `Effect::PhaseOut { what }` | `false` | Phases in or leaves the battlefield |
-| `designations` | Open list of permanent designations: `"harnessed"` (CR 701.64a), `"suspected"` (CR 701.60a), `"prepared"` (CR 723.3), `"monstrous"` (CR 701.37b); duration-bounded `"saddled"` stays a continuous effect until end of turn (CR 702.171b) | `[]` | Leaves the battlefield (or unprepared on cast/effect) |
+| `designations` | Open list of permanent designations: `"harnessed"` (CR 701.64a), `"suspected"` (CR 701.60a), `"prepared"` (CR 723.3), `"monstrous"` (CR 701.37b), `"ring_bearer"` (CR 701.54a–b); duration-bounded `"saddled"` stays a continuous effect until end of turn (CR 702.171b) | `[]` | Leaves the battlefield (or unprepared on cast/effect; `"ring_bearer"` also clears on control change or when that player chooses another Ring-bearer) |
 | `class_level` | Class enchantment level (`>= 2`; `0` means level 1 or not a Class, CR 717.2b, 717.2d) | `0` | Leaves the battlefield |
 | `chosen_modes` | Sorted distinct zero-based mode indices already chosen on this permanent for `unchosen` / `unchosen_this_turn` triggered or activated abilities (CR 700.2; tracked per ability internally with no 8-mode cap) | `[]` | Leaves the battlefield (next turn for `unchosen_this_turn`, CR 514.3a) |
 
@@ -270,7 +270,7 @@ keys in older captures read as defaults while historical continuous-effect
 records remain readable in text and Academy fallbacks. Semantic text renders
 these fields from the permanent. The graph encodes them as sparse programs on the
 permanent node (`phased_out`, `harnessed`, `suspected`, `prepared`,
-`monstrous`, `class_level`, `chosen_mode`).
+`monstrous`, `ring_bearer`, `class_level`, `chosen_mode`).
 
 `Permanent.colors` reports a permanent's effective colors in WUBRG order
 whenever a Layer 5 effect changes them from its visible copiable colors (or
@@ -1730,7 +1730,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   - **Player and event reads.** `{"value": "Player", "who": ..., "quantity": ...}`
     (`EffectValue::Player`) sums a `PlayerQuantity` (`LifeTotal`,
     `StartingLife`, `CardsInHand`, `CardsInLibrary`, `CardsInGraveyard`,
-    `TurnsTaken`, or `Speed`) over the selected players.
+    `TurnsTaken`, `Speed`, or `RingTemptations`) over the selected players.
     `EffectValue::TurnHistory` aggregates a `TurnCount` (such as cards drawn,
     life gained, noncombat damage taken, or creatures that died) over the
     selected players in the current or preceding turn. Two controller
@@ -1949,6 +1949,11 @@ or changing what you pay leaves the printed symbols unchanged.
 A missing cost (Treasure Vault, a face-down permanent, or last known
 information without a cost) fails even `{0}` (CR 202.1b). Omit the field
 to leave the printed cost unconstrained.
+
+`CardPredicate.designation` matches a permanent's `Designation` (such as
+`"ring_bearer"` or `"suspected"`), reading live designations on the battlefield
+and retained `PermanentLki.designations` after departure. Off-battlefield cards
+without a permanent appearance never match.
 
 Use `SourceRelation` to compare a candidate with the asking ability's source.
 
@@ -3070,7 +3075,7 @@ the player affected by the damage-doubling or skip record.
 | --- | --- | --- |
 | Attack-specific-defender requirement (CR 508.1d) | — | `{"AttackRequirement": {"Player": <selector>}}` (`Modification::AttackRequirement`; [Attack requirements](#attack-requirements)) |
 | Permanent or source restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ..., "any_zone": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
-| Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (`StaticAbility::BlockRestriction`) | `Modification::BlockRestriction(restriction)` |
+| Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (`StaticAbility::BlockRestriction`, self-only) or `{"static": "ScopedBlockRestriction", "scope": ..., "restriction": ...}` (`StaticAbility::ScopedBlockRestriction`) | `Modification::BlockRestriction(restriction)` |
 | Creature rule (defender, damage stat, crew/saddle/station) | `{"static": "CreatureRule", "scope": ..., "rule": ..., "condition": ...}` (`StaticAbility::CreatureRule`) | `Modification::CreatureRule(rule)` on a player |
 | Replacement or prevention | Damage, graveyard, tokens, skips, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, departure exile (`ExileInstead`), tokens, skips, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
 | Player rule | `{"static": "PlayerHas", "who": ..., "modification": ..., "condition": ...}` (omit `"who"` for `"You"`) | `Effect::ApplyContinuous` on `ObjectSelector::Players(...)` ([Player selectors](#player-selectors-in-object-slots)) |
@@ -3400,6 +3405,77 @@ gets no counters and triggers nothing.
   announced `X` from `BecomesMonstrous`, regardless of counters placed.
   At zero there are no targets. Each legal target takes its original share
   and deals damage equal to its own power back to Polukranos.
+
+### The Ring tempts you
+
+Card definitions use `"RingTemptsYou"` (`Effect::RingTemptsYou`) for the
+keyword action in [CR 701.54](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt).
+When [Samwise the Stouthearted](../managym/cards/data/ltr.json) enters the
+battlefield, its triggered ability returns up to one permanent card put into
+your graveyard from the battlefield this turn and then resolves `"RingTemptsYou"`:
+
+```python
+# After Samwise enters with no target (or a legal target returned to hand) and
+# you choose Samwise as your Ring-bearer (folded automatically if it is your
+# only creature):
+assert obs.agent.ring_temptations == 1
+the_ring = next(c for c in obs.agent_cards if c.zone == managym.ZoneEnum.COMMAND)
+assert the_ring.characteristics.name == "The Ring"
+bearer = next(p for p in obs.agent_permanents if "ring_bearer" in p.designations)
+assert bearer.characteristics.is_legendary is True
+```
+
+If you choose a target for Samwise and that target becomes illegal before
+resolution, the entire trigger fails to resolve and the Ring does not tempt you
+(CR 608.2b). Choosing zero targets resolves normally and tempts you.
+
+**Emblem and temptation count (CR 701.54c).** Each player carries
+`Player.ring_temptations` (default `0`, omitted in Observation JSON and
+Experience v1 when zero; older captures default to `0`). On the first
+temptation (`0 → 1`), the engine puts one [`emblem.the_ring`](../managym/cards/data/emblems.json)
+into that player's command zone *before* bearer selection. Every subsequent
+temptation increments `ring_temptations` without creating another emblem. All
+four abilities belong to the emblem rather than being granted onto the
+creature, so removing the Ring-bearer's own abilities in Layer 6 keeps both the
+`"ring_bearer"` designation and every active Ring ability intact:
+
+| Temptations | Emblem ability | Authoring shape on `emblem.the_ring` |
+| --- | --- | --- |
+| 1+ | Your Ring-bearer is legendary and can't be blocked by creatures with greater power. | Always active: Layer 4 `StaticAbility::Continuous` (`Modification::Legendary`) and `StaticAbility::ScopedBlockRestriction` (`CantBeBlockedBy` with `PowerGreaterThanSource`) scoped to your `"ring_bearer"` permanent. |
+| 2+ | Whenever your Ring-bearer attacks, draw a card, then discard a card. | `TriggerCondition::Attacks` gated by `While` comparing `PlayerQuantity::RingTemptations >= 2`; draw runs before the discard choice. |
+| 3+ | Whenever your Ring-bearer becomes blocked by a creature, that creature's controller sacrifices it at end of combat. | `TriggerCondition::BecomesBlocked` (`by: Creature`) gated by `RingTemptations >= 3`; creates one delayed end-of-combat trigger per blocking creature remembering that exact `ObjectId`, sacrificing via `who: EachPlayer, what: Remembered` so whichever player controls the blocker at end of combat sacrifices it. |
+| 4+ | Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life. | `TriggerCondition::DealsCombatDamage` (`to: Player`) gated by `RingTemptations >= 4`; resolves after combat damage is dealt. |
+
+**Ring-bearer selection and lifecycle (CR 701.54a–b, e).** After advancing
+`ring_temptations` (and creating `emblem.the_ring` on the first temptation):
+
+- With no phased-in creatures you control, temptation completes immediately with
+  no bearer chosen (and still advances `ring_temptations`).
+- With one or more phased-in creatures you control, `"RingTemptsYou"` suspends
+  the standard `Decision::SelectObjects` (`min: 1, max: 1, may: false`) into
+  `Effect::ChooseRingBearer`. With `skip_trivial` enabled, a lone creature is
+  selected automatically with no prompt.
+- Choosing a creature clears `"ring_bearer"` from any other permanent you
+  control (including phased-out permanents) and sets `"ring_bearer"` on the
+  chosen creature. Choosing your current Ring-bearer again is legal and keeps
+  the designation.
+- Identical copies never fold across the `"ring_bearer"` designation, so
+  re-choosing the current bearer stays distinct from switching to an identical
+  copy.
+- `"ring_bearer"` clears when the permanent leaves the battlefield (CR 400.7)
+  or changes controller (CR 701.54a; regaining control later does not restore
+  it). Stopping being a creature does not clear it, and copy effects never copy
+  it (CR 701.54b).
+
+**Projections and replay.** Both viewers see `Player.ring_temptations`,
+`Permanent.designations` (`"ring_bearer"`), and `emblem.the_ring` in the
+command zone across `Observation`, Experience v1, cold snapshot replay,
+`PolicyInput` (both `card_frames` layouts, with zero new node columns),
+`text_observation`, and Academy. When `ring_temptations` is below 4,
+`text_observation` and Academy's emblem view show the player's temptation
+progress without presenting unreached tiers as active abilities on the emblem.
+Games where the Ring never tempts either player keep byte-identical JSON and
+state digests.
 
 ### Play permissions
 
@@ -4611,9 +4687,10 @@ badge. In both policy layouts, the effect node links to the creature via
 ### Blocking restrictions
 
 Unconditional blocking rules use `Restriction`, while predicate-filtered
-attacker–blocker rules share `BlockRestriction` across both static abilities
-(`StaticAbility::BlockRestriction`) and duration-limited continuous effects
-(`Modification::BlockRestriction`, CR 509.1b).
+attacker–blocker rules share `BlockRestriction` across self-only static
+abilities (`StaticAbility::BlockRestriction`), scoped static abilities
+(`StaticAbility::ScopedBlockRestriction`), and duration-limited continuous
+effects (`Modification::BlockRestriction`, CR 509.1b).
 
 ```jsonc
 // Falkenrath Forebear: "This creature can't block."
@@ -4638,6 +4715,20 @@ attacker–blocker rules share `BlockRestriction` across both static abilities
   }
 }
 
+// The Ring emblem (tier 1): "Your Ring-bearer can't be blocked by creatures with greater power."
+{
+  "static": "ScopedBlockRestriction",
+  "scope": {
+    "Matching": {
+      "whose": {"controlled_by": "You"},
+      "predicate": {"designation": "ring_bearer"}
+    }
+  },
+  "restriction": {
+    "CantBeBlockedBy": {"source_relation": "PowerGreaterThanSource"}
+  }
+}
+
 // Speed, Young Avenger: "Target creature with haste can't be blocked this turn except by creatures with haste."
 {
   "effect": "ApplyContinuous",
@@ -4658,21 +4749,26 @@ reports `PermanentRestriction::CantBlock` (`source: None`, shown as Academy's
 block (CR 113.2a). Blood Hypnotist's target cannot block until cleanup and
 reports `PermanentRestriction::CantBlock` while the continuous effect lasts.
 Wanderlight Spirit remains an eligible blocker, omits the unconditional
-`CantBlock` chip, and is rejected only against nonflying attackers. Speed,
-Young Avenger's restriction is a continuous effect record, so losing abilities
-does not remove it. Relentless X-ATM092 requires at least three blockers.
-Academy shows its threshold as `3+ blockers` when the full label would exceed
-the card's width.
+`CantBlock` chip, and is rejected only against nonflying attackers. The Ring
+emblem's `ScopedBlockRestriction` applies from the command zone to your
+Ring-bearer (evaluating `PowerGreaterThanSource` against the Ring-bearer's live
+layered power rather than the emblem's), so losing abilities on the creature in
+Layer 6 leaves the restriction in force. Speed, Young Avenger's restriction is
+a continuous effect record, so losing abilities does not remove it. Relentless
+X-ATM092 requires at least three blockers. Academy shows its threshold as
+`3+ blockers` when the full label would exceed the card's width.
 
 | Meaning | Authoring form | Eligibility & permanent details |
 | --- | --- | --- |
 | Unconditional static "can't block" | `{"static": "Restriction", "scope": ..., "kind": "CantBlock"}` (with optional `"unless"`) | Evaluated through the shared restriction evaluator alongside effect records; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
 | Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `"modification": {"Restriction": "CantBlock"}` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
 | Minimum blocker count ("can't be blocked except by N or more creatures") | `{"static": "Restriction", "scope": ..., "kind": {"MinBlockers": n}}` or `"modification": {"Restriction": {"MinBlockers": n}}` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and the graph expose the printed definition and the active effect record. |
-| Filtered pair restriction ("can't block [predicate]" / "can't be blocked by [predicate]") | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` as a static or inside `Effect::ApplyContinuous`'s `modification`, with a nonempty `CardPredicate` | Checked through one shared attacker–blocker pair evaluator; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
+| Filtered pair restriction ("can't block [predicate]" / "can't be blocked by [predicate]") | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (self), `{"static": "ScopedBlockRestriction", "scope": ..., "restriction": ...}` (external/emblem), or `Effect::ApplyContinuous` `"modification"`, each with a nonempty `CardPredicate` | Checked through one shared attacker–blocker pair evaluator with the affected combatant as holder (so `PowerGreaterThanSource` reads that combatant's live layered power); leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
 The catalog test rejects an empty `CardPredicate` in both
-`BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`.
+`BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy` across
+`StaticAbility::BlockRestriction`, `StaticAbility::ScopedBlockRestriction`, and
+`Modification::BlockRestriction`.
 Use `Restriction::CantBlock` or `Restriction::CantBeBlocked` when the rule
 applies regardless of the other creature.
 [Speed, Young Avenger](../managym/cards/data/msh.json) ·
@@ -5607,7 +5703,7 @@ single attention token):
   programs for counters, counters put this turn, `entered_this_turn` (when true),
   `power_up_activations` with the activation count (when non-zero), permanent
   status and designations (`phased_out`, `harnessed`, `suspected`, `prepared`,
-  `monstrous`),
+  `monstrous`, `ring_bearer`),
   `class_level` (when non-zero), `chosen_mode` indices, and effective
   characteristics (so an animated or earthbent land reads as a creature with its
   granted keywords, counters such as `+1/+1` or loyalty are preserved, and
@@ -5754,14 +5850,16 @@ permanent's effective abilities.
   encoding.
 
 **Current state.** Player nodes carry counters, enduring story, monarch
-(`monarch` flag; zero new columns in either `card_frames` layout),
+(`monarch` flag; zero new columns in either `card_frames` layout), Ring
+temptations (`ring_temptations` count when non-zero; zero new columns in either
+`card_frames` layout),
 previous-turn ownership, extra turns, additional combats and additional end
 steps. Scheduled
 turns and combats appear in play order per player, with consecutive identical
 entries counted together. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
 phased-out status, designations (`harnessed`, `suspected`, `prepared`,
-`monstrous`), Class
+`monstrous`, `ring_bearer`), Class
 level, chosen ability modes, and `[CastWith, <keyword>]` on non-face-down
 permanents cast via a keyword alternative, a marked printed alternative
 (`AlternativeCost`), or a play permission such as `Flashback`. `EntryController` identifies the original controller after
