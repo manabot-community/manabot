@@ -25,6 +25,10 @@ else:
     from seventeen_lands import trophy_corpus_paths, trophy_pool_cards_path
 
 ROOT = Path(__file__).resolve().parents[2]
+if not __package__ and (ROOT / "managym" / "__init__.py").is_file():
+    root_path = str(ROOT)
+    if sys.path[:1] != [root_path]:
+        sys.path.insert(0, root_path)
 RECORDS = ROOT / ".lf/wave/coverage"
 DATA_MANIFEST = ROOT / "experiments/data.manifest.json"
 LIMITED_SCOPES = {
