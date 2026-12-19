@@ -2698,14 +2698,13 @@ impl ActivatedAbilityDefinition {
         }
         let count = u8::try_from(x).unwrap_or(u8::MAX);
         let mut announced = self.clone();
-        // Tapping zero permanents or paying zero life is no cost at all.
-        announced.costs.retain(|cost| {
-            x > 0
-                || !matches!(
-                    cost,
-                    PaymentCost::TapX(_) | PaymentCost::RemoveCountersX { .. }
-                ) && !matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
-        });
+        if x <= 0 {
+            announced.costs.retain(|cost| match cost {
+                PaymentCost::TapX(_) | PaymentCost::RemoveCountersX { .. } => false,
+                PaymentCost::LifeValue(value) => **value != EffectValue::X,
+                _ => true,
+            });
+        }
         if let Some(at) = announced
             .costs
             .iter()

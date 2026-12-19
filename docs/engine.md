@@ -6194,17 +6194,12 @@ graph and text payment views report how many remain (`sacrifices remaining` /
 ability (`sacrificed` / `returned`) until the payment completes; once returned,
 hidden cards in hand are not linked on the stack.
 
-One battlefield permanent can pay at most one cost that removes it from the
-battlefield (`Sacrificed`, `Exiled`, or `Returned`) within a single payment
-(CR 118.10, 601.2h, 701.21a). For example, if Chthonian Nightmare is animated
-into a creature and is the only creature you control, its activation is not
-offered because it cannot both be sacrificed and returned to its owner's hand;
-with a second creature on the battlefield, only that second creature is offered
-to sacrifice while Chthonian Nightmare returns to its owner's hand (even under
-another controller, CR 400.3). The same exclusion applies across any mix of
-chosen and fixed source or grantor battlefield departures (`Sacrifice` +
-`ReturnToHand`, or `Sacrifice` + source return, sacrifice, or exile), and a
-direct choice naming an already-claimed permanent returns `Err`.
+Each sacrifice or return needs a distinct permanent (CR 118.10, 601.2h,
+701.21a). Choices exclude permanents already committed to leave, including
+a source that must return to hand or a grantor that must be exiled. If an
+animated Chthonian Nightmare is your only creature, you cannot activate it.
+You need another creature to sacrifice because Nightmare must return to its
+owner's hand (CR 400.3).
 
 <a id="counter-removal-costs"></a>
 
@@ -6235,56 +6230,18 @@ over-offer, and emit `PlayerCounterChange` in the announced cost batch
 removal helpers with variable player-counter payments such as Galvanic
 Discharge (`PlayerCountersToPay`).
 
-Variable counter-removal activation costs use
-`PaymentCost::RemoveCountersX { from, kind }` (CR 107.1c, 602.2b), where `from`
-defaults to `"This"` (omitted in canonical JSON, as on The Astonishing Ant-Man)
-or takes `{"Players": "You"}` for player counters. For example,
-[Chthonian Nightmare](../managym/cards/data/mh3.json) pairs a variable energy
-cost with a creature sacrifice and returning itself to its owner's hand:
+Announcing X turns `RemoveCountersX` into `RemoveCounters` on the same source
+or player (CR 107.1c, 602.2b). Fixed costs of that kind reserve counters first.
+X is bounded by the remaining counters and `u16::MAX`. At zero, only the
+variable cost disappears.
 
-```json
-{
-  "costs": [
-    {"cost": "RemoveCountersX", "from": {"Players": "You"}, "kind": "energy"},
-    {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}},
-    {"cost": "Object", "what": "This", "how": "Returned"}
-  ],
-  "mana_cost": "{0}",
-  "restrictions": {"sorcery_timing": true},
-  "effects": [
-    {
-      "effect": "TargetClause",
-      "requirement": {
-        "spec": {
-          "zones": ["Graveyard"],
-          "whose": {"owned_by": "You"},
-          "card_type": "Creature"
-        },
-        "min": 1,
-        "max": 1,
-        "exact_mana_value": "X"
-      },
-      "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
-    }
-  ]
-}
-```
-
-With 4 `{E}`, a creature to sacrifice, and creature cards of mana value 1 and 3
-in your graveyard, activating Chthonian Nightmare offers only `X = 1` and
-`X = 3` in ascending order — skipping gaps (`2`, `4`) and ignoring opponents'
-graveyards. With a 0-mana-value creature or a creature with printed `{X}` in
-its mana cost (CR 202.3e) in your graveyard, `X = 0` is offered and leaves
-existing `{E}` intact. Announcing `X` lowers `RemoveCountersX` into the fixed
-`RemoveCounters` payment path (`X = 0` omits the variable counter cost; `X > 0`
-lowers to `RemoveCounters { from, kind: Some(kind), count: x }`, bounded by
-available counters on the source or player up to `u16::MAX` after any fixed
-counter-removal cost of the same kind on that ability). Combined fixed and
-variable counter costs on one ability sum their deductions and source-counter
-reservations cleanly. Targets are chosen after `X` is announced and before any
-costs are paid (CR 601.2b–c, 602.2b), so the sacrificed creature cannot be
-targeted; cancelling or rolling back leaves counters, creatures, and the source
-unchanged.
+[Chthonian Nightmare](../managym/cards/data/mh3.json) uses
+`{"cost": "RemoveCountersX", "from": {"Players": "You"}, "kind": "energy"}`.
+With four energy, a creature to sacrifice and only mana values 1 and 3 among
+creature cards in your graveyard, you can announce 1 or 3. A Walking Ballista
+there also permits 0 because its printed X counts as zero (CR 202.3e).
+You choose the target before paying, so the creature you sacrifice cannot
+be that target (CR 601.2b–c, 602.2b).
 
 <a id="delve-exile-batching"></a>
 

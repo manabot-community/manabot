@@ -2409,20 +2409,10 @@ flashback route requires both the stated mana and a discard.
 
 Choosing a counter reserves it until payment commits. H.M.S. Bounty keeps
 all eight charge counters and stays a creature while Lieutenant Commander Data
-chooses counters. Variable counter-removal activations
-(`PaymentCost::RemoveCountersX`) share the fixed `RemoveCounters` payment path
-for both counters on the source (omitted `"This"` default, as on The
-Astonishing Ant-Man) and player counters (`from: {"Players": "You"}`, as on
-Chthonian Nightmare). Announcing `X` lowers the cost before targeting and
-atomic payment (`X = 0` removes nothing, preserving existing counters and any
-fixed counter costs on the same ability): Chthonian Nightmare offers only
-affordable `X` values matching a creature card in your graveyard (including
-`X = 0` for 0-mana-value or printed-`{X}` creatures) and requires separate
-permanents for sacrificing a creature and returning itself to its owner's hand,
-because one permanent can pay at most one battlefield-departure cost per
-payment (CR 118.10, 601.2h). See
-[counter-removal costs](../docs/engine.md#counter-removal-costs) for mana
-abilities and composite payments.
+chooses counters. Announcing X turns `RemoveCountersX` into a fixed
+[counter-removal cost](../docs/engine.md#counter-removal-costs) on the source
+(The Astonishing Ant-Man) or player (Chthonian Nightmare). At X = 0, any
+other costs still apply.
 
 ### Mana taps at priority and during payment
 

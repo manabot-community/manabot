@@ -5797,7 +5797,7 @@ fn chthonian_nightmare_targets_before_payment_and_replays_both_departures() {
 fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
     use crate::support::game::{animate, plant_in_graveyard};
     use crate::support::play::select_card;
-    for name in ["Walking Ballista", "Dryad Arbor"] {
+    for index in 0..2 {
         let mut s = five_color_unfunded_setup(&[
             NIGHTMARE,
             "Anthem of Champions",
@@ -5811,16 +5811,9 @@ fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
         let source = permanent_named(&s, NIGHTMARE);
         let returned = card_of(&s, source);
         animate(&mut s, source);
-        let chosen = plant_in_graveyard(&mut s, 0, name);
-        plant_in_graveyard(
-            &mut s,
-            0,
-            if name == "Dryad Arbor" {
-                "Walking Ballista"
-            } else {
-                "Dryad Arbor"
-            },
-        );
+        let targets =
+            ["Walking Ballista", "Dryad Arbor"].map(|name| plant_in_graveyard(&mut s, 0, name));
+        let chosen = targets[index];
         plant_in_graveyard(&mut s, 0, "Gray Ogre");
         assert!(!nightmare_available(&mut s, source));
         let other = s.force_permanent_on_battlefield(0, "Bear Cub");

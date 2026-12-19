@@ -1795,9 +1795,15 @@ impl Game {
                 .select(from, frame)
                 .into_iter()
                 .filter(|&object| {
-                    self.removable_kinds(object, *kind, receipt)
-                        .next()
-                        .is_some()
+                    if owed.is_empty() {
+                        self.removable_kinds(object, *kind, receipt)
+                            .next()
+                            .is_some()
+                    } else {
+                        !self
+                            .counter_choices(owed, frame, receipt, object)
+                            .is_empty()
+                    }
                 })
                 .collect(),
             CostComponent::Exile { what } => self.select(what, frame),
@@ -1918,18 +1924,16 @@ impl Game {
             CostComponent::ExileFromGraveyard { .. } | CostComponent::CollectEvidence { .. } => {
                 true
             }
-            part => {
-                if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) =
-                    part
-                {
-                    let candidates =
-                        self.cost_objects(player, Some(source), &frame, part, &receipt, &[]);
-                    if candidates.len() < cost.count {
-                        return false;
-                    }
-                    departures.extend(std::iter::repeat_n(candidates, cost.count));
-                    return true;
+            part @ (CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _)) => {
+                let candidates =
+                    self.cost_objects(player, Some(source), &frame, part, &receipt, &[]);
+                if candidates.len() < cost.count {
+                    return false;
                 }
+                departures.extend(std::iter::repeat_n(candidates, cost.count));
+                true
+            }
+            part => {
                 if let Some(object) = part.fixed_departure(Some(source)) {
                     departures.push(vec![object]);
                 }
@@ -2080,6 +2084,7 @@ impl Game {
         component: &CostComponent,
         receipt: &PaymentReceipt,
     ) -> bool {
+        let objects = || self.cost_objects(player, source, frame, component, receipt, &[]);
         match component {
             CostComponent::Mana { cost, help } => self.payable_with_help(
                 player,
@@ -2122,16 +2127,12 @@ impl Game {
                 .behold_types(player, source, predicate, *count, receipt)
                 .is_empty(),
             CostComponent::Blight(_) => self.blight_candidates(player).next().is_some(),
-            CostComponent::Choose(_) | CostComponent::Unattach(_) => !self
-                .cost_objects(player, source, frame, component, receipt, &[])
-                .is_empty(),
+            CostComponent::Choose(_) | CostComponent::Unattach(_) => !objects().is_empty(),
             CostComponent::AddCounters(..) => source
                 .and_then(|object| self.state.permanent_of(object))
                 .is_none_or(|id| self.can_have_counters_put_on(id)),
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
-                self.cost_objects(player, source, frame, component, receipt, &[])
-                    .len()
-                    >= cost.count
+                objects().len() >= cost.count
             }
             CostComponent::SacrificePower { power } => {
                 if *power <= 0 {
@@ -2164,9 +2165,7 @@ impl Game {
                 self.counter_costs_payable(std::slice::from_ref(component), frame, receipt, None)
             }
             CostComponent::ExileFromGraveyard { remaining, .. } => {
-                self.cost_objects(player, source, frame, component, receipt, &[])
-                    .len()
-                    >= usize::from(*remaining)
+                objects().len() >= usize::from(*remaining)
             }
             CostComponent::ExileFromGraveyardSymbols {
                 color,
@@ -2174,22 +2173,20 @@ impl Game {
                 symbols,
                 ..
             } => {
-                let available: u32 = self
-                    .cost_objects(player, source, frame, component, receipt, &[])
+                let available: u32 = objects()
                     .into_iter()
                     .map(|object| self.graveyard_symbols(object, *color))
                     .sum();
                 available + u32::from(*symbols) >= u32::from(*min_symbols)
             }
-            CostComponent::CollectEvidence { min_value, value } => self.has_evidence(
-                self.cost_objects(player, source, frame, component, receipt, &[]),
-                min_value.saturating_sub(*value),
-            ),
+            CostComponent::CollectEvidence { min_value, value } => {
+                self.has_evidence(objects(), min_value.saturating_sub(*value))
+            }
             CostComponent::ExileFromGraveyardCardTypes {
                 min_types, types, ..
             } => {
                 let mut among = *types;
-                for object in self.cost_objects(player, source, frame, component, receipt, &[]) {
+                for object in objects() {
                     among.extend(self.state[object].types.types);
                 }
                 among.len() >= usize::from(*min_types)
@@ -2201,9 +2198,7 @@ impl Game {
             | CostComponent::DiscardMatching(_)
             | CostComponent::Reveal(_)
             | CostComponent::ExileFromHand(_)
-            | CostComponent::Exile { .. } => !self
-                .cost_objects(player, source, frame, component, receipt, &[])
-                .is_empty(),
+            | CostComponent::Exile { .. } => !objects().is_empty(),
             _ => true,
         }
     }
@@ -2340,22 +2335,14 @@ impl Game {
         if !self.can_pay_component(payment.player, source, &frame, component, &payment.receipt) {
             return Vec::new();
         }
-        let mut objects = self.cost_objects(
+        self.cost_objects(
             payment.player,
             source,
             &frame,
             component,
             &payment.receipt,
             &payment.owed,
-        );
-        if matches!(component, CostComponent::RemoveCounters { .. }) {
-            objects.retain(|&object| {
-                !self
-                    .counter_choices(&payment.owed, &frame, &payment.receipt, object)
-                    .is_empty()
-            });
-        }
-        objects
+        )
     }
 
     /// Whether `payment` can finish after choosing `branch` of its front
@@ -4925,22 +4912,14 @@ impl Game {
         }
         let source = self.payment_source_object(&payment.operation);
         let frame = self.cost_frame(player, source);
-        let mut objects = self.cost_objects(
+        self.cost_objects(
             player,
             source,
             &frame,
             component,
             &payment.receipt,
             &payment.owed,
-        );
-        if matches!(component, CostComponent::RemoveCounters { .. }) {
-            objects.retain(|&object| {
-                !self
-                    .counter_choices(&payment.owed, &frame, &payment.receipt, object)
-                    .is_empty()
-            });
-        }
-        objects
+        )
     }
 
     pub(crate) fn payment_source_object<A>(&self, operation: &Operation<A>) -> Option<ObjectId> {
