@@ -503,3 +503,28 @@ fn utopia_sprawl_adds_the_chosen_color_when_its_forest_is_tapped() {
     tap_for_mana(&mut s, forest);
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("GU"));
 }
+
+/// A nonbasic Forest is a legal Utopia Sprawl host and the bonus mana funds a
+/// cast under automatic payment.
+#[test]
+fn utopia_sprawl_on_a_nonbasic_forest_funds_an_auto_payment() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{cast, castable, choose_entry_value, resolve_top};
+    use managym::state::player::{ManaFloats, ManaPayment};
+    let mut s = five_color_unfunded_setup(&["Utopia Sprawl", "Time Walk", "Breeding Pool"]);
+    let pool = s.force_permanent_on_battlefield(0, "Breeding Pool");
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "G");
+    cast(&mut s, "Utopia Sprawl");
+    assert!(s.choose_target(Target::Permanent(pool)));
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Blue");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "");
+    let divination = force_new_card_in_hand(&mut s, 0, "Time Walk");
+    assert!(
+        castable(&mut s, divination),
+        "Breeding Pool + Sprawl = two mana"
+    );
+}

@@ -121,3 +121,20 @@ fn high_tide_funds_a_cast_two_islands_could_not_pay() {
     s.force_permanent_on_battlefield(0, "Island");
     assert!(castable(&mut s, divination));
 }
+
+/// Two resolved High Tides each add `{U}`, so one Island tap makes `{U}{U}{U}`.
+#[test]
+fn two_high_tides_stack_on_each_island_tap() {
+    use crate::support::play::tap_for_mana;
+    use managym::state::{mana::Mana, player::ManaFloats};
+    let mut s = five_color_unfunded_setup(&["High Tide"]);
+    let first = force_new_card_in_hand(&mut s, 0, "High Tide");
+    let second = force_new_card_in_hand(&mut s, 0, "High Tide");
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    resolve_high_tide(&mut s, first);
+    resolve_high_tide(&mut s, second);
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, island);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UUU"));
+}
