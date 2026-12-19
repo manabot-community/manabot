@@ -5643,13 +5643,15 @@ pub enum Effect {
         who: PlayerSelector,
         count: EffectValue,
     },
-    /// The selected creature connives (CR 701.50a): its controller draws a
-    /// card, then discards a card, and the creature gets a +1/+1 counter if a
-    /// nonland card was discarded. The creature that connives is the event a
-    /// "would connive" replacement sees (CR 614.1a); one that has left the
+    /// Each creature connives once (CR 701.50): draw count, discard count,
+    /// then put a +1/+1 counter on it per nonland discarded this way.
+    /// Replacements see one event per creature (CR 614.1a). A creature off the
     /// battlefield still connives for its last controller (CR 701.50b).
     Connive {
         what: ObjectSelector,
+        #[author(default = EffectValue::Fixed(1))]
+        #[serde(skip_serializing_if = "is_fixed_one")]
+        count: EffectValue,
     },
     /// The selected players lose `amount` life (not damage, CR 119.3).
     LoseLife {
@@ -7834,6 +7836,7 @@ impl Effect {
             | Self::Scry { count: amount }
             | Self::Surveil { count: amount }
             | Self::RemoveCounters { count: amount, .. }
+            | Self::Connive { count: amount, .. }
             | Self::Repeat { count: amount, .. } => f(amount),
             Self::Train
             | Self::AddAnotherCounter { .. }
@@ -7903,7 +7906,6 @@ impl Effect {
             | Self::If { .. }
             | Self::RepeatWhile { .. }
             | Self::Counter { .. }
-            | Self::Connive { .. }
             | Self::CreateEmblem { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
@@ -8176,7 +8178,7 @@ impl Effect {
             | Effect::AddSpellEntryCounters {
                 spell: selector, ..
             }
-            | Effect::Connive { what: selector }
+            | Effect::Connive { what: selector, .. }
             | Effect::Endure { what: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
@@ -9189,7 +9191,10 @@ impl Effect {
     }
 
     pub fn connive(what: ObjectSelector) -> Self {
-        Self::Connive { what }
+        Self::Connive {
+            what,
+            count: 1.into(),
+        }
     }
 
     /// "Discard a card."

@@ -1863,6 +1863,10 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   // not for Forecasting Fortune Teller or Academy Manufactor replacing a Food.
   {"when": "Performs", "who": "You", "any_of": ["Investigate"]}
   ```
+- Write plain connive as `{"effect": "Connive", "what": "This"}`. The default
+  count of one is omitted on serialization. For connive N, supply an
+  `EffectValue` as `count`. [Raffine, Scheming Seer](../managym/cards/data/snc.json)
+  counts attacking creatures when the trigger resolves.
 - The engine registers each card, back face and token as one
   `ObjectDefinition`, the row a `CardDefId` names: its identity, its
   `PrintedCharacteristics` and whether it is a token. Token status is not a
@@ -2095,6 +2099,11 @@ Three discard verbs cover hand-to-graveyard discards:
 
 All three bind their committed discards to `ObjectSelector::CardsThisWay`
 (including cards redirected by a graveyard replacement) and never write `Moved`.
+Cards discarded into a public zone (such as exile) keep their characteristics;
+cards put into a hidden zone without being revealed (such as a library) have
+undefined characteristics and do not match predicates through
+`Condition::CardsThisWayMatch`, `SelectCards`, or `ObjectSelector::Matching`
+(CR 701.9c).
 Because `SelectCards` skips `effects` when nothing is selected, optional
 follow-ups sit directly after `DiscardCards` without an `If(Condition::Moved)`
 wrapper, and counted follow-ups read `CardsThisWay`:
@@ -5621,18 +5630,33 @@ before a damage doubler applies. Lifelink uses the damage actually dealt by
 each source. Angels of Vitality replace that source's gain before the damage
 batch commits.
 
-Permanents instructed to connive together finish one at a time (CR 701.50c).
+`Effect::Connive { what, count }` evaluates N once as the instruction resolves
+(CR 608.2h). For N ≤ 0, there is no event to replace or trigger on
+([CR 701.50e](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
+Otherwise the creature’s controller draws N cards, discards N cards together
+(or their entire hand if smaller), then puts one batch of +1/+1 counters on
+the creature, one per nonland discarded this way (CR 701.50a, d). Public
+discards to exile count. Unrevealed discards to hidden zones have undefined
+characteristics (CR 701.9c). Even if Eruth replaces every draw, the controller
+still discards from their existing hand. The creature connives once even if
+nothing was drawn or discarded (CR 701.50f).
+
+Permanents instructed to connive together use the same N and finish one at a
+time (CR 701.50c).
 The first player in turn order, starting with the active player, who controls
 a remaining permanent chooses which one connives next. If it has left the
-battlefield, use its last controller and never put its counter on a new
-appearance. Draw replacements and discard choices finish before the next
-permanent connives. No one receives priority in between.
+battlefield, use its last controller and never put its counters on a new
+appearance (CR 701.50b, 400.7). Draw replacements, simultaneous discard choices
+and counter placement finish before the next permanent connives. No one
+receives priority in between.
 
 `ReplacementEffect::ConniveInstead` checks the conniver's owner, its current
 or last controller, and the card predicate. Its effects run under the
-replacement source's controller with the conniver remembered. Leader,
-Super-Genius makes you draw before your creature connives. The same replacement
-can apply only once to that event (CR 614.5). [Leader, Super-Genius](../managym/cards/data/msh.json)
+replacement source's controller with the conniver remembered.
+[Leader, Super-Genius](../managym/cards/data/msh.json) runs its authored draw
+and plain connive effects when it replaces a connive event. The same replacement
+can apply only once to that event (CR 614.5). In the policy graph, connive
+replacement and multi-conniver selection prompts omit `count` only for N = 1.
 
 At a damage or counter replacement choice, the graph points the prompt at the
 recipient. It shows the proposed amount and the source the chooser can see.

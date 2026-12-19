@@ -1962,7 +1962,10 @@ known attachment identifies the exact permanent it last enchanted or equipped.
 cardinality across choices, and runs the chosen effects in a child scope with
 `ObjectSelector::Selected`. `CardsThisWay` names the scope's latest mill/discard
 result independently of a later `Move`. A mill instruction tracks only the
-cards that arrive in public zones (CR 701.17c). Sphinx's Tutelage repeats with
+cards that arrive in public zones (CR 701.17c). A discard tracks committed
+discards including public-zone replacements, while cards put into a hidden zone
+unrevealed have undefined characteristics for predicate filters and counts
+(CR 701.9c). Sphinx's Tutelage repeats with
 the same opponent target when two nonland arrivals share a color, including
 cards redirected to exile. The caller keeps its instruction results while
 selection effects run. Mill, optional discard/draw and basic/tutor searches use

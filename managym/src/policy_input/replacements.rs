@@ -432,9 +432,15 @@ impl Projection<'_> {
                 Some(self.target(Target::Player(*player))),
                 frame.source(),
             ),
-            ProposedEvent::Connive { conniver, .. } => (
+            ProposedEvent::Connive {
+                conniver, count, ..
+            } => (
                 EventWord::Connive,
-                program(&())?,
+                if *count == 1 {
+                    program(&())?
+                } else {
+                    program(count)?
+                },
                 self.replacement_object(*conniver),
                 frame.source(),
             ),
