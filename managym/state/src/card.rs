@@ -1207,6 +1207,9 @@ pub enum DamageTransform {
     /// prevention, once per prevented event, by the replacement's source.
     /// Nothing is dealt when the damage can't be prevented (CR 615.12).
     PreventAndRetaliate,
+    /// Put that many counters on the recipient instead of dealing damage
+    /// (CR 614.6). This applies even when damage can't be prevented.
+    ReplaceWithCounters(CounterKind),
 }
 
 impl DamageTransform {
@@ -1229,6 +1232,7 @@ impl DamageTransform {
             | Self::Add(_)
             | Self::RedirectToSource
             | Self::RedirectToAttached
+            | Self::ReplaceWithCounters(_)
             | Self::HealPriorDamage => false,
         }
     }

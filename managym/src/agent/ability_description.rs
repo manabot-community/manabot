@@ -6009,6 +6009,10 @@ fn continuous_replacement_description(
             "Prevent all damage that would be dealt to {} {control}{until}",
             predicate_description(permanents, "permanents")
         ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::ReplaceWithCounters(kind), .. } => format!(
+            "Put that many {} counters on the recipient instead of dealing damage{until}",
+            counter_description(*kind)
+        ),
         ReplacementEffect::ModifyDamage { transform: DamageTransform::Double, .. } => format!(
             "Damage that would be dealt to {player} or a permanent {control} would be doubled{until}"
         ),
