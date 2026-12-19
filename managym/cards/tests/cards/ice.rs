@@ -415,3 +415,26 @@ fn fyndhorn_elves_tap_for_green_after_summoning_sickness() {
         Mana::parse("G")
     );
 }
+
+
+/// Zuran Orb: sacrificing a land as the cost gains exactly 2 life per
+/// activation (CR 602.2b); a land is gone from the battlefield each time.
+#[test]
+fn zuran_orb_sacrifices_a_land_to_gain_two_life() {
+    use crate::support::play::activate_first;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Zuran Orb", "Forest"]);
+    force_lands(&mut s, 0, "Forest", 2);
+    let orb = s.force_permanent_on_battlefield(0, "Zuran Orb");
+    s.advance_to_active_step(0, StepKind::Main);
+    let lands_before = s.zone_size(0, ZoneType::Battlefield);
+    let life = s.life(0);
+    activate_first(&mut s, orb);
+    crate::support::play::choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    s.pass_priority();
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 2);
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), lands_before - 1);
+}

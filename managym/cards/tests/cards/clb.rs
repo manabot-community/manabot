@@ -1,5 +1,6 @@
 //! Tests for cards filed in `src/clb.rs`, in card order.
 
+use crate::support::game::planeswalker_with_loyalty;
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand},
     inspect::{card_of, offer_labels, permanent_named, tapped, top_spell},
@@ -554,4 +555,115 @@ mod displacer_kitten {
             old_object
         );
     }
+}
+
+const MINSC_BOO: &str = "Minsc & Boo, Timeless Heroes";
+
+/// +1: three +1/+1 counters on a creature with trample or haste, never on
+/// one with neither.
+#[test]
+fn minsc_and_boo_plus_one_pumps_only_tramplers_and_hasters() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, offered_targets},
+        play::activate,
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[MINSC_BOO, "Gray Ogre"]);
+    let walker = planeswalker_with_loyalty(&mut s, MINSC_BOO, 3);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let boo = s.game_mut().create_token("token.boo", PlayerId(0)).unwrap();
+    activate(&mut s, walker, 0);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(boo)));
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(boo)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, boo, CounterKind::PlusOnePlusOne), 3);
+}
+
+/// Entering, and each upkeep, offers a Boo.
+#[test]
+fn minsc_and_boo_makes_boo_on_entering() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&[MINSC_BOO]);
+    cast(&mut s, MINSC_BOO);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Boo").len(), 1);
+}
+
+/// −2: sacrifice a creature, then X damage where X is its power; a Hamster
+/// also draws X cards, anything else draws none.
+#[test]
+fn minsc_and_boo_minus_two_deals_power_and_draws_only_for_a_hamster() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{activate, resolve_top, select_card},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    for (sacrifice_boo, power, draws) in [(false, 3, 0), (true, 4, 4)] {
+        let mut s = five_color_setup(&[MINSC_BOO, "Hill Giant"]);
+        let walker = planeswalker_with_loyalty(&mut s, MINSC_BOO, 3);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let boo = s.game_mut().create_token("token.boo", PlayerId(0)).unwrap();
+        crate::support::game::set_counters(&mut s, boo, CounterKind::PlusOnePlusOne, 3);
+        let victim = if sacrifice_boo { boo } else { giant };
+        let before = hand(&s, 0).len();
+        activate(&mut s, walker, 1);
+        resolve_top(&mut s);
+        let object = s.game().state.permanents[victim].as_ref().unwrap().object;
+        select_card(&mut s, object);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, 20 - power);
+        assert_eq!(hand(&s, 0).len(), before + draws, "boo={sacrifice_boo}");
+    }
+}
+
+/// Ruling 2022-06-10: if the reflexive trigger's target is illegal on
+/// resolution, no damage is dealt and no cards are drawn.
+#[test]
+fn minsc_and_boo_reflexive_trigger_with_an_illegal_target_deals_nothing_and_draws_nothing() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library, set_counters},
+        inspect::hand,
+        play::{activate, choose, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&[MINSC_BOO, "Teferi's Protection"]);
+    let walker = planeswalker_with_loyalty(&mut s, MINSC_BOO, 3);
+    let boo = s.game_mut().create_token("token.boo", PlayerId(0)).unwrap();
+    set_counters(&mut s, boo, CounterKind::PlusOnePlusOne, 3);
+    let protection = move_from_library(&mut s, 1, "Teferi's Protection", ZoneType::Hand);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.set_player_mana_pool(1, "2W");
+    let before = hand(&s, 0).len();
+    activate(&mut s, walker, 1);
+    resolve_top(&mut s);
+    let object = s.game().state.permanents[boo].as_ref().unwrap().object;
+    select_card(&mut s, object);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == protection),
+    );
+    settle(&mut s);
+    s.assert_life(1, 20);
+    assert_eq!(hand(&s, 0).len(), before, "no cards drawn");
 }

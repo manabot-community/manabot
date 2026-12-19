@@ -1299,6 +1299,166 @@ mod third_path_iconoclast {
     }
 }
 
+/// Haywire Mite: sacrificing it exiles a noncreature artifact and dying
+/// gains 2 life; it cannot target an artifact creature (itself or another).
+#[test]
+fn haywire_mite_exiles_a_noncreature_artifact_and_gains_life_on_death() {
+    use crate::support::play::{activate, settle};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Haywire Mite", "Zuran Orb"]);
+    let mite = s.force_permanent_on_battlefield(0, "Haywire Mite");
+    let orb = s.force_permanent_on_battlefield(1, "Zuran Orb");
+    s.set_player_mana_pool(0, "G");
+    let life = s.life(0);
+    activate(&mut s, mite, 0);
+    assert!(s.choose_target(Target::Permanent(orb)));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Zuran Orb").is_empty());
+    assert_eq!(s.life(0), life + 2);
+}
+
+/// Haywire Mite: only noncreature artifacts and enchantments are offered, so
+/// neither itself nor another artifact creature appears.
+#[test]
+fn haywire_mite_offers_only_noncreature_artifacts_and_enchantments() {
+    use crate::support::{inspect::offered_targets, play::activate};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Haywire Mite", "Zuran Orb"]);
+    let mite = s.force_permanent_on_battlefield(0, "Haywire Mite");
+    let other = s.force_permanent_on_battlefield(1, "Haywire Mite");
+    let orb = s.force_permanent_on_battlefield(1, "Zuran Orb");
+    s.set_player_mana_pool(0, "G");
+    activate(&mut s, mite, 0);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(orb)));
+    assert!(!offered.contains(&Target::Permanent(mite)));
+    assert!(!offered.contains(&Target::Permanent(other)));
+}
+
+/// Portal to Phyrexia: entering makes each opponent sacrifice three
+/// creatures; each upkeep reanimates a creature card as a Phyrexian.
+#[test]
+fn portal_to_phyrexia_makes_opponents_sacrifice_three_creatures() {
+    use crate::support::play::{enter_and_settle, settle};
+
+    let mut s = five_color_setup(&["Portal to Phyrexia", "Gray Ogre"]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    enter_and_settle(&mut s, "Portal to Phyrexia");
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// The Mightstone and Weakstone: its enter trigger can shrink a creature by
+/// 5, and its {C}{C} cannot pay for a nonartifact spell.
+#[test]
+fn the_mightstone_and_weakstone_kills_a_creature_on_entering() {
+    use crate::support::{
+        game::enters_battlefield_with_triggers,
+        play::{choose_mode, pass_until, settle},
+    };
+
+    let mut s = five_color_setup(&["The Mightstone and Weakstone", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enters_battlefield_with_triggers(&mut s, 0, "The Mightstone and Weakstone");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Portal to Phyrexia: with fewer than three creatures an opponent sacrifices
+/// all of them, and nothing is sacrificed from the controller's side.
+#[test]
+fn portal_to_phyrexia_sacrifices_every_creature_when_fewer_than_three() {
+    use crate::support::play::{enter_and_settle, settle};
+
+    let mut s = five_color_setup(&["Portal to Phyrexia", "Gray Ogre"]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Portal to Phyrexia");
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// Portal to Phyrexia: at your upkeep a creature card from an opponent's
+/// graveyard enters under your control as a Phyrexian in addition to its
+/// other types; the opponent's upkeep does nothing.
+#[test]
+fn portal_to_phyrexia_upkeep_reanimates_an_opponents_creature_as_a_phyrexian() {
+    use crate::support::{inspect::now, play::settle};
+
+    let mut s = five_color_setup(&["Portal to Phyrexia", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Portal to Phyrexia");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    settle(&mut s);
+    let [stolen] = s.battlefield_permanents_named(0, "Gray Ogre")[..] else {
+        panic!("one reanimated Ogre under player 0");
+    };
+    let traits = s.game().characteristics(stolen);
+    assert!(traits.has_subtype("Phyrexian") && traits.has_subtype("Ogre"));
+}
+
+/// The Mightstone and Weakstone: its {C}{C} is restricted mana that pays for
+/// an artifact spell but never a nonartifact spell.
+#[test]
+fn the_mightstone_and_weakstone_mana_pays_only_for_artifact_spells() {
+    use crate::support::game::move_to_hand;
+
+    let mut s = five_color_unfunded_setup(&[
+        "The Mightstone and Weakstone",
+        "Lightning Greaves",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "The Mightstone and Weakstone");
+    let greaves = move_to_hand(&mut s, "Lightning Greaves");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, greaves));
+    assert!(!can_cast(&s, ogre));
+}
+
+/// The Mightstone and Weakstone: choosing the draw mode draws two cards and
+/// targets nothing.
+#[test]
+fn the_mightstone_and_weakstone_draw_mode_draws_two() {
+    use crate::support::{
+        game::enters_battlefield_with_triggers,
+        play::{choose_mode, settle},
+    };
+
+    let mut s = five_color_setup(&["The Mightstone and Weakstone"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enters_battlefield_with_triggers(&mut s, 0, "The Mightstone and Weakstone");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
 /// Scrapwork Mutt: its enters trigger may discard a card to draw one, and
 /// unearth returns it with haste to be exiled at the next end step.
 #[test]
@@ -1338,4 +1498,19 @@ fn scrapwork_mutt_loots_on_entering_and_unearths_with_haste() {
     s.advance_to_step(StepKind::End);
     settle(&mut s);
     assert_eq!(zone_of(&s, mutt), Some(ZoneType::Exile));
+}
+
+/// The Mightstone and Weakstone: its {C}{C} restriction covers only spells, so
+/// the mana can pay an activated ability's cost (Skullclamp equip {1}).
+#[test]
+fn the_mightstone_and_weakstone_mana_can_pay_an_activated_ability() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::can_activate};
+
+    let mut s =
+        five_color_unfunded_setup(&["The Mightstone and Weakstone", "Skullclamp", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "The Mightstone and Weakstone");
+    let clamp = s.force_permanent_on_battlefield(0, "Skullclamp");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, clamp));
 }

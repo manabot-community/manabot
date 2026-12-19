@@ -2,5 +2,7 @@ bro.awaken_the_woods
 bro.brotherhoods_end
 bro.bushwhack
 bro.goblin_firebomb
+bro.haywire_mite
 bro.loran_of_the_third_path
+bro.portal_to_phyrexia
 bro.third_path_iconoclast

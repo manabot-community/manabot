@@ -3,3 +3,4 @@ ice.orcish_lumberjack
 ice.pyroclasm
 ice.urzas_bauble
 ice.fyndhorn_elves
+ice.zuran_orb

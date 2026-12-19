@@ -58,5 +58,6 @@ cohorts! {
     cube_staples => "cube_staples.rs",
     cube_wheels => "cube_wheels.rs",
     cube_combat => "cube_combat.rs",
+    cube_artifacts => "cube_artifacts.rs",
     cube_abilities => "cube_abilities.rs",
 }
