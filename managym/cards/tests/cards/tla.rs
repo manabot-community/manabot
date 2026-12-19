@@ -20877,6 +20877,7 @@ fn secret_of_bloodbending_overlap_resolves_the_chooser_once_and_latest_control_w
             controller: PlayerId(victim),
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         s.game_mut().scenario_refresh_priority().unwrap();
         assert_eq!(
@@ -20911,6 +20912,7 @@ fn secret_of_bloodbending_overlap_resolves_the_chooser_once_and_latest_control_w
             controller: PlayerId(victim),
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         s.game_mut().scenario_refresh_priority().unwrap();
         assert_eq!(s.action_space().player, Some(PlayerId(victim)));

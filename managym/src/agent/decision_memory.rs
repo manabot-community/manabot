@@ -1192,6 +1192,7 @@ mod tests {
             controller: PlayerId(1),
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         let space = game.action_space().unwrap().clone();
         game.publish_action_space(space);

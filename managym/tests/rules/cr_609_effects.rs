@@ -225,6 +225,7 @@ fn players_selector_for_opponent_restricts_controls_and_discards() {
             Effect::ControlPlayer {
                 player: PlayerSelector::EachOpponent,
                 duration: PlayerControlDuration::NextTurn,
+                extra_turn_after: false,
             },
             Effect::Discard {
                 who: PlayerSelector::EachOpponent,
@@ -261,6 +262,7 @@ fn players_selector_without_trigger_resolves_to_no_recipients() {
             Effect::ControlPlayer {
                 player: PlayerSelector::TriggeringPlayer,
                 duration: PlayerControlDuration::NextTurn,
+                extra_turn_after: false,
             },
             Effect::deal_damage(5, nobody.clone()),
             Effect::Discard {

@@ -386,6 +386,7 @@ mod wishes {
             controller: PlayerId(1),
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         resolve_top(&mut s);
         assert!(offered_cards(&s).is_empty());

@@ -3606,6 +3606,7 @@ fn extra_turn_skip_order_projects_in_input_and_text() {
         controller: PlayerId(1),
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
     game.apply_continuous(
         game.permanent_object(ral),
@@ -5739,6 +5740,7 @@ fn drawn_this_turn_stays_private_in_a_revealed_hand_and_expires() {
         controller: viewer,
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
     has_fact(&mut game, viewer, true);
     game.state.turn.player_controls.clear();

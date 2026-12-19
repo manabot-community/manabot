@@ -1648,6 +1648,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ControlPlayer {
             player: PlayerSelector::target(TargetSpec::opponent()),
             duration: managym::state::ability::PlayerControlDuration::NextCombat,
+            extra_turn_after: false,
         },
         Effect::take_extra_turn(),
         Effect::BecomeMonarch {
@@ -6904,6 +6905,7 @@ fn secret_of_bloodbending_control_reaches_tokens_and_continuation_frames() {
         controller: PlayerId(0),
         duration: PlayerControlDuration::NextCombat,
         active: false,
+        extra_turn_after: false,
     });
     let pending = observe(&s, 0).continuation;
     assert_ne!(pending, baseline);
