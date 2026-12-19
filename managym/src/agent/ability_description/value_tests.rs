@@ -49,7 +49,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 33] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 34] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -69,6 +69,7 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
         CardTypesAmongExiledWithSource => CardTypesAmongExiledWithSource,
             "the number of card types among cards exiled with this";
         Fixed(..) => Fixed(7), "7";
+        TimesAdditionalCostPaid => TimesAdditionalCostPaid, "the number of times the additional cost was paid";
         TimesKicked => TimesKicked, "the number of times it was kicked";
         TimesPaid => TimesPaid, "the number of times it was paid";
         X => X, "the announced value of X";

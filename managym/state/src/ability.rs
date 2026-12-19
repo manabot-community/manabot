@@ -3181,6 +3181,7 @@ pub enum PlayerQuantity {
 /// as when the source has no attachment or the triggering event names no object.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ValueNeeds {
+    pub announced_costs: bool,
     pub cast_spell: bool,
     pub source: bool,
     pub triggering: bool,
@@ -3191,6 +3192,7 @@ pub struct ValueNeeds {
 
 impl ValueNeeds {
     const NONE: Self = Self {
+        announced_costs: false,
         cast_spell: false,
         source: false,
         triggering: false,
@@ -3202,10 +3204,17 @@ impl ValueNeeds {
         source: true,
         ..Self::NONE
     };
+    pub const ANNOUNCED_COSTS: Self = Self {
+        announced_costs: true,
+        ..Self::NONE
+    };
     pub const CAST_SPELL: Self = Self {
         cast_spell: true,
         ..Self::NONE
     };
+    pub const SPELL_PRICING: Self = Self::SOURCE
+        .union(Self::CAST_SPELL)
+        .union(Self::ANNOUNCED_COSTS);
     pub const TRIGGERING: Self = Self {
         triggering: true,
         ..Self::NONE
@@ -3223,12 +3232,14 @@ impl ValueNeeds {
         ..Self::NONE
     };
     pub const RESOLUTION: Self = Self::SOURCE
+        .union(Self::ANNOUNCED_COSTS)
         .union(Self::TRIGGERING)
         .union(Self::FRAME)
         .union(Self::ANNOUNCED_X);
 
     pub const fn union(self, other: Self) -> Self {
         Self {
+            announced_costs: self.announced_costs || other.announced_costs,
             cast_spell: self.cast_spell || other.cast_spell,
             source: self.source || other.source,
             triggering: self.triggering || other.triggering,
@@ -3239,7 +3250,8 @@ impl ValueNeeds {
     }
 
     pub const fn fits(self, bindings: Self) -> bool {
-        (!self.cast_spell || bindings.cast_spell)
+        (!self.announced_costs || bindings.announced_costs)
+            && (!self.cast_spell || bindings.cast_spell)
             && (!self.source || bindings.source)
             && (!self.triggering || bindings.triggering)
             && (!self.affected || bindings.affected)
@@ -3398,6 +3410,8 @@ pub enum EffectValue {
     /// How many times the resolving `OptionalPayment { repeat }` was paid
     /// (CR 118.12).
     TimesPaid,
+    /// The announced count of the spell’s AnyNumber additional cost (CR 601.2b).
+    TimesAdditionalCostPaid,
 }
 
 /// One cost element (CR 118.1), wherever it is paid: an activation's cost,
@@ -9714,7 +9728,9 @@ impl EffectValue {
                 _ => of.reads(read),
             },
             Self::X => read == ContextRead::AnnouncedX,
-            Self::TimesKicked => read == ContextRead::SourceCastPayment,
+            Self::TimesAdditionalCostPaid | Self::TimesKicked => {
+                read == ContextRead::SourceCastPayment
+            }
             Self::TimesPaid => false,
             Self::SharedCardTypesWithExiledWithSource | Self::CardTypesAmongExiledWithSource => {
                 read == ContextRead::SourceRecordedState
@@ -9780,6 +9796,7 @@ impl EffectValue {
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::CardTypesAmongExiledWithSource => Needs::SOURCE,
             Self::X => Needs::ANNOUNCED_X,
+            Self::TimesAdditionalCostPaid => Needs::ANNOUNCED_COSTS,
             Self::TimesKicked
             | Self::TimesPaid
             | Self::ChosenNumber
@@ -9905,6 +9922,12 @@ impl<'a> TargetClauseRef<'a> {
     }
     pub fn exact_mana_value(self) -> Option<&'a EffectValue> {
         self.bounds.exact_mana_value.as_deref()
+    }
+    pub fn mana_value_depends_on_x(self) -> bool {
+        [self.max_mana_value(), self.exact_mana_value()]
+            .into_iter()
+            .flatten()
+            .any(|value| value.reads(ContextRead::AnnouncedX))
     }
     pub fn needs_partner(self) -> bool {
         self.bounds.needs_partner()
