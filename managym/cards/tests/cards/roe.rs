@@ -2144,3 +2144,57 @@ mod emrakul_the_aeons_torn {
         assert_eq!(s.game().state.turn.extra_turns.len(), 1);
     }
 }
+
+mod ulamog_the_infinite_gyre {
+    use super::*;
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::card_of,
+        play::{attack_with, pass_until, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    const ULAMOG: &str = "Ulamog, the Infinite Gyre";
+
+    /// Annihilator 4: the defender sacrifices exactly four permanents at the declare-attackers
+    /// step and keeps the fifth.
+    #[test]
+    fn annihilator_four_sacrifices_four_of_five_permanents() {
+        let mut s = five_color_setup(&[ULAMOG]);
+        let ulamog = s.force_permanent_on_battlefield(0, ULAMOG);
+        clear_summoning_sickness(&mut s, ulamog);
+        let lands: Vec<_> = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+            .into_iter()
+            .map(|name| {
+                let id = s.force_permanent_on_battlefield(1, name);
+                card_of(&s, id)
+            })
+            .collect();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ulamog);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.current_step(), StepKind::DeclareAttackers);
+        for &land in &lands[..4] {
+            select_card(&mut s, land);
+        }
+        settle(&mut s);
+        let gone = lands
+            .iter()
+            .filter(|&&id| zone_of(&s, id) == Some(ZoneType::Graveyard))
+            .count();
+        assert_eq!(gone, 4);
+    }
+
+    /// Its owner shuffles their graveyard into their library when it is put into a graveyard.
+    #[test]
+    fn dying_shuffles_the_owners_graveyard_into_their_library() {
+        let mut s = five_color_setup(&[ULAMOG, "Gray Ogre"]);
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let ulamog = s.force_permanent_on_battlefield(0, ULAMOG);
+        let library = s.zone_size(0, ZoneType::Library);
+        let card = card_of(&s, ulamog);
+        crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library + 2);
+    }
+}

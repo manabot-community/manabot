@@ -368,6 +368,75 @@
     "text_box": "Activated abilities of creatures you control cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana."
   },
   {
+    "key": "roe.ulamog_the_infinite_gyre",
+    "scryfall_id": "225e3cc6-34d0-4f81-9f49-162d97e2ea59",
+    "name": "Ulamog, the Infinite Gyre",
+    "mana_cost": "{11}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi"],
+    "power": 10,
+    "toughness": 10,
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                  },
+                  "min": 4,
+                  "max": 4,
+                  "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {"when": "PutIntoGraveyard", "predicate": {"source_relation": "This"}}
+          },
+          "program": [
+            {
+              "effect": "ShuffleIntoLibrary",
+              "player": "SourceOwner",
+              "what": {"select": "ZoneOf", "player": "SourceOwner", "zone": "Graveyard"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When you cast this spell, destroy target permanent.\nIndestructible, annihilator 4\nWhen Ulamog is put into a graveyard from anywhere, its owner shuffles their graveyard into their library."
+  },
+  {
     "key": "roe.wall_of_omens",
     "scryfall_id": "6e3510f5-e450-400b-98ea-341dbf212054",
     "name": "Wall of Omens",

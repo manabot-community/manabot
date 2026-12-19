@@ -3885,3 +3885,24 @@ fn oko_exchange_does_nothing_if_a_target_phases_out_in_response() {
     assert_eq!(permanent(&s, mine).controller, PlayerId(0));
     assert_eq!(permanent(&s, theirs).controller, PlayerId(1));
 }
+
+/// Korvold sacrifices another permanent on entering, which triggers his own counter-and-draw.
+#[test]
+fn korvold_sacrifices_another_permanent_to_grow_and_draw() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Korvold, Fae-Cursed King", "Gray Ogre", "Island"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Korvold, Fae-Cursed King");
+    settle(&mut s);
+    let korvold = s.battlefield_permanents_named(0, "Korvold, Fae-Cursed King")[0];
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(counters_of(&s, korvold, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}

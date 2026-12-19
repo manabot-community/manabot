@@ -847,6 +847,71 @@
     "text_box": "{R}: All creatures gain trample and haste until end of turn.\n{1}{G}: Put a +1/+1 counter on target creature.\n{2}{W}: Target player gains 5 life.\n{3}{U}: Target player draws a card.\n{4}{B}: Put target creature card from a graveyard onto the battlefield under its owner's control."
   },
   {
+    "key": "eld.korvold_fae_cursed_king",
+    "scryfall_id": "92ea1575-eb64-43b5-b604-c6e23054f228",
+    "name": "Korvold, Fae-Cursed King",
+    "mana_cost": "{2}{B}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Noble"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "source_relation": "Other"
+                }
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+            }]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "source_relation": "Other"
+                }
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+            }]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {"Matching": {"whose": {"controlled_by": "You"}}}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {"effect": "DrawCards", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever Korvold enters or attacks, sacrifice another permanent.\nWhenever you sacrifice a permanent, put a +1/+1 counter on Korvold and you draw a card."
+  },
+  {
     "key": "eld.lovestruck_beast",
     "scryfall_id": "4ccdef9c-1e85-4358-8059-8972479f7556",
     "name": "Lovestruck Beast",

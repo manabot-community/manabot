@@ -2737,3 +2737,17 @@ mod yorion_sky_nomad {
         assert_ne!(returned, ogre, "a new object");
     }
 }
+
+/// Kogla fights up to one target creature you don't control when it enters.
+#[test]
+fn kogla_the_titan_ape_fights_an_opposing_creature_on_entering() {
+    let mut s = five_color_setup(&["Kogla, the Titan Ape", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    crate::support::play::enter_until_target(&mut s, "Kogla, the Titan Ape");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(managym::state::zone::ZoneType::Graveyard));
+    let kogla = s.battlefield_permanents_named(0, "Kogla, the Titan Ape")[0];
+    assert_eq!(crate::support::inspect::permanent(&s, kogla).damage, 2);
+}
