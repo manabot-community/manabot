@@ -992,6 +992,10 @@ pub struct StaticTriggeredGrant {
 pub struct StaticRestriction {
     pub scope: StaticScope,
     pub kind: Restriction,
+    /// Activation restrictions on sources in every zone (CR 113.6).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[author(default = false)]
+    pub any_zone: bool,
     /// "... unless [condition]" for the source's controller (The Lion-Turtle).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unless: Option<Condition>,
@@ -4525,6 +4529,7 @@ impl StaticAbility {
     /// Restriction::CantBlock)` is "This creature can't block."
     pub fn restriction(scope: StaticScope, kind: Restriction) -> Self {
         Self::Restriction(StaticRestriction {
+            any_zone: false,
             kind,
             scope,
             unless: None,

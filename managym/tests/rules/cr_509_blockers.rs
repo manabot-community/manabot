@@ -98,6 +98,7 @@ fn cr_509_1c_required_blocker_and_second_creature_must_block_menace() {
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::Restriction(StaticRestriction {
+            any_zone: false,
             scope: StaticScope::This,
             kind: Restriction::BlocksEachCombat,
             unless: None,

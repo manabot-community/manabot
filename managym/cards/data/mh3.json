@@ -500,7 +500,8 @@
       {
         "static": "Restriction",
         "scope": {"Matching": {"predicate": {"source_relation": "ChosenName"}}},
-        "kind": "CantActivateNonmanaAbilities"
+        "kind": "CantActivateNonmanaAbilities",
+        "any_zone": true
       }
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": {"CardName": {}}}],

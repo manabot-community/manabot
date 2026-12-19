@@ -284,11 +284,13 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             ),
         ),
         StaticAbility::Restriction(StaticRestriction {
+            any_zone,
             scope,
             kind,
             unless,
         }) => {
-            let (subject, affected) = scope_subject(scope);
+            let noun = if *any_zone { "source" } else { "permanent" };
+            let (subject, affected) = scope_subject_with_noun(scope, noun);
             let sentence = modification_sentence(
                 TriggerText::symbolic("permanent"),
                 &capitalized(subject),
@@ -538,6 +540,10 @@ fn while_condition(condition: Option<&Condition>, mut sentence: String) -> Strin
 /// A static's scope as the singular subject of a sentence ("each creature you
 /// control"), with the selector the shared sentences read for agreement.
 fn scope_subject(scope: &StaticScope) -> (String, ObjectSelector) {
+    scope_subject_with_noun(scope, "permanent")
+}
+
+fn scope_subject_with_noun(scope: &StaticScope, noun: &str) -> (String, ObjectSelector) {
     let each = |predicate: &CardPredicate, noun: &str| {
         format!("each {}", predicate_description(predicate, noun))
     };
@@ -552,7 +558,7 @@ fn scope_subject(scope: &StaticScope) -> (String, ObjectSelector) {
             let other = if *another { "other " } else { "" };
             format!(
                 "each {other}{}{}",
-                predicate_description(predicate, "permanent"),
+                predicate_description(predicate, noun),
                 whose_description(*whose, false)
             )
         }

@@ -941,8 +941,19 @@ impl Game {
     /// nonmana abilities for `player`. It is the same for every
     /// object, so an offer scan answers it once.
     pub(super) fn nonmana_priority_locked(&self, player: PlayerId) -> bool {
-        self.split_second_on_stack()
-            || self.activation_lock(player, None) != super::effects::ActivationLock::None
+        self.priority_activation_lock(player, None) != super::effects::ActivationLock::None
+    }
+
+    fn activation_locked(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> bool {
+        let board = self.layer_board();
+        self.priority_activation_lock(player, Some(&board))
+            .max(self.source_activation_lock_on(&board, object))
+            .prohibits(ability)
     }
 
     pub(super) fn split_second_on_stack(&self) -> bool {
@@ -4682,10 +4693,7 @@ impl Game {
                 "ability does not function on the battlefield".into(),
             ));
         }
-        if self.activations_prohibited(permanent_id)
-            || (self.nonmana_activation_prohibited(player, permanent.object)
-                && !ability.is_mana_ability())
-        {
+        if self.activation_locked(player, permanent.object, ability) {
             return Err(AgentError(
                 "its activated abilities can't be activated".into(),
             ));
@@ -4714,7 +4722,6 @@ impl Game {
         if inline {
             if !self.has_priority(player)
                 || self.is_phased_out(permanent_id)
-                || self.activation_lock(player, None) == super::effects::ActivationLock::All
                 || !self.activation_payable(
                     player,
                     ActivationSource::Permanent(permanent_id),
@@ -5199,19 +5206,7 @@ impl Game {
     /// The turn and condition terms every activation shares, whatever
     /// its source, mana abilities included: the one authority for "activate
     /// only ..." restrictions (CR 602.5).
-    pub(crate) fn check_activation_terms(
-        &self,
-        player: PlayerId,
-        source: ObjectId,
-        ability: &ActivatedAbilityDefinition,
-    ) -> Result<(), AgentError> {
-        if self.player_has(player, &Modification::CantCastOrActivate) {
-            return Err(AgentError("activation is prohibited".into()));
-        }
-        self.check_unlocked_activation_terms(player, source, ability)
-    }
-
-    pub(super) fn check_unlocked_activation_terms(
+    pub(super) fn check_activation_terms(
         &self,
         player: PlayerId,
         source: ObjectId,
@@ -5317,8 +5312,7 @@ impl Game {
                 .state
                 .zones
                 .contains(self.state.object_of(card), ability.zone.zone(), player)
-            || (self.nonmana_activation_prohibited(player, self.state.object_of(card))
-                && !ability.is_mana_ability())
+            || self.activation_locked(player, object, &ability)
         {
             return None;
         }

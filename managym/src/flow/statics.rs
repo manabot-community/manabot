@@ -2,6 +2,7 @@
 //! CR 613 evaluation; this module caches its immutable board and exposes the one
 //! public view. Activation prices and dynamic mana outputs are finalized afterwards.
 mod board_features;
+use super::effects::ActivationLock;
 pub(super) use board_features::{BoardFeature, BoardFeatures};
 
 use crate::state::ability::AbilityKey;
@@ -2865,33 +2866,52 @@ impl Game {
     }
 
     /// Static prohibitions follow the source's current name in its zone.
-    pub(super) fn nonmana_activation_prohibited(&self, player: PlayerId, object: ObjectId) -> bool {
-        self.nonmana_priority_locked(player) || self.nonmana_source_prohibited(object)
-    }
-
-    /// The source-specific half of `nonmana_activation_prohibited`, for
-    /// offer scans that answer the player-wide lock once.
-    pub(super) fn nonmana_source_prohibited(&self, object: ObjectId) -> bool {
-        if let Some(id) = self.state.permanent_of(object) {
-            return self.has_restriction(id, Restriction::CantActivateNonmanaAbilities);
+    pub(super) fn source_activation_lock_on(
+        &self,
+        board: &LayerBoard,
+        object: ObjectId,
+    ) -> ActivationLock {
+        use Restriction::{CantActivateAbilities, CantActivateNonmanaAbilities};
+        if !board.has_restriction(CantActivateAbilities)
+            && !board.has_restriction(CantActivateNonmanaAbilities)
+            && !self.state.effects.has_restriction(CantActivateAbilities)
+            && !self
+                .state
+                .effects
+                .has_restriction(CantActivateNonmanaAbilities)
+        {
+            return ActivationLock::None;
         }
-        self.layer_board()
-            .restrictions
-            .iter()
-            .any(|(source, controller, rule)| {
-                rule.kind == Restriction::CantActivateNonmanaAbilities
-                    && !self.restriction_excepted(rule, *source, *controller)
-                    && rule
-                        .scope
-                        .inclusive_predicate(Whose::ANY)
-                        .is_some_and(|predicate| {
-                            self.object_matches_predicate(
-                                object,
-                                predicate,
-                                Asker::Source(self.live_permanent(*source).object),
-                            )
-                        })
-            })
+        if let Some(id) = self.state.permanent_of(object) {
+            return if self.has_restriction_on(board, id, CantActivateAbilities) {
+                ActivationLock::All
+            } else if self.has_restriction_on(board, id, CantActivateNonmanaAbilities) {
+                ActivationLock::Nonmana
+            } else {
+                ActivationLock::None
+            };
+        }
+        let mut lock = ActivationLock::None;
+        for (source, controller, rule) in &board.restrictions {
+            if !rule.any_zone || self.restriction_excepted(rule, *source, *controller) {
+                continue;
+            }
+            let Some(predicate) = rule.scope.inclusive_predicate(Whose::ANY) else {
+                continue;
+            };
+            if self.object_matches_predicate(
+                object,
+                predicate,
+                Asker::Source(self.live_permanent(*source).object),
+            ) {
+                match rule.kind {
+                    CantActivateAbilities => return ActivationLock::All,
+                    CantActivateNonmanaAbilities => lock = ActivationLock::Nonmana,
+                    _ => {}
+                }
+            }
+        }
+        lock
     }
 
     /// "attacks each combat if able" (CR 508.1d): the declaration offers it

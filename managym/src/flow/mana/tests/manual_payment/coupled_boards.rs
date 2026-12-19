@@ -3955,6 +3955,7 @@ fn coupled_colors_include_an_island_unlocked_by_mana_or_departure() {
         game.state[source]
             .statics
             .push(StaticAbility::Restriction(StaticRestriction {
+                any_zone: false,
                 scope: StaticScope::Matching {
                     another: false,
                     whose: Default::default(),
@@ -4121,4 +4122,31 @@ fn priority_only_mana_pays_costs_before_color_and_stacks_discard_trigger_afterwa
     choose_mana(&mut game, "UUU");
     assert_eq!(game.pooled_mana(PAYER), Mana::parse("UUU"));
     assert_eq!(game.state.stack_objects.len(), 1);
+}
+
+#[test]
+fn phyrexian_revoker_excludes_named_fixed_taps_until_it_leaves() {
+    use crate::state::permanent::ValueChoice;
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut game = payment_game(
+            363,
+            [("Forest", 38), ("Sol Ring", 1), ("Phyrexian Revoker", 1)],
+        );
+        game.keep_opening_hands();
+        game.mana_payment[PAYER.0] = mode;
+        let ring = put(&mut game, "Sol Ring");
+        put(&mut game, "Forest");
+        let revoker = put(&mut game, "Phyrexian Revoker");
+        let cost = ManaCost::parse("{3}");
+        assert!(game.can_pay_mana_cost(PAYER, &cost));
+        game.state.permanents[revoker].as_mut().unwrap().chosen =
+            Some(ValueChoice::CardName("Sol Ring".into()).into());
+        assert_eq!(game.producible_mana(PAYER), Mana::parse("G"));
+        assert!(!game.can_pay_mana_cost(PAYER, &cost));
+        assert!(game.tap_for_mana_action(PAYER, ring).is_err());
+        assert!(!game.live_permanent(ring).tapped);
+        game.move_object(game.live_permanent(revoker).object, ZoneType::Graveyard);
+        assert_eq!(game.producible_mana(PAYER), Mana::parse("GCC"));
+        assert!(game.can_pay_mana_cost(PAYER, &cost));
+    }
 }

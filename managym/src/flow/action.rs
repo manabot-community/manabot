@@ -1581,13 +1581,7 @@ impl Game {
     pub(super) fn priority_actions(&self, player: PlayerId, skip_forced_pass: bool) -> Vec<Action> {
         let mode = self.mana_float_mode(player);
         let board = self.layer_board();
-        let lock =
-            self.activation_lock(player, Some(&board))
-                .max(if self.split_second_on_stack() {
-                    ActivationLock::Nonmana
-                } else {
-                    ActivationLock::None
-                });
+        let lock = self.priority_activation_lock(player, Some(&board));
         let locked = lock != ActivationLock::None;
         let rules = &board.play_rules[player.0];
         let mut spell_spends = false;
@@ -1704,7 +1698,7 @@ impl Game {
                             player,
                             (object, card),
                             zone,
-                            lock,
+                            lock.max(self.source_activation_lock_on(&board, object)),
                             scavenge_grants,
                             &mut card_activations,
                         );
@@ -1724,7 +1718,7 @@ impl Game {
                     player,
                     pair,
                     ZoneType::Exile,
-                    lock,
+                    lock.max(self.source_activation_lock_on(&board, pair.0)),
                     0,
                     &mut card_activations,
                 );
@@ -1948,9 +1942,11 @@ impl Game {
                 continue;
             }
             let raw = board.view(permanent_id);
-            if raw.activated_abilities.is_empty()
-                || self.activations_prohibited_on(board, permanent_id)
-            {
+            if raw.activated_abilities.is_empty() {
+                continue;
+            }
+            let lock = lock.max(self.source_activation_lock_on(board, permanent.object));
+            if lock == ActivationLock::All {
                 continue;
             }
             let view = self.finalized_view(board, permanent.controller, permanent_id, raw);
@@ -1959,11 +1955,7 @@ impl Game {
                     continue;
                 }
                 let source = ActivationSource::Permanent(permanent_id);
-                if ability.zone != ActivationZone::Battlefield
-                    || ((lock != ActivationLock::None
-                        || self.nonmana_source_prohibited(permanent.object))
-                        && !ability.is_mana_ability())
-                {
+                if ability.zone != ActivationZone::Battlefield || lock.prohibits(ability) {
                     continue;
                 }
                 // Target availability prices every candidate host, so it runs
@@ -1982,7 +1974,7 @@ impl Game {
                     .check_loyalty_timing(player, permanent_id, ability)
                     .is_err()
                     || self
-                        .check_unlocked_activation_terms(player, permanent.object, ability)
+                        .check_activation_terms(player, permanent.object, ability)
                         .is_err()
                     || !self.can_pay_ability_counters(player, permanent_id, ability)
                     || self.activation_used(permanent, ability, *limits)
@@ -2066,10 +2058,9 @@ impl Game {
         let source = ActivationSource::Card(card);
         for (ability_index, ability) in self.card_abilities(object, scavenge_grants).enumerate() {
             if ability.zone.zone() != zone
-                || ((lock != ActivationLock::None || self.nonmana_source_prohibited(object))
-                    && !ability.is_mana_ability())
+                || lock.prohibits(&ability)
                 || self
-                    .check_unlocked_activation_terms(player, object, &ability)
+                    .check_activation_terms(player, object, &ability)
                     .is_err()
                 || !self.activation_costs_payable(player, object, &ability)
             {

@@ -642,3 +642,29 @@ fn hero_of_bladehold_tokens_choose_between_player_and_planeswalker() {
         .count();
     assert_eq!(at_walker, 1);
 }
+
+#[test]
+fn phyrexian_revoker_stops_only_the_named_battlefield_or_graveyard_source() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::has_action,
+        play::{choose_entry_value, offers_ability, resolve_top, spend_colorless},
+    };
+    use managym::agent::action::Action;
+    let name = "Merchant of Many Hats";
+    let mana = "Lion's Eye Diamond";
+    for chosen in [name, mana] {
+        let mut s = five_color_setup(&["Phyrexian Revoker", name, mana]);
+        let merchant = move_from_library(&mut s, 0, name, ZoneType::Graveyard);
+        let diamond = s.force_permanent_on_battlefield(0, mana);
+        let is_recovery = |a: &Action| matches!(a, Action::ActivateCardAbility { object, .. } if *object == merchant);
+        assert!(offers_ability(&mut s, diamond, 0));
+        assert!(has_action(&s, is_recovery));
+        cast(&mut s, "Phyrexian Revoker");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, chosen);
+        assert_eq!(offers_ability(&mut s, diamond, 0), chosen != mana);
+        assert_eq!(has_action(&s, is_recovery), chosen != name);
+    }
+}

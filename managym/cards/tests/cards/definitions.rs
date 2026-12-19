@@ -2036,6 +2036,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
     let source_unblockable = PrintedCharacteristics {
         name: "Witness".into(),
         statics: vec![StaticAbility::Restriction(StaticRestriction {
+            any_zone: false,
             scope: StaticScope::This,
             kind: Restriction::CantBeBlocked,
             unless: Some(Condition::not(fire.clone())),
@@ -3374,4 +3375,29 @@ fn mana_value_restricted_mana_is_pooled_before_casting() {
         }
     }
     assert!(pooled.contains(&"Ashling, Rimebound"), "{pooled:?}");
+}
+
+#[test]
+fn any_zone_restrictions_target_activations_of_matching_sources() {
+    use managym::state::ability::Whose;
+    struct Check;
+    impl Visitor for Check {
+        fn node(&mut self, node: &dyn Any) {
+            if let Some(rule) = node.downcast_ref::<StaticRestriction>() {
+                if rule.any_zone {
+                    assert!(
+                        matches!(
+                            rule.kind,
+                            Restriction::CantActivateAbilities
+                                | Restriction::CantActivateNonmanaAbilities
+                        ) && rule.scope.inclusive_predicate(Whose::ANY).is_some(),
+                        "unsupported cross-zone restriction {rule:?}"
+                    );
+                }
+            }
+        }
+    }
+    for definition in authored_definitions() {
+        definition.walk(&mut Check);
+    }
 }

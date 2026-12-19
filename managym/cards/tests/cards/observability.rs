@@ -3047,11 +3047,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
             keywords: Keywords::of(&[Keyword::Trample]),
         }),
         StaticAbility::Restriction(StaticRestriction {
+            any_zone: false,
             scope: StaticScope::This,
             kind: Restriction::DoesntUntap,
             unless: None,
         }),
         StaticAbility::Restriction(StaticRestriction {
+            any_zone: false,
             scope: StaticScope::This,
             kind: Restriction::CantBecomeUntapped,
             unless: None,
