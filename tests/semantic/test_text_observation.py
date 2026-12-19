@@ -2467,6 +2467,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "x": "X =",
         "granted_keywords": "granted keywords",
         "kicked": "kicked",
+        # Witnessed in tests/semantic/test_repeatable_costs.py::test_count_command_replays_from_text
+        "additional_cost_count": "kicked <count> or squad <count>",
         "prototype_mana_cost": "prototyped for <mana>",
         "phyrexian_paid_with_life": "<count> Phyrexian paid with life",
         "spliced_cards": "spliced <card> then <card>",
