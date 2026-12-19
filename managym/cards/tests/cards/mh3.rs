@@ -5409,3 +5409,173 @@ fn party_thrasher_cannot_reuse_mana_creatures_or_sacrifice_after_convoking() {
         assert_eq!(top_spell(&s).spent.total(), 2);
     }
 }
+
+const NIGHTMARE: &str = "Chthonian Nightmare";
+
+fn nightmare_available(s: &mut Scenario, source: PermanentId) -> bool {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == source))
+}
+
+#[test]
+fn chthonian_nightmare_requires_a_payable_target_and_sorcery_timing() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&[NIGHTMARE, "Bear Cub", "Hill Giant", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    enter_and_settle(&mut s, NIGHTMARE);
+    let source = permanent_named(&s, NIGHTMARE);
+    assert_eq!(energy_of(&s, 0), 3);
+    assert!(!nightmare_available(&mut s, source));
+    plant_in_graveyard(&mut s, 1, "Bear Cub");
+    assert!(!nightmare_available(&mut s, source));
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    assert!(!nightmare_available(&mut s, source));
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Energy, 1);
+    assert!(nightmare_available(&mut s, source));
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    assert!(!nightmare_available(&mut s, source));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!nightmare_available(&mut s, source));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(nightmare_available(&mut s, source));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!nightmare_available(&mut s, source));
+}
+
+#[test]
+fn chthonian_nightmare_targets_before_payment_and_replays_both_departures() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{now, top_activation},
+    };
+    use managym::state::payment::How;
+    let player = PlayerId(0);
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut s = five_color_unfunded_setup(&[
+            NIGHTMARE,
+            "Gray Ogre",
+            "Vampire Nighthawk",
+            "Savannah Lions",
+            "Bear Cub",
+        ]);
+        s.game_mut().mana_payment[0] = mode;
+        let source = s.force_permanent_on_battlefield(1, NIGHTMARE);
+        crate::support::game::until_end_of_turn(&mut s, source, Modification::Control);
+        let returned = card_of(&s, source);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let sacrifice = card_of(&s, ogre);
+        s.force_permanent_on_battlefield(0, "Bear Cub");
+        s.game_mut().state.players[0]
+            .counters
+            .change(CounterKind::Energy, 4);
+        plant_in_graveyard(&mut s, 1, "Bear Cub");
+        plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Savannah Lions");
+        let targets =
+            ["Gray Ogre", "Vampire Nighthawk"].map(|name| plant_in_graveyard(&mut s, 0, name));
+        assert!(nightmare_available(&mut s, source));
+        let before = s.snapshot();
+        activate(&mut s, source, 0);
+        assert_eq!(
+            s.action_space().actions,
+            [1, 3].map(|mode| Action::ChooseMode { player, mode })
+        );
+        energy_choice(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+        let offered = offered_targets(&s);
+        assert_eq!(offered.len(), 2);
+        assert!(targets
+            .map(Target::GraveyardCard)
+            .iter()
+            .all(|t| offered.contains(t)));
+        energy_choice(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target, .. } if *target == Target::GraveyardCard(targets[0])),
+        );
+        let intact = |s: &Scenario| {
+            assert_eq!(energy_of(s, 0), 4);
+            for object in [sacrifice, returned] {
+                assert_eq!(zone_of(s, object), Some(ZoneType::Battlefield));
+            }
+        };
+        intact(&s);
+        let mut cancelled = s.clone();
+        cancelled.restore(&before);
+        intact(&cancelled);
+        assert!(nightmare_available(&mut cancelled, source));
+        energy_choice(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == sacrifice),
+        );
+        assert_eq!(energy_of(&s, 0), 1);
+        assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
+        assert!(hand(&s, 1).contains(&now(&s, returned)));
+        let paid = top_activation(&s).paid.contributions();
+        assert_eq!(paid.len(), 2);
+        for (object, how) in [(sacrifice, How::Sacrificed), (returned, How::Returned)] {
+            assert!(paid.iter().any(|c| c.object == object && c.how == how));
+        }
+        settle(&mut s);
+        assert_eq!(
+            card_of(&s, permanent_named(&s, "Gray Ogre")),
+            now(&s, targets[0])
+        );
+    }
+}
+
+#[test]
+fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
+    use crate::support::game::{animate, plant_in_graveyard};
+    use crate::support::play::select_card;
+    for name in ["Walking Ballista", "Dryad Arbor"] {
+        let mut s = five_color_unfunded_setup(&[
+            NIGHTMARE,
+            "Anthem of Champions",
+            "Walking Ballista",
+            "Dryad Arbor",
+            "Gray Ogre",
+            "Bear Cub",
+        ]);
+        s.force_permanent_on_battlefield(0, "Anthem of Champions");
+        enter_and_settle(&mut s, NIGHTMARE);
+        let source = permanent_named(&s, NIGHTMARE);
+        let returned = card_of(&s, source);
+        animate(&mut s, source);
+        let chosen = plant_in_graveyard(&mut s, 0, name);
+        plant_in_graveyard(
+            &mut s,
+            0,
+            if name == "Dryad Arbor" {
+                "Walking Ballista"
+            } else {
+                "Dryad Arbor"
+            },
+        );
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        assert!(!nightmare_available(&mut s, source));
+        let other = s.force_permanent_on_battlefield(0, "Bear Cub");
+        let sacrifice = card_of(&s, other);
+        activate(&mut s, source, 0);
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::GraveyardCard(chosen)));
+        assert_eq!(
+            s.action_space().actions,
+            [Action::SelectCard {
+                player: PlayerId(0),
+                object: sacrifice
+            }]
+        );
+        select_card(&mut s, sacrifice);
+        assert_eq!(energy_of(&s, 0), 3);
+        assert_eq!(zone_of(&s, returned), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, chosen), Some(ZoneType::Battlefield));
+    }
+}

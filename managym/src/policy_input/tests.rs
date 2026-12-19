@@ -11326,3 +11326,61 @@ fn phyrexian_revoker_publishes_the_nonland_choice_in_both_layouts() {
         }
     }
 }
+
+#[test]
+fn chthonian_nightmare_projects_choices_only_to_the_activator() {
+    let player = PlayerId(0);
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut game = priority_fixture(&[
+            "Chthonian Nightmare",
+            "Bear Cub",
+            "Gray Ogre",
+            "Savannah Lions",
+            "Vampire Nighthawk",
+        ]);
+        game.mana_payment[0] = mode;
+        let source = game
+            .scenario_force_battlefield(player, "Chthonian Nightmare", true)
+            .unwrap();
+        for name in ["Gray Ogre", "Savannah Lions", "Vampire Nighthawk"] {
+            let object = hand_card(&mut game, player, name);
+            game.move_object(object, ZoneType::Graveyard);
+        }
+        game.state
+            .change_player_counters(player, CounterKind::Energy, 4);
+        game.scenario_force_battlefield(player, "Bear Cub", true)
+            .unwrap();
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == source),
+        );
+        let check = |game: &Game, count| {
+            for frames in [false, true] {
+                let input = admitted_input(game, frames);
+                assert_eq!(input.viewer, player);
+                assert_eq!(offers(&input).count(), count);
+                let waiting = project_for_player(game, PlayerId(1), usize::MAX, frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                assert_eq!(offers(&waiting).count(), 0);
+            }
+        };
+        check(&game, 2);
+        step_offer(&mut game, |a| {
+            matches!(a, Action::ChooseMode { mode: 3, .. })
+        });
+        check(&game, 2);
+        step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
+        check(&game, 1);
+        let invalid = Action::SelectCard {
+            player,
+            object: game.permanent_object(source).unwrap(),
+        };
+        assert!(game.execute_action(&invalid).is_err());
+        assert_eq!(game.state.players[0].counters.get(CounterKind::Energy), 4);
+        step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(game.state.players[0].counters.get(CounterKind::Energy), 1);
+    }
+}
