@@ -2699,3 +2699,109 @@ fn goblin_engineer_returns_only_cheap_artifacts_from_the_graveyard() {
         Some(EngineerZone::Graveyard)
     );
 }
+
+fn goblin_engineer_ready(
+    extra: &[&str],
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
+    let mut s = goblin_engineer_entering(extra);
+    crate::support::play::search_select(&mut s, |_| false);
+    crate::support::play::settle(&mut s);
+    let engineer = crate::support::inspect::permanent_named(&s, "Goblin Engineer");
+    crate::support::game::clear_summoning_sickness(&mut s, engineer);
+    (s, engineer)
+}
+
+/// The chosen library artifact lands in the graveyard; declining mills nothing.
+#[test]
+fn goblin_engineer_enter_trigger_mills_the_choice_or_nothing() {
+    use crate::support::inspect::{library, library_card};
+    let mut s = goblin_engineer_entering(&["Sol Ring", "Dolmen Gate"]);
+    let before = library(&s, 0).len();
+    crate::support::play::search_select(&mut s, |n| n == "Dolmen Gate");
+    let graveyard = s.zone_size(0, EngineerZone::Graveyard);
+    assert_eq!(graveyard, 1);
+    let gate = s.game().state.zones.zone_objects(
+        EngineerZone::Graveyard,
+        managym::state::game_object::PlayerId(0),
+    )[0];
+    assert_eq!(s.game().state[gate].name, "Dolmen Gate");
+    assert!(library(&s, 0).len() < before);
+
+    let mut s = goblin_engineer_entering(&["Sol Ring", "Dolmen Gate"]);
+    let _ = library_card(&s, 0, "Sol Ring");
+    crate::support::play::search_select(&mut s, |_| false);
+    assert_eq!(s.zone_size(0, EngineerZone::Graveyard), 0);
+}
+
+/// An {X} artifact in the graveyard has mana value 0 (CR 202.3e) and returns.
+/// The sacrificed artifact is not a legal target (it is paid for after
+/// targeting, CR 601.2c/601.2h), and nothing is offered with an empty graveyard.
+#[test]
+fn goblin_engineer_returns_an_x_artifact_and_cannot_target_its_own_sacrifice() {
+    use crate::support::{
+        game::move_card,
+        inspect::{can_activate, library_card, offered_targets, permanent_named},
+        play::{activate, select_card, settle},
+    };
+    let (mut s, engineer) = goblin_engineer_ready(&["Engineered Explosives", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, engineer), "empty graveyard: no target");
+
+    let explosives = library_card(&s, 0, "Engineered Explosives");
+    move_card(&mut s, explosives, EngineerZone::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, engineer));
+    activate(&mut s, engineer, 0);
+    let offered = offered_targets(&s);
+    assert_eq!(offered.len(), 1, "only the graveyard card is offered");
+    assert!(s.choose_target(offered[0]));
+    let ring = permanent_named(&s, "Sol Ring");
+    let ring_object = s.game().state.permanents[ring].as_ref().unwrap().object;
+    select_card(&mut s, ring_object);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, explosives),
+        Some(EngineerZone::Battlefield)
+    );
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, ring_object),
+        Some(EngineerZone::Graveyard)
+    );
+}
+
+/// Summoning sickness, missing {R} and no artifact to sacrifice each block it.
+#[test]
+fn goblin_engineer_activation_gates() {
+    use crate::support::{
+        game::move_card,
+        inspect::{can_activate, library_card},
+    };
+    let setup = || {
+        let (mut s, engineer) = goblin_engineer_ready(&["Dolmen Gate", "Sol Ring"]);
+        let gate = library_card(&s, 0, "Dolmen Gate");
+        move_card(&mut s, gate, EngineerZone::Graveyard);
+        (s, engineer)
+    };
+    let (mut s, engineer) = setup();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, engineer), "no artifact to sacrifice");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, engineer));
+    s.set_player_mana_pool(0, "WWUUBBGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, engineer), "{{R}} is required");
+
+    let (mut s, engineer) = setup();
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().state.permanents[engineer]
+        .as_mut()
+        .unwrap()
+        .without_continuous_control = true;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, engineer), "summoning sickness");
+}

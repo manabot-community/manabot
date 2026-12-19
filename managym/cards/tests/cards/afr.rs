@@ -1467,6 +1467,112 @@ fn oswald_fiddlebender_reads_a_mana_value_zero_sacrifice_as_zero() {
     assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
 }
 
+/// Oswald with the named cards in the library, ready to activate.
+fn oswald_ready(
+    names: &[&str],
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
+    use crate::support::game::{clear_summoning_sickness, put_onto_battlefield};
+    let mut all = vec!["Oswald Fiddlebender"];
+    all.extend_from_slice(names);
+    let mut s = five_color_setup(&all);
+    let oswald = put_onto_battlefield(&mut s, 0, "Oswald Fiddlebender");
+    clear_summoning_sickness(&mut s, oswald);
+    (s, oswald)
+}
+
+fn oswald_sacrifice_and_search(
+    s: &mut crate::support::game::Scenario,
+    oswald: managym::state::game_object::PermanentId,
+    fodder: managym::state::game_object::PermanentId,
+) -> Vec<String> {
+    let object = s.game().state.permanents[fodder].as_ref().unwrap().object;
+    crate::support::play::activate(s, oswald, 0);
+    select_card(s, object);
+    crate::support::play::search_select(s, |_| true)
+}
+
+/// A copy has the mana value of what it copies: Copy Artifact copying a
+/// mana value 4 artifact finds mana value 5, not 3.
+#[test]
+fn oswald_fiddlebender_reads_a_copied_artifact_as_the_copied_mana_value() {
+    let (mut s, oswald) = oswald_ready(&[
+        "Hedron Archive",
+        "Copy Artifact",
+        "Gilded Lotus",
+        "Dolmen Gate",
+    ]);
+    let archive = s.force_permanent_on_battlefield(0, "Hedron Archive");
+    cast(&mut s, "Copy Artifact");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::Permanent(archive)));
+    settle(&mut s);
+    let copy = s.battlefield_permanents_named(0, "Hedron Archive")[1];
+    let offered = oswald_sacrifice_and_search(&mut s, oswald, copy);
+    assert!(!offered.is_empty());
+    assert!(offered.iter().all(|n| n == "Gilded Lotus"), "{offered:?}");
+}
+
+/// A token has mana value 0: sacrificing a Treasure finds mana value 1.
+#[test]
+fn oswald_fiddlebender_reads_an_artifact_token_as_mana_value_zero() {
+    let (mut s, oswald) = oswald_ready(&["Prosperous Innkeeper", "Sol Ring", "Dolmen Gate"]);
+    enter_and_settle(&mut s, "Prosperous Innkeeper");
+    let treasure = permanent_named(&s, "Treasure Token");
+    let offered = oswald_sacrifice_and_search(&mut s, oswald, treasure);
+    assert!(!offered.is_empty());
+    assert!(offered.iter().all(|n| n == "Sol Ring"), "{offered:?}");
+}
+
+/// An {X} artifact on the battlefield has X = 0 (CR 202.3e).
+#[test]
+fn oswald_fiddlebender_reads_an_x_artifact_as_x_zero() {
+    let (mut s, oswald) = oswald_ready(&["Engineered Explosives", "Sol Ring", "Dolmen Gate"]);
+    let explosives = s.force_permanent_on_battlefield(0, "Engineered Explosives");
+    let offered = oswald_sacrifice_and_search(&mut s, oswald, explosives);
+    assert!(!offered.is_empty());
+    assert!(offered.iter().all(|n| n == "Sol Ring"), "{offered:?}");
+}
+
+/// Oswald's ability is sorcery-speed and needs {W}, no summoning sickness
+/// and an artifact to sacrifice.
+#[test]
+fn oswald_fiddlebender_activation_gates() {
+    use crate::support::game::put_onto_battlefield;
+    use crate::support::inspect::can_activate;
+    let (mut s, oswald) = oswald_ready(&["Sol Ring", "Dolmen Gate"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, oswald), "no artifact to sacrifice");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, oswald));
+
+    s.set_player_mana_pool(0, "UUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, oswald), "{{W}} is required");
+
+    let (mut s, oswald) = oswald_ready(&["Sol Ring", "Dolmen Gate"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().state.permanents[oswald]
+        .as_mut()
+        .unwrap()
+        .without_continuous_control = true;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, oswald), "summoning sickness");
+
+    let (mut s, oswald) = oswald_ready(&["Sol Ring", "Dolmen Gate"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    cast(&mut s, "Dolmen Gate");
+    assert!(!can_activate(&s, oswald), "a spell is on the stack");
+    let _ = put_onto_battlefield;
+}
+
 /// Declining the found card still leaves the sacrifice paid and nothing new.
 #[test]
 fn oswald_fiddlebender_can_fail_to_find() {
