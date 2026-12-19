@@ -2001,6 +2001,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         attacking,
         attacking_you,
         tapped,
+        designation,
         untapped,
         entered_this_turn,
         from_battlefield_this_turn,
@@ -2043,6 +2044,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     let mut terms = Vec::new();
     if *tapped {
         terms.push("tapped".into());
+    }
+    if let Some(d) = designation {
+        terms.push(d.name().replace('_', "-"));
     }
     if *untapped {
         terms.push("untapped".into());

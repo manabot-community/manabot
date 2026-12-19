@@ -3825,6 +3825,36 @@ mod cache_tests {
         );
     }
 
+    #[test]
+    fn ring_bearer_scope_tracks_designation_changes_on_a_cached_board() {
+        use crate::state::permanent::Designation::RingBearer;
+        let mut game = scan_fixture();
+        let first = game.create_token("token.soldier", PlayerId(0)).unwrap();
+        let second = game.create_token("token.soldier", PlayerId(0)).unwrap();
+        grant_pt_static(
+            &mut game,
+            first,
+            StaticScope::you_control(CardPredicate {
+                designation: Some(RingBearer),
+                ..Default::default()
+            }),
+            None,
+            1,
+        );
+        let base = game.characteristics(first).pt();
+        let boosted = (base.0 + 1, base.1 + 1);
+        game.state
+            .edit_permanent(first, |p| p.set_designation(RingBearer, true));
+        assert_eq!(game.characteristics(first).pt(), boosted);
+        assert_eq!(game.characteristics(second).pt(), base);
+        game.state
+            .edit_permanent(first, |p| p.set_designation(RingBearer, false));
+        game.state
+            .edit_permanent(second, |p| p.set_designation(RingBearer, true));
+        assert_eq!(game.characteristics(first).pt(), base);
+        assert_eq!(game.characteristics(second).pt(), boosted);
+    }
+
     mod speed_and_life_reads {
         use super::*;
         use crate::flow::layers::ReadSet;

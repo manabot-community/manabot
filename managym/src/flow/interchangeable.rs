@@ -804,6 +804,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_object_lki(&mut self, lki: &PermanentLki) {
         let PermanentLki {
+            designations: _,
             copiable: _,
             transforms: _,
             inherited_from: _,

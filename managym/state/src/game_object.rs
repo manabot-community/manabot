@@ -423,6 +423,8 @@ impl BattlefieldFacts {
 /// with a distinct form retains its shared definition and copy exceptions.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct PermanentLki {
+    #[serde(skip_serializing_if = "crate::permanent::PermanentDesignations::omit_from_departure")]
+    pub designations: crate::permanent::PermanentDesignations,
     /// Ordinary appearances use their immutable catalog row directly.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copiable: Option<Arc<CopiableValues>>,

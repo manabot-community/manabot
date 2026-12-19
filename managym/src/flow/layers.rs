@@ -5348,6 +5348,7 @@ fn permanent_predicate_view<'a>(
         is_legendary: view.is_legendary,
         token: object.kind() == ObjectKind::Token,
         attacking: permanent.attacking,
+        designations: permanent.designations,
         tapped: permanent.tapped,
         dealt_damage_this_turn: permanent.history.taken_this_turn(),
         derived,
@@ -5376,6 +5377,7 @@ struct CharacteristicView<'a> {
     is_legendary: bool,
     token: bool,
     attacking: bool,
+    designations: crate::state::permanent::PermanentDesignations,
     tapped: bool,
     dealt_damage_this_turn: bool,
     derived: DerivedStatus<'a>,
@@ -5572,6 +5574,7 @@ pub(super) fn matches_departure(
         is_legendary: facts.is_legendary,
         token: facts.token,
         attacking: facts.attacking,
+        designations: lki.designations,
         tapped: facts.tapped,
         dealt_damage_this_turn: lki.dealt_damage_this_turn,
         derived: DerivedStatus::Departed { facts, turn },
@@ -5621,6 +5624,7 @@ impl CharacteristicView<'_> {
                 && (!p.attacked_this_turn
                     || matches!(self.derived, DerivedStatus::Live { game, object, .. }
                     if game.state.turn.attack_count(object) > 0))
+                && p.designation.is_none_or(|d| self.designations.has(d))
                 && (!p.tapped || self.tapped)
                 && (!p.untapped || !self.tapped)
                 && (!p.dealt_damage_this_turn || self.dealt_damage_this_turn)
