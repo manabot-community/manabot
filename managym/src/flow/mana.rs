@@ -5260,7 +5260,7 @@ impl Game {
                     reads = None;
                 }
                 if self
-                    .check_unlocked_activation_terms(player, source.object, ability)
+                    .check_activation_terms(player, source.object, ability)
                     .is_err()
                     || self.activation_used(source, ability, *limits)
                     || !source.can_pay_counters(ability, 0)
@@ -6975,6 +6975,11 @@ impl Game {
         player: PlayerId,
         permanent: PermanentId,
     ) -> Result<(), AgentError> {
+        if self.activations_prohibited(permanent)
+            || self.activation_lock(player, None) == super::effects::ActivationLock::All
+        {
+            return Err(AgentError("illegal mana activation".into()));
+        }
         self.produce_fixed_tap(player, permanent)?;
         self.resume_after_mana_production(player)
     }
@@ -9769,8 +9774,8 @@ impl Game {
             let Some(permanent) = self.state.permanents[source.permanent].as_ref() else {
                 continue;
             };
-            if self.activations_prohibited(source.permanent)
-                || self.nonmana_source_prohibited(permanent.object)
+            if self.source_activation_lock_on(&board, permanent.object)
+                != super::effects::ActivationLock::None
             {
                 continue;
             }
@@ -9791,7 +9796,7 @@ impl Game {
                     || ability.pays_inline()
                     || self.activation_used(permanent, ability, self.activation_limits(player))
                     || self
-                        .check_unlocked_activation_terms(player, permanent.object, ability)
+                        .check_activation_terms(player, permanent.object, ability)
                         .is_err()
                     || (ability.taps_source() && !can_tap)
                     || (single_use && ability.mana_cost == *cost)
@@ -10083,7 +10088,7 @@ impl Game {
                 continue;
             };
             if !self.permanent_can_pay_tap_cost(permanent_id)
-                || self.activations_prohibited(permanent_id)
+                || self.activations_prohibited_on(&board, permanent_id)
             {
                 continue;
             }
