@@ -9,3 +9,4 @@ mrd.aether_spellbomb
 mrd.pyrite_spellbomb
 mrd.talisman_of_dominance
 mrd.talisman_of_progress
+mrd.talisman_of_indulgence
