@@ -480,6 +480,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Opponents,
         Monocolored,
         NotColor(Color::Green),
+        ColoredSpells,
     );
     for &quality in SourceQuality::ALL {
         register_rules(out, &quality);
@@ -1401,6 +1402,16 @@ fn register_definition_rules(definition: &serde_json::Value, out: &mut Vocabular
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colored_spells_has_a_policy_program_token() {
+        let key = (
+            TokenKind::Variant as u16,
+            name_value("SourceQuality::ColoredSpells"),
+        );
+        assert!(record_names().iter().any(|fact| fact.token == Some(key)));
+        assert!(PROGRAM_VOCABULARY.contains(&key));
+    }
 
     #[test]
     fn shroud_fact_shares_the_keyword_token() {

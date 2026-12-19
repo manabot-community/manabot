@@ -2036,6 +2036,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
     let source_unblockable = PrintedCharacteristics {
         name: "Witness".into(),
         statics: vec![StaticAbility::Restriction(StaticRestriction {
+            any_zone: false,
             scope: StaticScope::This,
             kind: Restriction::CantBeBlocked,
             unless: Some(Condition::not(fire.clone())),
@@ -3374,4 +3375,57 @@ fn mana_value_restricted_mana_is_pooled_before_casting() {
         }
     }
     assert!(pooled.contains(&"Ashling, Rimebound"), "{pooled:?}");
+}
+
+#[test]
+fn any_zone_restrictions_target_activations_of_matching_sources() {
+    use managym::state::ability::Whose;
+    let supported = |rule: &StaticRestriction| {
+        !rule.any_zone
+            || (matches!(
+                rule.kind,
+                Restriction::CantActivateAbilities | Restriction::CantActivateNonmanaAbilities
+            ) && rule.scope.inclusive_predicate(Whose::ANY).is_some())
+    };
+    let matching_any = StaticScope::matching(Whose::ANY, Default::default(), false);
+    assert!(supported(&StaticRestriction {
+        any_zone: true,
+        scope: matching_any.clone(),
+        kind: Restriction::CantActivateAbilities,
+        unless: None,
+    }));
+    assert!(!supported(&StaticRestriction {
+        any_zone: true,
+        scope: matching_any,
+        kind: Restriction::DoesntUntap,
+        unless: None,
+    }));
+    assert!(!supported(&StaticRestriction {
+        any_zone: true,
+        scope: StaticScope::Attached,
+        kind: Restriction::CantActivateAbilities,
+        unless: None,
+    }));
+    assert!(!supported(&StaticRestriction {
+        any_zone: true,
+        scope: StaticScope::Matching {
+            whose: Whose::ANY,
+            predicate: Default::default(),
+            another: true,
+        },
+        kind: Restriction::CantActivateNonmanaAbilities,
+        unless: None,
+    }));
+    struct Check<'a>(&'a dyn Fn(&StaticRestriction) -> bool);
+    impl Visitor for Check<'_> {
+        fn node(&mut self, node: &dyn Any) {
+            if let Some(rule) = node.downcast_ref::<StaticRestriction>() {
+                assert!(self.0(rule), "unsupported cross-zone restriction {rule:?}");
+            }
+        }
+    }
+    let mut check = Check(&supported);
+    for definition in authored_definitions() {
+        definition.walk(&mut check);
+    }
 }

@@ -6032,8 +6032,8 @@ pub enum Effect {
         what: ObjectSelector,
         end: LibraryEnd,
     },
-    /// The named player shuffles these objects into their library (CR 701.24d),
-    /// including when the selection is empty.
+    /// The named player shuffles these objects into their library even when
+    /// specific objects are missing or the selected set is empty (CR 701.24c–d).
     ShuffleIntoLibrary {
         player: PlayerSelector,
         what: ObjectSelector,

@@ -264,6 +264,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             state[object]
                 .statics
                 .push(StaticAbility::Restriction(StaticRestriction {
+                    any_zone: false,
                     kind: Restriction::AttacksEachCombat,
                     scope: StaticScope::This,
                     unless: None,

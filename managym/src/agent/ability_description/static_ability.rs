@@ -236,6 +236,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         ),
         StaticAbility::Plot(cost) => format!("Plot {}", cost_description(cost)),
         StaticAbility::Madness(cost) => format!("Madness {}", cost_description(cost)),
+        StaticAbility::Miracle(cost) => format!("Miracle {}", cost_description(cost)),
         StaticAbility::Foretell(cost) => format!("Foretell {}", cost_description(cost)),
         StaticAbility::Companion(_) => "Companion".into(),
         StaticAbility::Morph(cost) => format!("Morph {}", cost_description(cost)),
@@ -284,11 +285,13 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             ),
         ),
         StaticAbility::Restriction(StaticRestriction {
+            any_zone,
             scope,
             kind,
             unless,
         }) => {
-            let (subject, affected) = scope_subject(scope);
+            let noun = if *any_zone { "source" } else { "permanent" };
+            let (subject, affected) = scope_subject_with_noun(scope, noun);
             let sentence = modification_sentence(
                 TriggerText::symbolic("permanent"),
                 &capitalized(subject),
@@ -538,6 +541,10 @@ fn while_condition(condition: Option<&Condition>, mut sentence: String) -> Strin
 /// A static's scope as the singular subject of a sentence ("each creature you
 /// control"), with the selector the shared sentences read for agreement.
 fn scope_subject(scope: &StaticScope) -> (String, ObjectSelector) {
+    scope_subject_with_noun(scope, "permanent")
+}
+
+fn scope_subject_with_noun(scope: &StaticScope, noun: &str) -> (String, ObjectSelector) {
     let each = |predicate: &CardPredicate, noun: &str| {
         format!("each {}", predicate_description(predicate, noun))
     };
@@ -552,7 +559,7 @@ fn scope_subject(scope: &StaticScope) -> (String, ObjectSelector) {
             let other = if *another { "other " } else { "" };
             format!(
                 "each {other}{}{}",
-                predicate_description(predicate, "permanent"),
+                predicate_description(predicate, noun),
                 whose_description(*whose, false)
             )
         }
@@ -986,6 +993,19 @@ mod tests {
                 .any(|(a, b)| a.is_lowercase() && b.is_uppercase());
             assert!(!camel, "{word:?} in {text}");
         }
+    }
+
+    #[test]
+    fn phyrexian_revoker_describes_sources_across_zones() {
+        let pack = default_content_pack();
+        let id = pack.definition_id("Phyrexian Revoker").unwrap();
+        let mut ability = pack.definition(id).unwrap().printed.statics[0].clone();
+        assert!(static_ability_description(&ability).contains("source with the chosen name"));
+        let StaticAbility::Restriction(rule) = &mut ability else {
+            unreachable!()
+        };
+        rule.any_zone = false;
+        assert!(static_ability_description(&ability).contains("permanent with the chosen name"));
     }
 
     #[test]

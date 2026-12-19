@@ -1010,9 +1010,14 @@ impl Game {
             .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Hand));
         let miracles = self
             .state
-            .stack_objects
-            .iter()
-            .filter_map(|entry| self.miracle_source(entry));
+            .unplaced_triggers()
+            .map(|trigger| &trigger.occurrence)
+            .chain(
+                self.state
+                    .stacked_triggers()
+                    .map(|trigger| &trigger.occurrence),
+            )
+            .filter_map(|trigger| self.miracle_source(trigger));
         self.live_sorted(
             entries
                 .chain(revealed)

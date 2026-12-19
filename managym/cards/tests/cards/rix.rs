@@ -676,6 +676,7 @@ fn kitesail_corsair_can_attack_under_a_flyer_restriction_and_triggers_teo() {
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::Restriction(StaticRestriction {
+            any_zone: false,
             scope: StaticScope::matching(
                 Default::default(),
                 CardPredicate {

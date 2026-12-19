@@ -1961,6 +1961,7 @@ fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
                     }],
                 ),
                 StaticAbility::Restriction(StaticRestriction {
+                    any_zone: false,
                     scope,
                     kind: Restriction::DoesntUntap,
                     unless: None,

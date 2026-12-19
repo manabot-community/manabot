@@ -2550,6 +2550,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "sos",
             "lorehold_miracle_reveals_before_the_second_draw_and_casts_for_two",
         ),
+        StaticAbility::Miracle(_) => witnessed(
+            "StaticAbility::Miracle",
+            Seen::Actions("the first draw offers a reveal for the printed miracle cost"),
+            "Metamorphosis Fanatic",
+            "dsc",
+            "metamorphosis_fanatic_miracle_casts_for_one_black_and_reanimates_with_lifelink",
+        ),
         StaticAbility::Madness(_) => witnessed(
             "StaticAbility::Madness",
             Seen::Actions("a discarded card is offered from exile for its madness cost"),
@@ -3022,6 +3029,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::FlashWithCleanupSacrifice,
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::Madness(ManaCost::parse("{R}")),
+        StaticAbility::Miracle(ManaCost::parse("{1}{B}")),
         StaticAbility::Plot(ManaCost::parse("{1}{R}")),
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),
@@ -3047,11 +3055,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
             keywords: Keywords::of(&[Keyword::Trample]),
         }),
         StaticAbility::Restriction(StaticRestriction {
+            any_zone: false,
             scope: StaticScope::This,
             kind: Restriction::DoesntUntap,
             unless: None,
         }),
         StaticAbility::Restriction(StaticRestriction {
+            any_zone: false,
             scope: StaticScope::This,
             kind: Restriction::CantBecomeUntapped,
             unless: None,
