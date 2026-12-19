@@ -277,6 +277,8 @@ impl Game {
             && self.modifier_condition(modifier, controller, source)
     }
 
+    /// Whether casting `object` with `cast` matches a spell subject's
+    /// casting-zone origin and card predicate (CR 601.2a, 601.2f).
     pub(super) fn spell_subject_matches(
         &self,
         object: ObjectId,

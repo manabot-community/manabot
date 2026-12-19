@@ -317,6 +317,7 @@ pub enum CastOrigin {
     Graveyard,
     /// A spell cast from either zone (CR 601.2a, 601.2f).
     GraveyardOrExile,
+    /// A spell cast from exile (CR 601.2a, 601.2f).
     Exile,
 }
 

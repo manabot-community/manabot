@@ -3549,6 +3549,9 @@ impl Game {
         HelpSource::spell(object, cast, waterbend)
     }
 
+    /// How `player` may pay part of the spell `object` without mana on the
+    /// current board (CR 601.2h): its printed and granted convoke, improvise
+    /// and delve, combined with the `waterbend` announced at CR 601.2f.
     pub(super) fn spell_help(
         &self,
         player: PlayerId,
