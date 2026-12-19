@@ -1943,3 +1943,23 @@ fn pillage_the_bog_looks_at_twice_the_lands_and_bottoms_the_rest() {
     }
     assert!(![top[0], top[1], top[3]].contains(&library_top(&s, 0)));
 }
+
+/// Forsaken Miner can't block, and its crime trigger works only from the
+/// graveyard: committing a crime while it is on the battlefield offers no payment.
+#[test]
+fn forsaken_miner_cannot_block_and_its_trigger_ignores_the_battlefield() {
+    use crate::support::{cards, play::spend_colorless};
+    let mut s = five_color_setup(&["Forsaken Miner", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let miner = s.force_permanent_on_battlefield(0, "Forsaken Miner");
+    assert_eq!(cards::cant_block_sources(&s, miner), [None]);
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::PayOrNot,
+        "no payment is offered for a Miner on the battlefield"
+    );
+}

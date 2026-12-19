@@ -64,3 +64,80 @@ fn broadside_bombardiers_boast_deals_damage_from_the_sacrificed_value() {
     assert_eq!(s.life(1), before - 5);
     assert!(!offers_ability(&mut s, guns, 0), "once each turn");
 }
+
+/// Boast sacrifices an artifact too, never Bombardiers itself, and a
+/// transformed double-faced permanent is worth its front face's mana value
+/// (CR 712.8e).
+#[test]
+fn broadside_bombardiers_sacrifices_artifacts_and_transformed_permanents_but_not_itself() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::card_of,
+        play::{
+            activate, attack_with, choose, enter_and_settle, pass_until, select_cost_cards, settle,
+            target_opponent,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_setup(&[
+        "Broadside Bombardiers",
+        "Huntmaster of the Fells",
+        "Hill Giant",
+        "Sol Ring",
+    ]);
+    let huntmaster = enter_and_settle(&mut s, "Huntmaster of the Fells");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.game().state[huntmaster].name, "Ravager of the Fells");
+
+    let guns = s.force_permanent_on_battlefield(0, "Broadside Bombardiers");
+    clear_summoning_sickness(&mut s, guns);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, guns);
+    settle(&mut s);
+
+    let mut artifact = s.clone();
+    let before = artifact.life(1);
+    activate(&mut artifact, guns, 0);
+    assert!(artifact.choose_target(Target::Player(PlayerId(1))));
+    let guns_card = card_of(&artifact, guns);
+    assert!(
+        !artifact
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == guns_card)),
+        "Bombardiers cannot sacrifice itself"
+    );
+    let ring_card = card_of(&artifact, ring);
+    choose(
+        &mut artifact,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == ring_card),
+    );
+    select_cost_cards(&mut artifact);
+    settle(&mut artifact);
+    // Sol Ring has mana value 1.
+    assert_eq!(artifact.life(1), before - 3);
+
+    let before = s.life(1);
+    activate(&mut s, guns, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == huntmaster),
+    );
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    // The back face shows Ravager of the Fells; its mana value is Huntmaster's 4.
+    assert_eq!(s.life(1), before - 6);
+}
