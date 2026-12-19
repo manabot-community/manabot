@@ -433,6 +433,7 @@ pub enum PermanentRestriction {
     CantHaveCountersPutOnIt,
     CantBeSacrificed,
     CantBeBeamedUp,
+    CantBlockAlone,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]

@@ -1076,6 +1076,7 @@ pub enum Restriction {
     /// permanent has it, nothing phases in. Read from the phased-in battlefield
     /// because the permanents it holds back don't exist (CR 702.26d).
     CantPhaseIn,
+    CantBlockAlone,
 }
 
 impl Restriction {
@@ -1103,6 +1104,7 @@ impl Restriction {
         Self::CantBeSacrificed,
         Self::CantBeBeamedUp,
         Self::CantPhaseIn,
+        Self::CantBlockAlone,
     ];
 
     pub const fn name(self) -> &'static str {

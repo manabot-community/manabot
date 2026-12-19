@@ -904,3 +904,78 @@ mod unblocked {
         }
     }
 }
+
+#[test]
+fn cr_509_cant_block_alone_requires_company_only_at_declaration() {
+    use crate::support::play::{attack_with_group, choose, settle};
+    use managym::{
+        agent::action::Action,
+        state::{card::Restriction, effect::Modification},
+    };
+    for partner in [false, true] {
+        for split in [false, true] {
+            let mut s =
+                five_color_setup(&["Bear Cub", "Gray Ogre", "Runeclaw Bear", "Canyon Crawler"]);
+            let attackers =
+                ["Bear Cub", "Gray Ogre"].map(|name| s.force_permanent_on_battlefield(0, name));
+            for id in attackers {
+                clear_summoning_sickness(&mut s, id);
+            }
+            let other = partner.then(|| s.force_permanent_on_battlefield(1, "Runeclaw Bear"));
+            let beast = s.force_permanent_on_battlefield(1, "Canyon Crawler");
+            for kind in [Restriction::CantBlockAlone, Restriction::BlocksEachCombat] {
+                until_end_of_turn(&mut s, beast, Modification::Restriction(kind));
+            }
+            until_end_of_turn(
+                &mut s,
+                attackers[0],
+                Modification::Restriction(Restriction::MustBeBlocked),
+            );
+            s.advance_to_step(StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &attackers);
+            s.advance_to_step(StepKind::DeclareBlockers);
+            let targets = |s: &Scenario| {
+                s.action_space()
+                    .actions
+                    .iter()
+                    .map(|action| match action {
+                        Action::DeclareBlocker { attacker, .. } => *attacker,
+                        _ => panic!("expected block"),
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let Some(other) = other else {
+                assert_eq!(targets(&s), [None]);
+                s.decline_block();
+                continue;
+            };
+            let order: Vec<_> = s
+                .game()
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .attackers()
+                .map(Some)
+                .collect();
+            assert_eq!(targets(&s), order);
+            let first = attackers[usize::from(split)];
+            choose(
+                &mut s,
+                |a| matches!(a,Action::DeclareBlocker {attacker:Some(id),..} if *id==first),
+            );
+            if split {
+                assert_eq!(targets(&s), [Some(attackers[0])]);
+            } else {
+                assert_eq!(targets(&s), order);
+            }
+            choose(
+                &mut s,
+                |a| matches!(a,Action::DeclareBlocker {attacker:Some(id),..} if *id==attackers[0]),
+            );
+            settle(&mut s);
+            s.game_mut().phase_out([other]);
+            assert!(s.game().state.combat.as_ref().unwrap().is_blocking(beast));
+        }
+    }
+}

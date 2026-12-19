@@ -5,7 +5,7 @@
 //! state (modulo unique ids, settled `spell_entry` payment receipts, and plain
 //! non-animating land summoning sickness / turn of entry), neither is face
 //! down, neither has a layer-ordering timestamp (keyword counter, or a static
-//! ability other than a grant of its own triggered ability), and neither is
+//! ability outside the exceptions in `foldable_permanent_view`), and neither is
 //! referenced anywhere in live rules state outside its own zone slot, its own
 //! permanent record, or the current decision's candidate list.
 //!
@@ -50,7 +50,10 @@ use crate::{
             LinkedAbilitySource,
         },
         binding::ObjectBinding,
-        card::{AbilityGrant, CardType, SpellProfile, StaticAbility, StaticScope},
+        card::{
+            AbilityGrant, CardType, Restriction, SpellProfile, StaticAbility, StaticRestriction,
+            StaticScope,
+        },
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
             AttachmentTarget, CardId, ObjectId, PermanentId, PermanentLki, PlayerId, Target,
@@ -3391,16 +3394,32 @@ impl Game {
     }
 
     /// Layered characteristics for a battlefield permanent eligible to fold.
-    /// A static ability that reaches beyond granting its bearer a triggered
-    /// ability orders itself among other effects by its permanent's timestamp
-    /// (CR 613.7), so that permanent never folds. A self-grant does not: an
-    /// effect that removes it applies first whatever the timestamps (CR 613.8).
+    /// Static abilities generally order themselves by timestamp (CR 613.7).
+    /// Removing a self-grant of triggers always applies first (CR 613.8).
+    /// A blocker's unconditional restrictions on declaring alone are checked
+    /// after layers resolve and have no relative order. Keep the existing
+    /// offer identities for creatures with only an attack restriction.
     fn foldable_permanent_view(&self, id: PermanentId) -> Option<Arc<Characteristics>> {
         let view = self.characteristics(id);
-        view.static_abilities
-            .iter()
-            .all(grants_only_own_triggers)
-            .then_some(view)
+        let mut needs_company = false;
+        let mut cant_attack_alone = false;
+        for ability in &view.static_abilities {
+            match ability {
+                StaticAbility::Restriction(StaticRestriction {
+                    scope: StaticScope::This,
+                    kind,
+                    any_zone: false,
+                    unless: None,
+                }) => match kind {
+                    Restriction::CantBlockAlone => needs_company = true,
+                    Restriction::CantAttackAlone => cant_attack_alone = true,
+                    _ => return None,
+                },
+                _ if grants_only_own_triggers(ability) => (),
+                _ => return None,
+            }
+        }
+        (!cant_attack_alone || needs_company).then_some(view)
     }
 
     /// Post-census layered characteristics, static-ability rule, summoning

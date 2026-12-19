@@ -3751,3 +3751,57 @@ fn cant_attack_alone_preview_explains_auto_declared_partner() {
     assert_eq!(preview.refused.unwrap().reason, "Gray Ogre must attack.");
     assert!(game.submit(Some(&decision.address), &alone).is_err());
 }
+
+#[test]
+fn cant_block_alone_identical_blockers_refuse_one_and_keep_each_legal_count() {
+    use managym::flow::decision_group::{DecisionChoice, PlannedBlock};
+    let mut game = position(
+        &["Mountain"],
+        &[("Mountain", 24), ("Gray Ogre", 16)],
+        "Gray Ogre",
+    );
+    let defender = PlayerId(1);
+    let attacker = create_ready_token(&mut game, PlayerId(0));
+    let blockers = [(); 3].map(|_| game.create_token("token.ally", defender).unwrap());
+    // Object-targeted continuous effects distinguish otherwise identical copies.
+    use managym::state::card::{StaticRestriction, StaticScope};
+    for id in blockers {
+        let object = game.permanent_object(id).unwrap();
+        for kind in [Restriction::CantAttackAlone, Restriction::CantBlockAlone] {
+            game.state[object]
+                .statics
+                .push(StaticAbility::Restriction(StaticRestriction {
+                    scope: StaticScope::This,
+                    kind,
+                    any_zone: false,
+                    unless: None,
+                }));
+        }
+    }
+    declare_all_attackers_and_advance_to_blockers(&mut game, PlayerId(0));
+    let address = game.decision(Some(defender)).unwrap().address;
+    let plan = DecisionChoice::DeclareBlockers {
+        blocks: vec![PlannedBlock {
+            blocker: render_perm(&game, blockers[0]),
+            attacker: render_perm(&game, attacker),
+        }],
+    };
+    let before = game.state.deterministic_hash();
+    let refusal = game
+        .preview(Some(&address), &plan)
+        .unwrap()
+        .refused
+        .unwrap();
+    let error = game.submit(Some(&address), &plan).unwrap_err();
+    assert_eq!(error.0, format!("decision refused: {}", refusal.reason));
+    assert_eq!(game.state.deterministic_hash(), before);
+    let from = game.state.observation_events.len();
+    let mut leaves = Vec::new();
+    explore_declaration_leaves(&game, ActionSpaceKind::DeclareBlocker, &mut leaves);
+    let mut counts: Vec<_> = leaves
+        .iter()
+        .map(|g| declared_blocker_counts(g, from, 1)[0])
+        .collect();
+    counts.sort();
+    assert_eq!(counts, [0, 2, 3]);
+}
