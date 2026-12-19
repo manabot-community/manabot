@@ -2869,6 +2869,21 @@ If opposing effects keep generating mandatory retaliation, the event pipeline
 can draw the game before the current spell finishes resolving (CR 104.4b).
 [Anti-Venom](../managym/cards/data/spm.json) · [Nine Lives](../managym/cards/data/m21.json) · [Comeuppance](../managym/cards/data/c14.json)
 
+[Soul-Scar Mage](../managym/cards/data/akh.json) uses
+`{"ReplaceWithCounters": "minus_one_minus_one"}` for noncombat damage your
+sources would deal to opposing creatures. The creature's controller orders
+damage replacements (CR 616.1). With Twinflame Tyrant, applying the Mage
+first turns Lightning Bolt into three counters. Applying the Tyrant first
+doubles the damage, so the Mage puts six counters on the creature.
+
+The replacement's controller puts one counter of the specified kind on the
+recipient per point of remaining damage. Counter modifiers such as Doubling
+Season apply in the same batch before it commits (CR 614.16, 616.1f).
+Even if the recipient can't receive counters, the damage never happens
+(CR 614.6, 614.17c). It leaves no marked or excess damage and has no
+lifelink or deathtouch consequences. The Mage works even when damage can't
+be prevented and never triggers prevention abilities (CR 615.12–13).
+
 ### Skip replacements
 
 `ReplacementEffect::Skip { who, what, optional, then }` skips a step

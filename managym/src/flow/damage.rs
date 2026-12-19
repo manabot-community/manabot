@@ -13,7 +13,7 @@ use crate::{
     state::{
         ability::{DelayedExpiry, Whose},
         card::{Keyword, Keywords, StaticAbility},
-        effect::{Affected, Modification},
+        effect::Modification,
         game_object::{AbilitySource, ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
         predicate::CardPredicate,
@@ -64,24 +64,19 @@ impl Game {
                             .lookup_current_permanent(target)
                             .is_ok_and(|id| self.layer_view(id).is_creature()) =>
                 {
-                    Some((Affected::Object(target), CounterKind::MinusOneMinusOne))
+                    Some(CounterKind::MinusOneMinusOne)
                 }
-                ProposedDamageTarget::Player(player) if keywords.has(Keyword::Infect) => {
-                    Some((Affected::Player(player), CounterKind::Poison))
+                ProposedDamageTarget::Player(_) if keywords.has(Keyword::Infect) => {
+                    Some(CounterKind::Poison)
                 }
                 _ => None,
             };
-            if let Some((recipient, kind)) = placed {
+            if let Some(kind) = placed {
                 // CR 120.3: the source's controller places them.
-                if let Some(mut placement) = self
+                if let Some(placement) = self
                     .source_controller(source)
-                    .and_then(|by| ProposedEvent::put_counters(recipient, kind, amount, by))
+                    .and_then(|by| ProposedEvent::damage_counters(target, kind, amount, by, combat))
                 {
-                    if let (true, ProposedEvent::CounterChange { provenance, .. }) =
-                        (combat, &mut placement)
-                    {
-                        provenance.cause = super::proposed_event::EventCause::TurnAction;
-                    }
                     counters.push(placement);
                 }
             }
