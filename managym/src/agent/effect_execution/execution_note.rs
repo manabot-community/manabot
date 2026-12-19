@@ -611,7 +611,7 @@ impl ExecutionNote for CostComponent {
             Self::Reveal(predicate) => format!("reveal: {}", predicate.note()),
             Self::DiscardMatching(predicate) => format!("discard: {}", predicate.note()),
             Self::Unattach(predicate) => format!("unattach from this: {}", predicate.note()),
-            Self::ExileFromHand(predicate) => {
+            Self::ExileFromHand { predicate, .. } => {
                 format!("exile from your hand: {}", predicate.note())
             }
             Self::Sacrifice(cost, toward) | Self::ReturnToHand(cost, toward) => {

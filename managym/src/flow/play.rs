@@ -1452,6 +1452,29 @@ impl Game {
                 Toward::Conspire,
             ));
         }
+        components.dedup_by(|next, prior| {
+            if let (
+                CostComponent::ExileFromHand {
+                    predicate: a,
+                    remaining: n,
+                    toward: x,
+                },
+                CostComponent::ExileFromHand {
+                    predicate: b,
+                    remaining: m,
+                    toward: y,
+                },
+            ) = (next, prior)
+            {
+                if a == b && x == y {
+                    if let Some(total) = m.checked_add(*n) {
+                        *m = total;
+                        return true;
+                    }
+                }
+            }
+            false
+        });
         if components.is_empty() {
             Vec::new()
         } else if components
@@ -4600,8 +4623,9 @@ impl Game {
             );
         }
         // CR 601.2i — the spell, on the stack since 601.2a, becomes cast.
-        let spell = self.announced_spell_mut(object)?;
         let mut receipt = payment.receipt;
+        receipt.finish_hand_exiles(|object| self.state.zones.successor(object));
+        let spell = self.announced_spell_mut(object)?;
         if let Some(keyword) = keyword {
             receipt.cast_with(keyword);
         }

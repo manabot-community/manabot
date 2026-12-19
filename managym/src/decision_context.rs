@@ -891,9 +891,9 @@ impl Game {
                     "Choose a creature type to behold. Many types are offered in groups first.",
                 ),
                 CostComponent::AnyOf(_) => ("additional_cost", "Choose how to pay the cost."),
-                CostComponent::ExileFromHand(_) => (
+                CostComponent::ExileFromHand { .. } => (
                     "additional_cost",
-                    "Choose a card in hand to exile instead of paying the spell's mana cost.",
+                    "Choose a card in hand to exile to pay this cost.",
                 ),
                 CostComponent::Discard if payment.operation.spell().is_some() => (
                     "additional_cost",

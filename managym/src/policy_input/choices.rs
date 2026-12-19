@@ -144,7 +144,7 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             power: (*power).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
         }),
         CostComponent::Exile { what } => Ok(PaymentCost::Exile { what: what.clone() }),
-        CostComponent::ExileFromHand(predicate) => {
+        CostComponent::ExileFromHand { predicate, .. } => {
             Ok(PaymentCost::ExileFromHand(predicate.clone()))
         }
         CostComponent::Unattach(predicate) => Ok(PaymentCost::Unattach(predicate.clone())),
@@ -798,7 +798,8 @@ impl<'game> Projection<'game> {
                 types: Default::default(),
             })?;
             self.remaining = Some(i32::from(min_types.saturating_sub(types.len() as u8)));
-        } else if matches!(component, CostComponent::ExileFromHand(_)) {
+        } else if let CostComponent::ExileFromHand { remaining, .. } = component {
+            self.remaining = (*remaining > 1).then_some(i32::from(*remaining));
             self.ask_term = Some(AskTerm::ExileFromHand);
         } else if matches!(component, CostComponent::Unattach(_)) {
             self.ask_term = Some(AskTerm::Unattach);
@@ -2577,7 +2578,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::Choose(_)
                     | CostComponent::Exile { .. }
                     | CostComponent::Reveal(_)
-                    | CostComponent::ExileFromHand(_)
+                    | CostComponent::ExileFromHand { .. }
                     | CostComponent::Forage { .. }
                     | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }

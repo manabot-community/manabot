@@ -6225,6 +6225,7 @@ pub(crate) fn toward_words(toward: Toward) -> &'static str {
         Toward::Harmonize => "harmonize",
         Toward::BeamMeUp => "beam me up",
         Toward::Ninjutsu => "ninjutsu",
+        Toward::HandExile => "hand exile",
         Toward::Emerge => "emerge",
     }
 }

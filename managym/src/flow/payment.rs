@@ -183,7 +183,15 @@ pub enum CostComponent {
     DiscardMatching(Box<CardPredicate>),
     /// Exile a matching card from hand, other than the spell it pays for
     /// (`PaymentCost::ExileFromHand`).
-    ExileFromHand(Box<CardPredicate>),
+    ExileFromHand {
+        // Keep the original predicate-only wire shape for pitch spells.
+        #[serde(flatten)]
+        predicate: Box<CardPredicate>,
+        #[serde(skip_serializing_if = "single_card")]
+        remaining: u8,
+        #[serde(skip_serializing_if = "alternative_cost")]
+        toward: Toward,
+    },
     /// Unattach a matching permanent from the source (CR 701.3d).
     Unattach(Box<CardPredicate>),
     /// Sacrifice matching permanents; the second value is the part of the
@@ -280,6 +288,13 @@ pub enum CostComponent {
         min_value: u16,
         value: u16,
     },
+}
+
+fn single_card(remaining: &u8) -> bool {
+    *remaining == 1
+}
+fn alternative_cost(toward: &Toward) -> bool {
+    *toward == Toward::Alternative
 }
 
 impl CostComponent {
@@ -433,6 +448,15 @@ impl CostComponent {
         Self::resolving(cost)
             .into_iter()
             .map(|component| match component {
+                Self::ExileFromHand {
+                    predicate,
+                    remaining,
+                    ..
+                } => Self::ExileFromHand {
+                    predicate,
+                    remaining,
+                    toward,
+                },
                 Self::ReturnToHand(cost, Toward::Printed) => Self::ReturnToHand(cost, toward),
                 Self::Sacrifice(cost, Toward::Printed) => Self::Sacrifice(cost, toward),
                 other => other,
@@ -557,7 +581,11 @@ impl CostComponent {
             | PaymentCost::DiscardX => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
             PaymentCost::ExileFromHand(predicate) => {
-                vec![Self::ExileFromHand(predicate.clone())]
+                vec![Self::ExileFromHand {
+                    predicate: predicate.clone(),
+                    remaining: 1,
+                    toward: Toward::Printed,
+                }]
             }
             PaymentCost::Unattach(predicate) => vec![Self::Unattach(predicate.clone())],
             PaymentCost::Behold {
@@ -1753,9 +1781,16 @@ impl Game {
             CostComponent::SacrificePower { power } => {
                 self.sacrifice_power_choices(player, *power, receipt)
             }
-            CostComponent::ExileFromHand(predicate) => {
-                self.hand_exile_objects(player, source, predicate)
-            }
+            CostComponent::ExileFromHand { predicate, .. } => self
+                .hand_exile_objects(player, source, predicate)
+                .into_iter()
+                .filter(|id| {
+                    !receipt
+                        .paid_as(How::Discarded)
+                        .chain(receipt.reserved_hand_exiles())
+                        .any(|paid| paid == *id)
+                })
+                .collect(),
             CostComponent::Unattach(predicate) => (0..self.state.permanents.len())
                 .map(PermanentId)
                 .filter(|&id| {
@@ -1876,22 +1911,42 @@ impl Game {
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
         let mut sacrifices = Vec::new();
-        let mut hand_exiles = Vec::new();
-        let mut discards = 0;
+        let mut hand_slots = Vec::new();
         let each = parts.iter().all(|part| match part.borrow() {
-            CostComponent::Discard => {
-                discards += 1;
-                self.discard_candidates(player, reserved).next().is_some()
-            }
-            CostComponent::DiscardMatching(predicate) => {
-                discards += 1;
-                self.discard_candidates(player, reserved).any(|candidate| {
-                    self.object_matches_predicate(
-                        candidate,
+            part @ (CostComponent::Discard
+            | CostComponent::DiscardMatching(_)
+            | CostComponent::ExileFromHand { .. }) => {
+                let (cards, count) = match part {
+                    CostComponent::ExileFromHand {
                         predicate,
-                        Asker::if_present(Some(source)),
-                    )
-                })
+                        remaining,
+                        ..
+                    } => (
+                        self.hand_exile_objects(player, Some(source), predicate),
+                        usize::from(*remaining),
+                    ),
+                    _ => (
+                        self.discard_candidates(player, reserved)
+                            .filter(|&candidate| match part {
+                                CostComponent::DiscardMatching(predicate) => self
+                                    .object_matches_predicate(
+                                        candidate,
+                                        predicate,
+                                        Asker::if_present(Some(source)),
+                                    ),
+                                _ => true,
+                            })
+                            .collect(),
+                        1,
+                    ),
+                };
+                if cards.len() < count {
+                    return false;
+                }
+                if parts.len() > 1 {
+                    hand_slots.extend(std::iter::repeat_n(cards, count));
+                }
+                true
             }
             // Chosen after mana abilities, which can add cards: checked with
             // the mana (`graveyard_shortfall`).
@@ -1906,9 +1961,6 @@ impl Game {
                         .collect();
                     sacrifices.extend(std::iter::repeat_n(candidates, cost.count));
                 }
-                if let CostComponent::ExileFromHand(predicate) = part {
-                    hand_exiles.push(self.hand_exile_objects(player, Some(source), predicate));
-                }
                 matches!(part, CostComponent::RemoveCounters { .. })
                     || self.can_pay_component(player, Some(source), &frame, part, &receipt)
             }
@@ -1916,14 +1968,8 @@ impl Game {
         // CR 701.21a: a permanent is sacrificed once, so two sacrifice costs
         // need different permanents; likewise two exile-from-hand costs need
         // different cards (CR 118.3).
-        each && (discards < 2
-            || self
-                .discard_candidates(player, reserved)
-                .take(discards)
-                .count()
-                == discards)
-            && (sacrifices.len() < 2 || every_slot_fills(&sacrifices))
-            && (hand_exiles.len() < 2 || every_slot_fills(&hand_exiles))
+        each && (sacrifices.len() < 2 || every_slot_fills(&sacrifices))
+            && (hand_slots.len() < 2 || every_slot_fills(&hand_slots))
             && self.can_pay_player_counter_components(player, parts.iter().map(Borrow::borrow))
             && self.counter_costs_payable(&parts, &frame, &receipt, None)
     }
@@ -2168,13 +2214,17 @@ impl Game {
                 }
                 among.len() >= usize::from(*min_types)
             }
+            CostComponent::ExileFromHand { remaining, .. } => {
+                self.cost_objects(player, source, frame, component, receipt)
+                    .len()
+                    >= usize::from(*remaining)
+            }
             CostComponent::DiscardAtRandom => {
                 self.discard_candidates(player, None).next().is_some()
             }
             CostComponent::Discard
             | CostComponent::DiscardMatching(_)
             | CostComponent::Reveal(_)
-            | CostComponent::ExileFromHand(_)
             | CostComponent::Exile { .. } => !self
                 .cost_objects(player, source, frame, component, receipt)
                 .is_empty(),
@@ -2583,10 +2633,9 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> Vec<ObjectId> {
-        let source = self.payment_source_object(&payment.operation);
         match payment.owed.first() {
-            Some(CostComponent::ExileFromHand(predicate)) => {
-                self.hand_exile_objects(player, source, predicate)
+            Some(component @ CostComponent::ExileFromHand { .. }) => {
+                self.announced_cost_objects(player, payment, component)
             }
             _ => Vec::new(),
         }
@@ -2594,7 +2643,7 @@ impl Game {
 
     /// Cards in `player`'s hand matching `predicate`, never the spell the
     /// exile pays for.
-    fn hand_exile_objects(
+    pub(super) fn hand_exile_objects(
         &self,
         player: PlayerId,
         source: Option<ObjectId>,
@@ -2998,7 +3047,11 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> Vec<ObjectId> {
-        let chosen: Vec<_> = payment.receipt.paid_as(How::Discarded).collect();
+        let chosen: Vec<_> = payment
+            .receipt
+            .paid_as(How::Discarded)
+            .chain(payment.receipt.reserved_hand_exiles())
+            .collect();
         match &payment.operation {
             Operation::Spell { object, .. } => self
                 .discard_candidates(player, Some(*object))
@@ -3942,29 +3995,30 @@ impl Game {
                     payment.owed.remove(0);
                 }
             }
-            CostComponent::ExileFromHand(_) => {
+            CostComponent::ExileFromHand {
+                remaining, toward, ..
+            } => {
                 if !self
                     .exile_payment_objects(player, &payment)
                     .contains(&object)
                 {
-                    return Err(AgentError(
-                        "not a card this alternative cost can exile".into(),
-                    ));
+                    return Err(AgentError("not a card this cost can exile".into()));
                 }
-                let pending = self.pending_choice.take();
-                let Some(exiled) = self
-                    .latest_appearance(object)
-                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
-                else {
-                    self.pending_choice = pending;
-                    return Err(AgentError("exile payment did not move the card".into()));
-                };
                 payment.receipt.contribute(
-                    exiled.arrival.into_id(),
+                    object,
                     How::Exiled,
-                    Toward::Alternative,
+                    if toward == Toward::Printed {
+                        Toward::HandExile
+                    } else {
+                        toward
+                    },
                 );
-                payment.owed.remove(0);
+                if remaining == 1 {
+                    payment.owed.remove(0);
+                } else if let CostComponent::ExileFromHand { remaining, .. } = &mut payment.owed[0]
+                {
+                    *remaining -= 1;
+                }
             }
             CostComponent::Forage { exiled } => {
                 if !self.forage_objects(player, &payment).contains(&object) {
@@ -4409,6 +4463,14 @@ impl Game {
                 .filter(|object| self.state.permanent_of(*object).is_some())
                 .map(|object| self.zone_move_proposal(object, ZoneType::Exile, Default::default())),
         );
+        for object in payment.receipt.reserved_hand_exiles() {
+            if !self.state.zones.contains(object, ZoneType::Hand, player) {
+                return Err(AgentError(
+                    "a card chosen for exile has left the hand".into(),
+                ));
+            }
+            events.push(self.zone_move_proposal(object, ZoneType::Exile, Default::default()));
+        }
         for object in payment.receipt.paid_as(How::Discarded) {
             if !self.state.zones.is_latest(object)
                 || self.state.zones.zone_of(object) != Some(ZoneType::Hand)
@@ -4469,6 +4531,7 @@ impl Game {
                     !payment
                         .receipt
                         .paid_as(How::Discarded)
+                        .chain(payment.receipt.reserved_hand_exiles())
                         .any(|paid| paid == card)
                 })
                 .collect();
