@@ -1243,47 +1243,47 @@ fn nissa_ascended_animist_ultimate_locks_in_forests_and_creatures_at_resolution(
     assert_eq!(observed(&s, ogre).power, 2);
     assert!(!keywords(&s, ogre).has(Keyword::Trample));
 }
-        let card = card_of(&fork, target);
-        assert!(fork.choose_target(Target::Permanent(target)));
-        settle(&mut fork);
-        assert_eq!(zone_of(&fork, card), Some(ZoneType::Graveyard));
-        assert_eq!(counters_of(&fork, walker, Loyalty), 6);
-    }
-}
 
+/// Archfiend of the Dross enters with four oil counters, loses one each of its
+/// controller's upkeeps and loses them the game on the last, and drains
+/// opponents' dying creatures for 2.
 #[test]
-fn nissa_ascended_animist_ultimate_locks_in_forests_and_creatures_at_resolution() {
+fn archfiend_of_the_dross_counts_down_oil_and_drains_dying_creatures() {
     use crate::support::{
-        game::{enter_battlefield, five_color_setup},
-        inspect::{card_of, counters_of, keywords, observed},
-        play::{activate, settle},
+        game::{
+            enter_battlefield, five_color_setup, move_card, put_onto_battlefield, set_counters,
+        },
+        inspect::counters_of,
+        play::resolve_everything,
     };
     use managym::{
         flow::turn::StepKind,
-        state::{card::Keyword, permanent::CounterKind::Loyalty, zone::ZoneType},
+        state::{permanent::CounterKind, zone::ZoneType},
     };
 
-    let mut s = five_color_setup(&[NISSA, "Gray Ogre"]);
-    let walker = enter_battlefield(&mut s, NISSA);
-    assert_eq!(counters_of(&s, walker, Loyalty), 7);
-    s.force_permanent_on_battlefield(0, "Forest");
-    s.force_permanent_on_battlefield(1, "Forest");
-    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    activate(&mut s, walker, 2);
-    let forest = s.force_permanent_on_battlefield(0, "Forest");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    settle(&mut s);
-    let card = card_of(&s, forest);
-    s.game_mut().move_object(card, ZoneType::Graveyard);
-    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let buffed = observed(&s, ogre);
-    assert_eq!((buffed.power, buffed.toughness), (4, 4));
-    assert!(keywords(&s, ogre).has(Keyword::Trample));
-    for id in [late, foe] {
-        assert_eq!(observed(&s, id).power, 2);
-        assert!(!keywords(&s, id).has(Keyword::Trample));
-    }
+    let mut s = five_color_setup(&["Archfiend of the Dross", "Gray Ogre"]);
+    let archfiend = enter_battlefield(&mut s, "Archfiend of the Dross");
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, archfiend, CounterKind::Oil), 4);
+
+    let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    let ogre_object = s.game().permanent_object(ogre).unwrap();
+    move_card(&mut s, ogre_object, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    s.assert_life(1, 18);
+    s.assert_life(0, 20);
+
     s.advance_to_active_step(1, StepKind::Upkeep);
-    assert_eq!(observed(&s, ogre).power, 2);
-    assert!(!keywords(&s, ogre).has(Keyword::Trample));
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, archfiend, CounterKind::Oil), 4);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, archfiend, CounterKind::Oil), 3);
+    assert!(!s.game().is_game_over());
+
+    set_counters(&mut s, archfiend, CounterKind::Oil, 1);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert!(s.game().is_game_over());
 }
