@@ -13,3 +13,5 @@
 6. Register Buyback in cost_witnesses() alongside Corpse Dance in Pass 3 because the gate reads both a real catalog card and its test function. Pass 1 covers the shared rule with injected announcements.
 
 7. Steer 478fc1a9 supersedes the admitted-pool trial for closed lists. Closed matches never use hidden rosters for ordering, folding or rank. The public catalog alone cannot distinguish an old recording after new readers ship. See closed-cost.md.
+
+8. Record closed_graveyard_order only on fresh closed seats. Open recordings continue using the public roster. The fixed SEED/DECKS/ACTIONS reporter script in bench_payment.rs has no rules metadata and is treated as historical. Vector recapture reads the resolved setup as a unit, including its minimum deck size.

@@ -6,6 +6,7 @@ fn graveyard_order_probe() {
  let players:Vec<PlayerConfig>=run["players"].as_array().unwrap().iter().map(|p|PlayerConfig::new(p["name"].as_str().unwrap(),serde_json::from_value(p["decklist"].clone()).unwrap()).with_sideboard(serde_json::from_value(p["sideboard"].clone()).unwrap()).submit_to_world()).collect();
  let mut setup=GameSetup::from(players);
  setup.decklists=DecklistMode::Closed;
+ setup.closed_graveyard_order=false;
  let mut game=Game::new(setup,run["seed"].as_u64().unwrap(),true);
  for (i,slot) in run["actions"].as_array().unwrap().iter().enumerate(){
     if matches!(game.state.suspended_decision.as_ref().map(|s|&s.decision),Some(Decision::OrderGraveyard{..})){panic!("{key} graveyard at {i}");}

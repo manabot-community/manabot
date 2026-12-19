@@ -1,0 +1,5 @@
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym/state)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym/cards)
+    Checking managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym/src)
+    Checking managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 28.85s
