@@ -1,0 +1,638 @@
+{
+  "Courser of Kruphix": [
+    {
+      "object": "ruling",
+      "oracle_id": "46779609-4fa7-4fd2-b5b4-7d4d749339e6",
+      "source": "wotc",
+      "published_at": "2021-03-19",
+      "comment": "If the top card of your library changes while you're casting a spell, playing a land, or activating an ability, you don't reveal the new top card until you finish doing so. This means that if you play a land from the top of your library, you can't look at the next one until you've handled any replacement effects that modify that land entering the battlefield, such as that of Vesuva."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "46779609-4fa7-4fd2-b5b4-7d4d749339e6",
+      "source": "wotc",
+      "published_at": "2021-03-19",
+      "comment": "While playing with the top card of your library revealed, if you draw multiple cards, reveal each one before you draw it. If you put multiple cards on top of your library at once, reveal only the one new top card."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "46779609-4fa7-4fd2-b5b4-7d4d749339e6",
+      "source": "wotc",
+      "published_at": "2021-03-19",
+      "comment": "Courser of Kruphix doesn't change when you can play lands. You can do so only during your main phase when you have priority and the stack is empty."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "46779609-4fa7-4fd2-b5b4-7d4d749339e6",
+      "source": "wotc",
+      "published_at": "2021-03-19",
+      "comment": "Playing a land from the top of your library counts as your land play for the turn. Once you play a land during your turn, you won't be able to play an additional land from the top of your library unless another effect (such as that of Azusa, Lost but Seeking) allows you to."
+    }
+  ],
+  "Fire Nation Occupation": [
+    {
+      "object": "ruling",
+      "oracle_id": "2a99c0d6-3200-44ff-8d4c-f7a38cecb05f",
+      "source": "wotc",
+      "published_at": "2025-10-02",
+      "comment": "\"Firebending N\" is a keyword that represents the ability \"Whenever this creature attacks, add N {R}. Until end of combat, you don't lose this mana as steps end.\""
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2a99c0d6-3200-44ff-8d4c-f7a38cecb05f",
+      "source": "wotc",
+      "published_at": "2025-10-02",
+      "comment": "Any other mana you add during combat will still be lost as normal when moving between steps of combat."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2a99c0d6-3200-44ff-8d4c-f7a38cecb05f",
+      "source": "wotc",
+      "published_at": "2025-10-02",
+      "comment": "Mana from firebending abilities isn't lost until you leave combat and go to your second main phase. It can be used at any time during combat, even after combat damage has been dealt."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2a99c0d6-3200-44ff-8d4c-f7a38cecb05f",
+      "source": "wotc",
+      "published_at": "2025-10-02",
+      "comment": "Firebending abilities aren't mana abilities. They use the stack and can be responded to."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2a99c0d6-3200-44ff-8d4c-f7a38cecb05f",
+      "source": "wotc",
+      "published_at": "2025-10-02",
+      "comment": "Multiple instances of firebending on the same creature trigger separately, each granting you the appropriate amount of mana."
+    }
+  ],
+  "Overlord of the Boilerbilges": [
+    {
+      "object": "ruling",
+      "oracle_id": "c2db05e0-879b-43e4-9009-37a95fd848dc",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "\"Impending N\u2013[cost]\" is a keyword that represents multiple abilities. The official rules are as follows: (a) You may choose to pay [cost] rather than pay this spell's mana cost. (b) If you chose to pay this spell's impending cost, it enters the battlefield with N time counters on it. (c) As long as this permanent has a time counter on it, if it was cast for its impending cost, it's not a creature. (d) At the beginning of your end step, if this permanent was cast for its impending cost, remove a time counter from it."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "c2db05e0-879b-43e4-9009-37a95fd848dc",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If you choose to pay the impending cost rather than the mana cost, you're still casting the spell. It goes on the stack and can be responded to, countered, and so on."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "c2db05e0-879b-43e4-9009-37a95fd848dc",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If you choose to pay the impending cost of a creature spell, it's still a creature spell on the stack. You can cast that spell for its impending cost only when you could normally cast that creature spell. Most of the time, this means during your main phase when the stack is empty."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "c2db05e0-879b-43e4-9009-37a95fd848dc",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If an object enters as a copy of a permanent that was cast with its impending cost, it won't enter with time counters, and it will be a creature."
+    }
+  ],
+  "Up the Beanstalk": [
+    {
+      "object": "ruling",
+      "oracle_id": "050f5733-7c0b-4991-9a6c-7ea12ccf0ca9",
+      "source": "wotc",
+      "published_at": "2023-09-01",
+      "comment": "If a spell has {X} in its mana cost, use the value chosen for that X to determine the mana value of that spell."
+    }
+  ],
+  "Court of Garenbrig": [
+    {
+      "object": "ruling",
+      "oracle_id": "1f3f6336-6f99-4181-be3c-1814f7b8ef36",
+      "source": "wotc",
+      "published_at": "2023-09-01",
+      "comment": "If some of the creatures are illegal targets as Court of Garenbrig's last ability tries to resolve, the original distribution of counters still applies and the counters that would have been put on illegal targets are lost."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1f3f6336-6f99-4181-be3c-1814f7b8ef36",
+      "source": "wotc",
+      "published_at": "2023-09-01",
+      "comment": "To double the number of +1/+1 counters on a permanent, put a number of +1/+1 counters on it equal to the number it already has. Other cards that interact with putting counters on it will interact with this effect accordingly."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1f3f6336-6f99-4181-be3c-1814f7b8ef36",
+      "source": "wotc",
+      "published_at": "2023-09-01",
+      "comment": "The game starts with no monarch. As a player becomes the monarch, the current monarch (if any) ceases being the monarch. There is never more than one monarch at a time."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1f3f6336-6f99-4181-be3c-1814f7b8ef36",
+      "source": "wotc",
+      "published_at": "2023-09-01",
+      "comment": "There are two inherent triggered abilities associated with being the monarch. These triggered abilities have no source and are controlled by the player who was the monarch at the time the abilities triggered. The full texts of these abilities are \"At the beginning of the monarch's end step, that player draws a card\" and \"Whenever a creature deals combat damage to the monarch, its controller becomes the monarch.\""
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1f3f6336-6f99-4181-be3c-1814f7b8ef36",
+      "source": "wotc",
+      "published_at": "2023-09-01",
+      "comment": "If the triggered ability that causes the monarch to draw a card goes on the stack and a different player becomes the monarch before that ability resolves, the first player will still draw the card."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1f3f6336-6f99-4181-be3c-1814f7b8ef36",
+      "source": "wotc",
+      "published_at": "2023-09-01",
+      "comment": "If the monarch leaves the game during another player's turn, that player becomes the monarch. If the monarch leaves the game during their turn, the next player in turn order becomes the monarch."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1f3f6336-6f99-4181-be3c-1814f7b8ef36",
+      "source": "wotc",
+      "published_at": "2023-09-01",
+      "comment": "If combat damage dealt to the monarch causes that player to lose the game, the triggered ability that causes the controller of the attacking creature to become the monarch doesn't resolve. In most cases, the controller of the attacking creature will still become the monarch as it is likely their turn."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1f3f6336-6f99-4181-be3c-1814f7b8ef36",
+      "source": "wotc",
+      "published_at": "2023-09-01",
+      "comment": "You choose how the counters will be distributed as you put Court of Garenbrig's last ability on the stack. Each target must receive at least one +1/+1 counter."
+    }
+  ],
+  "Fires of Invention": [
+    {
+      "object": "ruling",
+      "oracle_id": "27e27681-9221-4e64-8c78-e153a86bc6e0",
+      "source": "wotc",
+      "published_at": "2019-10-04",
+      "comment": "If a spell has {X} in its mana cost, you must choose 0 as the value of X when casting it without paying its mana cost."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "27e27681-9221-4e64-8c78-e153a86bc6e0",
+      "source": "wotc",
+      "published_at": "2019-10-04",
+      "comment": "If an effect allows or instructs you to cast a spell during another player's turn, you can't do so. The restriction of Fires of Invention takes precedence over that permission. Similarly, if an effect allows or instructs you to cast a third spell during your turn, you can't do so."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "27e27681-9221-4e64-8c78-e153a86bc6e0",
+      "source": "wotc",
+      "published_at": "2019-10-04",
+      "comment": "Fires of Invention doesn't impose any restrictions on playing lands or activating abilities."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "27e27681-9221-4e64-8c78-e153a86bc6e0",
+      "source": "wotc",
+      "published_at": "2019-10-04",
+      "comment": "Fires of Invention will look at the entire turn to see if you've cast two spells yet that turn, even if Fires of Invention wasn't on the battlefield when those spells were cast. Notably, you can't cast Fires of Invention and then cast two more spells that turn; if Fires of Invention was your second (or third, or fourth) spell that turn, you can't cast another spell at all."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "27e27681-9221-4e64-8c78-e153a86bc6e0",
+      "source": "wotc",
+      "published_at": "2019-10-04",
+      "comment": "If you cast a spell that was countered, it still counts as one of your two spells."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "27e27681-9221-4e64-8c78-e153a86bc6e0",
+      "source": "wotc",
+      "published_at": "2019-10-04",
+      "comment": "You may choose to pay the mana cost or an alternative cost for spells you cast, even if their mana value is less than or equal to the number of lands you control."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "27e27681-9221-4e64-8c78-e153a86bc6e0",
+      "source": "wotc",
+      "published_at": "2019-10-04",
+      "comment": "If you cast a card \u201cwithout paying its mana cost,\u201d you can't choose to cast it for any alternative costs. You can, however, pay additional costs. If the card has any mandatory additional costs (such as that of Fling), you must pay those to cast the card."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "27e27681-9221-4e64-8c78-e153a86bc6e0",
+      "source": "wotc",
+      "published_at": "2019-10-04",
+      "comment": "If an effect says that you may cast a card that you couldn't otherwise cast if you pay an alternative cost (such as the flashback keyword), you have to pay that alternative cost if you use that permission to cast the card. You can't choose to cast it but cast it without paying its mana cost."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "27e27681-9221-4e64-8c78-e153a86bc6e0",
+      "source": "wotc",
+      "published_at": "2019-10-04",
+      "comment": "If you cast one card twice during a turn (such as by casting it as an Adventure and then casting it from exile as a creature), you've cast two spells."
+    }
+  ],
+  "Glyph Elemental": [
+    {
+      "object": "ruling",
+      "oracle_id": "288ea954-a880-4731-8fe7-93d2ff6a043f",
+      "source": "wotc",
+      "published_at": "2024-11-08",
+      "comment": "A landfall ability triggers whenever a land you control enters for any reason. It triggers whenever you play a land, as well as whenever a spell or ability puts a land onto the battlefield under your control."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "288ea954-a880-4731-8fe7-93d2ff6a043f",
+      "source": "wotc",
+      "published_at": "2024-11-08",
+      "comment": "A landfall ability doesn't trigger if a permanent already on the battlefield becomes a land."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "288ea954-a880-4731-8fe7-93d2ff6a043f",
+      "source": "wotc",
+      "published_at": "2024-11-08",
+      "comment": "Whenever a land you control enters, each landfall ability of the permanents you control will trigger. You can put them \u00a0\u00a0on the stack in any order. The last ability you put on the stack will be the first one to resolve (As a result, you can have those abilities resolve in the order of your choosing.)."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "288ea954-a880-4731-8fe7-93d2ff6a043f",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "If a permanent with bestow enters the battlefield by any method other than being cast, it will be an enchantment creature. You can't choose to pay the bestow cost and have it become an Aura."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "288ea954-a880-4731-8fe7-93d2ff6a043f",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "On the stack, a spell with bestow is either a creature spell or an Aura spell. It's never both, although it's an enchantment spell in either case."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "288ea954-a880-4731-8fe7-93d2ff6a043f",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "Auras attached to a creature don't become tapped when the creature becomes tapped. Except in some rare cases, an Aura with bestow remains untapped when it becomes unattached and becomes a creature."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "288ea954-a880-4731-8fe7-93d2ff6a043f",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "Unlike other Aura spells, an Aura spell with bestow isn't countered if its target is illegal as it begins to resolve. Rather, the effect making it an Aura spell ends, it loses enchant creature, it returns to being an enchantment creature spell, and it resolves and enters the battlefield as an enchantment creature."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "288ea954-a880-4731-8fe7-93d2ff6a043f",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "Unlike other Auras, an Aura with bestow isn't put into its owner's graveyard if it becomes unattached. Rather, the effect making it an Aura ends, it loses enchant creature, and it remains on the battlefield as an enchantment creature. It can attack (and its\u00a0{T}\u00a0abilities can be activated, if it has any) on the turn it becomes unattached if it's been under your control continuously, even as an Aura, since your most recent turn began."
+    }
+  ],
+  "Overlord of the Floodpits": [
+    {
+      "object": "ruling",
+      "oracle_id": "31196f0b-33ee-4981-ac97-24226e8b405f",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "\"Impending N\u2013[cost]\" is a keyword that represents multiple abilities. The official rules are as follows: (a) You may choose to pay [cost] rather than pay this spell's mana cost. (b) If you chose to pay this spell's impending cost, it enters the battlefield with N time counters on it. (c) As long as this permanent has a time counter on it, if it was cast for its impending cost, it's not a creature. (d) At the beginning of your end step, if this permanent was cast for its impending cost, remove a time counter from it."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "31196f0b-33ee-4981-ac97-24226e8b405f",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If you choose to pay the impending cost rather than the mana cost, you're still casting the spell. It goes on the stack and can be responded to, countered, and so on."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "31196f0b-33ee-4981-ac97-24226e8b405f",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If you choose to pay the impending cost of a creature spell, it's still a creature spell on the stack. You can cast that spell for its impending cost only when you could normally cast that creature spell. Most of the time, this means during your main phase when the stack is empty."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "31196f0b-33ee-4981-ac97-24226e8b405f",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If an object enters as a copy of a permanent that was cast with its impending cost, it won't enter with time counters, and it will be a creature."
+    }
+  ],
+  "Overlord of the Hauntwoods": [
+    {
+      "object": "ruling",
+      "oracle_id": "4669e8c7-fc37-4b97-9cb7-8d29b43d9176",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "The Everywhere token created by Overlord of the Hauntwoods's last ability has the land types Plains, Island, Swamp, Mountain, and Forest. It also has the mana ability of each basic land type (for example, Forests have \"{T}: Add {G}\"). It does not have the basic supertype."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "4669e8c7-fc37-4b97-9cb7-8d29b43d9176",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "\"Impending N\u2013[cost]\" is a keyword that represents multiple abilities. The official rules are as follows: (a) You may choose to pay [cost] rather than pay this spell's mana cost. (b) If you chose to pay this spell's impending cost, it enters the battlefield with N time counters on it. (c) As long as this permanent has a time counter on it, if it was cast for its impending cost, it's not a creature. (d) At the beginning of your end step, if this permanent was cast for its impending cost, remove a time counter from it."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "4669e8c7-fc37-4b97-9cb7-8d29b43d9176",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If you choose to pay the impending cost rather than the mana cost, you're still casting the spell. It goes on the stack and can be responded to, countered, and so on."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "4669e8c7-fc37-4b97-9cb7-8d29b43d9176",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If you choose to pay the impending cost of a creature spell, it's still a creature spell on the stack. You can cast that spell for its impending cost only when you could normally cast that creature spell. Most of the time, this means during your main phase when the stack is empty."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "4669e8c7-fc37-4b97-9cb7-8d29b43d9176",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If an object enters as a copy of a permanent that was cast with its impending cost, it won't enter with time counters, and it will be a creature."
+    }
+  ],
+  "Spirited Companion": [],
+  "Squandered Resources": [
+    {
+      "object": "ruling",
+      "oracle_id": "620d0572-6d22-43e2-83a9-000e605c8a2b",
+      "source": "wotc",
+      "published_at": "2004-10-04",
+      "comment": "Can sacrifice a land which can\u2019t produce mana, but you don\u2019t get any mana from this ability."
+    }
+  ],
+  "Static Prison": [
+    {
+      "object": "ruling",
+      "oracle_id": "b1bc8e58-ea4f-46a9-b833-d780cf6758b3",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "If Static Prison leaves the battlefield before its first triggered ability resolves, the target permanent won't be exiled."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b1bc8e58-ea4f-46a9-b833-d780cf6758b3",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "Auras attached to the exiled permanent will be put into their owners' graveyards. Any Equipment will become unattached and remain on the battlefield. Any counters on the exiled permanent will cease to exist. When the card returns to the battlefield, it will be a new object with no connection to the card that was exiled."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b1bc8e58-ea4f-46a9-b833-d780cf6758b3",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "If a token is exiled this way, it will cease to exist and won't return to the battlefield."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b1bc8e58-ea4f-46a9-b833-d780cf6758b3",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "{E} is the energy symbol. It represents one energy counter."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b1bc8e58-ea4f-46a9-b833-d780cf6758b3",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "Energy counters are a kind of counter that a player may have. They're not associated with any specific permanents."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b1bc8e58-ea4f-46a9-b833-d780cf6758b3",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "Keep track of how many energy counters each player has. Potential ways to track this include writing theme down on paper or using dice, but any method that is clear and mutually agreeable is fine. (At higher levels of tournament play, dice may not be allowed for tracking counters that players have.)"
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b1bc8e58-ea4f-46a9-b833-d780cf6758b3",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "If an effect says you get one or more {E}, you get that many energy counters. To pay one or more {E}, you lose that many energy counters. You can't pay more energy counters than you have. Any effects that interact with counters a player gets, has, or loses can interact with energy counters."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b1bc8e58-ea4f-46a9-b833-d780cf6758b3",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "Energy counters aren't mana. They don't go away as steps, phases, and turns end, and effects that add mana \"of any type\" can't give you energy counters."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b1bc8e58-ea4f-46a9-b833-d780cf6758b3",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "Some triggered abilities state that you \"may pay\" a certain amount of {E}. You can't pay that amount multiple times to multiply the effect. You simply choose whether or not to pay that amount of {E} as the ability resolves."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b1bc8e58-ea4f-46a9-b833-d780cf6758b3",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "Some triggered abilities that state that you \"may pay\" a certain amount of {E} describe an effect that happens \"If you do.\" In that case, no player may take actions to try to stop the ability's effect after you make your choice. If the payment is followed by the phrase \"When you do,\" then you'll choose any targets for that reflexive triggered ability and put it on the stack before players can take actions."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b1bc8e58-ea4f-46a9-b833-d780cf6758b3",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "If a spell or ability with one or more targets states that you \"may pay\" some amount of {E}, and each permanent that it targets has become an illegal target, the spell or ability won't resolve. You can't pay any {E} even if you want to."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b1bc8e58-ea4f-46a9-b833-d780cf6758b3",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "Some spells and abilities that give you {E} may require targets. If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve. You won't get any {E}."
+    }
+  ],
+  "Aphemia, the Cacophony": [
+    {
+      "object": "ruling",
+      "oracle_id": "820dab0f-3b6b-437c-ba4b-2311437709c3",
+      "source": "wotc",
+      "published_at": "2020-01-24",
+      "comment": "While resolving Aphemia\u2019s triggered ability, you can\u2019t exile more than one enchantment card to get more than one Zombie token."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "820dab0f-3b6b-437c-ba4b-2311437709c3",
+      "source": "wotc",
+      "published_at": "2020-01-24",
+      "comment": "You choose whether to exile an enchantment card and which one to exile while Aphemia\u2019s triggered ability is resolving. If Aphemia dies in response to its own triggered ability, it could be the card you exile."
+    }
+  ],
+  "Bitter Reunion": [],
+  "Blood Moon": [
+    {
+      "object": "ruling",
+      "oracle_id": "94fac5fe-97d5-4c12-a80c-8efff9d853ae",
+      "source": "wotc",
+      "published_at": "2020-08-07",
+      "comment": "If a nonbasic land has an ability that triggers \"when\" it enters the battlefield, it will lose that ability before it can trigger."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "94fac5fe-97d5-4c12-a80c-8efff9d853ae",
+      "source": "wotc",
+      "published_at": "2020-08-07",
+      "comment": "If a nonbasic land has an ability that causes it to enter the battlefield tapped, it will lose that ability before it can apply. The same is also true of any other abilities that modify how a land enters the battlefield or apply \"as\" a land enters the battlefield, such as the first ability of Cavern of Souls."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "94fac5fe-97d5-4c12-a80c-8efff9d853ae",
+      "source": "wotc",
+      "published_at": "2020-08-07",
+      "comment": "Nonbasic lands will lose any other land types and abilities they had. They will gain the land type Mountain and gain the ability \"{T}: Add {R}.\""
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "94fac5fe-97d5-4c12-a80c-8efff9d853ae",
+      "source": "wotc",
+      "published_at": "2020-08-07",
+      "comment": "This effect doesn't affect names or supertypes. It won't turn any land into a basic land or remove the legendary supertype from a legendary land, and the lands won't be named \"Mountain.\""
+    }
+  ],
+  "Calix, Guided by Fate": [
+    {
+      "object": "ruling",
+      "oracle_id": "1bcc8ca6-5fd0-4fc9-8f0c-f81d8abf9249",
+      "source": "wotc",
+      "published_at": "2023-05-12",
+      "comment": "Calix may be the target of its own constellation ability. This includes when Calix itself enters the battlefield."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1bcc8ca6-5fd0-4fc9-8f0c-f81d8abf9249",
+      "source": "wotc",
+      "published_at": "2023-05-12",
+      "comment": "Calix's last ability doesn't target any permanent. You choose which nonlegendary enchantment you control you're creating a token copy of, if any, as the ability resolves. No player may take any actions between your choice and the creation of the token."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1bcc8ca6-5fd0-4fc9-8f0c-f81d8abf9249",
+      "source": "wotc",
+      "published_at": "2023-05-12",
+      "comment": "Once you choose to create a token using the last ability, that ability won't trigger again that turn. Additional instances of the ability that are already on the stack will resolve but will have no effect."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1bcc8ca6-5fd0-4fc9-8f0c-f81d8abf9249",
+      "source": "wotc",
+      "published_at": "2023-05-12",
+      "comment": "The token copies exactly what was printed on the original permanent and nothing else (unless that permanent is copying something else or is a token; see below). It doesn't copy whether that permanent is tapped or untapped, whether it has any counters on it or Auras and Equipment attached to it, or any non-copy effects that have changed its power, toughness, types, color, and so on."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1bcc8ca6-5fd0-4fc9-8f0c-f81d8abf9249",
+      "source": "wotc",
+      "published_at": "2023-05-12",
+      "comment": "If the copied permanent has {X} in its mana cost, X is 0."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1bcc8ca6-5fd0-4fc9-8f0c-f81d8abf9249",
+      "source": "wotc",
+      "published_at": "2023-05-12",
+      "comment": "If the copied permanent is a token, the token that's created copies the original characteristics of that token as stated by the effect that created that token."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1bcc8ca6-5fd0-4fc9-8f0c-f81d8abf9249",
+      "source": "wotc",
+      "published_at": "2023-05-12",
+      "comment": "If the copied permanent is copying something else, then the token enters the battlefield as whatever that permanent copied."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1bcc8ca6-5fd0-4fc9-8f0c-f81d8abf9249",
+      "source": "wotc",
+      "published_at": "2023-05-12",
+      "comment": "Any enters-the-battlefield abilities of the copied permanent will trigger when the token enters the battlefield. Any \"as [this permanent] enters the battlefield\" or \"[this permanent] enters the battlefield with\" abilities of the copied permanent will also work."
+    }
+  ],
+  "Court of Bounty": [
+    {
+      "object": "ruling",
+      "oracle_id": "e55d9377-f89a-41e5-a094-730d6f24caf0",
+      "source": "wotc",
+      "published_at": "2020-11-10",
+      "comment": "Court of Bounty's ability isn't the same as playing a land. You may still play a land for the turn if you put a land onto the battlefield with it."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "e55d9377-f89a-41e5-a094-730d6f24caf0",
+      "source": "wotc",
+      "published_at": "2020-11-10",
+      "comment": "The game starts with no monarch. Once an effect makes one player the monarch, the game will have exactly one monarch from that point forward. As a player becomes the monarch, the current monarch (if any) ceases being the monarch."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "e55d9377-f89a-41e5-a094-730d6f24caf0",
+      "source": "wotc",
+      "published_at": "2020-11-10",
+      "comment": "There are two inherent triggered abilities associated with being the monarch. These triggered abilities have no source and are controlled by the player who was the monarch at the time the abilities triggered. The full texts of these abilities are \"At the beginning of the monarch's end step, that player draws a card\" and \"Whenever a creature deals combat damage to the monarch, its controller becomes the monarch.\""
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "e55d9377-f89a-41e5-a094-730d6f24caf0",
+      "source": "wotc",
+      "published_at": "2020-11-10",
+      "comment": "If the triggered ability that causes the monarch to draw a card goes on the stack and a different player becomes the monarch before that ability resolves, the first player will still draw the card."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "e55d9377-f89a-41e5-a094-730d6f24caf0",
+      "source": "wotc",
+      "published_at": "2020-11-10",
+      "comment": "If the monarch leaves the game during another player's turn, that player becomes the monarch. If the monarch leaves the game during their turn, the next player in turn order becomes the monarch."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "e55d9377-f89a-41e5-a094-730d6f24caf0",
+      "source": "wotc",
+      "published_at": "2020-11-10",
+      "comment": "If combat damage dealt to the monarch causes that player to lose the game, the triggered ability that causes the controller of the attacking creature to become the monarch doesn't resolve. In most cases, the controller of the attacking creature will still become the monarch as it is likely their turn."
+    }
+  ],
+  "Court of Grace": [
+    {
+      "object": "ruling",
+      "oracle_id": "f63c2438-27d4-449a-828f-f0a2ea86ff16",
+      "source": "wotc",
+      "published_at": "2020-11-10",
+      "comment": "The game starts with no monarch. Once an effect makes one player the monarch, the game will have exactly one monarch from that point forward. As a player becomes the monarch, the current monarch (if any) ceases being the monarch."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "f63c2438-27d4-449a-828f-f0a2ea86ff16",
+      "source": "wotc",
+      "published_at": "2020-11-10",
+      "comment": "There are two inherent triggered abilities associated with being the monarch. These triggered abilities have no source and are controlled by the player who was the monarch at the time the abilities triggered. The full texts of these abilities are \"At the beginning of the monarch's end step, that player draws a card\" and \"Whenever a creature deals combat damage to the monarch, its controller becomes the monarch.\""
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "f63c2438-27d4-449a-828f-f0a2ea86ff16",
+      "source": "wotc",
+      "published_at": "2020-11-10",
+      "comment": "If the triggered ability that causes the monarch to draw a card goes on the stack and a different player becomes the monarch before that ability resolves, the first player will still draw the card."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "f63c2438-27d4-449a-828f-f0a2ea86ff16",
+      "source": "wotc",
+      "published_at": "2020-11-10",
+      "comment": "If the monarch leaves the game during another player's turn, that player becomes the monarch. If the monarch leaves the game during their turn, the next player in turn order becomes the monarch."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "f63c2438-27d4-449a-828f-f0a2ea86ff16",
+      "source": "wotc",
+      "published_at": "2020-11-10",
+      "comment": "If combat damage dealt to the monarch causes that player to lose the game, the triggered ability that causes the controller of the attacking creature to become the monarch doesn't resolve. In most cases, the controller of the attacking creature will still become the monarch as it is likely their turn."
+    }
+  ]
+}
