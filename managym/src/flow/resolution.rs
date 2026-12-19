@@ -333,6 +333,7 @@ pub(super) struct GameValueEnv<'a> {
     affected_printing: Option<&'a PrintedCharacteristics>,
     affected_object: Option<ObjectId>,
     cast_spell: Option<&'a PrintedCharacteristics>,
+    announced_costs: Option<&'a crate::state::stack_object::AnnouncedCosts>,
 }
 
 impl<'a> GameValueEnv<'a> {
@@ -353,6 +354,7 @@ impl<'a> GameValueEnv<'a> {
             affected_printing: None,
             affected_object: None,
             cast_spell: None,
+            announced_costs: None,
         }
     }
 
@@ -371,6 +373,7 @@ impl<'a> GameValueEnv<'a> {
             affected_printing: None,
             affected_object: None,
             cast_spell: None,
+            announced_costs: None,
         }
     }
 
@@ -718,6 +721,7 @@ impl ValueEnv for GameValueEnv<'_> {
             triggering: self.triggering.is_some(),
             affected: self.affected_printing.is_some() || self.affected_object.is_some(),
             cast_spell: self.cast_spell.is_some(),
+            announced_costs: self.announced_costs.is_some(),
             frame: false,
             announced_x: self
                 .triggering
@@ -1013,6 +1017,12 @@ impl ValueEnv for GameValueEnv<'_> {
         }
         if matches!(value, EffectValue::X) {
             return self.triggering?.announced_x;
+        }
+        if matches!(value, EffectValue::TimesAdditionalCostPaid) {
+            let costs = self
+                .announced_costs
+                .or_else(|| self.frame.map(|frame| &frame.announced_costs))?;
+            return Some(i32::from(costs.any_number_count()));
         }
         let frame = self.frame?;
         Some(match value {
@@ -1750,10 +1760,12 @@ impl Game {
         controller: PlayerId,
         source: Option<ObjectId>,
         spell: &PrintedCharacteristics,
+        announced_costs: &crate::state::stack_object::AnnouncedCosts,
     ) -> i32 {
         evaluate_value(
             &GameValueEnv {
                 cast_spell: Some(spell),
+                announced_costs: Some(announced_costs),
                 ..GameValueEnv::bound(self, controller, source, None)
             },
             value,

@@ -1471,7 +1471,7 @@ impl<'a> ReferenceCensus<'a> {
             CostComponent::Tap(..)
             | CostComponent::Discard
             | CostComponent::DiscardMatching(_)
-            | CostComponent::ExileFromHand(_)
+            | CostComponent::ExileFromHand { .. }
             | CostComponent::Sacrifice(..)
             | CostComponent::SacrificePower { .. }
             | CostComponent::ReturnToHand(..)

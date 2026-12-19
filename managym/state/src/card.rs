@@ -4724,6 +4724,7 @@ impl AdditionalCost {
     pub fn payment(&self) -> Option<&PaymentCost> {
         match self {
             Self::Pay(cost)
+            | Self::AnyNumber(cost)
             | Self::Kicker(cost)
             | Self::Entwine(cost)
             | Self::Optional(cost)
@@ -4804,6 +4805,7 @@ pub enum AdditionalCost {
     /// CR 702.27a. Return the resolving spell to hand instead of the graveyard.
     #[serde(serialize_with = "serialize_mana_bare")]
     Buyback(PaymentCost),
+    AnyNumber(PaymentCost),
     /// Multikicker (CR 702.33c): a kicker cost that may be paid any number
     /// of times, announced with the spell. It is a kicker cost, so the cast
     /// is kicked and `TimesKicked` counts the payments.
@@ -5933,7 +5935,11 @@ impl AdditionalCost {
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Offspring(_) => Some(9),
             Self::Buyback(_) => Some(10),
-            Self::Pay(_) | Self::Replicate(_) | Self::Multikicker(_) | Self::Squad(_) => None,
+            Self::Pay(_)
+            | Self::AnyNumber(_)
+            | Self::Replicate(_)
+            | Self::Multikicker(_)
+            | Self::Squad(_) => None,
         }
     }
 
@@ -5947,6 +5953,7 @@ impl AdditionalCost {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
             Self::Pay(cost)
+            | Self::AnyNumber(cost)
             | Self::Kicker(cost)
             | Self::Entwine(cost)
             | Self::Optional(cost)
@@ -5975,6 +5982,7 @@ impl AdditionalCost {
             | Self::Offspring(_)
             | Self::Buyback(_)
             | Self::Pay(_)
+            | Self::AnyNumber(_)
             | Self::Replicate(_)
             | Self::Squad(_) => false,
         }
@@ -5998,6 +6006,7 @@ impl AdditionalCost {
             | Self::Offspring(_)
             | Self::Buyback(_)
             | Self::Pay(_)
+            | Self::AnyNumber(_)
             | Self::Replicate(_)
             | Self::Squad(_) => return None,
         })
@@ -6166,7 +6175,9 @@ impl PrintedCharacteristics {
         self.additional_costs.iter().enumerate().find(|(_, cost)| {
             matches!(
                 cost,
-                AdditionalCost::Multikicker(_) | AdditionalCost::Squad(_)
+                AdditionalCost::AnyNumber(_)
+                    | AdditionalCost::Multikicker(_)
+                    | AdditionalCost::Squad(_)
             )
         })
     }

@@ -653,6 +653,7 @@ impl Game {
                         | AdditionalCost::Pay(_)
                         | AdditionalCost::Multikicker(_)
                         | AdditionalCost::Squad(_)
+                        | AdditionalCost::AnyNumber(_)
                         | AdditionalCost::Replicate(_) => None,
                         AdditionalCost::Buyback(cost) => {
                             Some(format!("Buyback {}", payment_description(cost)))
@@ -731,7 +732,7 @@ impl Game {
                     }
                 };
                 let paying = self.paying().and_then(|(payer, payment, component)| match component {
-                    CostComponent::ExileFromHand(_) | CostComponent::Exile { .. } => {
+                    CostComponent::ExileFromHand { .. } | CostComponent::Exile { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
@@ -1045,6 +1046,16 @@ impl Game {
         }) = &self.pending_choice
         {
             let cost = &cast.spell(&self.state[*object]).additional_costs[*slot];
+            if matches!(cost, AdditionalCost::AnyNumber(_)) {
+                let crate::state::ability::PaymentCost::ExileFromHand(predicate) =
+                    cost.payment()?
+                else {
+                    return None;
+                };
+                let cards =
+                    predicate_description(predicate, if mode == 1 { "card" } else { "cards" });
+                return Some(format!("Exile {mode} {cards}"));
+            }
             let payment = payment_description(cost.payment()?);
             return Some(match (cost, mode) {
                 (AdditionalCost::Multikicker(_), 0) => "Don't kick".into(),
@@ -2234,7 +2245,7 @@ impl Game {
 
         self.payable_cast_cost(player, object, cast)
             .or_else(|| {
-                if self.restricted_spend_mana_value(player) == 0 {
+                if !self.nonzero_x_can_help(player, object, cast) {
                     return None;
                 }
                 self.nonzero_x_cost(player, object, cast.clone(), |cast| {
@@ -2612,7 +2623,7 @@ impl Game {
                     source_focus(),
                 )
             }
-            CostComponent::ExileFromHand(_) => (
+            CostComponent::ExileFromHand { .. } => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.exile_payment_objects(player, payment)),
                 Vec::new(),

@@ -4983,3 +4983,119 @@ fn additional_count_squad_folds_zero_and_rejects_invalid_answers() {
         assert!(!cast.announced_costs.was_kicked());
     }
 }
+
+#[test]
+fn spell_x_menu_skips_unreachable_targets_without_stopping_at_zero() {
+    use crate::state::mana::ManaCost;
+    for exact in [false, true] {
+        let (mut game, bolt, ..) = fixture();
+        let spell = game.move_object(bolt, ZoneType::Hand);
+        let player = game.state[spell].owner;
+        game.state[spell].mana_cost = Some(ManaCost::parse("{X}{R}"));
+        let mut requirement = TargetRequirement::one(TargetSpec::creature());
+        if exact {
+            requirement.exact_mana_value = Some(Box::new(EffectValue::X));
+        } else {
+            requirement.max_mana_value = Some(Box::new(EffectValue::X));
+        }
+        game.state[spell].spell_effects = vec![Effect::TargetClause {
+            requirement: Box::new(requirement),
+            effects: vec![Effect::tap(ObjectSelector::target(TargetSpec::creature()))],
+        }]
+        .into();
+        let cast = Default::default();
+        for _ in 0..3 {
+            game.scenario_force_battlefield(player, "Mountain", true)
+                .unwrap();
+        }
+        assert!(game
+            .castable_mana_value(player, spell, &cast, &[])
+            .is_none());
+        for _ in 0..2 {
+            game.scenario_force_battlefield(player, "Mountain", true)
+                .unwrap();
+        }
+        assert!(game
+            .castable_mana_value(player, spell, &cast, &[])
+            .is_some());
+        game.begin_cast(player, spell, cast).unwrap();
+        let mut expected = vec![Action::ChooseMode { player, mode: 3 }];
+        if !exact {
+            expected.push(Action::ChooseMode { player, mode: 4 });
+        }
+        assert_eq!(
+            game.pending_choice_action_space().unwrap().actions,
+            expected
+        );
+        assert!(game.announce_x_action(player, 2).is_err());
+        game.announce_x_action(player, 3).unwrap();
+    }
+}
+
+#[test]
+fn additional_count_reduces_price_independently_of_x() {
+    use crate::state::{
+        card::{AdditionalCost, StaticAbility},
+        cost_modification::{CostModification, CostSubject},
+        mana::ManaCost,
+    };
+    for (x, counts) in [(0, vec![0, 1, 2]), (2, vec![1, 2]), (4, vec![2])] {
+        let (mut game, bolt, ..) = fixture();
+        let player = game.state[bolt].owner;
+        game.scenario_clear_hand(player);
+        for _ in 0..2 {
+            game.scenario_force_card_in_hand(player, "Gray Ogre")
+                .unwrap();
+        }
+        let spell = game.move_object(bolt, ZoneType::Hand);
+        game.state[spell].mana_cost = Some(ManaCost::parse("{X}{R}"));
+        game.state[spell].additional_costs = vec![AdditionalCost::AnyNumber(
+            PaymentCost::ExileFromHand(Default::default()),
+        )];
+        game.state[spell].statics = vec![StaticAbility::CostModification(
+            CostModification::reduce(
+                CostSubject::This,
+                EffectValue::Fixed(2).times(EffectValue::TimesAdditionalCostPaid),
+            )
+            .into(),
+        )];
+        assert!(game
+            .castable_mana_value(player, spell, &Default::default(), &[])
+            .is_none());
+        game.scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+        game.begin_cast(player, spell, Default::default()).unwrap();
+        let modes = |ns: Vec<usize>| {
+            ns.into_iter()
+                .map(|mode| Action::ChooseMode { player, mode })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            game.pending_choice_action_space().unwrap().actions,
+            modes((0..=4).collect())
+        );
+        game.announce_x_action(player, x).unwrap();
+        if counts.len() > 1 {
+            assert!(!game.announces_x());
+            assert_eq!(
+                game.pending_choice_action_space().unwrap().actions,
+                modes(counts)
+            );
+            assert!(game.announce_additional_count_action(player, 3).is_err());
+            game.announce_additional_count_action(player, x).unwrap();
+        }
+        let (object, cast) = game.pending_spell_cast().unwrap();
+        assert_eq!(usize::from(cast.x), x);
+        assert!(cast.count_announced);
+        assert_eq!(
+            usize::from(cast.announced_costs.any_number_count()),
+            x.min(2)
+        );
+        assert_eq!(
+            game.effective_spell_cost(player, object, cast, None)
+                .unwrap()
+                .mana_value,
+            1
+        );
+    }
+}

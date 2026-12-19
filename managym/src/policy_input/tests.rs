@@ -11411,6 +11411,171 @@ fn phyrexian_revoker_publishes_the_nonland_choice_in_both_layouts() {
 }
 
 #[test]
+fn march_count_prices_and_private_reservations_replay_in_offer_order() {
+    use crate::agent::decision_surface::{AtomicCommand, DecisionSubmission};
+    use crate::agent::env::Env;
+    let reject = |game: &mut Game, action: Action| {
+        let before = game.state_digest_over(default_content_pack());
+        let surface = game.decision_surface().unwrap();
+        let AtomicCommand::SearchAction { binding, .. } = surface
+            .decode(&DecisionSubmission {
+                offer_id: surface.projection().offers[0].id,
+            })
+            .unwrap();
+        assert!(game
+            .apply_atomic_command(&AtomicCommand::SearchAction { binding, action })
+            .is_err());
+        assert_eq!(game.state_digest_over(default_content_pack()), before);
+    };
+    let caster = PlayerId(0);
+    let other = PlayerId(1);
+    let name = "March of Wretched Sorrow";
+    let mut game = priority_fixture(&[name, "Dark Ritual", "Duress", "Gray Ogre", "Opt"]);
+    let target = hand_card(&mut game, other, "Gray Ogre");
+    game.move_object(target, ZoneType::Battlefield);
+    let spell = hand_card(&mut game, caster, name);
+    let cards = ["Dark Ritual", "Duress"].map(|name| hand_card(&mut game, caster, name));
+    let wrong = hand_card(&mut game, caster, "Opt");
+    game.state
+        .mana_pool_mut(caster)
+        .add(&Mana::parse("3B"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 3, .. })
+    });
+    check_views(&game, |input| {
+        if input.viewer == caster {
+            assert_eq!(
+                offers(input).map(offer_mana_value).collect::<Vec<_>>(),
+                [Some(4), Some(2), Some(1)]
+            );
+        } else {
+            assert!(zone_definitions(input, ZoneType::Hand).is_empty());
+        }
+    });
+    reject(
+        &mut game,
+        Action::ChooseMode {
+            player: caster,
+            mode: 3,
+        },
+    );
+    let mut env = Env::new(161, false, false);
+    env.game = Some(game.clone());
+    let mut cold = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    let replay = cold.fixture_game_mut();
+    replay_choice(&mut game, replay, |a| {
+        matches!(a, Action::ChooseMode { mode: 2, .. })
+    });
+    replay_choice(&mut game, replay, |a| {
+        matches!(a, Action::ChooseTarget { .. })
+    });
+    let cursor = game.state.events.len();
+    for (i, card) in cards.into_iter().enumerate() {
+        check_views(&game, |input| {
+            if input.viewer == caster {
+                assert!(ask_text(input).contains(&AskTerm::ExileFromHand.word()));
+                assert_eq!(offers(input).count(), 2 - i);
+                for edge in offers(input) {
+                    let Action::SelectCard { object, .. } =
+                        game.action_space().unwrap().actions[edge.offered.unwrap()]
+                    else {
+                        panic!("expected a hand payment")
+                    };
+                    assert!(cards[i..].contains(&object));
+                    assert_eq!(
+                        input.nodes[edge.target].definition,
+                        Some(game.state[object].definition_id.0)
+                    );
+                }
+            } else {
+                assert!(zone_definitions(input, ZoneType::Hand).is_empty());
+                assert!(zone_definitions(input, ZoneType::Exile).is_empty());
+            }
+        });
+        for object in [spell, wrong].into_iter().chain(cards[..i].iter().copied()) {
+            reject(
+                &mut game,
+                Action::SelectCard {
+                    player: caster,
+                    object,
+                },
+            );
+        }
+        assert_eq!(game.state.events.len(), cursor);
+        let context = game.decision_context(other).unwrap();
+        assert!(context.pending.is_empty());
+        assert!(context.instruction.starts_with("Waiting for Seat 1"));
+        let waiting = Observation::for_player(&game, other);
+        for reserved in cards {
+            assert!(!waiting
+                .opponent_cards
+                .iter()
+                .any(|c| c.id == game.state[reserved].id.0 as i32));
+        }
+        replay_choice(
+            &mut game,
+            replay,
+            |a| matches!(a, Action::SelectCard {object, ..} if *object == card),
+        );
+    }
+    assert_eq!(
+        game.state_digest_over(default_content_pack()),
+        cold.state_digest().unwrap()
+    );
+    check_views(&game, |input| {
+        assert_eq!(zone_definitions(input, ZoneType::Exile).len(), 2)
+    });
+}
+
+#[test]
+fn march_free_cast_at_zero_can_exile_to_pay_thalias_tax() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            ability::{CastFrom, CastWindow},
+            stack_object::StackObject,
+        },
+    };
+    let player = PlayerId(0);
+    let name = "March of Wretched Sorrow";
+    let mut game = priority_fixture(&[name, "Dark Ritual", "Thalia, Guardian of Thraben"]);
+    game.scenario_force_battlefield(PlayerId(1), "Thalia, Guardian of Thraben", true)
+        .unwrap();
+    let march = hand_card(&mut game, player, name);
+    let ritual = hand_card(&mut game, player, "Dark Ritual");
+    let mut frame = EffectFrame::new(
+        player,
+        vec![Effect::MayCast(Box::new(
+            CastWindow::new(CastFrom::Objects(ObjectSelector::Selected)).free(),
+        ))],
+    );
+    frame
+        .selected
+        .push(game.move_object(march, ZoneType::Exile));
+    game.run_frame(frame);
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::SelectCard {object, ..} if *object == ritual),
+    );
+    let Some(StackObject::Spell(spell)) = game.state.stack_objects.last() else {
+        panic!("expected March on stack")
+    };
+    assert!(spell.spent.mana().is_empty());
+    assert_eq!(
+        Observation::for_player(&game, player).stack_objects[0].effective_mana_value(),
+        Some(1)
+    );
+}
+
+#[test]
 fn graveyard_order_ranks_are_public_only_when_order_can_matter() {
     for (mode, closed_rule, extra, ranked) in [
         (DecklistMode::Open, false, "Forest", false),

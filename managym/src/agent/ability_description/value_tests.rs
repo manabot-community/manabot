@@ -69,6 +69,7 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
         CardTypesAmongExiledWithSource => CardTypesAmongExiledWithSource,
             "the number of card types among cards exiled with this";
         Fixed(..) => Fixed(7), "7";
+        TimesAdditionalCostPaid => TimesAdditionalCostPaid, "the number of times the additional cost was paid";
         TimesKicked => TimesKicked, "the number of times it was kicked";
         TimesSquadPaid => TimesSquadPaid, "the number of times its squad cost was paid";
         TimesPaid => TimesPaid, "the number of times it was paid";

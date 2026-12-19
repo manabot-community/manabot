@@ -834,7 +834,7 @@ impl Game {
                 }
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
-                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::Multikicker(_) | AdditionalCost::Squad(_) | AdditionalCost::Replicate(_))) => String::new(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::AnyNumber(_) | AdditionalCost::Multikicker(_) | AdditionalCost::Squad(_) | AdditionalCost::Replicate(_))) => String::new(),
             }
         } else {
             String::new()
@@ -894,9 +894,14 @@ impl Game {
                     "Choose a creature type to behold. Many types are offered in groups first.",
                 ),
                 CostComponent::AnyOf(_) => ("additional_cost", "Choose how to pay the cost."),
-                CostComponent::ExileFromHand(_) => (
+                CostComponent::ExileFromHand { predicate, remaining, toward: Toward::Printed } => {
+                    let card = predicate_description(predicate, "card");
+                    reservation_instruction = format!("Choose a {card} to exile from your hand. {remaining} remaining.");
+                    ("additional_cost", reservation_instruction.as_str())
+                }
+                CostComponent::ExileFromHand { .. } => (
                     "additional_cost",
-                    "Choose a card in hand to exile instead of paying the spell's mana cost.",
+                    "Choose a card in hand to exile to pay this cost.",
                 ),
                 CostComponent::Discard if payment.operation.spell().is_some() => (
                     "additional_cost",
@@ -1040,6 +1045,7 @@ impl Game {
             Some(PendingChoice::CastCostChoice { .. }) => ("additional_cost", cast_option.as_str()),
             Some(PendingChoice::AnnounceAdditionalCount {object, cast, slot, ..}) => ("additional_cost", match cast.spell(&self.state[*object]).additional_costs[*slot] {
                 AdditionalCost::Multikicker(_) => "Choose how many times to kick this spell.",
+                AdditionalCost::AnyNumber(_) => "Choose how many cards to exile from your hand to reduce the cost.",
                 _ => "Choose how many times to pay the squad cost.",
             }),
             Some(PendingChoice::AdditionalCost { .. }) => {
