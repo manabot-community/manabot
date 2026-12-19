@@ -3,3 +3,5 @@
 - slice-2 verified: d_g high_tide x2, utopia_sprawl, observability every_delayed all pass. Remaining: clippy, ext rebuild + python test, rulings.
 - slice-3 built (5 cards, 10 tests pass, committed). Token-MV0 Oswald ruling covered via Black Lotus (MV 0), no token helper found. Remaining: catalog format, clippy, ext rebuild, python tests, rulings rows (need Scryfall rulings file), coverage report.
 - slice-4 handoff: printings, fixture, rulings rows (3 afr/ exo/ fem/ lea/ mh1 ledger; 3 needs: copied-artifact, artifact-token, x-graveyard-artifact witnesses), census, coverage report, rust+python handoff checks all green. clippy has widespread pre-existing warnings (none new triaged). scripts/card_tests.py needs cargo-nextest (deferred to CI). No high_tide python test exists.
+
+- pass 10: the "Manual does not offer High Tide + Prophetic Prism cast" divergence was a fixture bug (resolve_high_tide settled a Manual PayOrNot by tapping Island/Prism instead of spending the pool). Fixed with pay_rest; Manual and Auto both pass, full Manual path (Island UU, Prism -> R, Lightning Strike) witnessed. No Molten Tide comparison needed; no ignored tests remain.
