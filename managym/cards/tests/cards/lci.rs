@@ -1619,19 +1619,33 @@ fn trumpeting_carnosaur_discover_casts_or_hands_the_first_cheap_nonland() {
         inspect::{library, zone_of},
         play::select_card,
     };
-    use managym::state::zone::ZoneType;
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
 
     for expected in [ZoneType::Battlefield, ZoneType::Hand] {
-        let mut s = five_color_setup(&["Trumpeting Carnosaur", "Forest", "Gray Ogre"]);
-        let top = discover_with_carnosaur(&mut s, &["Forest", "Gray Ogre"]);
+        let mut s = five_color_setup(&["Trumpeting Carnosaur", "Gray Ogre"]);
+        let top = discover_with_carnosaur(&mut s, &["Forest", "Island", "Forest", "Gray Ogre"]);
+        let hit = top[3];
         if expected == ZoneType::Battlefield {
-            select_card(&mut s, top[1]);
+            select_card(&mut s, hit);
         } else {
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         }
         settle(&mut s);
-        assert_eq!(zone_of(&s, now(&s, top[1])), Some(expected));
-        assert_eq!(library(&s, 0).first().copied(), Some(now(&s, top[0])));
+        assert_eq!(zone_of(&s, now(&s, hit)), Some(expected));
+        let bottom = &library(&s, 0)[..3];
+        for &land in &top[..3] {
+            assert!(bottom.contains(&now(&s, land)));
+        }
+        let known = s.game().known_decklist(PlayerId(1)).unwrap().known_main;
+        assert_eq!(known["Forest"], 2);
+        assert_eq!(known["Island"], 1);
+        assert_eq!(known["Gray Ogre"], 1);
+        assert!(s
+            .game()
+            .known_decklist(PlayerId(0))
+            .unwrap()
+            .known_main
+            .is_empty());
     }
 }
 
