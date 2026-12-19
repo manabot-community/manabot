@@ -668,6 +668,8 @@ pub struct StackObjectData {
     pub kicked: bool,
     /// The keyword whose alternative cost paid for the cast, such as `Sneak`.
     pub cast_with: Option<String>,
+    /// Printed Phyrexian symbols paid with life for Compleated (CR 702.150a).
+    pub phyrexian_paid_with_life: u8,
     /// Appended spell text in resolution order, including duplicate names.
     pub spliced_cards: Vec<String>,
     /// The player or permanent a Sneak spell will enter attacking (CR 702.190b),
@@ -2943,6 +2945,7 @@ impl Observation {
                     .map(|player| game.state.players[player.0].id.0 as i32),
                 _ => None,
             },
+            phyrexian_paid_with_life: game.stack_compleated_payment(stack_object),
             spliced_cards: match stack_object {
                 StackObject::Spell(spell) => spell
                     .announced_costs

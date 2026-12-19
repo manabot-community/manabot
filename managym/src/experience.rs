@@ -945,6 +945,9 @@ pub struct StackEntryView {
     pub colors: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub color_sources: Vec<String>,
+    /// Printed Phyrexian symbols paid with life for Compleated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phyrexian_paid_with_life: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spliced_cards: Vec<String>,
     /// The defender a sneaked creature spell will enter attacking.
