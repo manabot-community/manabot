@@ -183,3 +183,79 @@ fn torsten_takes_chosen_creatures_and_lands_and_leaves_seven_soldiers() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 7);
 }
+
+/// Torsten (ETB): all seven revealed cards are public, only creature and land
+/// cards are offered, and taking one or none leaves the rest on the bottom.
+#[test]
+fn torsten_reveals_all_seven_offers_only_creatures_and_lands_and_allows_partial_picks() {
+    use crate::support::{
+        game::{enters_battlefield_with_triggers, five_color_setup_counts, pin_top},
+        inspect::{offered_cards, zone_of},
+        play::{pass_until, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::event::GameEvent, state::game_object::PlayerId,
+        state::zone::ZoneType,
+    };
+
+    for picks in [0usize, 1] {
+        let mut s = five_color_setup_counts(&[
+            ("Torsten, Founder of Benalia", 1),
+            ("Gray Ogre", 1),
+            ("Lightning Bolt", 5),
+        ]);
+        let top = pin_top(
+            &mut s,
+            &[
+                "Gray Ogre",
+                "Forest",
+                "Lightning Bolt",
+                "Lightning Bolt",
+                "Lightning Bolt",
+                "Lightning Bolt",
+                "Lightning Bolt",
+            ],
+        );
+        enters_battlefield_with_triggers(&mut s, 0, "Torsten, Founder of Benalia");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let revealed = s
+            .game()
+            .state
+            .events
+            .iter()
+            .filter(|event| {
+                matches!(
+                    event,
+                    GameEvent::CardRevealed {
+                        owner: PlayerId(0),
+                        ..
+                    }
+                )
+            })
+            .count();
+        assert_eq!(revealed, 7);
+        let mut offered = offered_cards(&s);
+        offered.sort();
+        let mut expected = vec![top[0], top[1]];
+        expected.sort();
+        assert_eq!(offered, expected);
+        if picks == 1 {
+            select_card(&mut s, top[1]);
+        }
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + picks);
+        assert_eq!(
+            zone_of(&s, top[0]),
+            Some(if picks == 0 {
+                ZoneType::Library
+            } else {
+                ZoneType::Library
+            })
+        );
+        if picks == 1 {
+            assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+        }
+    }
+}

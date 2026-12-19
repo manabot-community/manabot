@@ -3387,3 +3387,82 @@ fn archon_of_cruelty_lethal_life_loss_stops_the_opponents_death_trigger() {
         }
     }
 }
+
+/// Archon of Cruelty: the attack trigger drains the targeted opponent the same
+/// way, and a planeswalker is a legal sacrifice when no creature remains.
+#[test]
+fn archon_of_cruelty_attack_trigger_drains_and_may_take_a_planeswalker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        play::{attack_with, pass_until, target_opponent},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    for victim in ["Gray Ogre", "Oko, Thief of Crowns"] {
+        let mut s = five_color_setup(&["Archon of Cruelty", "Gray Ogre", "Oko, Thief of Crowns"]);
+        let archon = s.force_permanent_on_battlefield(0, "Archon of Cruelty");
+        clear_summoning_sickness(&mut s, archon);
+        s.force_permanent_on_battlefield(1, victim);
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let hands = (
+            s.zone_size(0, ZoneType::Hand),
+            s.zone_size(1, ZoneType::Hand),
+        );
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, archon);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target_opponent(&mut s);
+        }
+        for _ in 0..6 {
+            if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty()
+            {
+                break;
+            }
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                s.pass_priority();
+            } else {
+                s.step_action(0);
+            }
+        }
+        assert!(
+            s.battlefield_permanents_named(1, victim).is_empty(),
+            "{victim}: {:?}",
+            s.action_space()
+        );
+        s.assert_life(1, 17);
+        s.assert_life(0, 23);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hands.1 - 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hands.0 + 1);
+    }
+}
+
+/// CR 608.2b: with its only target illegal on resolution, none of Archon's
+/// instructions happen, including the controller's draw and life gain.
+#[test]
+fn archon_of_cruelty_does_nothing_when_its_target_becomes_illegal() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, player_effect},
+        play::{enter_until_target, settle, target_opponent},
+    };
+    use managym::state::{
+        effect::{EffectDuration, Modification},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Archon of Cruelty", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let hands = (
+        s.zone_size(0, ZoneType::Hand),
+        s.zone_size(1, ZoneType::Hand),
+    );
+    enter_until_target(&mut s, "Archon of Cruelty");
+    target_opponent(&mut s);
+    player_effect(&mut s, 1, Modification::Hexproof, EffectDuration::EndOfTurn);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), hands.1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hands.0);
+}
