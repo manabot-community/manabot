@@ -2782,10 +2782,11 @@ battlefield blocking, or make an attacker blocked without a blocker. Each
 route sets the combat state used by damage, observations and block triggers.
 [Block triggers and effect-added blockers (CR 509.3)](../docs/engine.md#block-triggers-and-effect-added-blockers)
 
-`TriggerCondition::AttacksUnblocked` fires once at declare-blockers completion
-(including zero-blocker combats and creatures put onto the battlefield
-attacking before blockers are declared), stacking before priority in
-`COMBAT_DECLARE_BLOCKERS` and resolving before combat damage. Post-declaration
+At declare-blockers completion, `TriggerCondition::AttacksUnblocked` fires
+per matching unblocked attacker or once for the batch. This includes combats
+with no blockers and creatures that entered attacking before declaration.
+Triggers go on the stack before priority in `COMBAT_DECLARE_BLOCKERS`, so
+players can respond before combat damage. Post-declaration
 block effects, ninjutsu-style entries during blockers priority, and blockers
 leaving combat never re-fire it.
 [Unblocked attack triggers (CR 508.3f, 509.3g)](../docs/engine.md#unblocked-attack-triggers)

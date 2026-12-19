@@ -4437,9 +4437,9 @@ planeswalker, or having every direct attacker blocked, does not trigger it.
 - **Event attribution:** `PlayerSelector::TriggeringPlayer` binds the attacking
   player directly on the event, so it still resolves if every unblocked
   attacker leaves the battlefield before the trigger resolves.
-- **Zero-cost fast path:** The internal unblocked-attackers event is
-  trigger-only and skipped whenever no permanent or delayed trigger watches it,
-  leaving public event logs and ordinary-game state digests unchanged.
+- The engine checks for watchers before collecting unblocked attackers.
+  The event only feeds triggers and leaves public event logs and ordinary-game
+  state digests unchanged.
 
 ### Creature rules
 
