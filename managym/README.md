@@ -2568,7 +2568,14 @@ search or training calls it.
 
 When choosing targets, a spell uses the colors and card types of the face being
 cast. An ability uses its source’s current characteristics, or its last known
-characteristics if the source has left. The engine checks each target again
+characteristics if the source has left. Whether the source object is currently
+a spell (`source_is_spell`) is tracked independently from `from_ability` using
+only the live stack spell or its `spell_lki` record, never a permanent,
+permanent LKI, or uncast Aura. `SourceQuality::ColoredSpells` (`"colored spells"`)
+therefore stops colored spells, spell copies, cast colored Auras, and abilities
+whose source is currently a colored spell, while permitting colorless spells,
+colored permanent abilities, blockers, and Auras put directly onto the
+battlefield. The engine checks each target again
 on resolution. Knight of Grace therefore permits its controller’s black
 spells and excludes an opponent’s black spells and abilities from black
 sources. Shroud bars both players from targeting a permanent. Python exposes

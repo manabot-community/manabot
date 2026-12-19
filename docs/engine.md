@@ -1931,6 +1931,9 @@ Use `SourceRelation` to compare a candidate with the asking ability's source.
 
 // Phoenix Fleet Airship: "permanents named Phoenix Fleet Airship"
 {"source_relation": "Namesake"}
+
+// Emrakul / Worldspine Wurm: this exact arriving card off the battlefield
+{"source_relation": "This"}
 ```
 
 Every engine matching verb takes an `Asker` that identifies the source context.
@@ -1943,7 +1946,10 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
 
 - `Source` names the exact source appearance. `Entering` also supplies its
   prospective entry choice. `Frame` reads the exact source of a resolving
-  ability and keeps that identity across offers and submission.
+  ability and keeps that identity across offers and submission. Off-battlefield
+  predicate matching supplies the candidate's `ObjectId`, so
+  `{"source_relation": "This"}` matches only that exact card appearance (for
+  example, an `InGraveyard` self-arrival trigger).
 - The source's effective name comes from the current layer context or its last
   known information. A live or prospective source can supply an entry choice.
   A source with no choice fails the chosen-value check. An unnamed source fails
@@ -2179,7 +2185,11 @@ library determines the count.
 For multiple players, `ShuffleIntoLibrary` evaluates the object selector from
 each selected player's perspective, moves the cards in one batch, then shuffles
 each selected library in APNAP order. A selected player still shuffles when no
-cards were moved into their library. The next instruction can use
+cards were moved into their library (CR 701.24c–d). `PlayerSelector::SourceOwner`
+reads the live source, its battlefield last known information, or its retired
+object provenance (CR 108.3), so an arrival trigger still resolves its owner
+and shuffles their library even if the card was exiled from the graveyard in
+response or copied on the stack by another player. The next instruction can use
 `ObjectSelector::Matching` with `owned_by` to count each player's share of
 `Moved`, as Winds of Change does.
 [Winds of Change definition](../managym/cards/data/leg.json)
@@ -2299,6 +2309,60 @@ Use `Paid` for an exile cost and `Moved` or `Remembered` for an earlier
 instruction (CR 400.7j). Reading a property of `This`, such as power, can
 still use last known information after departure (CR 608.2h).
 
+For a card that triggers on its own arrival in a graveyard from anywhere
+(CR 603.6c, 113.6k), wrap `PutIntoGraveyard` in `InGraveyard` and match the
+arriving appearance with `{"source_relation": "This"}` (omitting `"whose"` for
+the default `AnyPlayer`):
+
+```jsonc
+// Worldspine Wurm: shuffles only this arriving card into its owner's library.
+{
+  "Triggered": {
+    "condition": {
+      "when": "InGraveyard",
+      "condition": {
+        "when": "PutIntoGraveyard",
+        "predicate": {"source_relation": "This"}
+      }
+    },
+    "program": [
+      {"effect": "ShuffleIntoLibrary", "player": "SourceOwner", "what": "This"}
+    ]
+  }
+}
+
+// Emrakul, the Aeons Torn: shuffles its owner's entire graveyard into their library.
+{
+  "Triggered": {
+    "condition": {
+      "when": "InGraveyard",
+      "condition": {
+        "when": "PutIntoGraveyard",
+        "predicate": {"source_relation": "This"}
+      }
+    },
+    "program": [
+      {
+        "effect": "ShuffleIntoLibrary",
+        "player": "SourceOwner",
+        "what": {"select": "ZoneOf", "player": "SourceOwner", "zone": "Graveyard"}
+      }
+    ]
+  }
+}
+```
+
+Both triggers fire when the card enters its owner's graveyard from the
+battlefield, hand, library, or stack, use the stack so players can respond, and
+do not trigger when a replacement effect exiles the card instead. Worldspine
+Wurm shuffles only the arriving incarnation — pre-existing graveyard cards
+(including another copy of Worldspine Wurm) stay put — and if it is exiled in
+response, it stays in exile while its owner's library still shuffles
+(CR 701.24c). Emrakul uses `ZoneOf` with `SourceOwner` so owner attribution
+holds even after a steal or trigger copy, and exiling Emrakul in response still
+shuffles the rest of its owner's graveyard into their library.
+[Emrakul, the Aeons Torn](../managym/cards/data/roe.json) · [Worldspine Wurm](../managym/cards/data/rtr.json)
+
 ### Targets
 
 Every targeting clause declares its [`TargetSpec`](../managym/state/src/ability.rs)
@@ -2335,7 +2399,31 @@ from targeting (CR 702.16b) at announcement, on retargeting, and when
 rechecking targets on resolution (CR 608.2b). Ward triggers when an opponent's
 spell or ability targets the permanent (CR 702.21). An Aura entering without being cast can attach
 to a hexproof or shrouded permanent. Protection still restricts what can
-enchant it (CR 303.4, 702.16c).
+enchant it (CR 303.4, 702.16c), matching the entering Aura as a permanent
+rather than a spell.
+
+`{"Protection": "ColoredSpells"}` (`SourceQuality::ColoredSpells`, CR 702.16a–b,
+105.2, 112.1) matches only a source that has one or more colors **and** is
+currently a spell (the live spell on the stack or that exact object's spell
+last known information — never a permanent, permanent LKI, or bare card face):
+
+```jsonc
+// Emrakul, the Aeons Torn: uncounterable, protection from colored spells.
+"statics": ["CantBeCountered", {"Protection": "ColoredSpells"}]
+```
+
+- **Stopped:** targeting and damage from colored spells, colored spell copies,
+  cast colored Aura spells, and abilities whose source is currently a colored
+  spell (for example, a colored spell's cast trigger).
+- **Allowed:** colorless spells, colored blockers and combat damage, activated
+  or triggered abilities of colored permanents (for example, Solitude's enters
+  trigger), and a colored Aura put directly onto the battlefield without being
+  cast (CR 303.4f), which attaches and stays attached across state-based
+  actions.
+
+Observations expose `"colored spells"` in `protection_from`, ability
+descriptions render `"Protection from colored spells"`, and Academy permanent
+badges show `"protection from colored spells"`.
 
 An Aura can also enchant a graveyard card (CR 702.5a). Its attachment names
 the exact graveyard appearance. When that card leaves, an Aura still
@@ -2995,8 +3083,8 @@ permanent (CR 702.16b, 702.16e, 702.16j–k):
 ```
 
 Any `SourceQuality` tested against targeting sources (`Everything`, `Opponents`,
-`Color`, `CardType`, or `Subtype`) blocks matching targeting, enchanting, and
-damage to the protected player.
+`Color`, `CardType`, `Subtype`, or `ColoredSpells`) blocks matching targeting,
+enchanting, and damage to the protected player.
 
 Functioning static player protection from a battlefield permanent or
 command-zone emblem (`StaticAbility::PlayerHas` with
