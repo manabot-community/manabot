@@ -2618,7 +2618,6 @@ fn hexdrinker_attachments_fall_off_at_level_eight() {
     assert_eq!(permanent(&s, sword).attached_object(), None);
 }
 
-<<<<<<< HEAD
 /// Collector Ouphe stops every activated ability of artifacts, mana
 /// abilities and Equip included, while triggered abilities and cards in other
 /// zones are untouched (CR 602.5, CR 605.1a).
@@ -2680,7 +2679,8 @@ fn collector_ouphe_allows_off_battlefield_artifact_cycling() {
     s.force_permanent_on_battlefield(1, "Collector Ouphe");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate_card(&s, sentinel));
-=======
+}
+
 #[allow(unused_imports)]
 mod archmages_charm_tests {
     use crate::support::{
@@ -2867,5 +2867,4 @@ fn goblin_engineer_activation_gates() {
     assert!(offers_ability(&mut s, engineer, 0));
     s.set_player_mana_pool(0, "WWUUBBGG");
     assert!(!offers_ability(&mut s, engineer, 0), "{{R}} is required");
->>>>>>> c15a3aa4b50076ce2054d22d7c5bdbc5b51cc76e
 }

@@ -1,23 +1,5 @@
 [
   {
-<<<<<<< HEAD
-    "key": "mh1.collector_ouphe",
-    "scryfall_id": "085107a2-c1ec-473c-81d8-23e5a7197776",
-    "name": "Collector Ouphe",
-    "mana_cost": "{1}{G}",
-    "types": ["Creature"],
-    "subtypes": ["Ouphe"],
-    "power": 2,
-    "toughness": 2,
-    "statics": [
-      {
-        "static": "Restriction",
-        "scope": {"Matching": {"predicate": {"card_type": "Artifact"}}},
-        "kind": "CantActivateAbilities"
-      }
-    ],
-    "text_box": "Activated abilities of artifacts can't be activated."
-=======
     "key": "mh1.archmages_charm",
     "scryfall_id": "57b852b6-4388-4a41-a5c0-bba37a5c1451",
     "name": "Archmage's Charm",
@@ -72,7 +54,24 @@
       }
     },
     "text_box": "Choose one —\n• Counter target spell.\n• Target player draws two cards.\n• Gain control of target nonland permanent with mana value 1 or less."
->>>>>>> c15a3aa4b50076ce2054d22d7c5bdbc5b51cc76e
+  },
+  {
+    "key": "mh1.collector_ouphe",
+    "scryfall_id": "085107a2-c1ec-473c-81d8-23e5a7197776",
+    "name": "Collector Ouphe",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Ouphe"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"card_type": "Artifact"}}},
+        "kind": "CantActivateAbilities"
+      }
+    ],
+    "text_box": "Activated abilities of artifacts can't be activated."
   },
   {
     "key": "mh1.deep_forest_hermit",
