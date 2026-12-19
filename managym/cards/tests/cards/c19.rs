@@ -603,3 +603,19 @@ fn sevinnes_reclamation_with_an_illegal_target_makes_no_copy() {
     assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
 }
+
+/// A graveyard card's {X} counts as 0 (CR 107.3b), so Sevinne's Reclamation
+/// may target Walking Ballista (mana value 0) and returns it.
+#[test]
+fn sevinnes_reclamation_treats_a_graveyard_x_card_as_mana_value_zero() {
+    use crate::support::{game::plant_in_graveyard, play::resolve_everything};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Sevinne's Reclamation", "Walking Ballista"]);
+    let ballista = plant_in_graveyard(&mut s, 0, "Walking Ballista");
+    let spell = cast(&mut s, "Sevinne's Reclamation");
+    assert!(s.choose_target(Target::GraveyardCard(ballista)));
+    resolve_everything(&mut s);
+    // Targeting succeeded and the spell resolved (it is in the graveyard).
+    assert_eq!(zone_of(&s, spell), Some(managym::state::zone::ZoneType::Graveyard));
+}
