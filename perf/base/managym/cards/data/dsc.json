@@ -1,0 +1,158 @@
+[
+  {
+    "key": "dsc.ancient_cellarspawn",
+    "scryfall_id": "27e2477d-4f04-408d-8c39-8a886ac81f44",
+    "name": "Ancient Cellarspawn",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Horror"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "Triggering", "property": "ManaSpent"},
+            "op": "Lt",
+            "right": {"value": "Property", "of": "Triggering", "property": "ManaValue"}
+          },
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": {"Target": {"players": "Opponent"}},
+              "amount": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": {"value": "Property", "of": "Triggering", "property": "ManaValue"},
+                "right": {"value": "Property", "of": "Triggering", "property": "ManaSpent"}
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"subtypes_any": ["Demon", "Horror", "Nightmare"]},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Each spell you cast that's a Demon, Horror, or Nightmare costs {1} less to cast.\nWhenever you cast a spell, if the amount of mana spent to cast it was less than its mana value, target opponent loses life equal to the difference."
+  },
+  {
+    "key": "dsc.metamorphosis_fanatic",
+    "scryfall_id": "16448d95-ee21-4def-b880-26f6f159c213",
+    "name": "Metamorphosis Fanatic",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Battlefield",
+                  "with_counters": [{"kind": "lifelink"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Miracle": "{1}{B}"}],
+    "text_box": "Lifelink\nWhen this creature enters, return up to one target creature card from your graveyard to the battlefield with a lifelink counter on it.\nMiracle {1}{B} (You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn.)"
+  },
+  {
+    "key": "dsc.ursine_monstrosity",
+    "scryfall_id": "73cc6df4-3564-4ace-bf8a-eac3e62d725a",
+    "name": "Ursine Monstrosity",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Bear", "Mutant"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {"effect": "MillCards", "count": 1},
+            {
+              "effect": "ChooseValue",
+              "random": true,
+              "kind": "Opponent",
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AttackRequirement": {"Player": "ChosenPlayer"}},
+                  "duration": "EndOfCombat"
+                }
+              ]
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["indestructible"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Property",
+                    "of": {
+                      "select": "Each",
+                      "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                    },
+                    "property": "CardTypes",
+                    "aggregate": "Distinct"
+                  },
+                  "toughness": {
+                    "value": "Property",
+                    "of": {
+                      "select": "Each",
+                      "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                    },
+                    "property": "CardTypes",
+                    "aggregate": "Distinct"
+                  }
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nAt the beginning of combat on your turn, mill a card and choose an opponent at random. This creature attacks that player this combat if able. Until end of turn, this creature gains indestructible and gets +1/+1 for each card type among cards in your graveyard."
+  }
+]

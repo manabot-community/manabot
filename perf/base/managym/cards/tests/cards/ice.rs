@@ -1,0 +1,392 @@
+//! Tests for cards filed in `src/ice.rs`, in card order.
+
+use crate::support::{
+    game::{deck, deck_of, five_color_setup, force_lands, Scenario},
+    inspect::{counters_of, hand},
+    play::{cast, choose, choose_mode, pass_until, settle, spend_colorless},
+};
+use managym::{
+    agent::action::{Action, ActionSpaceKind, ActionType},
+    flow::turn::StepKind,
+    state::permanent::CounterKind,
+};
+
+/// Pyroclasm deals 2 damage to each creature on both sides; creatures with
+/// toughness <= 2 die via state-based actions, tougher ones survive.
+#[test]
+fn pyroclasm_kills_small_creatures_on_both_sides() {
+    let mut s = Scenario::new(
+        deck(&[
+            ("Mountain", 20),
+            ("Pyroclasm", 8),
+            ("Gray Ogre", 6),
+            ("Wall of Stone", 6),
+        ]),
+        deck_of("Mountain", "Gray Ogre"),
+        1213,
+    );
+
+    // Two mountains over two turns to afford 1R.
+    s.advance_to_active_step(0, StepKind::Main);
+    s.force_cards_in_hand(0, "Mountain", 2);
+    assert!(s.take_action_by_type(ActionType::PriorityPlayLand));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(s.take_action_by_type(ActionType::PriorityPlayLand));
+
+    // Board: 2/2 ogres on both sides, one 0/8 wall for player 0.
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Wall of Stone");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+
+    s.force_card_in_hand(0, "Pyroclasm");
+    assert!(s.take_action_by_type(ActionType::PriorityCastSpell));
+    s.pass_priority();
+    s.pass_priority();
+
+    // Both ogres (toughness 2) die; the wall (toughness 8) survives.
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Wall of Stone").len(), 1);
+}
+
+/// The caster of a noncreature spell may pay {4}; unpaid, Remora's
+/// controller may draw. A creature spell doesn't trigger it.
+#[test]
+fn mystic_remora_draws_unless_the_caster_pays_four() {
+    for pay in [false, true] {
+        let mut s = five_color_setup(&["Mystic Remora", "Pyroclasm", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Mystic Remora");
+        let before = hand(&s, 1).len();
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(hand(&s, 1).len(), before);
+        cast(&mut s, "Pyroclasm");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert_eq!(s.action_space().player.unwrap().0, 0, "the caster decides");
+        let pool = s.game().state.players[0].mana_pool.total();
+        if pay {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            spend_colorless(&mut s);
+            assert_eq!(s.game().state.players[0].mana_pool.total(), pool - 4);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            assert_eq!(s.action_space().player.unwrap().0, 1);
+            choose_mode(&mut s, 0);
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 1).len(), before + usize::from(!pay));
+    }
+}
+
+/// Each upkeep adds an age counter and asks {1} per counter: paid once, then
+/// declined, which sacrifices it.
+#[test]
+fn mystic_remora_cumulative_upkeep_grows_until_it_is_sacrificed() {
+    let mut s = five_color_setup(&["Mystic Remora"]);
+    let remora = s.force_permanent_on_battlefield(0, "Mystic Remora");
+    force_lands(&mut s, 0, "Island", 2);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert_eq!(counters_of(&s, remora, CounterKind::Age), 1);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[remora].is_some());
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert_eq!(counters_of(&s, remora, CounterKind::Age), 2);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[remora].is_none());
+}
+
+/// Orcish Lumberjack taps and sacrifices a Forest for three mana in any mix
+/// of {R} and {G}: all four mixes are offered, the Forest is gone, and
+/// summoning sickness stops the tap.
+#[test]
+fn orcish_lumberjack_offers_every_red_green_combination() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::tap_for_mana,
+    };
+    const RED: usize = 3;
+    const GREEN: usize = 4;
+    let setup = |sick: bool| {
+        let mut s = five_color_setup(&["Orcish Lumberjack", "Forest"]);
+        let lumberjack = s.force_permanent_on_battlefield(0, "Orcish Lumberjack");
+        if !sick {
+            clear_summoning_sickness(&mut s, lumberjack);
+        }
+        s.force_permanent_on_battlefield(0, "Forest");
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, lumberjack)
+    };
+
+    let (s, sick) = setup(true);
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a,
+        Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
+            if *permanent == sick
+    )));
+
+    let mut mixes = Vec::new();
+    for mode in 0..4 {
+        let (mut s, lumberjack) = setup(false);
+        tap_for_mana(&mut s, lumberjack);
+        s.step_action(0);
+        assert_eq!(s.action_space().actions.len(), 4);
+        choose_mode(&mut s, mode);
+        let pool = &s.game().state.players[0].mana_pool.mana;
+        mixes.push((pool[RED], pool[GREEN]));
+        assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+    }
+    mixes.sort();
+    assert_eq!(mixes, [(0, 3), (1, 2), (2, 1), (3, 0)]);
+}
+
+/// Orcish Lumberjack's three mana plus the sacrificed Forest's own {G} pay a
+/// four-mana cost: the Forest taps for mana before it is sacrificed.
+#[test]
+fn orcish_lumberjack_and_its_forest_pay_for_a_four_mana_spell() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, move_to_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Orcish Lumberjack", "Forest", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let lumberjack = s.force_permanent_on_battlefield(0, "Orcish Lumberjack");
+    clear_summoning_sickness(&mut s, lumberjack);
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    cast_card(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+}
+
+#[test]
+fn cr_208_2a_lost_order_counts_zero_outside_the_battlefield() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{now, observed, permanent_of},
+        play::{cast_card, choose_mode, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{game_object::PlayerId, permanent::ValueChoice, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Lost Order of Jarkeld", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let order = move_to_hand(&mut s, "Lost Order of Jarkeld");
+    assert_eq!(s.game().object_pt(order), (1, 1));
+    cast_card(&mut s, order);
+    spend_colorless(&mut s);
+    assert_eq!(s.game().object_pt(now(&s, order)), (1, 1));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().actions.len(), 1);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+
+    let id = permanent_of(&s, order).unwrap();
+    assert_eq!(
+        observed(&s, id).chosen,
+        Some(ValueChoice::Opponent(PlayerId(1)))
+    );
+    assert_eq!(s.game().object_pt(now(&s, order)), (3, 3));
+    let giant = crate::support::inspect::card_of(&s, giant);
+    s.game_mut().move_object(giant, ZoneType::Graveyard);
+    assert_eq!(s.game().object_pt(now(&s, order)), (2, 2));
+    let object = now(&s, order);
+    let departed = s.game_mut().move_object(object, ZoneType::Graveyard);
+    assert_eq!(s.game().object_pt(departed), (1, 1));
+}
+
+/// Draw three, then put two cards from hand on top in the chosen order.
+#[test]
+fn brainstorm_draws_three_then_puts_two_back_in_chosen_order() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{hand, library, now},
+        play::{resolve_top, select_card},
+    };
+    let mut s = five_color_setup(&["Brainstorm"]);
+    force_lands(&mut s, 0, "Island", 1);
+    pin_top(&mut s, &["Plains", "Island", "Mountain"]);
+    cast(&mut s, "Brainstorm");
+    resolve_top(&mut s);
+    let cards = hand(&s, 0);
+    assert_eq!(cards.len(), 3);
+    for (first, second) in [(cards[0], cards[1]), (cards[1], cards[0])] {
+        let mut branch = s.clone();
+        select_card(&mut branch, first);
+        select_card(&mut branch, second);
+        settle(&mut branch);
+        let deck = library(&branch, 0);
+        assert_eq!(
+            &deck[deck.len() - 2..],
+            &[now(&branch, first), now(&branch, second)]
+        );
+        assert_eq!(hand(&branch, 0), [cards[2]]);
+    }
+}
+
+/// Urza's Bauble (CR 402.3): looking at one random card of the opponent's
+/// hand teaches exactly that definition and nothing about the looker's own
+/// hand; the draw waits for the next upkeep.
+#[test]
+fn urzas_bauble_looks_at_one_random_card_and_draws_at_the_next_upkeep() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::activate_first;
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Urza's Bauble", "Gray Ogre", "Wall of Stone"]);
+    let bauble = s.force_permanent_on_battlefield(0, "Urza's Bauble");
+    s.advance_to_active_step(0, StepKind::Main);
+    let before = hand(&s, 0).len();
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Wall of Stone");
+    activate_first(&mut s, bauble);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    s.pass_priority();
+    settle(&mut s);
+    let known: u32 = s.game().state.players[1].known_hand.values().sum();
+    assert_eq!(known, 1);
+    assert!(s.game().state.players[0].known_hand.is_empty());
+    assert_eq!(hand(&s, 0).len(), before, "no draw yet");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "drawn at the next upkeep");
+}
+
+/// Looking at a random card of your own hand reveals nothing to anyone, and an
+/// empty target hand still schedules the draw (CR 701.20, 608.2c).
+#[test]
+fn urzas_bauble_leaks_nothing_for_own_or_empty_hands_but_still_draws() {
+    use crate::support::play::activate_first;
+    use managym::state::game_object::{PlayerId, Target};
+
+    for target in [0, 1] {
+        let mut s = five_color_setup(&["Urza's Bauble", "Gray Ogre"]);
+        let bauble = s.force_permanent_on_battlefield(0, "Urza's Bauble");
+        s.advance_to_active_step(0, StepKind::Main);
+        let before = hand(&s, 0).len();
+        activate_first(&mut s, bauble);
+        assert!(s.choose_target(Target::Player(PlayerId(target))));
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert!(
+            s.game().state.players[0].known_hand.is_empty(),
+            "target {target}"
+        );
+        assert!(
+            s.game().state.players[1].known_hand.is_empty(),
+            "target {target}"
+        );
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "target {target}");
+    }
+}
+
+/// Fire Covenant: pay X life as an additional cost, then deal X damage
+/// divided among any number of target creatures.
+#[test]
+fn fire_covenant_pays_x_life_and_divides_x_damage() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Fire Covenant", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1BR");
+    cast(&mut s, "Fire Covenant");
+    choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+    choose_mode(&mut s, 2);
+    s.assert_life(0, 16);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Cast Fire Covenant for X = 4 at two Ogres, assigning `first` to the first.
+fn fire_covenant_dividing(
+    first: usize,
+) -> (
+    crate::support::game::Scenario,
+    [managym::state::game_object::PermanentId; 2],
+) {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, choose_mode},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Fire Covenant", "Gray Ogre"]);
+    let ogres = [
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ];
+    s.set_player_mana_pool(0, "1BR");
+    cast(&mut s, "Fire Covenant");
+    choose_mode(&mut s, 4);
+    for ogre in ogres {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    let offered: Vec<usize> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            managym::agent::action::Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered, [1, 2, 3], "each target takes at least 1 of the 4");
+    choose_mode(&mut s, first);
+    (s, ogres)
+}
+
+/// The division is fixed as the spell is cast: when one target goes illegal
+/// the other keeps its assigned share and nothing is redistributed.
+#[test]
+fn fire_covenant_does_not_redistribute_damage_when_a_target_becomes_illegal() {
+    use crate::support::{game::move_card, inspect::card_of, play::settle};
+    use managym::state::zone::ZoneType;
+    let (mut s, ogres) = fire_covenant_dividing(1);
+    let gone = card_of(&s, ogres[1]);
+    move_card(&mut s, gone, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// With X = 0 the spell has no targets and no life is paid.
+#[test]
+fn fire_covenant_with_x_zero_takes_no_targets() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&["Fire Covenant", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1BR");
+    cast(&mut s, "Fire Covenant");
+    choose_mode(&mut s, 0);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}

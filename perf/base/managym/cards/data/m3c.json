@@ -1,0 +1,320 @@
+[
+  {
+    "key": "m3c.barrowgoyf",
+    "scryfall_id": "f979fc86-2c7e-49b3-965e-607a203cbfb1",
+    "name": "Barrowgoyf",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Lhurgoyf"],
+    "keywords": ["deathtouch", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "kind": "Combat",
+            "source": "This",
+            "to": {"Player": "AnyPlayer"}
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "MillCards", "count": "TriggeringAmount"},
+                {
+                  "effect": "SelectCards",
+                  "from": "CardsThisWay",
+                  "predicate": {"card_type": "Creature"},
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Property",
+                "of": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+                "property": "CardTypes",
+                "aggregate": "Distinct"
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": {
+                  "value": "Property",
+                  "of": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+                  "property": "CardTypes",
+                  "aggregate": "Distinct"
+                },
+                "right": 1
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Deathtouch, lifelink\nBarrowgoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.\nWhenever this creature deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand."
+  },
+  {
+    "key": "m3c.bloodbraid_challenger",
+    "scryfall_id": "4b39d43d-2a02-4edb-915a-6a7c002c945f",
+    "name": "Bloodbraid Challenger",
+    "mana_cost": "{3}{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Berserker"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [{"effect": "MayCast", "from": "Cascade", "cost": "WithoutPayingManaCost"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{3}{R}{G}"},
+          "additional_costs": [{"cost": "ExileFromGraveyard", "count": 3}]
+        }
+      }
+    ],
+    "text_box": "Cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)\nHaste\nEscape—{3}{R}{G}, Exile three other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
+  },
+  {
+    "key": "m3c.disa_the_restless",
+    "scryfall_id": "c976edeb-0fa1-4647-a16c-870d8a3c30c6",
+    "name": "Disa the Restless",
+    "mana_cost": "{2}{B}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 5,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "PutIntoGraveyard",
+            "whose": "You",
+            "predicate": {
+              "card_types_any": [
+                "Artifact",
+                "Battle",
+                "Creature",
+                "Enchantment",
+                "Land",
+                "Planeswalker"
+              ],
+              "subtype": "Lhurgoyf"
+            },
+            "except_from": "Battlefield"
+          },
+          "program": [{"effect": "Move", "what": "Triggering", "to": "Battlefield"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Batch"
+          },
+          "program": [{"effect": "CreateToken", "token": "token.tarmogoyf", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever a Lhurgoyf permanent card is put into your graveyard from anywhere other than the battlefield, put it onto the battlefield.\nWhenever one or more creatures you control deal combat damage to a player, create a Tarmogoyf token."
+  },
+  {
+    "key": "m3c.final_act",
+    "scryfall_id": "3ce94036-a20f-486a-a301-64928dcc0ac7",
+    "name": "Final Act",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Planeswalker"}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Battle"}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+              "to": "Exile"
+            }
+          ],
+          [{"effect": "RemoveAllCounters", "from": {"Players": "EachOpponent"}}]
+        ],
+        "min": 1,
+        "up_to": 5
+      }
+    },
+    "text_box": "Choose one or more —\n• Destroy all creatures.\n• Destroy all planeswalkers.\n• Destroy all battles.\n• Exile all graveyards.\n• Each opponent loses all counters."
+  },
+  {
+    "key": "m3c.pyrogoyf",
+    "scryfall_id": "f60be310-4461-4b84-95f0-b2095108bd79",
+    "name": "Pyrogoyf",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Lhurgoyf"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature", "subtype": "Lhurgoyf"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "Triggering", "property": "Power"},
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              },
+              "by": "Triggering"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Property",
+                "of": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+                "property": "CardTypes",
+                "aggregate": "Distinct"
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": {
+                  "value": "Property",
+                  "of": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+                  "property": "CardTypes",
+                  "aggregate": "Distinct"
+                },
+                "right": 1
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Pyrogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.\nWhenever this creature or another Lhurgoyf creature you control enters, that creature deals damage equal to its power to any target."
+  },
+  {
+    "key": "m3c.talon_gates_of_madara",
+    "scryfall_id": "c565f8fe-acf7-40dd-8100-8f692d1e232c",
+    "name": "Talon Gates of Madara",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [{"effect": "PhaseOut", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "zone": "Hand",
+        "mana_cost": "{4}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Battlefield"}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "When this land enters, up to one target creature phases out.\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\n{4}: Put this card from your hand onto the battlefield."
+  }
+]

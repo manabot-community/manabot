@@ -1,0 +1,247 @@
+[
+  {
+    "key": "eve.bloom_tender",
+    "scryfall_id": "d7cc2828-dfe7-410b-9735-10bb7211f0f5",
+    "name": "Bloom Tender",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddManaPerColor"}]
+      }
+    ],
+    "text_box": "Vivid — {T}: For each color among permanents you control, add one mana of that color."
+  },
+  {
+    "key": "eve.figure_of_destiny",
+    "scryfall_id": "0da69523-cece-425a-b08a-fb27fac29374",
+    "name": "Figure of Destiny",
+    "mana_cost": "{R/W}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{R/W}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetCreatureTypes": ["Kithkin", "Spirit"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 2, "toughness": 2}},
+            "duration": "Indefinite"
+          }
+        ]
+      },
+      {
+        "mana_cost": "{R/W}{R/W}{R/W}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Spirit"},
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetCreatureTypes": ["Kithkin", "Spirit", "Warrior"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{R/W}{R/W}{R/W}{R/W}{R/W}{R/W}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Warrior"},
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetCreatureTypes": ["Kithkin", "Spirit", "Warrior", "Avatar"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetBasePt": {"power": 8, "toughness": 8}},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"AddKeywords": ["flying", "first_strike"]},
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{R/W}: This creature becomes a Kithkin Spirit with base power and toughness 2/2.\n{R/W}{R/W}{R/W}: If this creature is a Spirit, it becomes a Kithkin Spirit Warrior with base power and toughness 4/4.\n{R/W}{R/W}{R/W}{R/W}{R/W}{R/W}: If this creature is a Warrior, it becomes a Kithkin Spirit Warrior Avatar with base power and toughness 8/8, flying, and first strike."
+  },
+  {
+    "key": "eve.flickerwisp",
+    "scryfall_id": "5bb3cb5c-8d66-4f5e-a9a9-917e6045f024",
+    "name": "Flickerwisp",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"]},
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [
+                    {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step."
+  },
+  {
+    "key": "eve.helix_pinnacle",
+    "scryfall_id": "9c1121df-b03e-4ad9-8c45-c3b4066e4a39",
+    "name": "Helix Pinnacle",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "keywords": ["shroud"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "This", "property": {"Counters": "tower"}},
+            "op": "Ge",
+            "right": 100
+          },
+          "program": ["WinGame"]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{X}",
+        "effects": [{"effect": "PutCounters", "on": "This", "kind": "tower", "amount": "X"}]
+      }
+    ],
+    "text_box": "Shroud (This enchantment can't be the target of spells or abilities.)\n{X}: Put X tower counters on this enchantment.\nAt the beginning of your upkeep, if there are 100 or more tower counters on this enchantment, you win the game."
+  },
+  {
+    "key": "eve.regal_force",
+    "scryfall_id": "674a694a-22b8-4fb8-b901-91d64564c0db",
+    "name": "Regal Force",
+    "mana_cost": "{4}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DrawCards",
+              "count": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "colors_any": ["Green"],
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, draw a card for each green creature you control."
+  },
+  {
+    "key": "eve.slippery_bogle",
+    "scryfall_id": "19714d6c-2bfa-4ee0-aa2f-5ccc196bc5d8",
+    "name": "Slippery Bogle",
+    "mana_cost": "{G/U}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["hexproof"],
+    "text_box": "Hexproof (This creature can't be the target of spells or abilities your opponents control.)"
+  },
+  {
+    "key": "eve.waves_of_aggression",
+    "scryfall_id": "83d52ba7-ffb3-4c24-85d8-8635ef1880d9",
+    "name": "Waves of Aggression",
+    "mana_cost": "{3}{R/W}{R/W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Untap",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature", "attacked_this_turn": true}
+        }
+      },
+      {"effect": "AdditionalCombatPhase", "followed_by_main": true}
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "terms": {"additional_costs": [{"cost": "DiscardMatching", "card_type": "Land"}]}
+      }
+    ],
+    "text_box": "Untap all creatures that attacked this turn. After this main phase, there is an additional combat phase followed by an additional main phase.\nRetrace (You may cast this card from your graveyard by discarding a land card in addition to paying its other costs.)"
+  }
+]

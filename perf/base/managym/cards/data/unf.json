@@ -1,0 +1,56 @@
+[
+  {
+    "key": "unf.saw_in_half",
+    "scryfall_id": "05e6a7bc-a35a-4e68-99a0-be264553b5de",
+    "name": "Saw in Half",
+    "mana_cost": "{2}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Objects", "of": "Moved", "in_zone": "Graveyard"},
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
+          {
+            "effect": "ForPlayer",
+            "player": "TargetController",
+            "effects": [
+              {
+                "effect": "CreateTokenCopy",
+                "count": 2,
+                "of": "Target",
+                "exceptions": [
+                  {
+                    "SetBasePt": {
+                      "power": {
+                        "value": "Arithmetic",
+                        "op": "DivUp",
+                        "left": {"value": "Property", "of": "Target", "property": "Power"},
+                        "right": 2
+                      },
+                      "toughness": {
+                        "value": "Arithmetic",
+                        "op": "DivUp",
+                        "left": {"value": "Property", "of": "Target", "property": "Toughness"},
+                        "right": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Destroy target creature. If that creature dies this way, its controller creates two tokens that are copies of that creature, except their power is half that creature's power and their toughness is half that creature's toughness. Round up each time."
+  }
+]

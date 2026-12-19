@@ -1,0 +1,1005 @@
+[
+  {
+    "key": "stx.academic_dispute",
+    "scryfall_id": "4620cc3b-e401-4096-b310-fed080806344",
+    "name": "Academic Dispute",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"Restriction": "BlocksEachCombat"},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "May",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["reach"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      "Learn"
+    ],
+    "text_box": "Target creature blocks this turn if able. You may have it gain reach until end of turn.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.arcane_subtraction",
+    "scryfall_id": "68cdb00c-ea86-4b72-8f62-570820edfa1b",
+    "name": "Arcane Subtraction",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": -4, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      "Learn"
+    ],
+    "text_box": "Target creature gets -4/-0 until end of turn.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.archmage_emeritus",
+    "scryfall_id": "761df6cd-0928-4167-8902-58fdb50181a0",
+    "name": "Archmage Emeritus",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "Casts",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              },
+              {
+                "when": "CopiesSpell",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              }
+            ]
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Magecraft — Whenever you cast or copy an instant or sorcery spell, draw a card."
+  },
+  {
+    "key": "stx.burrog_befuddler",
+    "scryfall_id": "6040c573-cd8c-4593-8ade-d9922482035c",
+    "name": "Burrog Befuddler",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "modification": {"ModifyPt": {"power": -1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, target creature an opponent controls gets -1/-0 until end of turn."
+  },
+  {
+    "key": "stx.campus_guide",
+    "scryfall_id": "87a9a8a2-de81-441b-b501-418311b677f7",
+    "notes": [
+      "\"then shuffle and put that card on top\": the shuffle precedes the placement, so the revealed card ends on top."
+    ],
+    "name": "Campus Guide",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for a basic land card, reveal it, then shuffle and put that card on top."
+  },
+  {
+    "key": "stx.codie_vociferous_codex",
+    "scryfall_id": "e7d7e96e-5d35-41dc-9a8a-2049e2e56350",
+    "name": "Codie, Vociferous Codex",
+    "mana_cost": "{3}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Book", "Construct"],
+    "power": 1,
+    "toughness": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{4}",
+        "effects": [
+          {"effect": "AddMana", "mana": "{W}{U}{B}{R}{G}"},
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "Casts", "who": "You"}},
+            "frequency": "Once",
+            "expiry": "ThisTurn",
+            "program": [
+              {
+                "effect": "ExileUntil",
+                "player": "You",
+                "until": {"Card": {"card_types_any": ["Instant", "Sorcery"]}},
+                "max_mana_value": {
+                  "value": "Arithmetic",
+                  "op": "Sub",
+                  "left": {"value": "Property", "of": "Triggering", "property": "ManaValue"},
+                  "right": 1
+                },
+                "effects": [
+                  {
+                    "effect": "GrantPlay",
+                    "what": "Selected",
+                    "until": "ThisTurn",
+                    "terms": {"cost": "WithoutPayingManaCost"}
+                  },
+                  {
+                    "effect": "Move",
+                    "library_end": "BottomRandom",
+                    "what": "Unselected",
+                    "to": "Library"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "modification": {
+          "CantCast": {
+            "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"]
+          }
+        }
+      }
+    ],
+    "text_box": "You can't cast permanent spells.\n{4}, {T}: Add {W}{U}{B}{R}{G}. When you next cast a spell this turn, exile cards from the top of your library until you exile an instant or sorcery card with lesser mana value. Until end of turn, you may cast that card without paying its mana cost. Put each other card exiled this way on the bottom of your library in a random order."
+  },
+  {
+    "key": "stx.crackle_with_power",
+    "scryfall_id": "de547f52-3798-4b3a-947d-24873251204b",
+    "name": "Crackle with Power",
+    "mana_cost": "{X}{X}{X}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "max": 1,
+          "max_x": true
+        },
+        "effects": [
+          {
+            "effect": "ForEachTarget",
+            "effects": [
+              {
+                "effect": "DealDamage",
+                "amount": {"value": "Arithmetic", "op": "Mul", "left": 5, "right": "X"},
+                "what": "Target"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Crackle with Power deals five times X damage to each of up to X targets."
+  },
+  {
+    "key": "stx.culling_ritual",
+    "scryfall_id": "8f6f91d3-cc07-4a42-99a0-5fb83b29cc25",
+    "name": "Culling Ritual",
+    "mana_cost": "{2}{B}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "none_of": [{"card_type": "Land"}],
+            "max_mana_value": 2
+          }
+        }
+      },
+      {
+        "effect": "AddManaCombination",
+        "amount": {"value": "Objects", "of": "Moved"},
+        "colors": ["Black", "Green"]
+      }
+    ],
+    "text_box": "Destroy each nonland permanent with mana value 2 or less. Add {B} or {G} for each permanent destroyed this way."
+  },
+  {
+    "key": "stx.deadly_brew",
+    "scryfall_id": "87d33e48-90fc-4aac-b09a-68050bc053b5",
+    "name": "Deadly Brew",
+    "mana_cost": "{B}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerChooses",
+        "from": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]}
+        },
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"},
+          {
+            "effect": "If",
+            "condition": "Moved",
+            "then": [
+              {
+                "effect": "SelectCards",
+                "from": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_types_any": [
+                      "Artifact",
+                      "Battle",
+                      "Creature",
+                      "Enchantment",
+                      "Land",
+                      "Planeswalker"
+                    ]
+                  },
+                  "except": "Moved"
+                },
+                "max": 1,
+                "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Each player sacrifices a creature or planeswalker of their choice. If you sacrificed a permanent this way, you may return another permanent card from your graveyard to your hand."
+  },
+  {
+    "key": "stx.divide_by_zero",
+    "scryfall_id": "1958d96e-ec44-48ab-80b1-5b01a24ac7b8",
+    "name": "Divide by Zero",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield", "Stack"], "min_mana_value": 1},
+        "to": "Hand"
+      },
+      "Learn"
+    ],
+    "text_box": "Return target spell or permanent with mana value 1 or greater to its owner's hand.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.elite_spellbinder",
+    "scryfall_id": "9d3a7998-ccac-45ad-a4e9-3a2cb057f63b",
+    "name": "Elite Spellbinder",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+                  "predicate": {"none_of": [{"card_type": "Land"}]},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Exile"},
+                    {
+                      "effect": "GrantPlay",
+                      "what": "Moved",
+                      "until": "WhileInZone",
+                      "terms": {"play_lands": true, "cost_increase": "{2}"},
+                      "to_owner": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, look at target opponent's hand. You may exile a nonland card from it. For as long as that card remains exiled, its owner may play it. A spell cast this way costs {2} more to cast."
+  },
+  {
+    "key": "stx.enthusiastic_study",
+    "scryfall_id": "543c64ff-2c51-4a63-a940-dc8645717c85",
+    "name": "Enthusiastic Study",
+    "mana_cost": "{2}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 3, "toughness": 1}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["trample"]},
+        "duration": "EndOfTurn"
+      },
+      "Learn"
+    ],
+    "text_box": "Target creature gets +3/+1 and gains trample until end of turn.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.expressive_iteration",
+    "scryfall_id": "31b770cc-09e7-4c0b-b2a4-462ab4f7200d",
+    "name": "Expressive Iteration",
+    "mana_cost": "{U}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 3},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          {
+            "effect": "SelectCards",
+            "from": "Unselected",
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "library_end": "Bottom", "what": "Selected", "to": "Library"},
+              {"effect": "Move", "what": "Unselected", "to": "Exile"},
+              {
+                "effect": "GrantPlay",
+                "what": "Moved",
+                "until": "ThisTurn",
+                "terms": {"play_lands": true}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of your library, and exile one of them. You may play the exiled card this turn."
+  },
+  {
+    "key": "stx.eyetwitch",
+    "scryfall_id": "1f4d1bb6-cb8f-4d01-9879-0b3a0585cbf4",
+    "name": "Eyetwitch",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Eye", "Bat"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {"Triggered": {"condition": {"when": "Dies", "subject": "This"}, "program": ["Learn"]}}
+    ],
+    "text_box": "Flying\nWhen this creature dies, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.field_trip",
+    "scryfall_id": "f235060a-eb49-4a73-bb5f-01228c3c4070",
+    "name": "Field Trip",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"supertype": "basic", "card_type": "Land", "subtype": "Forest"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      },
+      "Learn"
+    ],
+    "text_box": "Search your library for a basic Forest card, put that card onto the battlefield tapped, then shuffle.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.fracture",
+    "scryfall_id": "4033ffe6-3e81-440f-bde7-0cf267a54b36",
+    "name": "Fracture",
+    "mana_cost": "{W}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Enchantment", "Planeswalker"]
+        }
+      }
+    ],
+    "text_box": "Destroy target artifact, enchantment, or planeswalker."
+  },
+  {
+    "key": "stx.galazeth_prismari",
+    "scryfall_id": "06c9158c-064b-4d12-b860-d2c1450d1897",
+    "name": "Galazeth Prismari",
+    "mana_cost": "{2}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dragon"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Artifact"}}
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "mana_cost": "{0}",
+              "effects": [
+                {
+                  "effect": "AddOneColorManaValue",
+                  "amount": 1,
+                  "restriction": {"Only": [{"Spell": {"card_types_any": ["Instant", "Sorcery"]}}]}
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhen Galazeth Prismari enters, create a Treasure token.\nArtifacts you control have \"{T}: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell.\""
+  },
+  {
+    "key": "stx.gnarled_professor",
+    "scryfall_id": "a32338e8-1f6a-49b9-bd93-26578adab6b3",
+    "name": "Gnarled Professor",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Treefolk", "Druid"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["Learn"]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhen this creature enters, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.igneous_inspiration",
+    "scryfall_id": "5781ad7b-dc1b-4cc1-9e72-6e714b9ba1de",
+    "name": "Igneous Inspiration",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      },
+      "Learn"
+    ],
+    "text_box": "Igneous Inspiration deals 3 damage to any target.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.lorehold_command",
+    "scryfall_id": "e4f0885f-1049-4a19-853d-f4e6d4bec29e",
+    "name": "Lorehold Command",
+    "mana_cost": "{3}{W}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "CreateToken", "token": "token.spirit_3_2_rw", "count": 1}],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["haste", "indestructible"]},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "players": "AnyPlayer",
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [{"effect": "GainLife", "amount": 3}]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+              }
+            },
+            {"effect": "DrawCards", "count": 2}
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Create a 3/2 red and white Spirit creature token.\n• Creatures you control get +1/+0 and gain indestructible and haste until end of turn.\n• Lorehold Command deals 3 damage to any target. Target player gains 3 life.\n• Sacrifice a permanent, then draw two cards."
+  },
+  {
+    "key": "stx.magma_opus",
+    "scryfall_id": "27c914a3-2294-4feb-9450-c012cfd307a6",
+    "name": "Magma Opus",
+    "mana_cost": "{6}{U}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 4,
+          "division": 4
+        },
+        "effects": [{"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 2, "max": 2},
+        "effects": [{"effect": "Tap", "what": "Targets"}]
+      },
+      {"effect": "CreateToken", "token": "token.elemental_4_4_ur", "count": 1},
+      {"effect": "DrawCards", "count": 2}
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{U/R}{U/R}",
+        "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+      }
+    ],
+    "text_box": "Magma Opus deals 4 damage divided as you choose among any number of targets. Tap two target permanents. Create a 4/4 blue and red Elemental creature token. Draw two cards.\n{U/R}{U/R}, Discard this card: Create a Treasure token."
+  },
+  {
+    "key": "stx.mascot_exhibition",
+    "scryfall_id": "2047592c-739c-41dd-b3e8-31ae1c7688ab",
+    "name": "Mascot Exhibition",
+    "mana_cost": "{7}",
+    "types": ["Sorcery"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.inkling_2_1_wb_flying", "count": 1},
+      {"effect": "CreateToken", "token": "token.spirit_3_2_rw", "count": 1},
+      {"effect": "CreateToken", "token": "token.elemental_4_4_ur", "count": 1}
+    ],
+    "text_box": "Create a 2/1 white and black Inkling creature token with flying, a 3/2 red and white Spirit creature token, and a 4/4 blue and red Elemental creature token."
+  },
+  {
+    "key": "stx.poets_quill",
+    "scryfall_id": "e7006f43-0b10-4693-b06f-e7cf86ab4129",
+    "name": "Poet's Quill",
+    "mana_cost": "{1}{B}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["Learn"]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["lifelink"]}
+        ]
+      }
+    ],
+    "text_box": "When this Equipment enters, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)\nEquipped creature gets +1/+1 and has lifelink.\nEquip {1}{B}"
+  },
+  {
+    "key": "stx.pop_quiz",
+    "scryfall_id": "d16892d8-9d10-45de-ab79-0e645c4b5588",
+    "name": "Pop Quiz",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "DrawCards", "count": 1}, "Learn"],
+    "text_box": "Draw a card.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.professor_of_symbology",
+    "scryfall_id": "f427cf73-9f5e-4ef5-bc4f-29ffbfda9d57",
+    "name": "Professor of Symbology",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kor", "Cleric"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["Learn"]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.rise_of_extus",
+    "scryfall_id": "bbf97a71-485e-4d47-98de-bdf6f6dae0c2",
+    "name": "Rise of Extus",
+    "mana_cost": "{4}{W/B}{W/B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "card_types_any": ["Instant", "Sorcery"]},
+          "max": 1
+        },
+        "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+      },
+      "Learn"
+    ],
+    "text_box": "Exile target creature. Exile up to one target instant or sorcery card from a graveyard.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.sparring_regimen",
+    "scryfall_id": "ab7c80d3-3e0c-4510-9ed0-bb9fe39d838f",
+    "name": "Sparring Regimen",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["Learn"]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+                {"effect": "Untap", "what": "Target"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)\nWhenever you attack, put a +1/+1 counter on target attacking creature and untap it."
+  },
+  {
+    "key": "stx.strixhaven_stadium",
+    "scryfall_id": "421674ee-4b85-4942-b166-952598165826",
+    "notes": [
+      "The mana ability puts a point counter without using the stack and never ends the game on its own; only a combat damage trigger checks for ten (ruling 2021-04-16).",
+      "Each creature dealing combat damage triggers separately, so two creatures add or remove two counters."
+    ],
+    "name": "Strixhaven Stadium",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
+            "to": "You",
+            "per": "Object"
+          },
+          "program": [{"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "point"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "to": "Opponent",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "point", "amount": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "point"}},
+                "op": "Ge",
+                "right": 10
+              },
+              "then": [
+                {
+                  "effect": "RemoveCounters",
+                  "from": "This",
+                  "count": {"value": "Property", "of": "This", "property": {"Counters": "point"}},
+                  "chosen": "point"
+                },
+                {"effect": "ForPlayer", "player": "TriggeringPlayer", "effects": ["LoseGame"]}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "AddMana", "mana": "{C}"},
+          {"effect": "PutCounters", "on": "This", "kind": "point", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}. Put a point counter on this artifact.\nWhenever a creature deals combat damage to you, remove a point counter from this artifact.\nWhenever a creature you control deals combat damage to an opponent, put a point counter on this artifact. Then if it has ten or more point counters on it, remove them all and that player loses the game."
+  },
+  {
+    "key": "stx.teach_by_example",
+    "scryfall_id": "aa7fbb9b-50a8-4d18-a667-fe965468ca16",
+    "name": "Teach by Example",
+    "mana_cost": "{U/R}{U/R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {
+          "Whenever": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          }
+        },
+        "frequency": "Once",
+        "expiry": "ThisTurn",
+        "program": ["CopyTriggeringObject"]
+      }
+    ],
+    "text_box": "({U/R} can be paid with either {U} or {R}.)\nWhen you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy."
+  },
+  {
+    "key": "stx.waterfall_aerialist",
+    "scryfall_id": "7bc6966c-18d9-4675-9594-6f0b2d11c405",
+    "name": "Waterfall Aerialist",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Djinn", "Wizard"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Flying\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)"
+  },
+  {
+    "key": "stx.witherbloom_apprentice",
+    "scryfall_id": "7f80a11b-188b-464c-b00d-c9d1cfb8ddee",
+    "name": "Witherbloom Apprentice",
+    "mana_cost": "{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "Casts",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              },
+              {
+                "when": "CopiesSpell",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              }
+            ]
+          },
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Magecraft — Whenever you cast or copy an instant or sorcery spell, each opponent loses 1 life and you gain 1 life."
+  }
+]

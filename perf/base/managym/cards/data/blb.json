@@ -1,0 +1,1351 @@
+[
+  {
+    "key": "blb.bakersbane_duo",
+    "scryfall_id": "5309354f-1ff4-4fa9-9141-01ea2f7588ab",
+    "name": "Bakersbane Duo",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Raccoon"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"Expend": 4},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create a Food token.\nWhenever you expend 4, this creature gets +1/+1 until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)"
+  },
+  {
+    "key": "blb.bandits_talent",
+    "scryfall_id": "485dc8d8-9e44-4a0f-9ff6-fa448e232290",
+    "name": "Bandit's Talent",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Hand"},
+                  "predicate": {"none_of": [{"card_type": "Land"}]},
+                  "max": 1,
+                  "effects": [{"effect": "DiscardCards", "what": "Selected"}],
+                  "if_declined": [{"effect": "Discard", "count": 2}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{B}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{3}{B}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "Opponent"},
+                "intervening_if": {
+                  "if": "Compare",
+                  "left": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInHand"},
+                  "op": "Le",
+                  "right": 1
+                },
+                "program": [
+                  {
+                    "effect": "ForPlayer",
+                    "player": "TriggeringPlayer",
+                    "effects": [{"effect": "LoseLife", "player": "You", "amount": 2}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 3},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "Draw", "whose": "You"},
+                "program": [
+                  {
+                    "effect": "If",
+                    "condition": {
+                      "if": "Compare",
+                      "left": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInHand"},
+                      "op": "Le",
+                      "right": 1
+                    },
+                    "then": [{"effect": "DrawCards", "count": 1}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, each opponent discards two cards unless they discard a nonland card.\n{B}: Level 2\nAt the beginning of each opponent's upkeep, if that player has one or fewer cards in hand, they lose 2 life.\n{3}{B}: Level 3\nAt the beginning of your draw step, draw an additional card for each opponent who has one or fewer cards in hand."
+  },
+  {
+    "key": "blb.bark_knuckle_boxer",
+    "scryfall_id": "582637a9-6aa0-4824-bed7-d5fc91bda35e",
+    "name": "Bark-Knuckle Boxer",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Raccoon", "Berserker"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"Expend": 4},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["indestructible"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you expend 4, this creature gains indestructible until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)"
+  },
+  {
+    "key": "blb.cruelclaws_heist",
+    "scryfall_id": "cab4539a-0157-4cbe-b50f-6e2575df74e9",
+    "name": "Cruelclaw's Heist",
+    "mana_cost": "{B}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "If",
+        "condition": "GiftPromised",
+        "then": [
+          {
+            "effect": "ExileLinked",
+            "chooser": "Controller",
+            "zone": "Hand",
+            "predicate": {"none_of": [{"card_type": "Land"}]},
+            "until": "WhileInZone",
+            "terms": {"spending": "AnyType"},
+            "player": {"TargetClause": 0}
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "Reveal",
+            "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+          },
+          {
+            "effect": "SelectCards",
+            "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+            "predicate": {"none_of": [{"card_type": "Land"}]},
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nTarget opponent reveals their hand. You choose a nonland card from it. Exile that card. If the gift was promised, you may cast that card for as long as it remains exiled, and mana of any type can be spent to cast it."
+  },
+  {
+    "key": "blb.darkstar_augur",
+    "scryfall_id": "1c603751-1e2b-4c8e-a8d2-5c0876e7254f",
+    "name": "Darkstar Augur",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Bat", "Warlock"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "additional_costs": [{"Offspring": {"Mana": "{B}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "OffspringPaid",
+          "program": [
+            {
+              "effect": "CreateTokenCopy",
+              "of": "This",
+              "exceptions": [{"SetBasePt": {"power": 1, "toughness": 1}}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            "RevealLibraryTop",
+            {"effect": "Move", "what": "CardsThisWay", "to": "Hand"},
+            {
+              "effect": "LoseLife",
+              "player": "You",
+              "amount": {"value": "Property", "of": "Moved", "property": "ManaValue"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Offspring {B} (You may pay an additional {B} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nFlying\nAt the beginning of your upkeep, reveal the top card of your library and put that card into your hand. You lose life equal to its mana value."
+  },
+  {
+    "key": "blb.diresight",
+    "scryfall_id": "fada29c0-5293-40a4-b36d-d073ee99e650",
+    "name": "Diresight",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Surveil", "count": 2},
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "LoseLife", "player": "You", "amount": 2}
+    ],
+    "text_box": "Surveil 2, then draw two cards. You lose 2 life. (To surveil 2, look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
+    "key": "blb.dour_port_mage",
+    "scryfall_id": "6402133e-eed1-4a46-9667-8b7a310362c1",
+    "name": "Dour Port-Mage",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Wizard"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "LeavesTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            },
+            "except_to": "Graveyard",
+            "per": "Batch"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}{U}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever one or more other creatures you control leave the battlefield without dying, draw a card.\n{1}{U}, {T}: Return another target creature you control to its owner's hand."
+  },
+  {
+    "key": "blb.emberheart_challenger",
+    "scryfall_id": "0035082e-bb86-4f95-be48-ffc87fe5286d",
+    "name": "Emberheart Challenger",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Mouse", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": "This",
+            "by": "You",
+            "first_this_turn": true
+          },
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nValiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, exile the top card of your library. Until end of turn, you may play that card."
+  },
+  {
+    "key": "blb.feed_the_cycle",
+    "scryfall_id": "7e017ff8-2936-4a1b-bece-00004cfbad06",
+    "name": "Feed the Cycle",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"AnyOf": ["Forage", {"Mana": "{B}"}]}}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, forage or pay {B}. (To forage, exile three cards from your graveyard or sacrifice a Food.)\nDestroy target creature or planeswalker."
+  },
+  {
+    "key": "blb.fountainport",
+    "scryfall_id": "658cfcb7-81b7-48c6-9dd2-1663d06108cf",
+    "name": "Fountainport",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"token": true}}
+        ],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{3}",
+        "effects": [{"effect": "CreateToken", "token": "token.fish", "count": 1}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{4}",
+        "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{2}, {T}, Sacrifice a token: Draw a card.\n{3}, {T}, Pay 1 life: Create a 1/1 blue Fish creature token.\n{4}, {T}: Create a Treasure token."
+  },
+  {
+    "key": "blb.hired_claw",
+    "scryfall_id": "1ae41080-0d67-4719-adb2-49bf2a268b6c",
+    "name": "Hired Claw",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Mercenary"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Lizard"}}
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{R}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "EachOpponent", "count": "LifeLost"},
+            "op": "Gt",
+            "right": 0
+          },
+          "once_each_turn": true
+        },
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Whenever you attack with one or more Lizards, this creature deals 1 damage to target opponent.\n{1}{R}: Put a +1/+1 counter on this creature. Activate only if an opponent lost life this turn and only once each turn."
+  },
+  {
+    "key": "blb.hop_to_it",
+    "scryfall_id": "684614e3-5454-4e68-87da-a2027b6af6d7",
+    "name": "Hop to It",
+    "mana_cost": "{2}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.rabbit", "count": 3}],
+    "text_box": "Create three 1/1 white Rabbit creature tokens."
+  },
+  {
+    "key": "blb.hunters_talent",
+    "scryfall_id": "e9a31863-9649-4a4f-99e4-c93729938bd7",
+    "name": "Hunter's Talent",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+                  "what": {"ClauseTarget": 1},
+                  "by": {"ClauseTarget": 0}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{G}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{3}{G}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  },
+                  "per": "Batch",
+                  "attackers": "Any"
+                },
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "attacking": true,
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                        "duration": "EndOfTurn"
+                      },
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["trample"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 3},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+                "intervening_if": {
+                  "if": "Compare",
+                  "left": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "min_power": 4,
+                        "card_type": "Creature"
+                      }
+                    }
+                  },
+                  "op": "Ge",
+                  "right": 1
+                },
+                "program": [{"effect": "DrawCards", "count": 1}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, target creature you control deals damage equal to its power to target creature you don't control.\n{1}{G}: Level 2\nWhenever you attack, target attacking creature gets +1/+0 and gains trample until end of turn.\n{3}{G}: Level 3\nAt the beginning of your end step, if you control a creature with power 4 or greater, draw a card."
+  },
+  {
+    "key": "blb.into_the_flood_maw",
+    "scryfall_id": "50b9575a-53d9-4df7-b86c-cda021107d3f",
+    "name": "Into the Flood Maw",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "TappedFish"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "to": "Hand"
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "none_of": [{"card_type": "Land"}]
+              },
+              "to": "Hand"
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nReturn target creature an opponent controls to its owner's hand. If the gift was promised, instead return target nonland permanent an opponent controls to its owner's hand."
+  },
+  {
+    "key": "blb.keen_eyed_curator",
+    "scryfall_id": "004a67ce-60ef-4cc2-9f4d-f30e3029d80a",
+    "name": "Keen-Eyed Curator",
+    "mana_cost": "{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Raccoon", "Scout"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Graveyard"]},
+            "to": "Exile",
+            "linked": "WithSource"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": "CardTypesAmongExiledWithSource",
+          "op": "Ge",
+          "right": 4
+        },
+        "modifications": [{"ModifyPt": {"power": 4, "toughness": 4}}, {"AddKeywords": ["trample"]}]
+      }
+    ],
+    "text_box": "As long as there are four or more card types among cards exiled with this creature, it gets +4/+4 and has trample.\n{1}: Exile target card from a graveyard."
+  },
+  {
+    "key": "blb.lunar_convocation",
+    "scryfall_id": "a9ee50d4-c878-457b-964d-29c039ce9852",
+    "name": "Lunar Convocation",
+    "mana_cost": "{W}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+            "op": "Gt",
+            "right": 0
+          },
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {
+                "if": "Compare",
+                "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+                "op": "Gt",
+                "right": 0
+              },
+              {
+                "if": "Compare",
+                "left": {"value": "TurnHistory", "who": "You", "count": "LifeLost"},
+                "op": "Gt",
+                "right": 0
+              }
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.bat", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Life": 2}],
+        "mana_cost": "{1}{B}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "At the beginning of your end step, if you gained life this turn, each opponent loses 1 life.\nAt the beginning of your end step, if you gained and lost life this turn, create a 1/1 black Bat creature token with flying.\n{1}{B}, Pay 2 life: Draw a card."
+  },
+  {
+    "key": "blb.maha_its_feathers_night",
+    "scryfall_id": "cf3320ec-c4e8-405a-982d-e009c58c9e21",
+    "name": "Maha, Its Feathers Night",
+    "mana_cost": "{3}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Bird"],
+    "power": 6,
+    "toughness": 5,
+    "keywords": ["flying", "trample"],
+    "statics": [
+      {"Ward": "Discard"},
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "Opponent"},
+            "predicate": {"card_type": "Creature"}
+          }
+        },
+        "modifications": [{"SetBasePt": {"toughness": 1}}]
+      }
+    ],
+    "text_box": "Flying, trample\nWard—Discard a card.\nCreatures your opponents control have base toughness 1."
+  },
+  {
+    "key": "blb.manifold_mouse",
+    "scryfall_id": "db3832b5-e83f-4569-bd49-fb7b86fa2d47",
+    "name": "Manifold Mouse",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Mouse", "Soldier"],
+    "power": 1,
+    "toughness": 2,
+    "additional_costs": [{"Offspring": {"Mana": "{2}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "OffspringPaid",
+          "program": [
+            {
+              "effect": "CreateTokenCopy",
+              "of": "This",
+              "exceptions": [{"SetBasePt": {"power": 1, "toughness": 1}}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Mouse"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["double_strike"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["trample"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nAt the beginning of combat on your turn, target Mouse you control gains your choice of double strike or trample until end of turn."
+  },
+  {
+    "key": "blb.mockingbird",
+    "scryfall_id": "5ed827d1-a374-48b4-8b65-abec9044de85",
+    "name": "Mockingbird",
+    "mana_cost": "{X}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Bard"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {
+          "This": {
+            "zones": ["Battlefield"],
+            "source_relation": "ManaValueAtMostManaSpentToCast",
+            "card_type": "Creature"
+          }
+        },
+        "exceptions": [{"AddSubtypes": ["Bird"]}, {"AddKeywords": ["flying"]}]
+      }
+    ],
+    "text_box": "Flying\nYou may have this creature enter as a copy of any creature on the battlefield with mana value less than or equal to the amount of mana spent to cast this creature, except it's a Bird in addition to its other types and it has flying."
+  },
+  {
+    "key": "blb.pawpatch_recruit",
+    "scryfall_id": "7d4d88ba-0ee4-4f66-995b-2e50614f50ee",
+    "name": "Pawpatch Recruit",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Rabbit", "Warrior"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["trample"],
+    "additional_costs": [{"Offspring": {"Mana": "{2}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "OffspringPaid",
+          "program": [
+            {
+              "effect": "CreateTokenCopy",
+              "of": "This",
+              "exceptions": [{"SetBasePt": {"power": 1, "toughness": 1}}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "by": "Opponent"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "relation": "OtherThanTargeted"
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "AllTargets",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nTrample\nWhenever a creature you control becomes the target of a spell or ability an opponent controls, put a +1/+1 counter on target creature you control other than that creature."
+  },
+  {
+    "key": "blb.repel_calamity",
+    "scryfall_id": "d068192a-6270-4981-819d-4945fa4a2b83",
+    "name": "Repel Calamity",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [{"min_power": 4}, {"min_toughness": 4}],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Destroy target creature with power or toughness 4 or greater."
+  },
+  {
+    "key": "blb.savor",
+    "scryfall_id": "1397f689-dca1-4d35-864b-92c5606afb9a",
+    "name": "Savor",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "CreateToken", "token": "token.food", "count": 1}
+    ],
+    "text_box": "Target creature gets -2/-2 until end of turn. Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
+  },
+  {
+    "key": "blb.scavengers_talent",
+    "scryfall_id": "9a52b7fe-87ae-425b-85fd-b24e6e0395f1",
+    "name": "Scavenger's Talent",
+    "mana_cost": "{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "Dies",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"}
+                }
+              },
+              "per": "Batch"
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{B}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{2}{B}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Sacrificed",
+                  "subject": {"Matching": {"whose": {"controlled_by": "You"}}}
+                },
+                "program": [
+                  {
+                    "effect": "MillCards",
+                    "player": {"Target": {"players": "AnyPlayer"}},
+                    "count": 2
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 3},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+                "program": [
+                  {
+                    "effect": "May",
+                    "effects": [
+                      {
+                        "effect": "SelectCards",
+                        "from": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "source_relation": "Other",
+                            "none_of": [{"card_type": "Land"}]
+                          }
+                        },
+                        "min": 3,
+                        "max": 3,
+                        "effects": [
+                          {"effect": "Sacrifice", "what": "Selected"},
+                          {
+                            "effect": "SelectCards",
+                            "from": {"Zone": "Graveyard"},
+                            "predicate": {"card_type": "Creature"},
+                            "min": 1,
+                            "max": 1,
+                            "effects": [
+                              {
+                                "effect": "Move",
+                                "what": "Selected",
+                                "to": "Battlefield",
+                                "with_counters": [{"kind": "finality"}]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever one or more creatures you control die, create a Food token. This ability triggers only once each turn.\n{1}{B}: Level 2\nWhenever you sacrifice a permanent, target player mills two cards.\n{2}{B}: Level 3\nAt the beginning of your end step, you may sacrifice three other nonland permanents. If you do, return a creature card from your graveyard to the battlefield with a finality counter on it."
+  },
+  {
+    "key": "blb.stargaze",
+    "scryfall_id": "777fc599-8de7-44d2-8fdd-9bddf5948a0c",
+    "name": "Stargaze",
+    "mana_cost": "{X}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": {"value": "Arithmetic", "op": "Mul", "left": 2, "right": "X"}},
+        "min": 99,
+        "max": "X",
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+        ]
+      },
+      {"effect": "LoseLife", "player": "You", "amount": "X"}
+    ],
+    "text_box": "Look at twice X cards from the top of your library. Put X cards from among them into your hand and the rest into your graveyard. You lose X life."
+  },
+  {
+    "key": "blb.stormchasers_talent",
+    "scryfall_id": "a36e682d-b43d-4e08-bf5b-70d7e924dbe5",
+    "name": "Stormchaser's Talent",
+    "mana_cost": "{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.otter_1_1_ur_prowess", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"BecomesClassLevel": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": ["Instant", "Sorcery"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{U}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{5}{U}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 3},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Casts",
+                  "who": "You",
+                  "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+                },
+                "program": [
+                  {"effect": "CreateToken", "token": "token.otter_1_1_ur_prowess", "count": 1}
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, create a 1/1 blue and red Otter creature token with prowess.\n{3}{U}: Level 2\nWhen this Class becomes level 2, return target instant or sorcery card from your graveyard to your hand.\n{5}{U}: Level 3\nWhenever you cast an instant or sorcery spell, create a 1/1 blue and red Otter creature token with prowess."
+  },
+  {
+    "key": "blb.thought_stalker_warlock",
+    "scryfall_id": "42e80284-d489-493b-ae92-95b742d07cb3",
+    "name": "Thought-Stalker Warlock",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Warlock"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "TurnHistory", "who": {"TargetClause": 0}, "count": "LifeLost"},
+                "op": "Gt",
+                "right": 0
+              },
+              "then": [
+                {
+                  "effect": "RevealHandDiscardChosen",
+                  "player": {"TargetClause": 0},
+                  "predicate": {"none_of": [{"card_type": "Land"}]}
+                }
+              ],
+              "otherwise": [{"effect": "Discard", "who": {"TargetClause": 0}}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nWhen this creature enters, choose target opponent. If they lost life this turn, they reveal their hand, you choose a nonland card from it, and they discard that card. Otherwise, they discard a card."
+  },
+  {
+    "key": "blb.three_tree_mascot",
+    "scryfall_id": "aaced75b-6e07-457c-8ea2-f74d99710d15",
+    "name": "Three Tree Mascot",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Shapeshifter"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["changeling"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\n{1}: Add one mana of any color. Activate only once each turn."
+  },
+  {
+    "key": "blb.thundertrap_trainer",
+    "scryfall_id": "54ec3510-c168-4acc-aee8-65529d0f5ad7",
+    "name": "Thundertrap Trainer",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Otter", "Wizard"],
+    "power": 1,
+    "toughness": 2,
+    "additional_costs": [{"Offspring": {"Mana": "{4}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "OffspringPaid",
+          "program": [
+            {
+              "effect": "CreateTokenCopy",
+              "of": "This",
+              "exceptions": [{"SetBasePt": {"power": 1, "toughness": 1}}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 4},
+              "predicate": {"none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Offspring {4} (You may pay an additional {4} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nWhen this creature enters, look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "blb.valley_questcaller",
+    "scryfall_id": "ba629ca8-a368-4282-8a61-9bf6a5c217f0",
+    "name": "Valley Questcaller",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Rabbit", "Warrior"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtypes_any": ["Rabbit", "Bat", "Bird", "Mouse"]},
+                "another": true
+              }
+            },
+            "per": "Batch"
+          },
+          "program": [{"effect": "Scry", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtypes_any": ["Rabbit", "Bat", "Bird", "Mouse"]},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Whenever one or more other Rabbits, Bats, Birds, and/or Mice you control enter, scry 1.\nOther Rabbits, Bats, Birds, and Mice you control get +1/+1."
+  }
+]

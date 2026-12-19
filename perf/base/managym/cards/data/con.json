@@ -1,0 +1,227 @@
+[
+  {
+    "key": "con.knight_of_the_reliquary",
+    "scryfall_id": "ad8b8518-c09e-4cb7-95b2-08e4e370d89c",
+    "name": "Knight of the Reliquary",
+    "mana_cost": "{1}{W}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {
+            "cost": "Sacrifice",
+            "predicate": {"any_of": [{"subtype": "Forest"}, {"subtype": "Plains"}]}
+          }
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Land"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Land"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "This creature gets +1/+1 for each land card in your graveyard.\n{T}, Sacrifice a Forest or Plains: Search your library for a land card, put it onto the battlefield, then shuffle."
+  },
+  {
+    "key": "con.noble_hierarch",
+    "scryfall_id": "6adfe928-1305-444d-b709-1e714544daaf",
+    "name": "Noble Hierarch",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 0,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Object",
+            "attackers": "Alone"
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Exalted (Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.)\n{T}: Add {G}, {W}, or {U}."
+  },
+  {
+    "key": "con.path_to_exile",
+    "scryfall_id": "29b7a8b1-b98e-483a-87a4-73bd831c03d4",
+    "notes": ["Declining leaves the library unshuffled."],
+    "name": "Path to Exile",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Exile"
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [
+          {
+            "effect": "May",
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Library"},
+                "predicate": {"supertype": "basic", "card_type": "Land"},
+                "max": 1,
+                "effects": [
+                  {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                  "ShuffleLibrary"
+                ],
+                "if_declined": ["ShuffleLibrary"]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle."
+  },
+  {
+    "key": "con.progenitus",
+    "scryfall_id": "bcc764b0-3046-4bde-b424-c0f4e1a6169b",
+    "name": "Progenitus",
+    "mana_cost": "{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Hydra", "Avatar"],
+    "power": 10,
+    "toughness": 10,
+    "statics": [{"Protection": "Everything"}],
+    "replacement_effects": [
+      {"replace": "GraveyardInstead", "what": "This", "to": {"OwnerLibrary": {"reveal": true}}}
+    ],
+    "text_box": "Protection from everything\nIf Progenitus would be put into a graveyard from anywhere, reveal Progenitus and shuffle it into its owner's library instead."
+  },
+  {
+    "key": "con.rotting_rats",
+    "scryfall_id": "34dea310-8738-4fd9-b790-0361afe1e150",
+    "name": "Rotting Rats",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Rat"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Discard", "who": "EachPlayer"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{1}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"Replacement": "ExileInstead"},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, each player discards a card.\nUnearth {1}{B} ({1}{B}: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)"
+  }
+]

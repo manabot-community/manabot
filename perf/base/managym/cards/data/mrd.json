@@ -1,0 +1,389 @@
+[
+  {
+    "key": "mrd.aether_spellbomb",
+    "scryfall_id": "f3792e8b-4ad7-4e2d-994c-c4eaac0fa55f",
+    "name": "Aether Spellbomb",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{U}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "to": "Hand"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{U}, Sacrifice this artifact: Return target creature to its owner's hand.\n{1}, Sacrifice this artifact: Draw a card."
+  },
+  {
+    "key": "mrd.chrome_mox",
+    "scryfall_id": "6a058e68-70af-4a64-859c-c881e5578368",
+    "notes": [
+      "Imprint is optional. With nothing exiled, or only a colorless card, the mana ability adds nothing; it never adds {C} (rulings 2025-02-07).",
+      "A multicolored exiled card lets each activation add any one of its colors."
+    ],
+    "name": "Chrome Mox",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {"none_of": [{"card_type": "Artifact"}, {"card_type": "Land"}]},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddManaOfType", "of": "ColorsOfExiledWithSource"}]
+      }
+    ],
+    "text_box": "Imprint — When this artifact enters, you may exile a nonartifact, nonland card from your hand.\n{T}: Add one mana of any of the exiled card's colors."
+  },
+  {
+    "key": "mrd.fireshrieker",
+    "scryfall_id": "8da0fcc6-6209-4b8e-997d-ad3cc4ff0856",
+    "name": "Fireshrieker",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"AddKeywords": ["double_strike"]}]
+      }
+    ],
+    "text_box": "Equipped creature has double strike. (It deals both first-strike and regular combat damage.)\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "mrd.gilded_lotus",
+    "scryfall_id": "a1d5e4c8-dfd0-45bc-8000-ebfaccfefec3",
+    "name": "Gilded Lotus",
+    "mana_cost": "{5}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}{W}{W}"}],
+              [{"effect": "AddMana", "mana": "{U}{U}{U}"}],
+              [{"effect": "AddMana", "mana": "{B}{B}{B}"}],
+              [{"effect": "AddMana", "mana": "{R}{R}{R}"}],
+              [{"effect": "AddMana", "mana": "{G}{G}{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add three mana of any one color."
+  },
+  {
+    "key": "mrd.leonin_skyhunter",
+    "scryfall_id": "275a47e1-816c-44f9-bd05-b8b56410436f",
+    "name": "Leonin Skyhunter",
+    "mana_cost": "{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "text_box": "Flying"
+  },
+  {
+    "key": "mrd.myr_retriever",
+    "scryfall_id": "ee766f7b-4e9c-442d-bf53-31c204646449",
+    "name": "Myr Retriever",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Myr"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Artifact"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, return another target artifact card from your graveyard to your hand."
+  },
+  {
+    "key": "mrd.platinum_angel",
+    "scryfall_id": "59bb5aee-b334-4c24-875b-56751d4add02",
+    "name": "Platinum Angel",
+    "mana_cost": "{7}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Angel"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [{"static": "PlayerHas", "modification": "CantLoseAndOpponentsCantWin"}],
+    "text_box": "Flying\nYou can't lose the game and your opponents can't win the game."
+  },
+  {
+    "key": "mrd.pyrite_spellbomb",
+    "scryfall_id": "97b9bab9-12ee-4da5-9d53-d0b82d9279cd",
+    "name": "Pyrite Spellbomb",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{R}, Sacrifice this artifact: It deals 2 damage to any target.\n{1}, Sacrifice this artifact: Draw a card."
+  },
+  {
+    "key": "mrd.seething_song",
+    "scryfall_id": "9213d580-7953-455f-abbe-99d3db2705cf",
+    "name": "Seething Song",
+    "mana_cost": "{2}{R}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "AddMana", "mana": "{R}{R}{R}{R}{R}"}],
+    "text_box": "Add {R}{R}{R}{R}{R}."
+  },
+  {
+    "key": "mrd.solemn_simulacrum",
+    "scryfall_id": "00f9955f-a522-47bf-b064-92dd21a76b18",
+    "name": "Solemn Simulacrum",
+    "mana_cost": "{4}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "May", "effects": [{"effect": "DrawCards", "count": 1}]}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.\nWhen this creature dies, you may draw a card."
+  },
+  {
+    "key": "mrd.talisman_of_dominance",
+    "scryfall_id": "991037a2-fea2-49f5-8ace-ebbf9f678cff",
+    "name": "Talisman of Dominance",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {U} or {B}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mrd.talisman_of_progress",
+    "scryfall_id": "41ff849e-2439-4690-8aa4-769039b6da4c",
+    "name": "Talisman of Progress",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {W} or {U}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mrd.thirst_for_knowledge",
+    "scryfall_id": "0ff1f608-203e-4413-8753-37fc49731c87",
+    "name": "Thirst for Knowledge",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 3},
+      {
+        "effect": "OptionalPayment",
+        "cost": {"cost": "DiscardMatching", "card_type": "Artifact"},
+        "if_declined": [{"effect": "Discard", "count": 2}]
+      }
+    ],
+    "text_box": "Draw three cards. Then discard two cards unless you discard an artifact card."
+  },
+  {
+    "key": "mrd.thoughtcast",
+    "scryfall_id": "efb965a7-877a-4302-b507-25b0a9e32d9b",
+    "name": "Thoughtcast",
+    "mana_cost": "{4}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 2}],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nDraw two cards."
+  },
+  {
+    "key": "mrd.viridian_joiner",
+    "scryfall_id": "b50679df-bf82-4bb2-9fe3-8ebd7a9decde",
+    "name": "Viridian Joiner",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{G}",
+            "amount": {"value": "Property", "of": "This", "property": "Power"}
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add an amount of {G} equal to this creature's power."
+  }
+]

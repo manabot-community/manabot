@@ -1,0 +1,141 @@
+[
+  {
+    "key": "c13.angel_of_finality",
+    "scryfall_id": "bd3c34c9-2072-4ebb-93ef-34173015bfb8",
+    "name": "Angel of Finality",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "ZoneOf",
+                "player": {"Target": {"players": "AnyPlayer"}},
+                "zone": "Graveyard"
+              },
+              "to": "Exile"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, exile target player's graveyard."
+  },
+  {
+    "key": "c13.ophiomancer",
+    "scryfall_id": "66d80dd1-b944-4cb2-8578-b4dbcabbbc1e",
+    "name": "Ophiomancer",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Shaman"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Snake"
+                }
+              }
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.snake_1_1_b_deathtouch", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of each upkeep, if you control no Snakes, create a 1/1 black Snake creature token with deathtouch."
+  },
+  {
+    "key": "c13.primal_vigor",
+    "scryfall_id": "dafea0d1-6986-46b3-affc-1337ef564947",
+    "name": "Primal Vigor",
+    "mana_cost": "{4}{G}",
+    "types": ["Enchantment"],
+    "replacement_effects": [
+      {"replace": "MultiplyTokens", "controlled_by": "AnyPlayer", "multiplier": 2},
+      {
+        "replace": "ModifyCounters",
+        "controlled_by": "AnyPlayer",
+        "kind": "plus_one_plus_one",
+        "predicate": {"card_type": "Creature"},
+        "multiplier": 2
+      }
+    ],
+    "text_box": "If one or more tokens would be created, twice that many of those tokens are created instead.\nIf one or more +1/+1 counters would be put on a creature, twice that many +1/+1 counters are put on that creature instead."
+  },
+  {
+    "key": "c13.toxic_deluge",
+    "scryfall_id": "564caf57-4ba5-4993-a35e-945699c94eb7",
+    "name": "Toxic Deluge",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"LifeValue": "X"}}],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+        },
+        "modification": {
+          "ModifyPt": {
+            "power": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"},
+            "toughness": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"}
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, pay X life.\nAll creatures get -X/-X until end of turn."
+  },
+  {
+    "key": "c13.true_name_nemesis",
+    "scryfall_id": "e8c81cf6-e204-4fea-aaa1-4277366b31c7",
+    "name": "True-Name Nemesis",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Rogue"],
+    "power": 3,
+    "toughness": 1,
+    "statics": [{"Protection": "ChosenPlayer"}],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Player"}],
+    "text_box": "As this creature enters, choose a player.\nThis creature has protection from the chosen player."
+  },
+  {
+    "key": "c13.unexpectedly_absent",
+    "scryfall_id": "6dff437b-ef68-48f7-afd3-3b72d3c56187",
+    "name": "Unexpectedly Absent",
+    "mana_cost": "{X}{W}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "library_depth": "X",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "to": "Library"
+      }
+    ],
+    "text_box": "Put target nonland permanent into its owner's library just beneath the top X cards of that library."
+  }
+]

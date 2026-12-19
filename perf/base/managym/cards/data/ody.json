@@ -1,0 +1,258 @@
+[
+  {
+    "key": "ody.crystal_quarry",
+    "scryfall_id": "1012124a-5401-4bd1-a163-4633d934938f",
+    "name": "Crystal Quarry",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{5}",
+        "effects": [{"effect": "AddMana", "mana": "{W}{U}{B}{R}{G}"}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{5}, {T}: Add {W}{U}{B}{R}{G}."
+  },
+  {
+    "key": "ody.deserted_temple",
+    "scryfall_id": "d1fa74b2-f9bd-4617-8b65-878781f3a2fd",
+    "name": "Deserted Temple",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Untap",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"}
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}, {T}: Untap target land."
+  },
+  {
+    "key": "ody.entomb",
+    "scryfall_id": "f60a2091-fb97-4f04-911b-fce9b6351044",
+    "name": "Entomb",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a card, put that card into your graveyard, then shuffle."
+  },
+  {
+    "key": "ody.petrified_field",
+    "scryfall_id": "eaeaf9f2-d196-4607-a704-06f2315d8cc5",
+    "name": "Petrified Field",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "card_type": "Land"
+            },
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Return target land card from your graveyard to your hand."
+  },
+  {
+    "key": "ody.recoup",
+    "scryfall_id": "431145f8-64e9-4e7d-998a-21fe55f49e01",
+    "name": "Recoup",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "GrantPlay",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Sorcery"
+        },
+        "until": "ThisTurn",
+        "terms": {"face": "FrontOnly", "cost": "OwnManaCost", "leave_stack": "Exile"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{3}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Target sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (Mana cost includes color.)\nFlashback {3}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "ody.seize_the_day",
+    "scryfall_id": "98d03ec3-2279-4266-a3bd-4cebdcb04d70",
+    "name": "Seize the Day",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Untap",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {"effect": "AdditionalCombatPhase", "followed_by_main": true}
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{2}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Untap target creature. After this main phase, there is an additional combat phase followed by an additional main phase.\nFlashback {2}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "ody.standstill",
+    "scryfall_id": "3ede3f6f-e642-4fe4-aa37-0f01cdf4d149",
+    "name": "Standstill",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts"},
+          "program": [
+            {"effect": "Sacrifice", "what": "This"},
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [{"effect": "DrawCards", "who": "TriggeringPlayersOpponents", "count": 3}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When a player casts a spell, sacrifice this enchantment. If you do, each of that player's opponents draws three cards."
+  },
+  {
+    "key": "ody.syncopate",
+    "scryfall_id": "b7850794-4c85-4844-a461-650cd4eaec93",
+    "name": "Syncopate",
+    "mana_cost": "{X}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{X}"},
+        "exile_if": {}
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard."
+  },
+  {
+    "key": "ody.tarnished_citadel",
+    "scryfall_id": "30375d24-ccfe-47a2-babd-1bda0a6298fe",
+    "name": "Tarnished Citadel",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 3, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add one mana of any color. This land deals 3 damage to you."
+  },
+  {
+    "key": "ody.traumatize",
+    "scryfall_id": "4cad8762-ff91-4971-84be-f643c7795679",
+    "name": "Traumatize",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "MillCards",
+        "player": {"Target": {"players": "AnyPlayer"}},
+        "count": {
+          "value": "Arithmetic",
+          "op": "DivDown",
+          "left": {"value": "Player", "who": "Target", "quantity": "CardsInLibrary"},
+          "right": 2
+        }
+      }
+    ],
+    "text_box": "Target player mills half their library, rounded down."
+  },
+  {
+    "key": "ody.upheaval",
+    "scryfall_id": "9e201229-34a6-48c8-a07c-d8aefcf5f8a7",
+    "name": "Upheaval",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"]}},
+        "to": "Hand"
+      }
+    ],
+    "text_box": "Return all permanents to their owners' hands."
+  },
+  {
+    "key": "ody.zombify",
+    "scryfall_id": "513a2a6f-9ae6-42cb-b75f-6b45fc35f36e",
+    "name": "Zombify",
+    "mana_cost": "{3}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "to": "Battlefield"
+      }
+    ],
+    "text_box": "Return target creature card from your graveyard to the battlefield."
+  }
+]

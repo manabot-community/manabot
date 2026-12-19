@@ -1,0 +1,221 @@
+[
+  {
+    "key": "hou.abrade",
+    "scryfall_id": "84319dfb-eaf7-4b98-8c4f-30f5e779591b",
+    "name": "Abrade",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Artifact"]
+              }
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Abrade deals 3 damage to target creature.\n• Destroy target artifact."
+  },
+  {
+    "key": "hou.consign_oblivion",
+    "scryfall_id": "1c1ead90-10d8-4217-80e4-6f40320c5569",
+    "name": "Consign // Oblivion",
+    "types": ["Instant", "Sorcery"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Consign",
+          "mana_cost": "{1}{U}",
+          "types": ["Instant"],
+          "spell_effects": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "none_of": [{"card_type": "Land"}]
+              },
+              "to": "Hand"
+            }
+          ],
+          "text_box": "Return target nonland permanent to its owner's hand."
+        },
+        "right": {
+          "name": "Oblivion",
+          "mana_cost": "{4}{B}",
+          "types": ["Sorcery"],
+          "keywords": ["aftermath"],
+          "spell_effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "Discard", "who": "Target", "count": 2}]
+            }
+          ],
+          "statics": [
+            {
+              "static": "PlayPermission",
+              "from": {"ThisCard": "Graveyard"},
+              "who": "You",
+              "keyword": "Aftermath",
+              "terms": {"predicate": {"keyword": "aftermath"}, "leave_stack": "Exile"}
+            }
+          ],
+          "text_box": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\nTarget opponent discards two cards."
+        }
+      }
+    }
+  },
+  {
+    "key": "hou.crash_through",
+    "scryfall_id": "4bdaba76-b98d-4699-9a5f-e59285b09552",
+    "name": "Crash Through",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["trample"]},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Creatures you control gain trample until end of turn. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)\nDraw a card."
+  },
+  {
+    "key": "hou.endless_sands",
+    "scryfall_id": "9ebd3e0a-30cc-4bc1-b9fa-6d65db9a6f5b",
+    "name": "Endless Sands",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            },
+            "to": "Exile",
+            "linked": "WithSource"
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{4}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Matching",
+              "of": "ExiledWithSource",
+              "predicate": {"card_type": "Creature"}
+            },
+            "to": "Battlefield",
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{2}, {T}: Exile target creature you control.\n{4}, {T}, Sacrifice this land: Return each creature card exiled with this land to the battlefield under its owner's control."
+  },
+  {
+    "key": "hou.firebrand_archer",
+    "scryfall_id": "6ddc6b73-298b-4afa-990a-63706e77dd9f",
+    "name": "Firebrand Archer",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Archer"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent."
+  },
+  {
+    "key": "hou.ramunap_excavator",
+    "scryfall_id": "90a54d18-8403-441d-a115-ee462fabdabb",
+    "name": "Ramunap Excavator",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Snake", "Cleric"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+      }
+    ],
+    "text_box": "You may play lands from your graveyard."
+  },
+  {
+    "key": "hou.scavenger_grounds",
+    "scryfall_id": "6cd91eeb-7abf-4538-91dc-47c736dfc237",
+    "name": "Scavenger Grounds",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"subtype": "Desert"}}
+        ],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+            "to": "Exile"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{2}, {T}, Sacrifice a Desert: Exile all graveyards."
+  }
+]

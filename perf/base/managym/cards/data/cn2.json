@@ -1,0 +1,116 @@
+[
+  {
+    "key": "cn2.leovold_emissary_of_trest",
+    "scryfall_id": "49bb0ad3-1082-41f1-82a4-52a4006cc9b6",
+    "name": "Leovold, Emissary of Trest",
+    "mana_cost": "{U}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Advisor"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": {"Matching": {"whose": {"controlled_by": "You"}}},
+            "by": "Opponent",
+            "players": "You"
+          },
+          "program": [{"effect": "May", "effects": [{"effect": "DrawCards", "count": 1}]}]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "PlayerHas", "who": "Opponent", "modification": {"CantDrawMoreThan": 1}}
+    ],
+    "text_box": "Each opponent can't draw more than one card each turn.\nWhenever you or a permanent you control becomes the target of a spell or ability an opponent controls, you may draw a card."
+  },
+  {
+    "key": "cn2.palace_jailer",
+    "scryfall_id": "78cef262-c753-4658-b3ec-fec8db47f944",
+    "name": "Palace Jailer",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "BecomeMonarch"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Exile",
+                  "linked": "UntilOpponentBecomesMonarch"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you become the monarch.\nWhen this creature enters, exile target creature an opponent controls until an opponent becomes the monarch."
+  },
+  {
+    "key": "cn2.subterranean_tremors",
+    "scryfall_id": "1b9510b8-6601-4116-8713-ff7649c000eb",
+    "name": "Subterranean Tremors",
+    "mana_cost": "{X}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": "X",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "none_of": [{"keyword": "flying"}],
+            "card_type": "Creature"
+          }
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {"if": "Compare", "left": "X", "op": "Ge", "right": 4},
+        "then": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Artifact"}
+            }
+          }
+        ]
+      },
+      {
+        "effect": "If",
+        "condition": {"if": "Compare", "left": "X", "op": "Ge", "right": 8},
+        "then": [{"effect": "CreateToken", "token": "token.lizard_8_8_r", "count": 1}]
+      }
+    ],
+    "text_box": "Subterranean Tremors deals X damage to each creature without flying. If X is 4 or more, destroy all artifacts. If X is 8 or more, create an 8/8 red Lizard creature token."
+  }
+]

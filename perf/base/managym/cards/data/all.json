@@ -1,0 +1,83 @@
+[
+  {
+    "key": "all.false_demise",
+    "scryfall_id": "69773e2b-bfee-449d-b8e8-5646442f5487",
+    "name": "False Demise",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "Attached"},
+          "program": [{"effect": "Move", "what": "Triggering", "to": "Battlefield"}]
+        }
+      }
+    ],
+    "text_box": "Enchant creature\nWhen enchanted creature dies, return that card to the battlefield under your control."
+  },
+  {
+    "key": "all.force_of_will",
+    "scryfall_id": "9a879b60-4381-447d-8a5a-8e0b6a1d49ca",
+    "name": "Force of Will",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {"Pay": {"cost": {"All": [{"Life": 1}, {"cost": "ExileFromHand", "colors_any": ["Blue"]}]}}}
+    ],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+    "text_box": "You may pay 1 life and exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target spell."
+  },
+  {
+    "key": "all.lake_of_the_dead",
+    "scryfall_id": "aee806ce-effa-4244-9659-43246e944d80",
+    "name": "Lake of the Dead",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"subtype": "Swamp"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{B}{B}{B}{B}"}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{B}"}],
+    "replacement_effects": [
+      {
+        "replace": "EnterOrZone",
+        "cost": {"cost": "Sacrifice", "predicate": {"subtype": "Swamp"}},
+        "otherwise": "Graveyard"
+      }
+    ],
+    "text_box": "If this land would enter, sacrifice a Swamp instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.\n{T}: Add {B}.\n{T}, Sacrifice a Swamp: Add {B}{B}{B}{B}."
+  },
+  {
+    "key": "all.pyrokinesis",
+    "scryfall_id": "db2a5e85-6cbc-43c1-9362-4056ad017ef0",
+    "name": "Pyrokinesis",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Instant"],
+    "alternative_costs": [{"Pay": {"cost": {"cost": "ExileFromHand", "colors_any": ["Red"]}}}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "max": 2147483647,
+          "division": 4
+        },
+        "effects": [{"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"}]
+      }
+    ],
+    "text_box": "You may exile a red card from your hand rather than pay this spell's mana cost.\nPyrokinesis deals 4 damage divided as you choose among any number of target creatures."
+  }
+]

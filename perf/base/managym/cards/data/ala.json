@@ -1,0 +1,124 @@
+[
+  {
+    "key": "ala.ad_nauseam",
+    "scryfall_id": "0a4ce4a1-65e3-4b40-be35-8fc55a968ec8",
+    "name": "Ad Nauseam",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "RepeatWhile",
+        "effects": [
+          "RevealLibraryTop",
+          {"effect": "Move", "what": "CardsThisWay", "to": "Hand"},
+          {
+            "effect": "LoseLife",
+            "player": "You",
+            "amount": {"value": "Property", "of": "Moved", "property": "ManaValue"}
+          }
+        ],
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+          "op": "Ge",
+          "right": 1
+        },
+        "optional": true
+      }
+    ],
+    "text_box": "Reveal the top card of your library and put that card into your hand. You lose life equal to its mana value. You may repeat this process any number of times."
+  },
+  {
+    "key": "ala.death_baron",
+    "scryfall_id": "4d59b5e5-fc16-4f1a-9f17-f42908473531",
+    "notes": [
+      "A Skeleton Zombie receives this bonus once. Baron itself qualifies only as a Skeleton."
+    ],
+    "name": "Death Baron",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Skeleton"}}
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["deathtouch"]}
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"none_of": [{"subtype": "Skeleton"}], "subtype": "Zombie"},
+            "another": true
+          }
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["deathtouch"]}
+        ]
+      }
+    ],
+    "text_box": "Skeletons you control and other Zombies you control get +1/+1 and have deathtouch. (Any amount of damage they deal to a creature is enough to destroy it.)"
+  },
+  {
+    "key": "ala.dragon_fodder",
+    "scryfall_id": "9eab4120-e7d8-4132-a304-30b88e3175e2",
+    "name": "Dragon Fodder",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.goblin_1_1_r", "count": 2}],
+    "text_box": "Create two 1/1 red Goblin creature tokens."
+  },
+  {
+    "key": "ala.tidehollow_sculler",
+    "scryfall_id": "1abecc77-07f2-43e4-8585-0a8199cdcf01",
+    "name": "Tidehollow Sculler",
+    "mana_cost": "{W}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Zombie"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "Reveal",
+              "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+            },
+            {
+              "effect": "SelectCards",
+              "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, target opponent reveals their hand and you choose a nonland card from it. Exile that card.\nWhen this creature leaves the battlefield, return the exiled card to its owner's hand."
+  }
+]

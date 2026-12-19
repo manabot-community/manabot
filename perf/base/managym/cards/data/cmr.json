@@ -1,0 +1,254 @@
+[
+  {
+    "key": "cmr.akromas_will",
+    "scryfall_id": "c281997b-1566-4469-a14c-6645f81ab023",
+    "name": "Akroma's Will",
+    "mana_cost": "{3}{W}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["flying", "vigilance", "double_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["lifelink", "indestructible"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"GrantStatic": {"Protection": {"Color": "White"}}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"GrantStatic": {"Protection": {"Color": "Blue"}}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"GrantStatic": {"Protection": {"Color": "Black"}}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"GrantStatic": {"Protection": {"Color": "Red"}}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"GrantStatic": {"Protection": {"Color": "Green"}}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one. If you control a commander as you cast this spell, you may choose both instead.\n• Creatures you control gain flying, vigilance, and double strike until end of turn.\n• Creatures you control gain lifelink, indestructible, and protection from each color until end of turn."
+  },
+  {
+    "key": "cmr.hullbreacher",
+    "scryfall_id": "4df8aabc-7fcb-4b7b-980b-18f499e6c170",
+    "name": "Hullbreacher",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Pirate"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "replacement_effects": [
+      {
+        "replace": "DrawInstead",
+        "who": "Opponent",
+        "except_first_in_draw_step": true,
+        "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+      }
+    ],
+    "text_box": "Flash\nIf an opponent would draw a card except the first one they draw in each of their draw steps, instead you create a Treasure token."
+  },
+  {
+    "key": "cmr.jeskas_will",
+    "scryfall_id": "4e91d96d-cc69-439b-b876-a7d57039022c",
+    "name": "Jeska's Will",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "AddMana",
+                  "mana": "{R}",
+                  "amount": {"value": "Player", "who": "Target", "quantity": "CardsInHand"}
+                }
+              ]
+            }
+          ],
+          [
+            {"effect": "Move", "what": {"LibraryTop": 3}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one. If you control a commander as you cast this spell, you may choose both instead.\n• Add {R} for each card in target opponent's hand.\n• Exile the top three cards of your library. You may play them this turn."
+  },
+  {
+    "key": "cmr.opposition_agent",
+    "scryfall_id": "086f97e9-8b62-44f3-b467-149c2ac5ca78",
+    "name": "Opposition Agent",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "statics": [
+      {"static": "PlayerHas", "who": "Opponent", "modification": "ControlledWhileSearchingLibrary"},
+      {"static": "PlayerHas", "who": "Opponent", "modification": "SearchedCardsExiled"}
+    ],
+    "text_box": "Flash\nYou control your opponents while they're searching their libraries.\nWhile an opponent is searching their library, they exile each card they find. You may play those cards for as long as they remain exiled, and you may spend mana as though it were mana of any color to cast them."
+  },
+  {
+    "key": "cmr.sakashima_of_a_thousand_faces",
+    "scryfall_id": "714c3a1f-7b30-4ed8-8f38-6176758741fb",
+    "notes": ["Partner has no rules effect outside Commander and is not modeled."],
+    "name": "Sakashima of a Thousand Faces",
+    "mana_cost": "{3}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 3,
+    "toughness": 1,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "modifications": [{"StateBasedActionDoesntApply": "LegendRule"}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {
+          "This": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "exceptions": [
+          {
+            "GrantStatic": {
+              "static": "Continuous",
+              "scope": {"Matching": {"whose": {"controlled_by": "You"}}},
+              "modifications": [{"StateBasedActionDoesntApply": "LegendRule"}]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "You may have Sakashima enter as a copy of another creature you control, except it has Sakashima's other abilities.\nThe \"legend rule\" doesn't apply to permanents you control.\nPartner (You can have two commanders if both have partner.)"
+  },
+  {
+    "key": "cmr.volcanic_torrent",
+    "scryfall_id": "eb586da6-670d-4c50-9d9b-f320f1c288d7",
+    "name": "Volcanic Torrent",
+    "mana_cost": "{4}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "TurnHistory", "who": "You", "count": "SpellsCast"},
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_types_any": ["Creature", "Planeswalker"]
+          }
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [{"effect": "MayCast", "from": "Cascade", "cost": "WithoutPayingManaCost"}]
+        }
+      }
+    ],
+    "text_box": "Cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)\nVolcanic Torrent deals X damage to each creature and planeswalker your opponents control, where X is the number of spells you've cast this turn."
+  }
+]

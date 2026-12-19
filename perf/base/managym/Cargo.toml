@@ -1,0 +1,98 @@
+# Keep the target inline. Maturin prunes [lib] when the staged Python package
+# and Rust crate share a directory, even though it archives src/extension.rs.
+lib = { name = "managym", path = "src/extension.rs", crate-type = ["cdylib", "rlib"] }
+
+[package]
+name = "managym"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# This crate links the engine and its CardSets provider, managym_card_sets.
+# The engine library depends only on the rules types within this workspace.
+[workspace]
+members = ["src", "state", "state/derive", "cards", "tests/support"]
+default-members = [".", "src", "state", "cards"]
+
+[workspace.package]
+version = "0.4.1"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+strum = { version = "0.28", features = ["derive"] }
+pyo3 = { version = "0.22", features = ["extension-module"] }
+
+# Keep ordinary builds cacheable in short-lived worktrees. Both dev and test
+# keep file and line debugging, debug assertions and overflow checks. Test
+# inherits opt-level 1, which runs the debug suite about 3x faster.
+[profile.dev]
+opt-level = 1
+debug = 1
+incremental = false
+
+[profile.test]
+debug = 1
+incremental = false
+
+[features]
+default = ["mimalloc"]
+python = ["managym-engine/python", "dep:pyo3", "dep:serde", "dep:serde_json", "dep:sha2"]
+benchmark = ["fixtures", "managym-engine/benchmark"]
+fixtures = ["managym-engine/fixtures"]
+mimalloc = ["managym-engine/mimalloc"]
+
+[[bin]]
+name = "semantic_conformance"
+path = "src/bin/semantic_conformance.rs"
+
+[[example]]
+name = "pitfight"
+test = true
+
+[[example]]
+name = "bench_footprint"
+required-features = ["benchmark"]
+test = true
+
+[[example]]
+name = "bench_execution"
+required-features = ["benchmark"]
+
+[[example]]
+name = "bench_states"
+required-features = ["benchmark"]
+test = true
+
+[[example]]
+name = "bench_payment"
+required-features = ["benchmark"]
+
+[[example]]
+name = "bench_search"
+test = true
+
+[[example]]
+name = "bench_layers"
+required-features = ["benchmark"]
+test = true
+
+[dependencies]
+managym-cards = { path = "cards" }
+managym-engine = { path = "src", default-features = false }
+
+pyo3 = { workspace = true, optional = true }
+serde = { version = "1", features = ["derive", "rc"], optional = true }
+serde_json = { version = "1", optional = true }
+sha2 = { version = "0.10", optional = true }
+
+[dev-dependencies]
+blake3 = "1"
+managym-test-support = { path = "tests/support" }
+rand = "0.8"
+rand_chacha = "0.3"
+schemars = "1"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+sha2 = "0.10"
+syn = { version = "2", features = ["full"] }

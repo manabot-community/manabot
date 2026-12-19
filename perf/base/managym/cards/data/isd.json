@@ -1,0 +1,725 @@
+[
+  {
+    "key": "isd.altar_s_reap",
+    "scryfall_id": "4dc2eec4-7e68-45d5-8736-6b32a47c671b",
+    "name": "Altar's Reap",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}}],
+    "spell_effects": [{"effect": "DrawCards", "count": 2}],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards."
+  },
+  {
+    "key": "isd.avacyns_pilgrim",
+    "scryfall_id": "7eb39e97-53c2-4df0-9fb3-a3d6a24ec41f",
+    "name": "Avacyn's Pilgrim",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 1,
+    "toughness": 1,
+    "mana_abilities": [{"mana": "{W}"}],
+    "text_box": "{T}: Add {W}."
+  },
+  {
+    "key": "isd.blasphemous_act",
+    "scryfall_id": "509ce648-fb76-486d-8b39-183e368b7cb7",
+    "name": "Blasphemous Act",
+    "mana_cost": "{8}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 13,
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast for each creature on the battlefield.\nBlasphemous Act deals 13 damage to each creature."
+  },
+  {
+    "key": "isd.delver_of_secrets",
+    "scryfall_id": "11bf83bb-c95b-4b4f-9a56-ce7a1816307a",
+    "name": "Delver of Secrets",
+    "mana_cost": "{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 1},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": {"LibraryTop": 1}},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Matching",
+                        "of": "Selected",
+                        "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+                      }
+                    },
+                    "op": "Eq",
+                    "right": 1
+                  },
+                  "then": [{"effect": "Transform", "what": "This"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+    "back_face": {
+      "name": "Insectile Aberration",
+      "color_override": ["Blue"],
+      "types": ["Creature"],
+      "subtypes": ["Human", "Insect"],
+      "power": 3,
+      "toughness": 2,
+      "keywords": ["flying"],
+      "text_box": "Flying"
+    }
+  },
+  {
+    "key": "isd.diregraf_ghoul",
+    "scryfall_id": "4ed5790a-3354-49c2-89b6-3fc0de8dcc7c",
+    "name": "Diregraf Ghoul",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 2,
+    "toughness": 2,
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This creature enters tapped."
+  },
+  {
+    "key": "isd.essence_of_the_wild",
+    "scryfall_id": "dec48cba-1b5d-44e7-9e25-16922dedb67d",
+    "name": "Essence of the Wild",
+    "mana_cost": "{3}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Avatar"],
+    "power": 6,
+    "toughness": 6,
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        }
+      }
+    ],
+    "text_box": "Creatures you control enter as a copy of this creature."
+  },
+  {
+    "key": "isd.geist_of_saint_traft",
+    "scryfall_id": "35b57113-b39a-460b-b4aa-02606b40bbd0",
+    "name": "Geist of Saint Traft",
+    "mana_cost": "{1}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Spirit", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["hexproof"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.angel_4_4_w_flying",
+              "count": 1,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "EndOfCombat"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Hexproof\nWhenever Geist of Saint Traft attacks, create a 4/4 white Angel creature token with flying that's tapped and attacking. Exile that token at end of combat."
+  },
+  {
+    "key": "isd.heartless_summoning",
+    "scryfall_id": "14f8f638-b7fc-4e38-8623-ce7d2ebc82e6",
+    "name": "Heartless Summoning",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "predicate": {"card_type": "Creature"}, "origin": "Any"},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [{"ModifyPt": {"power": -1, "toughness": -1}}]
+      }
+    ],
+    "text_box": "Creature spells you cast cost {2} less to cast.\nCreatures you control get -1/-1."
+  },
+  {
+    "key": "isd.instigator_gang",
+    "scryfall_id": "bb90a6f1-c7f2-4c2e-ab1e-59c5c7937841",
+    "name": "Instigator Gang",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Werewolf"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "TurnHistory",
+              "who": "EachPlayer",
+              "count": "SpellsCast",
+              "turn": "LastTurn"
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [{"effect": "Transform", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"attacking": true, "card_type": "Creature"}
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Attacking creatures you control get +1/+0.\nAt the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "back_face": {
+      "name": "Wildblood Pack",
+      "color_override": ["Red"],
+      "types": ["Creature"],
+      "subtypes": ["Werewolf"],
+      "power": 5,
+      "toughness": 5,
+      "keywords": ["trample"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "Upkeep"},
+            "intervening_if": {
+              "if": "Compare",
+              "left": {
+                "value": "TurnHistory",
+                "who": "EachPlayer",
+                "count": "SpellsCast",
+                "turn": "LastTurn",
+                "aggregate": "Max"
+              },
+              "op": "Ge",
+              "right": 2
+            },
+            "program": [{"effect": "Transform", "what": "This"}]
+          }
+        }
+      ],
+      "statics": [
+        {
+          "static": "Continuous",
+          "scope": {
+            "Matching": {
+              "whose": {"controlled_by": "You"},
+              "predicate": {"attacking": true, "card_type": "Creature"}
+            }
+          },
+          "modifications": [{"ModifyPt": {"power": 3, "toughness": 0}}]
+        }
+      ],
+      "text_box": "Trample\nAttacking creatures you control get +3/+0.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature."
+    }
+  },
+  {
+    "key": "isd.laboratory_maniac",
+    "scryfall_id": "809205f3-acf5-4244-b360-09ce4ba76795",
+    "name": "Laboratory Maniac",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+          "op": "Eq",
+          "right": 0
+        },
+        "effect": {"replace": "DrawInstead", "who": "You", "effects": ["WinGame"]}
+      }
+    ],
+    "text_box": "If you would draw a card while your library has no cards in it, you win the game instead."
+  },
+  {
+    "key": "isd.liliana_of_the_veil",
+    "scryfall_id": "ac506c17-adc8-49c6-9d8d-43db7cb1ec9d",
+    "name": "Liliana of the Veil",
+    "mana_cost": "{1}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Liliana"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "Discard", "who": "EachPlayer"}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": {"Target": {"players": "AnyPlayer"}},
+            "effects": [
+              {
+                "effect": "Sacrifice",
+                "what": {
+                  "select": "Chosen",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -6}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+            "effects": [{"effect": "SeparatePiles", "permanents_of": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "+1: Each player discards a card.\n−2: Target player sacrifices a creature.\n−6: Separate all permanents target player controls into two piles. That player sacrifices all permanents in the pile of their choice."
+  },
+  {
+    "key": "isd.mayor_of_avabruck",
+    "scryfall_id": "dd8ca448-f734-4cb9-b1d5-790eed9a4b2d",
+    "name": "Mayor of Avabruck",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Advisor", "Werewolf"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "TurnHistory",
+              "who": "EachPlayer",
+              "count": "SpellsCast",
+              "turn": "LastTurn"
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [{"effect": "Transform", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "subtype": "Human"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Other Human creatures you control get +1/+1.\nAt the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "back_face": {
+      "name": "Howlpack Alpha",
+      "color_override": ["Green"],
+      "types": ["Creature"],
+      "subtypes": ["Werewolf"],
+      "power": 3,
+      "toughness": 3,
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "Upkeep"},
+            "intervening_if": {
+              "if": "Compare",
+              "left": {
+                "value": "TurnHistory",
+                "who": "EachPlayer",
+                "count": "SpellsCast",
+                "turn": "LastTurn",
+                "aggregate": "Max"
+              },
+              "op": "Ge",
+              "right": 2
+            },
+            "program": [{"effect": "Transform", "what": "This"}]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+            "program": [{"effect": "CreateToken", "token": "token.wolf_2_2_g", "count": 1}]
+          }
+        }
+      ],
+      "statics": [
+        {
+          "static": "Continuous",
+          "scope": {
+            "Matching": {
+              "whose": {"controlled_by": "You"},
+              "predicate": {
+                "any_of": [{"subtype": "Werewolf"}, {"subtype": "Wolf"}],
+                "card_type": "Creature"
+              },
+              "another": true
+            }
+          },
+          "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+        }
+      ],
+      "text_box": "Each other creature you control that's a Werewolf or a Wolf gets +1/+1.\nAt the beginning of your end step, create a 2/2 green Wolf creature token.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature."
+    }
+  },
+  {
+    "key": "isd.mentor_of_the_meek",
+    "scryfall_id": "bd8f179a-f6ab-4d4c-8195-ed077a7770d3",
+    "name": "Mentor of the Meek",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature", "max_power": 2},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{1}"},
+              "if_paid": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever another creature you control with power 2 or less enters, you may pay {1}. If you do, draw a card."
+  },
+  {
+    "key": "isd.olivia_voldaren",
+    "scryfall_id": "ed750692-ba6a-4a89-ad6d-92fda7edc2cb",
+    "name": "Olivia Voldaren",
+    "mana_cost": "{2}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vampire"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{R}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {"effect": "DealDamage", "amount": 1, "what": "Target"},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddSubtypes": ["Vampire"]},
+                "duration": "Indefinite"
+              },
+              {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{3}{B}{B}",
+        "effects": [
+          {
+            "effect": "GainControl",
+            "player": "You",
+            "what": {"select": "Target", "zones": ["Battlefield"], "subtype": "Vampire"},
+            "duration": "WhileYouControlSource"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\n{1}{R}: Olivia Voldaren deals 1 damage to another target creature. That creature becomes a Vampire in addition to its other types. Put a +1/+1 counter on Olivia Voldaren.\n{3}{B}{B}: Gain control of target Vampire for as long as you control Olivia Voldaren."
+  },
+  {
+    "key": "isd.parallel_lives",
+    "scryfall_id": "01033dae-fec1-41f2-b7f2-cc6a43331790",
+    "name": "Parallel Lives",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "replacement_effects": [{"replace": "MultiplyTokens", "multiplier": 2}],
+    "text_box": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead."
+  },
+  {
+    "key": "isd.snapcaster_mage",
+    "scryfall_id": "9e5b279e-4670-4a1e-87d0-3cab7e4f9e58",
+    "name": "Snapcaster Mage",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "GrantPlay",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              },
+              "until": "ThisTurn",
+              "terms": {"face": "FrontOnly", "cost": "OwnManaCost", "leave_stack": "Exile"},
+              "keyword": "Flashback"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (You may cast that card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "isd.stromkirk_noble",
+    "scryfall_id": "9c16cf74-f9e0-4d80-9a29-b91dec0b6b38",
+    "name": "Stromkirk Noble",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Noble"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [{"BlockRestriction": {"CantBeBlockedBy": {"subtype": "Human"}}}],
+    "text_box": "This creature can't be blocked by Humans.\nWhenever this creature deals combat damage to a player, put a +1/+1 counter on it."
+  },
+  {
+    "key": "isd.tribute_to_hunger",
+    "scryfall_id": "f77e0f88-2285-4b59-9165-9948c75d77a3",
+    "name": "Tribute to Hunger",
+    "mana_cost": "{2}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ForPlayer",
+        "player": {"Target": {"players": "Opponent"}},
+        "effects": [
+          {
+            "effect": "Sacrifice",
+            "what": {
+              "select": "Chosen",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "effect": "GainLife",
+        "amount": {"value": "Property", "of": "Moved", "property": "Toughness"}
+      }
+    ],
+    "text_box": "Target opponent sacrifices a creature of their choice. You gain life equal to that creature's toughness."
+  },
+  {
+    "key": "isd.typhoid_rats",
+    "scryfall_id": "4490ce65-c73a-4809-abd1-ccc3175bd2a4",
+    "name": "Typhoid Rats",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Rat"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["deathtouch"],
+    "text_box": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)"
+  },
+  {
+    "key": "isd.vampire_interloper",
+    "scryfall_id": "48105c2e-ee36-4117-b56b-3440298da995",
+    "name": "Vampire Interloper",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Scout"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "Flying\nThis creature can't block."
+  },
+  {
+    "key": "isd.village_ironsmith",
+    "scryfall_id": "cd5435d0-789f-4c42-8efc-165c072404a2",
+    "name": "Village Ironsmith",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Werewolf"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["first_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "TurnHistory",
+              "who": "EachPlayer",
+              "count": "SpellsCast",
+              "turn": "LastTurn"
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [{"effect": "Transform", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "First strike\nAt the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "back_face": {
+      "name": "Ironfang",
+      "color_override": ["Red"],
+      "types": ["Creature"],
+      "subtypes": ["Werewolf"],
+      "power": 3,
+      "toughness": 1,
+      "keywords": ["first_strike"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "Upkeep"},
+            "intervening_if": {
+              "if": "Compare",
+              "left": {
+                "value": "TurnHistory",
+                "who": "EachPlayer",
+                "count": "SpellsCast",
+                "turn": "LastTurn",
+                "aggregate": "Max"
+              },
+              "op": "Ge",
+              "right": 2
+            },
+            "program": [{"effect": "Transform", "what": "This"}]
+          }
+        }
+      ],
+      "text_box": "First strike\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature."
+    }
+  }
+]

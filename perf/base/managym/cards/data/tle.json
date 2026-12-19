@@ -1,0 +1,1298 @@
+[
+  {
+    "key": "tle.aang_air_nomad",
+    "scryfall_id": "f369827d-e4cd-4bc7-8c5e-72882eff0908",
+    "name": "Aang, Air Nomad",
+    "mana_cost": "{3}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Avatar", "Ally"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["flying", "vigilance"],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          }
+        },
+        "keywords": ["vigilance"]
+      }
+    ],
+    "text_box": "Flying (This creature can't be blocked except by creatures with flying or reach.)\nVigilance (Attacking doesn't cause this creature to tap.)\nOther creatures you control have vigilance."
+  },
+  {
+    "key": "tle.aardvark_sloth",
+    "scryfall_id": "e16365a2-4969-4ad5-af95-9dd2d0499f06",
+    "name": "Aardvark Sloth",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Sloth", "Beast"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["lifelink"],
+    "text_box": "Lifelink (Damage dealt by this creature also causes you to gain that much life.)"
+  },
+  {
+    "key": "tle.allied_teamwork",
+    "scryfall_id": "8a347283-eb16-4339-945e-316a5ce9e2c5",
+    "name": "Allied Teamwork",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.ally", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Ally"}}
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "When this enchantment enters, create a 1/1 white Ally creature token.\nAllies you control get +1/+1."
+  },
+  {
+    "key": "tle.animal_attendant",
+    "scryfall_id": "a3e6ff4d-bf7d-488f-a02f-f40e7f8761ca",
+    "notes": ["One mode per color, W through G, each carrying the rider."],
+    "name": "Animal Attendant",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Citizen"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "effect": {
+                            "spend": "CreatureEntersWithPlusOneCounter",
+                            "without_subtype": "Human"
+                          }
+                        },
+                        "{W}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "effect": {
+                            "spend": "CreatureEntersWithPlusOneCounter",
+                            "without_subtype": "Human"
+                          }
+                        },
+                        "{U}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "effect": {
+                            "spend": "CreatureEntersWithPlusOneCounter",
+                            "without_subtype": "Human"
+                          }
+                        },
+                        "{B}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "effect": {
+                            "spend": "CreatureEntersWithPlusOneCounter",
+                            "without_subtype": "Human"
+                          }
+                        },
+                        "{R}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "effect": {
+                            "spend": "CreatureEntersWithPlusOneCounter",
+                            "without_subtype": "Human"
+                          }
+                        },
+                        "{G}"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add one mana of any color. If that mana is spent to cast a non-Human creature spell, that creature enters with an additional +1/+1 counter on it."
+  },
+  {
+    "key": "tle.bumis_feast_lecture",
+    "scryfall_id": "f29ba4cb-112a-4065-883b-94d1e154b83f",
+    "name": "Bumi's Feast Lecture",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Land"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "CreateToken", "token": "token.food", "count": 1},
+          {
+            "effect": "Earthbend",
+            "count": {
+              "value": "Arithmetic",
+              "op": "Mul",
+              "left": 2,
+              "right": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Food"
+                  }
+                }
+              }
+            },
+            "what": "Target"
+          }
+        ]
+      }
+    ],
+    "text_box": "Create a Food token. Then earthbend X, where X is twice the number of Foods you control. (A Food token is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\" To earthbend X, target land you control becomes a 0/0 creature with haste that's still a land. Put X +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)"
+  },
+  {
+    "key": "tle.capital_guard",
+    "scryfall_id": "91cbed11-3b5c-4e7a-9b13-125c1fe5f22f",
+    "name": "Capital Guard",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 2
+  },
+  {
+    "key": "tle.chakra_meditation",
+    "scryfall_id": "98392aac-2c1c-4cff-ad14-0e2f51439012",
+    "name": "Chakra Meditation",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "any_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"any_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]}
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Graveyard"],
+                      "whose": {"owned_by": "You"},
+                      "subtype": "Lesson"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 3
+              },
+              "otherwise": [{"effect": "Discard"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, return up to one target instant or sorcery card from your graveyard to your hand.\nWhenever you cast an instant or sorcery spell, draw a card. Then discard a card unless there are three or more Lesson cards in your graveyard."
+  },
+  {
+    "key": "tle.cracked_earth_technique",
+    "scryfall_id": "cfcd77b0-0081-4146-880f-71c51e78bfad",
+    "name": "Cracked Earth Technique",
+    "mana_cost": "{4}{G}",
+    "types": ["Sorcery"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Land"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "Earthbend", "count": 3, "what": "Target"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Land"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "Earthbend", "count": 3, "what": "Target"}]
+      },
+      {"effect": "GainLife", "amount": 3}
+    ],
+    "text_box": "Earthbend 3, then earthbend 3. You gain 3 life. (To earthbend 3, target land you control becomes a 0/0 creature with haste that's still a land. Put three +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)"
+  },
+  {
+    "key": "tle.deer_dog",
+    "scryfall_id": "54ec5233-6b27-4655-b68c-4c1aaf64d89b",
+    "name": "Deer-Dog",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elk", "Dog"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["first_strike"],
+    "text_box": "First strike (This creature deals combat damage before creatures without first strike.)"
+  },
+  {
+    "key": "tle.dragon_moose",
+    "scryfall_id": "fd61f469-5377-4bc1-a42b-dd66ca4ede1d",
+    "name": "Dragon Moose",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Elk"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["haste"],
+    "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)"
+  },
+  {
+    "key": "tle.elephant_rat",
+    "scryfall_id": "0568f28f-e830-4a7a-91d3-43e78bb86c8f",
+    "name": "Elephant-Rat",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Elephant", "Rat"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["menace"],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)"
+  },
+  {
+    "key": "tle.explosive_shot",
+    "scryfall_id": "4ba682a6-1045-4ed6-ae95-bd5af8bd7224",
+    "name": "Explosive Shot",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Explosive Shot deals 4 damage to target creature."
+  },
+  {
+    "key": "tle.fang_rokus_companion",
+    "scryfall_id": "1280d51a-f4a9-4021-b229-8d9af701318c",
+    "name": "Fang, Roku's Companion",
+    "mana_cost": "{3}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "supertype": "legendary",
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "ModifyPt": {
+                      "power": {"value": "Property", "of": "This", "property": "Power"},
+                      "toughness": 0
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {"if": "SourceMatches", "none_of": [{"subtype": "Spirit"}]},
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "entry_modifications": [{"AddSubtypes": ["Spirit"]}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever Fang attacks, another target legendary creature you control gets +X/+0 until end of turn, where X is Fang's power.\nWhen Fang dies, if he wasn't a Spirit, return this card to the battlefield under your control. He's a Spirit in addition to his other types."
+  },
+  {
+    "key": "tle.fire_nation_ambushers",
+    "scryfall_id": "a20aaa6c-7032-43c1-9e7c-57cf8c8ecfd4",
+    "name": "Fire Nation Ambushers",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "text_box": "Flash (You may cast this spell any time you could cast an instant.)"
+  },
+  {
+    "key": "tle.fire_nation_s_conquest",
+    "scryfall_id": "b6fcdc4c-547a-4df4-93c8-911fd400c837",
+    "name": "Fire Nation's Conquest",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Creatures you control get +1/+0."
+  },
+  {
+    "key": "tle.fire_nation_soldier",
+    "scryfall_id": "58e59eba-3cf5-4ebe-8bc1-28568921650b",
+    "name": "Fire Nation Soldier",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)"
+  },
+  {
+    "key": "tle.flying_dolphin_fish",
+    "scryfall_id": "ccb61a51-cff6-4f88-ac17-f10852a27d06",
+    "name": "Flying Dolphin-Fish",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Whale", "Fish"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "text_box": "Flying (This creature can't be blocked except by creatures with flying or reach.)"
+  },
+  {
+    "key": "tle.founding_of_omashu",
+    "scryfall_id": "c4c603c9-f2ed-419b-8704-6fe306f158fa",
+    "name": "Founding of Omashu",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [{"effect": "CreateToken", "token": "token.ally", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "max": 1,
+              "effects": [
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create two 1/1 white Ally creature tokens.\nII — You may discard a card. If you do, draw a card.\nIII — Creatures you control get +1/+0 until end of turn."
+  },
+  {
+    "key": "tle.frog_squirrels",
+    "scryfall_id": "73f4c4b7-5c05-48a5-adb2-ca850df8cd03",
+    "name": "Frog-Squirrels",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Squirrel"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["reach"],
+    "text_box": "Reach (This creature can block creatures with flying.)"
+  },
+  {
+    "key": "tle.gilacorn",
+    "scryfall_id": "b7f90eef-2393-4e44-9895-00489d3eaa92",
+    "name": "Gilacorn",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["deathtouch"],
+    "text_box": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)"
+  },
+  {
+    "key": "tle.hippo_cows",
+    "scryfall_id": "24ca6ca8-e239-4fe5-8711-24098b74e2fe",
+    "name": "Hippo-Cows",
+    "mana_cost": "{4}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Hippo", "Ox"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["trample"],
+    "text_box": "Trample (This creature can deal excess combat damage to the player it's attacking.)"
+  },
+  {
+    "key": "tle.iroh_dragon_of_the_west",
+    "scryfall_id": "aa261709-8966-4dee-b16b-f9e2a32ad84b",
+    "name": "Iroh, Dragon of the West",
+    "mana_cost": "{2}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Noble", "Ally"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "source_relation": "PowerLessThanSource",
+                "attacking": true,
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "counters": "Present",
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"Firebending": 2},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nMentor (Whenever this creature attacks, put a +1/+1 counter on target attacking creature with lesser power.)\nAt the beginning of combat on your turn, each creature you control with a counter on it gains firebending 2 until end of turn. (Whenever it attacks, add {R}{R}. This mana lasts until end of combat.)"
+  },
+  {
+    "key": "tle.iroh_firebending_instructor",
+    "scryfall_id": "1ee4bc92-1101-4652-be27-65450abebf00",
+    "name": "Iroh, Firebending Instructor",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Noble", "Ally"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"}
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever Iroh attacks, attacking creatures get +1/+1 until end of turn."
+  },
+  {
+    "key": "tle.jet_rebel_leader",
+    "scryfall_id": "79d4b68c-36b9-4597-83f8-a869c5cf4b93",
+    "name": "Jet, Rebel Leader",
+    "mana_cost": "{3}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rebel", "Ally"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 5},
+              "predicate": {"card_type": "Creature", "max_mana_value": 3},
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Selected",
+                  "to": "Battlefield",
+                  "tapped": true,
+                  "attacking": true
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever Jet attacks, look at the top five cards of your library. You may put a creature card with mana value 3 or less from among them onto the battlefield tapped and attacking. Put the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "tle.katara_heroic_healer",
+    "scryfall_id": "bc2ec498-54eb-41a7-bdf2-8772430e177f",
+    "name": "Katara, Heroic Healer",
+    "mana_cost": "{4}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior", "Ally"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "except": "This"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink (Damage dealt by this creature also causes you to gain that much life.)\nWhen Katara enters, put a +1/+1 counter on each other creature you control."
+  },
+  {
+    "key": "tle.kindly_customer",
+    "scryfall_id": "84332812-367a-4ac4-9be5-2adc57562c9d",
+    "name": "Kindly Customer",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Citizen"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, draw a card."
+  },
+  {
+    "key": "tle.koala_sheep",
+    "scryfall_id": "7785ddfe-f8ae-473a-8064-549884c5aabc",
+    "name": "Koala-Sheep",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Bear", "Sheep"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 3}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you gain 3 life."
+  },
+  {
+    "key": "tle.komodo_rhino",
+    "scryfall_id": "e2b84af1-b40b-476a-87b2-ee8e3a018171",
+    "name": "Komodo Rhino",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Rhino"],
+    "power": 5,
+    "toughness": 2,
+    "keywords": ["trample"],
+    "text_box": "Trample (This creature can deal excess combat damage to the player it's attacking.)"
+  },
+  {
+    "key": "tle.kyoshi_warrior_guard",
+    "scryfall_id": "7a2acb28-c0e2-492b-a227-ef49e905e0fb",
+    "name": "Kyoshi Warrior Guard",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior", "Ally"],
+    "power": 2,
+    "toughness": 3
+  },
+  {
+    "key": "tle.sledding_otter_penguin",
+    "scryfall_id": "d3e0f159-029d-4177-8f20-c96eca0a421c",
+    "name": "Sledding Otter-Penguin",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Otter", "Bird"],
+    "power": 2,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "{3}: Put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "tle.smellerbee_rebel_fighter",
+    "scryfall_id": "5aef6ece-929b-4636-b32e-58f91741b869",
+    "name": "Smellerbee, Rebel Fighter",
+    "mana_cost": "{3}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rebel", "Ally"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["first_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "DiscardHand", "who": "You"},
+                {
+                  "effect": "DrawCards",
+                  "count": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "attacking": true,
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          }
+        },
+        "keywords": ["haste"]
+      }
+    ],
+    "text_box": "First strike\nOther creatures you control have haste.\nWhenever Smellerbee attacks, you may discard your hand. If you do, draw cards equal to the number of attacking creatures."
+  },
+  {
+    "key": "tle.sokka_s_sword_training",
+    "scryfall_id": "3489930a-208d-4bb2-b200-58a0dd4f6e81",
+    "name": "Sokka's Sword Training",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "CreateToken", "token": "token.clue", "count": 1}
+    ],
+    "text_box": "Target creature gets +2/+2 until end of turn.\nCreate a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
+    "key": "tle.sokka_wolf_cove_s_protector",
+    "scryfall_id": "039cb105-f8f7-4d04-a137-34b13491ee9a",
+    "name": "Sokka, Wolf Cove's Protector",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior", "Ally"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "text_box": "Vigilance (Attacking doesn't cause this creature to tap.)"
+  },
+  {
+    "key": "tle.that_s_rough_buddy",
+    "scryfall_id": "d08fbd18-faee-4f87-b4d4-1f43b2d73e56",
+    "name": "That's Rough Buddy",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "CreaturesLeft"},
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 2
+          }
+        ],
+        "otherwise": [
+          {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Put a +1/+1 counter on target creature. Put two +1/+1 counters on that creature instead if a creature left the battlefield under your control this turn.\nDraw a card."
+  },
+  {
+    "key": "tle.the_cabbage_merchant",
+    "scryfall_id": "2fea0356-6684-4730-9eb4-0262856bc1f9",
+    "name": "The Cabbage Merchant",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Citizen"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
+            "to": "You",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "token": true,
+                  "subtype": "Food"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"subtype": "Food"}, "count": 2}, "Printed"]}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever an opponent casts a noncreature spell, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nWhenever a creature deals combat damage to you, sacrifice a Food token.\nTap two untapped Foods you control: Add one mana of any color."
+  },
+  {
+    "key": "tle.the_terror_of_serpent_s_pass",
+    "scryfall_id": "f7569861-5b68-4265-bb45-3d54992bfe66",
+    "name": "The Terror of Serpent's Pass",
+    "mana_cost": "{5}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Serpent"],
+    "power": 8,
+    "toughness": 8,
+    "keywords": ["hexproof"],
+    "text_box": "Hexproof (This creature can't be the target of spells or abilities your opponents control.)"
+  },
+  {
+    "key": "tle.toph_greatest_earthbender",
+    "scryfall_id": "b15acc09-dd32-4e93-a788-7c0ae965a0c8",
+    "name": "Toph, Greatest Earthbender",
+    "mana_cost": "{2}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior", "Ally"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Earthbend",
+              "count": {"value": "ManaSpentToCast"},
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Land"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Land", "card_types_any": ["Creature"]}
+          }
+        },
+        "keywords": ["double_strike"]
+      }
+    ],
+    "text_box": "When Toph enters, earthbend X, where X is the amount of mana spent to cast her. (Target land you control becomes a 0/0 creature with haste that's still a land. Put X +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)\nLand creatures you control have double strike."
+  },
+  {
+    "key": "tle.toucan_puffin",
+    "scryfall_id": "10dc44c7-634f-4210-9c22-ce9e8860568b",
+    "name": "Toucan-Puffin",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Bird"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, target creature you control gets +2/+0 until end of turn."
+  },
+  {
+    "key": "tle.tundra_wall",
+    "scryfall_id": "49ae7f36-4b37-415e-ab39-5fa1e3f2e3e9",
+    "name": "Tundra Wall",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Wall"],
+    "power": 0,
+    "toughness": 4,
+    "keywords": ["defender"],
+    "text_box": "Defender (This creature can't attack.)"
+  },
+  {
+    "key": "tle.turtle_seals",
+    "scryfall_id": "3a144e7f-e0f7-4346-a4e8-f4a358c3b4a9",
+    "name": "Turtle-Seals",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Turtle", "Seal"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["vigilance"],
+    "text_box": "Vigilance (Attacking doesn't cause this creature to tap.)"
+  },
+  {
+    "key": "tle.uncle_s_musings",
+    "scryfall_id": "55724dab-93c8-4a7f-89c2-13e94820635b",
+    "name": "Uncle's Musings",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Graveyard"},
+        "predicate": {
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ]
+        },
+        "max": "ColorsSpentToCast",
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Converge — Return up to X permanent cards from your graveyard to your hand, where X is the number of colors of mana spent to cast this spell.\nExile Uncle's Musings."
+  },
+  {
+    "key": "tle.wan_shi_tong_all_knowing",
+    "scryfall_id": "777fcc21-2856-4181-8ecd-c272f9769e36",
+    "name": "Wan Shi Tong, All-Knowing",
+    "mana_cost": "{3}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Spirit"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OwnerPutsIntoLibrary",
+              "target": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": "PutIntoLibrary",
+          "program": [{"effect": "CreateToken", "token": "token.spirit", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen Wan Shi Tong enters, target nonland permanent's owner puts it into their library second from the top or on the bottom.\nWhenever one or more cards are put into a library from anywhere, create two 1/1 colorless Spirit creature tokens with \"This token can't block or be blocked by non-Spirit creatures.\""
+  },
+  {
+    "key": "tle.warship_scout",
+    "scryfall_id": "b1a95982-be16-465a-9c1b-1f4d875c0c40",
+    "name": "Warship Scout",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 2,
+    "toughness": 1
+  },
+  {
+    "key": "tle.water_whip",
+    "scryfall_id": "f8783863-699b-4362-a211-7db7ab8f36ad",
+    "name": "Water Whip",
+    "mana_cost": "{U}{U}",
+    "types": ["Sorcery"],
+    "subtypes": ["Lesson"],
+    "additional_costs": [{"Pay": {"cost": "Waterbend", "generic": 5}}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 2},
+        "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+      },
+      {"effect": "DrawCards", "count": 2}
+    ],
+    "text_box": "As an additional cost to cast this spell, waterbend {5}. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)\nReturn up to two target creatures to their owners' hands. Draw two cards."
+  },
+  {
+    "key": "tle.whirlwind_technique",
+    "scryfall_id": "d05c852c-09d2-40ad-afed-4c781fde4e72",
+    "name": "Whirlwind Technique",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Instant"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+        "effects": [
+          {"effect": "DrawCards", "who": "Target", "count": 2},
+          {"effect": "ForPlayer", "player": "Target", "effects": [{"effect": "Discard"}]}
+        ]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 2},
+        "effects": [{"effect": "Airbend", "what": "Targets"}]
+      }
+    ],
+    "text_box": "Target player draws two cards, then discards a card.\nAirbend up to two target creatures. (To airbend a creature, exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)"
+  },
+  {
+    "key": "tle.wolf_cove_villager",
+    "scryfall_id": "7dbeced9-d27d-476c-92d4-3c14d8a40458",
+    "name": "Wolf Cove Villager",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Peasant"],
+    "power": 2,
+    "toughness": 2,
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This creature enters tapped."
+  },
+  {
+    "key": "tle.zhao_the_seething_flame",
+    "scryfall_id": "f3fa493e-b58a-4b77-88e8-b8890eefb2b7",
+    "name": "Zhao, the Seething Flame",
+    "mana_cost": "{4}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["menace"],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)"
+  },
+  {
+    "key": "tle.zukos_offense",
+    "scryfall_id": "efc6eea1-9872-47e5-a3bc-3c8c1b9705be",
+    "name": "Zuko's Offense",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "Zuko's Offense deals 2 damage to any target."
+  }
+]

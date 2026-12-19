@@ -1,0 +1,10 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14/managym/src)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14/managym/cards)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14/managym/tests/support)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14/managym)
+    Finished `release` profile [optimized] target(s) in 15.91s
+     Running `managym/target/release/examples/bench_states tide-filter sprawl-forests basalt-untap survival-search oswald-search --sizes 4,8,16 --layers actions,step,observe`
+
+thread 'main' (108439252) panicked at examples/bench_states/cube_mana.rs:98:13:
+assertion failed: actions(&mut payment).iter().any(|a| matches!(a, Action::TapForMana { .. }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

@@ -1,0 +1,45 @@
+[
+  {
+    "key": "fem.goblin_grenade",
+    "scryfall_id": "8837eaba-9602-4f63-9897-85583fcdcf51",
+    "name": "Goblin Grenade",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"subtype": "Goblin"}}}],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 5,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a Goblin.\nGoblin Grenade deals 5 damage to any target."
+  },
+  {
+    "key": "fem.hymn_to_tourach",
+    "scryfall_id": "eb9273ea-9a41-42e3-8c9c-0d50b127a818",
+    "name": "Hymn to Tourach",
+    "mana_cost": "{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {
+          "select": "ZoneOf",
+          "player": {"Target": {"players": "AnyPlayer"}},
+          "zone": "Hand"
+        },
+        "min": 2,
+        "max": 2,
+        "random": true,
+        "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Target player discards two cards at random."
+  }
+]

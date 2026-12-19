@@ -1,0 +1,230 @@
+[
+  {
+    "key": "mmq.bribery",
+    "scryfall_id": "dfc0ea8a-62f6-49e8-8eec-9748870bc596",
+    "name": "Bribery",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {
+          "select": "ZoneOf",
+          "player": {"Target": {"players": "Opponent"}},
+          "zone": "Library"
+        },
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+          {"effect": "ForPlayer", "player": "Target", "effects": ["ShuffleLibrary"]}
+        ],
+        "if_declined": [{"effect": "ForPlayer", "player": "Target", "effects": ["ShuffleLibrary"]}]
+      }
+    ],
+    "text_box": "Search target opponent's library for a creature card and put that card onto the battlefield under your control. Then that player shuffles."
+  },
+  {
+    "key": "mmq.dust_bowl",
+    "scryfall_id": "75b03c30-c2b8-4207-b675-26c59c40a7e5",
+    "name": "Dust Bowl",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Land"}}
+        ],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "none_of": [{"supertype": "basic"}],
+              "card_type": "Land"
+            }
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{3}, {T}, Sacrifice a land: Destroy target nonbasic land."
+  },
+  {
+    "key": "mmq.food_chain",
+    "scryfall_id": "18a1bb9e-006c-495e-8f99-d451183d2669",
+    "name": "Food Chain",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Exile",
+            "what": {
+              "select": "Chosen",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          }
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": {
+              "value": "Arithmetic",
+              "op": "Add",
+              "left": {"value": "Property", "of": {"Paid": "Exiled"}, "property": "ManaValue"},
+              "right": 1
+            },
+            "restriction": {"Only": [{"Spell": {"card_type": "Creature"}}]}
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile a creature you control: Add X mana of any one color, where X is 1 plus the exiled creature's mana value. Spend this mana only to cast creature spells."
+  },
+  {
+    "key": "mmq.high_market",
+    "scryfall_id": "f4c58683-65a6-4df9-8952-458e397b1374",
+    "name": "High Market",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "GainLife", "amount": 1}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}, Sacrifice a creature: You gain 1 life."
+  },
+  {
+    "key": "mmq.invigorate",
+    "scryfall_id": "406b343c-90b5-4a4d-91c3-2fddcc9a0e05",
+    "name": "Invigorate",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"OpponentGainsLife": 3},
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land",
+                  "subtype": "Forest"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 4, "toughness": 4}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "If you control a Forest, rather than pay this spell's mana cost, you may have an opponent gain 3 life.\nTarget creature gets +4/+4 until end of turn."
+  },
+  {
+    "key": "mmq.misdirection",
+    "scryfall_id": "581ad59c-29e9-4498-a6fd-33bf21e8e7c4",
+    "name": "Misdirection",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [{"Pay": {"cost": {"cost": "ExileFromHand", "colors_any": ["Blue"]}}}],
+    "spell_effects": [
+      {
+        "effect": "ChangeTarget",
+        "what": {"select": "Target", "zones": ["Stack"], "single_target": true}
+      }
+    ],
+    "text_box": "You may exile a blue card from your hand rather than pay this spell's mana cost.\nChange the target of target spell with a single target."
+  },
+  {
+    "key": "mmq.rishadan_port",
+    "scryfall_id": "477a1f53-5cdf-4b45-b584-2e36b31a3fdb",
+    "name": "Rishadan Port",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Tap",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"}
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}, {T}: Tap target land."
+  },
+  {
+    "key": "mmq.snuff_out",
+    "scryfall_id": "18a3cca1-e50e-49b6-9e1a-f86640e3b177",
+    "name": "Snuff Out",
+    "mana_cost": "{3}{B}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"Life": 4},
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land",
+                  "subtype": "Swamp"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "none_of": [{"colors_any": ["Black"]}],
+          "card_type": "Creature"
+        },
+        "cant_regenerate": true
+      }
+    ],
+    "text_box": "If you control a Swamp, you may pay 4 life rather than pay this spell's mana cost.\nDestroy target nonblack creature. It can't be regenerated."
+  }
+]

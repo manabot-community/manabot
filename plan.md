@@ -186,3 +186,32 @@ None — all Pass 2 review targets are met and verified at `2c5a9261b`:
 - pass 10: all review targets done; ext rebuilt; handoff checks green; Manual Prism case was a fixture bug, fixed and passing. Verified at b1a88e3f9.
 - pass 3 review (card-review): no concept/engine changes since pass 2 (`b478a0994..2c5a9261b` is test-only); skipped rewriting `concept-review.page.html`; verified all 5 pass-2 review targets and full Rust + Python cross-consumer handoff checks at `2c5a9261b`. Decision: `advance`.
 - Compress e5dc8de1e (test-only). Rechecked 24 focused a_c/d_g/m tests, 29 state_edit, 117 observability, 22 text label/field and waiting mana cases, coverage report 7/7 and census 0 missing or stale (4 needs outside batch on Fork and Badlands). Logs compress-0.log through compress-4.log. High Tide Prism Auto and Manual now share high_tide_funds_prophetic_prism_under_auto_and_manual_payment and both resolve Lightning Strike. Text cases share test_waiting_mana_trigger_reaches_text. No catalog or extension changes.
+
+## Sync handoff from card-perf
+
+At normal Graph sync before final QA/ship, preserve both Fyndhorn Elves and Zuran Orb in canonical order across printings/ice.tsv, cards/tests/cards/ice.rs, oracle_rulings/ice.none.txt and scryfall_cards/ice.jsonl (main 08baaed1c). Verify both definitions and the seven Oracle IDs on the combined tree. Keep this performance pair on its original base.
+
+## Card-perf — optimize stacked High Tide
+
+On mini-heart, merge base ef746e0c5 (archived managym and content) vs e5dc8de1e with example-only changes. Both locks, two Cargo jobs per card-perf, two Rayon threads. The first stress attempt reused a stale catalog. Rebuilt after refreshing input timestamps and verified High Tide in both head binaries and neither base binary. Release bench_steps and bench_search had no benchmark feature. Raw results under .lf/scratch/perf.
+
+| Default matchup | Base retired instructions | Head retired instructions | Timed seconds base → head |
+| --- | ---: | ---: | --- |
+| bench_steps | 25,116,377,497 | 25,121,734,004 (+0.021%) | 2.749441 → 2.758046 |
+| bench_search | 294,128,747,282 | 294,137,440,078 (+0.003%) | 35.456 → 35.997 |
+
+All behavior fields matched including 119452 steps, digest 143573614047661880, search action counts, simulations, full score hashes and digests 315857608085864485 / 4742163620004439216 / 17561986124750677614. No evidence of a new per-board scan on unaffected games. Only the delayed watcher projection changed in engine code. Preserve event 11 and controller-only code 9. No representation tradeoff indicated. Leave paired Linux timing to Engine Budget.
+
+Ran release bench_states with benchmark feature, --layers actions,step,observe --sizes 4,8,16. The five recipes below produced 81 rows twice with digest b37b3544f2892a78107fb73f4bd7475aa36f415096d055344447eba3d1c4ed51. Median microseconds by size, excluding setup. Nightmare moved to 8c718d and is absent from the seven-card scope.
+
+| State | Main step | Secondary |
+| --- | --- | --- |
+| tide-filter | cast 163/326/1039 | manual choice 27/38/72, actions 7/8/15 |
+| sprawl-forests | cast 89/105/147 | payment activation 23/28/41 |
+| basalt-untap | untap activation 14/13/13 | float 8/8/8 after N cycles with 6N mana |
+| survival-search | resolve 23/23/26 | search observation 15/16/18, choice 17/15/16 |
+| oswald-search | resolve 22/23/26 | search observation 15/17/17, choice 15/14/14 |
+
+For engine-measure run `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- tide-filter tide-filter-single --sizes 4,8,16,32 --layers actions,step,observe` under the host locks. Priority step:cast for Gray Ogre through Prophetic Prism took 162/326/1029/4757 µs with N Tides vs 147/270/692/2397 with one. Payment calls 187/359/847/2399 vs 196/368/856/2408, zero coupled forks. The extra cost increases sharply even with nine fewer calls at every size. Isolate this delta, especially repeated matching and copying of identical fixed bonuses per source in flow/mana.rs tap_bonuses and fixed_tap_payment. Verify attribution before editing. Preserve individual delayed triggers, timing, provenance, actual tap production, manual offers and viewer frames. General residual filter planning also grows with just one Tide. Filed separately under engine as bd5bf4 for engine-performance (local, pending Linear sync). No second Run.
+
+cargo fmt --manifest-path managym/Cargo.toml --all -- --check and git diff --check passed.

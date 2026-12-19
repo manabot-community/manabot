@@ -1,0 +1,297 @@
+[
+  {
+    "key": "fut.akroma_s_memorial",
+    "scryfall_id": "d2cb3bdf-dff5-4285-ad67-ae7ca84c9fbc",
+    "name": "Akroma's Memorial",
+    "mana_cost": "{7}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "keywords": ["flying", "haste", "vigilance", "trample", "first_strike"]
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {"GrantStatic": {"Protection": {"Color": "Black"}}},
+          {"GrantStatic": {"Protection": {"Color": "Red"}}}
+        ]
+      }
+    ],
+    "text_box": "Creatures you control have flying, first strike, vigilance, trample, haste, and protection from black and from red."
+  },
+  {
+    "key": "fut.coalition_relic",
+    "scryfall_id": "7a7c98b0-d64d-4d0a-b284-1187a8e7095e",
+    "name": "Coalition Relic",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "RemoveCounters",
+              "from": "This",
+              "count": {"value": "Property", "of": "This", "property": {"Counters": "charge"}},
+              "chosen": "charge"
+            },
+            {
+              "effect": "AddManaCombination",
+              "amount": "CountersRemovedThisWay",
+              "colors": ["White", "Blue", "Black", "Red", "Green"]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "PutCounters", "on": "This", "kind": "charge", "amount": 1}]
+      }
+    ],
+    "text_box": "{T}: Add one mana of any color.\n{T}: Put a charge counter on this artifact.\nAt the beginning of your first main phase, remove all charge counters from this artifact. Add one mana of any color for each charge counter removed this way."
+  },
+  {
+    "key": "fut.dryad_arbor",
+    "scryfall_id": "8cee476d-42e1-4997-87af-73e18f542167",
+    "name": "Dryad Arbor",
+    "color_override": ["Green"],
+    "types": ["Creature", "Land"],
+    "subtypes": ["Forest", "Dryad"],
+    "power": 1,
+    "toughness": 1,
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "(This land isn't a spell, it's affected by summoning sickness, and it has \"{T}: Add {G}.\")"
+  },
+  {
+    "key": "fut.grove_of_the_burnwillows",
+    "scryfall_id": "e0b4d4b1-6e25-4c4b-a21a-1b7b1c1d6452",
+    "name": "Grove of the Burnwillows",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {"effect": "GainLife", "who": "EachOpponent", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{T}: Add {R} or {G}. Each opponent gains 1 life."
+  },
+  {
+    "key": "fut.horizon_canopy",
+    "scryfall_id": "d5dfc25d-a17b-4ead-9484-e8a18b8fa176",
+    "name": "Horizon Canopy",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life: Add {G} or {W}.\n{1}, {T}, Sacrifice this land: Draw a card."
+  },
+  {
+    "key": "fut.magus_of_the_moon",
+    "scryfall_id": "c06a4443-6851-4873-8fb8-2ef76c9d6d2c",
+    "name": "Magus of the Moon",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "SetsLandType",
+        "predicate": {"none_of": [{"supertype": "basic"}], "card_type": "Land"},
+        "subtype": "Mountain"
+      }
+    ],
+    "text_box": "Nonbasic lands are Mountains."
+  },
+  {
+    "key": "fut.muraganda_petroglyphs",
+    "scryfall_id": "4091524c-569c-4668-b18a-7f869b1169f3",
+    "name": "Muraganda Petroglyphs",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {"Matching": {"predicate": {"no_abilities": true, "card_type": "Creature"}}},
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "Creatures with no abilities get +2/+2."
+  },
+  {
+    "key": "fut.rites_of_flourishing",
+    "scryfall_id": "811458c7-dcdc-43ef-8c3e-a90e21ce315e",
+    "name": "Rites of Flourishing",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Draw"},
+          "program": [{"effect": "DrawCards", "who": "TriggeringPlayer", "count": 1}]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "who": "AnyPlayer", "modification": "AdditionalLandPlay"}],
+    "text_box": "At the beginning of each player's draw step, that player draws an additional card.\nEach player may play an additional land on each of their turns."
+  },
+  {
+    "key": "fut.scout_s_warning",
+    "scryfall_id": "e6639e3d-b0c4-4c08-83d5-f3fc58fac9b2",
+    "name": "Scout's Warning",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "NextCreatureCastFlash",
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "The next creature card you play this turn can be played as though it had flash.\nDraw a card."
+  },
+  {
+    "key": "fut.tarmogoyf",
+    "scryfall_id": "b6876d9e-0908-43ac-8542-09c7aa02b5ba",
+    "notes": ["Disa's named token uses the card's Oracle characteristics (CR 111.11)."],
+    "name": "Tarmogoyf",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Lhurgoyf"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Property",
+                "of": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+                "property": "CardTypes",
+                "aggregate": "Distinct"
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": {
+                  "value": "Property",
+                  "of": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+                  "property": "CardTypes",
+                  "aggregate": "Distinct"
+                },
+                "right": 1
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1."
+  },
+  {
+    "key": "fut.thornweald_archer",
+    "scryfall_id": "783a50a0-9394-4d97-856f-21eb126a0018",
+    "name": "Thornweald Archer",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Archer"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["reach", "deathtouch"],
+    "text_box": "Reach (This creature can block creatures with flying.)\nDeathtouch (Any amount of damage this deals to a creature is enough to destroy it.)"
+  },
+  {
+    "key": "fut.venser_shaper_savant",
+    "scryfall_id": "0e84fc99-4045-4518-b588-512a675f2933",
+    "name": "Venser, Shaper Savant",
+    "mana_cost": "{2}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {"select": "Target", "zones": ["Battlefield", "Stack"]},
+              "to": "Hand"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen Venser enters, return target spell or permanent to its owner's hand."
+  }
+]

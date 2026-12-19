@@ -1,0 +1,597 @@
+[
+  {
+    "key": "ktk.bloodfell_caves",
+    "scryfall_id": "15a7b30a-c59f-4a87-9e8a-b29daea27422",
+    "name": "Bloodfell Caves",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "ktk.blossoming_sands",
+    "scryfall_id": "a32a1c0b-f6ea-475a-aa01-3618ea7d8647",
+    "name": "Blossoming Sands",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {W}."
+  },
+  {
+    "key": "ktk.clever_impersonator",
+    "scryfall_id": "cd8fffd3-81ad-47e3-a27b-d8059f2b506f",
+    "name": "Clever Impersonator",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 0,
+    "toughness": 0,
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}}
+      }
+    ],
+    "text_box": "You may have this creature enter as a copy of any nonland permanent on the battlefield."
+  },
+  {
+    "key": "ktk.crackling_doom",
+    "scryfall_id": "f83c7d53-2599-42a9-ae96-a2699c5164cb",
+    "name": "Crackling Doom",
+    "mana_cost": "{W}{B}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}},
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "own": true,
+        "chooser": "EachOpponent",
+        "min": 1,
+        "max": 1,
+        "greatest_power": true,
+        "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Crackling Doom deals 2 damage to each opponent. Each opponent sacrifices a creature with the greatest power among creatures that player controls."
+  },
+  {
+    "key": "ktk.deflecting_palm",
+    "scryfall_id": "32374918-1bcb-4516-96af-f27da752517e",
+    "name": "Deflecting Palm",
+    "mana_cost": "{W}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ChooseDamageSource",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": {
+              "Replacement": {
+                "replace": "ModifyDamage",
+                "source": "Selected",
+                "recipient": {"Matching": {"players": "You"}},
+                "transform": {
+                  "PreventNext": {
+                    "then": [
+                      {
+                        "effect": "DealDamage",
+                        "amount": "TriggeringAmount",
+                        "what": {"Players": "TriggeringPlayer"}
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "The next time a source of your choice would deal damage to you this turn, prevent that damage. If damage is prevented this way, Deflecting Palm deals that much damage to that source's controller."
+  },
+  {
+    "key": "ktk.dig_through_time",
+    "scryfall_id": "5c18c2d8-995c-4736-bdef-464abcd1d31a",
+    "name": "Dig Through Time",
+    "mana_cost": "{6}{U}{U}",
+    "types": ["Instant"],
+    "mana_assists": ["Delve"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 7},
+        "min": 2,
+        "max": 2,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nLook at the top seven cards of your library. Put two of them into your hand and the rest on the bottom of your library in any order."
+  },
+  {
+    "key": "ktk.disdainful_stroke",
+    "scryfall_id": "180425c9-1898-48d4-9932-ddfb1a28e6b0",
+    "name": "Disdainful Stroke",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"], "min_mana_value": 4}}
+    ],
+    "text_box": "Counter target spell with mana value 4 or greater."
+  },
+  {
+    "key": "ktk.dismal_backwater",
+    "scryfall_id": "63742780-47ee-4a66-993a-69e06c14967d",
+    "name": "Dismal Backwater",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {B}."
+  },
+  {
+    "key": "ktk.frontier_bivouac",
+    "scryfall_id": "e4335951-e73e-45cb-b2a5-6e9d14ba87ee",
+    "name": "Frontier Bivouac",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {G}, {U}, or {R}."
+  },
+  {
+    "key": "ktk.grim_haruspex",
+    "scryfall_id": "cf1fe2bf-1640-4781-87b4-09a1f7d35831",
+    "name": "Grim Haruspex",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [{"Morph": "{B}"}],
+    "text_box": "Morph {B}\nWhenever another nontoken creature you control dies, draw a card."
+  },
+  {
+    "key": "ktk.jungle_hollow",
+    "scryfall_id": "fea27aa7-7fcf-4198-b03a-5034a03ba81f",
+    "name": "Jungle Hollow",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {G}."
+  },
+  {
+    "key": "ktk.mantis_rider",
+    "scryfall_id": "82d5ce46-7118-4ede-ba1d-c387e7ce16e7",
+    "name": "Mantis Rider",
+    "mana_cost": "{W}{U}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying", "haste", "vigilance"],
+    "text_box": "Flying, vigilance, haste"
+  },
+  {
+    "key": "ktk.monastery_swiftspear",
+    "scryfall_id": "b81c6c8b-a9cf-4866-89ba-7f8ad077b836",
+    "name": "Monastery Swiftspear",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)"
+  },
+  {
+    "key": "ktk.opulent_palace",
+    "scryfall_id": "21326575-80b9-4a4e-a93c-6880ec6575d5",
+    "name": "Opulent Palace",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {B}, {G}, or {U}."
+  },
+  {
+    "key": "ktk.rugged_highlands",
+    "scryfall_id": "501ce6cb-0324-4cca-bc79-903cefe1ac1f",
+    "name": "Rugged Highlands",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {R} or {G}."
+  },
+  {
+    "key": "ktk.sandsteppe_citadel",
+    "scryfall_id": "2dd40d90-c939-458a-9a98-27d10da6ff2f",
+    "name": "Sandsteppe Citadel",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {W}, {B}, or {G}."
+  },
+  {
+    "key": "ktk.scoured_barrens",
+    "scryfall_id": "0824a960-dd89-45c5-90f0-3ec9eb47d9ce",
+    "name": "Scoured Barrens",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {B}."
+  },
+  {
+    "key": "ktk.siege_rhino",
+    "scryfall_id": "9011126a-20bd-4c86-a63b-1691f79ac247",
+    "name": "Siege Rhino",
+    "mana_cost": "{1}{W}{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Rhino"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 3},
+            {"effect": "GainLife", "amount": 3}
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhen this creature enters, each opponent loses 3 life and you gain 3 life."
+  },
+  {
+    "key": "ktk.swiftwater_cliffs",
+    "scryfall_id": "e782d005-a563-4738-978a-73a3465de78f",
+    "name": "Swiftwater Cliffs",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {R}."
+  },
+  {
+    "key": "ktk.thornwood_falls",
+    "scryfall_id": "9e57abd9-e864-4047-a3c8-618952071858",
+    "name": "Thornwood Falls",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {U}."
+  },
+  {
+    "key": "ktk.tranquil_cove",
+    "scryfall_id": "0f840bd2-c4f5-4ac4-918c-91b4feeb8783",
+    "name": "Tranquil Cove",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {U}."
+  },
+  {
+    "key": "ktk.treasure_cruise",
+    "scryfall_id": "7a59d4b1-6cf4-44ec-8a96-1bb7094fea21",
+    "name": "Treasure Cruise",
+    "mana_cost": "{7}{U}",
+    "types": ["Sorcery"],
+    "mana_assists": ["Delve"],
+    "spell_effects": [{"effect": "DrawCards", "count": 3}],
+    "text_box": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nDraw three cards."
+  },
+  {
+    "key": "ktk.wind_scarred_crag",
+    "scryfall_id": "3b296781-78ac-411f-88fc-2d924ad22986",
+    "name": "Wind-Scarred Crag",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {R} or {W}."
+  }
+]

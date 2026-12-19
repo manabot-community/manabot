@@ -1,0 +1,5 @@
+woe.edgewall_inn
+woe.lord_skitter_sewer_king
+woe.quick_study
+woe.royal_treatment
+woe.scarecrow_guide

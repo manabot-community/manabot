@@ -1,0 +1,557 @@
+[
+  {
+    "key": "rtr.abrupt_decay",
+    "scryfall_id": "3b1e92b4-6e53-4dba-a572-c67e01965ac5",
+    "name": "Abrupt Decay",
+    "mana_cost": "{B}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "none_of": [{"card_type": "Land"}],
+          "max_mana_value": 3
+        }
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nDestroy target nonland permanent with mana value 3 or less."
+  },
+  {
+    "key": "rtr.azorius_guildgate",
+    "scryfall_id": "984e37df-0734-493a-a958-f519a0c98580",
+    "name": "Azorius Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {W} or {U}."
+  },
+  {
+    "key": "rtr.chromatic_lantern",
+    "scryfall_id": "57f4e0f0-13d1-43ed-8d95-13cff94a26e7",
+    "name": "Chromatic Lantern",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "GrantsAnyColorManaAbility", "card_type": "Land"}],
+    "text_box": "Lands you control have \"{T}: Add one mana of any color.\"\n{T}: Add one mana of any color."
+  },
+  {
+    "key": "rtr.counterflux",
+    "scryfall_id": "94e4b773-40a4-4272-85dd-f728ada22748",
+    "name": "Counterflux",
+    "mana_cost": "{U}{U}{R}",
+    "types": ["Instant"],
+    "alternative_costs": [{"Overload": "{1}{U}{U}{R}"}],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {"select": "Target", "zones": ["Stack"], "whose": {"controlled_by": "Opponent"}}
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "inset": {
+      "Overload": {
+        "name": "Counterflux",
+        "mana_cost": "{U}{U}{R}",
+        "types": ["Instant"],
+        "alternative_costs": [{"Overload": "{1}{U}{U}{R}"}],
+        "spell_effects": [
+          {
+            "effect": "Counter",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Stack"], "whose": {"controlled_by": "Opponent"}}
+            }
+          }
+        ],
+        "statics": ["CantBeCountered"],
+        "text_box": "This spell can't be countered.\nCounter target spell you don't control.\nOverload {1}{U}{U}{R} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+      }
+    },
+    "text_box": "This spell can't be countered.\nCounter target spell you don't control.\nOverload {1}{U}{U}{R} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
+    "key": "rtr.cyclonic_rift",
+    "scryfall_id": "205c4689-8b02-4d40-9274-3c1fcafa8b82",
+    "name": "Cyclonic Rift",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [{"Overload": "{6}{U}"}],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "Opponent"},
+          "none_of": [{"card_type": "Land"}]
+        },
+        "to": "Hand"
+      }
+    ],
+    "inset": {
+      "Overload": {
+        "name": "Cyclonic Rift",
+        "mana_cost": "{1}{U}",
+        "types": ["Instant"],
+        "alternative_costs": [{"Overload": "{6}{U}"}],
+        "spell_effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "none_of": [{"card_type": "Land"}]
+              }
+            },
+            "to": "Hand"
+          }
+        ],
+        "text_box": "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+      }
+    },
+    "text_box": "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
+    "key": "rtr.deathrite_shaman",
+    "scryfall_id": "70496f16-c4c0-4c03-beef-454eb4824cd1",
+    "name": "Deathrite Shaman",
+    "mana_cost": "{B/G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Shaman"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Graveyard"], "card_type": "Land"},
+            "to": "Exile"
+          },
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "card_types_any": ["Instant", "Sorcery"]
+            },
+            "to": "Exile"
+          },
+          {"effect": "LoseLife", "player": "EachOpponent", "amount": 2}
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{G}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Graveyard"], "card_type": "Creature"},
+            "to": "Exile"
+          },
+          {"effect": "GainLife", "amount": 2}
+        ]
+      }
+    ],
+    "text_box": "{T}: Exile target land card from a graveyard. Add one mana of any color. (Activate only as an instant.)\n{B}, {T}: Exile target instant or sorcery card from a graveyard. Each opponent loses 2 life.\n{G}, {T}: Exile target creature card from a graveyard. You gain 2 life."
+  },
+  {
+    "key": "rtr.desecration_demon",
+    "scryfall_id": "8242fade-754c-4404-b3fb-f3cccf84b3b6",
+    "name": "Desecration Demon",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "Sacrifice",
+                  "what": {
+                    "select": "Chosen",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "optional": true
+                }
+              ]
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
+                {"effect": "Tap", "what": "This"},
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nAt the beginning of each combat, any opponent may sacrifice a creature of their choice. If a player does, tap this creature and put a +1/+1 counter on it."
+  },
+  {
+    "key": "rtr.fencing_ace",
+    "scryfall_id": "a42d3066-f4ec-4d28-83ab-e48141206c72",
+    "name": "Fencing Ace",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["double_strike"],
+    "text_box": "Double strike (This creature deals both first-strike and regular combat damage.)"
+  },
+  {
+    "key": "rtr.golgari_guildgate",
+    "scryfall_id": "8fe2fd1a-f7d3-48b4-bad8-be5ee45d6121",
+    "name": "Golgari Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {B} or {G}."
+  },
+  {
+    "key": "rtr.guttersnipe",
+    "scryfall_id": "9d8590ea-512c-4e09-97cc-7f07d0706f2b",
+    "name": "Guttersnipe",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Shaman"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast an instant or sorcery spell, this creature deals 2 damage to each opponent."
+  },
+  {
+    "key": "rtr.izzet_guildgate",
+    "scryfall_id": "6951d84f-2d3c-4203-8d31-e08f4bc707f0",
+    "name": "Izzet Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {U} or {R}."
+  },
+  {
+    "key": "rtr.rakdos_guildgate",
+    "scryfall_id": "207048f5-268b-4cdb-b4e7-c8282cac1b28",
+    "name": "Rakdos Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "rtr.rest_in_peace",
+    "scryfall_id": "37c2b1d1-faa0-40fd-82f4-216604ce7635",
+    "name": "Rest in Peace",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+              "to": "Exile"
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "GraveyardInstead",
+        "what": {"Matching": {"include_tokens": true}},
+        "to": "Exile"
+      }
+    ],
+    "text_box": "When this enchantment enters, exile all graveyards.\nIf a card or token would be put into a graveyard from anywhere, exile it instead."
+  },
+  {
+    "key": "rtr.rogues_passage",
+    "scryfall_id": "f416e36a-15cb-43c8-b27f-82f65a95ddef",
+    "name": "Rogue's Passage",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{4}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"Restriction": "CantBeBlocked"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{4}, {T}: Target creature can't be blocked this turn."
+  },
+  {
+    "key": "rtr.selesnya_charm",
+    "scryfall_id": "a9848eab-1d3a-4ab0-adf6-c20858aa3afb",
+    "name": "Selesnya Charm",
+    "mana_cost": "{W}{G}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["trample"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "min_power": 5,
+                "card_type": "Creature"
+              },
+              "to": "Exile"
+            }
+          ],
+          [{"effect": "CreateToken", "token": "token.knight_2_2_w_vigilance", "count": 1}]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Target creature gets +2/+2 and gains trample until end of turn.\n• Exile target creature with power 5 or greater.\n• Create a 2/2 white Knight creature token with vigilance."
+  },
+  {
+    "key": "rtr.selesnya_guildgate",
+    "scryfall_id": "ff61d4e4-3c8c-48f7-a994-ec2317bbd9a0",
+    "name": "Selesnya Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {G} or {W}."
+  },
+  {
+    "key": "rtr.sundering_growth",
+    "scryfall_id": "14d5048e-cb76-48c4-8a95-70dcc14775f6",
+    "name": "Sundering Growth",
+    "mana_cost": "{G/W}{G/W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Enchantment"]
+        }
+      },
+      {
+        "effect": "SelectCards",
+        "from": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "token": true,
+            "card_type": "Creature"
+          }
+        },
+        "predicate": {"card_type": "Creature"},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "CreateTokenCopy", "of": "Selected"}]
+      }
+    ],
+    "text_box": "Destroy target artifact or enchantment, then populate. (Create a token that's a copy of a creature token you control.)"
+  },
+  {
+    "key": "rtr.worldspine_wurm",
+    "scryfall_id": "543d55cb-3a6b-4620-af25-10ae74ed32c4",
+    "name": "Worldspine Wurm",
+    "mana_cost": "{8}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Wurm"],
+    "power": 15,
+    "toughness": 15,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.wurm_5_5_g_trample", "count": 3}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {"when": "PutIntoGraveyard", "predicate": {"source_relation": "This"}}
+          },
+          "program": [{"effect": "ShuffleIntoLibrary", "player": "SourceOwner", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhen this creature dies, create three 5/5 green Wurm creature tokens with trample.\nWhen Worldspine Wurm is put into a graveyard from anywhere, shuffle it into its owner's library."
+  }
+]

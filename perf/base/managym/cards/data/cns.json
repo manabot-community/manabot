@@ -1,0 +1,98 @@
+[
+  {
+    "key": "cns.bragos_favor",
+    "scryfall_id": "9bb6ece9-2038-4dbc-83aa-01ab4d7980b4",
+    "name": "Brago's Favor",
+    "types": ["Conspiracy"],
+    "keywords": ["hidden_agenda"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"source_relation": "ChosenName"},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Hidden agenda (Start the game with this conspiracy face down in the command zone and secretly choose a card name. You may turn this conspiracy face up any time and reveal that name.)\nSpells with the chosen name you cast cost {1} less to cast."
+  },
+  {
+    "key": "cns.councils_judgment",
+    "scryfall_id": "17f28b16-da65-41a8-ba4f-f1c5e104aad6",
+    "name": "Council's Judgment",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Vote",
+        "candidates": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "none_of": [{"card_type": "Land"}]
+          }
+        },
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+      }
+    ],
+    "text_box": "Will of the council — Starting with you, each player votes for a nonland permanent you don't control. Exile each permanent with the most votes or tied for most votes."
+  },
+  {
+    "key": "cns.immediate_action",
+    "scryfall_id": "167c6740-0625-4987-8fac-516aab564ca1",
+    "name": "Immediate Action",
+    "types": ["Conspiracy"],
+    "keywords": ["hidden_agenda"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"source_relation": "ChosenName", "card_type": "Creature"}
+          }
+        },
+        "modifications": [{"AddKeywords": ["haste"]}]
+      }
+    ],
+    "text_box": "Hidden agenda (Start the game with this conspiracy face down in the command zone and secretly choose a card name. You may turn this conspiracy face up any time and reveal that name.)\nCreatures you control with the chosen name have haste."
+  },
+  {
+    "key": "cns.muzzios_preparations",
+    "scryfall_id": "57c57a16-328d-4c87-adf0-7af8f3515339",
+    "name": "Muzzio's Preparations",
+    "types": ["Conspiracy"],
+    "keywords": ["hidden_agenda"],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"source_relation": "ChosenName", "card_type": "Creature"}
+          }
+        },
+        "kind": "plus_one_plus_one",
+        "count": 1
+      }
+    ],
+    "text_box": "Hidden agenda (Start the game with this conspiracy face down in the command zone and secretly choose a card name. You may turn this conspiracy face up any time and reveal that name.)\nEach creature you control with the chosen name enters with an additional +1/+1 counter on it."
+  },
+  {
+    "key": "cns.unexpected_potential",
+    "scryfall_id": "8789ef9e-f68c-4ff0-8621-47678038131b",
+    "name": "Unexpected Potential",
+    "types": ["Conspiracy"],
+    "keywords": ["hidden_agenda"],
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "modification": {"SpendAnyColorToCast": {"source_relation": "ChosenName"}}
+      }
+    ],
+    "text_box": "Hidden agenda (Start the game with this conspiracy face down in the command zone and secretly choose a card name. You may turn this conspiracy face up any time and reveal that name.)\nYou may spend mana as though it were mana of any color to cast spells with the chosen name."
+  }
+]

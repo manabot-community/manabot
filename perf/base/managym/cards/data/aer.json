@@ -1,0 +1,452 @@
+[
+  {
+    "key": "aer.bastion_inventor",
+    "scryfall_id": "856f804d-0213-4b86-bc6a-6a0a1147c4f9",
+    "name": "Bastion Inventor",
+    "mana_cost": "{5}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Vedalken", "Artificer"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["hexproof"],
+    "mana_assists": ["Improvise"],
+    "text_box": "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nHexproof (This creature can't be the target of spells or abilities your opponents control.)"
+  },
+  {
+    "key": "aer.druid_of_the_cowl",
+    "scryfall_id": "a683f79b-0330-4fac-8279-6c0d888414b8",
+    "name": "Druid of the Cowl",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 3,
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "{T}: Add {G}."
+  },
+  {
+    "key": "aer.fatal_push",
+    "scryfall_id": "b5e81649-9954-424c-89d1-f87d73b66047",
+    "name": "Fatal Push",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "AnyOf": [
+            {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
+              "op": "Le",
+              "right": 2
+            },
+            {
+              "AllOf": [
+                {"if": "PermanentLeftThisTurn", "who": "You"},
+                {
+                  "if": "Compare",
+                  "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
+                  "op": "Le",
+                  "right": 4
+                }
+              ]
+            }
+          ]
+        },
+        "then": [{"effect": "Destroy", "what": "Target"}]
+      }
+    ],
+    "text_box": "Destroy target creature if it has mana value 2 or less.\nRevolt — Destroy that creature if it has mana value 4 or less instead if a permanent left the battlefield under your control this turn."
+  },
+  {
+    "key": "aer.herald_of_anguish",
+    "scryfall_id": "31a69ebe-4229-4067-8414-381b123fe63c",
+    "name": "Herald of Anguish",
+    "mana_cost": "{5}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "mana_assists": ["Improvise"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [{"effect": "Discard", "who": "EachOpponent"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}],
+        "mana_cost": "{1}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nFlying\nAt the beginning of your end step, each opponent discards a card.\n{1}{B}, Sacrifice an artifact: Target creature gets -2/-2 until end of turn."
+  },
+  {
+    "key": "aer.heroic_intervention",
+    "scryfall_id": "8f5a620c-fde7-4b72-bf8a-efc4f14560c5",
+    "name": "Heroic Intervention",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        },
+        "modification": {"AddKeywords": ["hexproof", "indestructible"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Permanents you control gain hexproof and indestructible until end of turn."
+  },
+  {
+    "key": "aer.kari_zev_skyship_raider",
+    "scryfall_id": "72495879-39ce-449d-ad2f-ef32ea46f3aa",
+    "name": "Kari Zev, Skyship Raider",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["first_strike", "menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.ragavan",
+              "count": 1,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "EndOfCombat"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "First strike, menace\nWhenever Kari Zev attacks, create Ragavan, a legendary 2/1 red Monkey creature token. Ragavan enters tapped and attacking. Exile that token at end of combat."
+  },
+  {
+    "key": "aer.mechanized_production",
+    "scryfall_id": "235dd8f1-215a-4b0a-9e94-0d0d5a3c730b",
+    "name": "Mechanized Production",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Artifact"
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {"effect": "CreateTokenCopy", "of": "Attached"},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "MostPermanentsSharingName", "card_type": "Artifact"},
+                "op": "Ge",
+                "right": 8
+              },
+              "then": ["WinGame"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Enchant artifact you control\nAt the beginning of your upkeep, create a token that's a copy of enchanted artifact. Then if you control eight or more artifacts with the same name as one another, you win the game."
+  },
+  {
+    "key": "aer.metallic_mimic",
+    "scryfall_id": "1aa4eba9-9e91-4beb-9296-a18baa73a318",
+    "name": "Metallic Mimic",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Shapeshifter"],
+    "power": 2,
+    "toughness": 1,
+    "statics": ["HasChosenCreatureType"],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": "CreatureType"},
+      {
+        "replace": "EntersWithCounters",
+        "on": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"source_relation": "ChosenSubtype", "card_type": "Creature"}
+          }
+        },
+        "kind": "plus_one_plus_one",
+        "count": 1
+      }
+    ],
+    "text_box": "As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nEach other creature you control of the chosen type enters with an additional +1/+1 counter on it."
+  },
+  {
+    "key": "aer.rishkar_peema_renegade",
+    "scryfall_id": "7cff0dc6-5455-4dea-940b-dff7fe88dc5d",
+    "name": "Rishkar, Peema Renegade",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 2
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "AllTargets",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"counters": "Present", "card_type": "Creature"}
+          }
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "mana_cost": "{0}",
+              "effects": [{"effect": "AddMana", "mana": "{G}"}]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When Rishkar enters, put a +1/+1 counter on each of up to two target creatures.\nEach creature you control with a counter on it has \"{T}: Add {G}.\""
+  },
+  {
+    "key": "aer.scrap_trawler",
+    "scryfall_id": "68abc75f-596f-4169-96fc-ada941ef47ed",
+    "name": "Scrap Trawler",
+    "mana_cost": "{3}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "LeavesTheBattlefield", "subject": "This", "to": "Graveyard"},
+              {
+                "when": "LeavesTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Artifact"},
+                    "another": true
+                  }
+                },
+                "to": "Graveyard"
+              }
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Artifact"
+                },
+                "min": 1,
+                "max": 1,
+                "max_mana_value": {
+                  "value": "Arithmetic",
+                  "op": "Sub",
+                  "left": {"value": "Property", "of": "Triggering", "property": "ManaValue"},
+                  "right": 1
+                }
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature dies or another artifact you control is put into a graveyard from the battlefield, return to your hand target artifact card in your graveyard with lesser mana value."
+  },
+  {
+    "key": "aer.sram_senior_edificer",
+    "scryfall_id": "1b323e2c-59dd-4d70-9a48-b10f807bb818",
+    "name": "Sram, Senior Edificer",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dwarf", "Advisor"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"subtypes_any": ["Aura", "Equipment", "Vehicle"]}
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast an Aura, Equipment, or Vehicle spell, draw a card."
+  },
+  {
+    "key": "aer.tezzerets_touch",
+    "scryfall_id": "3c2e917f-734e-4b8b-abc6-ea33c0fc722e",
+    "name": "Tezzeret's Touch",
+    "mana_cost": "{1}{U}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "Attached"},
+          "program": [{"effect": "Move", "what": "Triggering", "to": "Hand"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": ["BecomeCreature", {"SetBasePt": {"power": 5, "toughness": 5}}]
+      }
+    ],
+    "text_box": "Enchant artifact\nEnchanted artifact is a creature with base power and toughness 5/5 in addition to its other types.\nWhen enchanted artifact is put into a graveyard, return that card to its owner's hand."
+  },
+  {
+    "key": "aer.walking_ballista",
+    "scryfall_id": "329a8738-3e17-403a-857a-0ba529ce8cd1",
+    "name": "Walking Ballista",
+    "mana_cost": "{X}{X}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 0,
+    "toughness": 0,
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "RemoveCounters", "from": "This", "kind": "plus_one_plus_one", "count": 1}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "This creature enters with X +1/+1 counters on it.\n{4}: Put a +1/+1 counter on this creature.\nRemove a +1/+1 counter from this creature: It deals 1 damage to any target."
+  },
+  {
+    "key": "aer.whir_of_invention",
+    "scryfall_id": "0279fd3c-9252-4958-9d7a-5f33aa25907e",
+    "name": "Whir of Invention",
+    "mana_cost": "{X}{U}{U}{U}",
+    "types": ["Instant"],
+    "mana_assists": ["Improvise"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Artifact"},
+        "max_mana_value": "X",
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nSearch your library for an artifact card with mana value X or less, put it onto the battlefield, then shuffle."
+  }
+]

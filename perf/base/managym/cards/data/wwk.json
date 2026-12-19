@@ -1,0 +1,768 @@
+[
+  {
+    "key": "wwk.basilisk_collar",
+    "scryfall_id": "55cdba1b-7a80-435f-9cff-b9365f62e311",
+    "name": "Basilisk Collar",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"AddKeywords": ["deathtouch", "lifelink"]}]
+      }
+    ],
+    "text_box": "Equipped creature has deathtouch and lifelink. (Any amount of damage it deals to a creature is enough to destroy it. Damage dealt by this creature also causes you to gain that much life.)\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "wwk.celestial_colonnade",
+    "scryfall_id": "f6929259-2903-4f6f-9b06-42048fd55c6a",
+    "name": "Celestial Colonnade",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{3}{W}{U}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Elemental"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["White", "Blue"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["flying", "vigilance"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {W} or {U}.\n{3}{W}{U}: Until end of turn, this land becomes a 4/4 white and blue Elemental creature with flying and vigilance. It's still a land."
+  },
+  {
+    "key": "wwk.creeping_tar_pit",
+    "scryfall_id": "0f427f0b-034c-4821-8758-e395c0042d8a",
+    "name": "Creeping Tar Pit",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{1}{U}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 3, "toughness": 2}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Elemental"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["Blue", "Black"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"Restriction": "CantBeBlocked"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {U} or {B}.\n{1}{U}{B}: Until end of turn, this land becomes a 3/2 blue and black Elemental creature. It's still a land. It can't be blocked this turn."
+  },
+  {
+    "key": "wwk.deaths_shadow",
+    "scryfall_id": "16e040c3-bf42-4a5b-aeb3-5dc9921151e5",
+    "name": "Death's Shadow",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Avatar"],
+    "power": 13,
+    "toughness": 13,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": 0,
+                "right": {
+                  "value": "Arithmetic",
+                  "op": "Max",
+                  "left": 0,
+                  "right": {"value": "Player", "who": "You", "quantity": "LifeTotal"}
+                }
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": 0,
+                "right": {
+                  "value": "Arithmetic",
+                  "op": "Max",
+                  "left": 0,
+                  "right": {"value": "Player", "who": "You", "quantity": "LifeTotal"}
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "This creature gets -X/-X, where X is your life total."
+  },
+  {
+    "key": "wwk.dragonmaster_outcast",
+    "scryfall_id": "c2297a4e-3c19-4748-9150-efbd2513066a",
+    "name": "Dragonmaster Outcast",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Shaman"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 6
+          },
+          "program": [{"effect": "CreateToken", "token": "token.dragon_5_5_r_flying", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, if you control six or more lands, create a 5/5 red Dragon creature token with flying."
+  },
+  {
+    "key": "wwk.eye_of_ugin",
+    "scryfall_id": "c3b21941-1b7d-4fde-8b1d-7edbd5e5b796",
+    "name": "Eye of Ugin",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{7}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {
+              "none_of": [{"colors_any": ["White", "Blue", "Black", "Red", "Green"]}],
+              "card_type": "Creature"
+            },
+            "max": 1,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {
+            "none_of": [{"colors_any": ["White", "Blue", "Black", "Red", "Green"]}],
+            "subtype": "Eldrazi"
+          },
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "Colorless Eldrazi spells you cast cost {2} less to cast.\n{7}, {T}: Search your library for a colorless creature card, reveal it, put it into your hand, then shuffle."
+  },
+  {
+    "key": "wwk.jace_the_mind_sculptor",
+    "scryfall_id": "0e606072-a3aa-4300-ba90-ec92a721fa76",
+    "name": "Jace, the Mind Sculptor",
+    "mana_cost": "{2}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Jace"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"select": "LibraryTopOf", "player": "Target", "count": 1},
+                "max": 1,
+                "effects": [
+                  {
+                    "effect": "Move",
+                    "library_end": "BottomRandom",
+                    "what": "Selected",
+                    "to": "Library"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 0}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 3},
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"}
+            ]
+          },
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"}
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -12}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "Move",
+                "what": {"select": "ZoneOf", "player": "Target", "zone": "Library"},
+                "to": "Exile"
+              },
+              {
+                "effect": "ShuffleIntoLibrary",
+                "player": "Target",
+                "what": {"select": "ZoneOf", "player": "Target", "zone": "Hand"}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "+2: Look at the top card of target player's library. You may put that card on the bottom of that player's library.\n0: Draw three cards, then put two cards from your hand on top of your library in any order.\n−1: Return target creature to its owner's hand.\n−12: Exile all cards from target player's library, then that player shuffles their hand into their library."
+  },
+  {
+    "key": "wwk.kalastria_highborn",
+    "scryfall_id": "f1efd1dd-903c-47a0-b746-5571a3ea1755",
+    "notes": [
+      "The target is chosen as the ability is put on the stack (CR 603.3d); the payment is offered as it resolves."
+    ],
+    "name": "Kalastria Highborn",
+    "mana_cost": "{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Shaman"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Vampire"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{B}"},
+                  "if_paid": [
+                    {"effect": "LoseLife", "player": "Target", "amount": 2},
+                    {"effect": "GainLife", "amount": 2}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature or another Vampire you control dies, you may pay {B}. If you do, target player loses 2 life and you gain 2 life."
+  },
+  {
+    "key": "wwk.lavaclaw_reaches",
+    "scryfall_id": "c7066095-f05a-4f2e-ab9c-47c498608ccb",
+    "name": "Lavaclaw Reaches",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{1}{B}{R}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 2, "toughness": 2}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Elemental"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["Black", "Red"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "GrantActivated": {
+                "mana_cost": "{X}",
+                "effects": [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "This",
+                    "modification": {"ModifyPt": {"power": "X", "toughness": 0}},
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {B} or {R}.\n{1}{B}{R}: Until end of turn, this land becomes a 2/2 black and red Elemental creature with \"{X}: This creature gets +X/+0 until end of turn.\" It's still a land."
+  },
+  {
+    "key": "wwk.natures_claim",
+    "scryfall_id": "64ae5a91-ac54-4222-832e-d7a740a3f7cb",
+    "name": "Nature's Claim",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Enchantment"]
+        }
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [{"effect": "GainLife", "amount": 4}]
+      }
+    ],
+    "text_box": "Destroy target artifact or enchantment. Its controller gains 4 life."
+  },
+  {
+    "key": "wwk.pulse_tracker",
+    "scryfall_id": "4604a63c-ebe0-420f-968e-3ffc7641ce22",
+    "name": "Pulse Tracker",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Rogue"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, each opponent loses 1 life."
+  },
+  {
+    "key": "wwk.raging_ravine",
+    "scryfall_id": "cb7b6fb5-4d38-4734-b46f-923322cff24e",
+    "name": "Raging Ravine",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{2}{R}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Elemental"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["Red", "Green"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "GrantTriggered": {
+                "Triggered": {
+                  "condition": {
+                    "when": "Attacks",
+                    "subject": "This",
+                    "per": "Object",
+                    "attackers": "Any"
+                  },
+                  "program": [
+                    {
+                      "effect": "PutCounters",
+                      "on": "This",
+                      "kind": "plus_one_plus_one",
+                      "amount": 1
+                    }
+                  ]
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {R} or {G}.\n{2}{R}{G}: Until end of turn, this land becomes a 3/3 red and green Elemental creature with \"Whenever this creature attacks, put a +1/+1 counter on it.\" It's still a land."
+  },
+  {
+    "key": "wwk.stirring_wildwood",
+    "scryfall_id": "d556d10b-83cc-4736-b269-4ce65aae2837",
+    "name": "Stirring Wildwood",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{1}{W}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 3, "toughness": 4}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Elemental"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["White", "Green"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["reach"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {G} or {W}.\n{1}{G}{W}: Until end of turn, this land becomes a 3/4 green and white Elemental creature with reach. It's still a land."
+  },
+  {
+    "key": "wwk.stoneforge_mystic",
+    "scryfall_id": "19557351-b65f-4b04-b971-66abdc07000a",
+    "name": "Stoneforge Mystic",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kor", "Artificer"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"subtype": "Equipment"},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}{W}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "predicate": {"subtype": "Equipment"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for an Equipment card, reveal it, put it into your hand, then shuffle.\n{1}{W}, {T}: You may put an Equipment card from your hand onto the battlefield."
+  },
+  {
+    "key": "wwk.thada_adel_acquisitor",
+    "scryfall_id": "3bfcbeab-7a1e-4dcf-99bf-98f42c2b6a6f",
+    "name": "Thada Adel, Acquisitor",
+    "mana_cost": "{1}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"select": "ZoneOf", "player": "TriggeringPlayer", "zone": "Library"},
+              "predicate": {"card_type": "Artifact"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile"},
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "ThisTurn",
+                  "terms": {"play_lands": true}
+                },
+                {
+                  "effect": "ForPlayer",
+                  "player": "TriggeringPlayer",
+                  "effects": ["ShuffleLibrary"]
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "TriggeringPlayer",
+                  "effects": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "Landwalk", "card_type": "Land", "subtype": "Island"}],
+    "text_box": "Islandwalk (This creature can't be blocked as long as defending player controls an Island.)\nWhenever Thada Adel deals combat damage to a player, search that player's library for an artifact card and exile it. Then that player shuffles. Until end of turn, you may play that card."
+  }
+]

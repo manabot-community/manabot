@@ -1,0 +1,346 @@
+[
+  {
+    "key": "emn.cemetery_recruitment",
+    "scryfall_id": "3a23adea-9f4a-409c-a37d-323eee781273",
+    "notes": ["\"it\": the card this returned, as it is in the hand."],
+    "name": "Cemetery Recruitment",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "to": "Hand"
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {"select": "Matching", "of": "Moved", "predicate": {"subtype": "Zombie"}},
+            "in_zone": "Hand"
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Return target creature card from your graveyard to your hand. If it's a Zombie card, draw a card."
+  },
+  {
+    "key": "emn.collective_brutality",
+    "scryfall_id": "cb94a02f-4660-45b6-8a39-941b710cf8f3",
+    "name": "Collective Brutality",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "RevealHandDiscardChosen",
+                  "player": "Target",
+                  "predicate": {"any_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]}
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "LoseLife", "player": "Target", "amount": 2},
+                {"effect": "GainLife", "amount": 2}
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 3,
+        "escalate": "Discard"
+      }
+    },
+    "text_box": "Escalate—Discard a card. (Pay this cost for each mode chosen beyond the first.)\nChoose one or more —\n• Target opponent reveals their hand. You choose an instant or sorcery card from it. That player discards that card.\n• Target creature gets -2/-2 until end of turn.\n• Target opponent loses 2 life and you gain 2 life."
+  },
+  {
+    "key": "emn.graf_rats",
+    "scryfall_id": "3dedaff6-bd69-4fe3-a301-f7ea7c2f2861",
+    "name": "Graf Rats",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Rat"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "intervening_if": {"if": "OwnsMeldPair", "partner": "Midnight Scavengers"},
+          "program": [
+            {"effect": "ExileMeldPair", "partner": "Midnight Scavengers"},
+            {
+              "effect": "MeldExiled",
+              "fronts": ["Graf Rats", "Midnight Scavengers"],
+              "result": "Chittering Host"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, if you both own and control this creature and a creature named Midnight Scavengers, exile them, then meld them into Chittering Host."
+  },
+  {
+    "key": "emn.harmless_offering",
+    "scryfall_id": "f8f3cc4f-7943-4025-b332-b40653b13014",
+    "name": "Harmless Offering",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "GainControl",
+            "player": {"TargetClause": 0},
+            "what": "Target",
+            "duration": "Indefinite"
+          }
+        ]
+      }
+    ],
+    "text_box": "Target opponent gains control of target permanent you control."
+  },
+  {
+    "key": "emn.imprisoned_in_the_moon",
+    "scryfall_id": "7990ebba-e9f2-4ba4-a352-e26ec81d4bed",
+    "notes": ["One effect across layers 4, 5 and 6; the loss precedes the grant it keeps."],
+    "name": "Imprisoned in the Moon",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Land", "Planeswalker"]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"SetTypes": {"types": ["Land"]}},
+          {"SetColors": []},
+          "LoseAllAbilities",
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "mana_cost": "{0}",
+              "effects": [{"effect": "AddMana", "mana": "{C}"}]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Enchant creature, land, or planeswalker\nEnchanted permanent is a colorless land with \"{T}: Add {C}\" and loses all other card types and abilities."
+  },
+  {
+    "key": "emn.lupine_prototype",
+    "scryfall_id": "dd8272ca-8e3d-4980-99f2-352a1db76d74",
+    "name": "Lupine Prototype",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Wolf", "Construct"],
+    "power": 5,
+    "toughness": 5,
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantAttackOrBlock",
+        "unless": {
+          "AnyOf": [
+            {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+              "op": "Eq",
+              "right": 0
+            },
+            {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInHand"},
+              "op": "Eq",
+              "right": 0
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "This creature can't attack or block unless a player has no cards in hand."
+  },
+  {
+    "key": "emn.midnight_scavengers",
+    "scryfall_id": "5a57187c-f0ec-40de-b725-786f787b00a2",
+    "name": "Midnight Scavengers",
+    "mana_cost": "{4}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature",
+                  "max_mana_value": 3
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": "Target",
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may return target creature card with mana value 3 or less from your graveyard to your hand.\n(Melds with Graf Rats.)"
+  },
+  {
+    "key": "emn.mirrorwing_dragon",
+    "scryfall_id": "4b7e33a8-765b-4909-a5c6-5fe8f8774a51",
+    "name": "Mirrorwing Dragon",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "SpellTargetsOnlyThis",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "CopySpell",
+                  "what": "Triggering",
+                  "targets": {
+                    "Each": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      },
+                      "except": "This"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever a player casts an instant or sorcery spell that targets only this creature, that player copies that spell for each other creature they control that the spell could target. Each copy targets a different one of those creatures."
+  },
+  {
+    "key": "emn.providence",
+    "scryfall_id": "2e5edd8d-8e10-4414-a326-95a672dfcff7",
+    "name": "Providence",
+    "mana_cost": "{5}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "SetLifeTotal", "amount": 26}],
+    "statics": [
+      {
+        "static": "OpeningHandReveal",
+        "when": {"when": "BeginningOf", "step": "Upkeep"},
+        "program": [{"effect": "SetLifeTotal", "amount": 26}]
+      }
+    ],
+    "text_box": "You may reveal this card from your opening hand. If you do, at the beginning of the first upkeep, your life total becomes 26.\nYour life total becomes 26."
+  },
+  {
+    "key": "emn.splendid_reclamation",
+    "scryfall_id": "7e17e172-3a46-4957-b711-edc53f70a284",
+    "name": "Splendid Reclamation",
+    "mana_cost": "{3}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"}
+        },
+        "to": "Battlefield",
+        "tapped": true
+      }
+    ],
+    "text_box": "Return all land cards from your graveyard to the battlefield tapped."
+  }
+]

@@ -1,0 +1,3 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14/managym)
+    Finished `release` profile [optimized] target(s) in 13.55s
+     Running `managym/target/release/examples/bench_states tide-filter tide-filter-single --sizes 4,8,16,32 --layers actions,step,observe`

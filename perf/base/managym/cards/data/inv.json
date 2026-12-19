@@ -1,0 +1,240 @@
+[
+  {
+    "key": "inv.captain_sisay",
+    "scryfall_id": "d24d441c-f37f-44fe-8a93-f5c89df807e4",
+    "name": "Captain Sisay",
+    "mana_cost": "{2}{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "Legendary"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Search your library for a legendary card, reveal that card, put it into your hand, then shuffle."
+  },
+  {
+    "key": "inv.chromatic_sphere",
+    "scryfall_id": "920cd17f-9274-443e-906f-c9904f0658d5",
+    "name": "Chromatic Sphere",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {"effect": "DrawCards", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}, Sacrifice this artifact: Add one mana of any color. Draw a card."
+  },
+  {
+    "key": "inv.empress_galina",
+    "scryfall_id": "6851dbc7-f072-41e7-a899-897445d99425",
+    "name": "Empress Galina",
+    "mana_cost": "{3}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Noble"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{U}{U}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "supertype": "Legendary"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "GainControl",
+                "player": "You",
+                "what": "Target",
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{U}{U}, {T}: Gain control of target legendary permanent. (This effect lasts indefinitely.)"
+  },
+  {
+    "key": "inv.fact_or_fiction",
+    "scryfall_id": "7fd4d018-dcf3-4439-8445-02d66e44f7d3",
+    "name": "Fact or Fiction",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "SeparatePiles", "look": 5, "public": true}],
+    "text_box": "Reveal the top five cards of your library. An opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard."
+  },
+  {
+    "key": "inv.opt",
+    "scryfall_id": "958262ec-8e52-40cf-a9fd-a60e42643e15",
+    "name": "Opt",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "Scry", "count": 1}, {"effect": "DrawCards", "count": 1}],
+    "text_box": "Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\nDraw a card."
+  },
+  {
+    "key": "inv.recoil",
+    "scryfall_id": "b6a77be3-e3b0-40f5-a470-414bac49da60",
+    "name": "Recoil",
+    "mana_cost": "{1}{U}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Hand"},
+          {"effect": "Discard", "who": "TargetOwner"}
+        ]
+      }
+    ],
+    "text_box": "Return target permanent to its owner's hand. Then that player discards a card."
+  },
+  {
+    "key": "inv.tangle",
+    "scryfall_id": "6b37e39c-8aa4-4938-a492-7dac5de98dfb",
+    "name": "Tangle",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "EachPlayer"},
+        "modification": {
+          "Replacement": {
+            "replace": "ModifyDamage",
+            "source": {"Matching": {}},
+            "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+            "kind": "Combat",
+            "transform": "PreventAll"
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"}
+        },
+        "modification": {"Restriction": "DoesntUntap"},
+        "duration": "ControllersNextUntapStep"
+      }
+    ],
+    "text_box": "Prevent all combat damage that would be dealt this turn.\nEach attacking creature doesn't untap during its controller's next untap step."
+  },
+  {
+    "key": "inv.tribal_flames",
+    "scryfall_id": "9b32531e-c759-4603-abd0-1724e8df70db",
+    "name": "Tribal Flames",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              },
+              "property": "BasicLandTypes",
+              "aggregate": "Distinct"
+            },
+            "what": "Target"
+          }
+        ]
+      }
+    ],
+    "text_box": "Domain — Tribal Flames deals X damage to any target, where X is the number of basic land types among lands you control."
+  },
+  {
+    "key": "inv.urzas_rage",
+    "scryfall_id": "61a25a35-3ae4-471e-adcd-d8baf2f77b68",
+    "name": "Urza's Rage",
+    "mana_cost": "{2}{R}",
+    "types": ["Instant"],
+    "additional_costs": [{"Kicker": {"Mana": "{8}{R}"}}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "Compare", "left": "TimesKicked", "op": "Gt", "right": 0},
+            "then": [
+              {"effect": "DealDamage", "amount": 10, "what": "Target", "cant_be_prevented": true}
+            ],
+            "otherwise": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "Kicker {8}{R} (You may pay an additional {8}{R} as you cast this spell.)\nThis spell can't be countered.\nUrza's Rage deals 3 damage to any target. If this spell was kicked, instead it deals 10 damage to that permanent or player and the damage can't be prevented."
+  }
+]

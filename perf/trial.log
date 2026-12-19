@@ -1,0 +1,9 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14/managym/src)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14/managym/tests/support)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14/managym)
+    Finished `release` profile [optimized] target(s) in 1m 47s
+     Running `managym/target/release/examples/bench_states tide-filter sprawl-forests basalt-untap survival-search oswald-search --sizes 4,8,16 --layers actions,step,observe`
+
+thread 'main' (108433501) panicked at examples/bench_states.rs:1476:22:
+called `Result::unwrap()` on an `Err` value: AgentError("unknown card in decklist: High Tide")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

@@ -1,0 +1,62 @@
+{
+  "8ea4fc2f-95a4-49d0-b06e-b88d19637737": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set N/N token: endure N creates an N/N white Spirit creature token (CR 701.63a) and sets its base over the 0/0 definition (CR 111.3, not a CDA); ttdm #9 prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set N/N token: endure N creates an N/N white Spirit creature token (CR 701.63a) and sets its base over the 0/0 definition (CR 111.3, not a CDA); ttdm #9 prints */* with no CDA text."
+    }
+  },
+  "d791c7af-1ba7-45ab-ad0c-be9ebc9e51f9": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Geralf, Visionary Stitcher (vow #61) creates an 'X/X blue Zombie creature token' and overrides the 0/0 base via Effect::create_sized_token (CR 111.3, not a CDA); tc14 #11 prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Geralf, Visionary Stitcher (vow #61) creates an 'X/X blue Zombie creature token' and overrides the 0/0 base via Effect::create_sized_token (CR 111.3, not a CDA); tc14 #11 prints */* with no CDA text."
+    }
+  },
+  "e04ca01e-d2ff-45ce-bf6f-9f756808c8fb": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Manaform Hellkite (vow #170) creates an 'X/X red Dragon Illusion creature token with flying and haste' and overrides the 0/0 base via Effect::create_sized_token (CR 111.3, not a CDA); tvow #9 prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Manaform Hellkite (vow #170) creates an 'X/X red Dragon Illusion creature token with flying and haste' and overrides the 0/0 base via Effect::create_sized_token (CR 111.3, not a CDA); tvow #9 prints */* with no CDA text."
+    }
+  },
+  "fd0c9fb3-5f4c-47f9-a9b3-369d4936de60": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3): Devastating Summons (roe #140) sets its base power over the unset 0/0 definition. troe #2 uses a star placeholder without characteristic-defining text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3): Devastating Summons (roe #140) sets its base toughness over the unset 0/0 definition. troe #2 uses a star placeholder without characteristic-defining text."
+    }
+  },
+  "1f5fc2cb-a172-418a-a0f3-1a63a5f1aa2c": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Nissa, Ascended Animist (one #175) sets its base power at resolution. tone #7 uses a star placeholder without characteristic-defining text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Nissa, Ascended Animist (one #175) sets its base toughness at resolution. tone #7 uses a star placeholder without characteristic-defining text."
+    }
+  }
+}

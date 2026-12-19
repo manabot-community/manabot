@@ -1,0 +1,1271 @@
+[
+  {
+    "key": "lea.ancestral_recall",
+    "scryfall_id": "70e7ddf2-5604-41e7-bb9d-ddd03d3e9d0b",
+    "name": "Ancestral Recall",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "who": {"Target": {"players": "AnyPlayer"}}, "count": 3}
+    ],
+    "text_box": "Target player draws three cards."
+  },
+  {
+    "key": "lea.animate_dead",
+    "scryfall_id": "8fd7861d-925f-4b4c-a4ab-60be6f43d50b",
+    "name": "Animate Dead",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Graveyard"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "SourceOnBattlefield",
+          "program": [
+            {
+              "effect": "If",
+              "condition": {"Not": {"if": "AttachedTo", "attachment": "This"}},
+              "then": [
+                {"effect": "Move", "what": "Attached", "to": "Battlefield"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"SetEnchant": {"Selected": "Moved"}},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "LeavesTheBattlefield", "subject": "This"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Remembered"}]
+                },
+                {"effect": "Attach", "attachment": "This", "what": "Moved"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": -1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Enchant creature card in a graveyard\nWhen this Aura enters, if it's on the battlefield, it loses \"enchant creature card in a graveyard\" and gains \"enchant creature put onto the battlefield with this Aura.\" Return enchanted creature card to the battlefield under your control and attach this Aura to it. When this Aura leaves the battlefield, that creature's controller sacrifices it.\nEnchanted creature gets -1/-0."
+  },
+  {
+    "key": "lea.armageddon",
+    "scryfall_id": "5b6ddce7-b9c5-431d-a0b0-46d4aa93cbcb",
+    "name": "Armageddon",
+    "mana_cost": "{3}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}}
+      }
+    ],
+    "text_box": "Destroy all lands."
+  },
+  {
+    "key": "lea.badlands",
+    "scryfall_id": "717f6d10-9144-4ade-9ac6-a481cc66b875",
+    "name": "Badlands",
+    "types": ["Land"],
+    "subtypes": ["Swamp", "Mountain"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {B} or {R}.)"
+  },
+  {
+    "key": "lea.balance",
+    "scryfall_id": "6f9ea46a-411f-40ce-a873-a905180093f4",
+    "name": "Balance",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Land"
+              }
+            }
+          },
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Land"
+              }
+            }
+          }
+        },
+        "max": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Land"
+              }
+            }
+          },
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Land"
+              }
+            }
+          }
+        },
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Unselected"}]
+      },
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"Zone": "Hand"},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "right": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInHand"}
+        },
+        "max": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "right": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInHand"}
+        },
+        "effects": [{"effect": "DiscardCards", "what": "Unselected"}]
+      },
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          },
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          }
+        },
+        "max": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          },
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          }
+        },
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Unselected"}]
+      }
+    ],
+    "text_box": "Each player chooses a number of lands they control equal to the number of lands controlled by the player who controls the fewest, then sacrifices the rest. Players discard cards and sacrifice creatures the same way."
+  },
+  {
+    "key": "lea.bayou",
+    "scryfall_id": "412ceddd-2b9a-4551-a6bf-ae2830a2010a",
+    "name": "Bayou",
+    "types": ["Land"],
+    "subtypes": ["Swamp", "Forest"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {B} or {G}.)"
+  },
+  {
+    "key": "lea.berserk",
+    "scryfall_id": "e173c8ce-2352-405e-ad00-e3bb94ced1ad",
+    "name": "Berserk",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"AddKeywords": ["trample"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "ModifyPt": {
+            "power": {"value": "Property", "of": "Target", "property": "Power"},
+            "toughness": 0
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+        "frequency": "Once",
+        "expiry": "Never",
+        "remember": "Target",
+        "program": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Matching",
+              "of": "Remembered",
+              "predicate": {"attacked_this_turn": true}
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [{"CastOnlyIf": "BeforeCombatDamage"}],
+    "text_box": "Cast this spell only before the combat damage step.\nTarget creature gains trample and gets +X/+0 until end of turn, where X is its power. At the beginning of the next end step, destroy that creature if it attacked this turn."
+  },
+  {
+    "key": "lea.birds_of_paradise",
+    "scryfall_id": "55fe6449-1f23-43dc-adee-d144cd505b5c",
+    "name": "Birds of Paradise",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Bird"],
+    "power": 0,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\n{T}: Add one mana of any color."
+  },
+  {
+    "key": "lea.black_lotus",
+    "scryfall_id": "b0faa7f2-b547-42c4-a810-839da50dadfe",
+    "name": "Black Lotus",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}{W}{W}"}],
+              [{"effect": "AddMana", "mana": "{U}{U}{U}"}],
+              [{"effect": "AddMana", "mana": "{B}{B}{B}"}],
+              [{"effect": "AddMana", "mana": "{R}{R}{R}"}],
+              [{"effect": "AddMana", "mana": "{G}{G}{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this artifact: Add three mana of any one color."
+  },
+  {
+    "key": "lea.channel",
+    "scryfall_id": "c1862c47-71cc-45a3-8805-a5ddc62e55ea",
+    "name": "Channel",
+    "mana_cost": "{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "PayLifeToAddMana",
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, any time you could activate a mana ability, you may pay 1 life. If you do, add {C}."
+  },
+  {
+    "key": "lea.clone",
+    "scryfall_id": "f00d33dd-4eb2-4446-9813-1923d8e2d2f3",
+    "name": "Clone",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 0,
+    "toughness": 0,
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      }
+    ],
+    "text_box": "You may have this creature enter as a copy of any creature on the battlefield."
+  },
+  {
+    "key": "lea.copy_artifact",
+    "scryfall_id": "fd5ed955-1193-4e6a-a3e2-f54c1f9bf063",
+    "name": "Copy Artifact",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "card_type": "Artifact"}},
+        "exceptions": [{"AddTypes": ["Enchantment"]}]
+      }
+    ],
+    "text_box": "You may have this enchantment enter as a copy of any artifact on the battlefield, except it's an enchantment in addition to its other types."
+  },
+  {
+    "key": "lea.counterspell",
+    "scryfall_id": "0df55e3f-14de-46ef-b6b1-616618724d9e",
+    "name": "Counterspell",
+    "mana_cost": "{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+    "text_box": "Counter target spell."
+  },
+  {
+    "key": "lea.craw_wurm",
+    "scryfall_id": "bfed1a95-bd67-4e16-a781-81866028af2f",
+    "name": "Craw Wurm",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Wurm"],
+    "power": 6,
+    "toughness": 4
+  },
+  {
+    "key": "lea.dark_ritual",
+    "scryfall_id": "ebb6664d-23ca-456e-9916-afcd6f26aa7f",
+    "name": "Dark Ritual",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "AddMana", "mana": "{B}{B}{B}"}],
+    "text_box": "Add {B}{B}{B}."
+  },
+  {
+    "key": "lea.demonic_tutor",
+    "scryfall_id": "711d4d54-5520-4de8-9b93-79902ed8e562",
+    "name": "Demonic Tutor",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a card, put that card into your hand, then shuffle."
+  },
+  {
+    "key": "lea.disenchant",
+    "scryfall_id": "2722d7e2-61c6-4934-9c21-875ee78fd06c",
+    "name": "Disenchant",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Enchantment"]
+        }
+      }
+    ],
+    "text_box": "Destroy target artifact or enchantment."
+  },
+  {
+    "key": "lea.fastbond",
+    "scryfall_id": "a575a9af-e1de-4a1d-91d8-440585377e4f",
+    "name": "Fastbond",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "PlaysLand", "who": "You", "min_nth": 2},
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": "UnlimitedLandPlays"}],
+    "text_box": "You may play any number of lands on each of your turns.\nWhenever you play a land, if it wasn't the first land you played this turn, this enchantment deals 1 damage to you."
+  },
+  {
+    "key": "lea.fire_elemental",
+    "scryfall_id": "da237992-2919-4e37-8f56-2164095f59b5",
+    "name": "Fire Elemental",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 5,
+    "toughness": 4
+  },
+  {
+    "key": "lea.forest",
+    "scryfall_id": "6f1c8cb0-38eb-408b-94e8-16db83999b3b",
+    "name": "Forest",
+    "supertypes": ["basic"],
+    "types": ["Land"],
+    "subtypes": ["Forest"],
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "({T}: Add {G}.)"
+  },
+  {
+    "key": "lea.fork",
+    "scryfall_id": "e6b43916-fe2d-417a-a550-d7c795023297",
+    "name": "Fork",
+    "mana_cost": "{R}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CopySpell",
+        "what": {"select": "Target", "zones": ["Stack"], "card_types_any": ["Instant", "Sorcery"]},
+        "exceptions": [{"SetColors": ["Red"]}],
+        "targets": "MayChooseNew"
+      }
+    ],
+    "text_box": "Copy target instant or sorcery spell, except that the copy is red. You may choose new targets for the copy."
+  },
+  {
+    "key": "lea.giant_growth",
+    "scryfall_id": "367dbefe-3366-408e-9fcf-7dc00f8cc201",
+    "name": "Giant Growth",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature gets +3/+3 until end of turn."
+  },
+  {
+    "key": "lea.giant_spider",
+    "scryfall_id": "77636b4c-faea-4bf5-b88c-dd5bb88dc930",
+    "name": "Giant Spider",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Spider"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "text_box": "Reach (This creature can block creatures with flying.)"
+  },
+  {
+    "key": "lea.gray_ogre",
+    "scryfall_id": "73ae5276-b607-4f23-a9d2-e8cc7b8e3693",
+    "name": "Gray Ogre",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Ogre"],
+    "power": 2,
+    "toughness": 2
+  },
+  {
+    "key": "lea.hill_giant",
+    "scryfall_id": "0ddb98e8-13fe-4786-83f7-b72c56db135a",
+    "name": "Hill Giant",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Giant"],
+    "power": 3,
+    "toughness": 3
+  },
+  {
+    "key": "lea.howling_mine",
+    "scryfall_id": "51f8f6e1-a451-4262-90d3-5107caf54175",
+    "name": "Howling Mine",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Draw"},
+          "intervening_if": {"Not": "SourceTapped"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of each player's draw step, if this artifact is untapped, that player draws an additional card."
+  },
+  {
+    "key": "lea.hypnotic_specter",
+    "scryfall_id": "b43b900f-2d9b-442b-9699-058483604ec9",
+    "name": "Hypnotic Specter",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Specter"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "DealsDamage", "source": "This", "to": {"Player": "Opponent"}},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Hand"},
+                  "min": 1,
+                  "max": 1,
+                  "random": true,
+                  "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature deals damage to an opponent, that player discards a card at random."
+  },
+  {
+    "key": "lea.island",
+    "scryfall_id": "90a57c0e-fa61-45ef-955d-d296403967d5",
+    "name": "Island",
+    "supertypes": ["basic"],
+    "types": ["Land"],
+    "subtypes": ["Island"],
+    "mana_abilities": [{"mana": "{U}"}],
+    "text_box": "({T}: Add {U}.)"
+  },
+  {
+    "key": "lea.juggernaut",
+    "scryfall_id": "dcd6a291-5282-4f49-8203-d9b416083c48",
+    "name": "Juggernaut",
+    "mana_cost": "{4}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Juggernaut"],
+    "power": 5,
+    "toughness": 3,
+    "statics": [
+      {"static": "Restriction", "scope": "This", "kind": "AttacksEachCombat"},
+      {"BlockRestriction": {"CantBeBlockedBy": {"subtype": "Wall"}}}
+    ],
+    "text_box": "This creature attacks each combat if able.\nThis creature can't be blocked by Walls."
+  },
+  {
+    "key": "lea.library_of_leng",
+    "scryfall_id": "2340edcb-8cd5-4ccd-99e2-b9a29f72c495",
+    "name": "Library of Leng",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "statics": [{"static": "PlayerHas", "modification": {"MaxHandSize": "Unlimited"}}],
+    "replacement_effects": [
+      {"replace": "DiscardedInstead", "to": "Library", "yours": true, "optional": true}
+    ],
+    "text_box": "You have no maximum hand size.\nIf an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard."
+  },
+  {
+    "key": "lea.lightning_bolt",
+    "scryfall_id": "d573ef03-4730-45aa-93dd-e45ac1dbaf4a",
+    "name": "Lightning Bolt",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "Lightning Bolt deals 3 damage to any target."
+  },
+  {
+    "key": "lea.llanowar_elves",
+    "scryfall_id": "d4f1cc9e-4f99-4c26-ac1b-8ef069fa8ceb",
+    "name": "Llanowar Elves",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "{T}: Add {G}."
+  },
+  {
+    "key": "lea.lord_of_atlantis",
+    "scryfall_id": "210c4a90-fc7a-4c76-aeaa-20a005e45386",
+    "name": "Lord of Atlantis",
+    "mana_cost": "{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "predicate": {"card_type": "Creature", "subtype": "Merfolk"},
+            "another": true
+          }
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"GrantStatic": {"static": "Landwalk", "subtype": "Island"}}
+        ]
+      }
+    ],
+    "text_box": "Other Merfolk get +1/+1 and have islandwalk. (They can't be blocked as long as defending player controls an Island.)"
+  },
+  {
+    "key": "lea.mana_vault",
+    "scryfall_id": "19499cb7-eccb-4e69-af32-6002d447a160",
+    "name": "Mana Vault",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{4}"},
+              "if_paid": [{"effect": "Untap", "what": "This"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Draw", "whose": "You"},
+          "intervening_if": "SourceTapped",
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}{C}{C}"}]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "DoesntUntap"}],
+    "text_box": "This artifact doesn't untap during your untap step.\nAt the beginning of your upkeep, you may pay {4}. If you do, untap this artifact.\nAt the beginning of your draw step, if this artifact is tapped, it deals 1 damage to you.\n{T}: Add {C}{C}{C}."
+  },
+  {
+    "key": "lea.mind_twist",
+    "scryfall_id": "eee9e106-a248-49d2-b8c8-6bbcd56ce739",
+    "name": "Mind Twist",
+    "mana_cost": "{X}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {
+          "select": "ZoneOf",
+          "player": {"Target": {"players": "AnyPlayer"}},
+          "zone": "Hand"
+        },
+        "min": 1,
+        "max": "X",
+        "random": true,
+        "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Target player discards X cards at random."
+  },
+  {
+    "key": "lea.mountain",
+    "scryfall_id": "eace2c85-976c-425e-9800-5a6ccbd91b56",
+    "name": "Mountain",
+    "supertypes": ["basic"],
+    "types": ["Land"],
+    "subtypes": ["Mountain"],
+    "mana_abilities": [{"mana": "{R}"}],
+    "text_box": "({T}: Add {R}.)"
+  },
+  {
+    "key": "lea.mox_emerald",
+    "scryfall_id": "b0e1427c-05cd-465b-be59-97ed6e39f7ba",
+    "name": "Mox Emerald",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "{T}: Add {G}."
+  },
+  {
+    "key": "lea.mox_jet",
+    "scryfall_id": "92bcd1ce-19b1-4d78-8b09-95242ca08d76",
+    "name": "Mox Jet",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{B}"}],
+    "text_box": "{T}: Add {B}."
+  },
+  {
+    "key": "lea.mox_pearl",
+    "scryfall_id": "8ebe4be7-e12a-4596-a899-fbd5b152e879",
+    "name": "Mox Pearl",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{W}"}],
+    "text_box": "{T}: Add {W}."
+  },
+  {
+    "key": "lea.mox_ruby",
+    "scryfall_id": "8945585f-4773-493d-a0fe-d707db910b38",
+    "name": "Mox Ruby",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{R}"}],
+    "text_box": "{T}: Add {R}."
+  },
+  {
+    "key": "lea.mox_sapphire",
+    "scryfall_id": "82da0972-b17b-4600-9efd-e9430a0db04b",
+    "name": "Mox Sapphire",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{U}"}],
+    "text_box": "{T}: Add {U}."
+  },
+  {
+    "key": "lea.plains",
+    "scryfall_id": "b1623d57-4729-4796-b3f7-f1837a05c6ed",
+    "name": "Plains",
+    "supertypes": ["basic"],
+    "types": ["Land"],
+    "subtypes": ["Plains"],
+    "mana_abilities": [{"mana": "{W}"}],
+    "text_box": "({T}: Add {W}.)"
+  },
+  {
+    "key": "lea.plateau",
+    "scryfall_id": "6eafa00b-c628-40f6-86eb-88e1361fc7a0",
+    "name": "Plateau",
+    "types": ["Land"],
+    "subtypes": ["Mountain", "Plains"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {R} or {W}.)"
+  },
+  {
+    "key": "lea.red_elemental_blast",
+    "scryfall_id": "776ad9be-3309-4f1d-9f27-6219d9477662",
+    "name": "Red Elemental Blast",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Counter",
+              "what": {"select": "Target", "zones": ["Stack"], "colors_any": ["Blue"]}
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "colors_any": ["Blue"]}
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Counter target blue spell.\n• Destroy target blue permanent."
+  },
+  {
+    "key": "lea.savannah",
+    "scryfall_id": "94f7e24c-2546-41b6-81ad-5e920b07e64e",
+    "name": "Savannah",
+    "types": ["Land"],
+    "subtypes": ["Forest", "Plains"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {G} or {W}.)"
+  },
+  {
+    "key": "lea.savannah_lions",
+    "scryfall_id": "d05b92bd-797e-413f-a8b0-32e0937a1ee0",
+    "name": "Savannah Lions",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat"],
+    "power": 2,
+    "toughness": 1
+  },
+  {
+    "key": "lea.scrubland",
+    "scryfall_id": "bebe39d4-21fb-46a4-a1ec-b97102e46c15",
+    "name": "Scrubland",
+    "types": ["Land"],
+    "subtypes": ["Plains", "Swamp"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {W} or {B}.)"
+  },
+  {
+    "key": "lea.serra_angel",
+    "scryfall_id": "f8ac5006-91bd-4803-93da-f87cf196dd2f",
+    "name": "Serra Angel",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "vigilance"],
+    "text_box": "Flying\nVigilance (Attacking doesn't cause this creature to tap.)"
+  },
+  {
+    "key": "lea.shivan_dragon",
+    "scryfall_id": "fefbf149-f988-4f8b-9f53-56f5878116a6",
+    "name": "Shivan Dragon",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\n{R}: This creature gets +1/+0 until end of turn."
+  },
+  {
+    "key": "lea.sol_ring",
+    "scryfall_id": "c4300d24-1cae-4dd5-be7e-38cc677cf5bd",
+    "name": "Sol Ring",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{C}{C}"}],
+    "text_box": "{T}: Add {C}{C}."
+  },
+  {
+    "key": "lea.swamp",
+    "scryfall_id": "6176936d-72e2-4205-8871-4c5a4f1cb2d8",
+    "name": "Swamp",
+    "supertypes": ["basic"],
+    "types": ["Land"],
+    "subtypes": ["Swamp"],
+    "mana_abilities": [{"mana": "{B}"}],
+    "text_box": "({T}: Add {B}.)"
+  },
+  {
+    "key": "lea.swords_to_plowshares",
+    "scryfall_id": "386ea9eb-abc1-4862-aa2d-8fb808d79490",
+    "name": "Swords to Plowshares",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Exile"
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [
+          {
+            "effect": "GainLife",
+            "amount": {"value": "Property", "of": "Target", "property": "Power"}
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile target creature. Its controller gains life equal to its power."
+  },
+  {
+    "key": "lea.taiga",
+    "scryfall_id": "60df6592-0b3b-4b87-aeb2-8fa94b4fb7be",
+    "name": "Taiga",
+    "types": ["Land"],
+    "subtypes": ["Mountain", "Forest"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {R} or {G}.)"
+  },
+  {
+    "key": "lea.time_vault",
+    "scryfall_id": "902441dc-c976-4c92-b897-6376eaa0fe38",
+    "name": "Time Vault",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "TakeExtraTurn"}]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "DoesntUntap"}],
+    "replacement_effects": [
+      {"replace": "EntersTapped", "on": "This"},
+      {
+        "replace": "ActiveIf",
+        "active_if": "SourceTapped",
+        "effect": {
+          "replace": "Skip",
+          "who": "You",
+          "what": "Turn",
+          "optional": true,
+          "then": [{"effect": "Untap", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "This artifact enters tapped.\nThis artifact doesn't untap during your untap step.\nIf you would begin your turn while this artifact is tapped, you may skip that turn instead. If you do, untap this artifact.\n{T}: Take an extra turn after this one."
+  },
+  {
+    "key": "lea.time_walk",
+    "scryfall_id": "e0139f60-d48e-46fb-9f5a-1e3d7558c834",
+    "name": "Time Walk",
+    "mana_cost": "{1}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "TakeExtraTurn"}],
+    "text_box": "Take an extra turn after this one."
+  },
+  {
+    "key": "lea.timetwister",
+    "scryfall_id": "9a49dc44-616e-4bdd-8220-0bb71eccc512",
+    "name": "Timetwister",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ShuffleIntoLibrary",
+        "player": "EachPlayer",
+        "what": {"Union": [{"Zone": "Hand"}, {"Zone": "Graveyard"}]}
+      },
+      {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
+    ],
+    "text_box": "Each player shuffles their hand and graveyard into their library, then draws seven cards. (Then put Timetwister into its owner's graveyard.)"
+  },
+  {
+    "key": "lea.tropical_island",
+    "scryfall_id": "a9c6c759-aabf-44e7-ba8c-33c5df232b56",
+    "name": "Tropical Island",
+    "types": ["Land"],
+    "subtypes": ["Forest", "Island"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {G} or {U}.)"
+  },
+  {
+    "key": "lea.tundra",
+    "scryfall_id": "a03e8c5b-f4ed-4fd7-ba05-db813ccc05eb",
+    "name": "Tundra",
+    "types": ["Land"],
+    "subtypes": ["Plains", "Island"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {W} or {U}.)"
+  },
+  {
+    "key": "lea.underground_sea",
+    "scryfall_id": "ff76ac86-8a8a-47fe-9388-8950ca3e26c3",
+    "name": "Underground Sea",
+    "types": ["Land"],
+    "subtypes": ["Island", "Swamp"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {U} or {B}.)"
+  },
+  {
+    "key": "lea.unsummon",
+    "scryfall_id": "8512f2c1-6361-4b79-843f-80b6bceeeb99",
+    "name": "Unsummon",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Hand"
+      }
+    ],
+    "text_box": "Return target creature to its owner's hand."
+  },
+  {
+    "key": "lea.wall_of_stone",
+    "scryfall_id": "140e567c-6e4a-42b0-8084-d6c9695ae802",
+    "name": "Wall of Stone",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Wall"],
+    "power": 0,
+    "toughness": 8,
+    "keywords": ["defender"],
+    "text_box": "Defender (This creature can't attack.)"
+  },
+  {
+    "key": "lea.war_mammoth",
+    "scryfall_id": "c8d6081e-f686-4263-a0a2-21c0d9af5fdb",
+    "name": "War Mammoth",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elephant"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["trample"],
+    "text_box": "Trample"
+  },
+  {
+    "key": "lea.wheel_of_fortune",
+    "scryfall_id": "67b369c4-faa8-45c8-a1b9-98f228b69682",
+    "name": "Wheel of Fortune",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "DiscardHand", "who": "EachPlayer"},
+      {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
+    ],
+    "text_box": "Each player discards their hand, then draws seven cards."
+  },
+  {
+    "key": "lea.wrath_of_god",
+    "scryfall_id": "a2788d69-6a3a-42f0-8736-cc6b57755ecd",
+    "name": "Wrath of God",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "cant_regenerate": true
+      }
+    ],
+    "text_box": "Destroy all creatures. They can't be regenerated."
+  }
+]

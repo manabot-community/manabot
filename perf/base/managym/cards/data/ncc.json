@@ -1,0 +1,117 @@
+[
+  {
+    "key": "ncc.currency_converter",
+    "scryfall_id": "06ab6802-da97-4ad8-95ee-2362b2c03975",
+    "name": "Currency Converter",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Discards",
+            "who": "You",
+            "per": "Object",
+            "card": {"Matching": {}}
+          },
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Objects", "of": "Triggering", "in_zone": "Graveyard"},
+                "op": "Gt",
+                "right": 0
+              },
+              "then": [
+                {
+                  "effect": "May",
+                  "effects": [
+                    {"effect": "Move", "what": "Triggering", "to": "Exile", "linked": "WithSource"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": "ExiledWithSource",
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Matching",
+                      "of": "Selected",
+                      "predicate": {"card_type": "Land"}
+                    }
+                  },
+                  "op": "Ge",
+                  "right": 1
+                },
+                "then": [
+                  {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                  {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+                ],
+                "otherwise": [
+                  {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                  {"effect": "CreateToken", "token": "token.rogue_2_2_b", "count": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you discard a card, you may exile that card from your graveyard.\n{2}, {T}: Draw a card, then discard a card.\n{T}: Put a card exiled with this artifact into its owner's graveyard. If it's a land card, create a Treasure token. If it's a nonland card, create a 2/2 black Rogue creature token."
+  },
+  {
+    "key": "ncc.extravagant_replication",
+    "scryfall_id": "6a6f55d7-d689-43eb-a59a-b8be88269ee6",
+    "name": "Extravagant Replication",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, create a token that's a copy of another target nonland permanent you control."
+  }
+]

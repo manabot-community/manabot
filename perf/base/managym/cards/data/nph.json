@@ -1,0 +1,262 @@
+[
+  {
+    "key": "nph.beast_within",
+    "scryfall_id": "ce5b6d19-22e3-4f57-8f4d-a17e982286c7",
+    "name": "Beast Within",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Destroy", "what": {"select": "Target", "zones": ["Battlefield"]}},
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [{"effect": "CreateToken", "token": "token.beast_3_3_g", "count": 1}]
+      }
+    ],
+    "text_box": "Destroy target permanent. Its controller creates a 3/3 green Beast creature token."
+  },
+  {
+    "key": "nph.blade_splicer",
+    "scryfall_id": "b8e56a28-713b-4a13-a601-1128cf117539",
+    "name": "Blade Splicer",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Human", "Artificer"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.phyrexian_golem_3_3", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Golem"}}
+        },
+        "keywords": ["first_strike"]
+      }
+    ],
+    "text_box": "When this creature enters, create a 3/3 colorless Phyrexian Golem artifact creature token.\nGolems you control have first strike."
+  },
+  {
+    "key": "nph.chancellor_of_the_annex",
+    "scryfall_id": "be1b482a-badb-4b9a-ab63-2e7944826aa0",
+    "name": "Chancellor of the Annex",
+    "mana_cost": "{4}{W}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Angel"],
+    "power": 5,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent"},
+          "program": [
+            {"effect": "CounterUnlessPays", "what": "Triggering", "cost": {"Mana": "{1}"}}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "OpeningHandReveal",
+        "when": {"when": "Casts", "who": "Opponent"},
+        "program": [{"effect": "CounterUnlessPays", "what": "Triggering", "cost": {"Mana": "{1}"}}]
+      }
+    ],
+    "text_box": "You may reveal this card from your opening hand. If you do, when each opponent casts their first spell of the game, counter that spell unless that player pays {1}.\nFlying\nWhenever an opponent casts a spell, counter it unless that player pays {1}."
+  },
+  {
+    "key": "nph.chancellor_of_the_dross",
+    "scryfall_id": "eec6d85e-6263-44b4-a91f-d51585c561c2",
+    "name": "Chancellor of the Dross",
+    "mana_cost": "{4}{B}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Vampire"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying", "lifelink"],
+    "statics": [
+      {
+        "static": "OpeningHandReveal",
+        "when": {"when": "BeginningOf", "step": "Upkeep"},
+        "program": [
+          {"effect": "LoseLife", "player": "EachOpponent", "amount": 3},
+          {"effect": "GainLife", "amount": "LifeLostThisWay"}
+        ]
+      }
+    ],
+    "text_box": "You may reveal this card from your opening hand. If you do, at the beginning of the first upkeep, each opponent loses 3 life, then you gain life equal to the life lost this way.\nFlying, lifelink"
+  },
+  {
+    "key": "nph.chancellor_of_the_forge",
+    "scryfall_id": "dd3520a7-a55f-4c00-b4f1-c1c154adfc8f",
+    "name": "Chancellor of the Forge",
+    "mana_cost": "{4}{R}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Giant"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.phyrexian_goblin_1_1_r_haste",
+              "count": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "OpeningHandReveal",
+        "when": {"when": "BeginningOf", "step": "Upkeep"},
+        "program": [
+          {"effect": "CreateToken", "token": "token.phyrexian_goblin_1_1_r_haste", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "You may reveal this card from your opening hand. If you do, at the beginning of the first upkeep, create a 1/1 red Phyrexian Goblin creature token with haste.\nWhen this creature enters, create X 1/1 red Phyrexian Goblin creature tokens with haste, where X is the number of creatures you control."
+  },
+  {
+    "key": "nph.dismember",
+    "scryfall_id": "064dfdeb-485f-473e-9fa0-8fdb7638cdc6",
+    "name": "Dismember",
+    "mana_cost": "{1}{B/P}{B/P}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": -5, "toughness": -5}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "({B/P} can be paid with either {B} or 2 life.)\nTarget creature gets -5/-5 until end of turn."
+  },
+  {
+    "key": "nph.dispatch",
+    "scryfall_id": "496634f9-1271-4be7-bad5-364bb87a6962",
+    "name": "Dispatch",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Tap", "what": "Target"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 3
+            },
+            "then": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Tap target creature.\nMetalcraft — If you control three or more artifacts, exile that creature."
+  },
+  {
+    "key": "nph.phyrexian_metamorph",
+    "scryfall_id": "d2e27911-87cb-49a0-a34f-6afe4bddd592",
+    "name": "Phyrexian Metamorph",
+    "mana_cost": "{3}{U/P}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Shapeshifter"],
+    "power": 0,
+    "toughness": 0,
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]}},
+        "exceptions": [{"AddTypes": ["Artifact"]}]
+      }
+    ],
+    "text_box": "({U/P} can be paid with either {U} or 2 life.)\nYou may have this creature enter as a copy of any artifact or creature on the battlefield, except it's an artifact in addition to its other types."
+  },
+  {
+    "key": "nph.triumph_of_the_hordes",
+    "scryfall_id": "c16b90ff-d256-4ac6-b687-3430b8c80dd7",
+    "name": "Triumph of the Hordes",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["trample", "infect"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, creatures you control get +1/+1 and gain trample and infect. (Creatures with infect deal damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)"
+  }
+]

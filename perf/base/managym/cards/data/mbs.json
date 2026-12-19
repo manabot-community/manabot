@@ -1,0 +1,263 @@
+[
+  {
+    "key": "mbs.black_sun_s_zenith",
+    "scryfall_id": "03bdcf52-50b8-42c0-9665-931d83f5f314",
+    "name": "Black Sun's Zenith",
+    "mana_cost": "{X}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "PutCounters",
+        "on": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "kind": "minus_one_minus_one",
+        "amount": "X"
+      },
+      {"effect": "Move", "what": "This", "to": "Library"}
+    ],
+    "text_box": "Put X -1/-1 counters on each creature. Shuffle Black Sun's Zenith into its owner's library."
+  },
+  {
+    "key": "mbs.contested_war_zone",
+    "scryfall_id": "bee9b696-5203-4235-9bdd-f2a389d69813",
+    "name": "Contested War Zone",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
+            "to": "You",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "GainControl",
+              "player": "TriggeringController",
+              "what": "This",
+              "duration": "Indefinite"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"}
+            },
+            "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "Whenever a creature deals combat damage to you, that creature's controller gains control of this land.\n{T}: Add {C}.\n{1}, {T}: Attacking creatures get +1/+0 until end of turn."
+  },
+  {
+    "key": "mbs.green_suns_zenith",
+    "scryfall_id": "02335747-54e3-4827-ae19-4e362863da9b",
+    "name": "Green Sun's Zenith",
+    "mana_cost": "{X}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"colors_any": ["Green"], "card_type": "Creature"},
+        "max_mana_value": "X",
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      },
+      {"effect": "ShuffleIntoLibrary", "player": "You", "what": "This"}
+    ],
+    "text_box": "Search your library for a green creature card with mana value X or less, put it onto the battlefield, then shuffle. Shuffle Green Sun's Zenith into its owner's library."
+  },
+  {
+    "key": "mbs.hero_of_bladehold",
+    "scryfall_id": "8a3853ec-e307-46e0-96d7-0706b5c45c5e",
+    "name": "Hero of Bladehold",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
+                "except": "This"
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.soldier_1_1_w",
+              "count": 2,
+              "tapped_and_attacking": true
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Battle cry (Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn.)\nWhenever this creature attacks, create two 1/1 white Soldier creature tokens that are tapped and attacking."
+  },
+  {
+    "key": "mbs.inkmoth_nexus",
+    "scryfall_id": "ec50c1c3-885e-47d3-ada7-cc0edbf09df1",
+    "name": "Inkmoth Nexus",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddTypes": ["Artifact", "Creature"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Phyrexian", "Blinkmoth"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["flying", "infect"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}: This land becomes a 1/1 Phyrexian Blinkmoth artifact creature with flying and infect until end of turn. It's still a land. (It deals damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)"
+  },
+  {
+    "key": "mbs.massacre_wurm",
+    "scryfall_id": "cdd32ec2-02a8-41fc-bf45-c9585bb2b3ee",
+    "notes": [
+      "\"That player\" is the dying creature's controller as it last existed, not its owner."
+    ],
+    "name": "Massacre Wurm",
+    "mana_cost": "{3}{B}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Wurm"],
+    "power": 6,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "Opponent"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [{"effect": "LoseLife", "player": "TriggeringPlayer", "amount": 2}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, creatures your opponents control get -2/-2 until end of turn.\nWhenever a creature an opponent controls dies, that player loses 2 life."
+  },
+  {
+    "key": "mbs.phyrexian_revoker",
+    "scryfall_id": "7c7bec21-61b0-4e72-848b-82f38e1910e0",
+    "name": "Phyrexian Revoker",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Horror"],
+    "power": 2,
+    "toughness": 1,
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"source_relation": "ChosenName"}}},
+        "kind": "CantActivateAbilities",
+        "any_zone": true
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"CardName": {"filter": "Nonland"}}}
+    ],
+    "text_box": "As this creature enters, choose a nonland card name.\nActivated abilities of sources with the chosen name can't be activated."
+  },
+  {
+    "key": "mbs.slagstorm",
+    "scryfall_id": "9e318b03-2aad-462b-a2a9-8b6bdf0e93d6",
+    "name": "Slagstorm",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              }
+            }
+          ],
+          [{"effect": "DealDamage", "amount": 3, "what": {"Players": "EachPlayer"}}]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Slagstorm deals 3 damage to each creature.\n• Slagstorm deals 3 damage to each player."
+  }
+]

@@ -1,0 +1,90 @@
+[
+  {
+    "key": "uds.emperor_crocodile",
+    "scryfall_id": "9ccba208-1e24-45bb-a556-a3eb936efb10",
+    "name": "Emperor Crocodile",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Crocodile"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "State": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "except": "This"
+                }
+              },
+              "op": "Eq",
+              "right": 0
+            }
+          },
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When you control no other creatures, sacrifice this creature."
+  },
+  {
+    "key": "uds.rofellos_llanowar_emissary",
+    "scryfall_id": "6aa5cc65-f8f1-4f6f-8b4e-2fedccbda684",
+    "name": "Rofellos, Llanowar Emissary",
+    "mana_cost": "{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{G}",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Forest"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {G} for each Forest you control."
+  },
+  {
+    "key": "uds.splinter",
+    "scryfall_id": "eb32175c-f2e6-460b-b4bf-dd85cac3eb4f",
+    "name": "Splinter",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"},
+        "to": "Exile"
+      },
+      {"effect": "SearchAndExileNamed", "player": "TargetController", "named": "Target"}
+    ],
+    "text_box": "Exile target artifact. Search its controller's graveyard, hand, and library for all cards with the same name as that artifact and exile them. Then that player shuffles."
+  }
+]

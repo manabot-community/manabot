@@ -1,0 +1,1970 @@
+//! Tests for cards filed in `data/otj.json`, in card order.
+
+use crate::support::{
+    game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, Scenario},
+    inspect::{counters, now, offered_targets, top_spell, zone_of},
+    play::{
+        activate, cast, cast_card, cast_profile, cast_profiles, castable, choose, settle,
+        spend_colorless,
+    },
+};
+use managym::{
+    agent::action::{Action, ActionSpaceKind},
+    state::{
+        card::{SpellProfile, TextSwap},
+        game_object::{ObjectId, PlayerId, Target},
+        zone::ZoneType,
+    },
+};
+
+fn offered_modes(s: &Scenario) -> Vec<usize> {
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Choose `modes` in printed order, then decline any further one.
+fn choose_modes(s: &mut Scenario, modes: &[usize]) {
+    for &wanted in modes {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        choose(
+            s,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted),
+        );
+    }
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+}
+
+/// Answer each target request in turn.
+fn target(s: &mut Scenario, targets: &[Target]) {
+    for &wanted in targets {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(wanted), "{:?}", s.action_space());
+        }
+    }
+}
+
+fn pool(s: &Scenario, player: usize) -> u32 {
+    u32::from(s.game().state.players[player].mana_pool.total())
+}
+
+fn in_hand(s: &mut Scenario, player: usize, name: &str) -> ObjectId {
+    force_new_card_in_hand(s, player, name)
+}
+
+/// CR 702.172a, 700.2h: each chosen mode adds its own {1} to {W}, every mode
+/// may be chosen once, and the modes resolve in printed order.
+#[test]
+fn requisition_raid_spree_pays_for_each_chosen_mode() {
+    let mut s = five_color_unfunded_setup(&["Requisition Raid", "Sol Ring", "Bear Cub"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.set_player_mana_pool(0, "5W");
+    let raid = cast(&mut s, "Requisition Raid");
+    assert_eq!(
+        offered_modes(&s),
+        [0, 2],
+        "no enchantment, so no second mode"
+    );
+    choose_modes(&mut s, &[0, 2]);
+    target(
+        &mut s,
+        &[Target::Permanent(ring), Target::Player(PlayerId(0))],
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ring].is_none());
+    assert_eq!(counters(&s, bear), 1);
+    assert_eq!(zone_of(&s, raid), Some(ZoneType::Graveyard));
+    assert_eq!(pool(&s, 0), 3, "{{W}} plus {{1}} for each of two modes");
+}
+
+/// A spree spell can't be cast without paying for at least one mode, and an
+/// unaffordable second mode is never offered.
+#[test]
+fn requisition_raid_spree_needs_one_affordable_mode() {
+    let mut s = five_color_unfunded_setup(&["Requisition Raid"]);
+    let raid = in_hand(&mut s, 0, "Requisition Raid");
+    s.set_player_mana_pool(0, "W");
+    assert!(!castable(&mut s, raid));
+    s.set_player_mana_pool(0, "1W");
+    assert!(castable(&mut s, raid));
+    cast_card(&mut s, raid);
+    assert_eq!(offered_modes(&s), [2], "no artifact or enchantment");
+    choose_modes(&mut s, &[2]);
+    target(&mut s, &[Target::Player(PlayerId(0))]);
+    settle(&mut s);
+    assert_eq!(pool(&s, 0), 0);
+}
+
+/// WotC ruling: modes can be chosen only with legal targets, and a spell with
+/// one legal target left does what it can.
+#[test]
+fn requisition_raid_spree_resolves_its_remaining_legal_targets() {
+    let mut s = five_color_setup(&["Requisition Raid", "Sol Ring", "Bear Cub", "Disenchant"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0, 2]);
+    target(
+        &mut s,
+        &[Target::Permanent(ring), Target::Player(PlayerId(0))],
+    );
+    spend_colorless(&mut s);
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ring].is_none());
+    assert_eq!(counters(&s, bear), 1);
+}
+
+/// CR 118.9d, WotC ruling: a spree spell cast without paying its mana cost
+/// still pays for the modes chosen.
+#[test]
+fn requisition_raid_spree_free_cast_pays_mode_costs() {
+    let mut s = five_color_unfunded_setup(&["Requisition Raid", "Omniscience", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let raid = in_hand(&mut s, 0, "Requisition Raid");
+    s.set_player_mana_pool(0, "");
+    assert!(!castable(&mut s, raid), "a mode cost is still owed");
+    s.set_player_mana_pool(0, "2");
+    cast_card(&mut s, raid);
+    choose_modes(&mut s, &[0, 2]);
+    target(
+        &mut s,
+        &[Target::Permanent(ring), Target::Player(PlayerId(0))],
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ring].is_none());
+    assert_eq!(pool(&s, 0), 0);
+}
+
+/// The copy mode takes a sorcery or an ability, not only an instant, and the
+/// copy keeps nothing to pay.
+#[test]
+fn return_the_favor_spree_copies_a_sorcery() {
+    let mut s = five_color_setup(&["Return the Favor", "Divination"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Divination");
+    spend_colorless(&mut s);
+    let divination = s.game().state.stack_objects.last().unwrap().as_target();
+    cast(&mut s, "Return the Favor");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[divination]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 4);
+}
+
+/// The second mode moves a single-target spell to another legal target, and
+/// with both modes the copy is made first (CR 700.2, printed order).
+#[test]
+fn return_the_favor_spree_copies_and_redirects_a_bolt() {
+    for modes in [&[1][..], &[0, 1][..]] {
+        let mut s = five_color_setup(&["Return the Favor", "Lightning Bolt"]);
+        let bolt = cast(&mut s, "Lightning Bolt");
+        target(&mut s, &[Target::Player(PlayerId(0))]);
+        spend_colorless(&mut s);
+        let spell = Target::StackSpell(now(&s, bolt));
+        cast(&mut s, "Return the Favor");
+        assert_eq!(offered_modes(&s), [0, 1]);
+        choose_modes(&mut s, modes);
+        for _ in modes {
+            assert!(offered_targets(&s).contains(&spell));
+            assert!(s.choose_target(spell));
+        }
+        spend_colorless(&mut s);
+        // Keep the copy's target, then move the original.
+        for _ in 0..20 {
+            if s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| {
+                    matches!(
+                        a,
+                        Action::ChooseTarget {
+                            target: Target::Player(PlayerId(1)),
+                            ..
+                        }
+                    )
+                })
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+        let copies = modes.len() as i32 - 1;
+        assert_eq!(s.life(0) + s.life(1), 40 - 3 * (1 + copies), "{modes:?}");
+        assert_eq!(s.life(1), 20 - 3 * (1 + copies), "{modes:?}");
+    }
+}
+
+/// CR 707.10: a copy of a spree spell has the same modes.
+#[test]
+fn return_the_favor_spree_copy_of_a_spree_spell_keeps_its_modes() {
+    let mut s = five_color_setup(&["Return the Favor", "Requisition Raid", "Bear Cub"]);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[2]);
+    target(&mut s, &[Target::Player(PlayerId(0))]);
+    spend_colorless(&mut s);
+    let raid = s.game().state.stack_objects.last().unwrap().as_target();
+    cast(&mut s, "Return the Favor");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[raid]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, bear), 2);
+}
+
+/// CR 601.2f, 202.3b: a tax applies to the overload cost and the spell's mana
+/// value doesn't change.
+#[test]
+fn overload_cost_takes_taxes_without_changing_mana_value() {
+    for (name, pool_before) in [("Cyclonic Rift", "7U"), ("Winds of Abandon", "5WW")] {
+        let mut s = five_color_unfunded_setup(&[name, "Thalia, Guardian of Thraben"]);
+        s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+        let card = in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, pool_before);
+        cast_profile(&mut s, card, SpellProfile::Swapped(TextSwap::Overload));
+        spend_colorless(&mut s);
+        let spell = top_spell(&s).object;
+        // {1}{U} and {1}{W}.
+        assert_eq!(s.game().state[spell].mana_value_with_x(0), 2, "{name}");
+        assert_eq!(pool(&s, 0), 0, "{name}");
+    }
+}
+
+/// CR 118.9a, 702.96a: a free cast can't also pay the overload cost.
+#[test]
+fn a_free_cast_is_never_overloaded() {
+    for name in ["Cyclonic Rift", "Winds of Abandon"] {
+        let mut s = five_color_unfunded_setup(&[name, "Omniscience", "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, "Omniscience");
+        s.force_permanent_on_battlefield(1, "Bear Cub");
+        let card = in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, "");
+        assert_eq!(cast_profiles(&mut s, card), [SpellProfile::Front], "{name}");
+    }
+}
+
+/// An overloaded Winds of Abandon doesn't target, so hexproof doesn't help, and
+/// a token that ceases to exist in exile was still exiled this way.
+#[test]
+fn winds_of_abandon_overload_counts_every_creature_it_exiled() {
+    let mut s =
+        five_color_unfunded_setup(&["Winds of Abandon", "The Terror of Serpent's Pass", "Forest"]);
+    let terror = s.force_permanent_on_battlefield(1, "The Terror of Serpent's Pass");
+    s.game_mut()
+        .create_token("token.ally", PlayerId(1))
+        .unwrap();
+    let winds = in_hand(&mut s, 0, "Winds of Abandon");
+    s.set_player_mana_pool(0, "4WW");
+    cast_profile(&mut s, winds, SpellProfile::Swapped(TextSwap::Overload));
+    spend_colorless(&mut s);
+    for _ in 0..20 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    settle(&mut s);
+    assert!(s.game().state.permanents[terror].is_none());
+    // The creature and the token each count.
+    assert_eq!(s.battlefield_permanents_named(1, "Forest").len(), 2);
+}
+
+/// CR 700.2h, 702.172a: no mode is paid twice, the mana value ignores paid
+/// modes, and both modes resolve before anyone can respond.
+#[test]
+fn spree_modes_are_chosen_once_and_resolve_together() {
+    let mut s = five_color_unfunded_setup(&["Requisition Raid", "Sol Ring", "Bear Cub"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.set_player_mana_pool(0, "5W");
+    cast(&mut s, "Requisition Raid");
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert_eq!(offered_modes(&s), [2]);
+    choose_modes(&mut s, &[2]);
+    target(
+        &mut s,
+        &[Target::Permanent(ring), Target::Player(PlayerId(0))],
+    );
+    spend_colorless(&mut s);
+    let spell = top_spell(&s).object;
+    assert_eq!(s.game().state[spell].mana_value_with_x(0), 1);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.permanents[ring].is_none());
+    assert_eq!(counters(&s, bear), 1);
+}
+
+/// CR 608.2b: with every chosen mode's target illegal the spell doesn't resolve.
+#[test]
+fn spree_spell_with_no_legal_target_left_does_not_resolve() {
+    let mut s = five_color_setup(&["Requisition Raid", "Sol Ring", "Disenchant"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let raid = cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, raid), Some(ZoneType::Graveyard));
+}
+
+/// CR 115.7a: a spell with two targets doesn't have a single target, even after
+/// one of them has become illegal.
+#[test]
+fn return_the_favor_cannot_redirect_a_spell_with_two_targets() {
+    let mut s = five_color_setup(&[
+        "Return the Favor",
+        "Twin Bolt",
+        "Bear Cub",
+        "Lightning Bolt",
+    ]);
+    let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+    cast(&mut s, "Twin Bolt");
+    target(
+        &mut s,
+        &[Target::Player(PlayerId(1)), Target::Permanent(bear)],
+    );
+    spend_colorless(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Permanent(bear)]);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.game().state.permanents[bear].is_none());
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    cast(&mut s, "Return the Favor");
+    assert_eq!(offered_modes(&s), [0], "only the copy mode");
+}
+
+/// CR 707.10: a copy of an activated ability keeps the costs already paid; the
+/// sacrificed source isn't needed again.
+#[test]
+fn return_the_favor_copies_an_ability_without_paying_its_costs() {
+    let mut s = five_color_setup(&["Return the Favor", "Fanatical Firebrand"]);
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    activate(&mut s, firebrand, 0);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    assert!(s.game().state.permanents[firebrand].is_none());
+    let ability = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    cast(&mut s, "Return the Favor");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[ability]);
+    spend_colorless(&mut s);
+    for _ in 0..20 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        // Decline to choose a new target for the copy.
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    s.assert_life(0, 20);
+    s.assert_life(1, 18);
+}
+
+/// CR 700.2a, 700.2d, 603.3c: Riku's trigger lets its controller choose up to
+/// as many of its modes as modes they chose for the modal spell they cast.
+#[test]
+fn riku_of_many_paths_chooses_up_to_the_modes_chosen_for_the_spell() {
+    let mut s = five_color_unfunded_setup(&[
+        "Requisition Raid",
+        "Sol Ring",
+        "Bear Cub",
+        "Riku of Many Paths",
+    ]);
+    let riku = s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.set_player_mana_pool(0, "5W");
+    cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0, 2]);
+    target(
+        &mut s,
+        &[Target::Permanent(ring), Target::Player(PlayerId(0))],
+    );
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(offered_modes(&s), [0, 1, 2]);
+    choose_modes(&mut s, &[1, 2]);
+    settle(&mut s);
+    assert_eq!(
+        counters(&s, riku),
+        2,
+        "Requisition Raid's counter and Riku's own"
+    );
+    assert!(s
+        .game()
+        .characteristics(riku)
+        .keywords
+        .has(managym::state::card::Keyword::Trample));
+    assert!(s.game().state.permanents[ring].is_none());
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+}
+
+/// One mode chosen means at most one Riku mode, and Riku may choose none.
+#[test]
+fn riku_of_many_paths_with_one_spell_mode_chooses_at_most_one() {
+    let mut s = five_color_unfunded_setup(&["Requisition Raid", "Sol Ring", "Riku of Many Paths"]);
+    s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "5W");
+    cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose_modes(&mut s, &[2]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+    assert!(
+        s.battlefield_permanents_named(0, "Riku of Many Paths")
+            .len()
+            == 1
+    );
+}
+
+/// A spell without modes doesn't trigger Riku (CR 700.2a).
+#[test]
+fn riku_of_many_paths_ignores_a_spell_without_modes() {
+    let mut s = five_color_unfunded_setup(&["Bear Cub", "Riku of Many Paths"]);
+    s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    s.set_player_mana_pool(0, "5G");
+    cast(&mut s, "Bear Cub");
+    assert_eq!(s.game().state.stack_objects.len(), 1, "only the spell");
+}
+
+/// WotC ruling 2024-04-12: X counts every time a mode was chosen, so a spell
+/// whose one mode was chosen three times lets Riku choose all three of its
+/// modes, and no Riku mode is offered twice (CR 700.2d).
+#[test]
+fn riku_of_many_paths_counts_repeated_modes_and_never_repeats_its_own() {
+    let mut s = five_color_unfunded_setup(&[
+        "Moment of Reckoning",
+        "Riku of Many Paths",
+        "Sol Ring",
+        "Bear Cub",
+        "Gray Ogre",
+    ]);
+    let riku = s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let victims = [
+        s.force_permanent_on_battlefield(1, "Sol Ring"),
+        s.force_permanent_on_battlefield(1, "Bear Cub"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ];
+    s.set_player_mana_pool(0, "3WWBB");
+    cast(&mut s, "Moment of Reckoning");
+    choose_modes(&mut s, &[0, 0, 0]);
+    target(&mut s, &victims.map(Target::Permanent));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert_eq!(offered_modes(&s), [1, 2], "a Riku mode is chosen once");
+    choose_modes(&mut s, &[1, 2]);
+    settle(&mut s);
+    assert_eq!(counters(&s, riku), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+}
+
+/// A kicked "instead" spell has one effect to choose, not a mode to choose
+/// among, so it is not modal and doesn't trigger Riku (CR 700.2a).
+#[test]
+fn riku_of_many_paths_ignores_a_kicked_instead_spell() {
+    use crate::support::play::castable_with_pool;
+    let mut s = five_color_unfunded_setup(&["Highly Illogical", "Craw Wurm", "Riku of Many Paths"]);
+    s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    s.set_player_mana_pool(0, "4GG");
+    let wurm = cast(&mut s, "Craw Wurm");
+    spend_colorless(&mut s);
+    let illogical = force_new_card_in_hand(&mut s, 0, "Highly Illogical");
+    assert!(castable_with_pool(&mut s, "UUUU", illogical));
+    cast_card(&mut s, illogical);
+    assert!(s.choose_target(Target::StackSpell(wurm)));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "the Wurm and Highly Illogical, with no Riku trigger"
+    );
+}
+
+/// The modes chosen for the spell were fixed when Riku's trigger went on the
+/// stack, so countering the spell in response leaves Riku's count intact
+/// (CR 603.3c, 700.2d).
+#[test]
+fn riku_of_many_paths_keeps_its_count_when_the_spell_is_countered() {
+    let mut s = five_color_unfunded_setup(&[
+        "Requisition Raid",
+        "Sol Ring",
+        "Counterspell",
+        "Riku of Many Paths",
+    ]);
+    let riku = s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "5WUU");
+    let raid = cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0, 2]);
+    target(
+        &mut s,
+        &[Target::Permanent(ring), Target::Player(PlayerId(0))],
+    );
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose_modes(&mut s, &[1, 2]);
+    cast(&mut s, "Counterspell");
+    assert!(s.choose_target(Target::StackSpell(raid)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, raid), Some(ZoneType::Graveyard), "countered");
+    assert_eq!(counters(&s, riku), 1, "only Riku's own counter");
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+}
+
+/// WotC ruling 2024-04-12: cards exiled by Riku are played with normal costs
+/// and timing, so a land can't be played while the spell is on the stack.
+#[test]
+fn riku_of_many_paths_exiled_land_follows_normal_timing() {
+    use crate::support::{game::pin_library_top, inspect::can_play_land};
+    let mut s = five_color_unfunded_setup(&["Requisition Raid", "Sol Ring", "Riku of Many Paths"]);
+    s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let top = pin_library_top(&mut s, 0, &["Forest"])[0];
+    s.set_player_mana_pool(0, "5W");
+    cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    choose_modes(&mut s, &[0]);
+    for _ in 0..2 {
+        if zone_of(&s, top) != Some(ZoneType::Exile) {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    assert!(!s.game().state.stack_objects.is_empty());
+    assert!(!can_play_land(&s, top), "the spell is still on the stack");
+    settle(&mut s);
+    assert!(can_play_land(&s, top), "empty stack in a main phase");
+}
+
+/// Bristly Bill, Spine Sower rulings [2024-04-12]: the doubling puts as many
+/// +1/+1 counters as each creature has and leaves other kinds alone; the
+/// landfall trigger puts one on a target creature.
+#[test]
+fn bristly_bill_doubles_only_plus_one_counters_and_landfall_adds_one() {
+    use crate::support::{game::set_counters, inspect::counters_of, play::play_land};
+    use managym::state::permanent::CounterKind::{PlusOnePlusOne, Stun};
+
+    let mut s = five_color_setup(&["Bristly Bill, Spine Sower", "Bear Cub", "Forest"]);
+    let bill = s.force_permanent_on_battlefield(0, "Bristly Bill, Spine Sower");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    set_counters(&mut s, cub, PlusOnePlusOne, 3);
+    set_counters(&mut s, cub, Stun, 2);
+
+    play_land(&mut s, "Forest");
+    assert!(s.choose_target(Target::Permanent(bill)));
+    settle(&mut s);
+    assert_eq!(counters(&s, bill), 1);
+
+    s.set_player_mana_pool(0, "3GG");
+    activate(&mut s, bill, 0);
+    settle(&mut s);
+    assert_eq!(counters(&s, cub), 6);
+    assert_eq!(counters_of(&s, cub, Stun), 2, "other kinds are not doubled");
+    assert_eq!(counters(&s, bill), 2);
+}
+
+/// Final Showdown: the {3}{W}{W} mode destroys every creature.
+#[test]
+fn final_showdown_destroy_mode_wipes_every_creature() {
+    let mut s = five_color_unfunded_setup(&["Final Showdown", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "3WWW");
+    cast(&mut s, "Final Showdown");
+    choose_modes(&mut s, &[2]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[mine].is_none());
+    assert!(s.game().state.permanents[theirs].is_none());
+}
+
+/// Three Steps Ahead: the {2} mode draws two and discards one.
+#[test]
+fn three_steps_ahead_draw_mode_loots_two() {
+    let mut s = five_color_unfunded_setup(&["Three Steps Ahead", "Forest"]);
+    s.set_player_mana_pool(0, "U2");
+    cast(&mut s, "Three Steps Ahead");
+    let before = s.zone_size(0, ZoneType::Hand);
+    choose_modes(&mut s, &[2]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 2 - 1);
+}
+
+/// Three Steps Ahead rulings: with its only targets illegal (the copy mode's
+/// creature is gone) the whole spell is removed, so the untargeted draw mode
+/// does nothing either.
+#[test]
+fn three_steps_ahead_with_every_target_illegal_does_nothing_even_for_the_untargeted_mode() {
+    let mut s = five_color_unfunded_setup(&["Three Steps Ahead", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "U5R");
+    let steps = cast(&mut s, "Three Steps Ahead");
+    choose_modes(&mut s, &[1, 2]);
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    spend_colorless(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(zone_of(&s, steps), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "nothing was drawn");
+}
+
+/// Three Steps Ahead rulings: the token copies what the permanent is copying,
+/// not its tapped state, counters or other non-copy effects, and its
+/// enters-the-battlefield abilities trigger.
+#[test]
+fn three_steps_ahead_copies_what_the_target_copies_and_its_entry_trigger_fires() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Three Steps Ahead", "Clone", "Wall of Omens"]);
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast(&mut s, "Clone");
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(wall)));
+    settle(&mut s);
+    let clone = crate::support::inspect::permanent_of(&s, clone).expect("Clone entered");
+    assert_eq!(s.game().characteristics(clone).name, "Wall of Omens");
+    {
+        let p = s.game_mut().state.permanents[clone].as_mut().unwrap();
+        p.tapped = true;
+        p.change_counters(CounterKind::PlusOnePlusOne, 2);
+    }
+    s.set_player_mana_pool(0, "U3");
+    cast(&mut s, "Three Steps Ahead");
+    choose_modes(&mut s, &[1]);
+    target(&mut s, &[Target::Permanent(clone)]);
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    let walls = s.battlefield_permanents_named(0, "Wall of Omens");
+    let token = *walls
+        .iter()
+        .find(|&&id| id != wall && id != clone)
+        .expect("a token copy entered as the Wall");
+    assert!(!s.game().state.permanents[token].as_ref().unwrap().tapped);
+    assert_eq!(counters(&s, token), 0);
+    assert_eq!(s.game().characteristics(token).pt(), (0, 4));
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "the token's enters trigger drew a card"
+    );
+}
+
+/// Final Showdown rulings: the indestructible creature is chosen on
+/// resolution (the spell has no targets), and the ability it gains after
+/// "lose all abilities" is not lost.
+#[test]
+fn final_showdown_chooses_the_creature_on_resolution_and_keeps_the_later_ability() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Final Showdown", "Serra Angel", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let flier = s.force_permanent_on_battlefield(1, "Serra Angel");
+    s.set_player_mana_pool(0, "WWW");
+    cast(&mut s, "Final Showdown");
+    choose_modes(&mut s, &[0, 1]);
+    spend_colorless(&mut s);
+    spend_colorless(&mut s);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::ChooseTarget,
+        "no creature is targeted on cast"
+    );
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let ogre_card = crate::support::inspect::card_of(&s, mine);
+    crate::support::play::select_card(&mut s, ogre_card);
+    settle(&mut s);
+    assert!(keywords(&s, mine).has(Keyword::Indestructible));
+    assert!(!keywords(&s, flier).has(Keyword::Flying));
+}
+
+#[test]
+fn treasure_dredger_pays_life_mana_and_taps_to_create_treasure() {
+    use crate::support::{game::clear_summoning_sickness, inspect::tapped};
+    let mut s = five_color_unfunded_setup(&["Treasure Dredger"]);
+    let dredger = s.force_permanent_on_battlefield(0, "Treasure Dredger");
+    clear_summoning_sickness(&mut s, dredger);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, dredger, 0);
+    assert_eq!(s.life(0), 19);
+    assert!(tapped(&s, dredger));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+fn next_main(s: &mut Scenario) {
+    let turn = s.game().state.turn.turn_number;
+    s.advance_until(
+        |s| {
+            s.game().state.turn.turn_number > turn
+                && s.active_player() == 0
+                && s.current_step() == managym::flow::turn::StepKind::Main
+        },
+        "failed to return to player zero's main phase".into(),
+    );
+}
+
+/// CR 702.170a–b and d. Replay the special action from a cold root, then
+/// cast the face-up card for free on the owner's next turn.
+#[test]
+fn foretell_precedes_payable_plots_even_when_plot_is_first_in_hand() {
+    let mut s = five_color_unfunded_setup(&["Slickshot Show-Off", "Sozin's Comet"]);
+    let bird = in_hand(&mut s, 0, "Slickshot Show-Off");
+    let comet = in_hand(&mut s, 0, "Sozin's Comet");
+    for mana in ["2", "1R"] {
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offers: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::Foretell { object, .. } if *object == comet => Some(*object),
+                Action::Plot { object, .. } if *object == bird => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            offers,
+            if mana == "2" {
+                vec![comet]
+            } else {
+                vec![comet, bird]
+            }
+        );
+    }
+}
+
+#[test]
+fn slickshot_show_off_plot_is_public_and_uses_no_stack() {
+    use crate::support::{inspect::offer_labels, play::command};
+
+    let mut s = five_color_unfunded_setup(&["Slickshot Show-Off", "Lightning Bolt"]);
+    let card = in_hand(&mut s, 0, "Slickshot Show-Off");
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offer_labels(&s).iter().any(|label| label.contains("Plot")));
+    let snapshot = s.snapshot();
+    let (mut fork, recorded) = command(
+        &mut s,
+        |action| matches!(action, Action::Plot { object, .. } if *object == card),
+    );
+    fork.restore(&snapshot);
+    fork.game_mut().execute_semantic_command(&recorded).unwrap();
+    assert_eq!(
+        managym::search_state::witness(s.game()),
+        managym::search_state::witness(fork.game())
+    );
+
+    assert_eq!(pool(&s, 0), 0);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(!castable(&mut s, card));
+    let observation = managym::possible_worlds::viewer_observation(s.game(), PlayerId(1));
+    assert!(observation.to_string().contains("\"plotted\":true"));
+
+    next_main(&mut s);
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+
+    s.set_player_mana_pool(0, "R");
+    let bolt = in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    let permanent = crate::support::inspect::permanent_of(&s, card).unwrap();
+    assert_eq!(s.game().characteristics(permanent).power, 3);
+}
+
+/// Resolve the real ETB against an already-cast spell, with the opponent
+/// taking priority and casting Aven Interrupter in response.
+fn aven_interrupt(s: &mut Scenario, spell: Target) {
+    s.pass_priority();
+    let aven = in_hand(s, 1, "Aven Interrupter");
+    cast_card(s, aven);
+    spend_colorless(s);
+    crate::support::play::resolve_top(s);
+    target(s, &[spell]);
+    crate::support::play::resolve_top(s);
+}
+
+fn plot_with_aven(s: &mut Scenario, name: &str) -> ObjectId {
+    let card = cast(s, name);
+    target(s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(s);
+    let spell = s.game().state.stack_objects.last().unwrap().as_target();
+    aven_interrupt(s, spell);
+    assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+    card
+}
+
+/// The original uncounterable Bolt never resolves. The plotted card's
+/// second casting has new targets, sorcery timing, and the opponent's tax.
+#[test]
+fn aven_interrupter_plots_uncounterable_spell_and_taxes_its_recast() {
+    let mut s = five_color_setup(&["Veil of Summer", "Lightning Bolt", "Aven Interrupter"]);
+    cast(&mut s, "Veil of Summer");
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    let bolt = plot_with_aven(&mut s, "Lightning Bolt");
+    assert_eq!(s.life(1), 20);
+    assert!(!castable(&mut s, bolt));
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    s.set_player_mana_pool(0, "2");
+    assert!(
+        !castable(&mut s, bolt),
+        "an instant still needs main-phase priority"
+    );
+    s.advance_to_step(managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "1");
+    assert!(!castable(&mut s, bolt));
+    s.set_player_mana_pool(0, "2");
+    assert!(castable(&mut s, bolt));
+    assert!(crate::support::inspect::offer_labels(&s)
+        .iter()
+        .any(|label| label == "Cast Lightning Bolt from exile (plotted) for {2}"));
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(0))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1), pool(&s, 0)), (17, 20, 0));
+}
+
+/// CR 704.5e. A spell copy can be exiled but it never becomes a plotted card.
+#[test]
+fn aven_interrupter_exiles_spell_copy_without_plotting_it() {
+    let mut s = five_color_setup(&["Divination", "Return the Favor", "Aven Interrupter"]);
+    let divination = cast(&mut s, "Divination");
+    spend_colorless(&mut s);
+    let original = s.game().state.stack_objects.last().unwrap().as_target();
+    cast(&mut s, "Return the Favor");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[original]);
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    let copy = s.game().state.stack_objects.last().unwrap().as_target();
+    assert_ne!(copy, original);
+    aven_interrupt(&mut s, copy);
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Stack));
+    assert!(s.game().state.cast_permissions.grants.is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+}
+
+/// Flashback takes the same tax, while ordinary casting from hand does not.
+#[test]
+fn aven_interrupter_taxes_graveyard_but_not_hand() {
+    let mut s = five_color_unfunded_setup(&["Think Twice", "Aven Interrupter"]);
+    s.force_permanent_on_battlefield(1, "Aven Interrupter");
+    let draw = in_hand(&mut s, 0, "Think Twice");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, draw);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, draw), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "3U");
+    assert!(!castable(&mut s, draw));
+    s.set_player_mana_pool(0, "4U");
+    cast_card(&mut s, draw);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, draw), Some(ZoneType::Exile));
+    assert_eq!(pool(&s, 0), 0);
+}
+
+/// CR 601.2f and 702.34a. The grant's mana cost and Aven's tax both
+/// contribute to the price of the same flashback offer.
+#[test]
+fn aven_interrupter_taxes_snapcaster_grant() {
+    use crate::support::{game::plant_in_graveyard, inspect::offer_labels, play::resolve_top};
+
+    let mut s =
+        five_color_unfunded_setup(&["Lightning Bolt", "Snapcaster Mage", "Aven Interrupter"]);
+    s.force_permanent_on_battlefield(1, "Aven Interrupter");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Snapcaster Mage");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    target(&mut s, &[Target::GraveyardCard(bolt)]);
+    resolve_top(&mut s);
+
+    s.set_player_mana_pool(0, "1R");
+    assert!(!castable(&mut s, bolt));
+    s.set_player_mana_pool(0, "2R");
+    assert!(castable(&mut s, bolt));
+    assert!(offer_labels(&s)
+        .iter()
+        .any(|label| label == "Cast Lightning Bolt with granted flashback for {2}{R}"));
+
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+    assert_eq!(pool(&s, 0), 0);
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 17);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+}
+
+/// A plotted free cast still has to pay a selected mandatory Spree mode,
+/// in addition to Aven's tax. It can't reuse the original cast's modes.
+#[test]
+fn plotted_spree_pays_additional_costs_and_chooses_modes_again() {
+    let mut s = five_color_setup(&["Requisition Raid", "Sol Ring", "Aven Interrupter"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[2]);
+    target(&mut s, &[Target::Player(PlayerId(0))]);
+    spend_colorless(&mut s);
+    let spell = s.game().state.stack_objects.last().unwrap().as_target();
+    let raid = crate::support::inspect::stack_spell_card(&s, "Requisition Raid");
+    aven_interrupt(&mut s, spell);
+    next_main(&mut s);
+    s.set_player_mana_pool(0, "2");
+    assert!(!castable(&mut s, raid));
+    s.set_player_mana_pool(0, "3");
+    cast_card(&mut s, raid);
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ring].is_none());
+    assert_eq!(pool(&s, 0), 0);
+}
+
+/// CR 107.3b. The plot permission announces zero even with mana available
+/// and even though the original casting paid for X.
+#[test]
+fn plotted_x_spell_announces_zero() {
+    let mut s = five_color_setup(&["Mind Twist", "Aven Interrupter"]);
+    let twist = cast(&mut s, "Mind Twist");
+    crate::support::play::choose_mode(&mut s, 1);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).x, 1);
+    let spell = s.game().state.stack_objects.last().unwrap().as_target();
+    aven_interrupt(&mut s, spell);
+    next_main(&mut s);
+    s.set_player_mana_pool(0, "10B");
+    cast_card(&mut s, twist);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).x, 0);
+    assert_eq!(pool(&s, 0), 9);
+}
+
+/// Plot offers ordinary spell faces. It cannot play a land, cast an
+/// aftermath half from exile, or stack an overload cost onto its free cast.
+#[test]
+fn plotted_cards_offer_only_legal_spell_faces() {
+    for (name, initial, expected, chosen, destination) in [
+        (
+            "Giant Killer",
+            SpellProfile::Front,
+            &[SpellProfile::Front, SpellProfile::Adventure][..],
+            SpellProfile::Front,
+            ZoneType::Battlefield,
+        ),
+        (
+            "Giant Killer",
+            SpellProfile::Front,
+            &[SpellProfile::Front, SpellProfile::Adventure][..],
+            SpellProfile::Adventure,
+            ZoneType::Exile,
+        ),
+        (
+            "Glasspool Mimic",
+            SpellProfile::Front,
+            &[SpellProfile::Front][..],
+            SpellProfile::Front,
+            ZoneType::Battlefield,
+        ),
+        (
+            "Consign // Oblivion",
+            SpellProfile::SplitLeft,
+            &[SpellProfile::SplitLeft][..],
+            SpellProfile::SplitLeft,
+            ZoneType::Graveyard,
+        ),
+        (
+            "Cyclonic Rift",
+            SpellProfile::Front,
+            &[SpellProfile::Front][..],
+            SpellProfile::Front,
+            ZoneType::Graveyard,
+        ),
+        (
+            "Phyrexian Fleshgorger",
+            SpellProfile::Prototype,
+            &[SpellProfile::Front, SpellProfile::Prototype][..],
+            SpellProfile::Prototype,
+            ZoneType::Battlefield,
+        ),
+    ] {
+        let mut s = five_color_setup(&[name, "Serra Angel", "Aven Interrupter"]);
+        let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+        let copy =
+            (name == "Glasspool Mimic").then(|| s.force_permanent_on_battlefield(0, "Serra Angel"));
+        let card = in_hand(&mut s, 0, name);
+        cast_profile(&mut s, card, initial);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target(&mut s, &[Target::Permanent(angel)]);
+        }
+        spend_colorless(&mut s);
+        let spell = s.game().state.stack_objects.last().unwrap().as_target();
+        aven_interrupt(&mut s, spell);
+        let exiled = now(&s, card);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        assert!(cast_profiles(&mut s, exiled).is_empty());
+        next_main(&mut s);
+        s.set_player_mana_pool(0, "2");
+        assert_eq!(cast_profiles(&mut s, exiled), expected, "{name}");
+        assert!(s.action_space().actions.iter().all(|action| {
+            !matches!(action, Action::PlayLand { object, .. } if *object == exiled)
+        }));
+        cast_profile(&mut s, exiled, chosen);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target(&mut s, &[Target::Permanent(angel)]);
+        }
+        spend_colorless(&mut s);
+        assert_eq!(top_spell(&s).spent.total(), 2);
+        if let Some(copy) = copy {
+            crate::support::play::resolve_top(&mut s);
+            assert!(s.choose_target(Target::Permanent(copy)));
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(destination), "{name} {chosen:?}");
+
+        if chosen == SpellProfile::Adventure {
+            assert!(s.game().state.permanents[angel].is_none());
+            assert_ne!(now(&s, card), exiled);
+            s.set_player_mana_pool(0, "2");
+            assert!(!castable(&mut s, card));
+            s.set_player_mana_pool(0, "2W");
+            assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Front]);
+            cast_card(&mut s, card);
+            spend_colorless(&mut s);
+            assert_eq!(top_spell(&s).spent.total(), 3);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+        }
+    }
+}
+
+/// A plotted spell can still be kicked. Only the kicker and Aven's tax
+/// are due, even when the owner has no mana of the spell's printed color.
+#[test]
+fn plotted_spell_can_pay_optional_kicker() {
+    let mut s = five_color_setup(&["Burst Lightning", "Aven Interrupter"]);
+    let burst = cast(&mut s, "Burst Lightning");
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    let spell = s.game().state.stack_objects.last().unwrap().as_target();
+    aven_interrupt(&mut s, spell);
+    next_main(&mut s);
+
+    s.set_player_mana_pool(0, "6");
+    cast_card(&mut s, burst);
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    assert!(top_spell(&s).announced_costs.was_kicked());
+    settle(&mut s);
+    assert_eq!((s.life(1), pool(&s, 0)), (16, 0));
+}
+
+/// CR 700.13: targeting an opponent's permanent is a crime, and Magda's
+/// trigger makes a tapped Treasure at most once each turn (700.13a: one crime
+/// per spell, however many spells commit one).
+#[test]
+fn magda_makes_one_tapped_treasure_per_turn_for_crimes() {
+    use crate::support::inspect::tapped;
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Disenchant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let other_ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    for victim in [ring, other_ring] {
+        cast(&mut s, "Disenchant");
+        target(&mut s, &[Target::Permanent(victim)]);
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+    assert_eq!(treasures.len(), 1);
+    assert!(tapped(&s, treasures[0]));
+}
+
+/// Magda, the Hoardmaster [2024-04-12]: a player commits only one crime per
+/// spell, so Arc Trail aimed at an opponent and their creature makes one
+/// Treasure.
+#[test]
+fn magda_makes_one_treasure_for_a_spell_with_two_opposing_targets() {
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Arc Trail", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Arc Trail");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Magda, the Hoardmaster [2024-04-12]: changing a spell's target afterwards
+/// does not change whether its controller committed a crime, in either
+/// direction.
+#[test]
+fn magda_crime_is_fixed_when_the_spell_is_cast_not_by_later_retargeting() {
+    for (first_owner, treasures) in [(1, 1), (0, 0)] {
+        let mut s = five_color_setup(&[
+            "Magda, the Hoardmaster",
+            "Disenchant",
+            "Sol Ring",
+            "Redirect",
+        ]);
+        s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+        let first = s.force_permanent_on_battlefield(first_owner, "Sol Ring");
+        let second = s.force_permanent_on_battlefield(1 - first_owner, "Sol Ring");
+        let redirect = force_new_card_in_hand(&mut s, 1, "Redirect");
+        cast(&mut s, "Disenchant");
+        target(&mut s, &[Target::Permanent(first)]);
+        spend_colorless(&mut s);
+        let disenchant = top_spell(&s).object;
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::Priority);
+        s.pass_priority();
+        cast_card(&mut s, redirect);
+        assert!(s.choose_target(Target::StackSpell(disenchant)));
+        crate::support::play::resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(second)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            treasures,
+            "first target owned by player {first_owner}"
+        );
+    }
+}
+
+/// Magda, the Hoardmaster [2024-04-12]: a cast trigger such as Danitha's and
+/// Magda's crime trigger fire together, so their controller orders them
+/// (CR 603.3b).
+#[test]
+fn magda_crime_trigger_and_a_cast_trigger_are_ordered_together() {
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Danitha, Spear of Agony", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let danitha = s.force_permanent_on_battlefield(0, "Danitha, Spear of Agony");
+    cast(&mut s, "Shock");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(counters(&s, danitha), 1);
+}
+
+/// CR 700.13: targeting your own permanent is no crime.
+#[test]
+fn magda_ignores_targeting_your_own_permanent() {
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Disenchant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+}
+
+/// CR 700.13: a crime targets an opponent's permanent by who controls it, not
+/// who owns it. Your Sol Ring under an opponent's control is a crime to
+/// target; an opponent's Sol Ring under your control is not.
+#[test]
+fn magda_reads_the_controller_of_a_stolen_permanent_not_its_owner() {
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Disenchant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let mine_stolen = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().state.permanents[mine_stolen]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(1);
+    let mut s2 = s.clone();
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(mine_stolen)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Treasure Token").len(),
+        1,
+        "an opponent controls it"
+    );
+
+    // Control returns: the same permanent is no longer a crime.
+    s2.game_mut().state.permanents[mine_stolen]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(0);
+    cast(&mut s2, "Disenchant");
+    target(&mut s2, &[Target::Permanent(mine_stolen)]);
+    spend_colorless(&mut s2);
+    settle(&mut s2);
+    assert!(s2
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+}
+
+/// Sacrificing three Treasures makes a 4/4 flying, haste Scorpion Dragon.
+#[test]
+fn magda_sacrifices_three_treasures_for_a_dragon() {
+    use crate::support::game::clear_summoning_sickness;
+    let mut s = five_color_unfunded_setup(&[
+        "Magda, the Hoardmaster",
+        "Rapacious Dragon",
+        "Dori, Bearer of Friends",
+    ]);
+    let magda = s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    clear_summoning_sickness(&mut s, magda);
+    crate::support::play::enter_and_settle(&mut s, "Rapacious Dragon");
+    crate::support::play::enter_and_settle(&mut s, "Dori, Bearer of Friends");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
+    activate(&mut s, magda, 0);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Scorpion Dragon Token")
+            .len(),
+        1
+    );
+}
+
+/// CR 700.13: targeting an opponent's spell with a counterspell is a crime.
+#[test]
+fn magda_makes_a_treasure_when_you_counter_an_opponents_spell() {
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Gray Ogre", "Counterspell"]);
+    s.force_permanent_on_battlefield(1, "Magda, the Hoardmaster");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    let ogre = top_spell(&s).object;
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Priority);
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+}
+
+/// CR 700.13: activating an ability that targets a card in an opponent's
+/// graveyard is a crime; a card in your own graveyard is not.
+#[test]
+fn magda_treats_an_activated_ability_targeting_an_opponents_graveyard_card_as_a_crime() {
+    use crate::support::game::{clear_summoning_sickness, plant_in_graveyard};
+    for (grave_owner, treasures) in [(1, 1), (0, 0)] {
+        let mut s = five_color_setup(&[
+            "Magda, the Hoardmaster",
+            "Scavenging Ooze",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+        let ooze = s.force_permanent_on_battlefield(0, "Scavenging Ooze");
+        clear_summoning_sickness(&mut s, ooze);
+        let bolt = plant_in_graveyard(&mut s, grave_owner, "Lightning Bolt");
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, ooze, 0);
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            treasures,
+            "graveyard owned by player {grave_owner}"
+        );
+    }
+}
+
+/// The Treasure is created first, so it counts toward "+2/+2 for each
+/// Treasure you control" (ruling 2024-04-12).
+#[test]
+fn gold_rush_counts_the_treasure_it_creates() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Gold Rush", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Gold Rush");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+}
+
+/// Gold Rush's target is "up to one": with no creature to choose it still
+/// creates the Treasure.
+#[test]
+fn gold_rush_without_a_creature_still_creates_a_treasure() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Gold Rush"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Gold Rush");
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Stoic Sphinx has hexproof only until its controller casts a spell this turn.
+#[test]
+fn stoic_sphinx_loses_hexproof_after_its_controller_casts_a_spell() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast_owned, settle},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Stoic Sphinx", "Gray Ogre"]);
+    let sphinx = s.force_permanent_on_battlefield(0, "Stoic Sphinx");
+    assert!(keywords(&s, sphinx).has(Keyword::Hexproof));
+    cast_owned(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert!(!keywords(&s, sphinx).has(Keyword::Hexproof));
+}
+
+/// Goldvein Hydra enters with X counters and, when it dies, makes that many
+/// tapped Treasures from its last-known power.
+#[test]
+fn goldvein_hydra_dies_into_tapped_treasures_equal_to_its_power() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, tapped},
+        play::move_and_settle,
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Goldvein Hydra"]);
+    let hydra = s.force_permanent_on_battlefield(0, "Goldvein Hydra");
+    set_counters(&mut s, hydra, CounterKind::PlusOnePlusOne, 3);
+    let card = card_of(&s, hydra);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+    assert_eq!(treasures.len(), 3);
+    assert!(treasures.iter().all(|t| tapped(&s, *t)));
+}
+
+/// Goldvein Hydra's death trigger reads its last-known power, buffs included.
+#[test]
+fn goldvein_hydra_counts_its_buffed_last_known_power() {
+    use crate::support::{
+        game::{five_color_setup, set_counters, until_end_of_turn},
+        inspect::card_of,
+        play::move_and_settle,
+    };
+    use managym::state::{effect::Modification, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Goldvein Hydra"]);
+    let hydra = s.force_permanent_on_battlefield(0, "Goldvein Hydra");
+    set_counters(&mut s, hydra, CounterKind::PlusOnePlusOne, 2);
+    until_end_of_turn(
+        &mut s,
+        hydra,
+        Modification::ModifyPt {
+            power: 2,
+            toughness: 2,
+        },
+    );
+    let card = card_of(&s, hydra);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 4);
+}
+
+/// CR 702.171b, 608.2h: the trigger reveals the top card into hand, then the
+/// controller loses life equal to its mana value, or each opponent does while
+/// the Mount is saddled. A Mount that dies with the trigger on the stack is
+/// still read as it last existed (ruling 2024-04-12).
+#[test]
+fn caustic_bronco_loses_life_for_its_controller_or_each_opponent_by_last_known_saddle() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, pin_top, until_end_of_turn},
+        play::{attack_with, resolve_everything},
+    };
+    use managym::{flow::turn::StepKind, state::effect::Modification};
+
+    for (card, mana_value) in [("Hill Giant", 4), ("Forest", 0)] {
+        for (saddled, dies_first) in [(false, false), (true, false), (false, true), (true, true)] {
+            let mut s = five_color_setup(&["Caustic Bronco", card]);
+            let bronco = s.force_permanent_on_battlefield(0, "Caustic Bronco");
+            clear_summoning_sickness(&mut s, bronco);
+            if saddled {
+                until_end_of_turn(&mut s, bronco, Modification::Saddled);
+            }
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            let top = pin_top(&mut s, &[card])[0];
+            attack_with(&mut s, bronco);
+            if dies_first {
+                let object = crate::support::inspect::card_of(&s, bronco);
+                move_card(&mut s, object, ZoneType::Graveyard);
+            }
+            resolve_everything(&mut s);
+            let label = format!("{card} saddled={saddled} dies_first={dies_first}");
+            assert_eq!(zone_of(&s, top), Some(ZoneType::Hand), "{label}");
+            let (you, opponent) = if saddled {
+                (20, 20 - mana_value)
+            } else {
+                (20 - mana_value, 20)
+            };
+            assert_eq!((s.life(0), s.life(1)), (you, opponent), "{label}");
+        }
+    }
+}
+
+/// Rulings 2024-04-12: the revealed card's X is 0 and a split card's mana value
+/// is the sum of its halves.
+#[test]
+fn caustic_bronco_reads_x_as_zero_and_split_cards_as_both_halves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_top},
+        play::{attack_with, resolve_everything},
+    };
+    use managym::flow::turn::StepKind;
+
+    for (card, mana_value) in [("Walking Ballista", 0), ("Consign // Oblivion", 7)] {
+        let mut s = five_color_setup(&["Caustic Bronco", card]);
+        let bronco = s.force_permanent_on_battlefield(0, "Caustic Bronco");
+        clear_summoning_sickness(&mut s, bronco);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let top = pin_top(&mut s, &[card])[0];
+        attack_with(&mut s, bronco);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Hand), "{card}");
+        assert_eq!(s.life(0), 20 - mana_value, "{card}");
+    }
+}
+
+/// CR 702.170a, 116.2k, 118.7b: Doc Aurlock reduces only the generic part of
+/// a plot cost, and plotting stays a special action.
+#[test]
+fn doc_aurlock_reduces_the_generic_part_of_a_plot_cost() {
+    use crate::support::inspect::offer_labels;
+    let mut s = five_color_unfunded_setup(&["Doc Aurlock, Grizzled Genius", "Slickshot Show-Off"]);
+    let bird = in_hand(&mut s, 0, "Slickshot Show-Off");
+    let mana_value = s.game().state[bird].mana_value_with_x(0);
+    let plottable = |s: &mut Scenario, mana: &str| {
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        offer_labels(s)
+            .iter()
+            .any(|label| label.starts_with("Plot"))
+    };
+    assert!(
+        !plottable(&mut s, "R"),
+        "Plot {{1}}{{R}} costs two without Doc"
+    );
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    assert!(!plottable(&mut s, "1"), "colored mana is not reduced");
+    assert!(plottable(&mut s, "R"));
+    assert!(offer_labels(&s)
+        .iter()
+        .any(|label| label == "Plot Slickshot Show-Off {R}"));
+    crate::support::play::choose(
+        &mut s,
+        |action| matches!(action, Action::Plot { object, .. } if *object == bird),
+    );
+    assert_eq!(pool(&s, 0), 0);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, bird), Some(ZoneType::Exile));
+    assert_eq!(
+        s.game().state[now(&s, bird)].mana_value_with_x(0),
+        mana_value
+    );
+}
+
+/// Doc Aurlock's first ability reduces only the generic part of a spell cast
+/// from a graveyard, and never a spell cast from hand.
+#[test]
+fn doc_aurlock_reduces_graveyard_casts_but_not_hand_casts() {
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard},
+        play::castable_with_pool,
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Doc Aurlock, Grizzled Genius", "Bulk Up", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    let hand_copy = move_to_hand(&mut s, "Bulk Up");
+    assert!(
+        !castable_with_pool(&mut s, "R", hand_copy),
+        "hand: {{1}}{{R}}"
+    );
+    assert!(castable_with_pool(&mut s, "1R", hand_copy));
+    let flashback = plant_in_graveyard(&mut s, 0, "Bulk Up");
+    assert!(
+        !castable_with_pool(&mut s, "1RR", flashback),
+        "{{2}}{{R}}{{R}} is four"
+    );
+    assert!(
+        !castable_with_pool(&mut s, "2R", flashback),
+        "colored mana is not reduced"
+    );
+    assert!(castable_with_pool(&mut s, "2RR", flashback));
+}
+
+/// Doc Aurlock's first ability covers spells cast from exile too: an airbent
+/// creature costs {2}, so Doc makes it free, and without Doc it costs {2}.
+#[test]
+fn doc_aurlock_reduces_spells_cast_from_exile() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast, castable_with_pool, settle},
+    };
+    use managym::state::game_object::Target;
+    for doc in [false, true] {
+        let mut s = five_color_setup(&[
+            "Doc Aurlock, Grizzled Genius",
+            "Airbending Lesson",
+            "Gray Ogre",
+        ]);
+        if doc {
+            s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+        }
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        cast(&mut s, "Airbending Lesson");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "");
+        let card = now(&s, card);
+        assert_eq!(castable_with_pool(&mut s, "", card), doc, "doc={doc}");
+        assert!(castable_with_pool(&mut s, "2", card));
+    }
+}
+
+/// CR 702.170b: plotting is a special action, not an activated ability, so
+/// Zirda's activation reduction never touches a plot cost, with or without Doc.
+#[test]
+fn activation_cost_reducers_do_not_reduce_plot_costs() {
+    use crate::support::inspect::offer_labels;
+    let mut s = five_color_unfunded_setup(&[
+        "Doc Aurlock, Grizzled Genius",
+        "Zirda, the Dawnwaker",
+        "Slickshot Show-Off",
+    ]);
+    in_hand(&mut s, 0, "Slickshot Show-Off");
+    s.force_permanent_on_battlefield(0, "Zirda, the Dawnwaker");
+    let plottable = |s: &mut Scenario, mana: &str| {
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        offer_labels(s)
+            .iter()
+            .any(|label| label.starts_with("Plot"))
+    };
+    assert!(
+        !plottable(&mut s, "R"),
+        "Zirda leaves Plot {{1}}{{R}} at two"
+    );
+    assert!(plottable(&mut s, "1R"));
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    assert!(plottable(&mut s, "R"), "Doc still takes off {{2}}");
+    assert!(
+        !plottable(&mut s, ""),
+        "Zirda adds no further reduction to a plot cost"
+    );
+}
+
+/// Outlaw is not a creature type, so no effect can choose it.
+#[test]
+fn outlaw_is_no_creature_type() {
+    use managym::state::subtype::{is_creature_type, subtype_category};
+    assert!(subtype_category("Outlaw").is_none());
+    for outlaw in ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"] {
+        assert!(is_creature_type(outlaw));
+    }
+}
+
+/// Shoot the Sheriff destroys any creature that is not an Assassin, Mercenary,
+/// Pirate, Rogue or Warlock; a creature with one such type (even beside other
+/// types) is no legal target.
+#[test]
+fn shoot_the_sheriff_spares_outlaws_and_destroys_everyone_else() {
+    use crate::support::cards::check_targeted_removal;
+    use managym::state::zone::ZoneType;
+
+    for outlaw in [
+        "Vein Ripper",
+        "Endrider Spikespitter",
+        "Treasure Dredger",
+        "Goblin Boarders",
+        "Infestation Sage",
+    ] {
+        check_targeted_removal(
+            "Shoot the Sheriff",
+            "Gray Ogre",
+            outlaw,
+            ZoneType::Graveyard,
+        );
+    }
+}
+
+/// Nurturing Pixie returns a non-Faerie nonland permanent, tokens included,
+/// and only then grows; it never offers Faeries or lands.
+#[test]
+fn nurturing_pixie_grows_only_when_a_permanent_was_returned() {
+    let mut s = five_color_setup(&["Nurturing Pixie", "Gray Ogre", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(0, "Nurturing Pixie");
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    crate::support::play::resolve_top(&mut s);
+    let offered = offered_targets(&s);
+    assert_eq!(
+        offered.len(),
+        1,
+        "only the non-Faerie nonland permanent: {offered:?}"
+    );
+    s.choose_target_named("Gray Ogre");
+    settle(&mut s);
+    let ogre = s.zone_size(0, ZoneType::Hand);
+    assert!(ogre >= 1);
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 2);
+    assert!(new_pixie.iter().any(|p| counters(&s, *p) == 1));
+}
+
+/// "Up to one" may be declined even when a legal permanent exists: nothing
+/// is returned, so the Pixie does not grow.
+#[test]
+fn nurturing_pixie_may_decline_a_legal_target() {
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Nurturing Pixie", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    crate::support::play::resolve_top(&mut s);
+    assert!(!offered_targets(&s).is_empty(), "a legal target exists");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some(), "the Ogre stays");
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 1);
+    assert_eq!(counters(&s, new_pixie[0]), 0);
+}
+
+/// With nothing to return the "up to one" target is skipped and the Pixie
+/// stays 1/1; a returned token (which then ceases to exist) still grows it.
+#[test]
+fn nurturing_pixie_grows_for_a_returned_token_and_not_with_no_target() {
+    let mut s = five_color_setup(&["Nurturing Pixie"]);
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    settle(&mut s);
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 1);
+    assert_eq!(counters(&s, new_pixie[0]), 0);
+
+    let mut s = five_color_setup(&["Nurturing Pixie"]);
+    s.game_mut()
+        .create_token("token.fish", PlayerId(0))
+        .unwrap();
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    crate::support::play::resolve_top(&mut s);
+    s.choose_target_named("Fish Token");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Fish Token").is_empty());
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(counters(&s, new_pixie[0]), 1);
+}
+
+/// The equipped Wurm gets +1/+0 and haste. With only {R} available,
+/// the opponent can cast Lightning Bolt but cannot pay ward {1}.
+#[test]
+fn lavaspur_boots_grant_power_haste_and_ward() {
+    use crate::support::{game::move_from_library, inspect::permanent, play::pay_rest};
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+    for equip in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Lavaspur Boots", "Craw Wurm", "Lightning Bolt"]);
+        let boots = s.force_permanent_on_battlefield(0, "Lavaspur Boots");
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        if equip {
+            s.set_player_mana_pool(0, "R");
+            activate(&mut s, boots, 0);
+            assert!(s.choose_target(Target::Permanent(wurm)));
+            pay_rest(&mut s);
+            settle(&mut s);
+        }
+        let view = s.game().characteristics(wurm);
+        assert_eq!(view.pt(), (6 + i32::from(equip), 4));
+        assert_eq!(view.keywords.has(Keyword::Haste), equip);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "R");
+        let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+        assert_eq!(permanent(&s, wurm).damage, if equip { 0 } else { 3 });
+    }
+}
+
+/// Forsaken Miner can't block, and when its controller commits a crime it may
+/// pay {B} to return itself from the graveyard to the battlefield.
+#[test]
+fn forsaken_miner_returns_from_the_graveyard_for_b_when_you_commit_a_crime() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{pass_until, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Forsaken Miner", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let miner = plant_in_graveyard(&mut s, 0, "Forsaken Miner");
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert_eq!(zone_of(&declined, miner), Some(ZoneType::Graveyard));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(
+        zone_of(&s, miner),
+        Some(ZoneType::Battlefield),
+        "payment and return happen inside resolution, before anyone can respond"
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, miner), Some(ZoneType::Battlefield));
+}
+
+/// Duelist of the Mind's power is the number of cards its controller has drawn
+/// this turn; its first crime each turn may loot, and only the first.
+#[test]
+fn duelist_of_the_mind_loots_once_per_turn_on_a_crime_and_grows_with_draws() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::{choose_mode, pass_until, select_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Duelist of the Mind", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let duelist = s.force_permanent_on_battlefield(0, "Duelist of the Mind");
+    let power = |s: &Scenario| s.game().characteristics(duelist).power;
+    let base = power(&s);
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    if s.action_space().kind == ActionSpaceKind::Discard {
+        let card = hand(&s, 0)[0];
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert_eq!(power(&s), base + 1, "one card drawn this turn");
+    assert_eq!(hand(&s, 0).len(), 0, "the drawn card was discarded");
+    let second_bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
+    let library_before = library(&s, 0).len();
+    cast_card(&mut s, second_bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        library(&s, 0).len(),
+        library_before,
+        "no second loot this turn"
+    );
+    assert_eq!(power(&s), base + 1);
+}
+
+/// CR 208.2a, 613.1g: Duelist of the Mind's toughness is printed, so losing
+/// all abilities removes only its power-setting characteristic-defining
+/// ability and leaves a 0/3 rather than a 0/0 that dies.
+#[test]
+fn duelist_of_the_mind_losing_abilities_keeps_its_printed_toughness() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Duelist of the Mind"]);
+    let duelist = s.force_permanent_on_battlefield(0, "Duelist of the Mind");
+    until_end_of_turn(&mut s, duelist, Modification::LoseAllAbilities);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(duelist).pt(), (0, 3));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Duelist of the Mind")
+            .len(),
+        1
+    );
+}
+
+/// CR 604.3: Duelist of the Mind's power-defining ability works in every zone,
+/// so a copy in hand or the graveyard reads the controller's draws this turn.
+#[test]
+fn duelist_of_the_mind_power_counts_draws_in_hand_and_graveyard() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    let mut s = five_color_setup(&["Duelist of the Mind", "Gray Ogre"]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Duelist of the Mind");
+    let in_graveyard = plant_in_graveyard(&mut s, 0, "Duelist of the Mind");
+    let base = s.game().object_pt(in_hand).0;
+    assert_eq!(s.game().object_pt(in_graveyard), (base, 3));
+    s.game_mut().draw_cards(PlayerId(0), 2);
+    assert_eq!(s.game().object_pt(in_hand), (base + 2, 3));
+    assert_eq!(s.game().object_pt(in_graveyard), (base + 2, 3));
+}
+
+/// Declining the optional loot on the first crime still consumes the
+/// once-each-turn trigger, so a second crime does not offer it again.
+#[test]
+fn duelist_of_the_mind_declining_the_loot_still_spends_the_once_each_turn_trigger() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::{choose_mode, pass_until, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Duelist of the Mind", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Duelist of the Mind");
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let second_bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
+    let library_before = library(&s, 0).len();
+    let hand_before = hand(&s, 0).len() - 1;
+    cast_card(&mut s, second_bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        library(&s, 0).len(),
+        library_before,
+        "declined the first loot"
+    );
+    assert_eq!(hand(&s, 0).len(), hand_before, "second crime does not loot");
+}
+
+#[test]
+fn pillage_the_bog_looks_at_twice_the_lands_and_bottoms_the_rest() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{library_top, now, zone_of},
+        play::{cast, resolve_top, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Pillage the Bog",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Serra Angel",
+    ]);
+    s.force_permanent_on_battlefield(0, "Swamp");
+    s.force_permanent_on_battlefield(0, "Forest");
+    let top = pin_top(
+        &mut s,
+        &["Gray Ogre", "Hill Giant", "Craw Wurm", "Serra Angel"],
+    );
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Pillage the Bog");
+    resolve_top(&mut s);
+    select_card(&mut s, top[2]);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(zone_of(&s, now(&s, top[2])), Some(ZoneType::Hand));
+    for unchosen in [top[0], top[1], top[3]] {
+        assert_eq!(zone_of(&s, now(&s, unchosen)), Some(ZoneType::Library));
+    }
+    assert!(![top[0], top[1], top[3]].contains(&library_top(&s, 0)));
+}
+
+/// Forsaken Miner can't block, and its crime trigger works only from the
+/// graveyard: committing a crime while it is on the battlefield offers no payment.
+#[test]
+fn forsaken_miner_cannot_block_and_its_trigger_ignores_the_battlefield() {
+    use crate::support::{cards, play::spend_colorless};
+    let mut s = five_color_setup(&["Forsaken Miner", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let miner = s.force_permanent_on_battlefield(0, "Forsaken Miner");
+    assert_eq!(cards::cant_block_sources(&s, miner), [None]);
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::PayOrNot,
+        "no payment is offered for a Miner on the battlefield"
+    );
+}

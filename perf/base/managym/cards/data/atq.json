@@ -1,0 +1,161 @@
+[
+  {
+    "key": "atq.feldons_cane",
+    "scryfall_id": "bb6af436-bcfd-4d47-a1aa-e84b587a725a",
+    "name": "Feldon's Cane",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Exiled"}
+        ],
+        "mana_cost": "{0}",
+        "effects": ["ShuffleGraveyardIntoLibrary"]
+      }
+    ],
+    "text_box": "{T}, Exile this artifact: Shuffle your graveyard into your library."
+  },
+  {
+    "key": "atq.mishras_factory",
+    "scryfall_id": "a696c5b6-f216-454d-8029-74e84bbd1428",
+    "name": "Mishra's Factory",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddTypes": ["Artifact"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Assembly-Worker"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 2, "toughness": 2}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_type": "Creature",
+              "subtype": "Assembly-Worker"
+            },
+            "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}: This land becomes a 2/2 Assembly-Worker artifact creature until end of turn. It's still a land.\n{T}: Target Assembly-Worker creature gets +1/+1 until end of turn."
+  },
+  {
+    "key": "atq.mishras_workshop",
+    "scryfall_id": "135de5c7-6ac9-4b68-8f1a-97f120a4b125",
+    "name": "Mishra's Workshop",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [{"restriction": {"Only": [{"Spell": {"card_type": "Artifact"}}]}}, "{C}{C}{C}"]
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}{C}{C}. Spend this mana only to cast artifact spells."
+  },
+  {
+    "key": "atq.strip_mine",
+    "scryfall_id": "e7880157-7f27-4f1b-9cdc-ab36a6252376",
+    "name": "Strip Mine",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"}
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Destroy target land."
+  },
+  {
+    "key": "atq.the_rack",
+    "scryfall_id": "ec0686ba-1277-4412-a397-7a6227808311",
+    "name": "The Rack",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BeginningOf",
+            "step": "Upkeep",
+            "whose": "Opponent",
+            "chosen_player": true
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "Arithmetic",
+                "op": "Max",
+                "left": 0,
+                "right": {
+                  "value": "Arithmetic",
+                  "op": "Sub",
+                  "left": 3,
+                  "right": {"value": "Player", "who": "ChosenPlayer", "quantity": "CardsInHand"}
+                }
+              },
+              "what": {"Players": "ChosenPlayer"}
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Opponent"}],
+    "text_box": "As this artifact enters, choose an opponent.\nAt the beginning of the chosen player's upkeep, this artifact deals X damage to that player, where X is 3 minus the number of cards in their hand."
+  }
+]

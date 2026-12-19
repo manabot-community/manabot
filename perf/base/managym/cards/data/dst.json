@@ -1,0 +1,243 @@
+[
+  {
+    "key": "dst.arcbound_ravager",
+    "scryfall_id": "72c1a731-7854-42b1-8719-ac3c2a269c1f",
+    "name": "Arcbound Ravager",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Beast"],
+    "power": 0,
+    "toughness": 0,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "card_type": "Artifact",
+                  "card_types_any": ["Creature"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "May",
+                  "effects": [
+                    {
+                      "effect": "PutCounters",
+                      "on": "Target",
+                      "kind": "plus_one_plus_one",
+                      "amount": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": {"Counters": "plus_one_plus_one"}
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 1}
+    ],
+    "text_box": "Sacrifice an artifact: Put a +1/+1 counter on this creature.\nModular 1 (This creature enters with a +1/+1 counter on it. When it dies, you may put its +1/+1 counters on target artifact creature.)"
+  },
+  {
+    "key": "dst.blinkmoth_nexus",
+    "scryfall_id": "bf51c665-7823-4d6a-b1da-8c2d93dae10b",
+    "name": "Blinkmoth Nexus",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddTypes": ["Artifact", "Creature"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Blinkmoth"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["flying"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_type": "Creature",
+              "subtype": "Blinkmoth"
+            },
+            "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}: This land becomes a 1/1 Blinkmoth artifact creature with flying until end of turn. It's still a land.\n{1}, {T}: Target Blinkmoth creature gets +1/+1 until end of turn."
+  },
+  {
+    "key": "dst.darksteel_colossus",
+    "scryfall_id": "cbc27b24-f085-48b0-8757-cd11fbf25b91",
+    "name": "Darksteel Colossus",
+    "mana_cost": "{11}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 11,
+    "toughness": 11,
+    "keywords": ["trample", "indestructible"],
+    "replacement_effects": [
+      {"replace": "GraveyardInstead", "what": "This", "to": {"OwnerLibrary": {"reveal": true}}}
+    ],
+    "text_box": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nIndestructible (Damage and effects that say \"destroy\" don't destroy this creature.)\nIf Darksteel Colossus would be put into a graveyard from anywhere, reveal Darksteel Colossus and shuffle it into its owner's library instead."
+  },
+  {
+    "key": "dst.savage_beating",
+    "scryfall_id": "c3739d37-7865-46bf-abbc-7a5678709508",
+    "name": "Savage Beating",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Instant"],
+    "additional_costs": [{"Entwine": {"Mana": "{1}{R}"}}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["double_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "Untap",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              }
+            },
+            {"effect": "AdditionalCombatPhase"}
+          ]
+        ]
+      }
+    },
+    "statics": [{"CastOnlyIf": "YourTurn"}, {"CastOnlyIf": "DuringCombat"}],
+    "text_box": "Cast this spell only during combat on your turn.\nChoose one —\n• Creatures you control gain double strike until end of turn.\n• Untap all creatures you control. After this phase, there is an additional combat phase.\nEntwine {1}{R} (Choose both if you pay the entwine cost.)"
+  },
+  {
+    "key": "dst.sword_of_fire_and_ice",
+    "scryfall_id": "8eb613ee-8b8b-4a34-886c-6592b27672b3",
+    "name": "Sword of Fire and Ice",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "Attached",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 2,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            },
+            {"effect": "DrawCards", "count": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"GrantStatic": {"Protection": {"Color": "Red"}}},
+          {"GrantStatic": {"Protection": {"Color": "Blue"}}}
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+2 and has protection from red and from blue.\nWhenever equipped creature deals combat damage to a player, this Equipment deals 2 damage to any target and you draw a card.\nEquip {2}"
+  }
+]

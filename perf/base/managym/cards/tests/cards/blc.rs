@@ -1,0 +1,101 @@
+use crate::support::{
+    game::{
+        clear_summoning_sickness, enter_battlefield, five_color_setup, move_card, until_end_of_turn,
+    },
+    inspect::{card_of, counters, hand, permanent_named, permanent_of},
+    play::{
+        attack_with, cast, cast_clone_as, choose_mode, copy_creature_spell, resolve_top, settle,
+        spend_colorless,
+    },
+};
+use managym::{
+    flow::turn::StepKind,
+    state::{effect::Modification, zone::ZoneType},
+};
+
+const RABBIT: &str = "Jacked Rabbit";
+
+#[test]
+fn jacked_rabbit_ravenous_checks_x_even_when_counters_double_or_it_leaves() {
+    for (x, double, leaves) in [
+        (4, false, false),
+        (4, true, false),
+        (5, false, false),
+        (5, false, true),
+    ] {
+        let mut s = five_color_setup(&[RABBIT, "Doubling Season"]);
+        if double {
+            s.force_permanent_on_battlefield(0, "Doubling Season");
+        }
+        cast(&mut s, RABBIT);
+        choose_mode(&mut s, x);
+        spend_colorless(&mut s);
+        let before = hand(&s, 0).len();
+        resolve_top(&mut s);
+        let rabbit = permanent_named(&s, RABBIT);
+        assert_eq!(counters(&s, rabbit), x as i32 * if double { 2 } else { 1 });
+        assert_eq!(s.game().state.stack_objects.len(), usize::from(x >= 5));
+        if leaves {
+            let card = card_of(&s, rabbit);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + usize::from(x >= 5));
+    }
+}
+
+#[test]
+fn jacked_rabbit_only_spell_copies_keep_x() {
+    let mut s = five_color_setup(&[RABBIT, "Clone", "Choreographed Sparks"]);
+    let spell = cast(&mut s, RABBIT);
+    choose_mode(&mut s, 5);
+    spend_colorless(&mut s);
+    copy_creature_spell(&mut s, spell);
+    let before = hand(&s, 0).len();
+    settle(&mut s);
+    let rabbits = s.battlefield_permanents_named(0, RABBIT);
+    assert_eq!(rabbits.len(), 2);
+    for &id in &rabbits {
+        assert_eq!(counters(&s, id), 5);
+    }
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    let clone = cast_clone_as(&mut s, rabbits[0]);
+    assert_eq!(counters(&s, permanent_of(&s, clone).unwrap()), 0);
+    let before = hand(&s, 0).len();
+    let uncast = enter_battlefield(&mut s, RABBIT);
+    settle(&mut s);
+    assert_eq!(counters(&s, uncast), 0);
+    assert_eq!(hand(&s, 0).len(), before);
+}
+
+#[test]
+fn jacked_rabbit_attack_uses_current_or_last_known_power() {
+    for (power, leaves, tokens) in [(2, false, 5), (2, true, 5), (-4, false, 0)] {
+        let mut s = five_color_setup(&[RABBIT]);
+        cast(&mut s, RABBIT);
+        choose_mode(&mut s, 2);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let rabbit = permanent_named(&s, RABBIT);
+        clear_summoning_sickness(&mut s, rabbit);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, rabbit);
+        until_end_of_turn(
+            &mut s,
+            rabbit,
+            Modification::ModifyPt {
+                power,
+                toughness: 0,
+            },
+        );
+        if leaves {
+            let card = card_of(&s, rabbit);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Rabbit Token").len(),
+            tokens
+        );
+    }
+}

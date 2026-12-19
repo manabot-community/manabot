@@ -1,0 +1,400 @@
+[
+  {
+    "key": "ulg.crop_rotation",
+    "scryfall_id": "6563f790-862c-465a-b963-7a61f2385516",
+    "name": "Crop Rotation",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Land"}}}],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Land"},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a land.\nSearch your library for a land card, put that card onto the battlefield, then shuffle."
+  },
+  {
+    "key": "ulg.defense_of_the_heart",
+    "scryfall_id": "9e93381f-627f-41b6-b1b6-45d712a44d8e",
+    "name": "Defense of the Heart",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 3
+          },
+          "program": [
+            {"effect": "Sacrifice", "what": "This"},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"card_type": "Creature"},
+              "max": 2,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, if an opponent controls three or more creatures, sacrifice this enchantment, search your library for up to two creature cards, put those cards onto the battlefield, then shuffle."
+  },
+  {
+    "key": "ulg.frantic_search",
+    "scryfall_id": "1904db14-6df7-424f-afa5-e3dfab31300a",
+    "name": "Frantic Search",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "Discard", "count": 2},
+      {
+        "effect": "SelectCards",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
+        "max": 3,
+        "effects": [{"effect": "Untap", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Draw two cards, then discard two cards. Untap up to three lands."
+  },
+  {
+    "key": "ulg.goblin_welder",
+    "scryfall_id": "6171e136-1167-4329-acb2-6853d3a814e5",
+    "name": "Goblin Welder",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Artificer"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Graveyard"], "card_type": "Artifact"},
+              "min": 1,
+              "max": 1,
+              "relation": {"OwnedByControllerOf": 0}
+            }
+          },
+          {
+            "effect": "If",
+            "condition": "AllTargetsLegal",
+            "then": [
+              {
+                "effect": "Simultaneously",
+                "effects": [
+                  {"effect": "Sacrifice", "who": "TargetController", "what": {"ClauseTarget": 0}},
+                  {
+                    "effect": "Move",
+                    "what": {"ClauseTarget": 1},
+                    "to": "Battlefield",
+                    "under": {"Player": "TargetController"}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield."
+  },
+  {
+    "key": "ulg.grim_monolith",
+    "scryfall_id": "9ddc9fe1-17c8-4e1d-aeb8-c4214e881280",
+    "name": "Grim Monolith",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}{C}{C}"}]
+      },
+      {"mana_cost": "{4}", "effects": [{"effect": "Untap", "what": "This"}]}
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "DoesntUntap"}],
+    "text_box": "This artifact doesn't untap during your untap step.\n{T}: Add {C}{C}{C}.\n{4}: Untap this artifact."
+  },
+  {
+    "key": "ulg.memory_jar",
+    "scryfall_id": "a15d33d6-7213-4482-a1be-ac0a73644af6",
+    "name": "Memory Jar",
+    "mana_cost": "{5}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "EachPlayer",
+            "effects": [
+              {"effect": "Move", "face_down": true, "what": {"Zone": "Hand"}, "to": "Exile"},
+              {"effect": "Remember", "what": "Moved"}
+            ]
+          },
+          {"effect": "DrawCards", "who": "EachPlayer", "count": 7},
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Remembered",
+            "program": [
+              {"effect": "DiscardHand", "who": "EachPlayer"},
+              {"effect": "Move", "what": "Remembered", "to": "Hand"}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this artifact: Each player exiles all cards from their hand face down and draws seven cards. At the beginning of the next end step, each player discards their hand and returns to their hand each card they exiled this way."
+  },
+  {
+    "key": "ulg.miscalculation",
+    "scryfall_id": "4b4956a2-9a39-4152-9c98-70e4b2acfa26",
+    "name": "Miscalculation",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{2}"}
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {2}.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  },
+  {
+    "key": "ulg.mother_of_runes",
+    "scryfall_id": "0b1a46ab-95cb-4c24-924f-fc2afd4fcac7",
+    "name": "Mother of Runes",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseValue",
+            "kind": "Color",
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {
+                  "select": "Target",
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "modification": {"GrantStatic": {"Protection": "ChosenColor"}},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Target creature you control gains protection from the color of your choice until end of turn."
+  },
+  {
+    "key": "ulg.no_mercy",
+    "scryfall_id": "4e2fc29c-0223-4b03-864f-eb9149abc921",
+    "name": "No Mercy",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "source": {"Matching": {"predicate": {"card_type": "Creature"}}},
+            "to": {"Player": "You"}
+          },
+          "program": [{"effect": "Destroy", "what": "Triggering"}]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature deals damage to you, destroy it."
+  },
+  {
+    "key": "ulg.rancor",
+    "scryfall_id": "59e256c2-38df-4012-9308-ce17dd889e5f",
+    "name": "Rancor",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "Move", "what": "This", "to": "Hand"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"AddKeywords": ["trample"]}, {"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets +2/+0 and has trample.\nWhen this Aura is put into a graveyard from the battlefield, return it to its owner's hand."
+  },
+  {
+    "key": "ulg.tinker",
+    "scryfall_id": "7da23b15-dfb8-4267-9b33-d7a4c035c434",
+    "name": "Tinker",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}}],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Artifact"},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice an artifact.\nSearch your library for an artifact card, put that card onto the battlefield, then shuffle."
+  },
+  {
+    "key": "ulg.treetop_village",
+    "scryfall_id": "02212bd8-0c0f-4e8e-99f1-a8477476c03a",
+    "name": "Treetop Village",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Ape"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["Green"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["trample"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{G}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {G}.\n{1}{G}: This land becomes a 3/3 green Ape creature with trample until end of turn. It's still a land. (It can deal excess combat damage to the player or planeswalker it's attacking.)"
+  },
+  {
+    "key": "ulg.unearth",
+    "scryfall_id": "b6cb2549-e485-44d6-9d65-7605c568909e",
+    "name": "Unearth",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature",
+          "max_mana_value": 3
+        },
+        "to": "Battlefield"
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Return target creature card with mana value 3 or less from your graveyard to the battlefield.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  }
+]

@@ -1,0 +1,399 @@
+[
+  {
+    "key": "mom.elspeths_smite",
+    "scryfall_id": "f03a480f-de67-4611-9db7-c0c3d020f597",
+    "name": "Elspeth's Smite",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "in_combat": true,
+          "card_type": "Creature"
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "Replacement": {"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Elspeth's Smite deals 3 damage to target attacking or blocking creature. If that creature would die this turn, exile it instead."
+  },
+  {
+    "key": "mom.etali_primal_conqueror",
+    "scryfall_id": "95c14c4d-6c16-4826-8d93-d89ad04aee09",
+    "name": "Etali, Primal Conqueror",
+    "mana_cost": "{5}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dinosaur"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ExileUntil",
+              "player": "EachPlayer",
+              "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
+              "effects": [
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Selected"},
+                  "any_number": true,
+                  "cost": "WithoutPayingManaCost"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{9}{G/P}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "Transform", "what": "This"}]
+      }
+    ],
+    "text_box": "Trample\nWhen Etali enters, each player exiles cards from the top of their library until they exile a nonland card. You may cast any number of spells from among the nonland cards exiled this way without paying their mana costs.\n{9}{G/P}: Transform Etali. Activate only as a sorcery.",
+    "back_face": {
+      "name": "Etali, Primal Sickness",
+      "color_override": ["Red", "Green"],
+      "supertypes": ["Legendary"],
+      "types": ["Creature"],
+      "subtypes": ["Phyrexian", "Elder", "Dinosaur"],
+      "power": 11,
+      "toughness": 11,
+      "keywords": ["trample", "indestructible"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "DealsCombatDamage",
+              "subject": "This",
+              "to": "AnyPlayer",
+              "per": "Object"
+            },
+            "program": [
+              {
+                "effect": "PutCounters",
+                "on": {"Players": "TriggeringPlayer"},
+                "kind": "poison",
+                "amount": "TriggeringAmount"
+              }
+            ]
+          }
+        }
+      ],
+      "text_box": "Trample, indestructible\nWhenever Etali deals combat damage to a player, they get that many poison counters. (A player with ten or more poison counters loses the game.)"
+    }
+  },
+  {
+    "key": "mom.faerie_mastermind",
+    "scryfall_id": "52d3005f-a1c7-4ef5-911f-ccc0752f4181",
+    "name": "Faerie Mastermind",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "Opponent", "nth": 2},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{U}",
+        "effects": [{"effect": "DrawCards", "who": "EachPlayer", "count": 1}]
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhenever an opponent draws their second card each turn, you draw a card.\n{3}{U}: Each player draws a card."
+  },
+  {
+    "key": "mom.ghalta_and_mavren",
+    "scryfall_id": "a9ec900f-1e31-4440-a75a-20b256734d5b",
+    "name": "Ghalta and Mavren",
+    "mana_cost": "{3}{W}{W}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur", "Vampire"],
+    "power": 12,
+    "toughness": 12,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "CreateToken",
+                    "token": "token.dinosaur_0_0_g_trample",
+                    "count": 1,
+                    "tapped_and_attacking": true,
+                    "base_pt": [
+                      {
+                        "value": "Property",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "attacking": true,
+                            "card_type": "Creature"
+                          },
+                          "except": "This"
+                        },
+                        "property": "Power",
+                        "aggregate": "Max"
+                      },
+                      {
+                        "value": "Property",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "attacking": true,
+                            "card_type": "Creature"
+                          },
+                          "except": "This"
+                        },
+                        "property": "Power",
+                        "aggregate": "Max"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "CreateToken",
+                    "token": "token.vampire_1_1_w_lifelink",
+                    "count": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "attacking": true,
+                          "card_type": "Creature"
+                        },
+                        "except": "This"
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Trample\nWhenever you attack, choose one —\n• Create a tapped and attacking X/X green Dinosaur creature token with trample, where X is the greatest power among other attacking creatures.\n• Create X 1/1 white Vampire creature tokens with lifelink, where X is the number of other attacking creatures."
+  },
+  {
+    "key": "mom.ozolith_the_shattered_spire",
+    "scryfall_id": "c9eee658-29e8-4ab5-8a0e-31f2f28a9a92",
+    "name": "Ozolith, the Shattered Spire",
+    "mana_cost": "{1}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_types_any": ["Artifact", "Creature"]
+            },
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ModifyCounters",
+        "kind": "plus_one_plus_one",
+        "predicate": {"any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]},
+        "multiplier": 1,
+        "additional": 1,
+        "who": "You"
+      }
+    ],
+    "text_box": "If one or more +1/+1 counters would be put on an artifact or creature you control, that many plus one +1/+1 counters are put on it instead.\n{1}{G}, {T}: Put a +1/+1 counter on target artifact or creature you control. Activate only as a sorcery.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  },
+  {
+    "key": "mom.pile_on",
+    "scryfall_id": "492e9369-0ca3-4c31-b747-75d615daf6e4",
+    "name": "Pile On",
+    "mana_cost": "{3}{B}",
+    "types": ["Instant"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      },
+      {"effect": "Surveil", "count": 2}
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDestroy target creature or planeswalker. Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
+    "key": "mom.rampaging_raptor",
+    "scryfall_id": "64b80ddb-ce55-4ebc-b587-77843abc8bad",
+    "name": "Rampaging Raptor",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["haste", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "kind": "Combat",
+            "source": "This",
+            "to": {"Player": "Opponent"}
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Planeswalker"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": "TriggeringAmount", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{R}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample, haste\n{2}{R}: This creature gets +2/+0 until end of turn.\nWhenever this creature deals combat damage to an opponent, it deals that much damage to target planeswalker that player controls or battle that player protects."
+  },
+  {
+    "key": "mom.sunfall",
+    "scryfall_id": "32e29c7d-ed4b-4eff-b3c2-d99e5b63ef8d",
+    "name": "Sunfall",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "to": "Exile"
+      },
+      {
+        "effect": "Incubate",
+        "count": {"value": "Objects", "of": "Moved", "in_zone": "Exile"},
+        "token": "token.incubator"
+      }
+    ],
+    "text_box": "Exile all creatures. Incubate X, where X is the number of creatures exiled this way. (Create an Incubator token with X +1/+1 counters on it and \"{2}: Transform this token.\" It transforms into a 0/0 Phyrexian artifact creature.)"
+  },
+  {
+    "key": "mom.temporal_cleansing",
+    "scryfall_id": "6e67031a-8216-4c66-b6fb-6628bd02d279",
+    "name": "Temporal Cleansing",
+    "mana_cost": "{3}{U}",
+    "types": ["Sorcery"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "OwnerPutsIntoLibrary",
+        "target": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nThe owner of target nonland permanent puts it into their library second from the top or on the bottom."
+  },
+  {
+    "key": "mom.wary_thespian",
+    "scryfall_id": "675b29bf-0b64-410f-9a92-c88e5615c27f",
+    "name": "Wary Thespian",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Druid"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters or dies, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  }
+]

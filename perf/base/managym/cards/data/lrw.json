@@ -1,0 +1,532 @@
+[
+  {
+    "key": "lrw.austere_command",
+    "scryfall_id": "8ee73fe8-d52b-43bb-ab91-5545192be676",
+    "notes": ["Chosen modes resolve in printed order (CR 700.2d)."],
+    "name": "Austere Command",
+    "mana_cost": "{4}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Artifact"}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Enchantment"}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature", "max_mana_value": 3}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature", "min_mana_value": 4}
+              }
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Destroy all artifacts.\n• Destroy all enchantments.\n• Destroy all creatures with mana value 3 or less.\n• Destroy all creatures with mana value 4 or greater."
+  },
+  {
+    "key": "lrw.crib_swap",
+    "scryfall_id": "a9044585-4d44-42fb-ad7b-e0e224fbc502",
+    "notes": ["The controller as the creature last existed on the battlefield."],
+    "name": "Crib Swap",
+    "mana_cost": "{2}{W}",
+    "types": ["Instant", "Kindred"],
+    "subtypes": ["Shapeshifter"],
+    "keywords": ["changeling"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.shapeshifter_1_1_changeling", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\nExile target creature. Its controller creates a 1/1 colorless Shapeshifter creature token with changeling."
+  },
+  {
+    "key": "lrw.cryptic_command",
+    "scryfall_id": "829e3d6e-5d7c-4cc4-a7a6-7cbf5a7442ba",
+    "name": "Cryptic Command",
+    "mana_cost": "{1}{U}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ],
+          [
+            {
+              "effect": "Tap",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                }
+              }
+            }
+          ],
+          [{"effect": "DrawCards", "count": 1}]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Counter target spell.\n• Return target permanent to its owner's hand.\n• Tap all creatures your opponents control.\n• Draw a card."
+  },
+  {
+    "key": "lrw.dolmen_gate",
+    "scryfall_id": "fdcbf10e-32f2-41c5-a7a2-5f24662892d2",
+    "name": "Dolmen Gate",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {"Matching": {}},
+        "recipient": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "permanents": {"attacking": true, "card_type": "Creature"}
+          }
+        },
+        "kind": "Combat",
+        "transform": "PreventAll"
+      }
+    ],
+    "text_box": "Prevent all combat damage that would be dealt to attacking creatures you control."
+  },
+  {
+    "key": "lrw.heat_shimmer",
+    "scryfall_id": "a432470c-7f68-4429-970a-3da8eabcf0b8",
+    "name": "Heat Shimmer",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "CreateTokenCopy",
+        "of": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "exceptions": [
+          {"AddKeywords": ["haste"]},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "End"},
+                "program": [{"effect": "Move", "what": "This", "to": "Exile"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Create a token that's a copy of target creature, except it has haste and \"At the beginning of the end step, exile this token.\""
+  },
+  {
+    "key": "lrw.imperious_perfect",
+    "scryfall_id": "706fce74-fed9-4bf7-949d-7df6bef29238",
+    "name": "Imperious Perfect",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{G}",
+        "effects": [{"effect": "CreateToken", "token": "token.elf_warrior_1_1_g", "count": 1}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Elf"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Other Elves you control get +1/+1.\n{G}, {T}: Create a 1/1 green Elf Warrior creature token."
+  },
+  {
+    "key": "lrw.mistbind_clique",
+    "scryfall_id": "cfc421e2-0dd4-4bdf-b5f5-a60c4b0df63b",
+    "name": "Mistbind Clique",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Wizard"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Faerie"
+                },
+                "except": "This"
+              },
+              "to": "Exile",
+              "linked": "Champion",
+              "optional": true
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "otherwise": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": "ExiledWithSource", "to": "Battlefield", "under": "Owner"}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Championed", "subject": "This", "exiled": {"subtype": "Faerie"}},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "Tap",
+                  "what": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Land"},
+                    "controller": "TargetPlayer"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying\nChampion a Faerie (When this enters, sacrifice it unless you exile another Faerie you control. When this leaves the battlefield, that card returns to the battlefield.)\nWhen a Faerie is championed with this creature, tap all lands target player controls."
+  },
+  {
+    "key": "lrw.nameless_inversion",
+    "scryfall_id": "94b4e4d2-2358-48d2-9a2a-3d17afea28f5",
+    "name": "Nameless Inversion",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant", "Kindred"],
+    "subtypes": ["Shapeshifter"],
+    "keywords": ["changeling"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 3, "toughness": -3}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"SetCreatureTypes": []},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\nTarget creature gets +3/-3 and loses all creature types until end of turn."
+  },
+  {
+    "key": "lrw.ponder",
+    "scryfall_id": "ba6b6fc5-5077-4812-b8e9-906783dbaf67",
+    "name": "Ponder",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 3},
+        "max": 0,
+        "if_declined": [
+          {"effect": "Move", "library_end": "Top", "what": "Unselected", "to": "Library"}
+        ]
+      },
+      {"effect": "May", "effects": ["ShuffleLibrary"]},
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Look at the top three cards of your library, then put them back in any order. You may shuffle.\nDraw a card."
+  },
+  {
+    "key": "lrw.silvergill_adept",
+    "scryfall_id": "9e07a38a-2d88-4b01-9634-f24cbc8d96d6",
+    "name": "Silvergill Adept",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "additional_costs": [
+      {"Pay": {"AnyOf": [{"cost": "Reveal", "subtype": "Merfolk"}, {"Mana": "{3}"}]}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, reveal a Merfolk card from your hand or pay {3}.\nWhen this creature enters, draw a card."
+  },
+  {
+    "key": "lrw.spellstutter_sprite",
+    "scryfall_id": "4e5ba4a9-a282-4d4b-b25a-179e05e458f4",
+    "name": "Spellstutter Sprite",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Wizard"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"]},
+                "min": 1,
+                "max": 1,
+                "max_mana_value": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Faerie"
+                    }
+                  }
+                }
+              },
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhen this creature enters, counter target spell with mana value X or less, where X is the number of Faeries you control."
+  },
+  {
+    "key": "lrw.springleaf_drum",
+    "scryfall_id": "fa8b09d0-fbd2-4441-9d87-02450412e0db",
+    "name": "Springleaf Drum",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Tap": [{"predicate": {"card_type": "Creature"}}, "Printed"]}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Tap an untapped creature you control: Add one mana of any color."
+  },
+  {
+    "key": "lrw.thoughtseize",
+    "scryfall_id": "3df8c148-e87d-4043-9d8b-ec72bf8b6d5d",
+    "name": "Thoughtseize",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "RevealHandDiscardChosen",
+        "player": {"Target": {"players": "AnyPlayer"}},
+        "predicate": {"none_of": [{"card_type": "Land"}]}
+      },
+      {"effect": "LoseLife", "player": "You", "amount": 2}
+    ],
+    "text_box": "Target player reveals their hand. You choose a nonland card from it. That player discards that card. You lose 2 life."
+  },
+  {
+    "key": "lrw.thousand_year_elixir",
+    "scryfall_id": "18743fd4-2a15-40a2-ac90-e3f0fef07e37",
+    "name": "Thousand-Year Elixir",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Untap",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "ActivateAbilitiesAsThoughHaste", "card_type": "Creature"}],
+    "text_box": "You may activate abilities of creatures you control as though those creatures had haste.\n{1}, {T}: Untap target creature."
+  },
+  {
+    "key": "lrw.wanderwine_prophets",
+    "scryfall_id": "6cdbb6ff-c945-4dd6-aba6-4fd4b77824c0",
+    "name": "Wanderwine Prophets",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Merfolk"
+                },
+                "except": "This"
+              },
+              "to": "Exile",
+              "linked": "Champion",
+              "optional": true
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "otherwise": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": "ExiledWithSource", "to": "Battlefield", "under": "Owner"}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Merfolk"
+                }
+              },
+              "optional": true
+            },
+            {"effect": "If", "condition": "Moved", "then": [{"effect": "TakeExtraTurn"}]}
+          ]
+        }
+      }
+    ],
+    "text_box": "Champion a Merfolk (When this enters, sacrifice it unless you exile another Merfolk you control. When this leaves the battlefield, that card returns to the battlefield.)\nWhenever this creature deals combat damage to a player, you may sacrifice a Merfolk. If you do, take an extra turn after this one."
+  }
+]

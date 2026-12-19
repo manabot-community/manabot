@@ -1,0 +1,198 @@
+[
+  {
+    "key": "csp.arcum_dagsson",
+    "scryfall_id": "dd9d3ce7-53db-4808-88bc-03c120211f81",
+    "name": "Arcum Dagsson",
+    "mana_cost": "{3}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "any_of": [{"card_type": "Creature"}],
+                "card_type": "Artifact"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ForPlayer",
+                "player": "TargetController",
+                "effects": [
+                  {"effect": "Sacrifice", "what": "Target"},
+                  {
+                    "effect": "May",
+                    "effects": [
+                      {
+                        "effect": "SelectCards",
+                        "from": {"Zone": "Library"},
+                        "predicate": {
+                          "none_of": [{"card_type": "Creature"}],
+                          "card_type": "Artifact"
+                        },
+                        "max": 1,
+                        "effects": [
+                          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                          "ShuffleLibrary"
+                        ],
+                        "if_declined": ["ShuffleLibrary"]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Target artifact creature's controller sacrifices it. That player may search their library for a noncreature artifact card, put it onto the battlefield, then shuffle."
+  },
+  {
+    "key": "csp.dark_depths",
+    "scryfall_id": "92409c3a-fb1a-4205-9fe1-0f5affc7b21d",
+    "name": "Dark Depths",
+    "supertypes": ["Legendary", "Snow"],
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "State": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "ice"}},
+              "op": "Eq",
+              "right": 0
+            }
+          },
+          "program": [
+            {"effect": "Sacrifice", "what": "This"},
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [{"effect": "CreateToken", "token": "token.marit_lage", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}",
+        "effects": [{"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "ice"}]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "ice", "count": 10}
+    ],
+    "text_box": "Dark Depths enters with ten ice counters on it.\n{3}: Remove an ice counter from Dark Depths.\nWhen Dark Depths has no ice counters on it, sacrifice it. If you do, create Marit Lage, a legendary 20/20 black Avatar creature token with flying and indestructible."
+  },
+  {
+    "key": "csp.deathmark",
+    "scryfall_id": "e72e8728-d0a0-4ee5-87c3-092ca94225e0",
+    "name": "Deathmark",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "colors_any": ["Green", "White"],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Destroy target green or white creature."
+  },
+  {
+    "key": "csp.flashfreeze",
+    "scryfall_id": "cefd9955-a195-4855-a00e-3809b96ca92b",
+    "name": "Flashfreeze",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {"select": "Target", "zones": ["Stack"], "colors_any": ["Red", "Green"]}
+      }
+    ],
+    "text_box": "Counter target red or green spell."
+  },
+  {
+    "key": "csp.fury_of_the_horde",
+    "scryfall_id": "f3223ef9-787a-40ac-8ab2-79ac75664aa2",
+    "name": "Fury of the Horde",
+    "mana_cost": "{5}{R}{R}",
+    "types": ["Sorcery"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {
+            "All": [
+              {"cost": "ExileFromHand", "colors_any": ["Red"]},
+              {"cost": "ExileFromHand", "colors_any": ["Red"]}
+            ]
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Untap",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature", "attacked_this_turn": true}
+        }
+      },
+      {"effect": "AdditionalCombatPhase", "followed_by_main": true}
+    ],
+    "text_box": "You may exile two red cards from your hand rather than pay this spell's mana cost.\nUntap all creatures that attacked this turn. After this main phase, there is an additional combat phase followed by an additional main phase."
+  },
+  {
+    "key": "csp.mishras_bauble",
+    "scryfall_id": "8a720448-017f-4f4a-9501-678245eaed17",
+    "name": "Mishra's Bauble",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "LookAt",
+            "what": {
+              "select": "LibraryTopOf",
+              "player": {"Target": {"players": "AnyPlayer"}},
+              "count": 1
+            }
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"OnNextTurn": {"when": "BeginningOf", "step": "Upkeep"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "program": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this artifact: Look at the top card of target player's library. Draw a card at the beginning of the next turn's upkeep."
+  }
+]

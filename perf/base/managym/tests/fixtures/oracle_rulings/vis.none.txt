@@ -1,0 +1,2 @@
+vis.emerald_charm
+vis.fireblast

@@ -1,0 +1,183 @@
+[
+  {
+    "key": "c14.comeuppance",
+    "scryfall_id": "92d59c06-41f7-4009-9157-70ba90cc978b",
+    "name": "Comeuppance",
+    "mana_cost": "{3}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "Replacement": {
+            "replace": "ModifyDamage",
+            "source": {"Matching": {"whose": {"controlled_by": "Opponent"}}},
+            "recipient": {
+              "Matching": {
+                "players": "You",
+                "whose": {"controlled_by": "You"},
+                "permanents": {"card_type": "Planeswalker"}
+              }
+            },
+            "transform": "PreventAndRetaliate"
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Prevent all damage that would be dealt to you and planeswalkers you control this turn by sources you don't control. If damage from a creature source is prevented this way, Comeuppance deals that much damage to that creature. If damage from a noncreature source is prevented this way, Comeuppance deals that much damage to the source's controller."
+  },
+  {
+    "key": "c14.containment_priest",
+    "scryfall_id": "c2c794b9-09da-49be-b258-b0e21f1663e3",
+    "name": "Containment Priest",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "replacement_effects": [
+      {
+        "replace": "EnterZoneInstead",
+        "on": {"Matching": {"predicate": {"none_of": [{"token": true}], "card_type": "Creature"}}},
+        "unless_cast": true,
+        "to": "Exile"
+      }
+    ],
+    "text_box": "Flash\nIf a nontoken creature would enter and it wasn't cast, exile it instead."
+  },
+  {
+    "key": "c14.dualcaster_mage",
+    "scryfall_id": "0b80c8a0-0870-4836-bee1-f4a805d119d6",
+    "name": "Dualcaster Mage",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"], "card_types_any": ["Instant", "Sorcery"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CopySpell", "what": "Target", "targets": "MayChooseNew"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, copy target instant or sorcery spell. You may choose new targets for the copy."
+  },
+  {
+    "key": "c14.jazal_goldmane",
+    "scryfall_id": "c410d530-e9fc-4dc0-a4bd-70bd70aaf0c7",
+    "name": "Jazal Goldmane",
+    "mana_cost": "{2}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Warrior"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["first_strike"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{W}{W}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "attacking": true,
+                "card_type": "Creature"
+              }
+            },
+            "modification": {
+              "ModifyPt": {
+                "power": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "attacking": true,
+                      "card_type": "Creature"
+                    }
+                  }
+                },
+                "toughness": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "attacking": true,
+                      "card_type": "Creature"
+                    }
+                  }
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "First strike (This creature deals combat damage before creatures without first strike.)\n{3}{W}{W}: Attacking creatures you control get +X/+X until end of turn, where X is the number of attacking creatures."
+  },
+  {
+    "key": "c14.titania_protector_of_argoth",
+    "scryfall_id": "224d904a-5972-4152-878a-9a922e7a55b6",
+    "name": "Titania, Protector of Argoth",
+    "mana_cost": "{3}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 5,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Land"
+              },
+              "to": "Battlefield"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "LeavesTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            },
+            "to": "Graveyard"
+          },
+          "program": [{"effect": "CreateToken", "token": "token.elemental_5_3_g", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When Titania enters, return target land card from your graveyard to the battlefield.\nWhenever a land you control is put into a graveyard from the battlefield, create a 5/3 green Elemental creature token."
+  }
+]

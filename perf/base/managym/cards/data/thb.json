@@ -1,0 +1,476 @@
+[
+  {
+    "key": "thb.arasta_of_the_endless_web",
+    "scryfall_id": "7c38833a-96c5-48b5-8dd8-23f10e798537",
+    "name": "Arasta of the Endless Web",
+    "mana_cost": "{2}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Spider"],
+    "power": 3,
+    "toughness": 5,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.spider_1_2_g_reach", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhenever an opponent casts an instant or sorcery spell, create a 1/2 green Spider creature token with reach."
+  },
+  {
+    "key": "thb.dryad_of_the_ilysian_grove",
+    "scryfall_id": "6d964876-194b-49f1-8e74-cfe9269f2c62",
+    "name": "Dryad of the Ilysian Grove",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nymph", "Dryad"],
+    "power": 2,
+    "toughness": 4,
+    "statics": [
+      {"static": "PlayerHas", "modification": "AdditionalLandPlay"},
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+        },
+        "modifications": [{"AddSubtypes": ["Plains", "Island", "Swamp", "Mountain", "Forest"]}]
+      }
+    ],
+    "text_box": "You may play an additional land on each of your turns.\nLands you control are every basic land type in addition to their other types."
+  },
+  {
+    "key": "thb.kroxa_titan_of_deaths_hunger",
+    "scryfall_id": "cee0459b-9aac-4d2f-abe4-4d5fedde7eb8",
+    "name": "Kroxa, Titan of Death's Hunger",
+    "mana_cost": "{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Giant"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "Not": {
+                  "AllOf": [{"if": "CastFrom", "zone": "Graveyard"}, {"CastWithKeyword": "Escape"}]
+                }
+              },
+              "then": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {"effect": "Discard"},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "Not": {"if": "CardsThisWayMatch", "none_of": [{"card_type": "Land"}]}
+                  },
+                  "then": [{"effect": "LoseLife", "player": "You", "amount": 3}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {"effect": "Discard"},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "Not": {"if": "CardsThisWayMatch", "none_of": [{"card_type": "Land"}]}
+                  },
+                  "then": [{"effect": "LoseLife", "player": "You", "amount": 3}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{B}{B}{R}{R}"},
+          "additional_costs": [{"cost": "ExileFromGraveyard", "count": 5}]
+        }
+      }
+    ],
+    "text_box": "When Kroxa enters, sacrifice it unless it escaped.\nWhenever Kroxa enters or attacks, each opponent discards a card, then each opponent who didn't discard a nonland card this way loses 3 life.\nEscape—{B}{B}{R}{R}, Exile five other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
+  },
+  {
+    "key": "thb.nessian_hornbeetle",
+    "scryfall_id": "8200fcda-e30c-460f-9964-47e657b7c758",
+    "name": "Nessian Hornbeetle",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "min_power": 4,
+                  "card_type": "Creature"
+                },
+                "except": "This"
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, if you control another creature with power 4 or greater, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "thb.nyxbloom_ancient",
+    "scryfall_id": "a391da36-0b40-46ea-b771-50d2b920207e",
+    "name": "Nyxbloom Ancient",
+    "mana_cost": "{4}{G}{G}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Elemental"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["trample"],
+    "replacement_effects": [{"replace": "MultiplyTappedMana", "who": "You", "multiplier": 3}],
+    "text_box": "Trample\nIf you tap a permanent for mana, it produces three times as much of that mana instead."
+  },
+  {
+    "key": "thb.shadowspear",
+    "scryfall_id": "939c6e19-4b27-4023-bb9c-ae440f91e21c",
+    "name": "Shadowspear",
+    "mana_cost": "{1}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}}
+            },
+            "modification": {"LoseKeywords": ["hexproof", "indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["trample", "lifelink"]}
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+1 and has trample and lifelink.\n{1}: Permanents your opponents control lose hexproof and indestructible until end of turn.\nEquip {2}"
+  },
+  {
+    "key": "thb.soul_guide_lantern",
+    "scryfall_id": "7c850b94-75c9-4457-8b5e-1193352d6fcb",
+    "name": "Soul-Guide Lantern",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": {"select": "Target", "zones": ["Graveyard"]}, "to": "Exile"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "EachOpponent",
+            "effects": [{"effect": "Move", "what": {"Zone": "Graveyard"}, "to": "Exile"}]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "When this artifact enters, exile target card from a graveyard.\n{T}, Sacrifice this artifact: Exile each opponent's graveyard.\n{1}, {T}, Sacrifice this artifact: Draw a card."
+  },
+  {
+    "key": "thb.terror_of_mount_velus",
+    "scryfall_id": "332dc6c3-7802-4bde-aa4e-0feab70c216f",
+    "name": "Terror of Mount Velus",
+    "mana_cost": "{5}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying", "double_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["double_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nDouble strike (This creature deals both first-strike and regular combat damage.)\nWhen this creature enters, creatures you control gain double strike until end of turn."
+  },
+  {
+    "key": "thb.thassas_oracle",
+    "scryfall_id": "726e8b29-13e9-4138-b6a9-d2a0d8188d1c",
+    "name": "Thassa's Oracle",
+    "mana_cost": "{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": {"value": "Devotion", "who": "You", "colors": ["Blue"]}},
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Move",
+                  "unrevealed": true,
+                  "library_end": "Top",
+                  "what": "Selected",
+                  "to": "Library"
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Devotion", "who": "You", "colors": ["Blue"]},
+                "op": "Ge",
+                "right": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"}
+              },
+              "then": ["WinGame"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on top of your library and the rest on the bottom of your library in a random order. If X is greater than or equal to the number of cards in your library, you win the game. (Each {U} in the mana costs of permanents you control counts toward your devotion to blue.)"
+  },
+  {
+    "key": "thb.underworld_breach",
+    "scryfall_id": "0e51d796-7279-4c06-87f0-37adbdaa41df",
+    "name": "Underworld Breach",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "predicate": {"none_of": [{"card_type": "Land"}]},
+          "cost": "OwnManaCost",
+          "additional_costs": [{"cost": "ExileFromGraveyard", "count": 3}]
+        }
+      }
+    ],
+    "text_box": "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards from your graveyard. (You may cast cards from your graveyard for their escape cost.)\nAt the beginning of the end step, sacrifice this enchantment."
+  },
+  {
+    "key": "thb.uro_titan_of_natures_wrath",
+    "scryfall_id": "a0b6a71e-56cb-4d25-8f2b-7a4f1b60900d",
+    "name": "Uro, Titan of Nature's Wrath",
+    "mana_cost": "{1}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Giant"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "Not": {
+                  "AllOf": [{"if": "CastFrom", "zone": "Graveyard"}, {"CastWithKeyword": "Escape"}]
+                }
+              },
+              "then": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "GainLife", "amount": 3},
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "GainLife", "amount": 3},
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{U}{U}{G}{G}"},
+          "additional_costs": [{"cost": "ExileFromGraveyard", "count": 5}]
+        }
+      }
+    ],
+    "text_box": "When Uro enters, sacrifice it unless it escaped.\nWhenever Uro enters or attacks, you gain 3 life and draw a card, then you may put a land card from your hand onto the battlefield.\nEscape—{G}{G}{U}{U}, Exile five other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
+  }
+]

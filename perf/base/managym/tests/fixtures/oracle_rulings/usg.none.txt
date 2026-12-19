@@ -1,0 +1,8 @@
+usg.annul
+usg.bedlam
+usg.blanchwood_armor
+usg.duress
+usg.gaeas_cradle
+usg.phyrexian_tower
+usg.telepathy
+usg.tolarian_academy

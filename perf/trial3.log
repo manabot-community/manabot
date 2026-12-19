@@ -1,0 +1,3 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14/managym)
+    Finished `release` profile [optimized] target(s) in 14.23s
+     Running `managym/target/release/examples/bench_states tide-filter sprawl-forests basalt-untap survival-search oswald-search --sizes 4,8,16 --layers actions,step,observe`

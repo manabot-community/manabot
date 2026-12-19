@@ -1,0 +1,743 @@
+[
+  {
+    "key": "som.arc_trail",
+    "scryfall_id": "445e3a0a-29a7-4dc0-80fe-569b9e751db3",
+    "name": "Arc Trail",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 1,
+          "relation": "DistinctFromEarlier"
+        }
+      },
+      {
+        "effect": "Simultaneously",
+        "effects": [
+          {"effect": "DealDamage", "amount": 2, "what": {"ClauseTarget": 0}},
+          {"effect": "DealDamage", "amount": 1, "what": {"ClauseTarget": 1}}
+        ]
+      }
+    ],
+    "text_box": "Arc Trail deals 2 damage to any target and 1 damage to any other target."
+  },
+  {
+    "key": "som.blackcleave_cliffs",
+    "scryfall_id": "3d71be5f-0fd7-4a88-8041-f4d6bc4cc9ac",
+    "name": "Blackcleave Cliffs",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "som.copperline_gorge",
+    "scryfall_id": "28f1d784-f286-418d-a712-bc07ad10d4a2",
+    "name": "Copperline Gorge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {R} or {G}."
+  },
+  {
+    "key": "som.darkslick_shores",
+    "scryfall_id": "e530388b-eb19-4211-abd8-8a4c3c38c3af",
+    "name": "Darkslick Shores",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {U} or {B}."
+  },
+  {
+    "key": "som.exsanguinate",
+    "scryfall_id": "0878b541-a730-49db-b062-5a01656e269d",
+    "name": "Exsanguinate",
+    "mana_cost": "{X}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "LoseLife", "player": "EachOpponent", "amount": "X"},
+      {"effect": "GainLife", "amount": "LifeLostThisWay"}
+    ],
+    "text_box": "Each opponent loses X life. You gain life equal to the life lost this way."
+  },
+  {
+    "key": "som.galvanic_blast",
+    "scryfall_id": "f5881bbc-8600-464d-9dcd-5a7780918d1d",
+    "name": "Galvanic Blast",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Artifact"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 3
+        },
+        "then": [{"effect": "DealDamage", "amount": 4, "what": {"ClauseTarget": 0}}],
+        "otherwise": [{"effect": "DealDamage", "amount": 2, "what": {"ClauseTarget": 0}}]
+      }
+    ],
+    "text_box": "Galvanic Blast deals 2 damage to any target.\nMetalcraft — Galvanic Blast deals 4 damage instead if you control three or more artifacts."
+  },
+  {
+    "key": "som.genesis_wave",
+    "scryfall_id": "c920236f-c3d7-421c-b021-103996da790e",
+    "name": "Genesis Wave",
+    "mana_cost": "{X}{G}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Reveal", "what": {"LibraryTop": "X"}},
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": "X"},
+        "predicate": {
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ]
+        },
+        "max_mana_value": "X",
+        "max": "X",
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+          {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+        ],
+        "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+      }
+    ],
+    "text_box": "Reveal the top X cards of your library. You may put any number of permanent cards with mana value X or less from among them onto the battlefield. Then put all cards revealed this way that weren't put onto the battlefield into your graveyard."
+  },
+  {
+    "key": "som.mimic_vat",
+    "scryfall_id": "736fff86-2417-4a77-b8eb-be2d1d142a9f",
+    "name": "Mimic Vat",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {"predicate": {"none_of": [{"token": true}], "card_type": "Creature"}}
+            }
+          },
+          "program": [
+            {"effect": "Remember", "what": "ExiledWithSource"},
+            "MayExileTriggeringWithSource",
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [{"effect": "Move", "what": "Remembered", "to": "Graveyard"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": "ExiledWithSource",
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "CreateTokenCopy", "of": "Selected"},
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": {"value": "Objects", "of": "CreatedThisWay"},
+                  "op": "Gt",
+                  "right": 0
+                },
+                "then": [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "CreatedThisWay",
+                    "modification": {"AddKeywords": ["haste"]},
+                    "duration": "Indefinite"
+                  },
+                  {
+                    "effect": "CreateDelayedTrigger",
+                    "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                    "frequency": "Once",
+                    "expiry": "Never",
+                    "remember": "CreatedThisWay",
+                    "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Imprint — Whenever a nontoken creature dies, you may exile that card. If you do, return each other card exiled with this artifact to its owner's graveyard.\n{3}, {T}: Create a token that's a copy of a card exiled with this artifact. It gains haste. Exile it at the beginning of the next end step."
+  },
+  {
+    "key": "som.mox_opal",
+    "scryfall_id": "6be9b1d5-9ab8-4adb-ba54-2c0117e842fa",
+    "name": "Mox Opal",
+    "mana_cost": "{0}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Artifact"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 3
+          }
+        },
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Metalcraft — {T}: Add one mana of any color. Activate only if you control three or more artifacts."
+  },
+  {
+    "key": "som.myr_battlesphere",
+    "scryfall_id": "b0ae94ed-7314-470b-baba-f2f58bbc894a",
+    "name": "Myr Battlesphere",
+    "mana_cost": "{7}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Myr", "Construct"],
+    "power": 4,
+    "toughness": 7,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.myr_1_1", "count": 4}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "untapped": true,
+                  "subtype": "Myr"
+                }
+              },
+              "max": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "untapped": true,
+                    "subtype": "Myr"
+                  }
+                }
+              },
+              "effects": [
+                {"effect": "Tap", "what": "Selected"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {
+                    "ModifyPt": {"power": {"value": "Objects", "of": "Selected"}, "toughness": 0}
+                  },
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "DealDamage",
+                  "amount": {"value": "Objects", "of": "Selected"},
+                  "what": "AttackedDefender"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create four 1/1 colorless Myr artifact creature tokens.\nWhenever this creature attacks, you may tap X untapped Myr you control. If you do, this creature gets +X/+0 until end of turn and deals X damage to the player or planeswalker it's attacking."
+  },
+  {
+    "key": "som.painful_quandary",
+    "scryfall_id": "fecf3dae-1a0c-4cf3-b9bd-ec2ad6acaa1b",
+    "notes": ["That player chooses: discard a card, or lose 5 life."],
+    "name": "Painful Quandary",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Hand"},
+                  "max": 1,
+                  "effects": [{"effect": "DiscardCards", "what": "Selected"}],
+                  "if_declined": [{"effect": "LoseLife", "player": "You", "amount": 5}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever an opponent casts a spell, that player loses 5 life unless they discard a card."
+  },
+  {
+    "key": "som.precursor_golem",
+    "scryfall_id": "1c4625ad-1c83-4095-a5a2-0fc9fa4dd5f2",
+    "name": "Precursor Golem",
+    "mana_cost": "{5}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.golem_3_3", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+            "targets": {
+              "Matches": {
+                "quantifier": "Only",
+                "permanent": {"Matching": {"predicate": {"subtype": "Golem"}}}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "CopySpell",
+                  "what": "Triggering",
+                  "targets": {
+                    "Each": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "subtype": "Golem"},
+                      "except": "Remembered"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create two 3/3 colorless Golem artifact creature tokens.\nWhenever a player casts an instant or sorcery spell that targets only a single Golem, that player copies that spell for each other Golem that spell could target. Each copy targets a different one of those Golems."
+  },
+  {
+    "key": "som.quicksilver_gargantuan",
+    "scryfall_id": "b83f5aea-80f2-4f3d-8508-9619413e0087",
+    "name": "Quicksilver Gargantuan",
+    "mana_cost": "{5}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 7,
+    "toughness": 7,
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "exceptions": [{"SetBasePt": {"power": 7, "toughness": 7}}]
+      }
+    ],
+    "text_box": "You may have this creature enter as a copy of any creature on the battlefield, except it's 7/7."
+  },
+  {
+    "key": "som.razorverge_thicket",
+    "scryfall_id": "345e053a-3178-485c-8602-1624bbf2f064",
+    "name": "Razorverge Thicket",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {G} or {W}."
+  },
+  {
+    "key": "som.seachrome_coast",
+    "scryfall_id": "99939b90-e88c-4c2f-ba78-56d455611703",
+    "name": "Seachrome Coast",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {W} or {U}."
+  },
+  {
+    "key": "som.skithiryx_the_blight_dragon",
+    "scryfall_id": "c930c9cc-1b64-4f36-afe2-6bf120a74ce2",
+    "name": "Skithiryx, the Blight Dragon",
+    "mana_cost": "{3}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Dragon", "Skeleton"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "infect"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "mana_cost": "{B}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"Replacement": "Regenerate"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nInfect (This creature deals damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)\n{B}: Skithiryx gains haste until end of turn.\n{B}{B}: Regenerate Skithiryx."
+  },
+  {
+    "key": "som.steel_hellkite",
+    "scryfall_id": "b126ee24-9597-4ee8-9c4d-5caed585424a",
+    "name": "Steel Hellkite",
+    "mana_cost": "{6}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Dragon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "mana_cost": "{X}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+              "controller": "DamagedBySourceInCombat",
+              "exact_mana_value": "X"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\n{2}: This creature gets +1/+0 until end of turn.\n{X}: Destroy each nonland permanent with mana value X whose controller was dealt combat damage by this creature this turn. Activate only once each turn."
+  },
+  {
+    "key": "som.wurmcoil_engine",
+    "scryfall_id": "33672990-4860-4aa6-ac1b-f9da66f5da59",
+    "name": "Wurmcoil Engine",
+    "mana_cost": "{6}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Wurm"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["deathtouch", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "Simultaneously",
+              "effects": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.phyrexian_wurm_3_3_deathtouch",
+                  "count": 1
+                },
+                {"effect": "CreateToken", "token": "token.phyrexian_wurm_3_3_lifelink", "count": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch, lifelink\nWhen this creature dies, create a 3/3 colorless Phyrexian Wurm artifact creature token with deathtouch and a 3/3 colorless Phyrexian Wurm artifact creature token with lifelink."
+  }
+]

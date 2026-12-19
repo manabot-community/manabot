@@ -1,0 +1,116 @@
+{
+  "config": {
+    "hero_deck": {
+      "Swamp": 24,
+      "Callous Inspector": 16,
+      "Deadly Dispute": 10,
+      "Deadly Precision": 10
+    },
+    "villain_deck": {
+      "Forest": 60
+    },
+    "villain_type": "passive",
+    "auto_pass": false,
+    "seed": 1
+  },
+  "prefix": [
+    {
+      "offer_id": 0,
+      "label": "Keep hand",
+      "before_digest": "b1a6b5067e32c4fd8e82df9af5b4364d478e0570edd3b5011ad6541efa84f66f"
+    },
+    {
+      "offer_id": 0,
+      "label": "Play Swamp",
+      "before_digest": "00a60de4df154afb07b5103dd7b89420bbca6679149a4d37dcedf37ba196226a"
+    },
+    {
+      "offer_id": 0,
+      "label": "Cast Callous Inspector",
+      "before_digest": "40686faa4a493f24ad95c35a477e8b417370b90a8ebb2ed9543ea4eeb8fabd35"
+    },
+    {
+      "offer_id": 2,
+      "label": "Play Swamp",
+      "before_digest": "b1629c8e18f05c616079236ae624218f59fa838e1f1cb8a2f76957d63e456e14"
+    },
+    {
+      "offer_id": 1,
+      "label": "Cast Callous Inspector",
+      "before_digest": "2ebeb85c0209ecf4ba551401cf30596497195afadd041629d097c27e47a9aaaf"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "1bf7a4409c7478d77feec66d7f63396a7ce10101c215943b2c9ed4ce30ee7e3a"
+    },
+    {
+      "offer_id": 1,
+      "label": "Do not attack with Callous Inspector",
+      "before_digest": "24b3fa868f429834afbe0615a30c93675eafe9ff81a78ef12a0c2a760b19f2f9"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "062d491ae83d3876dea4c00ff43bca21034cf26e06c68e10fca8fd886ce3c825"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "dba22f7ecefeb2821b270af9c64bd3907bfd10c30d4a7f6bf5553d5f3ced6ade"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "f5a0646ad048ab6bef1e623526d924222325b4fabb1099adecf418ef5601e50d"
+    },
+    {
+      "offer_id": 2,
+      "label": "Cast Callous Inspector",
+      "before_digest": "ffeb0bee20e6f2ba10b16c634faf4a31fe14298e3694c493c261c9d048935667"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "7eae5669b778681c3ab9435c58e317a182c2bc3ec9b0d0ff492e961b3097ee58"
+    },
+    {
+      "offer_id": 1,
+      "label": "Do not attack with Callous Inspector",
+      "before_digest": "fba3e8a60b23887174fc1d740c1b48e1ab2e14c93fa6ddc1b0af824035058810"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "b87395489df847638214fe004fedcd2db04ee74c68c656f28d5bde16340e5310"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "8a96f99ec341037528719767b3da12f49d49090d4a6d9033dff157e887e78e3b"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "af523e9815ad89bdef3221f0b8d7f2365cad00cd4b906f8e596341329dbbeeca"
+    },
+    {
+      "offer_id": 3,
+      "label": "Play Swamp",
+      "before_digest": "03de60926e8f3e11b24de0e17e69f24cb04ddfbfbb446bd286861d9efb90d85e"
+    },
+    {
+      "offer_id": 2,
+      "label": "Cast Callous Inspector",
+      "before_digest": "48e5b98040fb584be79a6de2edfaf97ea28c731e2243aa2ad571f293c020ce76"
+    },
+    {
+      "offer_id": 0,
+      "label": "Cast Deadly Dispute",
+      "before_digest": "4ec6cc3f019d7ef971f9b2db447fffbf7ec4fca9815add70ef3c6498fa836c75"
+    }
+  ],
+  "decision_digest": "8fb949408b56d9602f4179493608d13e78f1179c5640c3cc57edaf607e5d6c85",
+  "decision_revision": 26,
+  "decision_kind": "PRIORITY"
+}

@@ -1,0 +1,192 @@
+[
+  {
+    "key": "m15.ensoul_artifact",
+    "scryfall_id": "8351efc5-a392-4ec8-877f-15d5b3dc0929",
+    "name": "Ensoul Artifact",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": ["BecomeCreature", {"SetBasePt": {"power": 5, "toughness": 5}}]
+      }
+    ],
+    "text_box": "Enchant artifact\nEnchanted artifact is a creature with base power and toughness 5/5 in addition to its other types."
+  },
+  {
+    "key": "m15.goblin_rabblemaster",
+    "scryfall_id": "ee9c697e-d2c0-413b-9142-ecf5d7cf5322",
+    "name": "Goblin Rabblemaster",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [{"effect": "CreateToken", "token": "token.goblin_1_1_r_haste", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "attacking": true,
+                        "card_type": "Creature",
+                        "subtype": "Goblin"
+                      },
+                      "except": "This"
+                    }
+                  },
+                  "toughness": 0
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "subtype": "Goblin"},
+            "another": true
+          }
+        },
+        "kind": "AttacksEachCombat"
+      }
+    ],
+    "text_box": "Other Goblin creatures you control attack each combat if able.\nAt the beginning of combat on your turn, create a 1/1 red Goblin creature token with haste.\nWhenever this creature attacks, it gets +1/+0 until end of turn for each other attacking Goblin."
+  },
+  {
+    "key": "m15.hushwing_gryff",
+    "scryfall_id": "7b44eb0d-5a3a-4624-aee4-11d6978fb4b0",
+    "name": "Hushwing Gryff",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Hippogriff"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying", "flash"],
+    "statics": [{"static": "SuppressEntersTriggers", "card_types_any": ["Creature"]}],
+    "text_box": "Flash\nFlying\nCreatures entering don't cause abilities to trigger."
+  },
+  {
+    "key": "m15.meteorite",
+    "scryfall_id": "d7a39c1a-7615-4ac8-8984-b8459d201cb2",
+    "name": "Meteorite",
+    "mana_cost": "{5}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 2,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, it deals 2 damage to any target.\n{T}: Add one mana of any color."
+  },
+  {
+    "key": "m15.return_to_the_ranks",
+    "scryfall_id": "9fccce64-abac-4b90-bbe5-dbba8434b3b4",
+    "name": "Return to the Ranks",
+    "mana_cost": "{X}{W}{W}",
+    "types": ["Sorcery"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_type": "Creature",
+            "max_mana_value": 2
+          },
+          "min": 1,
+          "max": 1,
+          "max_x": true
+        },
+        "effects": [{"effect": "Move", "what": "Targets", "to": "Battlefield"}]
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nReturn X target creature cards with mana value 2 or less from your graveyard to the battlefield."
+  },
+  {
+    "key": "m15.stoke_the_flames",
+    "scryfall_id": "1d94c000-52e0-4215-83af-6351dc43e636",
+    "name": "Stoke the Flames",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Instant"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nStoke the Flames deals 4 damage to any target."
+  }
+]

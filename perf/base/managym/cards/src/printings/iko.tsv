@@ -1,0 +1,30 @@
+iko.aegis_turtle	f84c30e7-2ea8-43ff-9356-1f907558cfd9	fdn jmp	iko jmp
+iko.bastion_of_remembrance	c7f33cea-2ec8-4081-9208-a5b1d86721b3	blc cmm dsc fic j25 pip plst tdc tle	cmm iko
+iko.drannith_magistrate	aadd10d0-6dd0-4bdc-8d93-ff08e29a5863	piko prm tle	iko
+iko.fiend_artisan	43b8456a-3333-4936-a09c-324327619c36	piko prm sld spg	iko
+iko.kinnan_bonder_prodigy	8d11aa49-d4cd-48b1-aa0f-8548fa733416	fca piko plst prm	iko
+iko.voracious_greatshark	5d96840e-f9b3-4c86-8f59-f12e5736318f	fdn hbg j25 piko prm	iko
+iko.weaponize_the_monsters	fa2154fb-6756-4cf8-85a6-68264fb7a0b2	-	iko
+iko.bonders_enclave	f33ce38a-34ec-4b65-a0fc-160484a02007	cmm eos fdc fic j22 m3c otc piko plst prm	iko j22
+iko.eerie_ultimatum	5674f6ae-ed5d-441e-a534-b5dd415165fd	piko plst prm slc spg	iko
+iko.emergent_ultimatum	0eecdfb3-3b05-4051-a660-060ff6df80ef	piko prm spg	iko
+iko.genesis_ultimatum	06f42f49-32f0-413b-8437-b8efa4d647c2	msc piko prm spg	iko
+iko.inspired_ultimatum	76ca315a-4979-4fda-8d3f-b7f4e5d3a622	piko prm spg	iko
+iko.ruinous_ultimatum	a6f38908-aa4f-4f99-a28e-85d11dab52e4	fic piko pip prm sld spg trc	iko
+iko.extinction_event	0a11a3a8-ee5f-4caf-bf84-c8248e07c825	mar piko plst prm	iko
+iko.reconnaissance_mission	11bf211c-95a3-4e7f-bd08-13f979d54e73	40k mar msc plst sld voc woc	iko
+iko.winota_joiner_of_forces	02598a35-1b11-4abe-89cd-fc44c8c36c15	fca piko prm sld	iko
+iko.jegantha_the_wellspring	f0587c55-06c1-4930-a62e-668f37464ce9	ecc mul piko prm	iko mom
+iko.kaheera_the_orphanguard	35428c77-9731-4d4d-8f75-e939a491cf86	mul piko prm	iko mom
+iko.lurrus_of_the_dream_den	3bc757c1-3adb-4321-8832-8e1cc9e687f7	mul piko prm q06	iko mom
+iko.obosh_the_preypiercer	6985c8a9-9299-461b-8bef-bd2b2c739c11	mul piko prm	iko mom
+iko.umori_the_collector	913383a1-9c0d-40a1-8c5a-b0a8a95c09a6	mul piko prm	iko mom
+iko.zirda_the_dawnwaker	7b515c56-7b1e-42a8-82b0-1b30201fb162	mul piko prm	iko mom
+iko.indatha_triome	ec2b3779-55f7-4169-aa66-6312fb52721f	piko prm	iko
+iko.ketria_triome	6bae00e8-06cf-4ac4-a1cc-757e454109fe	piko plst prm	iko
+iko.raugrin_triome	c7fa1dda-9312-4ec8-82cd-a1ba7bc33497	piko prm	iko
+iko.savai_triome	00625242-9348-4ef4-b975-f2ac82fee21d	piko prm	iko
+iko.zagoth_triome	fdd46004-eaba-4024-8687-39b23dc6a58c	piko prm	iko
+iko.lutri_the_spellchaser	158a6225-a246-4fd6-aa57-0df8067b4383	mul piko prm	iko mom
+iko.vivien_monsters_advocate	7256b03e-4fd5-4a0a-9b20-7b88870edfec	piko prm	iko
+iko.yorion_sky_nomad	e15504a7-2b67-4185-b916-172145f10b19	mb2 mul piko prm	iko mom

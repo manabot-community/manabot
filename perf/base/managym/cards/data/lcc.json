@@ -1,0 +1,97 @@
+[
+  {
+    "key": "lcc.broadside_bombardiers",
+    "scryfall_id": "ec9df172-9fdb-4b0c-a23a-865b83c8fa40",
+    "name": "Broadside Bombardiers",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Pirate"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste", "menace"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Sacrifice",
+            "predicate": {"card_types_any": ["Artifact", "Creature"]},
+            "another": true
+          }
+        ],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {"if": "SourceMatches", "attacked_this_turn": true},
+          "once_each_turn": true,
+          "boast": true
+        },
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "DealDamage",
+                "amount": {
+                  "value": "Arithmetic",
+                  "op": "Add",
+                  "left": 2,
+                  "right": {
+                    "value": "Property",
+                    "of": {"Paid": "Sacrificed"},
+                    "property": "ManaValue"
+                  }
+                },
+                "what": "Target"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Menace, haste\nBoast — Sacrifice another creature or artifact: This creature deals damage equal to 2 plus the sacrificed permanent's mana value to any target. (Activate only if this creature attacked this turn and only once each turn.)"
+  },
+  {
+    "key": "lcc.singer_of_swift_rivers",
+    "scryfall_id": "6af83b0a-89c0-45d9-ab13-d702e7b3ad40",
+    "name": "Singer of Swift Rivers",
+    "mana_cost": "{1}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Shaman"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [{"effect": "PutCounters", "on": "Target", "kind": "shield", "amount": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "CastSpellsAsThoughFlash", "predicate": {"subtype": "Merfolk"}}],
+    "text_box": "Flash\nWhen this creature enters, put a shield counter on another target creature you control. (If it would be dealt damage or destroyed, remove a shield counter from it instead.)\nYou may cast Merfolk spells as though they had flash."
+  }
+]

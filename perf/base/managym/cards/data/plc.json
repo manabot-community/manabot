@@ -1,0 +1,128 @@
+[
+  {
+    "key": "plc.damnation",
+    "scryfall_id": "26c68473-70ca-40ba-b5c6-71ec30f88a2c",
+    "name": "Damnation",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "cant_regenerate": true
+      }
+    ],
+    "text_box": "Destroy all creatures. They can't be regenerated."
+  },
+  {
+    "key": "plc.dawn_charm",
+    "scryfall_id": "a4c9667b-1d94-42eb-ae8e-1ae4755e200a",
+    "name": "Dawn Charm",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"Players": "EachPlayer"},
+              "modification": {
+                "Replacement": {
+                  "replace": "ModifyDamage",
+                  "source": {"Matching": {}},
+                  "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+                  "kind": "Combat",
+                  "transform": "PreventAll"
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "modification": {"Replacement": "Regenerate"},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"], "targets_player": "You"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Prevent all combat damage that would be dealt this turn.\n• Regenerate target creature.\n• Counter target spell that targets you."
+  },
+  {
+    "key": "plc.magus_of_the_library",
+    "scryfall_id": "899db99b-df27-4848-a23d-5c645deae450",
+    "name": "Magus of the Library",
+    "mana_cost": "{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+            "op": "Eq",
+            "right": 7
+          }
+        },
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Draw a card. Activate only if you have exactly seven cards in hand."
+  },
+  {
+    "key": "plc.mana_tithe",
+    "scryfall_id": "7d48d622-f397-4f31-b1a5-0c23f60aa71c",
+    "name": "Mana Tithe",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{1}"}
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {1}."
+  },
+  {
+    "key": "plc.pongify",
+    "scryfall_id": "cce74a84-4441-4f2e-89d8-df0b096790ed",
+    "name": "Pongify",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "cant_regenerate": true
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [{"effect": "CreateToken", "token": "token.ape", "count": 1}]
+      }
+    ],
+    "text_box": "Destroy target creature. It can't be regenerated. Its controller creates a 3/3 green Ape creature token."
+  }
+]

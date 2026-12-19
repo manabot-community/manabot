@@ -1,0 +1,626 @@
+//! Big Score card behavior.
+
+/// Simulacrum Synthesizer makes a Construct only for another artifact you
+/// control with mana value 3 or greater; the Construct counts every artifact
+/// you control, itself included, and keeps counting as artifacts come and go.
+#[test]
+fn simulacrum_synthesizer_makes_constructs_for_big_artifacts_only() {
+    use crate::support::{game::five_color_setup, inspect::observed, play::enter_and_settle};
+
+    let mut s = five_color_setup(&["Simulacrum Synthesizer", "Sol Ring", "Fireshrieker"]);
+    s.force_permanent_on_battlefield(0, "Simulacrum Synthesizer");
+
+    enter_and_settle(&mut s, "Sol Ring");
+    assert!(s
+        .battlefield_permanents_named(0, "Construct Token")
+        .is_empty());
+
+    enter_and_settle(&mut s, "Fireshrieker");
+    let constructs = s.battlefield_permanents_named(0, "Construct Token");
+    assert_eq!(constructs.len(), 1);
+    // Synthesizer, Sol Ring, Fireshrieker and the Construct itself.
+    let row = observed(&s, constructs[0]);
+    assert_eq!((row.power, row.toughness), (4, 4));
+}
+
+/// An artifact cast with {X} has mana value 0 for X on the battlefield, so it
+/// never meets Simulacrum Synthesizer's mana-value-3 threshold (CR 202.3e).
+#[test]
+fn simulacrum_synthesizer_reads_x_as_zero_for_an_artifact_cast_with_x() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Simulacrum Synthesizer", "Marketback Walker"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Simulacrum Synthesizer");
+    s.set_player_mana_pool(0, "8");
+    cast(&mut s, "Marketback Walker");
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Marketback Walker").len(),
+        1
+    );
+    assert!(s
+        .battlefield_permanents_named(0, "Construct Token")
+        .is_empty());
+}
+/// Generous Plunderer's attack deals damage equal to the artifacts the
+/// defending player controls.
+#[test]
+fn generous_plunderer_deals_damage_for_each_artifact_the_defender_controls() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Generous Plunderer", "Sol Ring"]);
+    let plunderer = s.force_permanent_on_battlefield(0, "Generous Plunderer");
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    clear_summoning_sickness(&mut s, plunderer);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, plunderer);
+    settle(&mut s);
+    s.assert_life(1, 18);
+}
+
+/// Generous Plunderer ruling: no target is chosen when the first ability
+/// triggers; creating the Treasure puts a separate reflexive ability on the
+/// stack, targeted as it is put there, which the opponent may respond to.
+#[test]
+fn generous_plunderer_reflexive_trigger_targets_as_it_is_put_on_the_stack() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = five_color_setup(&["Generous Plunderer"]);
+    s.force_permanent_on_battlefield(0, "Generous Plunderer");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    // The triggered ability is on the stack without a target prompt.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    s.step_action(0);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // The reflexive ability is now its own stack object; the opponent has no Treasure yet.
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(s
+        .battlefield_permanents_named(1, "Treasure Token")
+        .is_empty());
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
+}
+
+/// Legion Extruder: two damage on entering, and a Golem for another artifact.
+mod legion_extruder {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{can_activate, permanent_named},
+        play::{activate, enter_until_target, settle, target_opponent},
+    };
+
+    #[test]
+    fn entering_deals_two_damage_to_any_target() {
+        let mut s = five_color_setup(&["Legion Extruder"]);
+        enter_until_target(&mut s, "Legion Extruder");
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 18);
+    }
+
+    #[test]
+    fn cannot_sacrifice_itself_but_can_sacrifice_another_artifact() {
+        let mut s = five_color_setup(&["Legion Extruder", "Sol Ring"]);
+        enter_until_target(&mut s, "Legion Extruder");
+        target_opponent(&mut s);
+        settle(&mut s);
+        let extruder = permanent_named(&s, "Legion Extruder");
+        assert!(!can_activate(&s, extruder));
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+        activate(&mut s, extruder, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Golem Token").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+    }
+}
+
+/// Nexus of Becoming draws, then exiles an artifact or creature card from
+/// hand and makes a 3/3 Golem artifact creature copy of it.
+#[test]
+fn nexus_of_becoming_copies_an_exiled_hand_card_as_a_golem() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{observed, zone_of},
+        play::{resolve_everything, select_card},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Nexus of Becoming", "Sol Ring", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Nexus of Becoming");
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    for _ in 0..8 {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty()
+            {
+                break;
+            }
+            crate::support::play::resolve_top(&mut s);
+        } else {
+            select_card(&mut s, ring);
+        }
+    }
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Exile));
+    let [token] = s.battlefield_permanents_named(0, "Sol Ring")[..] else {
+        panic!("one Sol Ring token");
+    };
+    let row = observed(&s, token);
+    assert_eq!((row.power, row.toughness), (3, 3));
+}
+
+/// Vaultborn Tyrant gains 3 and draws for itself and for another creature with
+/// power 4 or greater, and its token copy (an artifact) does not copy again.
+#[test]
+fn vaultborn_tyrant_triggers_on_big_creatures_and_leaves_one_artifact_copy() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{enter_and_settle, resolve_everything},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Vaultborn Tyrant", "Gray Ogre", "Craw Wurm"]);
+    let life = s.game().state.players[0].life;
+    enter_and_settle(&mut s, "Vaultborn Tyrant");
+    s.assert_life(0, life + 3);
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(0, life + 3);
+    enter_and_settle(&mut s, "Craw Wurm");
+    s.assert_life(0, life + 6);
+
+    let [tyrant] = s.battlefield_permanents_named(0, "Vaultborn Tyrant")[..] else {
+        panic!("one Tyrant");
+    };
+    let card = card_of(&s, tyrant);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    let tokens = s.battlefield_permanents_named(0, "Vaultborn Tyrant");
+    assert_eq!(tokens.len(), 1);
+    let token = s.game().characteristics(tokens[0]);
+    assert!(token.types.is_artifact() && token.types.is_creature());
+    // The token entering triggers its own enter ability.
+    s.assert_life(0, life + 9);
+    let token_card = card_of(&s, tokens[0]);
+    crate::support::game::move_card(&mut s, token_card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Vaultborn Tyrant")
+        .is_empty());
+}
+
+/// Drive Nexus of Becoming's beginning-of-combat trigger, exiling `card` from
+/// player 0's hand, and settle the token it makes.
+fn nexus_exile(
+    s: &mut crate::support::game::Scenario,
+    card: managym::state::game_object::ObjectId,
+) {
+    use crate::support::play::{resolve_everything, resolve_top, select_card};
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    for _ in 0..8 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty()
+            {
+                break;
+            }
+            resolve_top(s);
+        } else {
+            select_card(s, card);
+        }
+    }
+    resolve_everything(s);
+}
+
+/// Ruling: the token's enters-the-battlefield abilities trigger, and its
+/// "enters with" replacement applies (CR 707.2, 614.12).
+#[test]
+fn nexus_of_becoming_token_copy_triggers_and_applies_enter_abilities() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::counters,
+    };
+
+    let mut s = five_color_setup(&["Nexus of Becoming", "Vaultborn Tyrant", "Walking Ballista"]);
+    s.force_permanent_on_battlefield(0, "Nexus of Becoming");
+    let tyrant = force_new_card_in_hand(&mut s, 0, "Vaultborn Tyrant");
+    let life = s.game().state.players[0].life;
+    nexus_exile(&mut s, tyrant);
+    s.assert_life(0, life + 3);
+    let [token] = s.battlefield_permanents_named(0, "Vaultborn Tyrant")[..] else {
+        panic!("one Tyrant token");
+    };
+    assert_eq!(counters(&s, token), 0);
+}
+
+/// Ruling: X is 0 for the copy of an exiled card with {X} in its mana cost, so
+/// Walking Ballista enters with no counters and survives only as a 3/3.
+#[test]
+fn nexus_of_becoming_copies_an_exiled_x_card_with_x_zero() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{counters, observed},
+    };
+
+    let mut s = five_color_setup(&["Nexus of Becoming", "Walking Ballista"]);
+    s.force_permanent_on_battlefield(0, "Nexus of Becoming");
+    let ballista = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
+    nexus_exile(&mut s, ballista);
+    let [token] = s.battlefield_permanents_named(0, "Walking Ballista")[..] else {
+        panic!("one Ballista token");
+    };
+    assert_eq!(counters(&s, token), 0);
+    let row = observed(&s, token);
+    assert_eq!((row.power, row.toughness), (3, 3));
+}
+
+/// Ruling: apart from the listed exceptions the token copies exactly the
+/// printed card: Vaultborn Tyrant keeps trample and its Dinosaur type but is
+/// a 3/3 Golem artifact creature.
+#[test]
+fn nexus_of_becoming_token_has_printed_abilities_plus_listed_exceptions() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{keywords, observed},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Nexus of Becoming", "Vaultborn Tyrant"]);
+    s.force_permanent_on_battlefield(0, "Nexus of Becoming");
+    let tyrant = force_new_card_in_hand(&mut s, 0, "Vaultborn Tyrant");
+    nexus_exile(&mut s, tyrant);
+    let [token] = s.battlefield_permanents_named(0, "Vaultborn Tyrant")[..] else {
+        panic!("one Tyrant token");
+    };
+    let characteristics = s.game().characteristics(token);
+    assert!(characteristics.types.is_artifact() && characteristics.types.is_creature());
+    assert!(keywords(&s, token).has(Keyword::Trample));
+    let row = observed(&s, token);
+    assert_eq!((row.power, row.toughness), (3, 3));
+}
+
+/// Ruling: power is read as the creature enters, so replacement effects count:
+/// a kicked Gnarlid Colony (2/2 entering with two +1/+1 counters) and a Clone
+/// entering as a 6/2 Craw Wurm trigger Vaultborn Tyrant; an unkicked Colony
+/// does not.
+#[test]
+fn vaultborn_tyrant_reads_power_after_enter_replacements() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{cast_card, cast_clone_as, choose, settle, spend_colorless},
+    };
+    use managym::agent::action::Action;
+
+    for kicked in [false, true] {
+        let mut s = five_color_setup(&["Vaultborn Tyrant", "Gnarlid Colony"]);
+        s.force_permanent_on_battlefield(0, "Vaultborn Tyrant");
+        let life = s.game().state.players[0].life;
+        let card = move_to_hand(&mut s, "Gnarlid Colony");
+        cast_card(&mut s, card);
+        if kicked {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.assert_life(0, if kicked { life + 3 } else { life });
+    }
+
+    let mut s = five_color_setup(&["Vaultborn Tyrant", "Craw Wurm", "Clone"]);
+    s.force_permanent_on_battlefield(0, "Vaultborn Tyrant");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let life = s.game().state.players[0].life;
+    cast_clone_as(&mut s, wurm);
+    s.assert_life(0, life + 3);
+}
+
+/// Ruling: once the trigger is on the stack, losing the creature does not stop
+/// the life gain and draw.
+#[test]
+fn vaultborn_tyrant_trigger_resolves_after_the_creature_leaves() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{hand, library_card},
+        play::{pass_until, resolve_everything},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Vaultborn Tyrant", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Vaultborn Tyrant");
+    let life = s.game().state.players[0].life;
+    let hand_size = hand(&s, 0).len();
+    let wurm = library_card(&s, 0, "Craw Wurm");
+    move_card(&mut s, wurm, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger waits");
+    let on_battlefield = crate::support::inspect::now(&s, wurm);
+    move_card(&mut s, on_battlefield, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    s.assert_life(0, life + 3);
+    assert_eq!(hand(&s, 0).len(), hand_size + 1);
+}
+
+/// Ruling: the dies-token copies only copiable values: a Tyrant with a
+/// +1/+1 counter returns as a plain 6/6 with none, and a Clone copying Tyrant
+/// leaves a token named Vaultborn Tyrant, not Clone.
+#[test]
+fn vaultborn_tyrant_token_copies_printed_values_and_what_it_copied() {
+    use crate::support::{
+        game::{five_color_setup, move_card, set_counters},
+        inspect::{card_of, counters, observed},
+        play::{cast_clone_as, resolve_everything},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Vaultborn Tyrant", "Clone"]);
+    let tyrant = s.force_permanent_on_battlefield(0, "Vaultborn Tyrant");
+    set_counters(&mut s, tyrant, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(observed(&s, tyrant).power, 7);
+    let card = card_of(&s, tyrant);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    let [token] = s.battlefield_permanents_named(0, "Vaultborn Tyrant")[..] else {
+        panic!("one token");
+    };
+    assert_eq!(counters(&s, token), 0);
+    assert_eq!(observed(&s, token).power, 6);
+
+    let mut s = five_color_setup(&["Vaultborn Tyrant", "Clone"]);
+    let tyrant = s.force_permanent_on_battlefield(0, "Vaultborn Tyrant");
+    let clone = cast_clone_as(&mut s, tyrant);
+    let clone = crate::support::inspect::permanent_of(&s, clone).expect("clone entered");
+    let card = card_of(&s, clone);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Clone").is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Vaultborn Tyrant").len(),
+        2
+    );
+}
+
+mod bristlebud_farmer {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+
+    #[test]
+    fn entering_creates_two_food_tokens() {
+        let mut s = five_color_setup(&["Bristlebud Farmer"]);
+        enter_and_settle(&mut s, "Bristlebud Farmer");
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+    }
+
+    fn attacking_farmer() -> crate::support::game::Scenario {
+        use crate::support::{
+            game::{clear_summoning_sickness, pin_top},
+            play::{attack_with, pass_until},
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&[
+            "Bristlebud Farmer",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Llanowar Elves",
+        ]);
+        enter_and_settle(&mut s, "Bristlebud Farmer");
+        let farmer = s.battlefield_permanents_named(0, "Bristlebud Farmer")[0];
+        clear_summoning_sickness(&mut s, farmer);
+        pin_top(&mut s, &["Lightning Bolt", "Gray Ogre", "Llanowar Elves"]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, farmer);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        s
+    }
+
+    /// Sacrificing a Food mills three; only permanent cards among them may go
+    /// to hand, so the instant is never offered.
+    #[test]
+    fn attacking_sacrifices_a_food_to_mill_three_and_take_a_permanent() {
+        use crate::support::{
+            inspect::hand,
+            play::{choose, select_card, settle},
+        };
+        use managym::{
+            agent::action::{Action, ActionSpaceKind},
+            state::zone::ZoneType,
+        };
+        let mut s = attacking_farmer();
+        let library = s.zone_size(0, ZoneType::Library);
+        let cards = hand(&s, 0).len();
+        // The sacrifice is chosen by selecting the (single, folded) Food.
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let mut names: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(s.game().state[*object].name.clone()),
+                _ => None,
+            })
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Gray Ogre", "Llanowar Elves"]);
+        let ogre = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::SelectCard { object, .. }
+                    if s.game().state[*object].name == "Gray Ogre" =>
+                {
+                    Some(*object)
+                }
+                _ => None,
+            })
+            .unwrap();
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    }
+
+    /// Declining the sacrifice keeps the Food and mills nothing.
+    #[test]
+    fn declining_the_sacrifice_mills_nothing() {
+        use crate::support::play::{choose, settle};
+        use managym::{agent::action::Action, state::zone::ZoneType};
+        let mut s = attacking_farmer();
+        let library = s.zone_size(0, ZoneType::Library);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library);
+    }
+}
+
+/// Harvester of Misery's enter trigger gives every other creature -2/-2 until
+/// end of turn, and only those already on the battlefield (CR 611.2c).
+#[test]
+fn harvester_of_misery_shrinks_only_creatures_already_present() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{observed, permanent_of},
+        play::{enter_and_settle, play_and_settle},
+    };
+
+    let mut s = five_color_setup(&["Harvester of Misery", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let harvester = play_and_settle(&mut s, "Harvester of Misery");
+    assert!(s.game().state.permanents[ogre].is_none(), "2/2 dies");
+    let row = observed(&s, giant);
+    assert_eq!((row.power, row.toughness), (1, 1));
+    let row = observed(&s, permanent_of(&s, harvester).unwrap());
+    assert_eq!((row.power, row.toughness), (5, 4));
+    let later = enter_and_settle(&mut s, "Gray Ogre");
+    let row = observed(&s, permanent_of(&s, later).unwrap());
+    assert_eq!(
+        (row.power, row.toughness),
+        (2, 2),
+        "entered after the trigger"
+    );
+}
+
+#[test]
+fn harvester_of_misery_discards_itself_from_hand_for_minus_two() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{observed, zone_of},
+        play::{activate_card, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Harvester of Misery", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = force_new_card_in_hand(&mut s, 0, "Harvester of Misery");
+    s.set_player_mana_pool(0, "1B");
+    activate_card(&mut s, card, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    let row = observed(&s, giant);
+    assert_eq!((row.power, row.toughness), (1, 1));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Sandstorm Salvager makes a Golem, and its ability pumps and tramples only
+/// creature tokens you control.
+#[test]
+fn sandstorm_salvager_counters_only_your_creature_tokens() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, enter_battlefield, five_color_setup, put_onto_battlefield,
+        },
+        inspect::counters,
+        play::{activate, resolve_everything},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Sandstorm Salvager", "Gray Ogre"]);
+    let salvager = enter_battlefield(&mut s, "Sandstorm Salvager");
+    resolve_everything(&mut s);
+    let golem = s.battlefield_permanents_named(0, "Golem Token")[0];
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, salvager);
+    activate(&mut s, salvager, 0);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, golem), 1);
+    assert_eq!(counters(&s, ogre), 0);
+    assert_eq!(counters(&s, salvager), 0);
+    assert_eq!(s.game().characteristics(golem).pt(), (4, 4));
+    assert!(s
+        .game()
+        .characteristics(golem)
+        .keywords
+        .has(Keyword::Trample));
+    assert!(!s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::Trample));
+}
+
+/// A creature token that can't have counters put on it still gains trample
+/// from Sandstorm Salvager (ruling: it is unaffected only by the counter).
+#[test]
+fn sandstorm_salvager_counterless_token_still_gains_trample() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, enter_battlefield, five_color_setup, force_new_card_in_hand,
+        },
+        inspect::counters,
+        play::{activate, cast_card, resolve_everything},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&["Sandstorm Salvager", "Blossombind"]);
+    let salvager = enter_battlefield(&mut s, "Sandstorm Salvager");
+    resolve_everything(&mut s);
+    let golem = s.battlefield_permanents_named(0, "Golem Token")[0];
+    let aura = force_new_card_in_hand(&mut s, 0, "Blossombind");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(golem)));
+    resolve_everything(&mut s);
+    clear_summoning_sickness(&mut s, salvager);
+    activate(&mut s, salvager, 0);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, golem), 0);
+    assert!(s
+        .game()
+        .characteristics(golem)
+        .keywords
+        .has(Keyword::Trample));
+}

@@ -1,0 +1,1043 @@
+//! March of the Machine card behavior.
+
+#[test]
+fn foundations_5d_wary_thespian() {
+    use crate::support::game::{five_color_setup, move_card, put_onto_battlefield};
+    use crate::support::inspect::card_of;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Wary Thespian"]);
+    let id = put_onto_battlefield(&mut s, 0, "Wary Thespian");
+    crate::assert_surveil_one(&mut s);
+    let card = card_of(&s, id);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::assert_surveil_one(&mut s);
+}
+
+/// "Elspeth's Smite deals 3 damage to target attacking or blocking creature.
+/// If that creature would die this turn, exile it instead." Only creatures
+/// in combat are offered. A blocker it kills is exiled; an attacker that
+/// survives it and then dies to combat damage is exiled; one that survives
+/// the turn goes to the graveyard as usual.
+#[test]
+fn foundations_5g_elspeths_smite() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_card, Scenario},
+        inspect::{card_of, offered_targets, permanent_of, zone_of},
+        play::{attack_with, cast, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            game_object::{PermanentId, Target},
+            zone::ZoneType,
+        },
+    };
+    // Player 0's `attacker` attacks; player 1's Gray Ogre blocks it when `block`.
+    let combat =
+        |attacker: &str, block: bool| -> (Scenario, PermanentId, PermanentId, PermanentId) {
+            let mut s = five_color_setup(&["Elspeth's Smite", "Craw Wurm", "Gray Ogre"]);
+            let attacking = s.force_permanent_on_battlefield(0, attacker);
+            let idle = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            clear_summoning_sickness(&mut s, attacking);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, attacking);
+            s.advance_to_active_step(0, StepKind::DeclareBlockers);
+            if block {
+                s.declare_block();
+            } else {
+                s.decline_block();
+            }
+            assert_ne!(s.action_space().kind, ActionSpaceKind::DeclareBlocker);
+            s.set_player_mana_pool(0, "W");
+            cast(&mut s, "Elspeth's Smite");
+            (s, attacking, idle, blocker)
+        };
+
+    let (mut s, attacking, idle, blocker) = combat("Gray Ogre", true);
+    let offers = offered_targets(&s);
+    assert!(offers.contains(&Target::Permanent(attacking)));
+    assert!(offers.contains(&Target::Permanent(blocker)));
+    assert!(!offers.contains(&Target::Permanent(idle)));
+    let card = card_of(&s, blocker);
+    assert!(s.choose_target(Target::Permanent(blocker)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+
+    // The Wurm survives 3 damage, then dies to the Ogre's 2.
+    let (mut s, wurm, _, _) = combat("Craw Wurm", true);
+    let card = card_of(&s, wurm);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+
+    // A nonlethal hit also replaces a later non-damage death that turn.
+    let (mut s, wurm, _, _) = combat("Craw Wurm", false);
+    let card = card_of(&s, wurm);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    let sacrificed = move_card(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Exile));
+
+    // Unblocked, it survives the turn and the replacement ends at cleanup.
+    let (mut s, wurm, _, _) = combat("Craw Wurm", false);
+    let card = card_of(&s, wurm);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert!(s.game().exiled_if_it_would_die(wurm));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!s
+        .game()
+        .exiled_if_it_would_die(permanent_of(&s, card).unwrap()));
+    let card = move_card(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Cast "Temporal Cleansing" from a funded pool and resolve it to the owner's
+/// choice of where `target` goes.
+fn cleanse(
+    s: &mut crate::support::game::Scenario,
+    target: managym::state::game_object::PermanentId,
+) {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::game_object::Target;
+    let spell = force_new_card_in_hand(s, 0, "Temporal Cleansing");
+    s.set_player_mana_pool(0, "UUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, spell);
+    assert!(s.choose_target(Target::Permanent(target)));
+    // A caster with an untapped creature is asked how to pay (convoke).
+    if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+        crate::support::play::pay_rest(s);
+    }
+    resolve_top(s);
+}
+
+/// The owner chooses second from the top or the bottom; with an empty library
+/// "second from the top" is simply the library's only position (CR 401.7).
+#[test]
+fn temporal_cleansing_puts_the_permanent_second_from_the_top_or_on_the_bottom() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, library, library_top, now, offered_targets},
+        play::{cast_card, choose_mode},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&["Temporal Cleansing", "Gray Ogre"]);
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+
+    let mut targeting = s.clone();
+    let spell =
+        crate::support::game::force_new_card_in_hand(&mut targeting, 0, "Temporal Cleansing");
+    targeting.set_player_mana_pool(0, "UUUU");
+    targeting.game_mut().scenario_refresh_priority().unwrap();
+    targeting.game_mut().skip_trivial = false;
+    cast_card(&mut targeting, spell);
+    assert!(!offered_targets(&targeting).contains(&Target::Permanent(land)));
+
+    let top = library_top(&s, 1);
+    cleanse(&mut s, ogre);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let mut bottom = s.clone();
+    choose_mode(&mut s, 0);
+    choose_mode(&mut bottom, 1);
+    let cards = library(&s, 1);
+    assert_eq!(cards[cards.len() - 1], top);
+    assert_eq!(cards[cards.len() - 2], now(&s, card));
+    assert_eq!(library(&bottom, 1)[0], now(&bottom, card));
+
+    let mut empty = five_color_unfunded_setup(&["Temporal Cleansing", "Gray Ogre"]);
+    let ogre = empty.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&empty, ogre);
+    for object in library(&empty, 1) {
+        crate::support::game::move_card(&mut empty, object, ZoneType::Exile);
+    }
+    cleanse(&mut empty, ogre);
+    choose_mode(&mut empty, 0);
+    assert_eq!(library(&empty, 1), [now(&empty, card)]);
+}
+
+/// Ruling: the owner puts all of a melded permanent's cards in the chosen
+/// place, in any order.
+#[test]
+fn temporal_cleansing_puts_both_halves_of_a_melded_permanent_together() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library, library_top},
+        play::choose_mode,
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    for mode in [0, 1] {
+        let mut s = five_color_setup(&["Temporal Cleansing", "Graf Rats", "Midnight Scavengers"]);
+        let (host, _) = crate::support::cards::meld_chittering_host(&mut s, 0);
+        // A sorcery: finish this combat first.
+        s.advance_to_step(StepKind::DeclareAttackers);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            s.decline_attack();
+        }
+        s.advance_to_active_step(0, StepKind::Main);
+        let top = library_top(&s, 0);
+        cleanse(&mut s, host);
+        choose_mode(&mut s, mode);
+
+        // The second prompt orders the two cards; both orders are available.
+        let mut orders = Vec::new();
+        for order in [0, 1] {
+            let mut branch = s.clone();
+            choose_mode(&mut branch, order);
+            let cards = library(&branch, 0);
+            let placed = if mode == 0 {
+                assert_eq!(cards[cards.len() - 1], top);
+                &cards[cards.len() - 3..cards.len() - 1]
+            } else {
+                &cards[..2]
+            };
+            let names: Vec<_> = placed
+                .iter()
+                .map(|&card| branch.game().state[card].name.to_string())
+                .collect();
+            orders.push(names);
+        }
+        assert_ne!(orders[0], orders[1]);
+        orders[0].reverse();
+        assert_eq!(orders[0], orders[1]);
+        let mut names = orders.pop().unwrap();
+        names.sort();
+        assert_eq!(names, ["Graf Rats", "Midnight Scavengers"]);
+    }
+}
+
+/// Ghalta and Mavren: "whenever you attack" offers two modes. The Dinosaur
+/// enters tapped and attacking sized by the greatest power among the other
+/// attackers (0/0 and dead when it attacks alone); the Vampires number the
+/// other attackers.
+#[test]
+fn ghalta_and_mavren_modes_read_the_other_attackers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::{attack_with_group, choose_mode, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let attack = |mode: usize, with_ogre: bool| {
+        let mut s = five_color_setup(&["Ghalta and Mavren", "Gray Ogre"]);
+        let ghalta = s.force_permanent_on_battlefield(0, "Ghalta and Mavren");
+        clear_summoning_sickness(&mut s, ghalta);
+        let mut attackers = vec![ghalta];
+        if with_ogre {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            attackers.push(ogre);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &attackers);
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        s
+    };
+
+    let s = attack(0, true);
+    let dinosaurs = s.battlefield_permanents_named(0, "Dinosaur Token");
+    assert_eq!(dinosaurs.len(), 1);
+    assert!(tapped(&s, dinosaurs[0]));
+    assert_eq!(s.game().characteristics(dinosaurs[0]).pt(), (2, 2));
+
+    let s = attack(0, false);
+    assert!(s
+        .battlefield_permanents_named(0, "Dinosaur Token")
+        .is_empty());
+
+    let s = attack(1, true);
+    let vampires = s.battlefield_permanents_named(0, "Vampire Token");
+    assert_eq!(vampires.len(), 1);
+
+    let s = attack(1, false);
+    assert!(s
+        .battlefield_permanents_named(0, "Vampire Token")
+        .is_empty());
+}
+
+/// The Dinosaur token is never declared as an attacker, so "whenever a
+/// creature you control attacks" sees only Ghalta and the Ogre (CR 508.4,
+/// ruling 41bf02fd425d); and its attack target is its controller's choice,
+/// here a planeswalker while Ghalta attacks the player (ruling 255437abb44b).
+#[test]
+fn ghalta_and_mavren_dinosaur_attacks_a_chosen_planeswalker_without_being_declared() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        play::{attack_with_group, choose_mode},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&[
+        "Ghalta and Mavren",
+        "Gray Ogre",
+        "Ingris Stingerquill",
+        "Chandra, Chill of Compliance",
+    ]);
+    s.force_permanent_on_battlefield(0, "Ingris Stingerquill");
+    let ghalta = s.force_permanent_on_battlefield(0, "Ghalta and Mavren");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ghalta);
+    clear_summoning_sickness(&mut s, ogre);
+    let chandra = s.force_permanent_on_battlefield(1, "Chandra, Chill of Compliance");
+    set_counters(&mut s, chandra, CounterKind::Loyalty, 3);
+    let chandra_object = s.game().permanent_object(chandra).unwrap();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[ghalta, ogre]);
+    loop {
+        match s.action_space().kind {
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::Modal => choose_mode(&mut s, 0),
+            _ => break,
+        }
+    }
+    for _ in 0..6 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(chandra)));
+    crate::support::play::settle(&mut s);
+    let dinosaur = s.battlefield_permanents_named(0, "Dinosaur Token")[0];
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(combat
+        .attack_targets
+        .contains(&(dinosaur, Some(AttackTarget::Permanent(chandra_object)))));
+    assert!(combat.attack_targets.contains(&(
+        ghalta,
+        Some(AttackTarget::Player(managym::state::game_object::PlayerId(
+            1
+        )))
+    )));
+    // Only Ghalta and the Ogre were declared: two Ingris triggers.
+    s.assert_life(1, 18);
+}
+
+#[test]
+fn ozolith_adds_one_to_each_counter_placement_on_your_artifacts_and_creatures_only() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, permanent_named},
+        play::{activate, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Ozolith, the Shattered Spire",
+        "Gray Ogre",
+        "Savannah Lions",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    enter_and_settle(&mut s, "Ozolith, the Shattered Spire");
+    let ozolith = permanent_named(&s, "Ozolith, the Shattered Spire");
+    crate::support::game::clear_summoning_sickness(&mut s, ozolith);
+    activate(&mut s, ozolith, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 2, "one counter plus one more");
+    assert_eq!(counters(&s, lions), 0);
+    assert_eq!(counters(&s, ozolith), 0, "does not count itself");
+}
+
+#[test]
+fn an_opponents_ozolith_does_not_add_to_your_counter_placements() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, permanent_named},
+        play::{activate, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Ozolith, the Shattered Spire", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Ozolith, the Shattered Spire");
+    enter_and_settle(&mut s, "Ozolith, the Shattered Spire");
+    let ozolith = permanent_named(&s, "Ozolith, the Shattered Spire");
+    crate::support::game::clear_summoning_sickness(&mut s, ozolith);
+    activate(&mut s, ozolith, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        counters(&s, ogre),
+        2,
+        "only your own Ozolith applies (legendary, one per controller)"
+    );
+}
+
+/// Ozolith ruling: controlling two (kept by Sakashima's legend-rule exemption,
+/// CR 707.9b), each adds one, so a counter placement gains two extra.
+#[test]
+fn two_ozoliths_add_two_counters_to_each_counter_placement() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters,
+        play::{activate, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Ozolith, the Shattered Spire",
+        "Sakashima of a Thousand Faces",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let first = s.force_permanent_on_battlefield(0, "Ozolith, the Shattered Spire");
+    s.force_permanent_on_battlefield(0, "Ozolith, the Shattered Spire");
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Ozolith, the Shattered Spire")
+            .len(),
+        2,
+        "Sakashima keeps both legends"
+    );
+    crate::support::game::clear_summoning_sickness(&mut s, first);
+    activate(&mut s, first, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 3, "one counter plus one per Ozolith");
+}
+
+/// Ozolith ruling: with Doubling Season the counters' controller orders the two
+/// replacements, giving (1 + 1) * 2 = 4 or 1 * 2 + 1 = 3 (CR 616.1).
+#[test]
+fn ozolith_and_doubling_season_apply_in_the_controllers_order() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters, permanent_named},
+        play::{activate, choose_replacement, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut results = Vec::new();
+    for pick in [0, 1] {
+        let mut s = five_color_setup(&[
+            "Ozolith, the Shattered Spire",
+            "Doubling Season",
+            "Gray Ogre",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        enter_and_settle(&mut s, "Ozolith, the Shattered Spire");
+        let ozolith = permanent_named(&s, "Ozolith, the Shattered Spire");
+        clear_summoning_sickness(&mut s, ozolith);
+        activate(&mut s, ozolith, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        results.push(counters(&s, ogre));
+    }
+    results.sort();
+    assert_eq!(results, [3, 4]);
+}
+
+/// Faerie Mastermind: only the opponent's second draw each turn pays off,
+/// including one caused by its own symmetric draw ability.
+#[test]
+fn faerie_mastermind_draws_on_the_opponents_second_draw_only() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&["Faerie Mastermind"]);
+    let mastermind = s.force_permanent_on_battlefield(0, "Faerie Mastermind");
+    clear_summoning_sickness(&mut s, mastermind);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mine = s.zone_size(0, ZoneType::Hand);
+    // The opponent's first draw does nothing.
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, mine);
+    // Their second draw (here from the symmetric ability) pays: I draw once
+    // for the ability and once for the trigger.
+    s.set_player_mana_pool(0, "3U");
+    activate(&mut s, mastermind, 0);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, mine + 2);
+    // A third draw does not.
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, mine + 2);
+}
+
+/// Faerie Mastermind need not have been under its controller's control when
+/// the opponent drew their first card, only when they draw the second.
+#[test]
+fn faerie_mastermind_counts_a_first_draw_made_before_it_arrived() {
+    use crate::support::play::settle;
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = crate::support::game::five_color_setup(&["Faerie Mastermind"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, "Faerie Mastermind");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mine = s.zone_size(0, ZoneType::Hand);
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, mine + 1);
+}
+
+/// Sunfall: "Exile all creatures. Incubate X, where X is the number of
+/// creatures exiled this way" (CR 701.53a, 111.10i). The Incubator token
+/// enters with X +1/+1 counters; `{2}: Transform` turns it into a 0/0
+/// Phyrexian artifact creature that keeps them and has no transform ability
+/// (XMage `IncubateTest.test_Transform_Normal`,
+/// `test_Abilities_BackFaceOfIncubatorTokenMustNotHaveTransform`).
+#[test]
+fn cr_701_53a_sunfall_incubates_for_each_exiled_creature() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        inspect::{can_activate, counters},
+        play::{activate, cast, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4)]);
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+    assert_eq!(counters(&s, token), 3);
+    assert!(!s.game().characteristics(token).types.is_creature());
+    assert!(can_activate(&s, token));
+
+    activate(&mut s, token, 0);
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Phyrexian Token")[0];
+    let chars = s.game().characteristics(back);
+    assert!(chars.types.is_creature());
+    assert_eq!(
+        (chars.power, chars.toughness),
+        (3, 3),
+        "0/0 plus three counters"
+    );
+    assert!(
+        !can_activate(&s, back),
+        "the back face has no transform ability"
+    );
+}
+
+/// Sunfall ruling 2023-04-14: with no creatures exiled, Incubate 0 still
+/// makes an Incubator with no counters, and transforming it leaves a 0/0
+/// Phyrexian that dies to state-based actions (CR 704.5f).
+#[test]
+fn cr_701_53a_incubate_zero_makes_an_incubator_that_dies_when_transformed() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        inspect::counters,
+        play::{activate, cast, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2)]);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+    assert_eq!(counters(&s, token), 0);
+    activate(&mut s, token, 0);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Phyrexian Token")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Incubator Token")
+        .is_empty());
+}
+
+/// CR 712.9 / XMage `test_Transform_CopiedByPermanent_FrontSide`: a
+/// single-faced permanent copying an Incubator token has only its front face,
+/// so activating `{2}` does not transform it.
+#[test]
+fn cr_712_9_a_single_faced_copy_of_an_incubator_token_does_not_transform() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        inspect::{can_activate, permanent_of},
+        play::{activate, cast, pay_rest, resolve_top, settle, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Phyrexian Metamorph", 2)]);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+
+    s.set_player_mana_pool(0, "UUUU");
+    let card = cast(&mut s, "Phyrexian Metamorph");
+    spend_colorless(&mut s);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+
+    let copy = permanent_of(&s, card).expect("the Metamorph entered as a copy");
+    s.set_player_mana_pool(0, "UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_activate(&s, copy),
+        "the copy keeps the transform ability"
+    );
+    activate(&mut s, copy, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent_of(&s, card), Some(copy), "the copy stays put");
+    assert_eq!(
+        s.game().characteristics(copy).name,
+        "Incubator Token",
+        "a single-faced copy never shows the back face"
+    );
+}
+
+/// CR 707.8a / XMage `IncubateTest`: a token copy of an Incubator token is
+/// double-faced, so `{2}` transforms it into a Phyrexian artifact creature
+/// that, with no counters, dies as a 0/0 (CR 704.5f).
+#[test]
+fn cr_707_8a_a_token_copy_of_an_incubator_token_transforms() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        play::{activate, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Relm's Sketching", 2)]);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+
+    s.set_player_mana_pool(0, "CCUU");
+    cast(&mut s, "Relm's Sketching");
+    assert!(s.choose_target(Target::Permanent(token)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let [copy] = s
+        .battlefield_permanents_named(0, "Incubator Token")
+        .into_iter()
+        .filter(|&id| id != token)
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("one token copy of the Incubator");
+    };
+
+    s.set_player_mana_pool(0, "UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, copy, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Incubator Token"),
+        vec![token],
+        "the copy transformed"
+    );
+    assert!(s
+        .battlefield_permanents_named(0, "Phyrexian Token")
+        .is_empty());
+}
+
+/// Doubling Season doubles Sunfall's Incubator token and, because the counters
+/// are part of the same entry, the +1/+1 counters it enters with
+/// (CR 614.1c, 701.53a; Phase `incubate.rs`).
+#[test]
+fn cr_701_53a_doubling_season_doubles_incubator_tokens_and_entry_counters() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        inspect::counters,
+        play::{cast, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s =
+        five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4), ("Doubling Season", 1)]);
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    put_onto_battlefield(&mut s, 0, "Doubling Season");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+
+    let tokens = s.battlefield_permanents_named(0, "Incubator Token");
+    assert_eq!(tokens.len(), 2);
+    for token in tokens {
+        assert_eq!(counters(&s, token), 4, "two exiled creatures, doubled");
+    }
+}
+
+/// An external transform flips Incubator and Phyrexian back and forth and
+/// keeps the counters (CR 701.28, 712.1; XMage
+/// `IncubateTest.test_Transform_IncubatorToken`).
+#[test]
+fn cr_712_1_external_transform_flips_incubator_token_and_keeps_counters() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        inspect::counters,
+        play::{cast, settle},
+    };
+    use managym::flow::{turn::StepKind, zones::TransformCause};
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4)]);
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+    for expect_back in [true, false, true] {
+        s.game_mut()
+            .transform_permanent(token, TransformCause::Instruction);
+        let name = if expect_back {
+            "Phyrexian Token"
+        } else {
+            "Incubator Token"
+        };
+        assert_eq!(s.battlefield_permanents_named(0, name), vec![token]);
+        assert_eq!(counters(&s, token), 1);
+    }
+}
+
+/// A Clone copies a transformed Phyrexian token's copiable values only: the
+/// copy has neither the counters nor the Incubator face, so as a 0/0 it dies
+/// while the original stays (CR 707.2, 707.8a; XMage
+/// `test_Transform_CopiedByPermanent_BackSide`).
+#[test]
+fn cr_707_8a_clone_of_phyrexian_token_copies_neither_counters_nor_the_other_face() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        inspect::counters,
+        play::{cast, cast_clone_as, settle},
+    };
+    use managym::flow::{turn::StepKind, zones::TransformCause};
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4), ("Clone", 2)]);
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+    s.game_mut()
+        .transform_permanent(token, TransformCause::Instruction);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Token"),
+        vec![token]
+    );
+    s.set_player_mana_pool(0, "UUUU");
+    cast_clone_as(&mut s, token);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Token"),
+        vec![token]
+    );
+    assert_eq!(counters(&s, token), 1);
+    assert!(s.battlefield_permanents_named(0, "Clone").is_empty());
+}
+
+mod etali_primal_conqueror {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_library_top, Scenario},
+        inspect::zone_of,
+        play::{activate, attack_with, cast, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        flow::turn::StepKind,
+        state::{game_object::ObjectId, player::ManaPayment, zone::ZoneType},
+    };
+
+    const ETALI: &str = "Etali, Primal Conqueror";
+    const SICKNESS: &str = "Etali, Primal Sickness";
+
+    /// Both libraries start with a land over a nonland card; returns Etali's
+    /// ETB offer with `[my_land, my_nonland, their_land, their_nonland]`.
+    fn etali_trigger() -> (Scenario, [ObjectId; 4]) {
+        let mut s = five_color_setup(&[ETALI, "Forest", "Gray Ogre", "Llanowar Elves"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let mine = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre"]);
+        let theirs = pin_library_top(&mut s, 1, &["Forest", "Llanowar Elves"]);
+        cast(&mut s, ETALI);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        (s, [mine[0], mine[1], theirs[0], theirs[1]])
+    }
+
+    /// CR 701.13a: each player exiles until their own nonland card; the
+    /// lands stay exiled and both nonland hits are offered together.
+    #[test]
+    fn enter_exiles_each_players_library_until_a_nonland_card() {
+        let (s, exiled) = etali_trigger();
+        for card in exiled {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    }
+
+    /// Any number of the exiled nonland cards (from every player) are cast
+    /// free in the order chosen during resolution; the lands are never cast.
+    #[test]
+    fn both_players_nonland_cards_may_be_cast_for_free() {
+        let (mut s, [land, ogre, their_land, elves]) = etali_trigger();
+        select_card(&mut s, elves);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
+        for card in [land, their_land] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+
+    /// Declining casts nothing; uncast cards stay in exile.
+    #[test]
+    fn declined_cards_stay_exiled() {
+        let (mut s, exiled) = etali_trigger();
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        for card in exiled {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+
+    /// Ruling 2023-04-14: uncast cards, lands included, stay exiled and cannot
+    /// be cast on later turns.
+    #[test]
+    fn uncast_cards_cannot_be_cast_on_a_later_turn() {
+        use crate::support::play::{castable, next_precombat_main_of};
+        let (mut s, [_, ogre, _, _]) = etali_trigger();
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        next_precombat_main_of(&mut s, 0);
+        s.set_player_mana_pool(0, "5");
+        assert!(!castable(&mut s, ogre));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    }
+
+    /// Ruling 2023-04-14: losing to ten poison counters is a rule of the game,
+    /// so Etali need not be on the battlefield when the tenth arrives.
+    #[test]
+    fn ten_poison_counters_lose_the_game_without_etali_on_the_battlefield() {
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&[ETALI]);
+        s.game_mut().state.players[1]
+            .counters
+            .change(CounterKind::Poison, 10);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        assert!(s.game().is_game_over());
+        assert_eq!(s.game().state.loss(1).unwrap().reason(), Some("poison"));
+    }
+
+    /// {9}{G/P}: transform at sorcery speed; the back face is an 11/11 whose
+    /// combat damage to a player gives that many poison counters (CR 704.5c).
+    #[test]
+    fn transformed_etali_poisons_the_player_it_damages() {
+        let mut s = five_color_setup(&[ETALI]);
+        let etali = s.force_permanent_on_battlefield(0, ETALI);
+        clear_summoning_sickness(&mut s, etali);
+        s.set_player_mana_pool(0, "9G");
+        activate(&mut s, etali, 0);
+        settle(&mut s);
+        let back = crate::support::inspect::permanent_named(&s, SICKNESS);
+        assert_eq!(s.game().characteristics(back).pt(), (11, 11));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, back);
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            s.decline_block();
+        }
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert!(s.game().is_game_over());
+        assert_eq!(s.game().state.loss(1).unwrap().reason(), Some("poison"));
+    }
+}
+
+mod pile_on {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_to_hand},
+        inspect::{can_cast, card_of, zone_of},
+        play::{cast, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    #[test]
+    fn four_creatures_convoke_it_without_mana() {
+        let mut s = five_color_unfunded_setup(&["Pile On", "Gray Ogre", "Vampire Nighthawk"]);
+        let card = move_to_hand(&mut s, "Pile On");
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, card), "three creatures cannot pay {{B}}");
+        s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, card));
+    }
+
+    #[test]
+    fn it_destroys_the_target_and_surveils() {
+        let mut s = five_color_setup(&["Pile On", "Gray Ogre"]);
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let victim_card = card_of(&s, victim);
+        cast(&mut s, "Pile On");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Graveyard));
+    }
+
+    /// Runs Pile On on a lone opponent creature with two distinct cards on top,
+    /// calls `choose` at the surveil decision, and returns the scenario and cards.
+    fn surveil_two(
+        choose: impl FnOnce(
+            &mut crate::support::game::Scenario,
+            [managym::state::game_object::ObjectId; 2],
+        ),
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::ObjectId>,
+    ) {
+        let mut s = five_color_setup(&["Pile On", "Gray Ogre", "Lightning Bolt", "Hill Giant"]);
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let top = crate::support::game::pin_top(&mut s, &["Lightning Bolt", "Hill Giant"]);
+        cast(&mut s, "Pile On");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(victim)));
+        crate::support::play::spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, [top[0], top[1]]);
+        settle(&mut s);
+        (s, top)
+    }
+
+    /// Ruling 2024-01-12: surveil may keep every card, graveyard every card, or
+    /// split them.
+    #[test]
+    fn surveil_two_may_keep_all_bin_all_or_split() {
+        use crate::support::play::choose as act;
+        let (s, top) = surveil_two(|s, _| {
+            act(s, |a| {
+                matches!(a, managym::agent::action::Action::Decline { .. })
+            })
+        });
+        assert!(top
+            .iter()
+            .all(|c| zone_of(&s, crate::support::inspect::now(&s, *c)) == Some(ZoneType::Library)));
+        let (s, top) = surveil_two(|s, top| {
+            crate::support::play::select_card(s, top[0]);
+            crate::support::play::select_card(s, top[1]);
+        });
+        assert!(top.iter().all(
+            |c| zone_of(&s, crate::support::inspect::now(&s, *c)) == Some(ZoneType::Graveyard)
+        ));
+        let (s, top) = surveil_two(|s, top| {
+            crate::support::play::select_card(s, top[0]);
+            act(s, |a| {
+                matches!(a, managym::agent::action::Action::Decline { .. })
+            });
+        });
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, top[0])),
+            Some(ZoneType::Graveyard)
+        );
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, top[1])),
+            Some(ZoneType::Library)
+        );
+    }
+}
+
+/// Rampaging Raptor deals combat damage to the defending player and that
+/// much to a planeswalker they control.
+#[test]
+fn rampaging_raptor_repeats_combat_damage_on_a_planeswalker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, set_counters},
+        inspect::counters_of,
+        play::{attack_with, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+
+    let mut s = combat_priority_setup(&["Rampaging Raptor", "Ajani Resolute"]);
+    let raptor = s.force_permanent_on_battlefield(0, "Rampaging Raptor");
+    clear_summoning_sickness(&mut s, raptor);
+    let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 6);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, raptor);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    let _ = s.choose_target(Target::Permanent(walker));
+    settle(&mut s);
+    s.assert_life(1, 16);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 2);
+}
+
+/// Rampaging Raptor's trigger needs combat damage dealt to an opponent: when
+/// a creature blocks it, the damage goes to the creature and the planeswalker
+/// is untouched.
+#[test]
+fn rampaging_raptor_blocked_does_not_damage_the_planeswalker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, set_counters},
+        inspect::counters_of,
+        play::{attack_with, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = combat_priority_setup(&["Rampaging Raptor", "Ajani Resolute", "Craw Wurm"]);
+    let raptor = s.force_permanent_on_battlefield(0, "Rampaging Raptor");
+    clear_summoning_sickness(&mut s, raptor);
+    let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 6);
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, raptor);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 6);
+    s.assert_life(1, 20);
+}

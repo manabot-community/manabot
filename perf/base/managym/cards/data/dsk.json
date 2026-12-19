@@ -1,0 +1,1037 @@
+[
+  {
+    "key": "dsk.abhorrent_oculus",
+    "scryfall_id": "5f89402a-ef5c-47c1-8cef-f40920f98fac",
+    "name": "Abhorrent Oculus",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Eye"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "additional_costs": [{"Pay": {"cost": "ExileFromGraveyard", "count": 6}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "Opponent"},
+          "program": ["ManifestDread"]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, exile six cards from your graveyard.\nFlying\nAt the beginning of each opponent's upkeep, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.blazemire_verge",
+    "scryfall_id": "d151c8e2-d715-470d-868a-f45191db9fa0",
+    "name": "Blazemire Verge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{B}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_of": [{"subtype": "Swamp"}, {"subtype": "Mountain"}]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "AddMana", "mana": "{R}"}]
+      }
+    ],
+    "text_box": "{T}: Add {B}.\n{T}: Add {R}. Activate only if you control a Swamp or a Mountain."
+  },
+  {
+    "key": "dsk.chainsaw",
+    "scryfall_id": "54e0c2cd-fa5f-427d-8e15-6066f002a8e3",
+    "name": "Chainsaw",
+    "mana_cost": "{1}{R}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
+            "per": "Batch"
+          },
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "rev", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {"value": "Property", "of": "This", "property": {"Counters": "rev"}},
+              "toughness": 0
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When this Equipment enters, it deals 3 damage to up to one target creature.\nWhenever one or more creatures die, put a rev counter on this Equipment.\nEquipped creature gets +X/+0, where X is the number of rev counters on this Equipment.\nEquip {3}"
+  },
+  {
+    "key": "dsk.enduring_curiosity",
+    "scryfall_id": "8616629e-08f9-41ad-bfec-f86c8096f1cb",
+    "name": "Enduring Curiosity",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Cat", "Glimmer"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {"if": "TriggeringMatches", "card_type": "Creature"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "under": "Owner",
+              "entry_modifications": [{"SetTypes": {"types": ["Enchantment"]}}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhenever a creature you control deals combat damage to a player, draw a card.\nWhen Enduring Curiosity dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
+  },
+  {
+    "key": "dsk.enduring_innocence",
+    "scryfall_id": "08f79439-b8f8-418f-9772-26d81844749e",
+    "name": "Enduring Innocence",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Sheep", "Glimmer"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "EntersTheBattlefield",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature", "max_power": 2},
+                  "another": true
+                }
+              },
+              "per": "Batch"
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {"if": "TriggeringMatches", "card_type": "Creature"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "under": "Owner",
+              "entry_modifications": [{"SetTypes": {"types": ["Enchantment"]}}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nWhenever one or more other creatures you control with power 2 or less enter, draw a card. This ability triggers only once each turn.\nWhen Enduring Innocence dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
+  },
+  {
+    "key": "dsk.enduring_vitality",
+    "scryfall_id": "9d76a30c-0431-4334-892a-9822dda9671a",
+    "name": "Enduring Vitality",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Elk", "Glimmer"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {"if": "TriggeringMatches", "card_type": "Creature"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "under": "Owner",
+              "entry_modifications": [{"SetTypes": {"types": ["Enchantment"]}}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "mana_cost": "{0}",
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [{"effect": "AddMana", "mana": "{W}"}],
+                    [{"effect": "AddMana", "mana": "{U}"}],
+                    [{"effect": "AddMana", "mana": "{B}"}],
+                    [{"effect": "AddMana", "mana": "{R}"}],
+                    [{"effect": "AddMana", "mana": "{G}"}]
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance\nCreatures you control have \"{T}: Add one mana of any color.\"\nWhen Enduring Vitality dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
+  },
+  {
+    "key": "dsk.fear_of_missing_out",
+    "scryfall_id": "9d48aaff-46ab-411b-9456-171d4709f951",
+    "name": "Fear of Missing Out",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Discard"}, {"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "This",
+            "per": "Object",
+            "attackers": "Any",
+            "nth": 1
+          },
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+              },
+              "property": "CardTypes",
+              "aggregate": "Distinct"
+            },
+            "op": "Ge",
+            "right": 4
+          },
+          "program": [
+            {
+              "effect": "Untap",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            },
+            {"effect": "AdditionalCombatPhase"}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, discard a card, then draw a card.\nDelirium — Whenever this creature attacks for the first time each turn, if there are four or more card types among cards in your graveyard, untap target creature. After this phase, there is an additional combat phase."
+  },
+  {
+    "key": "dsk.floodfarm_verge",
+    "scryfall_id": "d53ed0db-1199-44b3-8eda-8189dfcf53d1",
+    "name": "Floodfarm Verge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{W}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_of": [{"subtype": "Plains"}, {"subtype": "Island"}]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "AddMana", "mana": "{U}"}]
+      }
+    ],
+    "text_box": "{T}: Add {W}.\n{T}: Add {U}. Activate only if you control a Plains or an Island."
+  },
+  {
+    "key": "dsk.floodpits_drowner",
+    "scryfall_id": "a6a62aa3-8edb-4000-8ebd-15ec4b00eed7",
+    "name": "Floodpits Drowner",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flash", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Tap",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            },
+            {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}{U}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "with_counter": "stun", "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "ShuffleIntoLibrary", "player": "SourceOwner", "what": "This"},
+              {"effect": "ShuffleIntoLibrary", "player": "TargetOwner", "what": "Target"}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flash\nVigilance\nWhen this creature enters, tap target creature an opponent controls and put a stun counter on it.\n{1}{U}, {T}: Shuffle this creature and target creature with a stun counter on it into their owners' libraries."
+  },
+  {
+    "key": "dsk.ghost_vacuum",
+    "scryfall_id": "8ac39c01-127f-4471-bc74-11a90c48e306",
+    "name": "Ghost Vacuum",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Graveyard"]},
+            "to": "Exile",
+            "linked": "WithSource"
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{6}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Matching",
+              "of": "ExiledWithSource",
+              "predicate": {"card_type": "Creature"}
+            },
+            "to": "Battlefield",
+            "with_counters": [{"kind": "flying"}],
+            "entry_modifications": [
+              {"SetBasePt": {"power": 1, "toughness": 1}},
+              {"AddSubtypes": ["Spirit"]}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Exile target card from a graveyard.\n{6}, {T}, Sacrifice this artifact: Put each creature card exiled with this artifact onto the battlefield under your control with a flying counter on it. Each of them is a 1/1 Spirit in addition to its other types. Activate only as a sorcery."
+  },
+  {
+    "key": "dsk.gloomlake_verge",
+    "scryfall_id": "83f510b7-4cbd-4883-9c26-c8824bc668ac",
+    "name": "Gloomlake Verge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{U}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_of": [{"subtype": "Island"}, {"subtype": "Swamp"}]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "AddMana", "mana": "{B}"}]
+      }
+    ],
+    "text_box": "{T}: Add {U}.\n{T}: Add {B}. Activate only if you control an Island or a Swamp."
+  },
+  {
+    "key": "dsk.hushwood_verge",
+    "scryfall_id": "ec288d76-c1f5-471b-8a53-504f88469c1b",
+    "name": "Hushwood Verge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{G}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_of": [{"subtype": "Forest"}, {"subtype": "Plains"}]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "AddMana", "mana": "{W}"}]
+      }
+    ],
+    "text_box": "{T}: Add {G}.\n{T}: Add {W}. Activate only if you control a Forest or a Plains."
+  },
+  {
+    "key": "dsk.kaito_bane_of_nightmares",
+    "scryfall_id": "14901700-881a-4c79-b162-aeeb1579757e",
+    "name": "Kaito, Bane of Nightmares",
+    "mana_cost": "{2}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Kaito"],
+    "loyalty": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "ReturnToHand", "predicate": {"card_type": "Creature"}}],
+        "zone": "Hand",
+        "ninjutsu": true,
+        "mana_cost": "{1}{U}{B}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "tapped": true,
+            "attacking": true
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.kaito_bane_of_nightmares"}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 0}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "Surveil", "count": 2},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "TurnHistory", "who": "EachOpponent", "count": "LifeLost"},
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "Tap", "what": "Target"},
+              {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 2}
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"AllOf": ["YourTurn", {"if": "SourceMatches", "with_counter": "loyalty"}]},
+        "modifications": [
+          {"SetTypes": {"types": ["Creature"], "subtypes": ["Ninja"]}},
+          {"SetBasePt": {"power": 3, "toughness": 4}},
+          {"AddKeywords": ["hexproof"]}
+        ]
+      }
+    ],
+    "text_box": "Ninjutsu {1}{U}{B}\nDuring your turn, as long as Kaito has one or more loyalty counters on him, he's a 3/4 Ninja creature and has hexproof.\n+1: You get an emblem with \"Ninjas you control get +1/+1.\"\n0: Surveil 2. Then draw a card for each opponent who lost life this turn.\n−2: Tap target creature. Put two stun counters on it."
+  },
+  {
+    "key": "dsk.manifest_dread",
+    "scryfall_id": "a649265b-6c32-49e7-b6cb-6086c40d26e8",
+    "name": "Manifest Dread",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": ["ManifestDread"],
+    "text_box": "Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.nowhere_to_run",
+    "scryfall_id": "fee60e9d-9ee7-444a-88f3-c1929e1888fb",
+    "name": "Nowhere to Run",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": -3, "toughness": -3}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "IgnoreHexproof", "card_types_any": ["Creature"]},
+      {"static": "SuppressWardTriggers", "card_types_any": ["Creature"]}
+    ],
+    "text_box": "Flash\nWhen this enchantment enters, target creature an opponent controls gets -3/-3 until end of turn.\nCreatures your opponents control can be the targets of spells and abilities as though they didn't have hexproof. Ward abilities of those creatures don't trigger."
+  },
+  {
+    "key": "dsk.overlord_of_the_balemurk",
+    "scryfall_id": "49993a18-f733-4d1f-b629-12fc45cbb327",
+    "name": "Overlord of the Balemurk",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Avatar", "Horror"],
+    "power": 5,
+    "toughness": 5,
+    "alternative_costs": [{"Impending": "{1}{B}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 4},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Graveyard"},
+              "predicate": {
+                "any_of": [
+                  {"none_of": [{"subtype": "Avatar"}], "card_type": "Creature"},
+                  {"card_type": "Planeswalker"}
+                ]
+              },
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "MillCards", "count": 4},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Graveyard"},
+              "predicate": {
+                "any_of": [
+                  {"none_of": [{"subtype": "Avatar"}], "card_type": "Creature"},
+                  {"card_type": "Planeswalker"}
+                ]
+              },
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"CastWithKeyword": "Impending"},
+              {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+                "op": "Ge",
+                "right": 1
+              }
+            ]
+          },
+          "program": [{"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "time"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "AllOf": [
+            {"CastWithKeyword": "Impending"},
+            {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+              "op": "Ge",
+              "right": 1
+            }
+          ]
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "time",
+        "count": 5,
+        "condition": {"CastWithKeyword": "Impending"}
+      }
+    ],
+    "text_box": "Impending 5—{1}{B} (If you cast this spell for its impending cost, it enters with five time counters and isn't a creature until the last is removed. At the beginning of your end step, remove a time counter from it.)\nWhenever this permanent enters or attacks, mill four cards, then you may return a non-Avatar creature card or a planeswalker card from your graveyard to your hand."
+  },
+  {
+    "key": "dsk.overlord_of_the_mistmoors",
+    "scryfall_id": "1951ed76-16a1-4639-b824-08dfc3d6d098",
+    "name": "Overlord of the Mistmoors",
+    "mana_cost": "{5}{W}{W}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Avatar", "Horror"],
+    "power": 6,
+    "toughness": 6,
+    "alternative_costs": [{"Impending": "{2}{W}{W}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.insect_2_1_w_flying", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"CastWithKeyword": "Impending"},
+              {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+                "op": "Ge",
+                "right": 1
+              }
+            ]
+          },
+          "program": [{"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "time"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "AllOf": [
+            {"CastWithKeyword": "Impending"},
+            {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+              "op": "Ge",
+              "right": 1
+            }
+          ]
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "time",
+        "count": 4,
+        "condition": {"CastWithKeyword": "Impending"}
+      }
+    ],
+    "text_box": "Impending 4—{2}{W}{W} (If you cast this spell for its impending cost, it enters with four time counters and isn't a creature until the last is removed. At the beginning of your end step, remove a time counter from it.)\nWhenever this permanent enters or attacks, create two 2/1 white Insect creature tokens with flying."
+  },
+  {
+    "key": "dsk.razorkin_needlehead",
+    "scryfall_id": "bc73b963-23c0-46d2-853a-34a8b463994e",
+    "name": "Razorkin Needlehead",
+    "mana_cost": "{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Assassin"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "Opponent"},
+          "program": [
+            {"effect": "DealDamage", "amount": 1, "what": {"Players": "TriggeringPlayer"}}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": "YourTurn",
+        "modifications": [{"AddKeywords": ["first_strike"]}]
+      }
+    ],
+    "text_box": "This creature has first strike during your turn.\nWhenever an opponent draws a card, this creature deals 1 damage to them."
+  },
+  {
+    "key": "dsk.screaming_nemesis",
+    "scryfall_id": "ad3f4c72-ff6e-4d7f-8eb8-45a0a9605fc0",
+    "name": "Screaming Nemesis",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "IsDealtDamage", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "players": "AnyPlayer",
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "DealDamage", "amount": "TriggeringAmount", "what": "Target"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {"Players": "DamagedThisWay"},
+                  "modification": "CantGainLife",
+                  "duration": "Indefinite"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhenever this creature is dealt damage, it deals that much damage to any other target. If a player is dealt damage this way, they can't gain life for the rest of the game."
+  },
+  {
+    "key": "dsk.sheltered_by_ghosts",
+    "scryfall_id": "389f3f7b-be40-4a2d-b5cc-28471a577981",
+    "name": "Sheltered by Ghosts",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 0}},
+          {"AddKeywords": ["lifelink"]},
+          {"GrantStatic": {"Ward": {"Mana": "{2}"}}}
+        ]
+      }
+    ],
+    "text_box": "Enchant creature you control\nWhen this Aura enters, exile target nonland permanent an opponent controls until this Aura leaves the battlefield.\nEnchanted creature gets +1/+0 and has lifelink and ward {2}."
+  },
+  {
+    "key": "dsk.split_up",
+    "scryfall_id": "1bb9a5b1-48d2-453e-8991-c788bc63e482",
+    "name": "Split Up",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "tapped": true, "card_type": "Creature"}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"tapped": true}],
+                  "card_type": "Creature"
+                }
+              }
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Destroy all tapped creatures.\n• Destroy all untapped creatures."
+  },
+  {
+    "key": "dsk.thornspire_verge",
+    "scryfall_id": "7e1cdc03-6faa-4138-9a52-caafbe34fb59",
+    "name": "Thornspire Verge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{R}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_of": [{"subtype": "Mountain"}, {"subtype": "Forest"}]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "AddMana", "mana": "{G}"}]
+      }
+    ],
+    "text_box": "{T}: Add {R}.\n{T}: Add {G}. Activate only if you control a Mountain or a Forest."
+  }
+]

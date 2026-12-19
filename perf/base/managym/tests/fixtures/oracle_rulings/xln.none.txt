@@ -1,0 +1,6 @@
+xln.bishops_soldier
+xln.crushing_canopy
+xln.dive_down
+xln.carnage_tyrant
+xln.depths_of_desire
+xln.regisaur_alpha

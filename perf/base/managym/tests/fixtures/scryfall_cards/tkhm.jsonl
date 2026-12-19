@@ -1,0 +1,4 @@
+{"id":"142bbbe1-4446-4d80-b82d-0df8ef17eac1","set":"tkhm","layout":"token","name":"Dwarf Berserker","type_line":"Token Creature — Dwarf Berserker","mana_cost":"","colors":["R"],"power":"2","toughness":"1","oracle_text":"","keywords":[]}
+{"id":"54a1c6a9-3531-4432-9157-e4400dbc89fd","set":"tkhm","layout":"token","name":"Koma's Coil","type_line":"Token Creature — Serpent","mana_cost":"","colors":["U"],"power":"3","toughness":"3","oracle_text":"","keywords":[]}
+{"id":"2e07758f-0d1c-47d9-ba5a-43bc2a7423cd","set":"tkhm","layout":"token","name":"Cat","type_line":"Token Creature — Cat","mana_cost":"","colors":["G"],"power":"2","toughness":"2","oracle_text":"","keywords":[]}
+{"id":"06fbcd85-c54e-492e-9e42-5e101cac4255","set":"tkhm","layout":"token","name":"Human Warrior","type_line":"Token Creature — Human Warrior","mana_cost":"","colors":["W"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}

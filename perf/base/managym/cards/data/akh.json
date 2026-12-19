@@ -1,0 +1,232 @@
+[
+  {
+    "key": "akh.anointed_procession",
+    "scryfall_id": "9a52c265-6920-4929-ba0a-70da08df01f1",
+    "name": "Anointed Procession",
+    "mana_cost": "{3}{W}",
+    "types": ["Enchantment"],
+    "replacement_effects": [{"replace": "MultiplyTokens", "multiplier": 2}],
+    "text_box": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead."
+  },
+  {
+    "key": "akh.cascading_cataracts",
+    "scryfall_id": "778739db-4431-4e58-91de-d2619aeef3ce",
+    "name": "Cascading Cataracts",
+    "types": ["Land"],
+    "keywords": ["indestructible"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{5}",
+        "effects": [
+          {
+            "effect": "AddManaCombination",
+            "amount": 5,
+            "colors": ["White", "Blue", "Black", "Red", "Green"]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "Indestructible\n{T}: Add {C}.\n{5}, {T}: Add five mana in any combination of colors."
+  },
+  {
+    "key": "akh.dispossess",
+    "scryfall_id": "4eb88be3-f790-45d7-a6d1-c78f6ba00208",
+    "name": "Dispossess",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "NameAndExileFromTargetPlayer",
+        "player": {"Target": {"players": "Opponent"}},
+        "filter": "ArtifactOnly"
+      }
+    ],
+    "text_box": "Choose an artifact card name. Search target opponent's graveyard, hand, and library for any number of cards with the chosen name and exile them. Then that player shuffles."
+  },
+  {
+    "key": "akh.doomed_dissenter",
+    "scryfall_id": "a1c0b645-de43-46d0-84c1-03f295def217",
+    "name": "Doomed Dissenter",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.zombie", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, create a 2/2 black Zombie creature token."
+  },
+  {
+    "key": "akh.enigma_drake",
+    "scryfall_id": "66286631-c16e-410c-b963-25cfe8005d8f",
+    "name": "Enigma Drake",
+    "mana_cost": "{1}{U}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Drake"],
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_types_any": ["Instant", "Sorcery"]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nEnigma Drake's power is equal to the number of instant and sorcery cards in your graveyard."
+  },
+  {
+    "key": "akh.glorybringer",
+    "scryfall_id": "3277ad99-5682-4baa-b106-de15721876a6",
+    "name": "Glorybringer",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "haste"],
+    "statics": [
+      {
+        "static": "MayExertAsAttacks",
+        "when_you_do": [
+          {
+            "effect": "DealDamage",
+            "amount": 4,
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "none_of": [{"subtype": "Dragon"}],
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying, haste\nYou may exert this creature as it attacks. When you do, it deals 4 damage to target non-Dragon creature an opponent controls. (An exerted creature won't untap during your next untap step.)"
+  },
+  {
+    "key": "akh.regal_caracal",
+    "scryfall_id": "cd349f95-3eae-4ef2-abf8-e911bb8e93e5",
+    "name": "Regal Caracal",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.cat_1_1_w_lifelink", "count": 2}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Cat"},
+            "another": true
+          }
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["lifelink"]}
+        ]
+      }
+    ],
+    "text_box": "Other Cats you control get +1/+1 and have lifelink.\nWhen this creature enters, create two 1/1 white Cat creature tokens with lifelink."
+  },
+  {
+    "key": "akh.soul_scar_mage",
+    "scryfall_id": "a8003786-6e2a-4e2d-a915-f23293c7273a",
+    "name": "Soul-Scar Mage",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "recipient": {
+          "Matching": {
+            "whose": {"controlled_by": "Opponent"},
+            "permanents": {"card_type": "Creature"}
+          }
+        },
+        "kind": "Noncombat",
+        "transform": {"ReplaceWithCounters": "minus_one_minus_one"}
+      }
+    ],
+    "text_box": "Prowess\nIf a source you control would deal noncombat damage to a creature an opponent controls, put that many -1/-1 counters on that creature instead."
+  },
+  {
+    "key": "akh.vizier_of_the_menagerie",
+    "scryfall_id": "ca204351-7a7e-4e4b-8c2b-f90fa0f9d724",
+    "name": "Vizier of the Menagerie",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Snake", "Cleric"],
+    "power": 3,
+    "toughness": 4,
+    "statics": [
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Creature"}}
+      },
+      {"static": "PlayerHas", "modification": {"SpendAnyManaToCast": {"card_type": "Creature"}}}
+    ],
+    "text_box": "You may look at the top card of your library any time.\nYou may cast creature spells from the top of your library.\nYou can spend mana of any type to cast creature spells."
+  }
+]

@@ -1,0 +1,15 @@
+mkm.make_your_move
+mkm.pick_your_poison
+mkm.undercity_sewers
+mkm.warleaders_call
+mkm.commercial_district
+mkm.elegant_parlor
+mkm.hedge_maze
+mkm.lush_portico
+mkm.meticulous_archive
+mkm.raucous_theater
+mkm.shadowy_backstreet
+mkm.thundering_falls
+mkm.underground_mortuary
+mkm.no_more_lies
+mkm.aftermath_analyst

@@ -1,0 +1,353 @@
+[
+  {
+    "key": "m11.ajanis_pridemate",
+    "scryfall_id": "f70d1452-6b61-4c63-841f-4256ac498e9f",
+    "name": "Ajani's Pridemate",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you gain life, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "m11.autumns_veil",
+    "scryfall_id": "7e354ce5-b4c1-4a9c-99d1-7624301b594b",
+    "name": "Autumn's Veil",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "GrantStatic": {
+            "static": "SpellsCantBeCountered",
+            "by_spells": {"colors_any": ["Blue", "Black"]}
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "GrantStatic": {
+            "static": "CantBeTargetedBy",
+            "quality": {"Color": "Blue"},
+            "spells_only": true,
+            "permanents": {"card_type": "Creature"}
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "GrantStatic": {
+            "static": "CantBeTargetedBy",
+            "quality": {"Color": "Black"},
+            "spells_only": true,
+            "permanents": {"card_type": "Creature"}
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Spells you control can't be countered by blue or black spells this turn, and creatures you control can't be the targets of blue or black spells this turn."
+  },
+  {
+    "key": "m11.diminish",
+    "scryfall_id": "298a8e4c-2bcf-4302-bef8-f126fe865f08",
+    "name": "Diminish",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"SetBasePt": {"power": 1, "toughness": 1}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature has base power and toughness 1/1 until end of turn."
+  },
+  {
+    "key": "m11.grave_titan",
+    "scryfall_id": "5fa6d385-6b8e-45ad-83dc-b477799c05a5",
+    "name": "Grave Titan",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Giant"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever this creature enters or attacks, create two 2/2 black Zombie creature tokens."
+  },
+  {
+    "key": "m11.hoarding_dragon",
+    "scryfall_id": "1f8b6932-e62d-4d38-bd0e-9ab8d4a56762",
+    "name": "Hoarding Dragon",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Artifact"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, you may search your library for an artifact card, exile it, then shuffle.\nWhen this creature dies, you may put the exiled card into its owner's hand."
+  },
+  {
+    "key": "m11.leyline_of_anticipation",
+    "scryfall_id": "d7dbb092-3bb0-445e-ab26-d939cac92a73",
+    "name": "Leyline of Anticipation",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Enchantment"],
+    "statics": ["BeginOnBattlefield", {"static": "CastSpellsAsThoughFlash"}],
+    "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nYou may cast spells as though they had flash."
+  },
+  {
+    "key": "m11.mystifying_maze",
+    "scryfall_id": "16e92409-d301-49f5-a8a9-acd531a928d4",
+    "name": "Mystifying Maze",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{4}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "attacking": true,
+              "card_type": "Creature"
+            },
+            "to": "Exile"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [
+              {
+                "effect": "Move",
+                "what": "Remembered",
+                "to": "Battlefield",
+                "tapped": true,
+                "under": "Owner"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{4}, {T}: Exile target attacking creature an opponent controls. At the beginning of the next end step, return it to the battlefield tapped under its owner's control."
+  },
+  {
+    "key": "m11.phylactery_lich",
+    "scryfall_id": "9d088983-92c1-4f4d-8abf-dd20347495b5",
+    "name": "Phylactery Lich",
+    "mana_cost": "{B}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "State": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "with_counter": "phylactery"
+                  }
+                }
+              },
+              "op": "Eq",
+              "right": 0
+            }
+          },
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "AsEntersPutCounter",
+        "on": {
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Artifact"
+        },
+        "kind": "phylactery"
+      }
+    ],
+    "text_box": "Indestructible\nAs this creature enters, put a phylactery counter on an artifact you control.\nWhen you control no permanents with phylactery counters on them, sacrifice this creature."
+  },
+  {
+    "key": "m11.preordain",
+    "scryfall_id": "e3868c3d-4fcd-444b-866f-0f8e50ce7b67",
+    "name": "Preordain",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "Scry", "count": 2}, {"effect": "DrawCards", "count": 1}],
+    "text_box": "Scry 2, then draw a card. (To scry 2, look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)"
+  },
+  {
+    "key": "m11.primeval_titan",
+    "scryfall_id": "feee9327-b937-46ba-a2aa-6c015ab6cdd5",
+    "notes": ["\"You may search\": declining skips the search and its shuffle."],
+    "name": "Primeval Titan",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Giant"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Land"},
+                  "max": 2,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhenever this creature enters or attacks, you may search your library for up to two land cards, put them onto the battlefield tapped, then shuffle."
+  },
+  {
+    "key": "m11.pyretic_ritual",
+    "scryfall_id": "1e577638-a7ed-4bcc-90fb-0cffe87d5a28",
+    "name": "Pyretic Ritual",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "AddMana", "mana": "{R}{R}{R}"}],
+    "text_box": "Add {R}{R}{R}."
+  },
+  {
+    "key": "m11.reassembling_skeleton",
+    "scryfall_id": "a2ec6120-2de0-4166-be85-2d773fa7ebbb",
+    "name": "Reassembling Skeleton",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Skeleton", "Warrior"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{1}{B}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Battlefield", "tapped": true}]
+      }
+    ],
+    "text_box": "{1}{B}: Return this card from your graveyard to the battlefield tapped."
+  },
+  {
+    "key": "m11.redirect",
+    "scryfall_id": "60bae44b-c6f2-40bf-a427-aee5cfbdfea9",
+    "name": "Redirect",
+    "mana_cost": "{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ChangeTarget",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "may_keep": true
+      }
+    ],
+    "text_box": "You may choose new targets for target spell."
+  }
+]

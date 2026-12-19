@@ -1,0 +1,498 @@
+//! Tests for cards filed in `src/sth.rs`, in card order.
+
+use crate::support::{
+    game::five_color_setup,
+    inspect::{card_of, tapped, zone_of},
+    play::{cast, enter_and_settle, select_card, settle, spend_colorless},
+};
+use managym::{
+    flow::turn::StepKind,
+    state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    },
+};
+
+#[test]
+fn fling_deals_the_sacrificed_creatures_last_known_power() {
+    let mut s = five_color_setup(&["Fling", "Giant Growth", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let fodder = card_of(&s, giant);
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+
+    cast(&mut s, "Fling");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    select_card(&mut s, fodder);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+    assert!(s.game().state.permanents[ogre].is_some());
+    s.assert_life(1, 20);
+    settle(&mut s);
+    s.assert_life(1, 14);
+}
+
+#[test]
+fn intruder_alarm_stops_untapping_until_a_creature_enters() {
+    let mut s = five_color_setup(&["Intruder Alarm", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Intruder Alarm");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let island = s.force_permanent_on_battlefield(1, "Island");
+    for id in [ogre, island] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(tapped(&s, ogre), "creatures don't untap");
+    assert!(!tapped(&s, island), "lands still untap");
+    s.advance_to_active_step(0, StepKind::Main);
+    enter_and_settle(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert!(!tapped(&s, ogre));
+}
+
+#[test]
+fn intruder_alarm_triggers_for_each_creature_in_the_same_entry_batch() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast, resolve_top, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Intruder Alarm", "Dragon Fodder"]);
+    let alarm = s.force_permanent_on_battlefield(0, "Intruder Alarm");
+    cast(&mut s, "Dragon Fodder");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    let stack = &s.game().state.stack_objects;
+    assert_eq!(stack.len(), 2);
+    assert!(stack
+        .iter()
+        .all(|trigger| trigger.source_object() == Some(card_of(&s, alarm))));
+}
+
+#[test]
+fn cr_608_2k_wall_of_tears_returns_a_blocked_noncreature() {
+    use crate::support::{
+        game::{clear_summoning_sickness, until_end_of_turn},
+        inspect::{card_of, zone_of},
+        play::resolve_top,
+    };
+    use managym::state::{card::CardType, effect::Modification, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Wall of Tears", "Bear Cub"]);
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let card = card_of(&s, cub);
+    s.force_permanent_on_battlefield(1, "Wall of Tears");
+    clear_summoning_sickness(&mut s, cub);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.advance_to_step(StepKind::DeclareBlockers);
+    s.declare_block();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    until_end_of_turn(
+        &mut s,
+        cub,
+        Modification::SetTypes {
+            types: vec![CardType::Artifact],
+            subtypes: vec![],
+        },
+    );
+    assert!(!s.game().characteristics(cub).is_creature());
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+}
+
+#[test]
+fn cr_707_10_fling_copy_uses_the_original_sacrifice() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast, choose, resolve_top, select_card, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{effect::Modification, game_object::Target, zone::ZoneType},
+    };
+
+    for copier in ["Teach by Example", "Fork"] {
+        let mut s = five_color_setup(&["Fling", copier, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let sacrifice = card_of(&s, ogre);
+        until_end_of_turn(&mut s, ogre, Modification::pump(3, 0));
+        if copier == "Teach by Example" {
+            s.set_player_mana_pool(0, "UU");
+            cast(&mut s, copier);
+            settle(&mut s);
+        }
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Fling");
+        target_opponent(&mut s);
+        if zone_of(&s, sacrifice) != Some(ZoneType::Graveyard) {
+            select_card(&mut s, sacrifice);
+        }
+        spend_colorless(&mut s);
+        assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
+        if copier == "Fork" {
+            let fling = top_spell(&s).object;
+            s.set_player_mana_pool(0, "RR");
+            cast(&mut s, copier);
+            assert!(s.choose_target(Target::StackSpell(fling)));
+        }
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        resolve_top(&mut s);
+        s.assert_life(1, 15);
+        resolve_top(&mut s);
+        s.assert_life(1, 10);
+    }
+}
+
+/// Mulch puts the revealed lands into the hand and the rest into the
+/// graveyard.
+#[test]
+fn mulch_keeps_the_lands_of_the_top_four() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, zone_of},
+        play::{cast, spend_colorless},
+    };
+    use managym::state::zone::ZoneType::{Graveyard, Hand};
+    for top in [
+        ["Forest", "Gray Ogre", "Island", "Hill Giant"],
+        ["Gray Ogre", "Hill Giant", "Gray Ogre", "Hill Giant"],
+    ] {
+        let mut s = five_color_setup(&["Mulch", "Gray Ogre", "Hill Giant"]);
+        let cards = pin_top(&mut s, &top);
+        cast(&mut s, "Mulch");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        for (name, card) in top.iter().zip(cards) {
+            let expected = if ["Forest", "Island"].contains(name) {
+                Hand
+            } else {
+                Graveyard
+            };
+            assert_eq!(zone_of(&s, now(&s, card)), Some(expected), "{name}");
+        }
+    }
+}
+
+/// Youthful Knight is a 2/1 first striker.
+#[test]
+fn youthful_knight_attacks_with_first_strike() {
+    crate::printed_creature_combat(
+        "Youthful Knight",
+        2,
+        1,
+        &[managym::state::card::Keyword::FirstStrike],
+    );
+}
+
+#[test]
+fn shock_deals_two_damage_to_any_target() {
+    let mut s = five_color_setup(&["Shock"]);
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 18);
+}
+
+/// 2004-10-04 ruling: playing a land triggers Burgeoning; putting one onto the
+/// battlefield does not.
+#[test]
+fn burgeoning_answers_a_land_play_but_not_a_put_land() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, move_from_library},
+        play::{pass_until, play_land_as, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Burgeoning"]);
+    clear_hand(&mut s, 0);
+    s.force_permanent_on_battlefield(0, "Burgeoning");
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    s.advance_to_active_step(1, StepKind::Main);
+    move_from_library(&mut s, 1, "Island", ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.game().state.pending_triggers.is_empty());
+    assert!(s.game().state.stack_objects.is_empty());
+
+    play_land_as(&mut s, 1, "Island");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, forest);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+}
+
+/// Horn of Greed: whichever player plays a land draws a card; a land put onto
+/// the battlefield by an effect does not count as playing it.
+#[test]
+fn horn_of_greed_draws_for_the_player_who_plays_a_land() {
+    use crate::support::play::play_land;
+
+    let mut s = five_color_setup(&["Horn of Greed", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Horn of Greed");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    play_land(&mut s, "Forest");
+    settle(&mut s);
+    // The land left the hand and a card was drawn.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Forest");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}
+
+/// Mana Leak: counter unless its controller pays {3} (CR 118.12a).
+mod mana_leak {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, Scenario},
+        inspect::top_spell,
+        play::{cast_card, pay_rest, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        state::game_object::Target,
+    };
+
+    /// Player 0's Gray Ogre is on the stack, answered by Mana Leak; player 0
+    /// keeps `spare` mana and faces the payment decision.
+    fn leak(spare: &str) -> Scenario {
+        let mut s = five_color_unfunded_setup(&["Gray Ogre", "Mana Leak"]);
+        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(1, "1U");
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        let answer = force_new_card_in_hand(&mut s, 1, "Mana Leak");
+        cast_card(&mut s, ogre);
+        pay_rest(&mut s);
+        let target = top_spell(&s).object;
+        s.pass_priority();
+        cast_card(&mut s, answer);
+        assert!(s.choose_target(Target::StackSpell(target)));
+        pay_rest(&mut s);
+        s.set_player_mana_pool(0, spare);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        s
+    }
+
+    #[test]
+    fn declining_the_payment_counters_the_spell() {
+        let mut s = leak("3");
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn paying_three_lets_the_spell_resolve() {
+        let mut s = leak("3");
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    #[test]
+    fn two_mana_is_not_enough() {
+        let s = leak("2");
+        assert_eq!(s.action_space().actions.len(), 1);
+        assert_eq!(
+            s.action_space().actions[0].action_type(),
+            ActionType::DeclineChoice
+        );
+    }
+}
+
+/// CR 614.1a, 614.6: Mox Diamond enters only by discarding a land card; an
+/// uncommitted entry puts it into the graveyard, never onto the battlefield
+/// (ruling 2008-05-01).
+fn cast_mox_diamond(
+    s: &mut crate::support::game::Scenario,
+) -> managym::state::game_object::ObjectId {
+    let mox = cast(s, "Mox Diamond");
+    crate::support::play::resolve_top(s);
+    mox
+}
+
+#[test]
+fn mox_diamond_discards_a_land_to_enter_or_goes_to_the_graveyard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, permanent_of},
+        play::choose,
+    };
+    use managym::agent::action::Action;
+
+    // Discarding a land: the Diamond enters, the land is discarded.
+    let mut s = five_color_setup(&["Mox Diamond", "Mountain"]);
+    let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+    let mox = cast_mox_diamond(&mut s);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == land),
+    );
+    settle(&mut s);
+    assert!(permanent_of(&s, mox).is_some());
+    assert_eq!(zone_of(&s, now(&s, land)), Some(ZoneType::Graveyard));
+
+    // Declining with a land in hand: the Diamond goes to the graveyard and
+    // the land stays in hand.
+    let mut s = five_color_setup(&["Mox Diamond", "Mountain"]);
+    let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+    let mox = cast_mox_diamond(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(permanent_of(&s, mox).is_none());
+    assert_eq!(zone_of(&s, now(&s, mox)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, now(&s, land)), Some(ZoneType::Hand));
+
+    // No land in hand: no choice, straight to the graveyard.
+    let mut s = five_color_setup(&["Mox Diamond"]);
+    crate::support::game::clear_hand(&mut s, 0);
+    let mox = cast_mox_diamond(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, mox)), Some(ZoneType::Graveyard));
+}
+
+/// Once on the battlefield, Mox Diamond taps for one mana of any color.
+#[test]
+fn mox_diamond_taps_for_any_one_color() {
+    use crate::support::{game::force_new_card_in_hand, inspect::permanent_of, play::choose};
+    use managym::agent::action::Action;
+
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Mox Diamond",
+        "Mountain",
+        "Feldon's Cane",
+    ]);
+    let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+    let mox = cast_mox_diamond(&mut s);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == land),
+    );
+    settle(&mut s);
+    let permanent = permanent_of(&s, mox).expect("entered");
+    let cane = force_new_card_in_hand(&mut s, 0, "Feldon's Cane");
+    crate::support::play::cast_card(&mut s, cane);
+    settle(&mut s);
+    assert!(
+        tapped(&s, permanent),
+        "the Diamond paid for the {{1}} spell"
+    );
+}
+
+/// CR 614.6, 616.1: a declined Mox Diamond is put into the graveyard and
+/// Rest in Peace exiles it instead; no artifact entered, so nothing triggers.
+#[test]
+fn mox_diamond_declined_under_rest_in_peace_is_exiled() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, permanent_of},
+        play::choose,
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["Mox Diamond", "Mountain", "Rest in Peace"]);
+    s.force_permanent_on_battlefield(0, "Rest in Peace");
+    let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+    let mox = cast_mox_diamond(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(permanent_of(&s, mox).is_none());
+    assert_eq!(zone_of(&s, now(&s, mox)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, now(&s, land)), Some(ZoneType::Hand));
+}
+
+/// CR 614.12, 707.9: a Phyrexian Metamorph copying Mox Diamond enters as the
+/// Diamond, so the copy's own replacement asks for a land discard and
+/// otherwise goes to the graveyard.
+#[test]
+fn metamorph_copying_mox_diamond_discards_a_land_or_goes_to_the_graveyard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, permanent_of},
+        play::{choose, pay_rest, resolve_top},
+    };
+    use managym::agent::action::Action;
+
+    for accept in [true, false] {
+        let mut s = five_color_setup(&["Mox Diamond", "Phyrexian Metamorph", "Mountain"]);
+        let diamond = s.force_permanent_on_battlefield(0, "Mox Diamond");
+        let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+        let copy = cast(&mut s, "Phyrexian Metamorph");
+        spend_colorless(&mut s);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(diamond)));
+        if accept {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == land),
+            );
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(permanent_of(&s, copy).is_some(), accept);
+        let gone = if accept { land } else { copy };
+        assert_eq!(zone_of(&s, now(&s, gone)), Some(ZoneType::Graveyard));
+    }
+}
+
+/// CR 614.6: an artifact-enters watcher triggers when Mox Diamond enters, not
+/// when it is declined; the Diamond taps for each of the five colors.
+#[test]
+fn mox_diamond_entry_trigger_and_five_colors() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::permanent_of,
+        play::{activate, choose, choose_mode},
+    };
+    use managym::{agent::action::Action, state::mana::Mana};
+
+    for accept in [true, false] {
+        let mut s = five_color_setup(&["Mox Diamond", "Mountain", "Oreplate Pangolin"]);
+        s.force_permanent_on_battlefield(0, "Oreplate Pangolin");
+        let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+        let mox = cast_mox_diamond(&mut s);
+        if accept {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == land),
+            );
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert_eq!(permanent_of(&s, mox).is_some(), accept);
+        assert_eq!(!s.game().state.stack_objects.is_empty(), accept);
+    }
+
+    for (mode, color) in "WUBRG".chars().enumerate() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&["Mox Diamond"]);
+        s.allow_priority_floats();
+        let diamond = s.force_permanent_on_battlefield(0, "Mox Diamond");
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, diamond, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            Mana::parse(&color.to_string())
+        );
+    }
+}

@@ -1,0 +1,229 @@
+[
+  {
+    "key": "pls.diabolic_intent",
+    "scryfall_id": "76d1b5c5-cc47-465f-8549-4fd1ca4280df",
+    "name": "Diabolic Intent",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}}],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nSearch your library for a card, put that card into your hand, then shuffle."
+  },
+  {
+    "key": "pls.eladamri_s_call",
+    "scryfall_id": "dcb79f39-5ef3-4ad6-9a43-04beb27d8480",
+    "name": "Eladamri's Call",
+    "mana_cost": "{W}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a creature card, reveal that card, put it into your hand, then shuffle."
+  },
+  {
+    "key": "pls.flametongue_kavu",
+    "scryfall_id": "e5056bca-bd90-4b50-8630-105558f8ef92",
+    "name": "Flametongue Kavu",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Kavu"],
+    "power": 4,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 4,
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, it deals 4 damage to target creature."
+  },
+  {
+    "key": "pls.hull_breach",
+    "scryfall_id": "6907fa19-29ed-4319-8835-68f424c92831",
+    "name": "Hull Breach",
+    "mana_cost": "{R}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Enchantment"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Enchantment"},
+                "min": 1,
+                "max": 1
+              }
+            },
+            {"effect": "Destroy", "what": "AllTargets"}
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Destroy target artifact.\n• Destroy target enchantment.\n• Destroy target artifact and target enchantment."
+  },
+  {
+    "key": "pls.lord_of_the_undead",
+    "scryfall_id": "0a7f50f4-37a0-476e-8655-edba228aafd6",
+    "name": "Lord of the Undead",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}{B}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "subtype": "Zombie"
+            },
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "predicate": {"card_type": "Creature", "subtype": "Zombie"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Other Zombie creatures get +1/+1.\n{1}{B}, {T}: Return target Zombie card from your graveyard to your hand."
+  },
+  {
+    "key": "pls.meteor_crater",
+    "scryfall_id": "043a2299-1cfc-4732-a10a-58c773b9992c",
+    "name": "Meteor Crater",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddManaOfType", "of": {"ColorsAmong": {}}}]
+      }
+    ],
+    "text_box": "{T}: Choose a color of a permanent you control. Add one mana of that color."
+  },
+  {
+    "key": "pls.terminate",
+    "scryfall_id": "190ca502-672d-4cc0-b6e0-b9de517058d0",
+    "name": "Terminate",
+    "mana_cost": "{B}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "cant_regenerate": true
+      }
+    ],
+    "text_box": "Destroy target creature. It can't be regenerated."
+  },
+  {
+    "key": "pls.thunderscape_familiar",
+    "scryfall_id": "26c9c0aa-9412-4320-aaee-e05369b8bc7b",
+    "name": "Thunderscape Familiar",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Kavu"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["first_strike"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"colors_any": ["Black", "Green"]},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "First strike\nBlack spells and green spells you cast cost {1} less to cast."
+  },
+  {
+    "key": "pls.voice_of_all",
+    "scryfall_id": "75f37536-db3d-4726-9e45-b9108247d0e6",
+    "name": "Voice of All",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "statics": [{"Protection": "ChosenColor"}],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
+    "text_box": "Flying\nAs this creature enters, choose a color.\nThis creature has protection from the chosen color."
+  }
+]

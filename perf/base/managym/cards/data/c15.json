@@ -1,0 +1,307 @@
+[
+  {
+    "key": "c15.arachnogenesis",
+    "scryfall_id": "7967cb69-1868-45c0-92d1-39dabe30f2a2",
+    "name": "Arachnogenesis",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CreateToken",
+        "token": "token.spider_1_2_g_reach",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {"zones": ["Battlefield"], "attacking_you": true, "card_type": "Creature"}
+          }
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "EachPlayer"},
+        "modification": {
+          "Replacement": {
+            "replace": "ModifyDamage",
+            "source": {
+              "Matching": {
+                "predicate": {"none_of": [{"subtype": "Spider"}], "card_type": "Creature"}
+              }
+            },
+            "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+            "kind": "Combat",
+            "transform": "PreventAll"
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Create X 1/2 green Spider creature tokens with reach, where X is the number of creatures attacking you. Prevent all combat damage that would be dealt this turn by non-Spider creatures."
+  },
+  {
+    "key": "c15.command_beacon",
+    "scryfall_id": "166fa02f-e456-48ca-8ac3-d217afceff4d",
+    "notes": [
+      "Only the two-player battlefield rules are modelled: with no commander in the command zone the second ability resolves with no effect (CR 903.8); returning a commander waits on Commander format authority."
+    ],
+    "name": "Command Beacon",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}"
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Put your commander into your hand from the command zone."
+  },
+  {
+    "key": "c15.dread_summons",
+    "scryfall_id": "b2c20cb1-3e3d-4fea-b617-bd6d796c8d10",
+    "notes": ["A milled card a replacement exiled was not put into a graveyard this way."],
+    "name": "Dread Summons",
+    "mana_cost": "{X}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "MillCards", "player": "EachPlayer", "count": "X"},
+      {
+        "effect": "CreateToken",
+        "token": "token.zombie_2_2_b",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Matching",
+            "of": "CardsThisWay",
+            "predicate": {"card_type": "Creature"}
+          },
+          "in_zone": "Graveyard"
+        },
+        "tapped": true
+      }
+    ],
+    "text_box": "Each player mills X cards. For each creature card put into a graveyard this way, you create a tapped 2/2 black Zombie creature token. (To mill a card, a player puts the top card of their library into their graveyard.)"
+  },
+  {
+    "key": "c15.fiery_confluence",
+    "scryfall_id": "7b61c9bc-16e8-417f-99e7-8bd83d4666c5",
+    "name": "Fiery Confluence",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 1,
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              }
+            }
+          ],
+          [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        ],
+        "min": 3,
+        "up_to": 3,
+        "allow_repeat": true
+      }
+    },
+    "text_box": "Choose three. You may choose the same mode more than once.\n• Fiery Confluence deals 1 damage to each creature.\n• Fiery Confluence deals 2 damage to each opponent.\n• Destroy target artifact."
+  },
+  {
+    "key": "c15.mizzixs_mastery",
+    "scryfall_id": "6b5e28e8-1e6d-4e7f-bc85-427bb39ae14b",
+    "name": "Mizzix's Mastery",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "alternative_costs": [{"Overload": "{5}{R}{R}{R}"}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_types_any": ["Instant", "Sorcery"]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {"effect": "MayCast", "from": {"CopiesOf": "Moved"}, "cost": "WithoutPayingManaCost"}
+        ]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "inset": {
+      "Overload": {
+        "name": "Mizzix's Mastery",
+        "mana_cost": "{3}{R}",
+        "types": ["Sorcery"],
+        "alternative_costs": [{"Overload": "{5}{R}{R}{R}"}],
+        "spell_effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              }
+            },
+            "to": "Exile"
+          },
+          {
+            "effect": "MayCast",
+            "from": {"CopiesOf": "Moved"},
+            "any_number": true,
+            "cost": "WithoutPayingManaCost"
+          },
+          {"effect": "Move", "what": "This", "to": "Exile"}
+        ],
+        "text_box": "Exile each card that's an instant or sorcery from your graveyard. For each card exiled this way, copy it, and you may cast the copy without paying its mana cost. Exile Mizzix's Mastery.\nOverload {5}{R}{R}{R} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+      }
+    },
+    "text_box": "Exile target card that's an instant or sorcery from your graveyard. For each card exiled this way, copy it, and you may cast the copy without paying its mana cost. Exile Mizzix's Mastery.\nOverload {5}{R}{R}{R} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
+    "key": "c15.mystic_confluence",
+    "scryfall_id": "81bbffc2-6f58-4baa-8f95-168eab106b15",
+    "name": "Mystic Confluence",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "CounterUnlessPays", "what": "Target", "cost": {"Mana": "{3}"}}
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ],
+          [{"effect": "DrawCards", "count": 1}]
+        ],
+        "min": 3,
+        "up_to": 3,
+        "allow_repeat": true
+      }
+    },
+    "text_box": "Choose three. You may choose the same mode more than once.\n• Counter target spell unless its controller pays {3}.\n• Return target creature to its owner's hand.\n• Draw a card."
+  },
+  {
+    "key": "c15.pathbreaker_ibex",
+    "scryfall_id": "e8072a06-0652-4a38-89b0-fbe1b29d6a8f",
+    "name": "Pathbreaker Ibex",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Goat"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["trample"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Arithmetic",
+                    "op": "Max",
+                    "left": {
+                      "value": "Property",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Creature"
+                        }
+                      },
+                      "property": "Power",
+                      "aggregate": "Max"
+                    },
+                    "right": 0
+                  },
+                  "toughness": {
+                    "value": "Arithmetic",
+                    "op": "Max",
+                    "left": {
+                      "value": "Property",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Creature"
+                        }
+                      },
+                      "property": "Power",
+                      "aggregate": "Max"
+                    },
+                    "right": 0
+                  }
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, creatures you control gain trample and get +X/+X until end of turn, where X is the greatest power among creatures you control."
+  }
+]

@@ -1,0 +1,6 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14/.lf/scratch/perf/base/managym/src)
+   Compiling quote v1.0.46
+   Compiling syn v2.0.119
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14/.lf/scratch/perf/base/managym/tests/support)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5cbec2-cube-staples-14/.lf/scratch/perf/base/managym)
+    Finished `release` profile [optimized] target(s) in 1m 36s

@@ -1,0 +1,252 @@
+[
+  {
+    "key": "avr.cavern_of_souls",
+    "scryfall_id": "1381c8f1-a292-4bdf-b20c-a5c2a169ee84",
+    "name": "Cavern of Souls",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": 1,
+            "restriction": {
+              "Only": [{"Spell": {"source_relation": "ChosenSubtype", "card_type": "Creature"}}]
+            },
+            "spend_effect": "SpellCantBeCountered"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "text_box": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered."
+  },
+  {
+    "key": "avr.craterhoof_behemoth",
+    "scryfall_id": "a249be17-73ed-4108-89c0-f7e87939beb8",
+    "name": "Craterhoof Behemoth",
+    "mana_cost": "{5}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["trample"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    }
+                  },
+                  "toughness": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhen this creature enters, creatures you control gain trample and get +X/+X until end of turn, where X is the number of creatures you control."
+  },
+  {
+    "key": "avr.driver_of_the_dead",
+    "scryfall_id": "56113cde-4210-46be-bd53-8966c36ef2a3",
+    "name": "Driver of the Dead",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature",
+                "max_mana_value": 2
+              },
+              "to": "Battlefield"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, return target creature card with mana value 2 or less from your graveyard to the battlefield."
+  },
+  {
+    "key": "avr.maalfeld_twins",
+    "scryfall_id": "c63dd203-bce9-4ab7-8a0c-059d19d384e9",
+    "name": "Maalfeld Twins",
+    "mana_cost": "{5}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, create two 2/2 black Zombie creature tokens."
+  },
+  {
+    "key": "avr.misthollow_griffin",
+    "scryfall_id": "2db4fe28-e580-479b-910f-b719d69468b1",
+    "name": "Misthollow Griffin",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Griffin"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Exile"},
+        "who": "You",
+        "terms": {"face": "FrontOnly"}
+      }
+    ],
+    "text_box": "Flying\nYou may cast this card from exile."
+  },
+  {
+    "key": "avr.restoration_angel",
+    "scryfall_id": "c2ad8639-e586-47f4-baca-2a1af5aa281b",
+    "name": "Restoration Angel",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"subtype": "Angel"}],
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "May",
+                  "effects": [
+                    {"effect": "Move", "what": "Target", "to": "Exile"},
+                    {"effect": "Move", "what": "Moved", "to": "Battlefield"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhen this creature enters, you may exile target non-Angel creature you control, then return that card to the battlefield under your control."
+  },
+  {
+    "key": "avr.zealous_conscripts",
+    "scryfall_id": "fc027b11-1ecc-430d-a862-586a14bb23c3",
+    "name": "Zealous Conscripts",
+    "mana_cost": "{4}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "EndOfTurn"
+                },
+                {"effect": "Untap", "what": "Target"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhen this creature enters, gain control of target permanent until end of turn. Untap that permanent. It gains haste until end of turn."
+  }
+]

@@ -1,0 +1,2 @@
+{"id":"22ca55e0-d269-4178-bc90-920a12066e4f","set":"tclb","layout":"token","name":"Rabbit","type_line":"Token Creature — Rabbit","mana_cost":"","colors":["W"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
+{"id":"cf4c245f-af2f-46a7-81f3-670a04940901","set":"tclb","layout":"token","name":"Skeleton","type_line":"Token Creature — Skeleton","mana_cost":"","colors":["B"],"power":"4","toughness":"1","oracle_text":"Menace (This creature can't be blocked except by two or more creatures.)","keywords":["Menace"]}

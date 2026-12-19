@@ -1,0 +1,181 @@
+[
+  {
+    "key": "scg.brain_freeze",
+    "scryfall_id": "59a43ef5-08f0-44fc-802d-b6cfd56b7d1f",
+    "name": "Brain Freeze",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "keywords": ["storm"],
+    "spell_effects": [
+      {"effect": "MillCards", "player": {"Target": {"players": "AnyPlayer"}}, "count": 3}
+    ],
+    "text_box": "Target player mills three cards.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)"
+  },
+  {
+    "key": "scg.decree_of_pain",
+    "scryfall_id": "e1958a07-fc75-41cd-ac45-d92d49587754",
+    "name": "Decree of Pain",
+    "mana_cost": "{6}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "cant_regenerate": true
+      },
+      {"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCycleThis",
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              },
+              "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{3}{B}{B}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Destroy all creatures. They can't be regenerated. Draw a card for each creature destroyed this way.\nCycling {3}{B}{B} ({3}{B}{B}, Discard this card: Draw a card.)\nWhen you cycle this card, all creatures get -2/-2 until end of turn."
+  },
+  {
+    "key": "scg.dragon_mage",
+    "scryfall_id": "7687a201-0ecc-4739-86e3-3b4090d345a8",
+    "name": "Dragon Mage",
+    "mana_cost": "{5}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Wizard"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "DiscardHand", "who": "EachPlayer"},
+            {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature deals combat damage to a player, each player discards their hand, then draws seven cards."
+  },
+  {
+    "key": "scg.fierce_empath",
+    "scryfall_id": "d237e169-f152-4ddf-a5a1-32ca46cfa16d",
+    "name": "Fierce Empath",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Creature", "min_mana_value": 6},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for a creature card with mana value 6 or greater, reveal it, put it into your hand, then shuffle."
+  },
+  {
+    "key": "scg.sliver_overlord",
+    "scryfall_id": "3c16915b-c50d-4fb5-830f-9ca4597a9c0f",
+    "name": "Sliver Overlord",
+    "mana_cost": "{W}{U}{B}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Sliver", "Mutant"],
+    "power": 7,
+    "toughness": 7,
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Sliver"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "GainControl",
+            "player": "You",
+            "what": {"select": "Target", "zones": ["Battlefield"], "subtype": "Sliver"},
+            "duration": "Indefinite"
+          }
+        ]
+      }
+    ],
+    "text_box": "{3}: Search your library for a Sliver card, reveal that card, put it into your hand, then shuffle.\n{3}: Gain control of target Sliver. (This effect lasts indefinitely.)"
+  },
+  {
+    "key": "scg.stifle",
+    "scryfall_id": "2d7643c0-b2db-478f-944e-b27b77bad3eb",
+    "name": "Stifle",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "abilities": {}}}],
+    "text_box": "Counter target activated or triggered ability. (Mana abilities can't be targeted.)"
+  },
+  {
+    "key": "scg.tendrils_of_agony",
+    "scryfall_id": "0559352e-95c1-403b-bd8f-d0679717cfa2",
+    "name": "Tendrils of Agony",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Sorcery"],
+    "keywords": ["storm"],
+    "spell_effects": [
+      {"effect": "LoseLife", "player": {"Target": {"players": "AnyPlayer"}}, "amount": 2},
+      {"effect": "GainLife", "amount": 2}
+    ],
+    "text_box": "Target player loses 2 life and you gain 2 life.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)"
+  }
+]

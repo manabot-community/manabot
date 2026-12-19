@@ -1,0 +1,275 @@
+[
+  {
+    "key": "moc.death_greeters_champion",
+    "scryfall_id": "b0dbcce3-d914-4e07-95a6-27a6b675ca38",
+    "name": "Death-Greeter's Champion",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["double_strike"],
+    "alternative_costs": [{"Dash": "{3}{R}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "another": true},
+                  "then": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"AddKeywords": ["double_strike"]},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Dash {3}{R} (You may cast this spell for its dash cost. If you do, it gains haste, and it's returned from the battlefield to its owner's hand at the beginning of the next end step.)\nBackup 1 (When this creature enters, put a +1/+1 counter on target creature. If that's another creature, it gains the following ability until end of turn.)\nDouble strike"
+  },
+  {
+    "key": "moc.goro_goro_and_satoru",
+    "scryfall_id": "5b661b53-2e58-4dcc-9100-fc00e0fdb606",
+    "name": "Goro-Goro and Satoru",
+    "mana_cost": "{U}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Human"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "kind": "Combat",
+            "source": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"entered_this_turn": true, "card_type": "Creature"}
+              }
+            },
+            "to": {"Player": "AnyPlayer"},
+            "per": "Batch"
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.dragon_spirit_5_5_r_flying", "count": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{R}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever one or more creatures you control that entered this turn deal combat damage to a player, create a 5/5 red Dragon Spirit creature token with flying.\n{1}{R}: Creatures you control gain haste until end of turn."
+  },
+  {
+    "key": "moc.guardian_scalelord",
+    "scryfall_id": "94716d24-e8c6-4cd2-a3ac-20cdb929bfd4",
+    "name": "Guardian Scalelord",
+    "mana_cost": "{4}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "another": true},
+                  "then": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"AddKeywords": ["flying"]},
+                      "duration": "EndOfTurn"
+                    },
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {
+                        "GrantTriggered": {
+                          "Triggered": {
+                            "condition": {
+                              "when": "Attacks",
+                              "subject": "This",
+                              "per": "Object",
+                              "attackers": "Any"
+                            },
+                            "program": [
+                              {
+                                "effect": "TargetClause",
+                                "requirement": {
+                                  "spec": {
+                                    "zones": ["Graveyard"],
+                                    "whose": {"owned_by": "You"},
+                                    "none_of": [{"card_type": "Land"}],
+                                    "card_types_any": [
+                                      "Artifact",
+                                      "Creature",
+                                      "Enchantment",
+                                      "Planeswalker",
+                                      "Battle"
+                                    ]
+                                  },
+                                  "min": 1,
+                                  "max": 1,
+                                  "max_mana_value": {
+                                    "value": "Property",
+                                    "of": "This",
+                                    "property": "Power"
+                                  }
+                                },
+                                "effects": [
+                                  {"effect": "Move", "what": "Target", "to": "Battlefield"}
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "none_of": [{"card_type": "Land"}],
+                  "card_types_any": [
+                    "Artifact",
+                    "Creature",
+                    "Enchantment",
+                    "Planeswalker",
+                    "Battle"
+                  ]
+                },
+                "min": 1,
+                "max": 1,
+                "max_mana_value": {"value": "Property", "of": "This", "property": "Power"}
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Backup 1 (When this creature enters, put a +1/+1 counter on target creature. If that's another creature, it gains the following abilities until end of turn.)\nFlying\nWhenever this creature attacks, return target nonland permanent card with mana value X or less from your graveyard to the battlefield, where X is this creature's power."
+  },
+  {
+    "key": "moc.slimefoot_and_squee",
+    "scryfall_id": "9e449e38-6f03-4316-8ebc-d0faf79d6bc7",
+    "name": "Slimefoot and Squee",
+    "mana_cost": "{B}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Fungus", "Goblin"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.saproling", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "CreateToken", "token": "token.saproling", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"subtype": "Saproling"}}],
+        "zone": "Graveyard",
+        "mana_cost": "{1}{B}{R}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              },
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "Simultaneously",
+                "effects": [
+                  {"effect": "Move", "what": "This", "to": "Battlefield"},
+                  {"effect": "Move", "what": "Target", "to": "Battlefield"}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever Slimefoot and Squee enters or attacks, create a 1/1 green Saproling creature token.\n{1}{B}{R}{G}, Sacrifice a Saproling: Return this card and up to one other target creature card from your graveyard to the battlefield. Activate only as a sorcery."
+  }
+]

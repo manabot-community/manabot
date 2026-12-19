@@ -1,0 +1,497 @@
+//! Tests for cards filed in `src/m3c.rs`, in card order.
+
+use crate::support::{
+    game::{clear_summoning_sickness, five_color_setup, move_card, move_from_library},
+    inspect::{card_of, permanent_named, zone_of},
+    play::{attack_with_group, settle},
+};
+use managym::{
+    flow::turn::StepKind,
+    state::{game_object::ObjectKind, zone::ZoneType},
+};
+
+#[test]
+fn cr_111_11_disa_creates_a_token_with_tarmogoyf_oracle_characteristics() {
+    let mut s = five_color_setup(&[
+        "Disa the Restless",
+        "Tarmogoyf",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Disa the Restless");
+    let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let b = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    for attacker in [a, b] {
+        clear_summoning_sickness(&mut s, attacker);
+    }
+    move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+    move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Graveyard);
+
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[a, b]);
+    s.advance_to_step(StepKind::PostcombatMain);
+    s.assert_life(1, 17);
+    assert_eq!(s.battlefield_permanents_named(0, "Tarmogoyf").len(), 1);
+    let goyf = permanent_named(&s, "Tarmogoyf");
+    let token = &s.game().state[card_of(&s, goyf)];
+    let catalog = managym::cards::content_pack::default_content_pack();
+    let card = catalog
+        .definition(catalog.definition_id("Tarmogoyf").unwrap())
+        .unwrap();
+    assert_eq!(token.kind(), ObjectKind::Token);
+    assert_eq!(token.copiable_definition().as_ref(), card.printed.as_ref());
+    assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+
+    move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(goyf).pt(), (3, 4));
+}
+
+#[test]
+fn disa_returns_your_lhurgoyf_card_from_a_graveyard_move_except_from_the_battlefield() {
+    let mut s = five_color_setup(&["Disa the Restless", "Tarmogoyf"]);
+    s.force_permanent_on_battlefield(0, "Disa the Restless");
+    let opponents = move_from_library(&mut s, 1, "Tarmogoyf", ZoneType::Graveyard);
+    assert!(s.game().state.pending_triggers.is_empty());
+    let own = move_from_library(&mut s, 0, "Tarmogoyf", ZoneType::Graveyard);
+    assert_eq!(s.game().state.pending_triggers.len(), 1);
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, opponents), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, own), Some(ZoneType::Battlefield));
+
+    let goyf = permanent_named(&s, "Tarmogoyf");
+    let card = card_of(&s, goyf);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    assert!(s.game().state.pending_triggers.is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Discarding a hand puts each Tarmogoyf onto the battlefield through its own
+/// Disa trigger, while the discarded non-Lhurgoyf cards stay in the graveyard.
+#[test]
+fn disa_returns_each_discarded_lhurgoyf() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        play::{cast, choose_mode},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Disa the Restless", "Tarmogoyf", "Gray Ogre", "Mind Twist"]);
+    s.force_permanent_on_battlefield(0, "Disa the Restless");
+    clear_hand(&mut s, 0);
+    let goyfs = [0, 1].map(|_| force_new_card_in_hand(&mut s, 0, "Tarmogoyf"));
+    let ogres = [0, 1].map(|_| force_new_card_in_hand(&mut s, 0, "Gray Ogre"));
+    force_new_card_in_hand(&mut s, 0, "Mind Twist");
+    s.set_player_mana_pool(0, "4B");
+    cast(&mut s, "Mind Twist");
+    choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    for goyf in goyfs {
+        assert_eq!(zone_of(&s, goyf), Some(ZoneType::Battlefield));
+    }
+    for ogre in ogres {
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    }
+}
+
+/// CR 602.2a, ruling 2024-06-07: the {4} ability works from hand at instant
+/// speed without using a land play, reveals the card while it is on the
+/// stack, and the land's entry trigger phases a creature out.
+#[test]
+fn talon_gates_of_madara_enters_from_hand_revealed_and_phases_a_creature_out() {
+    use crate::support::{game::force_new_card_in_hand, play::activate_card};
+    let mut s = five_color_setup(&["Talon Gates of Madara", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let gates = force_new_card_in_hand(&mut s, 0, "Talon Gates of Madara");
+    s.set_player_mana_pool(0, "4");
+    activate_card(&mut s, gates, 1);
+    assert!(
+        s.game()
+            .state
+            .events
+            .iter()
+            .any(|e| matches!(e, managym::flow::event::GameEvent::CardRevealed { .. })),
+        "the card is revealed as the ability goes on the stack"
+    );
+    s.pass_priority();
+    s.pass_priority();
+    // Entry trigger: up to one target creature.
+    assert!(s.choose_target(managym::state::target::Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Talon Gates of Madara")
+            .len(),
+        1
+    );
+    assert!(s.game().is_phased_out(ogre), "the target phased out");
+}
+
+/// Ruling 2024-06-07: if Talon Gates left the hand before the ability
+/// resolves, the ability does nothing.
+#[test]
+fn talon_gates_of_madara_does_nothing_when_it_left_the_hand() {
+    use crate::support::{game::force_new_card_in_hand, play::activate_card};
+    let mut s = five_color_setup(&["Talon Gates of Madara"]);
+    let gates = force_new_card_in_hand(&mut s, 0, "Talon Gates of Madara");
+    s.set_player_mana_pool(0, "4");
+    activate_card(&mut s, gates, 1);
+    let gates = move_card(&mut s, gates, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, gates), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn cr_122_1_final_act_exiles_graveyards_and_strips_opponent_counters_only() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Final Act", "Gray Ogre", "Llanowar Elves"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let grave = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    for (player, kind, n) in [
+        (0, CounterKind::Poison, 2),
+        (1, CounterKind::Poison, 3),
+        (1, CounterKind::Fire, 4),
+    ] {
+        s.game_mut().state.players[player].counters.change(kind, n);
+    }
+    s.set_player_mana_pool(0, "4BB");
+    cast(&mut s, "Final Act");
+    choose_mode(&mut s, 3);
+    choose_mode(&mut s, 4);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, grave), Some(ZoneType::Exile));
+    assert!(s.game().state.players[1].counters.is_empty());
+    assert_eq!(
+        s.game().state.players[0].counters.get(CounterKind::Poison),
+        2
+    );
+    // Creatures were not a chosen mode.
+    assert_eq!(permanent_named(&s, "Llanowar Elves"), elves);
+    assert!(s.game().permanent_object(ogre).is_some());
+}
+
+/// Final Act performs chosen modes in the order written (CR 700.2): the
+/// creature destroyed by the first mode is in the graveyard the fourth exiles.
+#[test]
+fn final_act_performs_chosen_modes_in_written_order() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, settle},
+    };
+    let mut s = five_color_setup(&["Final Act", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "4BB");
+    cast(&mut s, "Final Act");
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    let count = |zone| {
+        s.game()
+            .state
+            .zone_cards(zone, managym::state::game_object::PlayerId(1))
+            .count()
+    };
+    assert_eq!(count(ZoneType::Exile), 1);
+    assert_eq!(count(ZoneType::Graveyard), 0);
+}
+
+/// Barrowgoyf and Pyrogoyf (CR 604.3 characteristic-defining ability): power is the
+/// number of card types among cards in all graveyards, toughness one more.
+mod goyfs {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_from_library, pin_library_top},
+        inspect::{library, now, permanent_named, zone_of},
+        play::{
+            attack_with, choose_mode, enter_until_target, pass_until, select_card, settle,
+            settle_targeting_opponent,
+        },
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    #[test]
+    fn size_counts_distinct_card_types_in_every_graveyard() {
+        let mut s = five_color_setup(&[
+            "Barrowgoyf",
+            "Forest",
+            "Forest",
+            "Lightning Bolt",
+            "Gray Ogre",
+        ]);
+        let goyf = s.force_permanent_on_battlefield(0, "Barrowgoyf");
+        assert_eq!(s.game().characteristics(goyf).pt(), (0, 1));
+        move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        move_from_library(&mut s, 1, "Forest", ZoneType::Graveyard);
+        assert_eq!(s.game().characteristics(goyf).pt(), (1, 2));
+        move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Graveyard);
+        assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+    }
+
+    /// Rulings 07f3da2ec3f4 / 62cd1de37504 (CR 205.2a): types count once each.
+    #[test]
+    fn an_artifact_creature_counts_two_types_and_a_second_adds_none() {
+        for name in ["Barrowgoyf", "Pyrogoyf"] {
+            let mut s = five_color_setup(&[name, "Juggernaut"]);
+            let goyf = s.force_permanent_on_battlefield(0, name);
+            assert_eq!(s.game().characteristics(goyf).pt(), (0, 1));
+            move_from_library(&mut s, 0, "Juggernaut", ZoneType::Graveyard);
+            assert_eq!(s.game().characteristics(goyf).pt(), (2, 3), "{name}");
+            move_from_library(&mut s, 1, "Juggernaut", ZoneType::Graveyard);
+            assert_eq!(s.game().characteristics(goyf).pt(), (2, 3), "{name}");
+        }
+    }
+
+    /// Rulings c9256b8a113d / f8b96d12abcb (CR 604.3): the size is defined
+    /// in every zone. A battlefield witness sums the goyf's own power and
+    /// toughness while it sits in hand or in a graveyard.
+    #[test]
+    fn the_size_is_defined_in_hand_and_in_the_graveyard() {
+        use crate::support::game::{clear_hand, force_new_card_in_hand, layer_fixture};
+        use managym::state::{
+            ability::{Aggregate, ObjectProperty, ObjectSelector},
+            card::{CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticScope},
+            effect::Modification,
+        };
+        for name in ["Barrowgoyf", "Pyrogoyf"] {
+            for zone in [ZoneType::Hand, ZoneType::Graveyard] {
+                let mut s = five_color_setup(&[name, "Gray Ogre", "Forest", "Lightning Bolt"]);
+                clear_hand(&mut s, 0);
+                clear_hand(&mut s, 1);
+                let read = |property| ObjectSelector::Zone(zone).property(property, Aggregate::Sum);
+                layer_fixture(
+                    &mut s,
+                    "Gray Ogre",
+                    PrintedCharacteristics {
+                        name: "Zone reader".into(),
+                        types: CardTypes::new([CardType::Creature]),
+                        statics: vec![StaticAbility::continuous(
+                            StaticScope::This,
+                            None,
+                            vec![Modification::SetBasePt {
+                                power: Some(read(ObjectProperty::Power)),
+                                toughness: Some(read(ObjectProperty::Toughness)),
+                            }],
+                        )],
+                        ..Default::default()
+                    },
+                );
+                let reader = crate::support::inspect::permanent_named(&s, "Zone reader");
+                if zone == ZoneType::Hand {
+                    force_new_card_in_hand(&mut s, 0, name);
+                } else {
+                    move_from_library(&mut s, 0, name, ZoneType::Graveyard);
+                }
+                // A lone goyf in the graveyard counts its own creature type.
+                let alone = if zone == ZoneType::Hand {
+                    (0, 1)
+                } else {
+                    (1, 2)
+                };
+                assert_eq!(
+                    s.game().characteristics(reader).pt(),
+                    alone,
+                    "{name} {zone:?}"
+                );
+                move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+                let with_land = if zone == ZoneType::Hand {
+                    (1, 2)
+                } else {
+                    (2, 3)
+                };
+                assert_eq!(
+                    s.game().characteristics(reader).pt(),
+                    with_land,
+                    "{name} {zone:?}"
+                );
+            }
+        }
+    }
+
+    /// Ruling b5e2a6579460 (CR 608.2h): if the entering Lhurgoyf leaves while
+    /// the trigger is on the stack, use its power as it last existed.
+    #[test]
+    fn pyrogoyf_trigger_uses_the_last_known_power_of_a_departed_goyf() {
+        use crate::support::{game::move_card, inspect::now, play::target_opponent};
+        let mut s = five_color_setup(&["Pyrogoyf", "Tarmogoyf", "Forest", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Pyrogoyf");
+        move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Graveyard);
+        let tarmogoyf = enter_until_target(&mut s, "Tarmogoyf");
+        target_opponent(&mut s);
+        // Leaving adds the creature type to the graveyards, so a live read
+        // would be 3; the last-known power on the battlefield was 2.
+        move_card(&mut s, tarmogoyf, ZoneType::Graveyard);
+        let _ = now(&s, tarmogoyf);
+        settle_targeting_opponent(&mut s);
+        s.assert_life(1, 18);
+    }
+
+    #[test]
+    fn barrowgoyf_mills_that_many_and_takes_a_milled_creature() {
+        let mut s = five_color_setup(&["Barrowgoyf", "Forest", "Gray Ogre", "Hill Giant"]);
+        let goyf = s.force_permanent_on_battlefield(0, "Barrowgoyf");
+        clear_summoning_sickness(&mut s, goyf);
+        move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        // Power 1 (land); the mill puts Gray Ogre into the graveyard.
+        let before = library(&s, 0).len();
+        let milled = pin_library_top(&mut s, 0, &["Gray Ogre"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, goyf);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, milled[0]);
+        settle(&mut s);
+        s.assert_life(1, 19);
+        assert_eq!(zone_of(&s, now(&s, milled[0])), Some(ZoneType::Hand));
+        assert_eq!(library(&s, 0).len(), before - 1);
+    }
+
+    #[test]
+    fn pyrogoyf_and_another_lhurgoyf_deal_damage_equal_to_their_power() {
+        let mut s = five_color_setup(&["Pyrogoyf", "Tarmogoyf", "Forest", "Lightning Bolt"]);
+        move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Graveyard);
+        enter_until_target(&mut s, "Pyrogoyf");
+        settle_targeting_opponent(&mut s);
+        s.assert_life(1, 18);
+        enter_until_target(&mut s, "Tarmogoyf");
+        settle_targeting_opponent(&mut s);
+        s.assert_life(1, 16);
+        let _ = permanent_named(&s, "Pyrogoyf");
+    }
+}
+
+/// Cast Bloodbraid Challenger (already castable) and pass until cascade's
+/// reveal offers its hit above the Challenger on the stack.
+fn cast_challenger_into_cascade(
+    s: &mut crate::support::game::Scenario,
+    challenger: managym::state::game_object::ObjectId,
+    top: &[&str],
+) -> Vec<managym::state::game_object::ObjectId> {
+    use crate::support::{
+        game::pin_top,
+        play::{cast_card, pay_rest},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let pinned = pin_top(s, top);
+    cast_card(s, challenger);
+    pay_rest(s);
+    while s.action_space().kind == ActionSpaceKind::Priority
+        && s.game().state.stack_objects.len() > 1
+    {
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    pinned
+}
+
+/// Cascade (CR 702.85a): the hit is cast free above the Challenger and
+/// resolves first; the Challenger then enters with haste.
+fn resolve_cascade_hit_then_challenger(
+    s: &mut crate::support::game::Scenario,
+    hit: managym::state::game_object::ObjectId,
+) {
+    use crate::support::{inspect::now, play::select_card};
+    select_card(s, hit);
+    assert_eq!(zone_of(s, now(s, hit)), Some(ZoneType::Stack));
+    settle(s);
+    assert_eq!(zone_of(s, now(s, hit)), Some(ZoneType::Battlefield));
+    let on_battlefield = permanent_named(s, "Bloodbraid Challenger");
+    assert!(s
+        .game()
+        .characteristics(on_battlefield)
+        .keywords
+        .has(managym::state::card::Keyword::Haste));
+}
+
+/// Cast from hand, Bloodbraid Challenger cascades past a land and a
+/// mana-value-5 card to the first cheaper nonland card.
+#[test]
+fn bloodbraid_challenger_cascades_when_cast_from_hand() {
+    use crate::support::game::move_to_hand;
+    let mut s = five_color_setup(&["Bloodbraid Challenger", "Gray Ogre", "Forest"]);
+    let challenger = move_to_hand(&mut s, "Bloodbraid Challenger");
+    let pinned = cast_challenger_into_cascade(
+        &mut s,
+        challenger,
+        &["Forest", "Bloodbraid Challenger", "Gray Ogre"],
+    );
+    for object in &pinned {
+        assert_eq!(zone_of(&s, *object), Some(ZoneType::Exile));
+    }
+    resolve_cascade_hit_then_challenger(&mut s, pinned[2]);
+}
+
+/// Escape casts the Challenger from the graveyard, and it still cascades
+/// (CR 702.85a: "when you cast this spell").
+#[test]
+fn bloodbraid_challenger_cascades_when_cast_with_escape() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{castable, select_cost_cards},
+    };
+    let mut s = five_color_setup(&[
+        "Bloodbraid Challenger",
+        "Gray Ogre",
+        "Hill Giant",
+        "Llanowar Elves",
+        "Forest",
+    ]);
+    let challenger = plant_in_graveyard(&mut s, 0, "Bloodbraid Challenger");
+    for name in ["Gray Ogre", "Hill Giant", "Llanowar Elves"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    assert!(castable(&mut s, challenger));
+    let pinned = crate::support::game::pin_top(&mut s, &["Forest", "Gray Ogre"]);
+    crate::support::play::cast_card(&mut s, challenger);
+    select_cost_cards(&mut s);
+    crate::support::play::pay_rest(&mut s);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority
+        && s.game().state.stack_objects.len() > 1
+    {
+        s.pass_priority();
+    }
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::LookAndSelect
+    );
+    resolve_cascade_hit_then_challenger(&mut s, pinned[1]);
+}
+
+/// Bloodbraid Challenger has haste and escape: it needs three other cards to
+/// exile from the graveyard, and casting it that way exiles them.
+#[test]
+fn bloodbraid_challenger_escapes_by_exiling_three_other_cards() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{cast_card, castable, pay_rest, select_cost_cards},
+    };
+    let mut s = five_color_setup(&[
+        "Bloodbraid Challenger",
+        "Gray Ogre",
+        "Hill Giant",
+        "Llanowar Elves",
+    ]);
+    let challenger = plant_in_graveyard(&mut s, 0, "Bloodbraid Challenger");
+    let fodder = ["Gray Ogre", "Hill Giant"].map(|name| plant_in_graveyard(&mut s, 0, name));
+    assert!(
+        !castable(&mut s, challenger),
+        "two other cards are not enough"
+    );
+    let third = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    assert!(castable(&mut s, challenger));
+    cast_card(&mut s, challenger);
+    select_cost_cards(&mut s);
+    pay_rest(&mut s);
+    for card in fodder.into_iter().chain([third]) {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+}

@@ -1,0 +1,123 @@
+[
+  {
+    "key": "jud.cunning_wish",
+    "scryfall_id": "ca097675-5e82-493d-beab-9fc11efd7492",
+    "name": "Cunning Wish",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": "OutsideGame",
+        "predicate": {"card_type": "Instant"},
+        "min": 1,
+        "max": 1,
+        "may": true,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"}
+        ]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "You may reveal an instant card you own from outside the game and put it into your hand. Exile Cunning Wish."
+  },
+  {
+    "key": "jud.lava_dart",
+    "scryfall_id": "865bb1d3-5b7d-40e9-87cc-96be9524a105",
+    "name": "Lava Dart",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 1,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{0}"},
+          "additional_costs": [
+            {"cost": "Sacrifice", "predicate": {"card_type": "Land", "subtype": "Mountain"}}
+          ],
+          "leave_stack": "Exile"
+        }
+      }
+    ],
+    "text_box": "Lava Dart deals 1 damage to any target.\nFlashback—Sacrifice a Mountain. (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "jud.living_wish",
+    "scryfall_id": "2478a8d2-ca44-4c42-8d75-dd9cb1b59f61",
+    "name": "Living Wish",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": "OutsideGame",
+        "predicate": {"any_of": [{"card_type": "Creature"}, {"card_type": "Land"}]},
+        "min": 1,
+        "max": 1,
+        "may": true,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"}
+        ]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "You may reveal a creature or land card you own from outside the game and put it into your hand. Exile Living Wish."
+  },
+  {
+    "key": "jud.sylvan_safekeeper",
+    "scryfall_id": "f1b8413f-c9fc-4cea-b416-a1fcf651b009",
+    "name": "Sylvan Safekeeper",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Land"}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["shroud"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Sacrifice a land: Target creature you control gains shroud until end of turn. (It can't be the target of spells or abilities.)"
+  }
+]
