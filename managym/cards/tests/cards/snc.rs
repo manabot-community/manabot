@@ -761,7 +761,8 @@ fn raffine_connives_even_when_eruth_replaces_every_draw() {
     }
 }
 
-/// Assume Leader's unqualified replacement connive has its ordinary count of one.
+/// Leader replaces the whole connive event with one draw and a plain connive, so the counted
+/// connive does not pass its count on (CR 614.6, 701.50a, 701.50d).
 #[test]
 fn raffine_replaced_by_leader_draws_one_then_connives_one() {
     let (mut s, attackers) = raffine_attack(3, &["Leader, Super-Genius"]);
