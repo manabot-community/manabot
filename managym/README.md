@@ -456,7 +456,7 @@ Delayed abilities compose event matching, frequency, expiry, captured subjects
 and a `Program`. `CreateDelayedTrigger.event` is either `DelayedEvent::Dies`
 (an exact-object death watcher on the captured appearance) or
 `DelayedEvent::Whenever(TriggerCondition)` (reusing `TriggerCondition` for
-step, cast, death, and mana-tap triggers). `DelayedFrequency::Once` consumes its watcher on the first match,
+step, cast, attack, death, mana-tap, control-change, and damage triggers). `DelayedFrequency::Once` consumes its watcher on the first match,
 even if the occurrence is countered or later does nothing. `EachMatch` keeps
 waiting until `DelayedExpiry::ThisTurn` removes the watcher at cleanup, or
 `Never` supplies no stated expiry. Exact-object death watchers retire when the
@@ -464,7 +464,8 @@ watched appearance leaves, regardless of frequency. Expiry removes waiting
 watchers, never queued or stacked occurrences.
 `CreateDelayedTrigger.remember` resolves an ordinary `ObjectSelector` when the
 ability is created. Its exact appearances travel through placement, stack and
-suspended resolution; `ObjectSelector::Remembered` never follows a departed
+suspended resolution; `TriggerSubject::Remembered` matches only those exact
+captured appearances and `ObjectSelector::Remembered` never follows a departed
 object into a new appearance. Event context (such as the spell just cast) stays
 separate. End-step timing can wait for either player's step or the controller's,
 independently of what was captured. Viewer-safe relations and text expose
