@@ -793,3 +793,35 @@ fn bring_to_light_spell_loses_its_only_target() {
     line.resolve();
     line.finish(ZoneType::Graveyard);
 }
+
+/// Whenever Ulamog attacks, defending player exiles two permanents they control and keeps the
+/// third.
+#[test]
+fn ulamog_the_ceaseless_hunger_attack_exiles_two_of_three_permanents() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{attack_with, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
+    const ULAMOG: &str = "Ulamog, the Ceaseless Hunger";
+    let mut s = five_color_setup(&[ULAMOG]);
+    let ulamog = s.force_permanent_on_battlefield(0, ULAMOG);
+    clear_summoning_sickness(&mut s, ulamog);
+    let lands: Vec<_> = ["Plains", "Island", "Swamp"]
+        .into_iter()
+        .map(|name| {
+            let id = s.force_permanent_on_battlefield(1, name);
+            card_of(&s, id)
+        })
+        .collect();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ulamog);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    for &land in &lands[..2] {
+        select_card(&mut s, land);
+    }
+    settle(&mut s);
+    let exiled = lands.iter().filter(|&&id| zone_of(&s, id) == Some(ZoneType::Exile)).count();
+    assert_eq!(exiled, 2);
+}

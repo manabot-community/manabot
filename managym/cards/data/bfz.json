@@ -251,6 +251,56 @@
     "text_box": "{1}{B}, Sacrifice a creature: You gain 1 life and draw a card."
   },
   {
+    "key": "bfz.ulamog_the_ceaseless_hunger",
+    "scryfall_id": "1192f7a9-102e-4b3a-b154-18c8eb332217",
+    "name": "Ulamog, the Ceaseless Hunger",
+    "mana_cost": "{10}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi"],
+    "power": 10,
+    "toughness": 10,
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 2, "max": 2},
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                  },
+                  "min": 2,
+                  "max": 2,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When you cast this spell, exile two target permanents.\nIndestructible\nWhenever Ulamog attacks, defending player exiles two permanents they control."
+  },
+  {
     "key": "bfz.void_winnower",
     "scryfall_id": "8cbedb0a-34ca-4d42-bb43-cbea0f3c6d02",
     "name": "Void Winnower",
