@@ -780,19 +780,22 @@ impl Game {
         source: ObjectId,
         event: &GameEvent,
     ) -> Option<&crate::state::permanent::SpellEntry> {
-        let enters = |event: &GameEvent| {
-            matches!(event, GameEvent::CardMoved {
-            object_id, to: ZoneType::Battlefield, ..
-        } if *object_id == source)
-        };
-        let entered = match event {
-            GameEvent::Simultaneous { events } => events.iter().any(enters),
-            _ => enters(event),
-        };
-        if entered {
+        if Self::is_entry_event(source, event) {
             self.state.spell_entry(source)
         } else {
             None
+        }
+    }
+
+    fn is_entry_event(source: ObjectId, event: &GameEvent) -> bool {
+        let enters = |event: &GameEvent| {
+            matches!(event, GameEvent::CardMoved {
+                object_id, to: ZoneType::Battlefield, ..
+            } if *object_id == source)
+        };
+        match event {
+            GameEvent::Simultaneous { events } => events.iter().any(enters),
+            _ => enters(event),
         }
     }
 
@@ -2048,14 +2051,15 @@ impl Game {
             // CR 702.29: cycling {X}'s trigger knows the X it was paid with.
             if let GameEvent::CardCycled { x, .. } = event {
                 trigger.x = i32::from(*x);
-            } else if let Some(spell) = self.entering_spell(source_object, event) {
-                trigger.x = i32::from(spell.x);
-                trigger.spent = spell.payment.clone().unwrap_or_default();
             }
             // CR 400.7d, 702.190: other triggers also remember the spell's
             // announced costs. CR 707.10: a copy retains the cast choice.
             if let Some(spell) = self.state.spell_entry(source_object) {
                 trigger.announced_costs = spell.announced_costs.clone();
+                if Self::is_entry_event(source_object, event) {
+                    trigger.x = i32::from(spell.x);
+                    trigger.spent = spell.payment.clone().unwrap_or_default();
+                }
                 if let Some(keyword) = spell.cast_keyword {
                     trigger.spent.cast_with(keyword);
                 }
