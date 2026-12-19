@@ -122,14 +122,28 @@ fn high_tide_funds_a_cast_two_islands_could_not_pay() {
 /// Two resolved High Tides each add `{U}`, so one Island tap makes `{U}{U}{U}`.
 #[test]
 fn two_high_tides_stack_on_each_island_tap() {
-    let mut s = five_color_unfunded_setup(&["High Tide"]);
+    use crate::support::play::{activate, choose_mode};
+
+    let mut s = five_color_unfunded_setup(&["High Tide", "Gray Ogre", "Prophetic Prism"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
     s.game_mut().mana_floats[0] = ManaFloats::All;
-    resolve_high_tide(&mut s);
-    resolve_high_tide(&mut s);
     let island = s.force_permanent_on_battlefield(0, "Island");
-    s.game_mut().scenario_refresh_priority().unwrap();
+    let prism = s.force_permanent_on_battlefield(0, "Prophetic Prism");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    resolve_high_tide(&mut s);
+    assert!(!castable(&mut s, ogre));
+    resolve_high_tide(&mut s);
+    assert!(castable(&mut s, ogre));
     tap_for_mana(&mut s, island);
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UUU"));
+    activate(&mut s, prism, 0);
+    choose_mode(&mut s, 3);
+    pay_rest(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UUR"));
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
 }
 
 /// High Tide watches the Island subtype, not the color: a nonbasic land that

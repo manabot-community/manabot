@@ -5174,7 +5174,35 @@ impl Game {
                 .mana_trigger_sources
                 .iter()
                 .any(|sources| !sources.is_empty());
-        let triggers = LazyCell::new(|| self.mana_triggers(&board));
+        let triggers = LazyCell::new(|| {
+            let mut triggers = self.mana_triggers(&board);
+            // Only planning can discard individual trigger origins. Combine before
+            // matching the same delayed predicate against every candidate tap.
+            if delayed {
+                triggers.dedup_by(|next, previous| {
+                    if previous.printed_index.is_some()
+                        || next.printed_index.is_some()
+                        || previous.controller != next.controller
+                        || previous.who != next.who
+                        || previous.only_for != next.only_for
+                        || previous.predicate != next.predicate
+                    {
+                        return false;
+                    }
+                    match (&mut previous.output, &next.output) {
+                        (
+                            Cow::Owned(TriggeredManaOutput::Fixed(total)),
+                            Cow::Owned(TriggeredManaOutput::Fixed(extra)),
+                        ) => {
+                            total.add(extra);
+                            true
+                        }
+                        _ => false,
+                    }
+                });
+            }
+            triggers
+        });
         let multipliers = board
             .arithmetic
             .mana_multipliers
