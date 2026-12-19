@@ -849,6 +849,8 @@ def stack_entries(
             "chosen_mode": entry.chosen_mode,
             "targets": stack_target_subjects(entry, by_id),
             "x": int(entry.x) or None,
+            "kicked": bool(entry.kicked and entry.additional_cost_count),
+            "additional_cost_count": entry.additional_cost_count or None,
             "phyrexian_paid_with_life": entry.phyrexian_paid_with_life or None,
             "spliced_cards": entry.spliced_cards,
             "sneak_defender": by_id.get(entry.sneak_defender)

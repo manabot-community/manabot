@@ -11794,3 +11794,120 @@ fn chthonian_nightmare_projects_choices_only_to_the_activator() {
         assert_eq!(game.state.players[0].counters.get(CounterKind::Energy), 1);
     }
 }
+
+#[test]
+fn additional_count_prices_follow_x_and_replay_from_cold() {
+    use crate::{
+        agent::env::Env,
+        state::{ability::PaymentCost, card::AdditionalCost, mana::ManaCost},
+    };
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let spell = hand_card(&mut game, player, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("{X}{R}"));
+    game.state[spell].additional_costs = vec![AdditionalCost::Multikicker(PaymentCost::Mana(
+        ManaCost::parse("{2}"),
+    ))];
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("5R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell {object, ..} if *object == spell),
+    );
+    assert!(game.announces_x());
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
+    assert!(!game.announces_x());
+    check_views(&game, |input| {
+        if input.viewer == player {
+            assert_eq!(
+                offers(input).map(offer_mana_value).collect::<Vec<_>>(),
+                [Some(2), Some(4), Some(6)]
+            );
+        }
+    });
+    let mut env = Env::new(161, false, false);
+    env.game = Some(game.clone());
+    let mut cold = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    replay_choice(&mut game, cold.fixture_game_mut(), |a| {
+        matches!(a, Action::ChooseMode { mode: 2, .. })
+    });
+    if game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. }))
+    {
+        step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    }
+    check_views(&game, |input| {
+        let json = Observation::for_player(&game, input.viewer).to_json();
+        let view: Observation = serde_json::from_str(&json).unwrap();
+        let item = &view.stack_objects[0];
+        assert_eq!(item.x, 1);
+        assert!(item.kicked);
+        assert_eq!(item.additional_cost_count, 2);
+        let paid = program(&(crate::state::ability::EffectValue::TimesKicked, 2u8)).unwrap();
+        assert!(input.nodes.iter().any(|node| node.programs.contains(&paid)));
+    });
+}
+
+#[test]
+fn additional_count_legacy_replicate_replays_from_cold() {
+    use crate::agent::env::Env;
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Shattering Spree", "Sol Ring"]);
+    let artifact = hand_card(&mut game, player, "Sol Ring");
+    game.move_object(artifact, ZoneType::Battlefield);
+    let spell = hand_card(&mut game, player, "Shattering Spree");
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("RRR"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell {object, ..} if *object == spell),
+    );
+    assert!(game.announces_x());
+    let mut env = Env::new(161, false, false);
+    env.game = Some(game.clone());
+    let mut cold = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    replay_choice(&mut game, cold.fixture_game_mut(), |a| {
+        matches!(a, Action::ChooseMode { mode: 2, .. })
+    });
+}
+
+#[test]
+fn additional_count_squad_is_public_on_spell_and_trigger() {
+    let player = PlayerId(0);
+    let name = "Securitron Squadron";
+    let mut game = priority_fixture(&[name]);
+    hand_card(&mut game, player, name);
+    *game.state.mana_pool_mut(player) = Mana::parse("7W").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 2, .. })
+    });
+    let paid = program(&(crate::state::ability::EffectValue::TimesSquadPaid, 2u8)).unwrap();
+    for trigger in [false, true] {
+        if trigger {
+            for _ in 0..2 {
+                step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+            }
+        }
+        check_views(&game, |input| {
+            let view = Observation::for_player(&game, input.viewer);
+            assert_eq!(view.stack_objects.len(), 1);
+            let item = &view.stack_objects[0];
+            assert_eq!(item.source_permanent_id.is_some(), trigger);
+            assert_eq!(item.additional_cost_count, 2);
+            assert!(!item.kicked);
+            assert!(input.nodes.iter().any(|node| node.programs.contains(&paid)));
+        });
+    }
+}

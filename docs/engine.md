@@ -3756,33 +3756,32 @@ still legal even though one would cover the generic cost.
 - **Additional costs (`additional_costs: Vec<AdditionalCost>`, CR 118.8).**
   Additive costs that apply on top of either the mana cost or a chosen
   alternative (CR 118.9d): mandatory `Pay(PaymentCost)`, optional
-  `Kicker(PaymentCost)`, `Entwine(PaymentCost)`, `Optional(PaymentCost)`
-  (teamwork, optional waterbend), `Bargain`, `Gift(GiftKind)`,
-  `Offspring(PaymentCost)`, `Buyback(PaymentCost)`,
-  `FlashSurcharge(PaymentCost)`, `Replicate(ManaCost)`, and
-  `AnyNumber(PaymentCost)`. `AnnouncedCosts` records which printed slots the caster
+  `Kicker(PaymentCost)`, `Multikicker(PaymentCost)`, `Entwine(PaymentCost)`,
+  `Optional(PaymentCost)` (teamwork, optional waterbend), `Bargain`,
+  `Gift(GiftKind)`, `Offspring(PaymentCost)`, `Squad(PaymentCost)`,
+  `Buyback(PaymentCost)`,
+  `FlashSurcharge(PaymentCost)`, `Replicate(ManaCost)`, and `AnyNumber(PaymentCost)`. `AnnouncedCosts` records which printed slots the caster
   chose and how many times. `PaymentReceipt` records what they spent. For
   example, a Gift promise costs nothing (CR 702.174b), and paying Bargain
-  alone never promises a Gift. Replicate counts are independent of X
-  (CR 702.56a). `AnyNumber(PaymentCost)` models an optional additional cost
-  paid any number of times (CR 118.8, 601.2b, 601.2h); it does not mark the
-  spell kicked and carries no built-in discount — pair it with the spell's own
-  `StaticAbility::CostModification` (`"subject": "This"`) reading
-  `EffectValue::TimesAdditionalCostPaid` (which counts only the spell's
-  `AnyNumber` payments, distinct from `EffectValue::TimesKicked`). After
-  `AnnounceX`, cost choices, and splice (and before modes, targets, and
-  payment), the caster announces a legal count independently of X, folding
-  singleton counts (such as zero eligible cards in hand or a forced maximum).
-  One `AnyNumber` cost with a `PaymentCost::ExileFromHand` payload is supported
-  per face. Card JSON `Condition::Kicked` and wire `kicked` fields group
-  Kicker, Entwine, Optional, Bargain and Gift together (excluding Offspring and Buyback). Paying Entwine
+  alone never promises a Gift. Replicate, Multikicker, and Squad counts are
+  each independent of X (CR 702.33c, 702.56a, 702.157a).
+  `AnyNumber(PaymentCost)` supports one `ExileFromHand` cost per face.
+  It can reduce the spell price through a `StaticAbility::CostModification`
+  on the spell reading `EffectValue::TimesAdditionalCostPaid`. Its count is
+  announced after splice, with singleton counts folded directly. Card JSON
+  `Condition::Kicked` and wire `kicked` fields group Kicker, Multikicker,
+  Entwine, Optional, Bargain and Gift together; Offspring, Squad, Buyback, and AnyNumber never mark
+  the spell kicked. Offspring and Squad use `Condition::OffspringPaid`,
+  `Condition::SquadPaid`, and `EffectValue::TimesSquadPaid`. Paying Entwine
   selects every mode in printed order (CR 702.42a). Separate printed kicker
-  costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
+  costs can each be paid once (CR 702.33a, 702.33b), and Multikicker may be
+  paid any number of times (CR 702.33c). `EffectValue::TimesKicked` counts
   those payments from the spell's announcement, including when a copy of that
   spell becomes a permanent (CR 707.10).
   If a chosen optional additional cost introduces X, announce it after
   cost choices and before splice. Printed X, mandatory X, text-swap X
-  (such as Cleave), and Replicate still prompt before cost choices. Set `x_min` on a face with an X cost to require
+  (such as Cleave), and Replicate still prompt before cost choices. Multikicker and Squad announce their count
+  after cost choices and splice via `PendingChoice::AnnounceAdditionalCount`. Set `x_min` on a face with an X cost to require
   a minimum announcement (default zero, incompatible with Replicate). When a
   spell's target clause bounds mana value by `X` (`max_mana_value: "X"` or
   `exact_mana_value: "X"`), castability probes nonzero `X` up to what mana plus
@@ -3914,6 +3913,37 @@ your graveyard, and `{5}{W}{B}{R}{R}` available.
    Vengeance (`bok.goryos_vengeance`) both guard haste and their exact-object
    delayed sacrifice/exile triggers with `If(Moved)` so declining Breach or
    preventing the move leaves no phantom trigger.
+
+#### Repeatable additional costs
+
+A face can have one counted slot in `additional_costs`. The caster announces
+its count after splice and before modes, targets, and payment (CR 601.2b).
+`AnnounceAdditionalCount` offers legal counts in order, independently of X.
+A single legal count is automatic. Replicate keeps its `AnnounceX` prompt.
+
+- [Everflowing Chalice](../managym/cards/data/wwk.json) uses
+  `{"Multikicker": {"Mana": "{2}"}}` (CR 702.33c). With four mana, the caster
+  can decline, kick once, or kick twice. Paying twice records two Kicker
+  payments, sets `Kicked`, and gives the artifact two charge counters via
+  `TimesKicked`. Its mana value stays zero and it taps for `{C}{C}`.
+- [Securitron Squadron](../managym/cards/data/pip.json) uses
+  `{"Squad": {"Mana": "{3}"}}` (CR 702.157a). Paying twice costs `{7}{W}`
+  including the spell. Its enters trigger checks `SquadPaid` and uses
+  `TimesSquadPaid` for the `CreateTokenCopy` count. Both tokens enter together.
+  All three Squadrons trigger for each token, giving each three +1/+1 counters.
+
+`AnnouncedCosts::printed_payments` includes each payment even on a free cast.
+Apply increases and reductions once to the total (CR 118.9d, 601.2f).
+Multikicker and Squad add to the price, so the engine doubles the count
+then bisects to find the last payable count. For `AnyNumber`, eligible hand
+cards bound the search and each exile can lower the price.
+
+Zero payments leave no receipt. A spell copy keeps the original count, as
+do the resolving permanent and its enters triggers. Token copies created by
+Squad and permanents returning after a flicker have no cast receipt
+(CR 400.7, 707.10). Both seats see nonzero Multikicker and Squad counts on
+stack objects through `StackObjectData.additional_cost_count`.
+Text and Academy label the count as kicks when `kicked` is true and Squad otherwise.
 
 #### Buyback
 
@@ -5825,7 +5855,13 @@ program (main effects followed by each spliced card's effects with independent
 target clauses) in both `card_frames` layouts, hides uncommitted splice picks
 from the opponent until simultaneous reveal, and exposes spliced card names in
 resolution order on `StackObject.spliced_cards` (omitted when empty;
-`description` stays absent on spells). For [Compleated](#compleated) spells, both seats
+`description` stays absent on spells). For spells with
+`Multikicker` or `Squad` and triggers carrying
+their `announced_costs`, both seats see nonzero announced counts in
+`StackObjectData.additional_cost_count` (omitted when zero, leaving single
+Kicker, Offspring, Replicate, and ordinary stack objects unchanged), text
+observations, Academy stack rows, and sparse policy facts (`TimesKicked` when
+`> 1`, `TimesSquadPaid` when `> 0`). For [Compleated](#compleated) spells, both seats
 see nonzero `phyrexian_paid_with_life` counts in policy facts, text observations
 and Academy. Stack objects carry source power when their instructions
 read it, including last known power after a sacrifice. Activated abilities
@@ -6299,8 +6335,8 @@ from that selection. Alternative-cost prompts (printed or granted web-slinging,
 sneak, evoke, or conditional alternatives) use `alternative_costs`
 (`AskTerm::AlternativeCosts`), while additional-cost prompts use
 `additional_costs` (`AskTerm::AdditionalCosts`); both preserve the
-`"additional_cost"` wire stage. An `AnyNumber` count prompt uses the same
-`AskTerm::AdditionalCosts` stage, showing the `AnyNumber` cost in the question
+`"additional_cost"` wire stage. A repeatable cost count prompt uses the same
+`AskTerm::AdditionalCosts` stage, showing the authored cost in the question
 and each legal count beside its post-discount mana price, while multi-card
 hand-exile payment (`AskTerm::ExileFromHand`) reports the remaining count
 whenever more than one card is still owed. On granted Casualty and Conspire prompts — and

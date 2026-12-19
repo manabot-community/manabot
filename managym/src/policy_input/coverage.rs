@@ -460,6 +460,7 @@ coverage!(STACK_OBJECT, StackObjectData {
     granted_keywords => Term(TextTerm::EffectiveCharacteristics),
     kicked => Column("kicked"),
     cast_with => Term(TextTerm::CastWith),
+    additional_cost_count => Program,
     phyrexian_paid_with_life => Term(TextTerm::PhyrexianPaidWithLife),
     spliced_cards => Program,
     sneak_defender => Edge(EdgeKind::Attacks),

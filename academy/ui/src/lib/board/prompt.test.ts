@@ -115,6 +115,7 @@ describe('promptLine', () => {
       decision_context: { ...pay.projection.decision_context!, stage, source: { ...pay.projection.decision_context!.source!, label: 'Appeal to Eirdu' } } } });
     const line = (frame: ExperienceFrame): string => promptLine(frame, boardView(frame, PLAYERS));
     expect(line(modal('payment'))).toBe('Choose what the tap pays for Appeal to Eirdu');
+    expect(line(modal('additional_cost'))).toBe('Choose what to pay for Appeal to Eirdu');
     expect(line(modal('mode'))).toBe('Choose a mode for Appeal to Eirdu');
     expect(line(modal('optional_effect'))).toBe('Take the optional effect, or decline (Appeal to Eirdu)');
     expect(line(modal('each_player_may'))).toBe('Take the optional effect, or decline (Appeal to Eirdu)');

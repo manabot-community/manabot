@@ -8,6 +8,7 @@ use crate::flow::{
     game::{CastChoiceStep, CastChoices},
     payment::CostComponent,
 };
+use crate::state::card::AdditionalCost;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -210,7 +211,16 @@ impl Game {
                     ));
                 };
                 if !cast.count_announced
-                    && cast.spell(&self.state[*object]).any_number_cost().is_some()
+                    && cast
+                        .spell(&self.state[*object])
+                        .counted_additional_cost()
+                        .is_some_and(|(slot, cost)| {
+                            matches!(cost, AdditionalCost::AnyNumber(_))
+                                || self
+                                    .additional_count_options(player, *object, &cast, slot)
+                                    .len()
+                                    > 1
+                        })
                 {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }

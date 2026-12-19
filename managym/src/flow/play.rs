@@ -1968,25 +1968,17 @@ impl Game {
         choice
     }
 
-    fn additional_count_limit(
+    fn hand_exile_limit(
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: &CastChoices,
-        slot: usize,
+        cost: &PaymentCost,
     ) -> Option<u8> {
-        let AdditionalCost::AnyNumber(PaymentCost::ExileFromHand(predicate)) =
-            cast.spell(&self.state[object]).additional_costs.get(slot)?
-        else {
+        let PaymentCost::ExileFromHand(predicate) = cost else {
             return None;
         };
-        Some(
-            u8::try_from(
-                self.hand_exile_objects(player, Some(object), predicate)
-                    .len(),
-            )
-            .unwrap_or(u8::MAX),
-        )
+        let cards = self.hand_exile_objects(player, Some(object), predicate);
+        Some(u8::try_from(cards.len()).unwrap_or(u8::MAX))
     }
 
     pub(super) fn additional_count_options(
@@ -1996,26 +1988,54 @@ impl Game {
         cast: &CastChoices,
         slot: usize,
     ) -> Vec<u8> {
-        let Some(max) = self.additional_count_limit(player, object, cast, slot) else {
-            return vec![];
-        };
-        let payable = |&n: &u8| {
-            self.can_pay_cast(
-                player,
-                object,
-                &self.with_additional_count(object, cast, slot, n),
-            )
-        };
-        let mut counts: Vec<_> = (0..=max).collect();
-        // A hand exile only reduces generic mana and consumes no mana sources.
-        // A second cost can compete for cards, breaking monotonicity.
-        if cast.alternative.is_some() || cast.spell(&self.state[object]).additional_costs.len() > 1
-        {
-            return counts.into_iter().filter(payable).collect();
+        let spell = cast.spell(&self.state[object]);
+        let choice = |n| self.with_additional_count(object, cast, slot, n);
+        match spell.additional_costs.get(slot) {
+            Some(AdditionalCost::Multikicker(_) | AdditionalCost::Squad(_)) => {}
+            Some(AdditionalCost::AnyNumber(cost)) => {
+                let Some(max) = self.hand_exile_limit(player, object, cost) else {
+                    return vec![];
+                };
+                let payable = |&n: &u8| self.can_pay_cast(player, object, &choice(n));
+                // A hand exile only reduces generic mana and consumes no mana sources.
+                // A second cost can compete for cards, breaking monotonicity.
+                if cast.alternative.is_some() || spell.additional_costs.len() > 1 {
+                    return (0..=max).filter(payable).collect();
+                }
+                let mut counts: Vec<_> = (0..=max).collect();
+                let first = counts.partition_point(|n| !payable(n));
+                counts.drain(..first);
+                return counts;
+            }
+            _ => return vec![],
         }
-        let first = counts.partition_point(|n| !payable(n));
-        counts.drain(..first);
-        counts
+        let payable = |n| {
+            self.payable_cast_branch(player, object, &choice(n))
+                .is_some()
+        };
+        if !payable(0) {
+            return vec![];
+        }
+        // Each payment adds to the same total. Bracket the last payable
+        // count before bisecting so small mana pools need only a few probes.
+        let mut low = 0;
+        let mut high = 1u8;
+        while payable(high) {
+            low = high;
+            if high == u8::MAX {
+                break;
+            }
+            high = high.saturating_mul(2);
+        }
+        while high - low > 1 {
+            let mid = low.midpoint(high);
+            if payable(mid) {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        (0..=low).collect()
     }
 
     pub(super) fn announce_additional_count_action(
@@ -2055,8 +2075,8 @@ impl Game {
     ) -> Option<ManaCost> {
         if !cast.count_announced {
             let spell = cast.spell(&self.state[object]);
-            if let Some((slot, _)) = spell.any_number_cost() {
-                let max = self.additional_count_limit(player, object, cast, slot)?;
+            if let Some((slot, AdditionalCost::AnyNumber(cost))) = spell.counted_additional_cost() {
+                let max = self.hand_exile_limit(player, object, cost)?;
                 let min = if cast.alternative.is_some() || spell.additional_costs.len() > 1 {
                     0
                 } else {
@@ -2971,7 +2991,11 @@ impl Game {
         }
         let cast =
             self.fixed_cast_cost_choices(player, object, cast, CastChoiceStep::Alternative(0))?;
-        if (!cast.count_announced && cast.spell(&self.state[object]).any_number_cost().is_some())
+        if (!cast.count_announced
+            && cast
+                .spell(&self.state[object])
+                .counted_additional_cost()
+                .is_some())
             || self.spell_priced_by_targets(object, &cast)
             || self.cast_harmonizes(object, &cast)
             || self.cast_emerge_from(object, &cast).is_some()
@@ -3833,7 +3857,7 @@ impl Game {
         mut cast: CastChoices,
     ) -> Result<(), AgentError> {
         if !cast.count_announced {
-            if let Some((slot, _)) = cast.spell(&self.state[object]).any_number_cost() {
+            if let Some((slot, _)) = cast.spell(&self.state[object]).counted_additional_cost() {
                 match self
                     .additional_count_options(player, object, &cast, slot)
                     .as_slice()
@@ -6085,6 +6109,8 @@ mod alternative_cost_tests {
             AdditionalCost::Gift(crate::state::card::GiftKind::Treasure),
             AdditionalCost::FlashSurcharge(PaymentCost::Mana(mana())),
             AdditionalCost::Replicate(mana()),
+            AdditionalCost::Multikicker(PaymentCost::Mana(mana())),
+            AdditionalCost::Squad(PaymentCost::Mana(mana())),
             AdditionalCost::Entwine(PaymentCost::Mana(mana())),
             AdditionalCost::Buyback(PaymentCost::Mana(mana())),
         ]
