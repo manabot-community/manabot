@@ -1,3 +1,5 @@
+use managym::state::card::NameFilter;
+
 #[test]
 fn printed_creature_bishops_soldier() {
     use managym::state::card::Keyword;
@@ -143,15 +145,15 @@ fn entry_choice_sorcerous_spyglass() {
 
 #[test]
 fn spyglass_naming_excludes_token_only_names_and_stops_equip_not_entry() {
-    check_cutlass_entry("Sorcerous Spyglass");
+    check_cutlass_entry("Sorcerous Spyglass", NameFilter::Any);
 }
 
 #[test]
 fn phyrexian_revoker_stops_equip_but_allows_casting_and_the_entry_trigger() {
-    check_cutlass_entry("Phyrexian Revoker");
+    check_cutlass_entry("Phyrexian Revoker", NameFilter::Nonland);
 }
 
-fn check_cutlass_entry(source: &str) {
+fn check_cutlass_entry(source: &str, filter: NameFilter) {
     use crate::support::{
         game::five_color_setup,
         inspect::{card_of, permanent_named},
@@ -180,14 +182,10 @@ fn check_cutlass_entry(source: &str) {
     else {
         panic!("{source} must offer a card name");
     };
-    assert_eq!(
-        scope.filter,
-        if source == "Phyrexian Revoker" {
-            managym::state::card::NameFilter::Nonland
-        } else {
-            managym::state::card::NameFilter::Any
-        }
-    );
+    assert_eq!(scope.filter, filter);
+    if filter == NameFilter::Any {
+        assert_eq!(*scope, names.root());
+    }
     assert!(!names.iter().any(|entry| entry.name == token_name));
     choose_entry_value(&mut s, "Pirate's Cutlass");
     cast(&mut s, "Pirate's Cutlass");

@@ -2970,70 +2970,22 @@ For “as long as,” negate the condition. Gutter Skulker's exception is
 takes a positive condition. Proft counts seven graveyard cards, excluding
 itself with `Except::This` when cast from the graveyard. [Gutter Skulker](../managym/cards/data/vow.json) · [Tiger-Dillo](../managym/cards/data/tla.json) · [Proft](../managym/cards/data/fra.json)
 
-`StaticRestriction.any_zone` separates zone reach (CR 109.2 vs CR 113.6) from
-whether mana abilities are exempted (`CantActivateAbilities` vs
-`CantActivateNonmanaAbilities`, CR 605.1a):
+Activation restrictions match battlefield permanents by default (CR 109.2).
+For sources in every zone, set `any_zone` to `true` on a `Matching` scope
+with `Whose::ANY` and `another: false` (CR 113.6). The restriction kind
+determines whether mana abilities are exempt (CR 605.1a).
 
-```jsonc
-// Phyrexian Revoker: stops all activated abilities (including mana) of named sources in any zone.
-{
-  "static": "Restriction",
-  "scope": {"Matching": {"predicate": {"source_relation": "ChosenName"}}},
-  "kind": "CantActivateAbilities",
-  "any_zone": true
-}
+| Card | Kind | `any_zone` | Affected sources |
+| --- | --- | --- | --- |
+| [Phyrexian Revoker](../managym/cards/data/mbs.json) | `CantActivateAbilities` | true | Sources with the chosen name |
+| [Sorcerous Spyglass](../managym/cards/data/xln.json) | `CantActivateNonmanaAbilities` | true | Sources with the chosen name |
+| [Clarion Conqueror](../managym/cards/data/tdm.json) | `CantActivateAbilities` | false | Artifacts, creatures and planeswalkers on the battlefield |
 
-// Sorcerous Spyglass: stops nonmana activated abilities of named sources in any zone.
-{
-  "static": "Restriction",
-  "scope": {"Matching": {"predicate": {"source_relation": "ChosenName"}}},
-  "kind": "CantActivateNonmanaAbilities",
-  "any_zone": true
-}
-
-// Clarion Conqueror: battlefield permanents only (default any_zone: false omitted).
-{
-  "static": "Restriction",
-  "scope": {
-    "Matching": {"predicate": {"card_types_any": ["Artifact", "Creature", "Planeswalker"]}}
-  },
-  "kind": "CantActivateAbilities"
-}
-```
-
-With `any_zone: false` (default, omitted in JSON), the restriction applies only
-to battlefield permanents: Clarion Conqueror stops mana and nonmana activated
-abilities of artifacts, creatures, and planeswalkers on the battlefield while
-leaving cycling in hand and graveyard activations legal, and a battlefield-only
-`CantActivateNonmanaAbilities` rule likewise leaves off-battlefield activations
-open. With `any_zone: true`, the restriction matches both battlefield permanents
-(by current layered characteristics — so a copy of a named card is locked out
-while a face-down permanent is not) and off-battlefield objects in hand,
-graveyard, or exile (by current object characteristics):
-
-- `CantActivateAbilities` + `any_zone: true` (Phyrexian Revoker) blocks both
-  mana and nonmana activated abilities on the battlefield (priority offers,
-  payment-time mana search, `producible_mana`, and direct execution, while
-  leaving non-activation costs such as convoke or sacrifice available) as well
-  as off-battlefield cycling, graveyard activations, and off-battlefield mana
-  abilities. Casting the named card as a spell and triggered abilities remain
-  legal (CR 602.5). If a `ChosenName` source enters without making its entry
-  choice, it matches nothing.
-- `CantActivateNonmanaAbilities` + `any_zone: true` (Sorcerous Spyglass,
-  Disruptor Flute, Petrified Hamlet) stops nonmana activated abilities across
-  zones while still allowing mana abilities (CR 605.1a).
-
-Catalog validation accepts `any_zone: true` only with `CantActivateAbilities`
-or `CantActivateNonmanaAbilities` and an unfiltered `StaticScope::Matching`
-(`whose` omitted / `Whose::ANY`, `another: false`); other combinations are
-rejected. Ability descriptions render `"source"` instead of `"permanent"` when
-`any_zone: true` on `StaticScope::Matching`, mirroring
-`CostSubject::Activated { any_zone: true }`.
-[Phyrexian Revoker](../managym/cards/data/mbs.json) ·
-[Sorcerous Spyglass](../managym/cards/data/xln.json) ·
-[Disruptor Flute](../managym/cards/data/mh3.json) ·
-[Petrified Hamlet](../managym/cards/data/sos.json) ·
-[Clarion Conqueror](../managym/cards/data/tdm.json)
+`ChosenName` checks the current layered name on the battlefield and the
+object's current name elsewhere. A copy can match. A face-down permanent
+or an unset choice never matches. The restriction applies to activation
+offers, execution and mana payments. Casting, triggered abilities and
+non-activation costs such as convoke remain legal (CR 602.5).
 
 Evaluate `PlayerHas.condition` from the source controller's perspective.
 The `who` field selects the affected players. Yuriko uses `DuringCombat` with `AnyPlayer`.
