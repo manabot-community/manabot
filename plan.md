@@ -123,11 +123,7 @@ uv run --no-sync python scripts/judge_qa_census.py check
 All native commands in every pass use the mini-heart lock prefix:
 `LOCK="/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1"` and `perl -e 'alarm 290; exec @ARGV' --` around test execution.
 
-### Pass 1 — Buyback rule & stack/projection plumbing (highest-risk shared mechanic first)
-- Add `AdditionalCost::Buyback(PaymentCost)` in `managym/state/src/card.rs`, `AnnouncedPrintedCost::Buyback` + `was_buyback_paid()` in `managym/state/src/stack_object.rs`, and `CandidateEffect::BuybackHand` in `managym/src/flow/proposed_event.rs`.
-- Wire labels/prompts/notes (`flow/action.rs`, `decision_context.rs`, `effect_execution/execution_note.rs`) and projections (`observation.rs`, `observation_json.rs`, `experience.rs`, `policy_input/{mod.rs,coverage.rs}`, `record_vocabulary.rs`, `python/bindings.rs`, `__init__.pyi`, `experience.py`, `experience_projection.py`, `manabot/semantic/text_observation.py`, `academy/ui/src/lib/{types.ts,view.ts,view.test.ts}`).
-- Update `cards/tests/cards/observability.rs` and `flow/play.rs` unit tests.
-- **Verify (under locks, `--no-run` then bounded `perl alarm 290`)**: compile `managym` (including `--features python`) and run focused `managym` lib tests covering `play`, `proposed_event`, `policy_input`, `record_vocabulary`, `match_state_hash`, and `observability`.
+Pass 1 done in 56e152137. Buyback and public projections passed six focused managym-engine lib tests, Python feature check, Ruff and 22 Academy tests. Run engine unit tests with -p managym-engine --lib.
 
 ### Pass 2 — `ObjectSelector::GraveyardTopMatching`, `HistoryReads::GRAVEYARD_ORDER`, and CR 404.3 `Decision::OrderGraveyard`
 - Add `ObjectSelector::GraveyardTopMatching { owner, predicate }` in `managym/state/src/ability.rs`, resolve in `flow/resolution.rs`, describe in `ability_description.rs`, register in `record_vocabulary.rs` and `observability.rs`.
@@ -138,6 +134,7 @@ All native commands in every pass use the mini-heart lock prefix:
 - **Measure the closed-decklist cost before Pass 3** (question 5): with `DecklistDisclosure::Closed` and no graveyard-order card in either deck, (a) count `OrderGraveyard` prompts over a bounded seeded heuristic run of a creature deck pair, (b) replay one recorded closed-decklist game from `main` and report whether it diverges, (c) diff `PolicyInput` for one closed position with a two-card graveyard. Write the three numbers to `.lf/scratch/closed-cost.md`. If (b) diverges, stop and leave the Task for a person — a recorded-replay break on the `0.4.x` line is not this Task's call.
 
 ### Pass 3 — Author Corpse Dance & Shallow Grave, directed card/interaction tests, printings, rulings & QA
+- Add AdditionalCost::Buyback to cost_witnesses() in managym/cards/tests/cards/observability.rs alongside the card and test named corpse_dance_buyback_returns_the_resolving_spell. Run both static/cost observability gates.
 - Author `tmp.corpse_dance` in `managym/cards/data/tmp.json` and `mir.shallow_grave` in `managym/cards/data/mir.json`; format via `MANAGYM_CARDS_FORMAT=write cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog` (under locks).
 - Add comprehensive directed Rust tests in `managym/cards/tests/cards/tmp.rs` and `managym/cards/tests/cards/mir.rs`:
   - **Buyback**: paid resolves to hand (Auto & Manual payment), declined/insufficient mana goes to graveyard, countered with Buyback goes to graveyard, fizzled with Buyback goes to graveyard, Fork copy with Buyback ceases to exist at SBA (CR 707.10, 704.5e; `lea.fork` ruling), free cast + paid Buyback returns to hand (CR 118.9d), Rest in Peace / Yawgmoth's Will competing replacement choice (CR 616.1), Snapcaster/Flashback + paid Buyback exiles regardless of order (CR 702.34a), snapshot/replay & projection distinctness (`buyback == true`, `kicked == false`, distinct `state_digest`, `PolicyInput` both `card_frames` settings).
