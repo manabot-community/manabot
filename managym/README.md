@@ -1350,9 +1350,9 @@ layers:
   in Blue uses `AlternativeCost::Sneak({3}{W}{W})` and checks
   `Condition::CastWithKeyword(PlayKeyword::Sneak)`.
 - **`additional_costs: Vec<AdditionalCost>` (CR 118.8)** — mandatory and
-  optional additive costs (`Pay`, `Kicker`, `Optional`, `FlashSurcharge`,
-  `Replicate`, `Bargain`, `Gift`) that still compose with any chosen
-  alternative (CR 118.9d).
+  optional additive costs (`Pay`, `Kicker`, `Multikicker`, `Entwine`,
+  `Optional`, `FlashSurcharge`, `Replicate`, `Bargain`, `Gift`, `Offspring`,
+  `Squad`) that still compose with any chosen alternative (CR 118.9d).
 - **`mana_assists: ManaPaymentAssists` (CR 601.2h)** — 1-byte bitset
   (`Convoke`, `Improvise`, `Delve`), plus `StaticAbility::SpellsHaveAssist`
   (scoped by predicate and optional `CastOrigin`, evaluated live at CR 601.2h).
@@ -1377,7 +1377,11 @@ the costs even when the announced value is zero. For indexed choices,
 `Game::cast_cost_prompt` resolves the current index once. Both the policy input
 and casting use `CastCostPrompt::answer` to get the updated choices and next
 step. Splice uses a separate `PendingChoice::Splice` to collect physical cards
-in resolution order before revealing them together.
+in resolution order before revealing them together. After Splice, if
+`PrintedCharacteristics::counted_additional_cost()` matches (`Multikicker` or
+`Squad`), the engine opens `PendingChoice::AnnounceAdditionalCount` (folding a
+singleton legal count silently and marking `CastChoices.count_announced`,
+omitted when `false`); `Replicate` stays on `PendingChoice::AnnounceX`.
 
 `AnnouncedCosts` records printed slots, kinds, counts, and spliced cards
 (`AnnouncedCost::Splice { card, revealed }`) separately from `PaymentReceipt`.
@@ -1405,8 +1409,12 @@ and applies `CostComponent::for_cast` to its `PaymentCost` before payment can
 move the card. Plain spells allocate nothing here. Costs without `AnyOf`
 use a single branch.
 Card JSON `Condition::Kicked` and observation `kicked` fields use
-`AnnouncedCosts::has_optional_additional_cost()` for Kicker, Entwine, Optional,
-Bargain and Gift. Keyword alternatives and marked `Pay` entries record
+`AnnouncedCosts::has_optional_additional_cost()` for Kicker, Multikicker,
+Entwine, Optional, Bargain and Gift; Offspring and Squad leave `kicked` false
+and read `Condition::OffspringPaid`, `Condition::SquadPaid`, and
+`EffectValue::TimesSquadPaid`. Stack spells and triggers carrying a nonzero
+`counted_additional_cost()` count expose `StackObjectData.additional_cost_count`
+(omitted when zero). Keyword alternatives and marked `Pay` entries record
 `cast_with` on the payment receipt without setting `kicked`. Stack copies and
 `SpellEntry.cast_keyword` preserve that choice for `Condition::CastWithKeyword`.
 Observation, Experience, both policy input layouts, text observations and
@@ -1414,7 +1422,7 @@ Academy read the same value. Catalog `public["cast_option"]` reads
 `PrintedCharacteristics::kicked_cost` strictly from optional additional costs
 (never alternative costs or flash surcharges). Optional waterbend labels as
 `"optional cost"`.
-[Spell costs](../docs/engine.md#spell-costs) · [Bestow and collect evidence](../docs/engine.md#bestow-and-collect-evidence) · [Splice](../docs/engine.md#splice) · [Casting rules](../docs/engine.md#zone-changes)
+[Spell costs](../docs/engine.md#spell-costs) · [Repeatable additional costs](../docs/engine.md#repeatable-additional-costs) · [Bestow and collect evidence](../docs/engine.md#bestow-and-collect-evidence) · [Splice](../docs/engine.md#splice) · [Casting rules](../docs/engine.md#zone-changes)
 
 Alternative costs (`AlternativeCost::Pay`, `Evoke`, `Bestow`, and keyword return constructors) and
 mandatory or optional additional costs (`AdditionalCost::Pay`, `Kicker`,

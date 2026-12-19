@@ -3696,21 +3696,28 @@ its trigger active — including on stack copies.
 - **Additional costs (`additional_costs: Vec<AdditionalCost>`, CR 118.8).**
   Additive costs that apply on top of either the mana cost or a chosen
   alternative (CR 118.9d): mandatory `Pay(PaymentCost)`, optional
-  `Kicker(PaymentCost)`, `Entwine(PaymentCost)`, `Optional(PaymentCost)`
-  (teamwork, optional waterbend), `Bargain`, `Gift(GiftKind)`,
+  `Kicker(PaymentCost)`, `Multikicker(PaymentCost)`, `Entwine(PaymentCost)`,
+  `Optional(PaymentCost)` (teamwork, optional waterbend), `Bargain`,
+  `Gift(GiftKind)`, `Offspring(PaymentCost)`, `Squad(PaymentCost)`,
   `FlashSurcharge(PaymentCost)`, and `Replicate(ManaCost)`. `AnnouncedCosts` records which printed slots the caster
   chose and how many times. `PaymentReceipt` records what they spent. For
   example, a Gift promise costs nothing (CR 702.174b), and paying Bargain
-  alone never promises a Gift. Replicate counts are independent of X
-  (CR 702.56a). Card JSON `Condition::Kicked` and wire `kicked` fields group
-  Kicker, Entwine, Optional, Bargain and Gift together. Paying Entwine
+  alone never promises a Gift. Replicate, Multikicker, and Squad counts are
+  each independent of X (CR 702.33c, 702.56a, 702.157a). Card JSON
+  `Condition::Kicked` and wire `kicked` fields group Kicker, Multikicker,
+  Entwine, Optional, Bargain and Gift together; Offspring and Squad never mark
+  the spell kicked and instead use `Condition::OffspringPaid`,
+  `Condition::SquadPaid`, and `EffectValue::TimesSquadPaid`. Paying Entwine
   selects every mode in printed order (CR 702.42a). Separate printed kicker
-  costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
+  costs can each be paid once (CR 702.33a, 702.33b), and Multikicker may be
+  paid any number of times (CR 702.33c). `EffectValue::TimesKicked` counts
   those payments from the spell's announcement, including when a copy of that
   spell becomes a permanent (CR 707.10).
   If a chosen optional additional cost introduces X, announce it after
   cost choices and before splice. Printed X, mandatory X, text-swap X
-  (such as Cleave), and Replicate still prompt before cost choices. Set `x_min` on a face with an X cost to require
+  (such as Cleave), and Replicate still prompt before cost choices; Multikicker
+  and Squad announce their count after cost choices and splice via
+  `PendingChoice::AnnounceAdditionalCount` ([Repeatable additional costs](#repeatable-additional-costs)). Set `x_min` on a face with an X cost to require
   a minimum announcement (default zero, incompatible with Replicate).
   [Thieving Skydiver](../managym/cards/data/znr.json) pairs
   `{"Kicker": {"Mana": "{X}"}}` with `"x_min": 1`. Offer kicker only if at
@@ -3833,6 +3840,101 @@ your graveyard, and `{5}{W}{B}{R}{R}` available.
    Vengeance (`bok.goryos_vengeance`) both guard haste and their exact-object
    delayed sacrifice/exile triggers with `If(Moved)` so declining Breach or
    preventing the move leaves no phantom trigger.
+
+#### Repeatable additional costs
+
+Use `Multikicker(PaymentCost)` (CR 702.33c) and `Squad(PaymentCost)`
+(CR 702.157a) in `additional_costs` for optional costs that may be paid any
+number of times as a spell is cast. Both accept any `PaymentCost` and run
+through the same pricing, payment, and stack-receipt pipeline without aliasing
+`{X}`.
+
+```jsonc
+// Everflowing Chalice (Multikicker {2}, CR 702.33c)
+{
+  "mana_cost": "{0}",
+  "additional_costs": [{"Multikicker": {"Mana": "{2}"}}],
+  "replacement_effects": [
+    {"replace": "EntersWithCounters", "on": "This", "kind": "charge", "count": "TimesKicked"}
+  ]
+}
+```
+
+```jsonc
+// Securitron Squadron (Squad {2}, CR 702.157a)
+{
+  "mana_cost": "{1}{W}",
+  "additional_costs": [{"Squad": {"Mana": "{2}"}}],
+  "abilities": [
+    {
+      "Triggered": {
+        "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+        "intervening_if": "SquadPaid",
+        "program": [
+          {"effect": "CreateTokenCopy", "count": "TimesSquadPaid", "of": "This"}
+        ]
+      }
+    }
+  ]
+}
+```
+
+With `{4}` available, casting [Everflowing Chalice](../managym/cards/data/wwk.json)
+opens a single count choice offering `0`, `1`, and `2` kicker payments. Choosing
+`2` locks a total cost of `{4}` while keeping mana value `0` (CR 202.3); the
+artifact enters with two charge counters and taps for `{C}{C}`. With `{5}{W}`
+available, casting [Securitron Squadron](../managym/cards/data/pip.json) and
+choosing Squad `2` locks `{5}{W}` (mana value `2`). When the original creature
+enters, its Squad trigger resolves and creates two distinct token copies
+simultaneously: each entering token and the original triggers for every token
+that entered, while the token copies themselves have no cast-payment receipt
+so their own Squad triggers fail `SquadPaid` (CR 400.7, 702.157a).
+
+1. **Slot-addressed count choice (`PendingChoice::AnnounceAdditionalCount`, CR 601.2b).**
+   `PrintedCharacteristics::counted_additional_cost()` selects `Multikicker`
+   and `Squad` independently of `{X}` (so `{X}` and Multikicker or Squad
+   coexist on the same face). The choice opens after free-cast, `AnnounceX`,
+   cast-cost, and splice choices and before spell modes, targets, and payment.
+   If only one count is payable (such as `0` when the extra cost is
+   unaffordable), the engine folds it silently with no prompt. Because
+   Multikicker and Squad costs are purely additive, legal counts up to
+   `u8::MAX` are found by exponential doubling and binary search over
+   `payable_cast_branch`. `CastChoices.count_announced` tracks the completed
+   prompt and is omitted from serialized state when `false`. Shipped
+   `Replicate` remains on `PendingChoice::AnnounceX` (keeping `announces_x == true`,
+   its prompt text, and existing 0.4.x wire snapshots and replays unchanged).
+2. **Single-pass pricing, modifiers, and free casts (CR 601.2f, 118.9d).**
+   `AdditionalCost::payment()` returns the `PaymentCost` for both variants, so
+   repeated payments compile through `AnnouncedCosts::printed_payments` and
+   `price_spell_cost`. Cost increases and reductions apply once to the total
+   cost, and casting a spell without paying its mana cost still allows paying
+   Multikicker or Squad any payable number of times.
+3. **Receipts, stack copies, and zone changes (CR 400.7, 707.10).**
+   Announcing `0` leaves no entry in `AnnouncedCosts`. A nonzero `Multikicker`
+   records `AnnouncedPrintedCost::Kicker` (setting `Condition::Kicked`,
+   `EffectValue::TimesKicked`, and `StackObjectData.kicked`); a nonzero `Squad`
+   records `AnnouncedPrintedCost::Squad` (leaving `kicked` false and feeding
+   `Condition::SquadPaid` and `EffectValue::TimesSquadPaid`). Copying the spell
+   on the stack retains the announced count via `AnnouncedCosts::for_copy()`,
+   and resolution carries it into the permanent's `SpellEntry` and ETB trigger
+   frame. Flickering the permanent or creating token copies starts a new
+   appearance with no cast-payment receipt (`TimesKicked == 0`,
+   `TimesSquadPaid == 0`, `SquadPaid == false`).
+4. **Prompts and waiting-seat visibility.**
+   `AnnounceAdditionalCount` serves `ActionSpaceKind::Modal` on the
+   `"additional_cost"` wire stage (`announces_x == false`) with cost-specific
+   labels (`"Don't kick"` / `"Kick 1 time (...)"` / `"Kick N times (...)"`;
+   `"Don't pay squad"` / `"Squad 1 (...)"` / `"Squad N (...)"`) and Academy's
+   `"Choose what to pay for <source>"` prompt header. In `PolicyInput`, it uses
+   `AskTerm::AdditionalCosts`, `ask_text` from the authored cost slot, and one
+   offer per legal count priced with the resulting effective spell cost in both
+   `card_frames` layouts. On the stack, both seats observe the announced count
+   on the spell and any trigger carrying its `announced_costs` through
+   `StackObjectData.additional_cost_count` (omitted when zero, populated only
+   for `counted_additional_cost()` so single Kicker, Offspring, Replicate, and
+   ordinary stack objects stay byte-identical), text observations, Academy
+   stack rows, and sparse `PolicyInput` runtime facts (`TimesKicked` when
+   `> 1`, `TimesSquadPaid` when `> 0`).
 
 ### Cost modifications
 
@@ -5660,7 +5762,13 @@ program (main effects followed by each spliced card's effects with independent
 target clauses) in both `card_frames` layouts, hides uncommitted splice picks
 from the opponent until simultaneous reveal, and exposes spliced card names in
 resolution order on `StackObject.spliced_cards` (omitted when empty;
-`description` stays absent on spells). For [Compleated](#compleated) spells, both seats
+`description` stays absent on spells). For spells with a
+`counted_additional_cost()` (`Multikicker`, `Squad`) — and triggers carrying
+their `announced_costs` — both seats see nonzero announced counts in
+`StackObjectData.additional_cost_count` (omitted when zero, leaving single
+Kicker, Offspring, Replicate, and ordinary stack objects unchanged), text
+observations, Academy stack rows, and sparse policy facts (`TimesKicked` when
+`> 1`, `TimesSquadPaid` when `> 0`). For [Compleated](#compleated) spells, both seats
 see nonzero `phyrexian_paid_with_life` counts in policy facts, text observations
 and Academy. Stack objects carry source power when their instructions
 read it, including last known power after a sacrifice. Activated abilities
@@ -6132,9 +6240,11 @@ Hulk with Goblin Bushwhacker), the graph first shows the free-cast choice pricin
 `{0}` against the spell's mana cost, then follows with the kicker choice priced
 from that selection. Alternative-cost prompts (printed or granted web-slinging,
 sneak, evoke, or conditional alternatives) use `alternative_costs`
-(`AskTerm::AlternativeCosts`), while additional-cost prompts use
-`additional_costs` (`AskTerm::AdditionalCosts`); both preserve the
-`"additional_cost"` wire stage. On granted Casualty and Conspire prompts — and
+(`AskTerm::AlternativeCosts`), while additional-cost prompts — including
+`AnnounceAdditionalCount` for `Multikicker` and `Squad`, which encodes the
+authored cost slot in `ask_text` and each offered count with its effective
+spell cost pips — use `additional_costs` (`AskTerm::AdditionalCosts`); both
+preserve the `"additional_cost"` wire stage. On granted Casualty and Conspire prompts — and
 on pending spell payments while those grants are announced — the graph attaches
 `From` provenance edges to each granting permanent (for example, Silverquill,
 the Disputant or Raiding Schemes), matching the `#id` grantor labels and
