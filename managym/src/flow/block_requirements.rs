@@ -104,16 +104,16 @@ impl Game {
             .map(|&id| self.block_requirements(&board, id))
             .collect();
         let required = self.has_blocking_requirements(&board);
-        let needs_company = |id| self.has_restriction_on(&board, id, Restriction::CantBlockAlone);
+        let needs_partner = |id| self.has_restriction_on(&board, id, Restriction::CantBlockAlone);
         let company = if self.may_have_restriction(Restriction::CantBlockAlone) {
             let mut declared = combat.attacker_to_blockers.values().flatten().copied();
             let first = declared.next();
             if declared.next().is_some() {
                 None
             } else {
-                let committed = first.is_some_and(needs_company);
-                let current = needs_company(blocker);
-                (committed || current || remaining.iter().copied().any(needs_company))
+                let committed = first.is_some_and(needs_partner);
+                let current = needs_partner(blocker);
+                (committed || current || remaining.iter().copied().any(needs_partner))
                     .then_some((committed, current))
             }
         } else {
@@ -181,17 +181,10 @@ impl Game {
             if respect_declines && !blocker_suppressed && !active_remaining.is_empty() {
                 let suppressed_on_decline =
                     self.interchangeable_with_any_permanent(&[blocker], &active_remaining);
-                suppressed_on_decline.iter().any(|&s| s).then(|| {
-                    edges
-                        .iter()
-                        .map(|list| {
-                            list.iter()
-                                .copied()
-                                .filter(|&idx| !suppressed_on_decline[idx])
-                                .collect()
-                        })
-                        .collect()
-                })
+                suppressed_on_decline
+                    .iter()
+                    .any(|&s| s)
+                    .then(|| exclude_blockers(&edges, &suppressed_on_decline))
             } else {
                 None
             };
@@ -201,7 +194,7 @@ impl Game {
             remaining: active_remaining
                 .iter()
                 .copied()
-                .map(needs_company)
+                .map(needs_partner)
                 .collect(),
         });
         let general = || {
@@ -330,6 +323,13 @@ fn uniform_group_choices(
     }))
 }
 
+fn exclude_blockers(edges: &[Vec<usize>], excluded: &[bool]) -> Vec<Vec<usize>> {
+    edges
+        .iter()
+        .map(|list| list.iter().copied().filter(|&b| !excluded[b]).collect())
+        .collect()
+}
+
 /// Which blockers need another creature in the declaration (CR 506.5).
 struct Company {
     committed: bool,
@@ -375,15 +375,7 @@ fn general_best_choices(
             if minimum == 0 || company.committed || (choice.is_some() && company.current) {
                 together
             } else {
-                let unrestricted: Vec<Vec<_>> = choice_edges
-                    .iter()
-                    .map(|list| {
-                        list.iter()
-                            .copied()
-                            .filter(|&b| !company.remaining[b])
-                            .collect()
-                    })
-                    .collect();
+                let unrestricted = exclude_blockers(choice_edges, &company.remaining);
                 together.max(solve(&unrestricted, 0))
             }
         } else {
@@ -768,8 +760,39 @@ fn best_blocker_reward(
 mod tests {
     use super::*;
 
-    /// Exhaust all two-attacker / three-blocker edge sets and declarations,
-    /// including fixed prefixes. Count each overlapping requirement separately.
+    fn enumerate(
+        rules: &[BlockRequirements],
+        edges: &[Vec<usize>],
+        counts: &mut [usize],
+        rewards: &[usize],
+        needs_partner: &[bool],
+        restricted: bool,
+    ) -> Option<usize> {
+        let Some((&reward, remaining)) = rewards.split_last() else {
+            if restricted && counts.iter().sum::<usize>() < 2 {
+                return None;
+            }
+            return rules.iter().zip(counts.iter()).try_fold(0, |sum, (r, &n)| {
+                (!(r.min_blockers > 0 && n > 0 && n < r.min_blockers || r.limited && n > 1))
+                    .then_some(sum + usize::from(n > 0) * r.first + n * r.each)
+            });
+        };
+        let blocker = remaining.len();
+        let recurse = |counts: &mut [usize], restricted| {
+            enumerate(rules, edges, counts, remaining, needs_partner, restricted)
+        };
+        let mut best = recurse(counts, restricted);
+        for (i, eligible) in edges.iter().enumerate() {
+            if eligible.contains(&blocker) {
+                counts[i] += 1;
+                let score = recurse(counts, restricted || needs_partner[blocker]);
+                best = best.max(score.map(|score| score + reward));
+                counts[i] -= 1;
+            }
+        }
+        best
+    }
+
     #[test]
     fn cant_block_alone_agrees_with_all_small_block_declarations() {
         // Two attackers, current blocker and two more. On decline the first
@@ -803,49 +826,35 @@ mod tests {
                         };
                         for rewards in [[0, 0, 0], [1, 2, 1]] {
                             let expected = maximizing_block_choices(&options, |choice| {
-                                let mut best = None;
-                                for a in [None, Some(0), Some(1)] {
-                                    for b in [None, Some(0), Some(1)] {
-                                        let mut total = counts;
-                                        let mut restricted = company.committed;
-                                        let mut score = 0;
-                                        if let Some(i) = choice {
-                                            total[i] += 1;
-                                            restricted |= company.current;
-                                            score += rewards[2];
-                                        }
-                                        let lists =
-                                            if choice.is_some() { &edges } else { &decline };
-                                        if [a, b].iter().enumerate().any(|(j, target)| {
-                                            if let Some(i) = *target {
-                                                if !lists[i].contains(&j) {
-                                                    return true;
-                                                }
-                                                total[i] += 1;
-                                                restricted |= company.remaining[j];
-                                                score += rewards[j];
-                                            }
-                                            false
-                                        }) {
-                                            continue;
-                                        }
-                                        if restricted && total[0] + total[1] < 2 {
-                                            continue;
-                                        }
-                                        if rules.iter().zip(total).any(|(r, n)| {
-                                            n > 0 && (n < r.min_blockers || r.limited && n > 1)
-                                        }) {
-                                            continue;
-                                        }
-                                        for (r, n) in rules.iter().zip(total) {
-                                            score += usize::from(n > 0) * r.first + n * r.each;
-                                        }
-                                        best = best.max(Some(score));
-                                    }
-                                }
-                                best
+                                let mut total = counts;
+                                let lists = if let Some(i) = choice {
+                                    total[i] += 1;
+                                    &edges
+                                } else {
+                                    &decline
+                                };
+                                let restricted =
+                                    company.committed || choice.is_some() && company.current;
+                                enumerate(
+                                    &rules,
+                                    lists,
+                                    &mut total,
+                                    &rewards[..2],
+                                    &company.remaining,
+                                    restricted,
+                                )
+                                .map(|score| score + if choice.is_some() { rewards[2] } else { 0 })
                             });
-                            assert_eq!(general_best_choices(&rules,&edges,Some(&decline),&counts,&options,(&rewards[..2],rewards[2]),Some(&company)),expected,
+                            let actual = general_best_choices(
+                                &rules,
+                                &edges,
+                                Some(&decline),
+                                &counts,
+                                &options,
+                                (&rewards[..2], rewards[2]),
+                                Some(&company),
+                            );
+                            assert_eq!(actual, expected,
                                 "mask={mask} flags={flags} counts={counts:?} alone={alone} rewards={rewards:?}");
                         }
                     }
@@ -929,34 +938,10 @@ mod tests {
         );
     }
 
+    /// Exhaust all two-attacker / four-blocker edge sets and declarations,
+    /// including fixed prefixes. Count each overlapping requirement separately.
     #[test]
     fn matching_agrees_with_all_small_block_declarations() {
-        fn enumerate(
-            rules: &[BlockRequirements],
-            edges: &[Vec<usize>],
-            counts: &mut [usize],
-            left: usize,
-            rewards: &[usize],
-        ) -> Option<usize> {
-            if left == 0 {
-                return rules.iter().zip(counts.iter()).try_fold(0, |sum, (r, &n)| {
-                    (!(r.min_blockers > 0 && n > 0 && n < r.min_blockers || r.limited && n > 1))
-                        .then_some(sum + usize::from(n > 0) * r.first + n * r.each)
-                });
-            }
-            let mut best = enumerate(rules, edges, counts, left - 1, rewards);
-            for i in 0..rules.len() {
-                if edges[i].contains(&(left - 1)) {
-                    counts[i] += 1;
-                    best = best.max(
-                        enumerate(rules, edges, counts, left - 1, rewards)
-                            .map(|score| score + rewards[left - 1]),
-                    );
-                    counts[i] -= 1;
-                }
-            }
-            best
-        }
         for mask in 0..256 {
             let edges: Vec<Vec<_>> = (0..2)
                 .map(|i| (0..4).filter(|b| mask & (1 << (4 * i + b)) != 0).collect())
@@ -973,7 +958,8 @@ mod tests {
                     .collect();
                 for mut counts in [[0, 0], [1, 0], [0, 1], [1, 1]] {
                     for rewards in [[0, 0, 0, 0], [1, 0, 0, 0], [2, 1, 3, 1]] {
-                        let expected = enumerate(&rules, &edges, &mut counts, 4, &rewards);
+                        let expected =
+                            enumerate(&rules, &edges, &mut counts, &rewards, &[false; 4], false);
                         assert_eq!(
                             block_requirement_bound(
                                 &rules,

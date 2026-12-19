@@ -4635,25 +4635,19 @@ Wanderlight Spirit remains an eligible blocker, omits the unconditional
 Young Avenger's restriction is a continuous effect record, so losing abilities
 does not remove it. Relentless X-ATM092 requires at least three blockers.
 Academy shows its threshold as `3+ blockers` when the full label would exceed
-the card's width. Toby's Beast token stays in `eligible_blockers` and reports
-`PermanentRestriction::CantBlockAlone` (`"cant_block_alone"`, `"can't block alone"`
-in `text_observation`, and Academy's `Can't block alone` chip). It can be
-declared as a blocker only when at least one other creature on the defending
-side also blocks (the same or a different attacker, CR 506.5, 509.1b–c). With
-no other eligible blocker, only declining is offered and a grouped lone block
-returns a `DecisionRefusal` without changing state. A `BlocksEachCombat` or
-`MustBeBlocked` requirement can force an available partner to join the block
-(refusing a grouped decline with `"{label} must block."` when multiple plain
-attackers exist), and removing the partner after declaration leaves the Beast
-blocking. Losing abilities in Layer 6 removes a printed `CantBlockAlone`
-static, while a duration-limited `Modification::Restriction(Restriction::CantBlockAlone)`
-record persists until its duration expires.
+the card's width.
+
+Toby's Beast needs another declared blocker on its side. They can block
+different attackers (CR 506.5, 509.1b–c). With no legal partner, the Beast
+can only decline. The solver maximizes requirements such as `BlocksEachCombat`
+and `MustBeBlocked` across two cases. Either all creatures that can't block
+alone sit out, or at least two creatures block.
 
 | Meaning | Authoring form | Eligibility & permanent details |
 | --- | --- | --- |
 | Unconditional static "can't block" | `{"static": "Restriction", "scope": ..., "kind": "CantBlock"}` (with optional `"unless"`) | Evaluated through the shared restriction evaluator alongside effect records; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
 | Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `"modification": {"Restriction": "CantBlock"}` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
-| Can't block alone ("can't block alone") | `{"static": "Restriction", "scope": ..., "kind": "CantBlockAlone"}` or `"modification": {"Restriction": "CantBlockAlone"}` | Remains in `eligible_blockers`; enforced across the full defending-side declaration (at least two declared blockers, on the same or different attackers) without an enumeration cap while maximizing requirements (CR 509.1b–c). Reports `PermanentRestriction::CantBlockAlone` (`source: None` for own static or continuous effect; external static names its source), `"can't block alone"` in `text_observation`, and Academy's `Can't block alone` chip. |
+| Can't block alone | `{"static": "Restriction", "scope": ..., "kind": "CantBlockAlone"}` or `"modification": {"Restriction": "CantBlockAlone"}` | Stays in `eligible_blockers`. Reports `PermanentRestriction::CantBlockAlone` (`source: None` for an own static or continuous effect, source name for external statics). Academy shows `Can't block alone`. |
 | Minimum blocker count ("can't be blocked except by N or more creatures") | `{"static": "Restriction", "scope": ..., "kind": {"MinBlockers": n}}` or `"modification": {"Restriction": {"MinBlockers": n}}` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and the graph expose the printed definition and the active effect record. |
 | Filtered pair restriction ("can't block [predicate]" / "can't be blocked by [predicate]") | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` as a static or inside `Effect::ApplyContinuous`'s `modification`, with a nonempty `CardPredicate` | Checked through one shared attacker–blocker pair evaluator; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 

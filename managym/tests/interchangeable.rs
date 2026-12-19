@@ -3725,6 +3725,8 @@ fn cant_attack_alone_forced_partner_command_survives_cold_restore() {
     assert_cold_combat_command(env, command);
 }
 
+const BEAST: &str = "token.beast_4_4_w_cant_attack_or_block_alone";
+
 #[test]
 fn cant_block_alone_forced_partner_command_survives_cold_restore() {
     use managym::{decision::Command, flow::state_edit::GameStateEdit};
@@ -3753,7 +3755,7 @@ fn cant_block_alone_forced_partner_command_survives_cold_restore() {
     }
     for _ in 0..2 {
         env.edit_game_state([GameStateEdit::CreateToken {
-            key: "token.beast_4_4_w_cant_attack_or_block_alone".into(),
+            key: BEAST.into(),
             controller: 1,
             ready: true,
             tapped: false,
@@ -3846,22 +3848,7 @@ fn cant_block_alone_identical_blockers_refuse_one_and_keep_each_legal_count() {
     );
     let defender = PlayerId(1);
     let attacker = create_ready_token(&mut game, PlayerId(0));
-    let blockers = [(); 3].map(|_| game.create_token("token.ally", defender).unwrap());
-    // Object-targeted continuous effects distinguish otherwise identical copies.
-    use managym::state::card::{StaticRestriction, StaticScope};
-    for id in blockers {
-        let object = game.permanent_object(id).unwrap();
-        for kind in [Restriction::CantAttackAlone, Restriction::CantBlockAlone] {
-            game.state[object]
-                .statics
-                .push(StaticAbility::Restriction(StaticRestriction {
-                    scope: StaticScope::This,
-                    kind,
-                    any_zone: false,
-                    unless: None,
-                }));
-        }
-    }
+    let blockers = [(); 3].map(|_| game.create_token(BEAST, defender).unwrap());
     declare_all_attackers_and_advance_to_blockers(&mut game, PlayerId(0));
     let address = game.decision(Some(defender)).unwrap().address;
     let plan = DecisionChoice::DeclareBlockers {
