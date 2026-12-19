@@ -10057,7 +10057,7 @@ fn departed_copy_with_exception_keeps_its_face_predicates_and_hash() {
     assert!(game.lki_matches_predicate(lki, &mana_value(3, 3), Asker::Source(clone)));
     assert!(!game.lki_matches_predicate(lki, &mana_value(4, 4), Asker::Source(clone)));
     let wizard = CardPredicate {
-        subtypes_any: vec!["Wizard".into()],
+        subtypes_any: Box::new(["Wizard".into()]),
         ..CardPredicate::default()
     };
     assert!(game.lki_matches_predicate(lki, &wizard, Asker::Rules));

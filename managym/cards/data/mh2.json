@@ -1432,6 +1432,77 @@
     "text_box": "Unholy Heat deals 2 damage to target creature or planeswalker.\nDelirium — Unholy Heat deals 6 damage instead if there are four or more card types among cards in your graveyard."
   },
   {
+    "key": "mh2.urzas_saga",
+    "scryfall_id": "c1e0f201-42cb-46a1-901a-65bb4fc18f6c",
+    "name": "Urza's Saga",
+    "types": ["Land", "Enchantment"],
+    "subtypes": ["Urza's", "Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "GrantActivated": {
+                  "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+                  "mana_cost": "{0}",
+                  "effects": [{"effect": "AddMana", "mana": "{C}"}]
+                }
+              },
+              "duration": "Indefinite"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "GrantActivated": {
+                  "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+                  "mana_cost": "{2}",
+                  "effects": [
+                    {"effect": "CreateToken", "token": "token.construct_0_0_artifacts", "count": 1}
+                  ]
+                }
+              },
+              "duration": "Indefinite"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {
+                "any_of": [{"mana_cost": "{0}"}, {"mana_cost": "{1}"}],
+                "card_type": "Artifact"
+              },
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — This Saga gains \"{T}: Add {C}.\"\nII — This Saga gains \"{2}, {T}: Create a 0/0 colorless Construct artifact creature token with 'This token gets +1/+1 for each artifact you control.'\"\nIII — Search your library for an artifact card with mana cost {0} or {1}, put it onto the battlefield, then shuffle."
+  },
+  {
     "key": "mh2.verdant_command",
     "scryfall_id": "83031ea8-a6c9-4318-af16-bba701dd76bb",
     "name": "Verdant Command",
