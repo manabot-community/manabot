@@ -195,3 +195,4 @@ Concrete, checkable behaviors required before advancing (pass 1 review):
 - slice-2 (High Tide, Utopia Sprawl): committed 0fff02bee.
 - slice-3 (5 cards + search_select driver): e731d8f22; catalog/observability green after code-11 table fix.
 - Next pass: clippy under locks; ext rebuild + python high_tide test; refresh printings/fixture; rulings rows (afr 3, mh1 2, exo 1, lea 1, fem 2; none-lists for dis.utopia_sprawl, ice.fyndhorn_elves) from Scryfall rulings file if findable; coverage.py report --batch; rulings_census; rust handoff checks (conformance, printings, rules_tests).
+- pass 6: fixed Goblin Engineer graveyard test (target -> sacrifice -> resolve) and mh1 ruling summary. Remaining review targets: 1 (rulings witnesses/exo summary), 2 (ETB/cost gates), 3 High Tide, 4 Utopia Sprawl, 5 Oswald/Survival/Basalt, 6 re-run handoff.
