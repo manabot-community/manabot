@@ -17,7 +17,7 @@ use managym::{
             Ability, Effect, Modes, ObjectSelector, Program, TriggerCondition, TriggerSubject,
         },
         effect::Modification,
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         permanent::CounterKind,
         player::ManaPayment,
         zone::ZoneType,
@@ -1216,4 +1216,70 @@ fn forensic_gadgeteer_does_not_discount_cycling_from_hand() {
     );
     settle(&mut s);
     assert_eq!(zone_of(&s, ferry), Some(ZoneType::Graveyard));
+}
+
+fn can_activate(s: &mut Scenario, source: PermanentId, index: usize) -> bool {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.action_space().actions.iter().any(|a| {
+        matches!(a, Action::ActivateAbility { permanent, ability_index, .. }
+            if *permanent == source && *ability_index == index)
+    })
+}
+
+/// Forensic Gadgeteer: the discount never drops an ability below one mana, and
+/// it only removes generic mana: {1} stays {1}, {2} with two Gadgeteers floors
+/// at {1}, and {1}{B} becomes {B}.
+#[test]
+fn forensic_gadgeteer_floors_at_one_mana_and_keeps_colored_mana() {
+    use crate::support::play::spend_colorless;
+    // One Gadgeteer: Manifold Key's {1} untap ability still costs {1}.
+    let mut s = five_color_setup(&["Forensic Gadgeteer", "Manifold Key", "Skullclamp"]);
+    s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
+    let key = s.force_permanent_on_battlefield(0, "Manifold Key");
+    let target = s.force_permanent_on_battlefield(0, "Skullclamp");
+    s.set_player_mana_pool(0, "1");
+    assert!(can_activate(&mut s, key, 0));
+    activate(&mut s, key, 0);
+    assert!(s.choose_target(Target::Permanent(target)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+
+    // Two Gadgeteers: a Clue's {2} floors at {1}.
+    let mut s = five_color_setup(&["Forensic Gadgeteer", "Skullclamp"]);
+    s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
+    s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
+    s.set_player_mana_pool(0, "1");
+    crate::support::play::cast(&mut s, "Skullclamp");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let clues = s.battlefield_permanents_named(0, "Clue Token");
+    assert_eq!(clues.len(), 2, "each Gadgeteer investigates");
+    let clue = clues[0];
+    s.set_player_mana_pool(0, "1");
+    assert!(can_activate(&mut s, clue, 0));
+    s.set_player_mana_pool(0, "0");
+    assert!(!can_activate(&mut s, clue, 0));
+
+    // Colored mana is untouched: Eerie Gravestone's {1}{B} costs {B}.
+    let mut s = five_color_setup(&["Forensic Gadgeteer", "Eerie Gravestone"]);
+    s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
+    let stone = s.force_permanent_on_battlefield(0, "Eerie Gravestone");
+    s.set_player_mana_pool(0, "1");
+    assert!(!can_activate(&mut s, stone, 0));
+    s.set_player_mana_pool(0, "B");
+    assert!(can_activate(&mut s, stone, 0));
+}
+
+/// Forensic Gadgeteer only affects artifacts its controller controls: an
+/// opponent's Gadgeteer leaves Manifold Key's {3} at full price.
+#[test]
+fn forensic_gadgeteer_does_not_discount_opponents_artifacts() {
+    let mut s = five_color_setup(&["Forensic Gadgeteer", "Manifold Key"]);
+    s.force_permanent_on_battlefield(1, "Forensic Gadgeteer");
+    let key = s.force_permanent_on_battlefield(0, "Manifold Key");
+    s.set_player_mana_pool(0, "2");
+    assert!(!can_activate(&mut s, key, 1));
+    s.set_player_mana_pool(0, "3");
+    assert!(can_activate(&mut s, key, 1));
 }
