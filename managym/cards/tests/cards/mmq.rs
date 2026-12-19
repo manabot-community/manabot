@@ -676,7 +676,9 @@ fn gush_returns_two_islands_instead_of_paying_and_draws_two() {
     s.step_action(0);
     resolve_top(&mut s);
     assert!(s.battlefield_permanents_named(0, "Island").is_empty());
-    assert!(s.battlefield_permanents_named(0, "Tropical Island").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Tropical Island")
+        .is_empty());
     // Gush left the hand, both lands came back, and two cards were drawn.
     s.assert_zone_size(0, ZoneType::Hand, hand - 1 + 2 + 2);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
