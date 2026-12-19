@@ -1184,7 +1184,7 @@ mod tests {
                     ..Default::default()
                 };
                 assert_eq!(
-                    decoded.matches_printed_spell(&card, ObjectKind::Card, None, 0),
+                    decoded.matches_printed_spell(None, &card, ObjectKind::Card, None, 0),
                     candidate == Some(text),
                     "{text} vs {candidate:?}"
                 );
