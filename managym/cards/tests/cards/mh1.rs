@@ -2650,7 +2650,7 @@ fn collector_ouphe_blocks_artifact_activated_and_mana_abilities() {
     assert!(can_cast(&s, ring));
 }
 
-/// Rulings `f2b434c81f52`, `538000d30633`: triggered abilities of artifacts
+/// Ruling `f2b434c81f52`: triggered abilities of artifacts
 /// still work, and an artifact ability whose cost would sacrifice the Ouphe
 /// itself or the artifact still cannot be activated.
 #[test]
@@ -2674,9 +2674,13 @@ fn collector_ouphe_blocks_artifact_ability_that_would_sacrifice_it() {
 #[test]
 fn collector_ouphe_blocks_oven_even_when_sacrificing_ouphe_would_pay() {
     use crate::support::inspect::can_activate;
-    let mut s = five_color_unfunded_setup(&["Collector Ouphe", "Witch's Oven"]);
+    let mut s = five_color_unfunded_setup(&["Collector Ouphe", "Witch's Oven", "Gray Ogre"]);
     let oven = s.force_permanent_on_battlefield(0, "Witch's Oven");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, oven), "baseline: Ogre can be sacrificed");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    crate::support::game::move_card(&mut s, ogre_card, ZoneType::Graveyard);
     s.force_permanent_on_battlefield(0, "Collector Ouphe");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_activate(&s, oven));

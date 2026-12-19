@@ -3595,8 +3595,14 @@ mod heartfire_hero {
     fn heartfire_hero_death_trigger_with_negative_power_deals_no_damage() {
         let (mut s, hero) = setup();
         let card = card_of(&s, hero);
-        cast(&mut s, "Stab"); // 1/1 -> -1/-1, dies as a state-based action
+        // The opponent's Stab does not trigger Valiant, so the Hero is 1/1 -> -1/-1.
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "B");
+        let stab = force_new_card_in_hand(&mut s, 1, "Stab");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, stab);
         assert!(s.choose_target(Target::Permanent(hero)));
+        assert_eq!(s.game().state.stack_objects.len(), 1, "no Valiant trigger");
         settle(&mut s);
         assert_eq!(zone_now(&s, card), Some(ZoneType::Graveyard));
         s.assert_life(1, 20);
