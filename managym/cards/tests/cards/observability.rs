@@ -7575,6 +7575,10 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
         ),
         ("Crystal Barricade", &["DamageTransform::PreventAll"][..]),
         (
+            "Soul-Scar Mage",
+            &["DamageTransform::ReplaceWithCounters"][..],
+        ),
+        (
             "Magma Pummeler",
             &["DamageTransform::PreventAndRemoveCounters"][..],
         ),

@@ -11004,3 +11004,72 @@ fn raffine_connive_replays_between_discard_choices() {
         }
     }
 }
+
+#[test]
+fn soul_scar_mage_replays_both_damage_orders_in_both_layouts() {
+    let (caster, opponent) = (PlayerId(0), PlayerId(1));
+    let mut game = priority_fixture(&[
+        "Mountain",
+        "Lightning Bolt",
+        "Soul-Scar Mage",
+        "Twinflame Tyrant",
+        "Wall of Stone",
+    ]);
+    for name in ["Mountain", "Soul-Scar Mage", "Twinflame Tyrant"] {
+        game.scenario_force_battlefield(caster, name, true).unwrap();
+    }
+    let wall = game
+        .scenario_force_battlefield(opponent, "Wall of Stone", true)
+        .unwrap();
+    let bolt = hand_card(&mut game, caster, "Lightning Bolt");
+    game.scenario_refresh_priority().unwrap();
+    let mut replay = game.clone();
+    replay_choice(
+        &mut game,
+        &mut replay,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == bolt),
+    );
+    replay_choice(
+        &mut game,
+        &mut replay,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == wall),
+    );
+    replay_resolution(&mut game, &mut replay); // prowess
+    replay_resolution(&mut game, &mut replay); // Bolt
+    let space = game.action_space().unwrap();
+    assert_eq!(space.player, Some(opponent));
+    assert_eq!(space.actions.len(), 2);
+    check_views(&game, |view| {
+        assert_eq!(
+            offers(view).count(),
+            if view.viewer == opponent { 2 } else { 0 }
+        );
+    });
+    let pack = default_content_pack();
+    let definition = pack.definition_id("Wall of Stone").unwrap();
+    for (first, count) in [("Soul-Scar Mage", 3), ("Twinflame Tyrant", 6)] {
+        let slot = space
+            .actions
+            .iter()
+            .position(|a| game.action_description(a).unwrap().starts_with(first))
+            .unwrap();
+        let (mut branch, mut replay) = (game.clone(), replay.clone());
+        replay_choice(
+            &mut branch,
+            &mut replay,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == slot),
+        );
+        assert_eq!(
+            branch.state_digest_over(pack),
+            replay.state_digest_over(pack)
+        );
+        let counters = program(&(CounterKind::MinusOneMinusOne, count)).unwrap();
+        check_views(&branch, |view| {
+            assert!(view
+                .nodes
+                .iter()
+                .any(|node| node.definition == Some(definition.0)
+                    && node.programs.contains(&counters)));
+        });
+    }
+}
