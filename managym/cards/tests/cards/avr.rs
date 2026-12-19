@@ -566,3 +566,17 @@ fn griselbrand_pays_seven_life_to_draw_seven() {
     assert_eq!(s.life(0), life - 7);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 7);
 }
+
+/// Griselbrand's draw ability is not offered at 6 life: the life payment
+/// cannot be made (CR 118.4; WotC 2012-05-01).
+#[test]
+fn griselbrand_ability_is_not_offered_at_six_life() {
+    use crate::support::{game::five_color_setup, play::offers_ability};
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Griselbrand"]);
+    let g = s.force_permanent_on_battlefield(0, "Griselbrand");
+    s.game_mut().scenario_set_life(PlayerId(0), 6);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!offers_ability(&mut s, g, 0));
+}
