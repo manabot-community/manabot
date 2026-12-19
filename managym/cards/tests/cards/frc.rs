@@ -11,7 +11,7 @@ use managym::{
 };
 
 const GINGER: &str = "Ginger, Queen of Sweets";
-const TOKEN: &str = "Gingerbrute Token";
+const TOKEN: &str = "Gingerbrute";
 
 /// CR 726.2: entering makes the controller the monarch; the game started
 /// with none.
@@ -65,9 +65,12 @@ fn ginger_makes_no_token_when_the_crown_moves_while_the_trigger_waits() {
     assert!(s.game().state.stack_objects.is_empty());
 }
 
-/// The token is a {1} 1/1 Food Golem artifact creature with haste.
+/// CR 111.11: the token is a copy of the card Gingerbrute (named
+/// "Gingerbrute"): a {1} 1/1 Food Golem artifact creature with haste, and
+/// both of its abilities work.
 #[test]
 fn ginger_gingerbrute_token_copies_the_printed_creature() {
+    use crate::support::play::{activate, spend_colorless};
     let mut s = five_color_setup(&[GINGER]);
     s.force_permanent_on_battlefield(0, GINGER);
     s.game_mut().state.monarch = Some(PlayerId(0));
@@ -75,9 +78,32 @@ fn ginger_gingerbrute_token_copies_the_printed_creature() {
     settle(&mut s);
     let token = s.battlefield_permanents_named(0, TOKEN)[0];
     let characteristics = s.game().characteristics(token);
+    assert_eq!(characteristics.name, "Gingerbrute");
     assert!(characteristics.is_creature());
     assert_eq!(characteristics.pt(), (1, 1));
+    assert_eq!(
+        s.game().state[crate::support::inspect::permanent(&s, token).object].mana_value_with_x(0),
+        1
+    );
+    assert!(characteristics.subtypes.iter().any(|t| t == "Food"));
+    assert!(characteristics.subtypes.iter().any(|t| t == "Golem"));
     assert!(keywords(&s, token).has(Keyword::Haste));
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    // {1}: can't be blocked except by haste creatures (ability 0).
+    activate(&mut s, token, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, TOKEN).contains(&token));
+
+    // {2}, {T}, Sacrifice: gain 3 life (ability 1).
+    let life = s.game().state.players[0].life;
+    activate(&mut s, token, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, life + 3);
+    assert!(!s.battlefield_permanents_named(0, TOKEN).contains(&token));
 }
 
 /// Memnarch makes two Myr on entry and draws a card per artifact (itself and
