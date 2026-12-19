@@ -2551,7 +2551,10 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 ### Static and entry scopes
 
 A static ability's `StaticScope::Matching` selects battlefield permanents
-by `CardPredicate` and `Whose`. The `another` flag excludes the source.
+by `CardPredicate` and `Whose` (CR 109.2); activation restrictions can opt
+into matching sources in every zone with `StaticRestriction.any_zone: true`
+([Continuous restrictions](#continuous-restrictions-replacements-and-player-statics)).
+The `another` flag excludes the source.
 For “other Elves you control”, write
 `{"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Elf"}, "another": true}}`.
 To include creatures you own even when an opponent controls them, write
@@ -2950,7 +2953,7 @@ the player affected by the damage-doubling or skip record.
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
-| Permanent restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
+| Permanent or source restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ..., "any_zone": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
 | Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (`StaticAbility::BlockRestriction`) | `Modification::BlockRestriction(restriction)` |
 | Creature rule (defender, damage stat, crew/saddle/station) | `{"static": "CreatureRule", "scope": ..., "rule": ..., "condition": ...}` (`StaticAbility::CreatureRule`) | `Modification::CreatureRule(rule)` on a player |
 | Replacement or prevention | Damage, graveyard, tokens, skips, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, departure exile (`ExileInstead`), tokens, skips, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
@@ -2966,6 +2969,71 @@ For “as long as,” negate the condition. Gutter Skulker's exception is
 `"unless": {"Not": "SourceAttackingAlone"}`. A spell's own `CastOnlyIf`
 takes a positive condition. Proft counts seven graveyard cards, excluding
 itself with `Except::This` when cast from the graveyard. [Gutter Skulker](../managym/cards/data/vow.json) · [Tiger-Dillo](../managym/cards/data/tla.json) · [Proft](../managym/cards/data/fra.json)
+
+`StaticRestriction.any_zone` separates zone reach (CR 109.2 vs CR 113.6) from
+whether mana abilities are exempted (`CantActivateAbilities` vs
+`CantActivateNonmanaAbilities`, CR 605.1a):
+
+```jsonc
+// Phyrexian Revoker: stops all activated abilities (including mana) of named sources in any zone.
+{
+  "static": "Restriction",
+  "scope": {"Matching": {"predicate": {"source_relation": "ChosenName"}}},
+  "kind": "CantActivateAbilities",
+  "any_zone": true
+}
+
+// Sorcerous Spyglass: stops nonmana activated abilities of named sources in any zone.
+{
+  "static": "Restriction",
+  "scope": {"Matching": {"predicate": {"source_relation": "ChosenName"}}},
+  "kind": "CantActivateNonmanaAbilities",
+  "any_zone": true
+}
+
+// Clarion Conqueror: battlefield permanents only (default any_zone: false omitted).
+{
+  "static": "Restriction",
+  "scope": {
+    "Matching": {"predicate": {"card_types_any": ["Artifact", "Creature", "Planeswalker"]}}
+  },
+  "kind": "CantActivateAbilities"
+}
+```
+
+With `any_zone: false` (default, omitted in JSON), the restriction applies only
+to battlefield permanents: Clarion Conqueror stops mana and nonmana activated
+abilities of artifacts, creatures, and planeswalkers on the battlefield while
+leaving cycling in hand and graveyard activations legal, and a battlefield-only
+`CantActivateNonmanaAbilities` rule likewise leaves off-battlefield activations
+open. With `any_zone: true`, the restriction matches both battlefield permanents
+(by current layered characteristics — so a copy of a named card is locked out
+while a face-down permanent is not) and off-battlefield objects in hand,
+graveyard, or exile (by current object characteristics):
+
+- `CantActivateAbilities` + `any_zone: true` (Phyrexian Revoker) blocks both
+  mana and nonmana activated abilities on the battlefield (priority offers,
+  payment-time mana search, `producible_mana`, and direct execution, while
+  leaving non-activation costs such as convoke or sacrifice available) as well
+  as off-battlefield cycling, graveyard activations, and off-battlefield mana
+  abilities. Casting the named card as a spell and triggered abilities remain
+  legal (CR 602.5). If a `ChosenName` source enters without making its entry
+  choice, it matches nothing.
+- `CantActivateNonmanaAbilities` + `any_zone: true` (Sorcerous Spyglass,
+  Disruptor Flute, Petrified Hamlet) stops nonmana activated abilities across
+  zones while still allowing mana abilities (CR 605.1a).
+
+Catalog validation accepts `any_zone: true` only with `CantActivateAbilities`
+or `CantActivateNonmanaAbilities` and an unfiltered `StaticScope::Matching`
+(`whose` omitted / `Whose::ANY`, `another: false`); other combinations are
+rejected. Ability descriptions render `"source"` instead of `"permanent"` when
+`any_zone: true` on `StaticScope::Matching`, mirroring
+`CostSubject::Activated { any_zone: true }`.
+[Phyrexian Revoker](../managym/cards/data/mbs.json) ·
+[Sorcerous Spyglass](../managym/cards/data/xln.json) ·
+[Disruptor Flute](../managym/cards/data/mh3.json) ·
+[Petrified Hamlet](../managym/cards/data/sos.json) ·
+[Clarion Conqueror](../managym/cards/data/tdm.json)
 
 Evaluate `PlayerHas.condition` from the source controller's perspective.
 The `who` field selects the affected players. Yuriko uses `DuringCombat` with `AnyPlayer`.
