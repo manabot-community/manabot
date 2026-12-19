@@ -1,0 +1,9 @@
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym/cards)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym/tests/support)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3m 59s
+  Executable unittests src/lib.rs (target/debug/deps/managym_cards-1a440353b8cd79cf)
+  Executable tests/h_l.rs (target/debug/deps/h_l-c7567ac9a71feb01)
+  Executable tests/s_z.rs (target/debug/deps/s_z-ed7217971a5c5d6e)
+  Executable unittests lib.rs (target/debug/deps/managym_engine-9aa6cc29fd45dd48)

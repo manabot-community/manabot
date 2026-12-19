@@ -131,13 +131,7 @@ Replay compatibility done in feb02fab9. Steers 478fc1a9 and 66f255d3 require dec
 
 Pass 3 cards done in 303c472e6. Seven card tests, three cost gates, catalog formatting, Judge QA, five engine checks including the temporary historical replay probe passed with real readers. Both Emrakul endpoints preserved. See actual-replay.log and cards-check.log.
 
-Remaining for pass 4: rebuild extension under both locks, verify printings and fixture scripts against the local bulk and run coverage.py report --batch .lf/scratch/batch.tsv (missing extension this pass). Run Python tests tests/verify/test_shared_effect_transport.py -k exile_cast_replays and tests/env/test_engine_recording.py -k closed_graveyard_order, directed projection and seeded QA. Check free cast and flashback plus Buyback, and targeted fizzle via a synthetic targeted spell if needed (both printed spells are untargeted). Leave broad checks to CI per implement.
-
-### Pass 4 — Full quality gates, Python/TS parity, bounded seeded QA & formatting/clippy
-- Run targeted Python pytest (`tests/semantic/test_text_observation.py`, `tests/test_experience.py`, `tests/test_policy_input*.py`, `tests/test_public_api.py` or equivalent) and Academy UI test (`view.test.ts`).
-- Run bounded seeded QA in foreground under locks (a few seeds per payment mode `auto` / `manual` exercising Corpse Dance & Shallow Grave decks, plus directed scenarios).
-- Run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` and CI `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets` under locks so all integration tests compile cleanly after enum/struct additions.
-- Verify no unaffected conformance receipts, Academy fixtures, or digests moved; verify hot-path struct sizes / zero regressions on ordinary paths.
+Pass 4 done in 9ec02cddd, 8c60fd3ef and b487a8c95. Seven Buyback Rust checks, two Pitfight host tests (steer 92bc138d), six Python checks, exact printing and snapshot parity, both batch IDs and six guided games passed. Keep skip_trivial=False to see both spells on stack. Rustfmt and focused Ruff passed. Full clippy, package parity and broad suites deferred to CI.
 
 ---
 
