@@ -1010,6 +1010,8 @@ impl ContinuousEffectData {
         modification: &Modification,
         affected: &crate::state::ability::ObjectSelector,
     ) {
+        let public = crate::cards::tokens::public_modification(modification);
+        let modification = public.as_ref();
         self.program = crate::cards::tokens::rules_tokens(modification, default_content_pack())
             .expect("registered rules payload");
         match modification {
@@ -1097,28 +1099,14 @@ impl ContinuousEffectData {
             | Modification::SetChosenBasicLandType
             | Modification::GrantEmbalm
             | Modification::TriggersAdditionalTime
+            | Modification::AttackRequirement(_)
+            | Modification::SetEnchant(_)
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
             }
             Modification::GrantStatic(_) => {
                 data.describe_program(modification, subject);
-            }
-            Modification::AttackRequirement(_) => data.describe_program(
-                &Modification::AttackRequirement(Box::new(
-                    crate::state::effect::RequiredDefender::Player(
-                        crate::state::ability::PlayerSelector::ChosenPlayer,
-                    ),
-                )),
-                &ObjectSelector::This,
-            ),
-            Modification::SetEnchant(_) => {
-                data.describe_program(
-                    &Modification::SetEnchant(Box::new(
-                        crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
-                    )),
-                    &ObjectSelector::This,
-                );
             }
             Modification::SpellCost(_) | Modification::NextSpellCost(_) => {
                 data.describe_program(modification, &ObjectSelector::you());
@@ -1152,25 +1140,6 @@ impl ContinuousEffectData {
                 data.describe_program(modification, &ObjectSelector::This);
             }
             Modification::Replacement(effect) => {
-                // The pinned object is no rules token; the program reads as
-                // authored and `name_public_choice` names the choice.
-                let authored;
-                let modification = if matches!(
-                    effect.as_ref(),
-                    ReplacementEffect::ModifyDamage {
-                        source: DamageSource::Exact(_),
-                        ..
-                    }
-                ) {
-                    let mut effect = effect.clone();
-                    if let ReplacementEffect::ModifyDamage { source, .. } = &mut *effect {
-                        *source = DamageSource::Selected;
-                    }
-                    authored = Modification::Replacement(effect);
-                    &authored
-                } else {
-                    modification
-                };
                 data.amount = match effect.as_ref() {
                     ReplacementEffect::MultiplyTokens { multiplier, .. } => Some(*multiplier),
                     ReplacementEffect::EntersWithCounters {

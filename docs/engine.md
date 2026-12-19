@@ -4424,72 +4424,45 @@ After entry, the token's attack link points to the chosen defender.
 
 ### Attack requirements
 
-Use `Modification::AttackRequirement` with `RequiredDefender::Player(selector)`
-to require a creature to attack a specific defender (CR 508.1d). Pair it with
-`Effect::ChooseValue` and `"random": true` when the player is chosen at random:
+Use `AttackRequirement` to require an attack on a specific player (CR 508.1d).
+[Ursine Monstrosity](../managym/cards/data/dsc.json) chooses that player at
+random each combat.
 
-```jsonc
-// Ursine Monstrosity: "Choose an opponent at random. Ursine Monstrosity
-// attacks that player this combat if able."
+```json
 {
   "effect": "ChooseValue",
   "kind": "Opponent",
   "random": true,
-  "effects": [
-    {
-      "effect": "ApplyContinuous",
-      "affected": "This",
-      "modification": {"AttackRequirement": {"Player": "ChosenPlayer"}},
-      "duration": "EndOfCombat"
-    }
-  ]
+  "effects": [{
+    "effect": "ApplyContinuous",
+    "affected": "This",
+    "modification": {"AttackRequirement": {"Player": "ChosenPlayer"}},
+    "duration": "EndOfCombat"
+  }]
 }
 ```
 
-When the ability resolves, `"random": true` skips prompting and selects from
-the same candidate rows `ChooseValue` offers (a single eligible opponent in a
-two-player game takes no RNG draw; two or more rows draw once from the game
-RNG). Inside `effects`, `PlayerSelector::ChosenPlayer` resolves to the
-enclosing `ChooseValue`'s chosen player before falling back to the source
-permanent's as-enters choice. `ApplyContinuous` locks
-`RequiredDefender::Player(selector)` into
-`RequiredDefender::Exact(AttackTarget::Player(seat))` at resolution
-(CR 608.2h); if no player resolves or no affected creature is live, no record
-is created. In that combat, Ursine Monstrosity must attack that player rather
-than their planeswalker if able, other creatures keep their ordinary choices,
-and the `EndOfCombat` record expires before any extra combat begins.
+With `random: true`, `ChooseValue` samples its ordinary choices without a
+prompt. It draws once from the game RNG only when multiple choices exist.
+`ChosenPlayer` reads the enclosing choice first, then the source's as-enters
+choice. At resolution, `ApplyContinuous` records the exact defender for each
+live affected creature if a player resolves (CR 608.2h). `EndOfCombat` expires
+before any extra combat.
 
-Every attack requirement — `Modification::AttackRequirement`,
-`Restriction::AttacksEachCombat`, and `Modification::EachCreatureAttacksAndAvoidsController`
-— flows through one combat evaluator (CR 508.1d):
+A legal, untaxed attack on the required player also satisfies
+`AttacksEachCombat`. Attacking their planeswalker cannot substitute for it.
+If `CantAttackYou` bars that player or `AttackTax` makes the attack optional,
+the creature may stay home unless another requirement applies. For example,
+an untaxed planeswalker can still make `AttacksEachCombat` binding (CR 506.3).
+The controller can always decline to pay an attack cost.
 
-- A specific-defender requirement binds only when that defender is legal to
-  attack, permitted by restrictions, and untaxed (`StaticAbility::AttackTax`
-  never forces paying a cost). When it binds, it also satisfies any
-  any-defender requirement (`AttacksEachCombat`), so the creature must attack
-  that specific defender.
-- `Restriction::CantAttackYou` bars attacking the defending player only,
-  leaving their planeswalkers attackable (CR 506.3). If `CantAttackYou` or an
-  attack tax prevents a required attack on the player, the specific-defender
-  requirement does not bind on its own; if an any-defender requirement also
-  applies and a planeswalker is legal and untaxed, the creature must still
-  attack a permitted untaxed defender.
-- `Restriction::CantAttack` and `Restriction::CantAttackOrBlock` keep the
-  creature from attacking. Under `Restriction::CantAttackAlone`, a lone
-  partner is dragged into combat only when the `CantAttackAlone` creature has
-  a binding requirement, and a dragged partner with its own specific-defender
-  requirement keeps that defender requirement.
+`CantAttackAlone` can force the only available partner to join a required
+attack. The partner keeps its own defender requirement.
 
-In observations and `shared_effects`, `AttackRequirement` emits `"AttackRequirement"`
-as its `modification` key, normalizes `program` to
-`RequiredDefender::Player(ChosenPlayer)`, and substitutes the required player's
-public name into `description` (with `"attacks the chosen player if able"` as
-the `text_observation` fallback). `PermanentDetails.restrictions` emits
-deduplicated `PermanentRestriction::MustAttack` (Academy's `Must attack` badge).
-In the policy graph (`card_frames=False` and `card_frames=True`), the effect
-node carries the normalized modification and duration with an `Affects` edge to
-the creature and an `Attacks` edge to the required defender.
-[Ursine Monstrosity](../managym/cards/data/dsc.json)
+Observations and `shared_effects` use `ChosenPlayer` in the program and the
+player's public name in the description. Academy shows one `Must attack`
+badge. In both policy layouts, the effect node links to the creature via
+`Affects` and the defender via `Attacks`.
 
 ### Blocking restrictions
 

@@ -868,33 +868,10 @@ impl Projection<'_> {
                     )),
                     effect.duration,
                 ))?,
-                Modification::Replacement(replacement)
-                    if chosen_damage_source(replacement).is_some() =>
-                {
-                    // The chosen object is an edge, not a text literal.
-                    let mut shown = replacement.clone();
-                    if let ReplacementEffect::ModifyDamage { source, .. } = &mut *shown {
-                        *source = DamageSource::Selected;
-                    }
-                    program(&(Modification::<i32>::Replacement(shown), effect.duration))?
-                }
-                Modification::AttackRequirement(_) => program(&(
-                    Modification::<i32>::AttackRequirement(Box::new(
-                        crate::state::effect::RequiredDefender::Player(
-                            crate::state::ability::PlayerSelector::ChosenPlayer,
-                        ),
-                    )),
+                modification => program(&(
+                    crate::cards::tokens::public_modification(modification).as_ref(),
                     effect.duration,
                 ))?,
-                Modification::SetEnchant(_) => program(&(
-                    Modification::<i32>::SetEnchant(Box::new(
-                        crate::state::effect::EnchantCreature::Selected(
-                            crate::state::ability::ObjectSelector::Moved,
-                        ),
-                    )),
-                    effect.duration,
-                ))?,
-                modification => program(&(modification, effect.duration))?,
             };
             if let Some(selector) = effect.affected.next_spell_selector() {
                 text.extend(program(&selector)?);
