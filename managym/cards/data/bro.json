@@ -625,7 +625,10 @@
         "effects": [
           {
             "effect": "AddMana",
-            "mana": {"mana": "", "classes": [[{"restriction": "ExceptNonartifactSpells"}, "{C}{C}"]]}
+            "mana": {
+              "mana": "",
+              "classes": [[{"restriction": "ExceptNonartifactSpells"}, "{C}{C}"]]
+            }
           }
         ]
       }
