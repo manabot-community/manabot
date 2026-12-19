@@ -541,3 +541,41 @@ fn anjes_ravager_madness_casts_for_its_madness_cost_or_falls_to_the_graveyard() 
         }
     }
 }
+
+/// Sevinne's Reclamation: cast from hand it returns one permanent card with
+/// mana value 3 or less and offers no copy; flashed back, it offers a copy
+/// (which was not cast, so it never copies again).
+#[test]
+fn sevinnes_reclamation_copies_only_when_cast_from_a_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{choose_mode, resolve_everything},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Sevinne's Reclamation",
+        "Gray Ogre",
+        "Savannah Lions",
+        "Llanowar Elves",
+    ]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let spell = cast(&mut s, "Sevinne's Reclamation");
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+
+    s.set_player_mana_pool(0, "4W");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::GraveyardCard(lions)));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0); // copy it
+    assert!(s.choose_target(Target::GraveyardCard(elves)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}

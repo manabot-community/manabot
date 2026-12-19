@@ -130,5 +130,45 @@
     ],
     "statics": [{"static": "PlayerHas", "modification": {"PayLifeForMana": "Black"}}],
     "text_box": "({B/P} can be paid with either {B} or 2 life.)\nLifelink\nFor each {B} in a cost, you may pay 2 life rather than pay that mana.\nWhenever you cast a black spell, put a +1/+1 counter on K'rrik."
+  },
+  {
+    "key": "c19.sevinnes_reclamation",
+    "scryfall_id": "7e68f4df-88ce-4e09-a03c-7edf40bff167",
+    "name": "Sevinne's Reclamation",
+    "mana_cost": "{2}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Land", "Planeswalker"],
+          "max_mana_value": 3
+        },
+        "to": "Battlefield"
+      },
+      {
+        "effect": "If",
+        "condition": {"if": "CastFrom", "zone": "Graveyard"},
+        "then": [
+          {
+            "effect": "May",
+            "effects": [{"effect": "CopySpell", "what": "This", "targets": "MayChooseNew"}]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{W}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Return target permanent card with mana value 3 or less from your graveyard to the battlefield. If this spell was cast from a graveyard, you may copy this spell and may choose a new target for the copy.\nFlashback {4}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   }
 ]
