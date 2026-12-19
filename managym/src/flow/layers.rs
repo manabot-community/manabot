@@ -1351,6 +1351,7 @@ impl ReadSet {
             | Condition::Monarch { .. }
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
+            | Condition::SquadPaid
             | Condition::GiftPromised
             | Condition::Bargained
             | Condition::PaidToward { .. }
@@ -4082,6 +4083,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 Condition::OffspringPaid => {
                     return spell.is_some_and(|spell| spell.announced_costs.was_offspring_paid())
+                }
+                Condition::SquadPaid => {
+                    return spell.is_some_and(|spell| spell.announced_costs.squad_count() > 0)
                 }
                 Condition::Kicked => {
                     return spell

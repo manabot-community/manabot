@@ -651,6 +651,8 @@ impl Game {
                         | AdditionalCost::Entwine(_)
                         | AdditionalCost::Optional(_)
                         | AdditionalCost::Pay(_)
+                        | AdditionalCost::Multikicker(_)
+                        | AdditionalCost::Squad(_)
                         | AdditionalCost::AnyNumber(_)
                         | AdditionalCost::Replicate(_) => None,
                         AdditionalCost::Buyback(cost) => {
@@ -1043,13 +1045,25 @@ impl Game {
             object, cast, slot, ..
         }) = &self.pending_choice
         {
-            let crate::state::ability::PaymentCost::ExileFromHand(predicate) =
-                cast.spell(&self.state[*object]).additional_costs[*slot].payment()?
-            else {
-                return None;
-            };
-            let cards = predicate_description(predicate, if mode == 1 { "card" } else { "cards" });
-            return Some(format!("Exile {mode} {cards}"));
+            let cost = &cast.spell(&self.state[*object]).additional_costs[*slot];
+            return Some(match (cost, mode) {
+                (AdditionalCost::AnyNumber(PaymentCost::ExileFromHand(predicate)), _) => {
+                    let noun = if mode == 1 { "card" } else { "cards" };
+                    format!("Exile {mode} {}", predicate_description(predicate, noun))
+                }
+                (AdditionalCost::Multikicker(_), 0) => "Don't kick".into(),
+                (AdditionalCost::Multikicker(cost), 1) => {
+                    format!("Kick once ({})", payment_description(cost))
+                }
+                (AdditionalCost::Multikicker(cost), _) => {
+                    format!("Kick {mode} times ({} each)", payment_description(cost))
+                }
+                (AdditionalCost::Squad(_), 0) => "Don't pay squad".into(),
+                (AdditionalCost::Squad(cost), _) => {
+                    format!("Squad {mode} ({} each)", payment_description(cost))
+                }
+                _ => return None,
+            });
         }
         let mana_label = |mana: &crate::state::mana::Mana| {
             let unit = mana_description(mana);

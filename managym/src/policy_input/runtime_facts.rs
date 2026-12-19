@@ -107,6 +107,11 @@ pub(super) fn stack_object_programs(
             }
         }
     }
+    if let Some((value, count)) = game.stack_additional_count(item) {
+        if count > 1 || value == EffectValue::TimesSquadPaid {
+            programs.push(program(&(value, count))?);
+        }
+    }
     if let Some(power) = game.stack_source_power(item) {
         programs.push(source_power_program(|_| power)?);
     }

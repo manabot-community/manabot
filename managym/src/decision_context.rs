@@ -834,7 +834,7 @@ impl Game {
                 }
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
-                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::AnyNumber(_) | AdditionalCost::Replicate(_))) => String::new(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::AnyNumber(_) | AdditionalCost::Multikicker(_) | AdditionalCost::Squad(_) | AdditionalCost::Replicate(_))) => String::new(),
             }
         } else {
             String::new()
@@ -1043,7 +1043,12 @@ impl Game {
                 "Choose whether to cast this spell without paying its mana cost. Decline to continue with the other available costs.",
             ),
             Some(PendingChoice::CastCostChoice { .. }) => ("additional_cost", cast_option.as_str()),
-            Some(PendingChoice::AnnounceAdditionalCount { .. }) => ("additional_cost", "Choose how many cards to exile from your hand to reduce the cost."),
+            Some(PendingChoice::AnnounceAdditionalCount { object, cast, slot, .. }) => ("additional_cost", match cast.spell(&self.state[*object]).additional_costs[*slot] {
+                AdditionalCost::Multikicker(_) => "Choose how many times to kick this spell.",
+                AdditionalCost::AnyNumber(_) => "Choose how many cards to exile from your hand to reduce the cost.",
+                AdditionalCost::Squad(_) => "Choose how many times to pay the squad cost.",
+                _ => "Choose how many times to pay the additional cost.",
+            }),
             Some(PendingChoice::AdditionalCost { .. }) => {
                 ("additional_cost", "Choose how to pay the additional cost.")
             }

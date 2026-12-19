@@ -1053,6 +1053,7 @@ impl ValueEnv for GameValueEnv<'_> {
         let frame = self.frame?;
         Some(match value {
             EffectValue::TimesKicked => i32::from(frame.announced_costs.kicker_count()),
+            EffectValue::TimesSquadPaid => i32::from(frame.announced_costs.squad_count()),
             EffectValue::TimesPaid => frame.times_paid,
             EffectValue::ChosenNumber => match frame.chosen_value.as_deref().or(match self.asker {
                 Asker::Entering(_, chosen) => Some(chosen),

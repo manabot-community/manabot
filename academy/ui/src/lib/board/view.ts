@@ -505,6 +505,7 @@ export function possessive(name: string): string {
 export function stackProvenance(entry: StackEntryView, sneakDefender?: string, giftRecipient?: string): string[] {
   const cast = entry.cast_with;
   return [
+    entry.additional_cost_count && `${entry.kicked ? 'kicked' : 'squad'} ${entry.additional_cost_count}`,
     entry.phyrexian_paid_with_life && `${entry.phyrexian_paid_with_life} Phyrexian paid with life`,
     entry.spliced_cards?.length && `spliced ${entry.spliced_cards.join(' → ')}`,
     (entry.sneak_defender || cast === 'Sneak') && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'),

@@ -496,6 +496,8 @@ export interface StackEntryView {
   targets?: SubjectRef[];
   /** The announced value of X, when above zero. */
   x?: number;
+  kicked?: boolean;
+  additional_cost_count?: number;
   phyrexian_paid_with_life?: number;
   /** Spliced card names in resolution order. */
   spliced_cards?: string[];

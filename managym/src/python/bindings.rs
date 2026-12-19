@@ -2911,6 +2911,10 @@ impl PyStackObject {
     fn kicked(&self) -> bool {
         self.data.kicked
     }
+    #[getter]
+    fn additional_cost_count(&self) -> u8 {
+        self.data.additional_cost_count
+    }
     #[setter]
     fn set_kicked(&mut self, value: bool) {
         self.data.kicked = value;
