@@ -1557,14 +1557,21 @@ fn days_undoing_shuffles_even_with_empty_hand_and_graveyard() {
         .rev()
         .take(7)
         .collect();
-    assert_eq!(top_seven.len(), 7, "fixture library too small to witness a shuffle");
+    assert_eq!(
+        top_seven.len(),
+        7,
+        "fixture library too small to witness a shuffle"
+    );
     spend_colorless(&mut s);
     settle(&mut s);
     let mut drawn = crate::support::inspect::hand(&s, 0);
     drawn.sort();
     let mut before = top_seven.clone();
     before.sort();
-    assert_ne!(drawn, before, "the library was not shuffled before the draw");
+    assert_ne!(
+        drawn, before,
+        "the library was not shuffled before the draw"
+    );
 }
 
 /// Abilities that trigger while Day's Undoing wheels the table cease to
@@ -1586,7 +1593,11 @@ fn days_undoing_draw_triggers_cease_when_the_turn_ends() {
     settle(&mut s);
     assert_eq!(s.active_player(), 1);
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
-    assert_eq!(s.life(0), 20, "a draw trigger resolved after the turn ended");
+    assert_eq!(
+        s.life(0),
+        20,
+        "a draw trigger resolved after the turn ended"
+    );
     assert!(s.battlefield_permanents_named(1, "Orc Army").is_empty());
 }
 

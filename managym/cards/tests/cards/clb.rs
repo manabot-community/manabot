@@ -604,11 +604,8 @@ fn delayed_blast_fireball_deals_five_only_when_cast_from_exile() {
 #[test]
 fn delayed_blast_fireball_deals_five_when_cast_from_exile_without_foretell() {
     use crate::support::game::pin_library_top;
-    let mut s = five_color_unfunded_setup(&[
-        "Light Up the Stage",
-        "Delayed Blast Fireball",
-        "Gray Ogre",
-    ]);
+    let mut s =
+        five_color_unfunded_setup(&["Light Up the Stage", "Delayed Blast Fireball", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let light = force_new_card_in_hand(&mut s, 0, "Light Up the Stage");
     let top = pin_library_top(&mut s, 0, &["Delayed Blast Fireball", "Gray Ogre"]);

@@ -653,5 +653,8 @@ fn sevinnes_reclamation_treats_a_graveyard_x_card_as_mana_value_zero() {
     assert!(s.choose_target(Target::GraveyardCard(ballista)));
     resolve_everything(&mut s);
     // Targeting succeeded and the spell resolved (it is in the graveyard).
-    assert_eq!(zone_of(&s, spell), Some(managym::state::zone::ZoneType::Graveyard));
+    assert_eq!(
+        zone_of(&s, spell),
+        Some(managym::state::zone::ZoneType::Graveyard)
+    );
 }

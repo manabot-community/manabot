@@ -1491,6 +1491,10 @@ impl Game {
                 ..
             } = &suspended.decision
             {
+                if let Some(card_type) = walk.card_type {
+                    let kind = crate::agent::ability_description::card_type(card_type);
+                    view.instruction = format!("Choose a permanent of type {kind}.");
+                }
                 // CR 101.4: choices from public zones are known to later choosers.
                 if *origin != crate::flow::decision::SelectionOrigin::Hand
                     && !walk.chosen.is_empty()
@@ -1502,10 +1506,6 @@ impl Game {
                         .collect();
                     view.instruction
                         .push_str(&format!(" Already chosen: {}.", names.join(", ")));
-                }
-                if let Some(card_type) = walk.card_type {
-                    let kind = crate::agent::ability_description::card_type(card_type);
-                    view.instruction = format!("Choose a permanent of type {kind}.");
                 }
             }
             // The reveal is not a payment: it has no cost to show, and the
