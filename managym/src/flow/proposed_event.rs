@@ -611,6 +611,24 @@ impl ProposedEvent {
         }
     }
 
+    pub(super) fn damage_counters(
+        target: ProposedDamageTarget,
+        kind: CounterKind,
+        amount: i32,
+        by: PlayerId,
+        combat: bool,
+    ) -> Option<Self> {
+        let recipient = match target {
+            ProposedDamageTarget::Object(object) => Affected::Object(object),
+            ProposedDamageTarget::Player(player) => Affected::Player(player),
+        };
+        let mut placement = Self::put_counters(recipient, kind, amount, by)?;
+        if let (true, Self::CounterChange { provenance, .. }) = (combat, &mut placement) {
+            provenance.cause = EventCause::TurnAction;
+        }
+        Some(placement)
+    }
+
     pub(super) fn put_counters(
         recipient: Affected,
         kind: CounterKind,
@@ -1149,6 +1167,9 @@ impl ReplacementCandidate {
                 DamageTransform::RedirectToAttached => {
                     "Redirect the damage to the enchanted creature".into()
                 }
+                DamageTransform::ReplaceWithCounters(kind) => format!(
+                    "Put that many {} counters on it instead", counter_description(*kind)
+                ),
                 DamageTransform::PreventAndAddCounters { kind, recipient, amount } => {
                     let quantity = match amount {
                         PreventionCounterAmount::Fixed(1) => "one".into(),
@@ -1984,6 +2005,7 @@ fn duplicate_fold_key(
                 RedirectToSource
                 | RedirectToAttached
                 | HealPriorDamage
+                | ReplaceWithCounters(_)
                 | PreventAndAddCounters { .. }
                 | PreventAndRemoveCounters { .. }
                 | PreventAndRetaliate
@@ -2075,6 +2097,7 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
                     | Prevent(_)
                     | PreventAll
                     | HealPriorDamage
+                    | ReplaceWithCounters(_)
                     | PreventAndAddCounters { .. }
                     | PreventAndRemoveCounters { .. }
                     | PreventAndRetaliate
@@ -5906,6 +5929,25 @@ impl Game {
                 },
                 ReplacementEffect::ModifyDamage { transform, .. },
             ) => match transform {
+                DamageTransform::ReplaceWithCounters(kind) => {
+                    let by = candidate
+                        .effect_controller
+                        .or_else(|| self.source_controller(identity.source));
+                    let Some(mut placement) = by.and_then(|by| {
+                        ProposedEvent::damage_counters(*target, *kind, *amount, by, *combat)
+                    }) else {
+                        *amount = 0;
+                        pending.suppressed = true;
+                        return;
+                    };
+                    if let ProposedEvent::CounterChange { provenance, .. } = &mut placement {
+                        provenance.replaced = true;
+                    }
+                    // CR 614.6, 614.17c: even a prohibited placement takes the
+                    // place of the damage. Only legal placements can be modified.
+                    pending.event = placement;
+                    pending.suppressed = !self.proposal_is_current(&pending.event);
+                }
                 DamageTransform::PreventNext { then } => {
                     // Damage already reduced to zero is not dealt, so it
                     // does not use the shield up (CR 615.1a).
@@ -7936,6 +7978,146 @@ mod tests {
             Decision::OrderReplacement { candidates, .. } => candidates,
             other => panic!("unexpected damage question: {other:?}"),
         })
+    }
+
+    #[test]
+    fn damage_substitution_only_spends_prevent_next_when_prevention_wins() {
+        use crate::state::effect::{Affected, EffectDuration, Modification};
+
+        let replace = DamageTransform::ReplaceWithCounters(CounterKind::Poison);
+        let shield = DamageTransform::PreventNext { then: vec![] };
+        for first in [&replace, &shield] {
+            let (mut game, mut batch) =
+                damage_order_fixture([(replace.clone(), DamageRecipient::any())]);
+            let ProposedEvent::Damage { source, .. } = batch.events[0].event else {
+                unreachable!()
+            };
+            game.apply_continuous(
+                source,
+                PlayerId(0),
+                [Affected::Player(PlayerId(0))],
+                Modification::replacement(ReplacementEffect::ModifyDamage {
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::player(Actor::You),
+                    kind: DamageKind::Any,
+                    transform: shield.clone(),
+                }),
+                EffectDuration::EndOfTurn,
+            );
+
+            let choices = damage_choices(&mut game, &mut batch);
+            let choice = choices
+                .iter()
+                .find(|c| c.damage_transform() == Some(first))
+                .unwrap();
+            game.choose_replacement(&mut batch, choice);
+            assert!(damage_choices(&mut game, &mut batch).is_empty());
+            assert_eq!(game.state.effects.has_replacement(), first == &replace);
+            assert_eq!(batch.events[0].reflexive.is_some(), first == &shield);
+            assert_eq!(
+                matches!(
+                    batch.events[0].event,
+                    ProposedEvent::PlayerCounterChange { delta: 3, .. }
+                ),
+                first == &replace
+            );
+        }
+    }
+
+    #[test]
+    fn damage_substitution_rechecks_placement_before_simultaneous_lifelink() {
+        use crate::state::{
+            card::Restriction,
+            effect::{Affected, EffectDuration, Modification},
+        };
+        for (prohibited, expected) in [(false, 2), (true, 0)] {
+            let (mut game, ogre) = game_with_ogre();
+            let target = game.permanent_object(ogre).unwrap();
+            let cat = game
+                .create_token("token.cat_1_1_w_lifelink", PlayerId(1))
+                .unwrap();
+            let source = game.permanent_object(cat).unwrap();
+            let kind = CounterKind::MinusOneMinusOne;
+            let modify_damage = |transform| ReplacementEffect::ModifyDamage {
+                source: DamageSource::any(),
+                recipient: DamageRecipient::This,
+                kind: DamageKind::Any,
+                transform,
+            };
+            game.state[target].replacement_effects = vec![
+                modify_damage(DamageTransform::ReplaceWithCounters(kind)),
+                modify_damage(DamageTransform::PreventAll),
+                ReplacementEffect::ModifyCounters {
+                    controlled_by: Actor::You,
+                    effects_only: true,
+                    who: Actor::You,
+                    kind: Some(kind),
+                    predicate: Default::default(),
+                    multiplier: 2,
+                    additional: 0,
+                },
+            ];
+            if prohibited {
+                game.apply_continuous(
+                    Some(target),
+                    PlayerId(0),
+                    [Affected::Object(target)],
+                    Modification::Restriction(Restriction::CantHaveCountersPutOnIt),
+                    EffectDuration::EndOfTurn,
+                );
+            }
+            game.state.events.clear();
+            let damage = |target, amount| ProposedEvent::Damage {
+                source: Some(source),
+                target,
+                amount,
+                combat: true,
+                cant_be_prevented: true,
+            };
+            let mut batch = game.event_batch(
+                EventBinding::None,
+                [
+                    damage(ProposedDamageTarget::Object(target), 1),
+                    damage(ProposedDamageTarget::Player(PlayerId(0)), 3),
+                ],
+            );
+            assert!(damage_choices(&mut game, &mut batch).is_empty());
+            let packet = &batch.events[0];
+            assert_eq!(packet.suppressed, prohibited);
+            assert_eq!(packet.applied.len(), if prohibited { 1 } else { 2 });
+            assert!(matches!(
+                packet.event,
+                ProposedEvent::CounterChange {
+                    provenance: CounterProvenance {
+                        cause: EventCause::TurnAction,
+                        replaced: true,
+                        ..
+                    },
+                    by: Some(PlayerId(0)),
+                    ..
+                }
+            ));
+            game.complete_immediate_batch(batch);
+            let permanent = game.state.permanents[ogre].as_ref().unwrap();
+            assert_eq!(permanent.damage, 0);
+            assert_eq!(permanent.counter_count(kind), expected);
+            assert_eq!(game.state.players[1].life, 23);
+            assert_eq!(
+                game.state
+                    .events
+                    .iter()
+                    .filter(|e| matches!(e, GameEvent::DamageDealt { .. }))
+                    .count(),
+                1
+            );
+            assert_eq!(
+                game.state
+                    .events
+                    .iter()
+                    .any(|e| matches!(e, GameEvent::CountersPut { .. })),
+                !prohibited
+            );
+        }
     }
 
     fn damage_outcomes(mut game: Game, mut batch: EventBatch) -> BTreeSet<i32> {

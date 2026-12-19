@@ -818,3 +818,210 @@ mod glorybringer {
         assert!(!tapped(&s, dragon));
     }
 }
+
+mod soul_scar_mage {
+    use super::*;
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters, until_end_of_turn, Scenario},
+        inspect::{counters_of, mode_labels, permanent},
+        play::{activate, attack_with, cast, cast_card, choose, choose_mode, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::{event::GameEvent, turn::StepKind},
+        state::{
+            card::Keywords,
+            effect::Modification,
+            game_object::{PermanentId, Target},
+            permanent::CounterKind::{MinusOneMinusOne, PlusOnePlusOne},
+            player::ManaPayment,
+        },
+    };
+    const MAGE: &str = "Soul-Scar Mage";
+    const WALL: &str = "Wall of Stone";
+
+    fn setup(extra: &[&str]) -> (Scenario, PermanentId, PermanentId) {
+        let mut names = vec![MAGE, WALL, "Lightning Bolt"];
+        names.extend_from_slice(extra);
+        let mut s = five_color_setup(&names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let mage = s.force_permanent_on_battlefield(0, MAGE);
+        let wall = s.force_permanent_on_battlefield(1, WALL);
+        (s, mage, wall)
+    }
+
+    #[test]
+    fn prowess_and_indestructible() {
+        let (mut s, mage, _) = setup(&["Hill Giant"]);
+        cast(&mut s, "Hill Giant");
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(mage).pt(), (1, 2));
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        until_end_of_turn(
+            &mut s,
+            giant,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+        );
+        bolt(&mut s, giant);
+        settle(&mut s);
+        assert!(s.game().state.permanents[giant].is_none());
+        assert_eq!(s.game().characteristics(mage).pt(), (2, 3));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(s.game().characteristics(mage).pt(), (1, 2));
+    }
+
+    #[test]
+    fn affected_controller_orders_damage() {
+        for (other, seat, expected) in [("Twinflame Tyrant", 0, 6), ("Crystal Barricade", 1, 0)] {
+            let (mut s, _, wall) = setup(&[other]);
+            s.force_permanent_on_battlefield(seat, other);
+            bolt(&mut s, wall);
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            let labels = mode_labels(&s);
+            assert_eq!(labels.len(), 2);
+            for (first, count) in [(MAGE, 3), (other, expected)] {
+                let mut branch = s.clone();
+                choose_mode(
+                    &mut branch,
+                    labels
+                        .iter()
+                        .position(|label| label.starts_with(first))
+                        .unwrap(),
+                );
+                settle(&mut branch);
+                assert_eq!(counters_of(&branch, wall, MinusOneMinusOne), count);
+                assert_eq!(permanent(&branch, wall).damage, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn unpreventable_damage() {
+        let (mut s, _, _) = setup(&["Urza's Rage", "Darksteel Colossus"]);
+        let colossus = s.force_permanent_on_battlefield(1, "Darksteel Colossus");
+        cast(&mut s, "Urza's Rage");
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        assert!(s.choose_target(Target::Permanent(colossus)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, colossus, MinusOneMinusOne), 10);
+        assert_eq!(permanent(&s, colossus).damage, 0);
+    }
+
+    #[test]
+    fn fight_uses_each_sources_controller() {
+        for caster in [0, 1] {
+            let (mut s, _, _) = setup(&["Bushwhack", "Vampire Nighthawk", "Hill Giant"]);
+            s.advance_to_active_step(caster, StepKind::Main);
+            let hawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            let spell = force_new_card_in_hand(&mut s, caster, "Bushwhack");
+            s.set_player_mana_pool(caster, "G");
+            cast_card(&mut s, spell);
+            choose_mode(&mut s, 1);
+            for seat in [caster, 1 - caster] {
+                assert!(s.choose_target(Target::Permanent([hawk, giant][seat])));
+            }
+            settle(&mut s);
+            s.assert_life(0, 20);
+            assert!(s.game().state.permanents[hawk].is_none());
+            assert_eq!(permanent(&s, giant).damage, 0);
+            assert_eq!(counters_of(&s, giant, MinusOneMinusOne), 2);
+        }
+    }
+
+    #[test]
+    fn stolen_firebrand_uses_last_controller() {
+        let (mut s, _, wall) = setup(&["Act of Treason", "Fanatical Firebrand"]);
+        let firebrand = s.force_permanent_on_battlefield(1, "Fanatical Firebrand");
+        cast(&mut s, "Act of Treason");
+        assert!(s.choose_target(Target::Permanent(firebrand)));
+        settle(&mut s);
+        activate(&mut s, firebrand, 0);
+        assert!(s.choose_target(Target::Permanent(wall)));
+        assert!(s.game().state.permanents[firebrand].is_none());
+        settle(&mut s);
+        assert_eq!(counters_of(&s, wall, MinusOneMinusOne), 1);
+        assert_eq!(permanent(&s, wall).damage, 0);
+    }
+
+    #[test]
+    fn prohibited_placement_erases_damage() {
+        let (mut s, _, wall) = setup(&["Blossombind", "Doubling Season"]);
+        cast(&mut s, "Blossombind");
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        s.force_permanent_on_battlefield(1, "Doubling Season");
+        bolt(&mut s, wall);
+        settle(&mut s);
+        assert_eq!(permanent(&s, wall).damage, 0);
+        assert_eq!(counters_of(&s, wall, MinusOneMinusOne), 0);
+        assert!(!s.game().state.events.iter().any(|e| matches!(
+            e,
+            GameEvent::DamageDealt { .. } | GameEvent::CountersPut { .. }
+        )));
+    }
+
+    #[test]
+    fn simultaneous_packets_keep_placement_attribution() {
+        let doc = "Doc Samson, Super Psychiatrist";
+        let (mut s, mage, wall) = setup(&["Pyroclasm", "Doubling Season", doc]);
+        let second = s.force_permanent_on_battlefield(1, WALL);
+        set_counters(&mut s, wall, PlusOnePlusOne, 1);
+        s.force_permanent_on_battlefield(1, "Doubling Season");
+        s.force_permanent_on_battlefield(1, doc);
+        cast(&mut s, "Pyroclasm");
+        settle(&mut s);
+        assert_eq!(permanent(&s, mage).damage, 2);
+        assert_eq!(counters_of(&s, wall, PlusOnePlusOne), 0);
+        assert_eq!(counters_of(&s, wall, MinusOneMinusOne), 3);
+        assert_eq!(counters_of(&s, second, MinusOneMinusOne), 4);
+        assert!(s.game().state.events.iter().any(|e| matches!(
+            e, GameEvent::CountersPut { permanent, by: PlayerId(0), count: 4, .. }
+                if *permanent == wall
+        )));
+    }
+
+    #[test]
+    fn combat_still_marks_damage() {
+        let (mut s, mage, wall) = setup(&[]);
+        clear_summoning_sickness(&mut s, mage);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, mage);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        s.declare_block();
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(permanent(&s, wall).damage, 1);
+        assert_eq!(counters_of(&s, wall, MinusOneMinusOne), 0);
+    }
+
+    #[test]
+    fn opponents_spell_still_damages_their_own_creature() {
+        let (mut s, _, wall) = setup(&[]);
+        s.advance_to_active_step(1, StepKind::Main);
+        let spell = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(1, "R");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, wall).damage, 3);
+    }
+
+    #[test]
+    fn player_friendly_creature_and_departed_mage() {
+        let (mut s, mage, wall) = setup(&[]);
+        let own = s.force_permanent_on_battlefield(0, WALL);
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, 17);
+        bolt(&mut s, own);
+        settle(&mut s);
+        assert_eq!(permanent(&s, own).damage, 3);
+        bolt(&mut s, wall);
+        let object = permanent(&s, mage).object;
+        move_card(&mut s, object, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(permanent(&s, wall).damage, 3);
+    }
+}

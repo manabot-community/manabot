@@ -128,6 +128,47 @@ fn damage_replacement_amount_has_no_resolution_frame() {
     );
 }
 
+/// CR 614.6, 616.1: substitution ends damage replacement, preserving
+/// only changes that the affected player chose before it.
+#[test]
+fn cr_614_6_damage_substitution_uses_the_remaining_amount() {
+    use DamageTransform::*;
+    let replace = ReplaceWithCounters(CounterKind::Poison);
+    for (other, label, expected) in [
+        (Double, "Double the damage", 6),
+        (Prevent(1), "Prevent 1 damage", 2),
+        (PreventAll, "Prevent all damage", 0),
+    ] {
+        let drivers = [Some(replace.clone()), Some(other)];
+        for (first, count) in [
+            (label, expected),
+            ("Put that many poison counters on it instead", 3),
+        ] {
+            let (life, events) = resolve_bolt_with_drivers(
+                614_006,
+                &drivers,
+                PlayerId(0),
+                Some(&format!("Gray Ogre: {first}")),
+            );
+            assert_eq!(life, 20);
+            assert_eq!(committed_damage(&events, PlayerId(0)), None);
+            let placements: Vec<_> = events
+                .iter()
+                .filter_map(|event| match event {
+                    GameEvent::PlayerCountersPut {
+                        player: PlayerId(0),
+                        by: PlayerId(0),
+                        kind: CounterKind::Poison,
+                        count,
+                    } => Some(*count),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(placements, if count == 0 { vec![] } else { vec![count] });
+        }
+    }
+}
+
 /// CR 616.1: the affected player chooses an order on the same battlefield.
 /// The chosen order is replayable; source insertion does not choose for them.
 #[test]
