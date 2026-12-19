@@ -143,8 +143,17 @@ Checked against `main` at `e8c8f24f1`; no code on the branch yet. Applied above:
 - The single hook site is confirmed to cover SBA deaths; an SBA witness joins the Pass 3 tests.
 - "Ordinary matches unchanged" holds for open decklists only; the closed-decklist cost is measured in Pass 2 and held as question 5.
 
+## Review targets
+
+Built concept review, 2026-12-19, at `b487a8c95`. Same mini-heart lock prefix and bounds as every pass.
+
+1. **Graveyard depth reaches the text and Academy viewers.** Today only `ObjectNode.rank` (`policy_input/objects.rs:130`) states it; text prints `zone graveyard` per card and Academy's tray shows `player.graveyard` unlabeled, and `visit_visible_cards` can list a graveyard card ahead of its zone position while a decision is open. Add `CardData.graveyard_rank` (1 = top, written under the `GRAVEYARD_ORDER` gate, omitted from JSON at 0, `#[serde(default)]` on read; `observation.rs`, `observation_json.rs`, `python/bindings.rs`, `__init__.pyi`), have the policy projection read it instead of walking the zone again, add the depth to the card line in `manabot/semantic/text_observation.py`, and mark the top card in Academy's graveyard tray (`academy/ui/src/lib/board/view.ts` `zoneCards` and its tray). Checks: with Gray Ogre under Llanowar Elves and Shallow Grave in the match, text and both seats' Academy views name Llanowar Elves as top; with no reader, observation JSON and text are byte-identical to `main`; `graveyard_order_ranks_are_public_only_when_order_can_matter` still passes.
+
 ## Deferred findings
 
+- `closed_graveyard_order` is a per-rule wire key in closed recordings and Pitfight snapshots; a second closed-stream-changing rule would want a recorded rules revision instead. Directed by steers 66f255d3 and df761937, irreversible once a 0.4.x release writes it. A person decides before that release.
+- Fresh closed matches now prompt, rank and unfold in every game; `closed-cost.md` predates the catalog readers. If Engine Budget or a pinned pilot moves in CI, re-recording is a person's call.
+- Graveyard duplicates stop folding at any depth once order is read, including noncreature cards no reader distinguishes. Note only.
 - `StackObjectData` grows a sixth cast flag (`kicked`, `flashback`, `from_prepared`, `flash_cleanup_sacrifice`, `gift_recipient`, now `buyback`), while a paid Offspring is on no observation at all. One omit-empty `announced_costs` list would carry all of them. Separate outcome: it adds a wire field every consumer must read and leaves the old booleans in place until `0.5.0`.
 - `Decision::OrderGraveyard.rest` holds exactly one further owner; fine for two seats, a list if seats ever exceed two.
 - Two same-`CardDefId` arrivals are skipped as indistinguishable; they can differ in `GRAVEYARD_ARRIVAL` / `DISCARDED` facts, which no current top-of-graveyard reader asks about. Note only.

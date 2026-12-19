@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: Buyback and ordered graveyard return</title>
+<title>Concept review: Buyback and ordered graveyard return (built)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1077,80 +1077,114 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: Buyback and ordered graveyard return</h1>
-<p>Area: the casting, stack-exit and graveyard-ordering rules that Corpse Dance and Shallow Grave need, as they will run in open-decklist cube matches and in the closed-decklist training and eval matches that already exist. This is a plan review: the branch has no code yet, so every claim below was checked against <code>main</code>.</p>
+<h1>Concept review: Buyback and ordered graveyard return (built)</h1>
+<p>Area: the casting, stack-exit and graveyard-ordering rules behind Corpse Dance and Shallow Grave, as they run in open-decklist cube matches, closed-decklist training and Pitfight matches, and for a person playing either card in Academy. This is a built review of <code>b487a8c95</code> against <code>main</code>. Nothing was compiled or run in this pass; it is a read of the diff, the docs and the recorded direction.</p>
 
 <h2>Verdict</h2>
-<p>The plan's concepts match the Comprehensive Rules and the engine's existing types, with one unresolved tension: under closed decklists the new graveyard-order rule switches on for every match, not only matches that contain these cards. Four smaller fixes are already applied to <code>.lf/scratch/plan.md</code>. The plan has no <code>## Review targets</code> section yet, so there were none to mark.</p>
+<p><strong>Iterate, one target.</strong> The rules types match the Comprehensive Rules and reuse the engine's existing paths. One surface is unfinished: the depth of a graveyard card decides what both spells return, and only the policy input says what that depth is. The text observation and Academy list graveyard cards with no statement of which end is the top. <code>.lf/scratch/plan.md</code> had no <code>## Review targets</code> before this pass; it has one now.</p>
 
 <h2>Domain vs code concepts</h2>
 <table>
-<thead><tr><th>Rules concept</th><th>Planned code concept</th><th>Fit</th></tr></thead>
+<thead><tr><th>Rules concept</th><th>Code concept</th><th>Fit</th></tr></thead>
 <tbody>
-<tr><td>Buyback cost (CR 702.27a, 601.2b)</td><td><code>AdditionalCost::Buyback(PaymentCost)</code>, <code>AnnouncedPrintedCost::Buyback</code></td><td>Matches. Offspring is the precedent for an optional cost that never sets <code>kicked</code>.</td></tr>
-<tr><td>"Put into hand instead of graveyard as it resolves"</td><td><code>CandidateEffect::BuybackHand</code></td><td>Matches its siblings <code>ReboundExile</code> and <code>AdventureExile</code>. Identity slot collided with Madness; fixed in the plan.</td></tr>
-<tr><td>"Top creature card of your graveyard" (CR 404.2)</td><td><code>ObjectSelector::GraveyardTopMatching { owner, predicate }</code> over the existing ordered graveyard</td><td>Matches. No second store, no target, no choice.</td></tr>
-<tr><td>Owner arranges simultaneous arrivals (CR 404.3)</td><td><code>Decision::OrderGraveyard</code>, hooked where an event batch completes</td><td>Matches, and one hook is enough: state-based deaths run through the same frame. The plan's bespoke "auto-place the last card" rule was a second spelling of <code>OrderLibrary</code>'s protocol; fixed.</td></tr>
-<tr><td>"Order matters in this match"</td><td><code>HistoryReads::GRAVEYARD_ORDER</code></td><td><strong>Mismatch under closed decklists.</strong> See below.</td></tr>
-<tr><td>Paid Buyback visible on the stack</td><td><code>buyback: bool</code> on <code>StackObjectData</code></td><td>Follows the house pattern, which is itself a growing flag family. Deferred.</td></tr>
+<tr><td>Buyback cost (CR 702.27a, 601.2b)</td><td><code>AdditionalCost::Buyback(PaymentCost)</code>, <code>AnnouncedPrintedCost::Buyback</code></td><td>Matches. Joins the existing arms beside Offspring; never sets <code>kicked</code>; copies keep it through <code>for_copy()</code>.</td></tr>
+<tr><td>"Into its owner's hand instead of the graveyard as it resolves"</td><td><code>CandidateEffect::BuybackHand</code>, offered only when <code>graveyard &amp;&amp; entry.resolved_spell</code></td><td>Matches. Countered and fizzled spells never see it; a competing graveyard replacement yields the ordinary <code>OrderReplacement</code>.</td></tr>
+<tr><td>Top creature card of a graveyard (CR 404.2)</td><td><code>ObjectSelector::GraveyardTopMatching { owner, predicate }</code> scanning the existing ordered zone in reverse</td><td>Matches. No second store, no target, no choice.</td></tr>
+<tr><td>Owner arranges simultaneous arrivals (CR 404.3)</td><td><code>Decision::OrderGraveyard</code>, sharing <code>order_next</code> with <code>OrderLibrary</code> and <code>OrderSpellCopies</code></td><td>Matches. The three prefix-rotation copies became one function.</td></tr>
+<tr><td>"Order can matter in this match"</td><td><code>HistoryReads::GRAVEYARD_ORDER</code>; open matches read the admitted pool, closed matches read the public catalog</td><td>Matches the recorded direction: a hidden roster never changes prompts, folding or rank.</td></tr>
+<tr><td>"This recording predates the rule"</td><td><code>GameSetup.closed_graveyard_order</code>, written per seat and omitted when false</td><td>Works, and Pitfight restore carries it. It is a one-rule spelling of a recorded rules revision. See finding 2.</td></tr>
+<tr><td>Where a card sits in a graveyard, as a viewer sees it</td><td><code>ObjectNode.rank</code> in the policy input; list position everywhere else</td><td><strong>Mismatch.</strong> See below.</td></tr>
+<tr><td>Paid Buyback visible on the stack</td><td><code>buyback: bool</code> on <code>StackObjectData</code>, a <code>CastWith</code> program, "buyback paid" in text and Academy</td><td>Present on every surface. The boolean is the sixth of its family. Deferred as before.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: which matches care about graveyard order</h2>
-<p>At a real table, graveyard order matters when the format's card pool contains a card that reads it, and the pool is public even when decklists are not. The engine has no public pool. It answers "can this fact matter here?" from the two actual decks when lists are open, and with "everything" when they are closed:</p>
+<h2>Biggest mismatch: graveyard depth has one labeled viewer</h2>
+<p>Walk it from the seat of someone holding Shallow Grave with Gray Ogre and Llanowar Elves in their graveyard. The decision is whether to cast, and it turns on which creature is on top.</p>
+<ul>
+<li><strong>Policy input:</strong> each graveyard card carries <code>rank</code>, 1 for the top. Tested in both layouts.</li>
+<li><strong>Text observation:</strong> two card lines, each saying <code>zone graveyard</code>. They happen to be emitted bottom to top. No sentence says so.</li>
+<li><strong>Academy:</strong> the graveyard tray shows <code>player.graveyard</code> in the same order with no mark on the top card.</li>
+</ul>
+<p>The list order is also not a contract. <code>visit_visible_cards</code> emits public entrants and cards named by a pending decision before it walks the zones, then drops the repeat, so a graveyard card can appear ahead of its zone position while a decision is open.</p>
+
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Today, and what the plan inherits</strong></p>
-<div class="lf-codeblock" data-path="managym/src/flow/interchangeable.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/interchangeable.rs</span><span class="lf-codeblock-range">:3296-3302</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3296"><td class="lf-ln lf-ln-single">3296</td><td>    pub(crate) fn history_reads(&amp;self) -&gt; HistoryReads {</td></tr>
-<tr class="lf-code-row" data-line="3297"><td class="lf-ln lf-ln-single">3297</td><td>        if self.state.disclosure.is_open() {</td></tr>
-<tr class="lf-code-row" data-line="3298"><td class="lf-ln lf-ln-single">3298</td><td>            self.pool_history_reads.for_pool()</td></tr>
-<tr class="lf-code-row" data-line="3299"><td class="lf-ln lf-ln-single">3299</td><td>        } else {</td></tr>
-<tr class="lf-code-row" data-line="3300"><td class="lf-ln lf-ln-single">3300</td><td>            HistoryReads::ALL</td></tr>
-<tr class="lf-code-row" data-line="3301"><td class="lf-ln lf-ln-single">3301</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="3302"><td class="lf-ln lf-ln-single">3302</td><td>    }</td></tr>
+<p>The policy input states depth; this is the only place it is stated.</p>
+<div class="lf-codeblock" data-path="managym/src/policy_input/objects.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/policy_input/objects.rs</span><span class="lf-codeblock-range">:130-144</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>            if self.reads.reads(super::HistoryReads::GRAVEYARD_ORDER) {</td></tr>
+<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>                for (position, &amp;object) in game</td></tr>
+<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>                    .state</td></tr>
+<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>                    .zones</td></tr>
+<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>                    .zone_objects(ZoneType::Graveyard, seat)</td></tr>
+<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>                    .iter()</td></tr>
+<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>                    .rev()</td></tr>
+<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>                    .enumerate()</td></tr>
+<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>                {</td></tr>
+<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>                    let node = self.card(object)?;</td></tr>
+<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>                    if let NodeData::Object(data) = &amp;mut self.nodes[node].data {</td></tr>
+<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>                        data.rank = position as i32 + 1;</td></tr>
+<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>            }</td></tr>
 </tbody></table></div></div>
-<p>Adding a <code>GRAVEYARD_ORDER</code> bit means every closed-decklist match reads it. The TLA trophy self-play recipe, Pitfight and the Forge evals all run closed, and none can contain either card. Each would:</p>
-<ul>
-<li>prompt <code>OrderGraveyard</code> whenever one owner loses two different creature cards at once (a double block, a sweeper);</li>
-<li>write graveyard <code>rank</code> into <code>PolicyInput</code>;</li>
-<li>stop folding duplicate graveyard cards in the action space.</li>
-</ul>
+<p>Text says only which zone and how the card arrived.</p>
+<div class="lf-codeblock" data-path="manabot/semantic/text_observation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">manabot/semantic/text_observation.py</span><span class="lf-codeblock-range">:1434-1440</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1434"><td class="lf-ln lf-ln-single">1434</td><td>            if any(permission.plotted for permission in card.cast_permissions):</td></tr>
+<tr class="lf-code-row" data-line="1435"><td class="lf-ln lf-ln-single">1435</td><td>                optional += &quot;; plotted, cast only as a sorcery on a later turn&quot;</td></tr>
+<tr class="lf-code-row" data-line="1436"><td class="lf-ln lf-ln-single">1436</td><td>            if card.from_battlefield_this_turn:</td></tr>
+<tr class="lf-code-row" data-line="1437"><td class="lf-ln lf-ln-single">1437</td><td>                optional += &quot;; put into the graveyard from the battlefield this turn&quot;</td></tr>
+<tr class="lf-code-row" data-line="1438"><td class="lf-ln lf-ln-single">1438</td><td>            elif card.put_into_graveyard_this_turn:</td></tr>
+<tr class="lf-code-row" data-line="1439"><td class="lf-ln lf-ln-single">1439</td><td>                optional += &quot;; put into the graveyard this turn&quot;</td></tr>
+<tr class="lf-code-row" data-line="1440"><td class="lf-ln lf-ln-single">1440</td><td>            if card.discarded_this_turn:</td></tr>
+</tbody></table></div></div>
+<p>Academy hands the tray the bare list.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/view.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">academy/ui/src/lib/board/view.ts</span><span class="lf-codeblock-range">:227-234</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="227"><td class="lf-ln lf-ln-single">227</td><td>/** The cards a player&#39;s listed zone shows this viewer. */</td></tr>
+<tr class="lf-code-row" data-line="228"><td class="lf-ln lf-ln-single">228</td><td>export function zoneCards(player: PlayerState, zone: ListedZone): CardState[] {</td></tr>
+<tr class="lf-code-row" data-line="229"><td class="lf-ln lf-ln-single">229</td><td>  switch (zone) {</td></tr>
+<tr class="lf-code-row" data-line="230"><td class="lf-ln lf-ln-single">230</td><td>    case &#39;Graveyard&#39;: return player.graveyard;</td></tr>
+<tr class="lf-code-row" data-line="231"><td class="lf-ln lf-ln-single">231</td><td>    case &#39;Command&#39;: return player.command ?? [];</td></tr>
+<tr class="lf-code-row" data-line="232"><td class="lf-ln lf-ln-single">232</td><td>    case &#39;Exile&#39;: return player.exile;</td></tr>
+<tr class="lf-code-row" data-line="233"><td class="lf-ln lf-ln-single">233</td><td>  }</td></tr>
+<tr class="lf-code-row" data-line="234"><td class="lf-ln lf-ln-single">234</td><td>}</td></tr>
+</tbody></table></div></div>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>The concept that would fit (proposed, not in this Task)</strong></p>
-<p>A public card pool on the match: the format, cube list or set. Closed-decklist gates would read the pool's facts instead of <code>ALL</code>. A TLA match would then never ask about graveyard order, and a closed cube match would ask without revealing anything the players do not already know.</p>
-<p>That is a new setup concept touching every existing <code>HistoryReads</code> gate, so it is a separate outcome.</p>
+<p><em>Proposed, not built.</em> One fact at its producer, read by every viewer:</p>
+<ul>
+<li><code>CardData.graveyard_rank</code>: 1 for the top card, written under the same <code>GRAVEYARD_ORDER</code> gate as <code>ObjectNode.rank</code>, omitted from JSON when 0 and defaulted on read. An appended field, so 0.4.x stays patch-clean and matches without readers keep their bytes.</li>
+<li>The policy projection reads that value instead of walking the zone a second time.</li>
+<li>Text adds the depth to the card line, for example "; 1st from the top of the graveyard".</li>
+<li>Academy's graveyard tray marks or leads with the top card.</li>
+</ul>
+<p>Check: with Gray Ogre under Llanowar Elves and a reader in the match, text and both seats' Academy views name Llanowar Elves as the top card; with no reader, text and JSON are byte-identical to <code>main</code>.</p>
 
   </div>
 </div>
 
-<p><strong>What the plan does now.</strong> It keeps the standing rule (closed reads everything), because that is what <code>MANA_SOURCES</code> already does to payments at <code>managym/src/flow/mana.rs:4287</code>, and because prompting only when a reader is present would tell the opponent a graveyard-order card sits in a hidden list. The plan's claim that ordinary matches are unchanged is now scoped to open decklists, and Pass 2 gained a measurement step that stops the work if a recorded closed-decklist replay from <code>main</code> diverges.</p>
-<p><strong>The alternative passed over.</strong> Gate the prompt on the match's real pool even when lists are closed. Closed training and replays stay byte-identical; the price is a one-bit leak at the first simultaneous arrival.</p>
 
-<div data-choice="q1" data-label="1. Closed decklists and graveyard order">
-<p>1. Which should closed-decklist matches do until a public pool exists?</p>
-<button data-value="a">1a. Read everything (plan as written; closed matches gain the prompt)</button>
-<button data-value="b">1b. Gate on the real pool (no change to closed matches; one-bit leak)</button>
-<button data-value="c">1c. Build the public pool first, as its own Task</button>
-</div>
+<h2>Review targets</h2>
+<p>None existed before this pass. Added to <code>plan.md</code>:</p>
+<ol>
+<li>Graveyard depth is stated to the text and Academy viewers from one observation field, gated like <code>rank</code>, with unchanged output where no reader is in play.</li>
+</ol>
 
-<h2>Findings</h2>
+<h2>Findings and open questions</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Closed-decklist matches gain a new decision, a rank write and unfolded graveyards</span>
+    <span class="lf-decision-title">1. Text and Academy do not say which graveyard card is on top</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work, challenged constraint.</em> The directive says to preserve ordinary behavior where possible. Applied to the plan as a measured gate, held as question 5 in <code>.lf/scratch/questions.md</code>. Reversible in one expression; a recorded-replay break on the 0.4.x line would not be.</p>
+<p><em>This work.</em> It is the fact both cards are decided on, and the Task asks for viewer projections where arrival order can matter. Cost: one appended observation field through <code>observation.rs</code>, <code>observation_json.rs</code>, the Python binding and stub, one text clause, one Academy tray mark, and a test per surface. Needs one extension rebuild.</p>
 </div>
-  <div data-choice="f1" data-label="Closed-decklist matches gain a new decision, a rank write and unfolded graveyards">
+  <div data-choice="f1" data-label="1. Text and Academy do not say which graveyard card is on top">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1160,25 +1194,21 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">BuybackHand reused Madness&#39;s replacement identity slot</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">2. closed_graveyard_order is a wire key named for one rule</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work, applied to the plan.</em> The plan gave <code>BuybackHand</code> offset <code>text.len() + 3</code>. That slot is taken:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs</span><span class="lf-codeblock-range">:5060-5068</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5060"><td class="lf-ln lf-ln-single">5060</td><td>        if to == ZoneType::Graveyard &amp;&amp; from == Some(ZoneType::Hand) &amp;&amp; entry.discard.is_some() {</td></tr>
-<tr class="lf-code-row" data-line="5061"><td class="lf-ln lf-ln-single">5061</td><td>            let face = self.state[object].retained_base().1;</td></tr>
-<tr class="lf-code-row" data-line="5062"><td class="lf-ln lf-ln-single">5062</td><td>            if face.madness_cost().is_some() {</td></tr>
-<tr class="lf-code-row" data-line="5063"><td class="lf-ln lf-ln-single">5063</td><td>                candidates.push(ReplacementCandidate::declared(</td></tr>
-<tr class="lf-code-row" data-line="5064"><td class="lf-ln lf-ln-single">5064</td><td>                    object,</td></tr>
-<tr class="lf-code-row" data-line="5065"><td class="lf-ln lf-ln-single">5065</td><td>                    face.replacement_effects.len() + 3,</td></tr>
-<tr class="lf-code-row" data-line="5066"><td class="lf-ln lf-ln-single">5066</td><td>                    CandidateEffect::MadnessExile,</td></tr>
-<tr class="lf-code-row" data-line="5067"><td class="lf-ln lf-ln-single">5067</td><td>                    false,</td></tr>
-<tr class="lf-code-row" data-line="5068"><td class="lf-ln lf-ln-single">5068</td><td>                ));</td></tr>
+<p><em>Flag for a person; irreversible once 0.4.x ships it.</em> The key lands in every new closed recording and Pitfight snapshot. The next rule that changes a closed decision stream will want a second such boolean, where a single recorded rules revision would carry both. The steers asked for the smallest reversible shape and later named this flag when directing the Pitfight repair, so this review does not reopen it. If a rules revision is wanted instead, the time to say so is before the release that first writes the key.</p>
+<div class="lf-codeblock" data-path="managym/src/agent/env/provenance.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/agent/env/provenance.rs</span><span class="lf-codeblock-range">:215-220</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>            skip_serializing_if = &quot;is_constructed_minimum&quot;</td></tr>
+<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td>        )]</td></tr>
+<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>        minimum_deck_size: u16,</td></tr>
+<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>        #[serde(default, skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>        closed_graveyard_order: bool,</td></tr>
+<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>    }</td></tr>
 </tbody></table></div></div>
-<p>The two cannot meet on one event today (a discard versus a resolution), but the offsets exist to keep coexisting rules distinct, and <code>+4</code> is free.</p>
 </div>
-  <div data-choice="f2" data-label="BuybackHand reused Madness&#39;s replacement identity slot">
+  <div data-choice="f2" data-label="2. closed_graveyard_order is a wire key named for one rule">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1188,37 +1218,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">OrderGraveyard invented a second ordering protocol</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">3. Fresh closed matches all change: prompts, rank, unfolded graveyards</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work, applied to the plan.</em> The plan committed the order when one card remained. <code>OrderLibrary</code> already defines the protocol: rotate the pick into the prefix, commit when the prefix is the whole list.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:5545-5565</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5545"><td class="lf-ln lf-ln-single">5545</td><td>                let Some(offset) = object_ids[*next..]</td></tr>
-<tr class="lf-code-row" data-line="5546"><td class="lf-ln lf-ln-single">5546</td><td>                    .iter()</td></tr>
-<tr class="lf-code-row" data-line="5547"><td class="lf-ln lf-ln-single">5547</td><td>                    .position(|candidate| candidate == object_id)</td></tr>
-<tr class="lf-code-row" data-line="5548"><td class="lf-ln lf-ln-single">5548</td><td>                else {</td></tr>
-<tr class="lf-code-row" data-line="5549"><td class="lf-ln lf-ln-single">5549</td><td>                    *self.state.suspended_decision_mut() = Some(suspended);</td></tr>
-<tr class="lf-code-row" data-line="5550"><td class="lf-ln lf-ln-single">5550</td><td>                    return Err(AgentError(</td></tr>
-<tr class="lf-code-row" data-line="5551"><td class="lf-ln lf-ln-single">5551</td><td>                        &quot;card is not in the pending library order&quot;.into(),</td></tr>
-<tr class="lf-code-row" data-line="5552"><td class="lf-ln lf-ln-single">5552</td><td>                    ));</td></tr>
-<tr class="lf-code-row" data-line="5553"><td class="lf-ln lf-ln-single">5553</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="5554"><td class="lf-ln lf-ln-single">5554</td><td>                // Move the chosen card into the prefix without disturbing the</td></tr>
-<tr class="lf-code-row" data-line="5555"><td class="lf-ln lf-ln-single">5555</td><td>                // relative order of the remaining offers.</td></tr>
-<tr class="lf-code-row" data-line="5556"><td class="lf-ln lf-ln-single">5556</td><td>                object_ids[*next..=*next + offset].rotate_right(1);</td></tr>
-<tr class="lf-code-row" data-line="5557"><td class="lf-ln lf-ln-single">5557</td><td>                *next += 1;</td></tr>
-<tr class="lf-code-row" data-line="5558"><td class="lf-ln lf-ln-single">5558</td><td>                if *next == object_ids.len() {</td></tr>
-<tr class="lf-code-row" data-line="5559"><td class="lf-ln lf-ln-single">5559</td><td>                    // The order is chosen one card at a time. Only the whole</td></tr>
-<tr class="lf-code-row" data-line="5560"><td class="lf-ln lf-ln-single">5560</td><td>                    // placement can expose a new top or retire an appearance.</td></tr>
-<tr class="lf-code-row" data-line="5561"><td class="lf-ln lf-ln-single">5561</td><td>                    self.place_library_order(*player, object_ids, *end);</td></tr>
-<tr class="lf-code-row" data-line="5562"><td class="lf-ln lf-ln-single">5562</td><td>                    self.run_frame(suspended.frame);</td></tr>
-<tr class="lf-code-row" data-line="5563"><td class="lf-ln lf-ln-single">5563</td><td>                } else {</td></tr>
-<tr class="lf-code-row" data-line="5564"><td class="lf-ln lf-ln-single">5564</td><td>                    *self.state.suspended_decision_mut() = Some(suspended);</td></tr>
-<tr class="lf-code-row" data-line="5565"><td class="lf-ln lf-ln-single">5565</td><td>                }</td></tr>
-</tbody></table></div></div>
-<p>The plan now uses the same step and shares the action-space arm, so the two decisions differ only in where the cards land.</p>
+<p><em>Directed, so not a finding against the design; the cost is unmeasured.</em> Every new closed game now asks an owner to order two different creature cards that die together, writes graveyard <code>rank</code>, and stops folding duplicate graveyard cards. <code>closed-cost.md</code> measured the catalog before the readers existed. If CI's Engine Budget or a pinned pilot moves, recording a new baseline is a person's call.</p>
 </div>
-  <div data-choice="f3" data-label="OrderGraveyard invented a second ordering protocol">
+  <div data-choice="f3" data-label="3. Fresh closed matches all change: prompts, rank, unfolded graveyards">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1226,47 +1232,14 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </div>
 
 
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">State-based deaths were not in the test list</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work, applied to the plan.</em> Two creatures of one owner dying in combat is the most common simultaneous arrival. It does reach the planned hook, because state-based actions wrap their batch in a frame and call <code>run_frame</code>; the plan's tests named only sweepers, mill and discard. An SBA witness is added, plus a check that no immediate-batch caller moves two graveyard-bound cards.</p>
-</div>
-  <div data-choice="f4" data-label="State-based deaths were not in the test list">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Stack cast flags are a hand-grown family</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>Separate outcome.</em> <code>StackObjectData</code> carries <code>kicked</code>, <code>flashback</code>, <code>from_prepared</code>, <code>flash_cleanup_sacrifice</code> and <code>gift_recipient</code>; <code>buyback</code> makes six, while a paid Offspring cost appears on no observation at all. One omit-empty list of announced costs would carry them all. Cost: a wire field every consumer must learn, with the old booleans staying until 0.5.0.</p>
-</div>
-  <div data-choice="f5" data-label="Stack cast flags are a hand-grown family">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h2>Notes (speculative, no action)</h2>
+<h3>Notes</h3>
 <ul>
-<li><code>OrderGraveyard.rest</code> holds one further owner, which is exact for two seats.</li>
-<li>Two arrivals with the same card definition are skipped as indistinguishable. They can differ in "arrived from the battlefield" or "discarded" facts, which no top-of-graveyard reader asks about.</li>
-<li>Flashback plus paid Buyback will ask the player to order two replacements whose orders both end in exile.</li>
-<li><code>usg.yawgmoths_will</code> ruling <code data-no-check>12f1a95cd986</code> is already marked tested and names buyback; the plan now points it at the real Corpse Dance witness.</li>
+<li>Graveyard duplicates stop folding at any depth once order is read, including noncreature cards whose depth no current reader can see. Safe, slightly wider than needed.</li>
+<li><code>StackObjectData</code> cast flags, <code>OrderGraveyard.rest</code> holding one further owner, same-definition arrivals skipped, and Flashback with paid Buyback asking a moot order all stand as recorded under <code>## Deferred findings</code>.</li>
+<li>Full clippy, package parity, Engine Budget and the broad suites have not run on this branch; they are left to CI.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and","work":{"kind":"task","issue":"0e4841"},"steer":{"kind":"work","work_id":"0e4841b8-ec6d-8ec5-af88-ba306c667700"},"operations":[],"base":"e8c8f24f1b9ec1d1f3796e649d162de539b5ff34","head":"e8c8f24f1","path":".lf/scratch/concept-review.html","build_id":"83e71dcfcea15d97","controls":[{"kind":"choice","id":"q1","label":"1. Closed decklists and graveyard order","reference":"`.lf/scratch/concept-review.html` § 1. Closed decklists and graveyard order: ","options":[{"value":"a","label":"1a. Read everything (plan as written; closed matches gain the prompt)","reply":"a"},{"value":"b","label":"1b. Gate on the real pool (no change to closed matches; one-bit leak)","reply":"b"},{"value":"c","label":"1c. Build the public pool first, as its own Task","reply":"c"}]},{"kind":"choice","id":"f1","label":"Closed-decklist matches gain a new decision, a rank write and unfolded graveyards","reference":"`.lf/scratch/concept-review.html` § Closed-decklist matches gain a new decision, a rank write and unfolded graveyards: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"BuybackHand reused Madness's replacement identity slot","reference":"`.lf/scratch/concept-review.html` § BuybackHand reused Madness's replacement identity slot: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"OrderGraveyard invented a second ordering protocol","reference":"`.lf/scratch/concept-review.html` § OrderGraveyard invented a second ordering protocol: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"State-based deaths were not in the test list","reference":"`.lf/scratch/concept-review.html` § State-based deaths were not in the test list: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"Stack cast flags are a hand-grown family","reference":"`.lf/scratch/concept-review.html` § Stack cast flags are a hand-grown family: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":36,"min_revision":36}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and","work":{"kind":"task","issue":"0e4841"},"steer":{"kind":"work","work_id":"0e4841b8-ec6d-8ec5-af88-ba306c667700"},"operations":[],"base":"08baaed1c5a3690f8e5426477c1358ee012ec316","head":"b487a8c95","path":".lf/scratch/concept-review.html","build_id":"a50afa6df6bfee65","controls":[{"kind":"choice","id":"f1","label":"1. Text and Academy do not say which graveyard card is on top","reference":"`.lf/scratch/concept-review.html` § 1. Text and Academy do not say which graveyard card is on top: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"2. closed_graveyard_order is a wire key named for one rule","reference":"`.lf/scratch/concept-review.html` § 2. closed_graveyard_order is a wire key named for one rule: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. Fresh closed matches all change: prompts, rank, unfolded graveyards","reference":"`.lf/scratch/concept-review.html` § 3. Fresh closed matches all change: prompts, rank, unfolded graveyards: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":36,"min_revision":36}}</script>
 <script>
 (function () {
   "use strict";
