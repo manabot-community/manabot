@@ -719,7 +719,10 @@ fn gush_pays_thalias_tax_with_a_tapped_island_then_returns_both() {
     let card = force_new_card_in_hand(&mut s, 0, "Gush");
 
     for island in [first, second] {
-        s.game_mut().state.permanents[island].as_mut().unwrap().tapped = true;
+        s.game_mut().state.permanents[island]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
     }
     assert!(
         !castable(&mut s, card),

@@ -277,3 +277,69 @@ fn batroc_the_leaper_kicked_twice_hits_up_to_two_targets_for_its_power() {
     s.assert_life(1, 16);
     assert!(s.game().permanent_object(ogre).is_none());
 }
+
+/// "Up to X targets": with X = 2, choosing one target and declining the rest
+/// hits only that target; declining at once hits nothing (CR 601.2c).
+#[test]
+fn batroc_the_leaper_may_choose_fewer_targets_than_x() {
+    for choose_ogre in [true, false] {
+        let mut s = five_color_setup(&[BATROC, "Gray Ogre"]);
+        s.advance_to_active_step(0, StepKind::Main);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_batroc(&mut s, 2);
+        if choose_ogre {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(counters(&s, permanent_named(&s, BATROC)), 2);
+        s.assert_life(1, 20);
+        assert_eq!(s.game().permanent_object(ogre).is_none(), choose_ogre);
+    }
+}
+
+/// Damage equals Batroc's power as the trigger resolves: a counter added
+/// meanwhile counts, and if he has left the battlefield his last-known power
+/// is used (CR 608.2h).
+#[test]
+fn batroc_the_leaper_damage_uses_live_then_last_known_power() {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+
+    for (pumped, removed, life) in [(true, false, 15), (false, true, 16)] {
+        let mut s = five_color_setup(&[BATROC]);
+        s.advance_to_active_step(0, StepKind::Main);
+        cast_batroc(&mut s, 2);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        let batroc = permanent_named(&s, BATROC);
+        if pumped {
+            set_counters(&mut s, batroc, CounterKind::PlusOnePlusOne, 3);
+        }
+        if removed {
+            let card = crate::support::inspect::card_of(&s, batroc);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        s.assert_life(1, life);
+    }
+}
+
+/// A flickered Batroc returns unkicked: no counters and no targets (CR 400.7).
+#[test]
+fn batroc_the_leaper_flickered_forgets_its_kicks() {
+    let mut s = five_color_setup(&[BATROC, "Gray Ogre", "Unsummon"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_batroc(&mut s, 2);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    s.assert_life(1, 16);
+    let batroc = permanent_named(&s, BATROC);
+    s.set_player_mana_pool(0, "U");
+    flicker_permanent(&mut s, batroc);
+    settle(&mut s);
+    assert_eq!(counters(&s, permanent_named(&s, BATROC)), 0);
+    s.assert_life(1, 16);
+}
