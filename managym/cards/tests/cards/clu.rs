@@ -94,16 +94,19 @@ fn headliner_scarlett_look_and_play_permission_end_with_the_turn() {
     };
     let mine = exiled(&s, 0);
     assert_eq!(mine.len(), 1, "one card exiled: {mine:?}");
-    assert!(mine[0].0 && mine[0].1, "owner looks at it and may play it");
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
     assert!(
-        exiled(&s, 1).iter().all(|c| !c.0 && !c.1),
-        "opponent sees neither identity nor permission"
+        exiled(&s, 1).is_empty(),
+        "the opponent sees no identity or permission for a face-down exile"
     );
+    assert!(mine[0].0 && mine[0].1, "owner looks at it and may play it");
 
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "stays in exile");
     for viewer in 0..2 {
+        let after = exiled(&s, viewer);
         assert!(
-            exiled(&s, viewer).iter().all(|c| !c.0 && !c.1),
+            after.iter().all(|c| !c.0 && !c.1),
             "after cleanup nobody looks at or plays it (viewer {viewer})"
         );
     }
