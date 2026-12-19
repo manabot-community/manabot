@@ -3200,7 +3200,7 @@ fn run(
             .any(|s| s.name == recipe.state);
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
-            ("taste-exile" | "jar-hands", "settled")
+            ("taste-exile" | "jar-hands", "settled") | ("courier-return", "priority")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
@@ -3334,7 +3334,8 @@ fn run(
                 })
             }
             ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
-            ("otter-division", "choose-x", "step:choice") => actions(&mut probe)
+            ("squad-entries" | "chalice-count" | "infiltrator-count", "count", "step:choice")
+            | ("otter-division", "choose-x", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size)),
             ("otter-division" | "clover-division", "finish-targets", "step:choice") => {
