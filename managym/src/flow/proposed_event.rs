@@ -1668,6 +1668,14 @@ pub(crate) enum EventBinding {
     /// A `PutCounters` instruction: `Condition::CountersPut` reads whether any
     /// counter was placed.
     CountersPut,
+    /// A Monstrosity instruction (CR 701.37a): once the counters are put (or
+    /// prevented or replaced), each of these still-live permanents becomes
+    /// monstrous with `amount`.
+    Monstrosity {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        permanents: Vec<ObjectId>,
+        amount: i32,
+    },
     /// A `MoveCounters` instruction (CR 122.5): `EffectValue::CountersMovedThisWay`
     /// reads the counters actually removed from the source.
     CountersMoved,

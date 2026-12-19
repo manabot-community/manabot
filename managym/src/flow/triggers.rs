@@ -604,6 +604,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             }
         }
         TriggerCondition::BecomesClassLevel(_) => EventKinds::of(EventKind::ClassLevelGained),
+        TriggerCondition::BecomesMonstrous { .. } => EventKinds::of(EventKind::BecameMonstrous),
         TriggerCondition::LastCounterRemoved { .. } => {
             EventKinds::of(EventKind::LastCounterRemoved)
         }
@@ -2086,6 +2087,10 @@ impl Game {
             // CR 702.29: cycling {X}'s trigger knows the X it was paid with.
             if let GameEvent::CardCycled { x, .. } = event {
                 trigger.x = i32::from(*x);
+            }
+            // CR 701.37c: "monstrosity X" abilities read the X it became monstrous with.
+            if let GameEvent::BecameMonstrous { amount, .. } = event {
+                trigger.x = *amount;
             }
             // CR 400.7d, 702.190: other triggers also remember the spell's
             // announced costs. CR 707.10: a copy retains the cast choice.
@@ -4934,6 +4939,10 @@ impl Game {
                     kind: removed,
                 },
             ) => kind == removed && self.subject_matches_permanent(subject, owner, *permanent),
+            (
+                TriggerCondition::BecomesMonstrous { subject },
+                GameEvent::BecameMonstrous { permanent, .. },
+            ) => self.subject_matches_permanent(subject, owner, *permanent),
             (
                 TriggerCondition::BecomesClassLevel(level),
                 GameEvent::ClassLevelGained {

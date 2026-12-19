@@ -1765,6 +1765,16 @@ impl<'a> Projection<'a> {
             }
         }
         match &batch.binding {
+            EventBinding::Monstrosity { permanents, amount } => {
+                self.field(
+                    field::BIND_RESULT,
+                    &EventBinding::Monstrosity {
+                        permanents: Vec::new(),
+                        amount: *amount,
+                    },
+                );
+                self.object_id_fields(field::COUNTER_RECIPIENT, permanents);
+            }
             EventBinding::Countered { by, .. } => {
                 self.field(
                     field::BIND_RESULT,

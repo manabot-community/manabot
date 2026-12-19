@@ -1815,6 +1815,38 @@ fn every_designation_has_its_own_flag_word() {
 }
 
 #[test]
+fn monstrous_is_public_in_both_policy_layouts_without_counters() {
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+        .unwrap();
+    let permanent = game.state.permanents[ogre].as_mut().unwrap();
+    permanent.set_designation(crate::state::permanent::Designation::Monstrous, true);
+    let public_id = permanent.id.0 as i32;
+    game.refresh_priority_actions(PlayerId(0));
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let observation = Observation::for_player(&game, viewer);
+        let permanent = observation
+            .agent_permanents
+            .iter()
+            .chain(&observation.opponent_permanents)
+            .find(|p| p.id == public_id)
+            .unwrap();
+        assert_eq!(permanent.designations, ["monstrous"]);
+        for frames in [false, true] {
+            let input = project_for_player(&game, viewer, 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert!(input.nodes.iter().any(|node| {
+                matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Battlefield as i32 + 1)
+                    && node.programs.iter().any(|text| text == &[TextTerm::Monstrous.word()])
+            }));
+        }
+    }
+}
+
+#[test]
 fn input_keeps_the_prepared_designation_on_the_phased_out_source() {
     use crate::state::player::PlayerConfig;
     use std::collections::BTreeMap;
