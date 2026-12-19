@@ -3314,6 +3314,7 @@ impl Observation {
             | GameEvent::PlayerCountersPut { .. }
             | GameEvent::LastCounterRemoved { .. }
             | GameEvent::ClassLevelGained { .. }
+            | GameEvent::BecameMonstrous { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
             | GameEvent::FacedDilemma { .. }

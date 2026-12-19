@@ -1,5 +1,42 @@
 [
   {
+    "key": "pip.alpha_deathclaw",
+    "scryfall_id": "ca4c8b04-66af-4cb3-8003-9088d8344b20",
+    "name": "Alpha Deathclaw",
+    "mana_cost": "{4}{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Mutant"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["trample", "menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "BecomesMonstrous", "subject": "This"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "max": 1},
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{5}{B}{G}",
+        "effects": [{"effect": "Monstrosity", "what": "This", "amount": 4}]
+      }
+    ],
+    "text_box": "Menace, trample\nWhen this creature enters or becomes monstrous, destroy target permanent.\n{5}{B}{G}: Monstrosity 4. (If this creature isn't monstrous, put four +1/+1 counters on it and it becomes monstrous.)"
+  },
+  {
     "key": "pip.lumbering_megasloth",
     "scryfall_id": "53b92e8a-fadf-4568-8b30-2df68e6ff7cf",
     "name": "Lumbering Megasloth",

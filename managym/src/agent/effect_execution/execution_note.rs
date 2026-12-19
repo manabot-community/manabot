@@ -812,6 +812,9 @@ impl ExecutionNote for EventBinding {
                 }
                 facts.join(", ")
             }
+            EventBinding::Monstrosity { amount, .. } => {
+                format!("monstrosity {amount}")
+            }
             EventBinding::ThisWay => "the objects affected this way".into(),
             EventBinding::Surveil => "surveil".into(),
             EventBinding::Countered { .. } => "the spells countered".into(),

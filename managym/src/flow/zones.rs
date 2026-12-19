@@ -1056,6 +1056,20 @@ impl Game {
         });
     }
 
+    /// CR 701.37a-b: the permanent becomes monstrous with `amount`; one
+    /// already monstrous, or gone, is unchanged.
+    pub(super) fn become_monstrous(&mut self, id: PermanentId, amount: i32) {
+        let changed = self
+            .state
+            .edit_permanent(id, |p| p.set_designation(Designation::Monstrous, true));
+        if changed == Some(true) {
+            self.emit(GameEvent::BecameMonstrous {
+                permanent: id,
+                amount,
+            });
+        }
+    }
+
     /// CR 701.64a: harnessing an already harnessed permanent does nothing.
     pub(crate) fn harness(&mut self, id: PermanentId) {
         if self

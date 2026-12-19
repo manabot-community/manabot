@@ -316,6 +316,23 @@ def test_power_up_activations_reach_text_and_academy_before_limit_is_spent() -> 
             _choose(env, "Pass priority")
 
 
+def test_monstrosity_zero_shows_the_designation_without_counters() -> None:
+    hydra = "Polukranos, World Eater"
+    env = priority_root((), (hydra, "Forest"))
+    _choose(env, f"({hydra}); ability 1")
+    _choose(env, "X = 0")
+    _choose(env, "Pass priority")
+    _choose(env, "Pass priority")
+
+    [line] = [
+        line
+        for line in capture_text_decision(env).text.splitlines()
+        if line.startswith("P") and f"({hydra}) [" in line
+    ]
+    assert "; monstrous;" in line
+    assert "; +1/+1 counters 0;" in line
+
+
 def test_prepared_designation_reaches_text() -> None:
     """The prepared record carries no description, so the text agent
     renders it by name; an unknown name would fail every later decision."""
@@ -2341,7 +2358,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "exhausted_abilities": "exhaust abilities used",
         "power_up_activations": "power-up abilities activated",
         "phased_out": "phased out",
-        "designations": "harnessed, suspected, prepared",
+        "designations": "harnessed, suspected, prepared, monstrous",
         "class_level": "class level",
         "chosen_modes": "modes already chosen",
         "once_each_turn_used": "once-each-turn abilities used this turn",

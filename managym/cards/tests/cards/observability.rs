@@ -1053,6 +1053,7 @@ effect_variants! {
     Prepare,
     Unprepare,
     Harness,
+    Monstrosity,
     Suspect,
     PhaseOut,
     Tap,
@@ -1209,6 +1210,10 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Harness {
             what: ObjectSelector::This,
+        },
+        Effect::Monstrosity {
+            what: ObjectSelector::This,
+            amount: 4.into(),
         },
         Effect::Suspect {
             what: ObjectSelector::This,
@@ -1778,6 +1783,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::BecomesBlocked { .. } => "TriggerCondition::BecomesBlocked",
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
         TriggerCondition::BecomesClassLevel(_) => "TriggerCondition::BecomesClassLevel",
+        TriggerCondition::BecomesMonstrous { .. } => "TriggerCondition::BecomesMonstrous",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
@@ -2081,6 +2087,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::Attached,
         },
         TriggerCondition::BecomesClassLevel(2),
+        TriggerCondition::BecomesMonstrous {
+            subject: TriggerSubject::This,
+        },
         TriggerCondition::TappedForMana { subject: this() },
         TriggerCondition::BecomesTargeted {
             subject: this(),
