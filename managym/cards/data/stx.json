@@ -91,7 +91,11 @@
       },
       {
         "effect": "Move",
-        "what": {"select": "Target", "zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        },
         "to": "Exile"
       }
     ],

@@ -2345,14 +2345,8 @@ mod baleful_mastery {
                     draw.then_some(PlayKeyword::AlternativeCost)
                 );
                 assert!(!spell.announced_costs.was_kicked());
-                assert_eq!(
-                    s.game().state[spell.object]
-                        .mana_cost
-                        .as_ref()
-                        .unwrap()
-                        .mana_value,
-                    4
-                );
+                assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 4);
+                assert!(hand(&s, 1).is_empty());
                 s.drain_events();
                 settle(&mut s);
                 assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
