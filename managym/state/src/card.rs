@@ -4820,9 +4820,13 @@ pub enum AlternativeCost {
     /// cost (Force of Negation's exile of a blue card from hand, offered
     /// only when it is not your turn).
     Pay {
-        cost: PaymentCost,
+        cost: Arc<PaymentCost>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Box<Condition>>,
+        /// Record this route when an effect checks which cost was chosen.
+        /// It also distinguishes the offer from an equally priced grant.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cast_with: Option<PlayKeyword>,
     },
     /// Evoke (CR 702.74a). The sacrifice is `Ability::evoke()`.
     #[serde(serialize_with = "serialize_mana_bare")]
@@ -4912,7 +4916,8 @@ impl AlternativeCost {
     /// "Rather than pay this spell's mana cost, pay `cost`."
     pub fn pay_mana(cost: ManaCost, condition: Condition) -> Self {
         Self::Pay {
-            cost: PaymentCost::Mana(cost),
+            cast_with: None,
+            cost: PaymentCost::Mana(cost).into(),
             condition: Some(Box::new(condition)),
         }
     }
@@ -4921,7 +4926,8 @@ impl AlternativeCost {
     /// hand rather than pay this spell's mana cost."
     pub fn exile_from_hand_off_turn(predicate: crate::predicate::CardPredicate) -> Self {
         Self::Pay {
-            cost: PaymentCost::ExileFromHand(Box::new(predicate)),
+            cast_with: None,
+            cost: PaymentCost::ExileFromHand(Box::new(predicate)).into(),
             condition: Some(Box::new(Condition::not(Condition::YourTurn))),
         }
     }
@@ -4930,9 +4936,8 @@ impl AlternativeCost {
     /// alternative that costs no mana.
     pub fn mana(&self) -> ManaCost {
         match self {
-            Self::Pay { cost, .. } | Self::Evoke(cost) | Self::Bestow(cost) => {
-                cost.mana().unwrap_or_default()
-            }
+            Self::Pay { cost, .. } => cost.mana().unwrap_or_default(),
+            Self::Evoke(cost) | Self::Bestow(cost) => cost.mana().unwrap_or_default(),
             Self::Emerge { cost, .. } => cost.clone(),
             Self::Dash(cost)
             | Self::Sneak(cost)
@@ -4960,7 +4965,8 @@ impl AlternativeCost {
                 attached_to_source: false,
             })),
             Self::Sneak(_) => Some(Self::creature_return()),
-            Self::Pay { cost, .. } | Self::Evoke(cost) | Self::Bestow(cost) => cost.without_mana(),
+            Self::Pay { cost, .. } => cost.without_mana(),
+            Self::Evoke(cost) | Self::Bestow(cost) => cost.without_mana(),
             _ => None,
         }
     }
@@ -4981,7 +4987,8 @@ impl AlternativeCost {
     /// hand as it is paid.
     pub fn exile_from_hand(&self) -> Option<&crate::predicate::CardPredicate> {
         let cost = match self {
-            Self::Pay { cost, .. } | Self::Evoke(cost) => cost,
+            Self::Pay { cost, .. } => cost.as_ref(),
+            Self::Evoke(cost) => cost,
             _ => return None,
         };
         let parts = match cost {
@@ -4997,11 +5004,10 @@ impl AlternativeCost {
     /// The life paid alongside this alternative's other costs (Force of
     /// Will's "pay 1 life and exile a blue card").
     pub fn life(&self) -> u32 {
-        let Self::Pay {
-            cost: PaymentCost::All(parts),
-            ..
-        } = self
-        else {
+        let Self::Pay { cost, .. } = self else {
+            return 0;
+        };
+        let PaymentCost::All(parts) = cost.as_ref() else {
             return 0;
         };
         parts
@@ -5040,7 +5046,8 @@ impl AlternativeCost {
             Self::Bestow(_) => Some(PlayKeyword::Bestow),
             Self::Impending(_) => Some(PlayKeyword::Impending),
             Self::Emerge { .. } => Some(PlayKeyword::Emerge),
-            Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
+            Self::Pay { cast_with, .. } => *cast_with,
+            Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
 
@@ -5048,9 +5055,8 @@ impl AlternativeCost {
     pub fn may_spend_mana(&self) -> bool {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
-            Self::Pay { cost, .. } | Self::Evoke(cost) | Self::Bestow(cost) => {
-                cost.may_spend_mana()
-            }
+            Self::Pay { cost, .. } => cost.may_spend_mana(),
+            Self::Evoke(cost) | Self::Bestow(cost) => cost.may_spend_mana(),
             Self::Emerge { cost, .. } => spends(cost),
             Self::Dash(cost)
             | Self::Sneak(cost)

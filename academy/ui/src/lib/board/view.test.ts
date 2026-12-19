@@ -1160,6 +1160,7 @@ describe('stack provenance', () => {
 
   it.each([
     ['Warp', 'warp'], ['Evoke', 'evoke'], ['Escape', 'escape'], ['Foretold', 'foretold'],
+    ['AlternativeCost', 'alternative cost'],
     ['Harmonize', 'harmonize'], ['Surge', 'surge'], ['BeamMeUp', 'beam me up'], ['Disturb', 'disturb'],
     ['Dash', 'dash'], ['Suspend', 'suspend'], ['Mayhem', 'mayhem'], ['Madness', 'madness'], ['Adventure', 'adventure'],
     ['Sneak', 'sneak'], ['Prepared', 'prepare spell'], ['Flashback', 'flashback'],

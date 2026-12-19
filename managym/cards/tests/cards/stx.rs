@@ -2273,3 +2273,243 @@ fn witherbloom_apprentice_drains_on_your_instants_and_sorceries() {
     s.assert_life(0, 21);
     s.assert_life(1, 16);
 }
+
+mod baleful_mastery {
+    use super::*;
+    use crate::support::{
+        game::{
+            five_color_unfunded_setup, planeswalker_with_loyalty, plant_in_graveyard, player_effect,
+        },
+        inspect::{card_of, top_spell},
+        play::{cast_card, pay_or_decline, pay_rest, resolve_top},
+    };
+    use managym::state::{
+        ability::{Actor, PaymentCost},
+        card::{AlternativeCost, StaticAbility},
+        cost_modification::{CostModification, CostSubject},
+        effect::{EffectDuration, Modification},
+        mana::ManaCost,
+        permission::PlayKeyword,
+        player::ManaPayment,
+    };
+
+    const SPELL: &str = "Baleful Mastery";
+    const WALKER: &str = "Jace, the Mind Sculptor";
+
+    #[test]
+    fn draw_depends_on_choice_even_at_equal_prices() {
+        for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+            for (adjustment, pool, choice, paid, draw) in [
+                (0, "3B", Some(false), 4, false),
+                (0, "3B", Some(true), 2, true),
+                (0, "1B", None, 2, true),
+                (-2, "1B", Some(false), 2, false),
+                (-2, "B", None, 1, true),
+                (2, "3B", None, 4, true),
+            ] {
+                let mut s = five_color_unfunded_setup(&[SPELL, WALKER, "Gray Ogre"]);
+                s.game_mut().mana_payment[0] = mode;
+                let walker = planeswalker_with_loyalty(&mut s, WALKER, 3);
+                let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+                let target = if draw { walker } else { ogre };
+                let card = card_of(&s, target);
+                if adjustment != 0 {
+                    let spells = CostSubject::spells(Default::default());
+                    let change = if adjustment > 0 {
+                        CostModification::increase(spells, adjustment)
+                    } else {
+                        CostModification::reduce(spells, -adjustment)
+                    };
+                    player_effect(
+                        &mut s,
+                        0,
+                        Modification::NextSpellCost(change.into()),
+                        EffectDuration::EndOfTurn,
+                    );
+                }
+                s.set_player_mana_pool(0, pool);
+                cast(&mut s, SPELL);
+                if let Some(yes) = choice {
+                    pay_or_decline(&mut s, yes);
+                }
+                assert!(s.choose_target(Target::Permanent(target)));
+                pay_rest(&mut s);
+                let spell = top_spell(&s);
+                assert_eq!(spell.spent.total(), paid);
+                assert_eq!(
+                    spell.spent.cast_keyword(),
+                    draw.then_some(PlayKeyword::AlternativeCost)
+                );
+                assert!(!spell.announced_costs.was_kicked());
+                assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 4);
+                assert!(hand(&s, 1).is_empty());
+                s.drain_events();
+                settle(&mut s);
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+                assert_eq!(hand(&s, 1).len(), usize::from(draw));
+                if draw {
+                    use managym::flow::event::GameEvent;
+                    let events = s.drain_events();
+                    assert!(events
+                        .iter()
+                        .take_while(|e| !matches!(
+                            e,
+                            GameEvent::CardMoved {
+                                to: ZoneType::Exile,
+                                ..
+                            }
+                        ))
+                        .any(|e| matches!(
+                            e,
+                            GameEvent::CardDrawn {
+                                player: PlayerId(1),
+                                ..
+                            }
+                        )));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn granted_alternative_stays_distinct_even_at_the_same_price() {
+        for (price, pool, draw) in [
+            ("{0}", "W", false),
+            ("{1}{B}", "1B", false),
+            ("{1}{B}", "1B", true),
+        ] {
+            let mut s = five_color_unfunded_setup(&[SPELL, "Gray Ogre"]);
+            let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let object = card_of(&s, source);
+            s.game_mut().state[object]
+                .statics
+                .push(StaticAbility::SpellsHaveAlternative {
+                    who: Actor::You,
+                    predicate: Default::default(),
+                    cost: Box::new(AlternativeCost::Pay {
+                        cast_with: None,
+                        cost: PaymentCost::Mana(ManaCost::parse(price)).into(),
+                        condition: None,
+                    }),
+                });
+            s.set_player_mana_pool(0, pool);
+            cast(&mut s, SPELL);
+            if price == "{1}{B}" {
+                assert!(crate::support::inspect::offer_labels(&s)
+                    .iter()
+                    .any(|label| label == "Pay the printed alternative cost {1}{B}"));
+                pay_or_decline(&mut s, draw);
+            }
+            assert!(s.choose_target(Target::Permanent(source)));
+            pay_rest(&mut s);
+            assert_eq!(
+                top_spell(&s).spent.cast_keyword(),
+                draw.then_some(PlayKeyword::AlternativeCost)
+            );
+            settle(&mut s);
+            assert_eq!(hand(&s, 1).len(), usize::from(draw));
+        }
+    }
+
+    #[test]
+    fn free_and_flashback_casts_do_not_draw() {
+        use managym::{
+            flow::cast_permission::PlayGrant,
+            state::permission::{PlayCost, PlayDuration, PlayTerms},
+        };
+        for flashback in [false, true] {
+            let mut s = five_color_unfunded_setup(&[SPELL, "Gray Ogre"]);
+            let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            s.set_player_mana_pool(0, "1B");
+            if flashback {
+                let card = plant_in_graveyard(&mut s, 0, SPELL);
+                let mut grant = PlayGrant::new(
+                    card,
+                    PlayerId(0),
+                    PlayDuration::ThisTurn,
+                    PlayTerms {
+                        cost: PlayCost::Mana(ManaCost::parse("{1}{B}")),
+                        ..Default::default()
+                    },
+                );
+                grant.keyword = Some(PlayKeyword::Flashback);
+                s.game_mut().state.cast_permissions.grant(grant);
+                cast_card(&mut s, card);
+            } else {
+                player_effect(
+                    &mut s,
+                    0,
+                    Modification::NextSpellFree(Box::default()),
+                    EffectDuration::EndOfTurn,
+                );
+                cast(&mut s, SPELL);
+                assert!(s.take_action_by_type(ActionType::PayCost));
+            }
+            assert!(s.choose_target(Target::Permanent(target)));
+            pay_rest(&mut s);
+            assert_eq!(
+                top_spell(&s).spent.cast_keyword(),
+                flashback.then_some(PlayKeyword::Flashback)
+            );
+            assert_eq!(top_spell(&s).spent.total(), if flashback { 2 } else { 0 });
+            settle(&mut s);
+            assert!(hand(&s, 1).is_empty());
+        }
+    }
+
+    #[test]
+    fn copies_keep_the_choice_without_spending_mana() {
+        for alternative in [true, false] {
+            let mut s = five_color_setup(&[SPELL, "Teach by Example", "Gray Ogre", WALKER]);
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+            let walker = planeswalker_with_loyalty(&mut s, WALKER, 3);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            cast(&mut s, "Teach by Example");
+            settle(&mut s);
+            s.set_player_mana_pool(0, "3B");
+            cast(&mut s, SPELL);
+            pay_or_decline(&mut s, alternative);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            resolve_top(&mut s);
+            assert!(s.choose_target(Target::Permanent(walker)));
+            let copy = top_spell(&s);
+            assert_eq!(copy.spent.total(), 0);
+            assert_eq!(
+                copy.spent.cast_keyword(),
+                alternative.then_some(PlayKeyword::AlternativeCost)
+            );
+            settle(&mut s);
+            assert_eq!(hand(&s, 1).len(), if alternative { 2 } else { 0 });
+        }
+    }
+
+    #[test]
+    fn illegal_target_stops_the_draw_and_recasting_starts_fresh() {
+        let mut s = five_color_unfunded_setup(&[SPELL, "Gray Ogre", WALKER]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let walker = planeswalker_with_loyalty(&mut s, WALKER, 3);
+        let creature = card_of(&s, ogre);
+        s.set_player_mana_pool(0, "1B");
+        let spell = cast(&mut s, SPELL);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        assert_eq!(
+            top_spell(&s).spent.cast_keyword(),
+            Some(PlayKeyword::AlternativeCost)
+        );
+        move_card(&mut s, creature, ZoneType::Hand);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+        assert_eq!(hand(&s, 1).len(), 1);
+
+        let returned = move_card(&mut s, spell, ZoneType::Hand);
+        s.set_player_mana_pool(0, "3B");
+        cast_card(&mut s, returned);
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        assert!(s.choose_target(Target::Permanent(walker)));
+        pay_rest(&mut s);
+        assert_eq!(top_spell(&s).spent.cast_keyword(), None);
+        settle(&mut s);
+        assert_eq!(hand(&s, 1).len(), 1);
+    }
+}

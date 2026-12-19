@@ -513,7 +513,7 @@ pub struct LegacyPermanentView {
     /// Cast with an optional additional cost such as kicker (CR 118.8).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kicked: bool,
-    /// The keyword whose alternative cost paid for the cast, such as `Sneak`.
+    /// The cast keyword or `AlternativeCost` for a marked printed alternative.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cast_with: Option<String>,
     /// Firebending granted until end of turn.
@@ -934,7 +934,7 @@ pub struct StackEntryView {
     /// A spell cast with flashback, exiled as it leaves the stack.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,
-    /// The keyword whose alternative cost paid for the spell, such as `Harmonize`.
+    /// The cast keyword or `AlternativeCost` for a marked printed alternative.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cast_with: Option<String>,
     /// The creature type chosen as the spell was cast.
