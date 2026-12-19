@@ -3214,7 +3214,7 @@ attacking the monarch this turn:
     {
       "effect": "ApplyContinuous",
       "affected": "Remembered",
-      "modification": {"AddKeywords": ["double_strike", "trample"]},
+      "modification": {"AddKeywords": ["trample", "double_strike"]},
       "duration": "EndOfTurn"
     }
   ]

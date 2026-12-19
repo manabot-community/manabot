@@ -50,5 +50,7 @@ mod mom;
 mod mor;
 #[path = "cards/mrd.rs"]
 mod mrd;
+#[path = "cards/msc.rs"]
+mod msc;
 #[path = "cards/msh.rs"]
 mod msh;
