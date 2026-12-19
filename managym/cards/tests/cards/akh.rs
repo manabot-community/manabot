@@ -1025,3 +1025,35 @@ mod soul_scar_mage {
         assert_eq!(permanent(&s, wall).damage, 3);
     }
 }
+
+/// Commit tucks a spell or nonland permanent second from the top; Memory is
+/// aftermath and resets both players to seven cards.
+#[test]
+fn commit_memory_tucks_a_permanent_and_memory_refills_hands() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, plant_in_graveyard},
+        inspect::{hand, zone_of},
+        play::{cast_profile, resolve_top, spend_colorless},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Commit // Memory", "Sol Ring"]);
+    let card = move_to_hand(&mut s, "Commit // Memory");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring_card = crate::support::inspect::card_of(&s, ring);
+    cast_profile(&mut s, card, SpellProfile::SplitLeft);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[ring].is_none());
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Library));
+
+    let mut s = five_color_setup(&["Commit // Memory"]);
+    let card = plant_in_graveyard(&mut s, 0, "Commit // Memory");
+    s.set_player_mana_pool(0, "4UU");
+    cast_profile(&mut s, card, SpellProfile::SplitRight);
+    resolve_top(&mut s);
+    crate::support::play::settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 7);
+    assert_eq!(hand(&s, 1).len(), 7);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
