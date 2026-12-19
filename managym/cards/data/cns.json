@@ -41,6 +41,44 @@
     "text_box": "Will of the council — Starting with you, each player votes for a nonland permanent you don't control. Exile each permanent with the most votes or tied for most votes."
   },
   {
+    "key": "cns.dack_fayden",
+    "scryfall_id": "3fcb7810-1054-4001-855c-6e17939b3d3f",
+    "name": "Dack Fayden",
+    "mana_cost": "{1}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Dack"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "who": {"Target": {"players": "AnyPlayer"}}, "count": 2},
+          {"effect": "Discard", "who": "Target", "count": 2}
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "GainControl",
+            "player": "You",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"},
+            "duration": "Indefinite"
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -6}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.dack_fayden"}]
+      }
+    ],
+    "text_box": "+1: Target player draws two cards, then discards two cards.\n−2: Gain control of target artifact.\n−6: You get an emblem with \"Whenever you cast a spell that targets one or more permanents, gain control of those permanents.\""
+  },
+  {
     "key": "cns.immediate_action",
     "scryfall_id": "167c6740-0625-4987-8fac-516aab564ca1",
     "name": "Immediate Action",

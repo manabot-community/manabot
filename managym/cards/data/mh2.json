@@ -18,6 +18,59 @@
     "text_box": "If you would create a Clue, Food, or Treasure token, instead create one of each."
   },
   {
+    "key": "mh2.archon_of_cruelty",
+    "scryfall_id": "1be9d9a4-d7ee-4854-abc2-85cabf993ec9",
+    "name": "Archon of Cruelty",
+    "mana_cost": "{6}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Archon"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {
+                      "effect": "Sacrifice",
+                      "what": {
+                        "select": "Chosen",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_types_any": ["Creature", "Planeswalker"]
+                        }
+                      }
+                    },
+                    {"effect": "Discard"},
+                    {"effect": "LoseLife", "player": "You", "amount": 3}
+                  ]
+                }
+              ]
+            },
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "GainLife", "amount": 3}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature enters or attacks, target opponent sacrifices a creature or planeswalker of their choice, discards a card, and loses 3 life. You draw a card and gain 3 life."
+  },
+  {
     "key": "mh2.blazing_rootwalla",
     "scryfall_id": "4404fc9c-ef02-479c-9638-0cc163f0b48f",
     "name": "Blazing Rootwalla",
@@ -679,6 +732,70 @@
       }
     ],
     "text_box": "Exalted (Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.)\n{T}: Add {B}, {R}, or {G}."
+  },
+  {
+    "key": "mh2.kaldra_compleat",
+    "scryfall_id": "87cc2855-6b14-44dd-a398-7dc2bbae081f",
+    "name": "Kaldra Compleat",
+    "mana_cost": "{7}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.phyrexian_germ_0_0_b", "count": 1},
+            {"effect": "Attach", "attachment": "This", "what": "CreatedThisWay"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{7}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 5, "toughness": 5}},
+          {"AddKeywords": ["haste", "trample", "first_strike", "indestructible"]},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "DealsDamage",
+                  "kind": "Combat",
+                  "source": "This",
+                  "to": {"Permanent": {"Matching": {"predicate": {"card_type": "Creature"}}}}
+                },
+                "program": [{"effect": "Move", "what": "TriggeringDamageRecipient", "to": "Exile"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Living weapon\nIndestructible\nEquipped creature gets +5/+5 and has first strike, trample, indestructible, haste, and \"Whenever this creature deals combat damage to a creature, exile that creature.\"\nEquip {7}"
   },
   {
     "key": "mh2.lose_focus",

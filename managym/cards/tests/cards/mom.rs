@@ -986,6 +986,82 @@ mod pile_on {
     }
 }
 
+/// Chrome Host Seedshark: casting a noncreature spell incubates for that
+/// spell's mana value.
+#[test]
+fn chrome_host_seedshark_incubates_for_a_noncreature_spell() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Chrome Host Seedshark", "Skullclamp"]);
+    s.force_permanent_on_battlefield(0, "Chrome Host Seedshark");
+    s.set_player_mana_pool(0, "1");
+    cast(&mut s, "Skullclamp");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Incubator Token");
+    assert_eq!(tokens.len(), 1);
+}
+
+/// Ruling 2023-04-14: a noncreature spell with {X} in its cost uses the
+/// chosen X for the mana value, so Mind Twist with X = 2 incubates for 3.
+#[test]
+fn chrome_host_seedshark_uses_the_chosen_x_for_the_spells_mana_value() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::counters_of,
+        play::{cast_card, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Chrome Host Seedshark", "Mind Twist"]);
+    s.force_permanent_on_battlefield(0, "Chrome Host Seedshark");
+    let twist = force_new_card_in_hand(&mut s, 0, "Mind Twist");
+    cast_card(&mut s, twist);
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let [token] = s.battlefield_permanents_named(0, "Incubator Token")[..] else {
+        panic!("one Incubator");
+    };
+    assert_eq!(counters_of(&s, token, CounterKind::PlusOnePlusOne), 3);
+}
+
+/// Chrome Host Seedshark triggers only on noncreature spells: a creature spell
+/// makes no Incubator, and a mana-value-1 noncreature spell adds exactly one
+/// counter.
+#[test]
+fn chrome_host_seedshark_ignores_creature_spells_and_counts_one_counter() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::counters_of,
+        play::{cast_card, settle, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Chrome Host Seedshark", "Skullclamp", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Chrome Host Seedshark");
+    s.set_player_mana_pool(0, "2R");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Incubator Token")
+        .is_empty());
+    s.set_player_mana_pool(0, "1");
+    let clamp = force_new_card_in_hand(&mut s, 0, "Skullclamp");
+    cast_card(&mut s, clamp);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let [token] = s.battlefield_permanents_named(0, "Incubator Token")[..] else {
+        panic!("one Incubator");
+    };
+    assert_eq!(counters_of(&s, token, CounterKind::PlusOnePlusOne), 1);
+}
+
 /// Rampaging Raptor deals combat damage to the defending player and that
 /// much to a planeswalker they control.
 #[test]

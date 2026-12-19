@@ -136,6 +136,41 @@
     "text_box": "Flying"
   },
   {
+    "key": "mrd.lightning_greaves",
+    "scryfall_id": "61a28870-cf78-4323-9d82-cee764067764",
+    "name": "Lightning Greaves",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"AddKeywords": ["haste", "shroud"]}]
+      }
+    ],
+    "text_box": "Equipped creature has haste and shroud. (It can't be the target of spells or abilities.)\nEquip {0}"
+  },
+  {
     "key": "mrd.myr_retriever",
     "scryfall_id": "ee766f7b-4e9c-442d-bf53-31c204646449",
     "name": "Myr Retriever",
