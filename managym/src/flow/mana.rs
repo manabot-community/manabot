@@ -6467,22 +6467,25 @@ impl Game {
             .ok_or_else(|| AgentError("illegal life payment for mana".into()))?;
         let mut payment = payment.clone();
         choice.apply(&mut payment.owed);
-        // CR 702.150a checks the entering permanent. A copy choice can
-        // give it Compleated long after the caster pays for this spell.
-        if choice.pays_phyrexian() {
-            if let Operation::Spell { object, cast, .. } = &payment.operation {
-                if spell_face(&self.state[*object], cast.profile).is_some_and(|face| {
-                    face.keywords.has(Keyword::Compleated)
-                        || face
-                            .replacement_effects
-                            .iter()
-                            .any(|effect| matches!(effect, ReplacementEffect::EntersAsCopy { .. }))
-                }) {
-                    payment.receipt.pay_phyrexian_with_life();
-                }
-            }
+        if choice.pays_phyrexian() && self.can_enter_compleated(&payment.operation) {
+            payment.receipt.pay_phyrexian_with_life();
         }
         self.advance_payment(player, payment)
+    }
+
+    // CR 702.150a checks the entering permanent. The caster can choose
+    // to copy a permanent with Compleated after paying for the spell.
+    fn can_enter_compleated(&self, operation: &Operation) -> bool {
+        let Operation::Spell { object, cast, .. } = operation else {
+            return false;
+        };
+        spell_face(&self.state[*object], cast.profile).is_some_and(|face| {
+            face.keywords.has(Keyword::Compleated)
+                || face
+                    .replacement_effects
+                    .iter()
+                    .any(|effect| matches!(effect, ReplacementEffect::EntersAsCopy { .. }))
+        })
     }
 
     /// Resolution payments share the mana and life offers of announced costs.
