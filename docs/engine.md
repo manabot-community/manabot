@@ -3975,10 +3975,10 @@ so their own Squad triggers fail `SquadPaid` (CR 400.7, 702.157a).
    `"Choose what to pay for <source>"` prompt header. In `PolicyInput`, it uses
    `AskTerm::AdditionalCosts`, `ask_text` from the authored cost slot, and one
    offer per legal count priced with the resulting effective spell cost in both
-   `card_frames` layouts. On the stack, both seats observe the announced count
+   `card_frames` layouts. For Multikicker and Squad, both seats observe the count
    on the spell and any trigger carrying its `announced_costs` through
    `StackObjectData.additional_cost_count` (omitted when zero, populated only
-   for `counted_additional_cost()` so single Kicker, Offspring, Replicate, and
+   for these two costs so single Kicker, Offspring, Replicate, and
    ordinary stack objects stay byte-identical), text observations, Academy
    stack rows, and sparse `PolicyInput` runtime facts (`TimesKicked` when
    `> 1`, `TimesSquadPaid` when `> 0`).
@@ -5837,9 +5837,9 @@ program (main effects followed by each spliced card's effects with independent
 target clauses) in both `card_frames` layouts, hides uncommitted splice picks
 from the opponent until simultaneous reveal, and exposes spliced card names in
 resolution order on `StackObject.spliced_cards` (omitted when empty;
-`description` stays absent on spells). For spells with a
-`counted_additional_cost()` (`Multikicker`, `Squad`) — and triggers carrying
-their `announced_costs` — both seats see nonzero announced counts in
+`description` stays absent on spells). For spells with
+`Multikicker` or `Squad` and triggers carrying
+their `announced_costs`, both seats see nonzero announced counts in
 `StackObjectData.additional_cost_count` (omitted when zero, leaving single
 Kicker, Offspring, Replicate, and ordinary stack objects unchanged), text
 observations, Academy stack rows, and sparse policy facts (`TimesKicked` when

@@ -1381,7 +1381,8 @@ the costs even when the announced value is zero. For indexed choices,
 `Game::cast_cost_prompt` resolves the current index once. Both the policy input
 and casting use `CastCostPrompt::answer` to get the updated choices and next
 step. Splice uses a separate `PendingChoice::Splice` to collect physical cards
-in resolution order before revealing them together. For Multikicker, Squad, and AnyNumber, `PendingChoice::AnnounceAdditionalCount` (slot-addressed,
+in resolution order before revealing them together. For Multikicker, Squad, and
+AnyNumber, `PendingChoice::AnnounceAdditionalCount` (slot-addressed,
 independent of `AnnounceX`) settles the count immediately after splice and
 before modes, targets, and payment, folding single-option counts directly;
 `CastChoices.count_announced` (omitted from serialization when `false`)
@@ -1425,7 +1426,7 @@ Card JSON `Condition::Kicked` and observation `kicked` fields use
 Entwine, Optional, Bargain and Gift; Offspring and Squad leave `kicked` false
 and read `Condition::OffspringPaid`, `Condition::SquadPaid`, and
 `EffectValue::TimesSquadPaid`. Stack spells and triggers carrying a nonzero
-`counted_additional_cost()` count expose `StackObjectData.additional_cost_count`
+Multikicker or Squad count expose `StackObjectData.additional_cost_count`
 (omitted when zero). Keyword alternatives and marked `Pay` entries record
 `cast_with` on the payment receipt without setting `kicked`. Stack copies and
 `SpellEntry.cast_keyword` preserve that choice for `Condition::CastWithKeyword`.
