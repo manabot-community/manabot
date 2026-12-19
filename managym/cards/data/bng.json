@@ -91,6 +91,38 @@
     "text_box": "Indestructible\nAs long as your devotion to black and red is less than seven, Mogis isn't a creature.\nAt the beginning of each opponent's upkeep, Mogis deals 2 damage to that player unless they sacrifice a creature of their choice."
   },
   {
+    "key": "bng.satyr_wayfinder",
+    "scryfall_id": "13c5a1ce-932a-4b3d-8b86-ed920e646afc",
+    "name": "Satyr Wayfinder",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Satyr"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Reveal", "what": {"LibraryTop": 4}},
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 4},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+              ],
+              "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, reveal the top four cards of your library. You may put a land card from among them into your hand. Put the rest into your graveyard."
+  },
+  {
     "key": "bng.searing_blood",
     "scryfall_id": "bb43fd07-d281-447d-88bf-c53498c2cf20",
     "notes": [

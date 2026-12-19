@@ -243,3 +243,37 @@ fn mogis_devotion_counts_a_hybrid_symbol_once() {
     s.force_permanent_on_battlefield(0, "Eclipsed Boggart");
     assert!(s.game().characteristics(god).is_creature(), "2 + 3 + 3 = 8");
 }
+
+/// Satyr Wayfinder reveals four, may take a land into hand and puts the rest
+/// into the graveyard; with no land among them everything is milled.
+#[test]
+fn satyr_wayfinder_takes_a_land_and_mills_the_rest() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, pin_top},
+        inspect::zone_of,
+        play::{pass_until, resolve_everything, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Satyr Wayfinder", "Gray Ogre"]);
+    let top = pin_top(&mut s, &["Gray Ogre", "Mountain", "Forest", "Gray Ogre"]);
+    enter_battlefield(&mut s, "Satyr Wayfinder");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    for rest in [top[0], top[2], top[3]] {
+        assert_eq!(zone_of(&s, rest), Some(ZoneType::Graveyard));
+    }
+
+    let mut s = five_color_setup(&["Satyr Wayfinder", "Gray Ogre"]);
+    let top = pin_top(
+        &mut s,
+        &["Gray Ogre", "Gray Ogre", "Gray Ogre", "Gray Ogre"],
+    );
+    enter_battlefield(&mut s, "Satyr Wayfinder");
+    resolve_everything(&mut s);
+    for card in top {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
