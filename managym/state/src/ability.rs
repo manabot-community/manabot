@@ -1608,8 +1608,7 @@ impl DayNight {
     }
 }
 
-/// Whether an attack trigger counts attacks against planeswalkers too, or
-/// only attacks against a player.
+/// Which defenders count in addition to the seat restriction in `attacked`.
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -1629,6 +1628,8 @@ pub enum AttackedKind {
     PlayerOrPlaneswalker,
     #[default]
     Any,
+    /// Only the player who is monarch at declaration (CR 508.3a, 726.1).
+    Monarch,
 }
 
 impl AttackedKind {
@@ -2583,9 +2584,8 @@ pub enum TriggerSubject {
     /// source tapped to pay a crew cost this turn (CR 702.122a, d). A new
     /// appearance of either has no crew history (CR 400.7).
     CrewedByThis { predicate: Box<CardPredicate> },
-    /// An object a delayed trigger captured when it was created. The
-    /// watcher admits only events about those exact objects, so a printed
-    /// trigger never uses it.
+    /// Matches an exact appearance captured by the delayed trigger (CR 603.7c).
+    /// A printed trigger has no captures and never matches.
     Remembered,
     /// "the chosen creature": a permanent this source's linked choosing
     /// ability recorded on it (CR 607.2).

@@ -2089,9 +2089,8 @@ impl Game {
             entry_filter,
             ..
         } = owner;
-        let matches_subject = |subject: &TriggerSubject, id| {
-            self.subject_matches_permanent(subject, source_object, source_controller, id)
-        };
+        let matches_subject =
+            |subject: &TriggerSubject, id| self.subject_matches_permanent(subject, owner, id);
         let matches_predicate = |id, predicate: &crate::state::predicate::CardPredicate| {
             self.permanent_matches_predicate(id, predicate, Asker::Source(source_object))
         };
@@ -2235,6 +2234,9 @@ impl Game {
                         && attacked.includes(source_controller, defender)
                         && match (*attacked_kind, target) {
                             (AttackedKind::Any, _) => true,
+                            (AttackedKind::Monarch, AttackTarget::Player(player)) => {
+                                self.state.monarch == Some(player)
+                            }
                             (AttackedKind::Player, AttackTarget::Player(_)) => true,
                             (AttackedKind::PlayerOrPlaneswalker, AttackTarget::Player(_)) => true,
                             (
@@ -4642,23 +4644,15 @@ impl Game {
             (
                 TriggerCondition::ControlChanged { subject, from, to },
                 GameEvent::ControlChanged {
-                    object,
                     permanent,
                     from: was,
                     to: now,
+                    ..
                 },
             ) => {
                 from.includes(source_controller, *was)
                     && to.includes(source_controller, *now)
-                    && match subject {
-                        TriggerSubject::Remembered => owner.remembers(*object),
-                        _ => self.subject_matches_permanent(
-                            subject,
-                            source_object,
-                            source_controller,
-                            *permanent,
-                        ),
-                    }
+                    && self.subject_matches_permanent(subject, owner, *permanent)
             }
             (
                 TriggerCondition::CrewsOrSaddles {
@@ -4674,24 +4668,20 @@ impl Game {
                 _ => *saddle,
             } =>
             {
-                self.subject_matches_permanent(subject, source_object, source_controller, *creature)
+                self.subject_matches_permanent(subject, owner, *creature)
             }
             (
                 TriggerCondition::Transforms { subject, into, .. },
                 GameEvent::PermanentTransformed { permanent },
             ) => {
-                self.subject_matches_permanent(
-                    subject,
-                    source_object,
-                    source_controller,
-                    *permanent,
-                ) && into.as_ref().is_none_or(|predicate| {
-                    self.permanent_matches_predicate(
-                        *permanent,
-                        predicate,
-                        Asker::Source(source_object),
-                    )
-                })
+                self.subject_matches_permanent(subject, owner, *permanent)
+                    && into.as_ref().is_none_or(|predicate| {
+                        self.permanent_matches_predicate(
+                            *permanent,
+                            predicate,
+                            Asker::Source(source_object),
+                        )
+                    })
             }
             (
                 TriggerCondition::Transforms {
@@ -4758,12 +4748,7 @@ impl Game {
                     ..
                 },
             ) if (wanted.is_none() || wanted == toward) && (*first_this_turn || !only_first) => {
-                self.subject_matches_permanent(
-                    subject,
-                    source_object,
-                    source_controller,
-                    *permanent,
-                )
+                self.subject_matches_permanent(subject, owner, *permanent)
             }
             (
                 TriggerCondition::TurnedFaceUp { subject },
@@ -4780,12 +4765,7 @@ impl Game {
                     for_mana: true,
                     ..
                 },
-            ) => self.subject_matches_permanent(
-                subject,
-                source_object,
-                source_controller,
-                *permanent,
-            ),
+            ) => self.subject_matches_permanent(subject, owner, *permanent),
             (
                 TriggerCondition::BecomesTargeted {
                     by,
@@ -4837,12 +4817,7 @@ impl Game {
                         spell.as_ref(),
                         source_object,
                     )
-                    && self.subject_matches_permanent(
-                        subject,
-                        source_object,
-                        source_controller,
-                        *permanent,
-                    )
+                    && self.subject_matches_permanent(subject, owner, *permanent)
             }
             (
                 TriggerCondition::BecomesTargeted {
@@ -4907,15 +4882,7 @@ impl Game {
                     permanent,
                     kind: removed,
                 },
-            ) => {
-                kind == removed
-                    && self.subject_matches_permanent(
-                        subject,
-                        source_object,
-                        source_controller,
-                        *permanent,
-                    )
-            }
+            ) => kind == removed && self.subject_matches_permanent(subject, owner, *permanent),
             (
                 TriggerCondition::BecomesClassLevel(level),
                 GameEvent::ClassLevelGained {
@@ -4949,15 +4916,7 @@ impl Game {
                     trained: true,
                     ..
                 },
-            ) => {
-                self.state.permanents[*permanent].is_some()
-                    && self.subject_matches_permanent(
-                        subject,
-                        source_object,
-                        source_controller,
-                        *permanent,
-                    )
-            }
+            ) => self.subject_matches_permanent(subject, owner, *permanent),
             (
                 TriggerCondition::PutsCountersOn {
                     who,
@@ -4977,13 +4936,7 @@ impl Game {
                 (*first_this_turn || !only_first)
                     && kind.is_none_or(|kind| kind == *put)
                     && who.includes(source_controller, *by)
-                    && self.state.permanents[*permanent].is_some()
-                    && self.subject_matches_permanent(
-                        subject,
-                        source_object,
-                        source_controller,
-                        *permanent,
-                    )
+                    && self.subject_matches_permanent(subject, owner, *permanent)
             }
             (
                 TriggerCondition::PutsCountersOn {
@@ -5014,7 +4967,7 @@ impl Game {
                     predicate,
                     nth,
                     targets: filter,
-                    owner,
+                    owner: spell_owner,
                     cast_from,
                     cast_outside_hand,
                     card_only,
@@ -5035,7 +4988,7 @@ impl Game {
                 });
                 who.includes(source_controller, caster)
                     && (!card_only || self.state[*object].is_card())
-                    && owner.includes(source_controller, self.state[*object].owner)
+                    && spell_owner.includes(source_controller, self.state[*object].owner)
                     && (!not_owned_by_caster || self.state[*object].owner != caster)
                     && (!modal || self.spell_is_modal(*object))
                     && cast_from.is_none_or(|zone| {
@@ -5065,12 +5018,7 @@ impl Game {
                                     .is_some_and(|who| who.includes(source_controller, target)),
                                 Target::Permanent(target) => {
                                     permanent.as_ref().is_some_and(|subject| {
-                                        self.subject_matches_permanent(
-                                            subject,
-                                            source_object,
-                                            source_controller,
-                                            target,
-                                        )
+                                        self.subject_matches_permanent(subject, owner, target)
                                     })
                                 }
                                 _ => false,
@@ -5176,12 +5124,7 @@ impl Game {
                         (
                             DamageRecipientFilter::Permanent(recipient),
                             DamageTarget::Permanent(permanent),
-                        ) => self.damaged_permanent_matches(
-                            recipient,
-                            source_object,
-                            source_controller,
-                            *permanent,
-                        ),
+                        ) => self.damaged_permanent_matches(recipient, owner, *permanent),
                         (DamageRecipientFilter::This, DamageTarget::Permanent(id)) => {
                             self.permanent_object(*id)
                                 .or_else(|| self.departed_permanent_lki(*id).map(|lki| lki.object))
@@ -5379,9 +5322,10 @@ impl Game {
         to.includes(owner.controller, hit.recipient)
             && match subject {
                 TriggerSubject::Remembered => owner.remembers(hit.source),
-                _ => self.state.permanent_of(hit.source).is_some_and(|id| {
-                    self.subject_matches_permanent(subject, owner.object, owner.controller, id)
-                }),
+                _ => self
+                    .state
+                    .permanent_of(hit.source)
+                    .is_some_and(|id| self.subject_matches_permanent(subject, owner, id)),
             }
     }
 
@@ -5506,8 +5450,7 @@ impl Game {
                         },
                     )
             }
-            // Only a control-change watcher uses it; no battlefield departure
-            // is ever about a remembered object here.
+            // Exact-object departures use DelayedTriggerEvent::Leaves.
             TriggerSubject::Remembered => false,
             // The Aura is still attached to the departed object as the
             // event is matched (CR 603.10a).
@@ -5583,14 +5526,7 @@ impl Game {
             | TriggerSubject::CrewedByThis { .. } => self
                 .state
                 .permanent_of(damage_source)
-                .is_some_and(|permanent| {
-                    self.subject_matches_permanent(
-                        subject,
-                        source_object,
-                        source_controller,
-                        permanent,
-                    )
-                }),
+                .is_some_and(|permanent| self.subject_matches_permanent(subject, owner, permanent)),
         }
     }
 
@@ -5600,17 +5536,11 @@ impl Game {
     fn damaged_permanent_matches(
         &self,
         subject: &TriggerSubject,
-        source_object: ObjectId,
-        source_controller: PlayerId,
+        owner: TriggerOwner<'_>,
         permanent: PermanentId,
     ) -> bool {
         if self.state.permanents[permanent].is_some() {
-            return self.subject_matches_permanent(
-                subject,
-                source_object,
-                source_controller,
-                permanent,
-            );
+            return self.subject_matches_permanent(subject, owner, permanent);
         }
         let Some(lki) = self.departed_permanent_lki(permanent) else {
             return false;
@@ -5621,10 +5551,11 @@ impl Game {
                 predicate,
                 another,
             } => {
-                whose.matches(source_controller, lki.controller, || Some(lki.owner))
-                    && !(*another && lki.object == source_object)
-                    && self.lki_matches_predicate(lki, predicate, Asker::Source(source_object))
+                whose.matches(owner.controller, lki.controller, || Some(lki.owner))
+                    && !(*another && lki.object == owner.object)
+                    && self.lki_matches_predicate(lki, predicate, Asker::Source(owner.object))
             }
+            TriggerSubject::Remembered => owner.remembers(lki.object),
             _ => false,
         }
     }
@@ -5687,8 +5618,7 @@ impl Game {
     fn subject_matches_permanent(
         &self,
         subject: &TriggerSubject,
-        source_object: ObjectId,
-        source_controller: PlayerId,
+        owner: TriggerOwner<'_>,
         permanent_id: PermanentId,
     ) -> bool {
         let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
@@ -5699,36 +5629,30 @@ impl Game {
                 self.state
                     .turn
                     .damage_pairs
-                    .contains(source_object, permanent.object)
+                    .contains(owner.object, permanent.object)
                     && self.characteristics(permanent_id).is_creature()
             }
             TriggerSubject::ThisOr(other) => {
-                permanent.object == source_object
-                    || self.subject_matches_permanent(
-                        other,
-                        source_object,
-                        source_controller,
-                        permanent_id,
-                    )
+                permanent.object == owner.object
+                    || self.subject_matches_permanent(other, owner, permanent_id)
             }
-            TriggerSubject::This => permanent.object == source_object,
-            // The delayed watcher already admitted only its captured objects.
-            TriggerSubject::Remembered => true,
+            TriggerSubject::This => permanent.object == owner.object,
+            TriggerSubject::Remembered => owner.remembers(permanent.object),
             TriggerSubject::GreatestPower(_) => false,
             TriggerSubject::ChosenBySource => self
-                .chosen_objects(source_object)
+                .chosen_objects(owner.object)
                 .contains(&permanent.object),
             TriggerSubject::CrewedByThis { predicate } => {
-                self.state.turn.crewed_by(source_object, permanent.object)
+                self.state.turn.crewed_by(owner.object, permanent.object)
                     && self.permanent_matches_predicate(
                         permanent_id,
                         predicate,
-                        Asker::Source(source_object),
+                        Asker::Source(owner.object),
                     )
             }
             TriggerSubject::Attached => {
                 self.state
-                    .permanent_of(source_object)
+                    .permanent_of(owner.object)
                     .and_then(|source| self.attached_permanent(source))
                     == Some(permanent_id)
             }
@@ -5737,13 +5661,13 @@ impl Game {
                 predicate,
                 another,
             } => {
-                whose.matches(source_controller, permanent.controller, || {
+                whose.matches(owner.controller, permanent.controller, || {
                     Some(self.state[permanent.object].owner)
-                }) && !(*another && permanent.object == source_object)
+                }) && !(*another && permanent.object == owner.object)
                     && self.permanent_matches_predicate(
                         permanent_id,
                         predicate,
-                        Asker::Source(source_object),
+                        Asker::Source(owner.object),
                     )
             }
         }
