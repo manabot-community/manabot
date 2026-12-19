@@ -11391,6 +11391,7 @@ fn march_count_prices_and_private_reservations_replay_in_offer_order() {
     replay_choice(&mut game, replay, |a| {
         matches!(a, Action::ChooseTarget { .. })
     });
+    let cursor = game.state.events.len();
     for (i, card) in cards.into_iter().enumerate() {
         check_views(&game, |input| {
             if input.viewer == caster {
@@ -11422,6 +11423,10 @@ fn march_count_prices_and_private_reservations_replay_in_offer_order() {
                 },
             );
         }
+        assert_eq!(game.state.events.len(), cursor);
+        let context = game.decision_context(other).unwrap();
+        assert!(context.pending.is_empty());
+        assert!(context.instruction.starts_with("Waiting for Seat 1"));
         let waiting = Observation::for_player(&game, other);
         for reserved in cards {
             assert!(!waiting

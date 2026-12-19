@@ -1991,3 +1991,65 @@ fn march_of_otherworldly_light_counts_identical_cards_but_still_requires_white()
     choose_mode(&mut s, 4);
     assert_eq!(march_modes(&mut s), (2..=20).collect::<Vec<_>>());
 }
+
+#[test]
+fn march_of_otherworldly_light_at_zero_checks_the_target_appearance() {
+    use crate::support::{game::move_card, play::cast};
+    let name = "March of Otherworldly Light";
+    for blink in [false, true] {
+        let mut s = five_color_setup(&[name, "Mishra's Bauble", "Sol Ring"]);
+        let bauble = s.force_permanent_on_battlefield(1, "Mishra's Bauble");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        s.set_player_mana_pool(0, "1W");
+        cast(&mut s, name);
+        assert_eq!(march_modes(&mut s), [0, 1]);
+        choose_mode(&mut s, 0);
+        assert!(!s.choose_target(Target::Permanent(ring)));
+        assert!(s.choose_target(Target::Permanent(bauble)));
+        if blink {
+            let card = card_of(&s, bauble);
+            let exiled = move_card(&mut s, card, ZoneType::Exile);
+            move_card(&mut s, exiled, ZoneType::Battlefield);
+        }
+        settle(&mut s);
+        s.assert_zone_size(1, ZoneType::Exile, usize::from(!blink));
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Mishra's Bauble").len(),
+            usize::from(blink)
+        );
+    }
+}
+
+#[test]
+fn march_of_wretched_sorrow_overpays_for_a_planeswalker_without_changing_x() {
+    use crate::support::{
+        game::planeswalker_with_loyalty,
+        inspect::top_spell,
+        play::{cast, pay_rest},
+    };
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+    let name = "March of Wretched Sorrow";
+    let oko = "Oko, Thief of Crowns";
+    let mut s = five_color_setup(&[name, oko, "Progenitus", "Duress"]);
+    let walker = planeswalker_with_loyalty(&mut s, oko, 4);
+    // Direct exile bypasses Progenitus’s graveyard replacement.
+    move_to_hand(&mut s, "Progenitus");
+    move_to_hand(&mut s, "Duress");
+    s.set_player_mana_pool(0, "B");
+    cast(&mut s, name);
+    choose_mode(&mut s, 1);
+    assert_eq!(march_modes(&mut s), [1, 2]);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(walker)));
+    for _ in 0..2 {
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    let obs = Observation::for_player(s.game(), PlayerId(1));
+    assert_eq!(obs.stack_objects[0].effective_mana_value(), Some(2));
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Exile, 2);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 3);
+    s.assert_life(0, 21);
+}
