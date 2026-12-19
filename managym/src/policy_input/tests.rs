@@ -10581,3 +10581,88 @@ fn splice_must_fit_beside_the_announced_kicker() {
         assert_eq!(offered, x == 1);
     }
 }
+
+#[test]
+fn raffine_connive_replays_between_discard_choices() {
+    use crate::agent::{
+        action::ActionSpaceKind,
+        env::{Env, GameSnapshot, RestoreOptions},
+    };
+    use crate::flow::state_edit::GameStateEdit;
+
+    let attackers = ["Raffine, Scheming Seer", "Gray Ogre"];
+    let deck = BTreeMap::from([
+        (attackers[0].to_owned(), 4),
+        (attackers[1].to_owned(), 4),
+        ("Island".to_owned(), 32),
+    ]);
+    for seed in [213, 214, 215] {
+        for payment in [ManaPayment::Auto, ManaPayment::Manual] {
+            let mut setup = GameSetup::from(vec![
+                PlayerConfig::new("attacker", deck.clone()),
+                PlayerConfig::new("defender", deck.clone()),
+            ]);
+            setup.mana_payment = [payment; 2];
+            let mut env = Env::new(seed, false, false);
+            env.reset(setup).unwrap();
+            env.step(0).unwrap();
+            env.step(0).unwrap();
+            env.edit_game_state(
+                attackers
+                    .map(|name| GameStateEdit::MoveToBattlefield {
+                        player: 0,
+                        name: name.into(),
+                        zone: None,
+                        controller: None,
+                        ready: true,
+                        tapped: false,
+                        attached_to: None,
+                    })
+                    .to_vec(),
+            )
+            .unwrap();
+            for _ in 0..32 {
+                let space = env.game.as_ref().unwrap().action_space().unwrap();
+                if space.kind == ActionSpaceKind::Discard {
+                    break;
+                }
+                let choice = space
+                    .actions
+                    .iter()
+                    .position(|a| {
+                        pass_priority(a)
+                            || matches!(
+                                a,
+                                Action::DeclareAttacker {
+                                    attack: Some(_),
+                                    ..
+                                } | Action::ChooseTarget { .. }
+                            )
+                    })
+                    .unwrap_or(0);
+                env.step(choice as i64).unwrap();
+            }
+            assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::Discard));
+            env.step(0).unwrap();
+            assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::Discard));
+            let json = env.snapshot().unwrap().to_replay_json().unwrap();
+            let mut restored = GameSnapshot::from_replay_json(&json)
+                .unwrap()
+                .restore(RestoreOptions::default())
+                .unwrap();
+            for frames in [false, true] {
+                assert_eq!(
+                    env.policy_input(64, frames).unwrap(),
+                    restored.policy_input(64, frames).unwrap()
+                );
+            }
+            env.step(0).unwrap();
+            restored.step(0).unwrap();
+            assert_ne!(env.action_space_kind(), Some(ActionSpaceKind::Discard));
+            assert_eq!(
+                env.state_digest().unwrap(),
+                restored.state_digest().unwrap()
+            );
+        }
+    }
+}
