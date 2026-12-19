@@ -1069,7 +1069,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         out,
         &CastChoices {
             harmonize: HarmonizeTap::Declined,
-            count_announced: true,
             emerge: None,
             leave_stack: LeaveStack::ExileInsteadOfGraveyard,
             profile: SpellProfile::Omen,
@@ -1078,6 +1077,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             limited_route: true,
             flash_cleanup_sacrifice: true,
             from_prepared: true,
+            count_announced: true,
             alternative: Some(CastAlternative::Cost(1)),
             x: 1,
             announced_costs: {
@@ -1097,6 +1097,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Gift(crate::state::card::GiftKind::TappedFish),
                     Offspring,
                     Buyback,
+                    Squad,
                     AnyNumber,
                 ]
                 .into_iter()

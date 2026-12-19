@@ -26,6 +26,7 @@ pub enum AnnouncedPrintedCost {
     Offspring,
     Buyback,
     AnyNumber,
+    Squad,
 }
 
 fn is_one(n: &u8) -> bool {
@@ -115,7 +116,7 @@ impl AnnouncedCosts {
         use AnnouncedPrintedCost as Kind;
         let kind = match cost {
             AdditionalCost::Pay(_) => return,
-            AdditionalCost::Kicker(_) => Kind::Kicker,
+            AdditionalCost::Kicker(_) | AdditionalCost::Multikicker(_) => Kind::Kicker,
             AdditionalCost::Entwine(_) => Kind::Entwine,
             AdditionalCost::Optional(_) => Kind::Optional,
             AdditionalCost::Bargain => Kind::Bargain,
@@ -125,6 +126,7 @@ impl AnnouncedCosts {
             AdditionalCost::Replicate(_) => Kind::Replicate,
             AdditionalCost::Offspring(_) => Kind::Offspring,
             AdditionalCost::Buyback(_) => Kind::Buyback,
+            AdditionalCost::Squad(_) => Kind::Squad,
         };
         self.record(AnnouncedCost::Printed { slot, kind, count });
     }
@@ -200,6 +202,10 @@ impl AnnouncedCosts {
 
     pub fn any_number_count(&self) -> u8 {
         self.count(AnnouncedPrintedCost::AnyNumber)
+    }
+
+    pub fn squad_count(&self) -> u8 {
+        self.count(AnnouncedPrintedCost::Squad)
     }
 
     pub fn replicate_count(&self) -> u8 {

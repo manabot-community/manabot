@@ -102,6 +102,7 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
       if (context?.stage === 'each_player_chooses') return context.instruction.split('. ', 1)[0].replace(/\.$/, '');
       return `Choose from the offered cards${source ? ` (${source})` : ''}`;
     case 'MODAL':
+      if (context?.stage === 'additional_cost') return `Choose what to pay${source ? ` for ${source}` : ''}`;
       // Mid-payment, a modal choice is what a tap pays, not a mode of the spell.
       if (context?.stage === 'payment') return `Choose what the tap pays${source ? ` for ${source}` : ''}${balance ? ` · ${balance}` : ''}`;
       if (context?.stage === 'mana_spend') return `Choose which mana to spend${balance ? ` · ${balance}` : ''}`;

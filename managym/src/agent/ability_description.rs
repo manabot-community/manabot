@@ -1814,6 +1814,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::GiftPromised => "its gift was promised".into(),
         Condition::Bargained => "it was bargained".into(),
         Condition::OffspringPaid => "its offspring cost was paid".into(),
+        Condition::SquadPaid => "its squad cost was paid".into(),
         Condition::PaidToward(Toward::Alternative) => {
             "it was cast using an alternative cost's payment".into()
         }
@@ -3120,6 +3121,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of times the additional cost was paid".into()
         }
         EffectValue::TimesKicked => "the number of times it was kicked".into(),
+        EffectValue::TimesSquadPaid => "the number of times its squad cost was paid".into(),
         EffectValue::TimesPaid => "the number of times it was paid".into(),
         EffectValue::ChosenNumber => "the chosen number".into(),
         EffectValue::GraveyardsAtLeast { cards } => {
