@@ -13,7 +13,11 @@
             {
               "effect": "TargetClause",
               "requirement": {
-                "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"], "max_mana_value": 2},
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker"],
+                  "max_mana_value": 2
+                },
                 "min": 1,
                 "max": 1
               },

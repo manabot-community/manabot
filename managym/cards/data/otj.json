@@ -301,6 +301,80 @@
     "text_box": "This creature can't block.\nWhenever you commit a crime, you may pay {B}. If you do, return this card from your graveyard to the battlefield. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
   },
   {
+    "key": "otj.getaway_glamer",
+    "scryfall_id": "69689049-a704-4f16-84ee-4d5d915028ec",
+    "name": "Getaway Glamer",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"token": true}],
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [
+                    {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
+                  ]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {"value": "Property", "of": "Target", "property": "Power"},
+                    "op": "Ge",
+                    "right": {
+                      "value": "Property",
+                      "of": {
+                        "select": "Each",
+                        "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                      },
+                      "property": "Power",
+                      "aggregate": "Max"
+                    }
+                  },
+                  "then": [{"effect": "Destroy", "what": "Target"}]
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 2,
+        "costs": ["{1}", "{2}"]
+      }
+    },
+    "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Exile target nontoken creature. Return it to the battlefield under its owner's control at the beginning of the next end step.\n+ {2} — Destroy target creature if no other creature has greater power."
+  },
+  {
     "key": "otj.gold_rush",
     "scryfall_id": "15845be1-919d-4450-9de6-3552c52e8623",
     "name": "Gold Rush",
@@ -830,58 +904,5 @@
       }
     ],
     "text_box": "{1}, {T}, Pay 1 life: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
-  },
-  {
-    "key": "otj.getaway_glamer",
-    "scryfall_id": "69689049-a704-4f16-84ee-4d5d915028ec",
-    "name": "Getaway Glamer",
-    "mana_cost": "{W}",
-    "types": ["Instant"],
-    "spell_effects": {
-      "Modes": {
-        "modes": [
-          [
-            {
-              "effect": "TargetClause",
-              "requirement": {
-                "spec": {"zones": ["Battlefield"], "none_of": [{"token": true}], "card_type": "Creature"},
-                "min": 1,
-                "max": 1
-              },
-              "effects": [
-                {"effect": "Move", "what": "Target", "to": "Exile"},
-                {
-                  "effect": "CreateDelayedTrigger",
-                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
-                  "frequency": "Once",
-                  "expiry": "Never",
-                  "remember": "Moved",
-                  "program": [
-                    {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
-                  ]
-                }
-              ]
-            }
-          ],
-          [
-            {
-              "effect": "TargetClause",
-              "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1},
-              "effects": [
-                {
-                  "effect": "If",
-                  "condition": {"if": "Compare", "left": {"value": "Property", "of": "Target", "property": "Power"}, "op": "Ge", "right": {"value": "Property", "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}, "property": "Power", "aggregate": "Max"}},
-                  "then": [{"effect": "Destroy", "what": "Target"}]
-                }
-              ]
-            }
-          ]
-        ],
-        "min": 1,
-        "up_to": 2,
-        "costs": ["{1}", "{2}"]
-      }
-    },
-    "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Exile target nontoken creature. Return it to the battlefield under its owner's control at the beginning of the next end step.\n+ {2} — Destroy target creature if no other creature has greater power."
   }
 ]

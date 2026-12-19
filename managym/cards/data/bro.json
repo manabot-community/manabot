@@ -292,6 +292,41 @@
     "text_box": "{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. That land's controller may search their library for a basic land card, put it onto the battlefield, then shuffle. You may search your library for a basic land card, put it onto the battlefield, then shuffle."
   },
   {
+    "key": "bro.dreams_of_steel_and_oil",
+    "scryfall_id": "261ac92e-c61a-4c11-aa6a-9ae1cb703e5c",
+    "name": "Dreams of Steel and Oil",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "Reveal",
+        "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+        "predicate": {"card_types_any": ["Artifact", "Creature"]},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Remember", "what": "Selected"}]
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Graveyard"},
+        "predicate": {"card_types_any": ["Artifact", "Creature"]},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Remember", "what": "Selected"}]
+      },
+      {"effect": "Move", "what": "Remembered", "to": "Exile"}
+    ],
+    "text_box": "Target opponent reveals their hand. You choose an artifact or creature card from it, then choose an artifact or creature card from their graveyard. Exile the chosen cards."
+  },
+  {
     "key": "bro.giant_cindermaw",
     "scryfall_id": "1349465f-d29f-4d4b-a653-f4388574c336",
     "name": "Giant Cindermaw",
@@ -571,32 +606,5 @@
       }
     ],
     "text_box": "Whenever you cast a noncreature spell, create a 1/1 colorless Soldier artifact creature token."
-  },
-  {
-    "key": "bro.dreams_of_steel_and_oil",
-    "scryfall_id": "261ac92e-c61a-4c11-aa6a-9ae1cb703e5c",
-    "name": "Dreams of Steel and Oil",
-    "mana_cost": "{B}",
-    "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "TargetClause",
-        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
-      },
-      {
-        "effect": "Reveal",
-        "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
-      },
-      {
-        "effect": "SelectCards",
-        "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
-        "predicate": {"card_types_any": ["Artifact", "Creature"]},
-        "min": 1,
-        "max": 1,
-        "effects": [{"effect": "SelectCards", "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Graveyard"}, "predicate": {"card_types_any": ["Artifact", "Creature"]}, "min": 1, "max": 1, "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]}, {"effect": "Move", "what": "Selected", "to": "Exile"}],
-        "if_declined": [{"effect": "SelectCards", "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Graveyard"}, "predicate": {"card_types_any": ["Artifact", "Creature"]}, "min": 1, "max": 1, "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]}]
-      }
-    ],
-    "text_box": "Target opponent reveals their hand. You choose an artifact or creature card from it, then choose an artifact or creature card from their graveyard. Exile the chosen cards."
   }
 ]

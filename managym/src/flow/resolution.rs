@@ -862,6 +862,24 @@ impl ValueEnv for GameValueEnv<'_> {
                         }),
                 ),
             ),
+            ObjectSelector::PaidToward(toward) => Some(
+                aggregate.properties(
+                    self.frame?
+                        .spent
+                        .contributions()
+                        .iter()
+                        .filter(|paid| paid.toward == *toward)
+                        .map(|paid| {
+                            game.paid_appearance(paid.object, paid.how)
+                                .unwrap_or(paid.object)
+                        })
+                        .filter_map(|object| {
+                            live_or_lki(object)
+                                .or_else(|| property_of(object))
+                                .or_else(|| game.departed_card_property(object, property))
+                        }),
+                ),
+            ),
             // A remembered permanent that has left is read as it last
             // existed (CR 608.2h): "that creature deals damage equal to its power".
             ObjectSelector::Remembered => Some(aggregate.properties(

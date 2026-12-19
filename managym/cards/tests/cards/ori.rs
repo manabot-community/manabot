@@ -1516,7 +1516,7 @@ fn jace_vryns_prodigy_transformed_by_a_spell_dies_without_loyalty() {
 
 /// Day's Undoing shuffles every hand and graveyard into its library, deals
 /// both players seven, then ends the caster's turn: the spell leaves the
-/// stack for exile instead of its graveyard (CR 723.1a) and the opponent's
+/// stack for exile instead of its graveyard (CR 725.1a) and the opponent's
 /// turn begins.
 #[test]
 fn days_undoing_wheels_both_players_then_ends_the_turn() {

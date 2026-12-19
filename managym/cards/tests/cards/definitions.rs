@@ -3117,6 +3117,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Fire Navy Trebuchet",
             "Fleeting Spirit",
             "Flickerwisp",
+            "Getaway Glamer",
             "Ghost of Illyria",
             "Goryo's Vengeance",
             "Gray and Adira, Forever Joined",

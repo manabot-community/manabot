@@ -218,7 +218,11 @@
     "spell_effects": [
       {
         "effect": "EachPlayerChooses",
-        "from": {"select": "Matching", "of": {"Zone": "Graveyard"}, "predicate": {"card_type": "Creature"}},
+        "from": {
+          "select": "Matching",
+          "of": {"Zone": "Graveyard"},
+          "predicate": {"card_type": "Creature"}
+        },
         "own": true,
         "chooser": "EachPlayer",
         "min": 1,

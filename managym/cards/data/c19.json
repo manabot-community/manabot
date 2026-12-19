@@ -144,7 +144,14 @@
           "select": "Target",
           "zones": ["Graveyard"],
           "whose": {"owned_by": "You"},
-          "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Land", "Planeswalker"],
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ],
           "max_mana_value": 3
         },
         "to": "Battlefield"

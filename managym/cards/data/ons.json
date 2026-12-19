@@ -88,13 +88,7 @@
         "effect": "ForPlayer",
         "player": {"Target": {"players": "AnyPlayer"}},
         "effects": [
-          {
-            "effect": "SelectCards",
-            "from": {"Zone": "Hand"},
-            "min": 2,
-            "max": 2,
-            "effects": [{"effect": "DiscardCards", "what": "Selected"}]
-          },
+          {"effect": "Discard", "count": 2},
           {
             "effect": "May",
             "effects": [{"effect": "CopySpell", "what": "This", "targets": "MayChooseNew"}]
