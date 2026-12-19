@@ -872,3 +872,56 @@ fn ledger_shredder_counts_spells_cast_before_it_entered() {
         assert_eq!(counters(&s, shredder), 1);
     }
 }
+
+mod unlicensed_hearse {
+    use crate::support::game::Scenario;
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, move_card};
+    use crate::support::inspect::observed;
+    use crate::support::play::{activate, settle};
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    fn bear(
+        s: &mut Scenario,
+        player: usize,
+        zone: ZoneType,
+    ) -> managym::state::game_object::ObjectId {
+        let card = force_new_card_in_hand(s, player, "Lightning Bolt");
+        move_card(s, card, zone)
+    }
+
+    fn pt(s: &Scenario, hearse: managym::state::game_object::PermanentId) -> (i32, i32) {
+        let data = observed(s, hearse);
+        (data.power, data.toughness)
+    }
+
+    /// CR 604.3, 607.2a: power and toughness count the cards exiled with it,
+    /// updating live (XMage `UnlicensedHearseTest`); a card leaving exile
+    /// shrinks it; and a cross-graveyard pair is not one legal target set.
+    #[test]
+    fn counts_cards_exiled_with_it_and_rejects_two_graveyards() {
+        let mut s = five_color_setup(&["Unlicensed Hearse", "Lightning Bolt"]);
+        let hearse = s.force_permanent_on_battlefield(0, "Unlicensed Hearse");
+        let (a, b) = (
+            bear(&mut s, 0, ZoneType::Graveyard),
+            bear(&mut s, 0, ZoneType::Graveyard),
+        );
+        let theirs = bear(&mut s, 1, ZoneType::Graveyard);
+        assert_eq!(pt(&s, hearse), (0, 0));
+
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, hearse, 0);
+        assert!(s.choose_target(Target::GraveyardCard(a)));
+        assert!(
+            !s.choose_target(Target::GraveyardCard(theirs)),
+            "second target must come from the same graveyard"
+        );
+        assert!(s.choose_target(Target::GraveyardCard(b)));
+        settle(&mut s);
+        assert_eq!(pt(&s, hearse), (2, 2));
+
+        let exiled = crate::support::inspect::now(&s, a);
+        move_card(&mut s, exiled, ZoneType::Hand);
+        assert_eq!(pt(&s, hearse), (1, 1));
+    }
+}

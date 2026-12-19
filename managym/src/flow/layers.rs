@@ -3222,6 +3222,16 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     }
                 }
             }
+            ObjectSelector::ExiledWithSource => {
+                // CR 607.2a: cards exiled with this object's printed
+                // abilities; off the battlefield there is no source, so none.
+                if let Some(source) = source {
+                    let linked = game.linked_to_printed(source);
+                    game.state
+                        .exiled_with(linked)
+                        .for_each(|object| visit(object, None));
+                }
+            }
             ObjectSelector::Zone(zone) => {
                 game.state
                     .zone_cards(*zone, controller)
@@ -3968,7 +3978,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         let Some((power, toughness)) = card.pt_cda() else {
             return printed;
         };
-        let read = |value| self.layer_value(value, card.owner, None, Some(object));
+        // A characteristic-defining ability is its own source in every zone
+        // (CR 604.3), though off the battlefield it has no permanent.
+        let source = NodeSource {
+            object,
+            permanent: None,
+        };
+        let read = |value| self.layer_value(value, card.owner, Some(source), Some(object));
         (
             power.map_or(printed.0, read),
             toughness.map_or(printed.1, read),

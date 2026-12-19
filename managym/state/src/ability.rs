@@ -7162,7 +7162,7 @@ impl ObjectSelector {
             Self::Chosen { clause, except } => {
                 Needs::FRAME.union(exclusion(except)).union(clause.needs())
             }
-            Self::ExiledWithSource => Needs::FRAME.union(Needs::SOURCE),
+            Self::ExiledWithSource => Needs::SOURCE,
             Self::Stack { .. } => Needs::FRAME,
             Self::Target(_)
             | Self::ClauseTarget(_)
