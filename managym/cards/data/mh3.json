@@ -1746,6 +1746,43 @@
     "text_box": "Pay 1 life, Sacrifice another creature: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "mh3.witch_enchanter",
+    "scryfall_id": "62061e7c-cf19-4f03-b8fa-2bdba62d6b0b",
+    "name": "Witch Enchanter",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_types_any": ["Artifact", "Enchantment"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, destroy target artifact or enchantment an opponent controls.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Witch-Blessed Meadow",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{W}"}],
+      "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
+      "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {W}."
+    }
+  },
+  {
     "key": "mh3.writhing_chrysalis",
     "scryfall_id": "f54dbeb1-51f8-40e2-912a-ec25457de5a2",
     "notes": [

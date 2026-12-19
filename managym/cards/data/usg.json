@@ -247,6 +247,37 @@
     "text_box": "Defender (This creature can't attack.)\nFlying\nPrevent all combat damage that would be dealt to and dealt by this creature."
   },
   {
+    "key": "usg.gaeas_cradle",
+    "scryfall_id": "25b0b816-0583-44aa-9dc5-f3ff48993a51",
+    "name": "Gaea's Cradle",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{G}",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {G} for each creature you control."
+  },
+  {
     "key": "usg.phyrexian_tower",
     "scryfall_id": "4f915cf0-6273-4896-bf24-fb0ec17b6096",
     "name": "Phyrexian Tower",
@@ -357,6 +388,37 @@
       }
     ],
     "text_box": "Exile Time Spiral. Each player shuffles their hand and graveyard into their library, then draws seven cards. You untap up to six lands."
+  },
+  {
+    "key": "usg.tolarian_academy",
+    "scryfall_id": "ad7ac9a5-340f-4509-826c-7b9416d47887",
+    "name": "Tolarian Academy",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{U}",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Artifact"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {U} for each artifact you control."
   },
   {
     "key": "usg.yawgmoths_will",

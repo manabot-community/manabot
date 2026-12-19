@@ -267,6 +267,29 @@ fn lobotomy_chooses_one_name_and_requires_only_public_matches() {
     }
 }
 
+/// Lotus Petal sacrifices itself as a cost for one mana of any color.
+#[test]
+fn lotus_petal_adds_one_mana_of_any_color_and_is_sacrificed() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode},
+    };
+    use managym::state::mana::Mana;
+    for (mode, color) in "WUBRG".chars().enumerate() {
+        let mut s = five_color_unfunded_setup(&["Lotus Petal"]);
+        s.allow_priority_floats();
+        let petal = s.force_permanent_on_battlefield(0, "Lotus Petal");
+        activate(&mut s, petal, 0);
+        assert_eq!(s.action_space().actions.len(), 5);
+        choose_mode(&mut s, mode);
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            Mana::parse(&color.to_string())
+        );
+        assert!(s.battlefield_permanents_named(0, "Lotus Petal").is_empty());
+    }
+}
+
 /// "Artifacts and lands enter tapped" applies to every player's artifacts
 /// and lands, cards and tokens alike, and to nothing else: Eye of Ugin and
 /// the opponent's Island enter tapped, a Treasure token enters tapped,
@@ -800,6 +823,146 @@ fn time_warp_gives_the_extra_turn_to_the_target_player() {
             assert_eq!(s.active_player(), expected);
         }
     }
+}
+
+/// Tolarian Academy counts Lotus Petal only while the Petal is still on the
+/// battlefield (CR 605.3a): tapping the Academy first adds {U}, but
+/// sacrificing the Petal first leaves the Academy nothing to count.
+#[test]
+fn tolarian_academy_counts_lotus_petal_only_before_it_is_sacrificed() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode, tap_for_mana},
+    };
+    const BLUE: usize = 1;
+
+    let setup = || {
+        let mut s = five_color_unfunded_setup(&["Tolarian Academy", "Lotus Petal"]);
+        let academy = s.force_permanent_on_battlefield(0, "Tolarian Academy");
+        let petal = s.force_permanent_on_battlefield(0, "Lotus Petal");
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, academy, petal)
+    };
+
+    let (mut s, academy, petal) = setup();
+    tap_for_mana(&mut s, academy);
+    assert_eq!(s.game().state.players[0].mana_pool.mana[BLUE], 1);
+    activate(&mut s, petal, 0);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.game().state.players[0].mana_pool.mana[BLUE], 1);
+
+    let (mut s, academy, petal) = setup();
+    activate(&mut s, petal, 0);
+    choose_mode(&mut s, 1);
+    assert_eq!(s.game().state.players[0].mana_pool.mana[BLUE], 1);
+    tap_for_mana(&mut s, academy);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana[BLUE],
+        1,
+        "the Academy added nothing"
+    );
+}
+
+/// Auto payment of {U}{U} taps Tolarian Academy before sacrificing Lotus
+/// Petal, so the Academy still counts the Petal (CR 605.3a).
+#[test]
+fn academy_and_lotus_petal_pay_two_blue_in_either_payment_mode() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{activate, cast_card, choose_mode, settle, tap_for_mana},
+    };
+    use managym::state::player::ManaPayment;
+
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s =
+            five_color_unfunded_setup(&["Tolarian Academy", "Lotus Petal", "Lord of Atlantis"]);
+        s.game_mut().mana_payment[0] = payment;
+        let academy = s.force_permanent_on_battlefield(0, "Tolarian Academy");
+        let petal = s.force_permanent_on_battlefield(0, "Lotus Petal");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let lord = move_to_hand(&mut s, "Lord of Atlantis");
+        cast_card(&mut s, lord);
+        if payment == ManaPayment::Manual {
+            tap_for_mana(&mut s, academy);
+            activate(&mut s, petal, 0);
+            choose_mode(&mut s, 1);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Lord of Atlantis").len(),
+            1,
+            "{payment:?}"
+        );
+        assert!(s.battlefield_permanents_named(0, "Lotus Petal").is_empty());
+    }
+}
+
+/// Wasteland destroys only nonbasic lands: a basic Forest is not a target, a
+/// nonbasic land is, and Wasteland is sacrificed as a cost.
+#[test]
+fn wasteland_targets_only_nonbasic_lands() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Wasteland", "Strip Mine", "Forest"]);
+    let wasteland = s.force_permanent_on_battlefield(0, "Wasteland");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let mine = s.force_permanent_on_battlefield(1, "Strip Mine");
+    activate(&mut s, wasteland, 0);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(mine)));
+    assert!(!targets.contains(&Target::Permanent(forest)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Strip Mine").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Forest").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Wasteland").is_empty());
+}
+
+/// Wasteland destroys a nonbasic land that has basic land types (a dual
+/// land), since "nonbasic" is about the supertype, not the land types.
+#[test]
+fn wasteland_destroys_a_dual_land_with_basic_land_types() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Wasteland", "Tropical Island"]);
+    let wasteland = s.force_permanent_on_battlefield(0, "Wasteland");
+    let island = s.force_permanent_on_battlefield(1, "Tropical Island");
+    activate(&mut s, wasteland, 0);
+    assert!(offered_targets(&s).contains(&Target::Permanent(island)));
+    assert!(s.choose_target(Target::Permanent(island)));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Tropical Island")
+        .is_empty());
+}
+
+/// Wasteland's {T}: Add {C} ability keeps the land on the battlefield.
+#[test]
+fn wasteland_taps_for_colorless_and_stays() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Wasteland"]);
+    s.allow_priority_floats();
+    let wasteland = s.force_permanent_on_battlefield(0, "Wasteland");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::choose(
+        &mut s,
+        |a| matches!(a, managym::agent::action::Action::TapForMana { permanent, .. } if *permanent == wasteland),
+    );
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("C"));
+    assert_eq!(s.battlefield_permanents_named(0, "Wasteland").len(), 1);
 }
 
 #[test]

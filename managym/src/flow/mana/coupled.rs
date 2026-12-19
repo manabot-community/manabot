@@ -714,7 +714,7 @@ struct CoupledSearch<'a, 'game> {
 impl<V: Copy, K: Copy + Eq> SourceClassCache<'_, V, K> {
     /// On a fork the next step can change a land's type or restore a suppressed
     /// static. Entry turn, summoning sickness and static timestamps still matter.
-    fn transition(&mut self, game: &Game, index: usize, key: K) -> Option<V> {
+    pub(super) fn transition(&mut self, game: &Game, index: usize, key: K) -> Option<V> {
         self.get_matching(index, key, |other, source| {
             let a = game.live_permanent(other.permanent);
             let b = game.live_permanent(source.permanent);
@@ -1295,9 +1295,9 @@ impl CoupledSearch<'_, '_> {
             .iter()
             .flat_map(|s| &s.abilities)
             .any(|a| a.facts.sacrifices && a.facts.rule_source);
-        // A creature can produce mana before being exiled. Keep that order
-        // available on the fork even when its own activation is otherwise pure.
-        let exile_payers: FastHashSet<_> = model
+        // A source can produce mana before another ability sacrifices or
+        // exiles it as a cost (CR 118.3, 602.2b). Keep that order on the fork.
+        let cost_consumed: FastHashSet<_> = model
             .sources
             .iter()
             .flat_map(|source| &source.abilities)
@@ -1305,7 +1305,7 @@ impl CoupledSearch<'_, '_> {
                 ability
                     .chosen
                     .as_ref()
-                    .filter(|cost| cost.how == How::Exiled)
+                    .filter(|cost| matches!(cost.how, How::Exiled | How::Sacrificed))
             })
             .flat_map(|cost| cost.candidates.iter().copied())
             .collect();
@@ -1313,7 +1313,7 @@ impl CoupledSearch<'_, '_> {
             .sources
             .iter()
             .map(|source| {
-                let can_be_exiled = exile_payers.contains(&source.permanent);
+                let consumed_by_cost = cost_consumed.contains(&source.permanent);
                 let tracks_return = self.payment.tapped_return.is_some();
                 let creature =
                     tracks_return && game.permanent_is_battlefield_creature(source.permanent);
@@ -1323,7 +1323,7 @@ impl CoupledSearch<'_, '_> {
                     .map(|a| {
                         // A fee can consume mana bought with life, and a life
                         // gain can fund the caller's next purchase.
-                        if can_be_exiled
+                        if consumed_by_cost
                             || life_to_mana && (a.cost.mana_value > 0 || a.life_delta > 0)
                             || tracks_return
                                 && (a.facts.sacrifices
@@ -1346,7 +1346,7 @@ impl CoupledSearch<'_, '_> {
                         }
                     })
                     .collect();
-                let fixed = if profile.stateful_tap() || creature || can_be_exiled {
+                let fixed = if profile.stateful_tap() || creature || consumed_by_cost {
                     PaymentCoupling::Mutator
                 } else if profile.sensitive_tap()
                     || loses_rules

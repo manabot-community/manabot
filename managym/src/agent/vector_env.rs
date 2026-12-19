@@ -2048,7 +2048,7 @@ mod tests {
             .set_training_decks(vec![decks[0].clone(); 2], true)
             .is_err());
         let mut bad = decks.clone();
-        bad[0].deck.main = BTreeMap::from([("Black Lotus".into(), 12)]);
+        bad[0].deck.main = BTreeMap::from([("Nonexistent Test Card".into(), 12)]);
         assert!(vector.set_training_decks(bad, true).is_err());
         vector.set_training_decks(decks.clone(), true).unwrap();
         vector.reset_all(decks[..2].to_vec()).unwrap();
