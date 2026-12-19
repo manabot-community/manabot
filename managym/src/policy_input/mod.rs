@@ -868,25 +868,10 @@ impl Projection<'_> {
                     )),
                     effect.duration,
                 ))?,
-                Modification::Replacement(replacement)
-                    if chosen_damage_source(replacement).is_some() =>
-                {
-                    // The chosen object is an edge, not a text literal.
-                    let mut shown = replacement.clone();
-                    if let ReplacementEffect::ModifyDamage { source, .. } = &mut *shown {
-                        *source = DamageSource::Selected;
-                    }
-                    program(&(Modification::<i32>::Replacement(shown), effect.duration))?
-                }
-                Modification::SetEnchant(_) => program(&(
-                    Modification::<i32>::SetEnchant(Box::new(
-                        crate::state::effect::EnchantCreature::Selected(
-                            crate::state::ability::ObjectSelector::Moved,
-                        ),
-                    )),
+                modification => program(&(
+                    crate::cards::tokens::public_modification(modification).as_ref(),
                     effect.duration,
                 ))?,
-                modification => program(&(modification, effect.duration))?,
             };
             if let Some(selector) = effect.affected.next_spell_selector() {
                 text.extend(program(&selector)?);
@@ -909,6 +894,14 @@ impl Projection<'_> {
                     _ => source,
                 };
                 self.object_edge(node, source, (EdgeKind::Source, None));
+            }
+            if let Some(subject) = effect
+                .modification
+                .required_defender()
+                .and_then(|target| game.attack_target_subject(target))
+            {
+                let target = self.target(subject);
+                self.edge(node, target, (EdgeKind::Attacks, None));
             }
             if let Modification::SetEnchant(enchant) = &effect.modification {
                 if let crate::state::effect::EnchantCreature::Exact(Some(host)) = enchant.as_ref() {

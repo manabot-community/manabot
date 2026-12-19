@@ -292,6 +292,11 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::SetBasicLandType("Swamp".into())),
         permanent(Modification::SetChosenBasicLandType),
         permanent(Modification::AddColors([Color::Blue].into_iter().collect())),
+        permanent(Modification::AttackRequirement(Box::new(
+            managym::state::effect::RequiredDefender::Player(
+                managym::state::ability::PlayerSelector::ChosenPlayer,
+            ),
+        ))),
         permanent(Modification::SetEnchant(Box::new(
             managym::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
         ))),
@@ -1317,6 +1322,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::EachPlayerMay { effects: draw() },
         Effect::ChooseValue {
+            random: false,
             kind: managym::state::card::ValueChoiceKind::CreatureType,
             effects: draw(),
         },
@@ -3075,6 +3081,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::SpellsHaveAssist {
             predicate: CardPredicate::default(),
+            origin: managym::state::cost_modification::CastOrigin::Any,
             assist: ManaPaymentAssist::Delve,
         },
         StaticAbility::SpellsHaveAlternative {
@@ -7727,4 +7734,19 @@ fn player_protection_records_share_the_permanent_grants_program() {
     assert_ne!(everything, opponents);
     assert_eq!(everything_text, "Protection from everything");
     assert_eq!(opponents_text, "Protection from each opponent");
+}
+
+#[test]
+fn party_thrasher_exposes_the_origin_of_its_convoke_grant() {
+    let tokens = tokens_of(&card_definition("Party Thrasher"));
+    for variant in [
+        "StaticAbility::SpellsHaveAssist",
+        "CastOrigin::Exile",
+        "ManaPaymentAssist::Convoke",
+    ] {
+        assert!(
+            tokens.contains(&(TokenKind::Variant, name_value(variant))),
+            "{variant}"
+        );
+    }
 }

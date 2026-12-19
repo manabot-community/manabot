@@ -2264,56 +2264,205 @@ fn convoke_cannot_precede_a_mana_sacrifice() {
     assert!(cast_offer(&game, spell).is_none());
 }
 
+fn grant_convoke(game: &mut Game, source: PermanentId) {
+    let object = game.permanent_object(source).unwrap();
+    game.state[object]
+        .statics
+        .push(StaticAbility::SpellsHaveAssist {
+            predicate: CardPredicate::default(),
+            origin: crate::state::cost_modification::CastOrigin::Any,
+            assist: ManaPaymentAssist::Convoke,
+        });
+}
+
+#[test]
+fn tower_must_leave_a_convoke_grant_for_the_remaining_pip() {
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut game = payment_game(
+            372,
+            [
+                ("Plains", 36),
+                ("Phyrexian Tower", 1),
+                ("Savannah Lions", 1),
+                ("Gray Ogre", 2),
+            ],
+        );
+        game.keep_opening_hands();
+        game.mana_payment[0] = mode;
+        let source = put(&mut game, "Gray Ogre");
+        grant_convoke(&mut game, source);
+        let lions = put(&mut game, "Savannah Lions");
+        let tower = put(&mut game, "Phyrexian Tower");
+        let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+        // Only the Lions can pay white. Sacrificing the Ogre removes convoke.
+        game.state[spell].mana_cost = Some(ManaCost::parse("WBB"));
+        game.scenario_refresh_priority().unwrap();
+        assert!(cast_offer(&game, spell).is_none());
+
+        let ogre = Action::SelectCard {
+            player: PAYER,
+            object: game.permanent_object(source).unwrap(),
+        };
+
+        // With a Plains the grantor can leave, but only mana can pay the rest.
+        let mut funded = game.clone();
+        funded.state[spell].mana_cost = Some(ManaCost::parse("1BB"));
+        funded.mana_floats[0] = ManaFloats::All;
+        let plains = put(&mut funded, "Plains");
+        funded.scenario_refresh_priority().unwrap();
+        funded.step(cast_offer(&funded, spell).unwrap()).unwrap();
+        step_action(&mut funded, activate(tower, 0)).unwrap();
+        step_action(&mut funded, ogre.clone()).unwrap();
+        if mode == ManaPayment::Manual {
+            choose_mana(&mut funded, "BB");
+            assert!(!offer(
+                &funded,
+                &Action::WaterbendTap {
+                    player: PAYER,
+                    permanent: lions
+                }
+            ));
+            if funded.paying().is_some() {
+                step_action(&mut funded, tap(plains)).unwrap();
+            }
+        }
+        finish_payment(&mut funded);
+        assert!(funded.state.permanents[plains].as_ref().unwrap().tapped);
+        assert!(!funded.state.permanents[lions].as_ref().unwrap().tapped);
+        assert_eq!(funded.state.stack_objects.len(), 1);
+
+        game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Convoke]);
+        game.scenario_refresh_priority().unwrap();
+        game.step(cast_offer(&game, spell).unwrap()).unwrap();
+        step_action(&mut game, activate(tower, 0)).unwrap();
+        if offer(&game, &ogre) {
+            step_action(&mut game, ogre).unwrap();
+        }
+        if mode == ManaPayment::Manual {
+            choose_mana(&mut game, "BB");
+        }
+        assert!(game.state.permanents[source].is_none());
+        step_action(
+            &mut game,
+            Action::WaterbendTap {
+                player: PAYER,
+                permanent: lions,
+            },
+        )
+        .unwrap();
+        finish_payment(&mut game);
+        assert_eq!(game.state.stack_objects.len(), 1);
+    }
+}
+
+#[test]
+fn sacrificing_the_grantor_filters_the_pending_mana_choice() {
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut game = payment_game(
+            373,
+            [("Plains", 36), ("Savannah Lions", 1), ("Gray Ogre", 3)],
+        );
+        game.keep_opening_hands();
+        game.mana_payment[0] = mode;
+        game.mana_floats[0] = ManaFloats::All;
+        let source = sacrifice_for_two(&mut game, "Gray Ogre", "0");
+        grant_convoke(&mut game, source);
+        let object = game.permanent_object(source).unwrap();
+        game.state[object].activated_abilities[0].effects = vec![Effect::ChooseOne {
+            options: ["BB", "WBB", "WBBB"]
+                .map(|mana| vec![Effect::add_mana(Mana::parse(mana))])
+                .into(),
+        }]
+        .into();
+        put(&mut game, "Savannah Lions");
+        let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+        game.state[spell].mana_cost = Some(ManaCost::parse("WBB"));
+        game.scenario_refresh_priority().unwrap();
+        game.step(cast_offer(&game, spell).unwrap()).unwrap();
+        step_action(&mut game, activate(source, 0)).unwrap();
+        assert!(game.state.permanents[source].is_none());
+        if mode == ManaPayment::Manual {
+            let (_, payment, _) = game.paying().unwrap();
+            assert!(!game.payment_help(PAYER, payment).convoke);
+            let Decision::ManaChoice { choices, .. } =
+                &game.state.suspended_decision.as_ref().unwrap().decision
+            else {
+                panic!("expected a choice of mana after sacrifice");
+            };
+            for (mode, mana) in choices.iter().enumerate() {
+                assert_eq!(
+                    offer(
+                        &game,
+                        &Action::ChooseMode {
+                            player: PAYER,
+                            mode
+                        }
+                    ),
+                    *mana != Mana::parse("BB")
+                );
+            }
+            choose_mana(&mut game, "WBB");
+        }
+        finish_payment(&mut game);
+        assert_eq!(game.state.stack_objects.len(), 1);
+    }
+}
+
 /// After a convoke tap pays part of the cost (CR 601.2h), a mana ability
 /// that sacrifices its source is no longer offered (CR 601.2g); a plain
 /// land tap commutes with the tap already made and still is.
 #[test]
 fn convoke_tap_ends_the_mana_abilities_but_keeps_land_taps() {
-    let mut game = payment_game(370, [("Forest", 37), ("Mountain", 2), ("Gray Ogre", 2)]);
-    game.keep_opening_hands();
-    game.mana_floats[PAYER.0] = ManaFloats::All;
-    let creature = put(&mut game, "Gray Ogre");
-    let treasure = put(&mut game, "Mountain");
-    let mountain = put(&mut game, "Mountain");
-    let object = game.permanent_object(treasure).unwrap();
-    game.state[object].mana_abilities.clear();
-    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        costs: vec![
-            PaymentCost::source(How::Tapped),
-            PaymentCost::source(How::Sacrificed),
-        ],
-        effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
-        ..Default::default()
-    }];
-    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
-    game.state[spell].mana_cost = Some(ManaCost::parse("1R"));
-    game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Convoke]);
-    game.scenario_refresh_priority().unwrap();
-    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut game = payment_game(370, [("Forest", 37), ("Mountain", 2), ("Gray Ogre", 2)]);
+        game.keep_opening_hands();
+        game.mana_payment[0] = mode;
+        game.mana_floats[PAYER.0] = ManaFloats::All;
+        let creature = put(&mut game, "Gray Ogre");
+        let treasure = put(&mut game, "Mountain");
+        let mountain = put(&mut game, "Mountain");
+        let object = game.permanent_object(treasure).unwrap();
+        game.state[object].mana_abilities.clear();
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::source(How::Sacrificed),
+            ],
+            effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
+            ..Default::default()
+        }];
+        let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+        game.state[spell].mana_cost = Some(ManaCost::parse("1R"));
+        grant_convoke(&mut game, treasure);
+        game.scenario_refresh_priority().unwrap();
+        game.step(cast_offer(&game, spell).unwrap()).unwrap();
 
-    assert!(offer(&game, &activate(treasure, 0)));
-    step_action(
-        &mut game,
-        Action::WaterbendTap {
-            player: PAYER,
-            permanent: creature,
-        },
-    )
-    .unwrap();
-    step_action(
-        &mut game,
-        Action::ChooseMode {
-            player: PAYER,
-            mode: TapPayment::fixed(Toward::Convoke, Color::Generic).mode(),
-        },
-    )
-    .unwrap();
-    assert!(!offer(&game, &activate(treasure, 0)));
-    assert!(offer(&game, &tap(mountain)));
-    step_action(&mut game, tap(mountain)).unwrap();
-    finish_payment(&mut game);
-    assert_eq!(game.state.stack_objects.len(), 1);
-    assert!(game.state.permanents[treasure].is_some());
+        assert!(offer(&game, &activate(treasure, 0)));
+        step_action(
+            &mut game,
+            Action::WaterbendTap {
+                player: PAYER,
+                permanent: creature,
+            },
+        )
+        .unwrap();
+        step_action(
+            &mut game,
+            Action::ChooseMode {
+                player: PAYER,
+                mode: TapPayment::fixed(Toward::Convoke, Color::Generic).mode(),
+            },
+        )
+        .unwrap();
+        if mode == ManaPayment::Manual {
+            assert!(!offer(&game, &activate(treasure, 0)));
+            assert!(offer(&game, &tap(mountain)));
+            step_action(&mut game, tap(mountain)).unwrap();
+        }
+        finish_payment(&mut game);
+        assert_eq!(game.state.stack_objects.len(), 1);
+        assert!(game.state.permanents[treasure].is_some());
+    }
 }
 
 #[test]
@@ -2330,6 +2479,7 @@ fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
         .statics
         .push(StaticAbility::SpellsHaveAssist {
             predicate: CardPredicate::default(),
+            origin: crate::state::cost_modification::CastOrigin::Any,
             assist: ManaPaymentAssist::Delve,
         });
     // A graveyard reader leaves fixed taps independent of delve reservations.
@@ -2352,7 +2502,14 @@ fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
         (SourceReservation::owed(first, false, true), first),
         (SourceReservation::tap(first), second),
     ] {
-        let mut model = game.payment_model_with_help(PAYER, None, help, None, None, false);
+        let mut model = game.payment_model_with_help(
+            PAYER,
+            None,
+            crate::flow::payment::HelpSource::Fixed(help),
+            None,
+            None,
+            false,
+        );
         model.reserve(reservation);
         let obligations = game.cost_obligations(
             PAYER,

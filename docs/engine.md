@@ -3030,6 +3030,7 @@ the player affected by the damage-doubling or skip record.
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
+| Attack-specific-defender requirement (CR 508.1d) | — | `{"AttackRequirement": {"Player": <selector>}}` (`Modification::AttackRequirement`; [Attack requirements](#attack-requirements)) |
 | Permanent or source restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ..., "any_zone": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
 | Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (`StaticAbility::BlockRestriction`) | `Modification::BlockRestriction(restriction)` |
 | Creature rule (defender, damage stat, crew/saddle/station) | `{"static": "CreatureRule", "scope": ..., "rule": ..., "condition": ...}` (`StaticAbility::CreatureRule`) | `Modification::CreatureRule(rule)` on a player |
@@ -3714,12 +3715,17 @@ its trigger active — including on stack copies.
   (cascade from Quandrix, storm from Prismari).
 - **Mana payment assists (`mana_assists: ManaPaymentAssists`, CR 601.2h).**
   Zero-allocation bitset over `ManaPaymentAssist::{Convoke, Improvise, Delve}`.
-  Battlefield statics grant assists with
-  `StaticAbility::SpellsHaveAssist { predicate, assist }` (Teval granting
-  `Delve`, Ironheart granting `Improvise`). Assists apply only after the
-  spell's total cost is locked (CR 601.2f → 601.2h, 702.51b). Convoke and
-  improvise taps commit on selection, while delve reserves chosen graveyard
-  cards and exiles them together in one batch when payment completes
+  `StaticAbility::SpellsHaveAssist { predicate, origin, assist }` grants a
+  keyword to matching spells its controller casts. The optional `origin`
+  defaults to `"Any"` and is omitted from canonical JSON in that case.
+  [Party Thrasher](../managym/cards/data/mh3.json) uses `"Exile"` and a
+  noncreature predicate to grant convoke.
+
+  The total cost locks at CR 601.2f. Check assists at payment (CR 601.2h,
+  702.51b). If Phyrexian Tower sacrifices Party Thrasher for mana during
+  CR 601.2g, only printed convoke or another grant can still supply convoke.
+  Convoke and improvise taps commit on selection, while delve reserves chosen
+  graveyard cards and exiles them together in one batch when payment completes
   ([delve exile batching](#delve-exile-batching)).
 
 #### Bestow and collect evidence
@@ -3915,8 +3921,10 @@ and `{0}` with three or more.
   `"ability": "Equip"` for equip abilities) function on the battlefield. `"who"`
   defaults to `"You"` (omitted in JSON), bound to the static's controller; set
   `"who": "Opponent"` or `"AnyPlayer"` for other actors. `CastOrigin` restricts
-  a spell modifier by casting zone: `"Any"`, `"OutsideHand"` (Bilbo, Thief in
-  the Night), or `"Graveyard"`.
+  a spell modifier (or `StaticAbility::SpellsHaveAssist`) by casting zone:
+  `"Any"`, `"OutsideHand"` (Bilbo, Thief in the Night), `"Graveyard"`,
+  `"GraveyardOrExile"`, or `"Exile"` (Party Thrasher). A missing casting zone
+  matches `"Any"` and `"OutsideHand"`.
 - **Duration-limited spell modifiers.** Temporary player effects wrap a
   `CostModification` in `Modification::SpellCost` (all matching spells until
   expiry) or `Modification::NextSpellCost` (one-shot). Armor Wars chapter II
@@ -4420,6 +4428,48 @@ attack, and multiple tokens entering together choose independently. The graph
 points the entry prompt at the token about to enter, shows whether it enters
 tapped, and links each attack offer to its defending player or permanent.
 After entry, the token's attack link points to the chosen defender.
+
+### Attack requirements
+
+Use `AttackRequirement` to require an attack on a specific player (CR 508.1d).
+[Ursine Monstrosity](../managym/cards/data/dsc.json) chooses that player at
+random each combat.
+
+```json
+{
+  "effect": "ChooseValue",
+  "kind": "Opponent",
+  "random": true,
+  "effects": [{
+    "effect": "ApplyContinuous",
+    "affected": "This",
+    "modification": {"AttackRequirement": {"Player": "ChosenPlayer"}},
+    "duration": "EndOfCombat"
+  }]
+}
+```
+
+With `random: true`, `ChooseValue` samples its ordinary choices without a
+prompt. It draws once from the game RNG only when multiple choices exist.
+`ChosenPlayer` reads the enclosing choice first, then the source's as-enters
+choice. At resolution, `ApplyContinuous` records the exact defender for each
+live affected creature if a player resolves (CR 608.2h). `EndOfCombat` expires
+before any extra combat.
+
+A legal, untaxed attack on the required player also satisfies
+`AttacksEachCombat`. Attacking their planeswalker cannot substitute for it.
+If `CantAttackYou` bars that player or `AttackTax` makes the attack optional,
+the creature may stay home unless another requirement applies. For example,
+an untaxed planeswalker can still make `AttacksEachCombat` binding (CR 506.3).
+The controller can always decline to pay an attack cost.
+
+`CantAttackAlone` can force the only available partner to join a required
+attack. The partner keeps its own defender requirement.
+
+Observations and `shared_effects` use `ChosenPlayer` in the program and the
+player's public name in the description. Academy shows one `Must attack`
+badge. In both policy layouts, the effect node links to the creature via
+`Affects` and the defender via `Attacks`.
 
 ### Blocking restrictions
 
@@ -5470,9 +5520,11 @@ disclose that inventory on its own.
 
 Effects hold text for abilities, continuous rules (including
 `NextCreatureCastFlash`, `CantActivatePowerUp`, `CastOnlyFromHand`,
-`GraveyardInstead` replacements, and continuous `MinBlockers`),
+`GraveyardInstead` replacements, continuous `MinBlockers`, and
+`AttackRequirement`),
 and resolving instructions, linked to their subject permanent or player by
-`Affects` edges. The turn node holds the game clock (turn, phase, step, step
+`Affects` edges (and to their required defender by an `Attacks` edge for
+`AttackRequirement`). The turn node holds the game clock (turn, phase, step, step
 after passes, and remaining count) and carries the active `day_night` program
 (`DayNight::Day` or `DayNight::Night`) when day or night is set. Encoding
 runtime facts as sparse node programs and standing edges leaves both the

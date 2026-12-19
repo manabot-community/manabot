@@ -421,6 +421,7 @@ impl BoardArithmeticProfile {
             | KeepUnspentMana(_)
             | MaxHandSize(_)
             | NothingCanBeCountered
+            | AttackRequirement(_)
             | EachCreatureAttacksAndAvoidsController
             | AdditionalLandPlay
             | UnlimitedLandPlays

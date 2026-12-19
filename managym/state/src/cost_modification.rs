@@ -317,6 +317,24 @@ pub enum CastOrigin {
     Graveyard,
     /// A spell cast from either zone (CR 601.2a, 601.2f).
     GraveyardOrExile,
+    /// A spell cast from exile (CR 601.2a, 601.2f).
+    Exile,
+}
+
+impl CastOrigin {
+    pub fn is_any(&self) -> bool {
+        *self == Self::Any
+    }
+
+    pub fn matches(self, zone: Option<ZoneType>) -> bool {
+        match self {
+            Self::Any => true,
+            Self::OutsideHand => zone != Some(ZoneType::Hand),
+            Self::Graveyard => zone == Some(ZoneType::Graveyard),
+            Self::GraveyardOrExile => matches!(zone, Some(ZoneType::Graveyard | ZoneType::Exile)),
+            Self::Exile => zone == Some(ZoneType::Exile),
+        }
+    }
 }
 
 // Cost modifications live in shared statics or ability lists. Keep the

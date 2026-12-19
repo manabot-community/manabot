@@ -1167,6 +1167,55 @@
     "text_box": "First strike, lifelink\nAscend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nAt the beginning of your end step, if you gained life this turn, create a 1/1 white Cat creature token. Then if you have the city's blessing, for each token you control that entered this turn, create a token that's a copy of it."
   },
   {
+    "key": "mh3.party_thrasher",
+    "scryfall_id": "b7f8bb8d-c46a-4531-9525-6981a222b468",
+    "name": "Party Thrasher",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Wizard"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": "Discard",
+              "if_paid": [
+                {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+                {
+                  "effect": "SelectCards",
+                  "from": "Moved",
+                  "min": 1,
+                  "max": 1,
+                  "effects": [
+                    {
+                      "effect": "GrantPlay",
+                      "what": "Selected",
+                      "until": "ThisTurn",
+                      "terms": {"play_lands": true}
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "SpellsHaveAssist",
+        "predicate": {"none_of": [{"card_type": "Creature"}]},
+        "origin": "Exile",
+        "assist": "Convoke"
+      }
+    ],
+    "text_box": "Noncreature spells you cast from exile have convoke. (Each creature you tap while casting a noncreature spell from exile pays for {1} or one mana of that creature's color.)\nAt the beginning of your first main phase, you may discard a card. If you do, exile the top two cards of your library, then choose one of them. You may play that card this turn."
+  },
+  {
     "key": "mh3.phelia_exuberant_shepherd",
     "scryfall_id": "55707746-da6e-46e5-a5ca-7ac843fdc38e",
     "name": "Phelia, Exuberant Shepherd",

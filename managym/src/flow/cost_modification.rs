@@ -270,18 +270,22 @@ impl Game {
         let CostSubject::Spells { predicate, origin } = &modifier.subject else {
             return false;
         };
-        let from_origin = match origin {
-            CastOrigin::Any => true,
-            CastOrigin::OutsideHand => self.casting_zone(object) != Some(ZoneType::Hand),
-            CastOrigin::Graveyard => self.casting_zone(object) == Some(ZoneType::Graveyard),
-            CastOrigin::GraveyardOrExile => matches!(
-                self.casting_zone(object),
-                Some(ZoneType::Graveyard | ZoneType::Exile)
-            ),
-        };
-        from_origin
-            && cast.matches_spell(self, object, predicate, Asker::if_present(source))
+        self.spell_subject_matches(object, cast, predicate, *origin, Asker::if_present(source))
             && self.modifier_condition(modifier, controller, source)
+    }
+
+    /// Whether casting `object` with `cast` matches a spell subject's
+    /// casting-zone origin and card predicate (CR 601.2a, 601.2f).
+    pub(super) fn spell_subject_matches(
+        &self,
+        object: ObjectId,
+        cast: &CastChoices,
+        predicate: &crate::state::predicate::CardPredicate,
+        origin: CastOrigin,
+        asker: Asker<'_>,
+    ) -> bool {
+        origin.matches(self.casting_zone(object))
+            && cast.matches_spell(self, object, predicate, asker)
     }
 
     /// Spell price changes recorded on `player` by resolved effects ("artifact

@@ -369,7 +369,7 @@ impl Game {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
                 Some(PendingChoice::Pay { payment, .. }) => {
-                    helped = any_help(&payment.owed);
+                    helped = !self.payment_help(player, payment).is_empty();
                     if payment.waterbends() {
                         position.to_mut().pending_choice = None;
                     }

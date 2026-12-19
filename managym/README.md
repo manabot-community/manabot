@@ -1303,9 +1303,14 @@ waterbend taps; uncoupled boards keep waterbend spaces without extra fixed-land
 taps. A creature can still tap toward a cost before being
 sacrificed for another part of it. `PrintedCharacteristics.mana_assists`
 (`ManaPaymentAssists` over `ManaPaymentAssist::{Convoke, Improvise, Delve}`)
-gives a spell those keywords and `StaticAbility::SpellsHaveAssist` gives them
-to other spells; per CR 601.2f–h and 702.51b, payment assists apply only after
-the spell's total cost is determined.
+gives a spell those keywords and
+`StaticAbility::SpellsHaveAssist { predicate, origin, assist }` gives them
+to matching spells using the same casting zone and predicate checks as
+`CostSubject::Spells`. Waterbend stays fixed at announcement (CR 601.2f).
+`HelpSource::live` derives spell keywords from the current board for both
+payment and feasibility search (CR 601.2g–h). Each coupled search visit
+uses those permissions for its memo key and available taps. `advance_payment`
+records them on the mana component for replay.
 The same witness reserves a creature tapped for a colored pip, including
 while a nested mana ability is being paid. For example, Airship Engine Room
 can supply generic mana while a white creature remains available to convoke
@@ -1346,7 +1351,8 @@ layers:
   `Replicate`, `Bargain`, `Gift`) that still compose with any chosen
   alternative (CR 118.9d).
 - **`mana_assists: ManaPaymentAssists` (CR 601.2h)** — 1-byte bitset
-  (`Convoke`, `Improvise`, `Delve`), plus `StaticAbility::SpellsHaveAssist`.
+  (`Convoke`, `Improvise`, `Delve`), plus `StaticAbility::SpellsHaveAssist`
+  (scoped by predicate and optional `CastOrigin`, evaluated live at CR 601.2h).
 
 Casting Goblin Bushwhacker under World War Hulk's `NextSpellFree` opens
 `PendingChoice::FreeCastChoice` before X and optional cast costs: choosing the
@@ -2738,6 +2744,16 @@ If Pet Sehlat must attack and Storm, Windrider
 stops Wind Drake, a lone Gray Ogre gets `must_attack=True`. With two identical
 Ogres, a grouped plan can name either one. Sequential offers rule out both
 copies on a decline, so the first Ogre must attack.
+
+When a creature must attack a specific player (such as Ursine Monstrosity's
+`AttackRequirement` or Maximum Carnage's `EachCreatureAttacksAndAvoidsController`),
+its `AttackerItem` reports `must_attack=True` and restricts `can_attack` to
+permitted required defenders — omitting planeswalkers when required to attack
+the defending player. Omitting the creature or naming a non-required defender
+is refused by `env.preview` / `env.submit` and returns `AgentError` on direct
+declaration. If `CantAttackYou` or an `AttackTax` applies to that player, the
+specific-player requirement does not bind and never forces paying a cost
+([attack requirements](../docs/engine.md#attack-requirements)).
 
 During attacker selection both viewers can see the attackers chosen so far.
 Raid becomes true for the attacking player when a nonempty

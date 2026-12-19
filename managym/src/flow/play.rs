@@ -35,7 +35,7 @@ use crate::{
         modes::ModeSelection,
         payment::{
             forage_food_cost, CostComponent, CostPermissionContext, GraveyardExile,
-            GraveyardExileNeed, Help, Operation, Payment, TappedReturn, FORAGE_CARDS,
+            GraveyardExileNeed, Help, HelpSource, Operation, Payment, TappedReturn, FORAGE_CARDS,
         },
         proposed_event::{EntryFace, EventBinding, LibraryDeparture, ZoneEntry},
         statics::{Asker, CastProhibition, PlayerPlayRules},
@@ -2200,15 +2200,16 @@ impl Game {
             let priced = self.price_spell_cost(player, object, cast, targets, announced);
             let paid = match teamwork {
                 Some(power) => {
-                    let help = self.spell_help(player, object, cast, &priced);
-                    let model = self.payment_model_with_help(player, None, help, None, None, false);
+                    let source = self.spell_help_source(object, cast, &priced);
+                    let model =
+                        self.payment_model_with_help(player, None, source, None, None, false);
                     let mut test = |taps: &[PermanentId]| {
                         self.with_teamwork_tapped(taps)
                             .can_pay_priced_spell(player, object, cast, &priced, life, extra)
                     };
                     self.any_teamwork_taps(
                         &model,
-                        help.waterbend > 0,
+                        source.live(self, player).waterbend > 0,
                         player,
                         power,
                         &[],
@@ -2319,7 +2320,8 @@ impl Game {
                 return false;
             }
         }
-        let help = self.spell_help(player, object, cast, cost);
+        let source = self.spell_help_source(object, cast, cost);
+        let help = source.live(self, player);
         let pool = self.pooled_mana(player);
         let tapped_return = TappedReturn::owed(extra, Some(object), |_, toward| {
             self.granted_beam_source(object, cast, toward)
@@ -2372,6 +2374,7 @@ impl Game {
                 player,
                 &pool,
                 &cost,
+                source,
                 CostPermissionContext::from_help(help)
                     .with_reserved_tap(harmonizer)
                     .with_reserved_departure(emerged),
@@ -3533,26 +3536,38 @@ impl Game {
         }
     }
 
-    /// How `player` may pay part of `cost`, the mana of the spell `object`,
-    /// without mana: its own and granted convoke, improvise and delve, and
-    /// the waterbend generic it announced.
-    pub(crate) fn spell_help(
+    /// Announce waterbend against the priced spell (CR 601.2f).
+    pub(super) fn spell_help_source<'a>(
+        &self,
+        object: ObjectId,
+        cast: &'a CastChoices,
+        cost: &ManaCost,
+    ) -> HelpSource<'a> {
+        let waterbend = self
+            .cast_waterbend_generic(object, cast)
+            .min(cost.generic());
+        HelpSource::spell(object, cast, waterbend)
+    }
+
+    /// How `player` may pay part of the spell `object` without mana on the
+    /// current board (CR 601.2h): its printed and granted convoke, improvise
+    /// and delve, combined with the `waterbend` announced at CR 601.2f.
+    pub(super) fn spell_help(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
-        cost: &ManaCost,
+        waterbend: u8,
+        generic: bool,
     ) -> Help {
         let mut help = Help {
-            waterbend: self
-                .cast_waterbend_generic(object, cast)
-                .min(cost.generic()),
+            waterbend,
             ..Default::default()
         };
         let mut grant = |assist| match assist {
             ManaPaymentAssist::Convoke => help.convoke = true,
-            ManaPaymentAssist::Improvise => help.improvise = true,
-            ManaPaymentAssist::Delve => help.delve = Some(object),
+            ManaPaymentAssist::Improvise => help.improvise = generic,
+            ManaPaymentAssist::Delve => help.delve = generic.then_some(object),
         };
         cast.spell(&self.state[object])
             .mana_assists
@@ -3560,8 +3575,19 @@ impl Game {
             .for_each(&mut grant);
         if self.with_layer_board(|board| board.static_kinds.spells_have_assist) {
             self.for_each_functioning_static(Some(player), |source, ability| {
-                if let StaticAbility::SpellsHaveAssist { predicate, assist } = ability {
-                    if cast.matches_spell(self, object, predicate, Asker::Source(source.object)) {
+                if let StaticAbility::SpellsHaveAssist {
+                    predicate,
+                    origin,
+                    assist,
+                } = ability
+                {
+                    if self.spell_subject_matches(
+                        object,
+                        cast,
+                        predicate,
+                        *origin,
+                        Asker::Source(source.object),
+                    ) {
                         grant(*assist);
                     }
                 }
