@@ -340,6 +340,7 @@ _DELAYED_EVENTS = (
     "creatures to attack",
     "its controller to tap a matching permanent for mana",
     "its controller's end step on their next turn",
+    "a player to tap a matching permanent for mana",
 )
 
 

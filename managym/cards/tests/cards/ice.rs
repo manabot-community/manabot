@@ -391,6 +391,31 @@ fn fire_covenant_with_x_zero_takes_no_targets() {
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
 
+/// Fyndhorn Elves taps for {G} once it has been under control since the turn
+/// began (CR 302.6).
+#[test]
+fn fyndhorn_elves_tap_for_green_after_summoning_sickness() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{can_activate, permanent_of},
+        play::{enter_and_settle, tap_for_mana},
+    };
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Fyndhorn Elves"]);
+    s.allow_priority_floats();
+    let card = enter_and_settle(&mut s, "Fyndhorn Elves");
+    let elves = permanent_of(&s, card).unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, elves));
+    clear_summoning_sickness(&mut s, elves);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, elves);
+    assert_eq!(
+        *s.game().state.players[0].mana_pool.mana(),
+        Mana::parse("G")
+    );
+}
+
 /// Zuran Orb: sacrificing a land as the cost gains exactly 2 life per
 /// activation (CR 602.2b); a land is gone from the battlefield each time.
 #[test]

@@ -486,22 +486,22 @@ pub enum TriggeredManaOutput {
 impl TriggeredManaOutput {
     /// Each mana this output can add after `produced`; empty after a
     /// production of no mana, which triggers nothing (CR 106.12a).
-    pub fn alternatives(&self, produced: &Mana) -> Vec<Mana> {
+    pub fn alternatives(&self, produced: &Mana) -> smallvec::SmallVec<[Mana; 1]> {
         if produced.total() == 0 {
-            return Vec::new();
+            return smallvec::SmallVec::new();
         }
         match self {
-            Self::ChosenColor => Vec::new(),
-            Self::Fixed(mana) => vec![mana.clone()],
+            Self::ChosenColor => smallvec::SmallVec::new(),
+            Self::Fixed(mana) => smallvec::smallvec![mana.clone()],
             Self::FixedIfProduced {
                 produced: wanted,
                 mana,
             } => {
                 let slot = *wanted as usize;
                 if produced.unrestricted_colors()[slot] + produced.restricted_colors()[slot] == 0 {
-                    Vec::new()
+                    smallvec::SmallVec::new()
                 } else {
-                    vec![mana.clone()]
+                    smallvec::smallvec![mana.clone()]
                 }
             }
             Self::OneProducedType => {
