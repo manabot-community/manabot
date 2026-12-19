@@ -3740,7 +3740,7 @@ fn counted_description(count: usize, another: bool, predicate: &CardPredicate) -
 }
 
 /// "a +1/+1 counter", "3 charge counters".
-fn counters_description(count: u16, kind: Option<CounterKind>) -> String {
+pub(crate) fn counters_description(count: u16, kind: Option<CounterKind>) -> String {
     let kind = kind
         .map(|kind| format!("{} ", counter_description(kind)))
         .unwrap_or_default();
@@ -3833,6 +3833,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
                 "their owners'"
             }
         ),
+        PaymentCost::RemoveCounters { from, kind: Some(kind), count } if from.is_you() => format!("Pay {}", counters_description(*count, Some(*kind))),
         PaymentCost::RemoveCounters { from, kind, count } => format!(
             "Remove {} from {}",
             counters_description(*count, *kind),
@@ -4251,6 +4252,10 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
         None => String::new(),
     };
     let free = match (&window.cost, window.any_number) {
+        (PlayCost::PayCountersManaValue(kind), _) => format!(
+            " by paying {} counters equal to the spell’s mana value instead of its mana cost",
+            counter_description(*kind)
+        ),
         (PlayCost::WithoutPayingManaCost, false) => " without paying its mana cost".into(),
         (PlayCost::WithoutPayingManaCost, true) => " without paying their mana costs".into(),
         (PlayCost::Mana(cost) | PlayCost::Miracle(cost), false) => {

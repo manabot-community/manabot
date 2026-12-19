@@ -437,6 +437,8 @@ pub enum PlayCost {
     /// Beam me up (CR 702.196a) granted to a card: its own mana cost and a
     /// creature returned, so a card with its own beam me up is cast through either.
     GrantedBeamMeUp,
+    /// Replace mana with player counters during resolution (CR 118.9).
+    PayCountersManaValue(CounterKind),
 }
 
 impl PlayCost {
@@ -448,6 +450,7 @@ impl PlayCost {
             | Self::OwnManaCost
             | Self::WithoutPayingManaCost
             | Self::Mana(_)
+            | Self::PayCountersManaValue(_)
             | Self::Miracle(_) => true,
             Self::Sneak(_)
             | Self::BeamMeUp(_)
@@ -455,6 +458,20 @@ impl PlayCost {
             | Self::WaterbendManaValue
             | Self::Foretell
             | Self::PayLifeManaValue => false,
+        }
+    }
+
+    /// Price the chosen spell face. A zero mana value needs no payment step.
+    pub fn mana_value_payment(&self, mana_value: u8) -> Option<PaymentCost> {
+        match self {
+            _ if mana_value == 0 => None,
+            Self::PayLifeManaValue => Some(PaymentCost::Life(mana_value.into())),
+            Self::PayCountersManaValue(kind) => Some(PaymentCost::RemoveCounters {
+                from: crate::ability::ObjectSelector::you(),
+                kind: Some(*kind),
+                count: mana_value.into(),
+            }),
+            _ => None,
         }
     }
 

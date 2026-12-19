@@ -3741,9 +3741,11 @@ impl Game {
                     Some(CostComponent::OpponentGainsLife(life)) => {
                         tail_payable && (*life == 0 || self.can_gain_life(PlayerId(1 - player.0)))
                     }
-                    Some(CostComponent::GetCounters(..) | CostComponent::DiscardHand) => {
-                        tail_payable
-                    }
+                    Some(
+                        CostComponent::RemovePlayerCounters(..)
+                        | CostComponent::GetCounters(..)
+                        | CostComponent::DiscardHand,
+                    ) => tail_payable,
                     Some(component @ CostComponent::DiscardAtRandom) => {
                         tail_payable
                             && self.can_pay_component(
@@ -4707,20 +4709,11 @@ impl Game {
                             }
                             &ValueChoiceKind::PlayerCountersToPay(kind) => {
                                 let count = row as u32;
-                                if count as i32 > self.state.players[player.0].counters.get(kind) {
+                                if !self.can_pay_player_counters(*player, kind, count) {
                                     *self.state.suspended_decision_mut() = Some(suspended);
                                     return Err(AgentError("unpayable counters".into()));
                                 }
-                                if count > 0 {
-                                    self.apply_immediate_event(
-                                        ProposedEvent::PlayerCounterChange {
-                                            player: *player,
-                                            kind,
-                                            delta: -(count as i32),
-                                            by: None,
-                                        },
-                                    );
-                                }
+                                self.pay_player_counters(*player, kind, count);
                                 ValueChoice::Number(count)
                             }
                             ValueChoiceKind::Opponent => {
@@ -5136,6 +5129,18 @@ impl Game {
                         let player = payment.player;
                         let hand: Vec<_> = self.discard_candidates(player, None).collect();
                         return self.pay_resolution_discard(player, hand, Box::new(suspended));
+                    }
+                    Some(&CostComponent::RemovePlayerCounters(kind, count)) => {
+                        if !self.can_pay_player_counters(payment.player, kind, count.into()) {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError("cannot pay player counters".into()));
+                        }
+                        self.pay_player_counters(payment.player, kind, count.into());
+                        let Decision::Payment(payment) = suspended.decision else {
+                            unreachable!()
+                        };
+                        self.advance_resolution_payment(payment, suspended.frame);
+                        return Ok(());
                     }
                     Some(&CostComponent::GetCounters(kind, count)) => {
                         let player = payment.player;
