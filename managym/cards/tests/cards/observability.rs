@@ -3497,6 +3497,22 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
             _ => format!("AttackSize::{attackers:?}"),
         });
     }
+    use managym::state::ability::AttackedKind;
+    for attacked_kind in [
+        AttackedKind::Player,
+        AttackedKind::PlayerOrPlaneswalker,
+        AttackedKind::Monarch,
+    ] {
+        conditions.push(TriggerCondition::Attacks {
+            subject: TriggerSubject::Remembered,
+            per: Per::Object,
+            attackers: AttackSize::Any,
+            attacked: Actor::AnyPlayer,
+            attacked_kind,
+            nth: None,
+        });
+        expected.push(format!("AttackedKind::{attacked_kind:?}"));
+    }
     let definition = ObjectDefinition::face(PrintedCharacteristics {
         name: "Gray Ogre".into(),
         abilities: conditions

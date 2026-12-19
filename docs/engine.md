@@ -1421,12 +1421,14 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   leave those counts intact. Both Delney scopes require `"card_type": "Creature"`
   because noncreatures have no power (CR 208.3).
 - Delayed triggers (`Effect::CreateDelayedTrigger`) reuse `TriggerCondition`
-  through `DelayedEvent::Whenever` for step, cast, death, mana-tap, and damage
-  events. A damage condition with `source: Remembered` matches the exact
-  captured appearance, including a source that left after dealing damage.
-  Use `"Dies"` for exact-object death watchers such as Searing Blood.
-  Cityscape Leveler's unearth watches the next end step and exiles the captured
-  object. [Cityscape Leveler definition](../managym/cards/data/bro.json)
+  through `DelayedEvent::Whenever`. For permanent events, `"subject": "Remembered"`
+  matches the exact appearances (`ObjectId`s) captured by `remember`. A card
+  that leaves and returns has a new identity (CR 400.7). Printed triggers
+  have no captures. Damage conditions can match a remembered source or
+  recipient even if it left as damage was dealt. Use `"Dies"` for exact-object death
+  watchers such as Searing Blood. Cityscape Leveler's unearth watches the next
+  end step and exiles the captured object.
+  [Cityscape Leveler definition](../managym/cards/data/bro.json)
 
   ```json
   {
@@ -3198,6 +3200,16 @@ stays false. Removing the Jailer neither prevents exile nor returns the creature
 An opponent who already holds the crown must become monarch again. When that
 happens, each object still in that exile returns immediately under its owner’s
 control, without using the stack (CR 610.3). Entry choices can pause resolution.
+
+Attack triggers with `"attacked_kind": "Monarch"` check who holds the crown
+as attackers are declared (CR 508.3a, 726.1). The defender must also match
+`attacked`. Attacks on a planeswalker or battle and creatures entering
+attacking do not qualify (CR 506.3b, 310.8, 508.4). A later change of monarch
+does not undo the trigger (CR 603.2).
+
+[Okoye, Mighty and Adored](../managym/cards/data/msc.json) combines this
+filter with `"subject": "Remembered"` so only the creature targeted at the
+beginning of combat can earn double strike and trample that turn.
 
 Both viewers see `Player.monarch` across forks, replay and sampled worlds.
 Observation JSON and Experience v1 omit false values, and older captures

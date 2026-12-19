@@ -1200,6 +1200,11 @@ fn attack_with_defender(
     use crate::state::ability::AttackedKind;
     match (attacked, attacked_kind) {
         (Actor::AnyPlayer, AttackedKind::Any) => attack,
+        (Actor::AnyPlayer, AttackedKind::Monarch) => format!("{attack} the monarch"),
+        (Actor::You, AttackedKind::Monarch) => format!("{attack} you while you're the monarch"),
+        (Actor::Opponent, AttackedKind::Monarch) => {
+            format!("{attack} an opponent who is the monarch")
+        }
         (who, AttackedKind::Player) => format!("{attack} {}", actor_noun(who)),
         (Actor::You, AttackedKind::PlayerOrPlaneswalker) => {
             format!("{attack} you or a planeswalker you control")

@@ -410,6 +410,26 @@ fn ownership_restrictions_agree_across_targets_scopes_and_trigger_subjects() {
         .unwrap();
     let source = game.permanent_object(source).unwrap();
     let departed = game.permanent_object(stolen).unwrap();
+    let owner = super::TriggerOwner {
+        object: source,
+        controller: you,
+        present: true,
+        set: None,
+        entry_filter: Default::default(),
+        remembered: &[],
+    };
+    let watcher = super::TriggerOwner {
+        remembered: &[super::ObjectBinding {
+            object: departed,
+            selection: None,
+            known_to: [true; 2],
+        }],
+        ..owner
+    };
+    let remembered = TriggerSubject::Remembered;
+    assert!(!game.subject_matches_permanent(&remembered, owner, stolen));
+    assert!(game.subject_matches_permanent(&remembered, watcher, stolen));
+    assert!(!game.subject_matches_permanent(&remembered, watcher, opposing_creature));
     let whose = Whose {
         owned_by: Actor::You,
         controlled_by: Actor::Opponent,
@@ -433,7 +453,7 @@ fn ownership_restrictions_agree_across_targets_scopes_and_trigger_subjects() {
 
     assert!(game.legal_targets_for_spec(&target, you).is_empty());
     assert_eq!(game.controller_value(&count, you), 0);
-    assert!(!game.subject_matches_permanent(&subject, source, you, stolen));
+    assert!(!game.subject_matches_permanent(&subject, owner, stolen));
 
     game.commit_control_change(stolen, opponent, None, None);
 
@@ -442,14 +462,16 @@ fn ownership_restrictions_agree_across_targets_scopes_and_trigger_subjects() {
         vec![Target::Permanent(stolen)]
     );
     assert_eq!(game.controller_value(&count, you), 1);
-    assert!(game.subject_matches_permanent(&subject, source, you, stolen));
-    assert!(!game.subject_matches_permanent(&subject, source, you, opposing_creature));
+    assert!(game.subject_matches_permanent(&subject, owner, stolen));
+    assert!(!game.subject_matches_permanent(&subject, owner, opposing_creature));
 
     game.move_object(departed, ZoneType::Graveyard);
 
     assert!(game.legal_targets_for_spec(&target, you).is_empty());
     assert_eq!(game.controller_value(&count, you), 0);
-    assert!(game.damaged_permanent_matches(&subject, source, you, stolen));
+    assert!(game.damaged_permanent_matches(&subject, owner, stolen));
+    assert!(game.damaged_permanent_matches(&remembered, watcher, stolen));
+    assert!(!game.damaged_permanent_matches(&remembered, owner, stolen));
 }
 
 #[test]
