@@ -14,36 +14,219 @@ use managym::{
     state::{game_object::AttackTarget, permanent::CounterKind, zone::ZoneType},
 };
 
-#[test]
-fn coveted_jewel_changes_hands_once_before_damage() {
-    use crate::support::{game::five_color_unfunded_setup, inspect::hand, play::attack_with_group};
+mod coveted_jewel {
+    use super::*;
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card, Scenario},
+        inspect::{card_of, hand},
+        play::{
+            activate, attack_with_group, cast_card, choose_mode, enter_and_settle, pass_until,
+            pay_rest,
+        },
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PermanentId, PlayerId},
+            mana::Mana,
+            player::ManaPayment,
+        },
+    };
 
     const JEWEL: &str = "Coveted Jewel";
-    let mut s = five_color_unfunded_setup(&[JEWEL, "Bear Cub", "Hill Giant"]);
-    let jewel = s.force_permanent_on_battlefield(1, JEWEL);
-    s.game_mut().state.permanents[jewel]
-        .as_mut()
-        .unwrap()
-        .tapped = true;
-    let attackers = ["Bear Cub", "Hill Giant"].map(|name| {
-        let id = s.force_permanent_on_battlefield(0, name);
-        clear_summoning_sickness(&mut s, id);
-        id
-    });
-    s.advance_to_step(StepKind::DeclareAttackers);
-    attack_with_group(&mut s, &attackers);
-    s.advance_to_step(StepKind::DeclareBlockers);
-    assert_eq!(s.game().state.stack_objects.len(), 1);
-    assert!(tapped(&s, jewel));
-    assert_eq!(s.battlefield_permanents_named(1, JEWEL), [jewel]);
-    let before = [0, 1].map(|player| hand(&s, player).len());
-    settle(&mut s);
-    assert_eq!(s.current_step(), StepKind::DeclareBlockers);
-    assert_eq!(hand(&s, 0).len(), before[0] + 3);
-    assert_eq!(hand(&s, 1).len(), before[1]);
-    assert_eq!(s.battlefield_permanents_named(0, JEWEL), [jewel]);
-    assert!(!tapped(&s, jewel));
-    s.assert_life(1, 20);
+
+    #[test]
+    fn enters_draws_three_for_its_controller() {
+        let mut s = five_color_unfunded_setup(&[JEWEL]);
+        enter_and_settle(&mut s, JEWEL);
+        assert_eq!(hand(&s, 0).len(), 3);
+        assert!(hand(&s, 1).is_empty());
+    }
+
+    #[test]
+    fn pays_for_wall_of_stone_with_one_activation() {
+        for payment in [ManaPayment::Auto, ManaPayment::Manual] {
+            let mut s = five_color_unfunded_setup(&[JEWEL, "Wall of Stone"]);
+            s.game_mut().mana_payment[0] = payment;
+            let jewel = s.force_permanent_on_battlefield(0, JEWEL);
+            let wall = force_new_card_in_hand(&mut s, 0, "Wall of Stone");
+            cast_card(&mut s, wall);
+            pay_rest(&mut s);
+            assert!(tapped(&s, jewel));
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, "Wall of Stone").len(), 1);
+        }
+    }
+
+    fn combat() -> (Scenario, PermanentId, PermanentId) {
+        let mut s = five_color_unfunded_setup(&[JEWEL, "Bear Cub", "Hill Giant", "Ajani Resolute"]);
+        let jewel = s.force_permanent_on_battlefield(1, JEWEL);
+        s.game_mut().state.permanents[jewel]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+        clear_summoning_sickness(&mut s, bear);
+        s.allow_priority_floats();
+        (s, jewel, bear)
+    }
+
+    fn add_attacking_goblin(s: &mut Scenario) {
+        s.game_mut()
+            .create_token_attacking(
+                "token.goblin_1_1_r",
+                PlayerId(0),
+                AttackTarget::Player(PlayerId(1)),
+            )
+            .unwrap();
+    }
+
+    fn resolve_transfer(s: &mut Scenario, jewel: PermanentId, player: usize) {
+        pass_until(s, ActionSpaceKind::Priority);
+        assert_eq!(s.current_step(), StepKind::DeclareBlockers);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(s.battlefield_permanents_named(1 - player, JEWEL), [jewel]);
+        let before = [0, 1].map(|p| hand(s, p).len());
+        settle(s);
+        assert_eq!(s.current_step(), StepKind::DeclareBlockers);
+        assert_eq!(hand(s, player).len(), before[player] + 3);
+        assert_eq!(hand(s, 1 - player).len(), before[1 - player]);
+        assert_eq!(s.battlefield_permanents_named(player, JEWEL), [jewel]);
+        assert!(!tapped(s, jewel));
+    }
+
+    #[test]
+    fn multiple_unblocked_attackers_transfer_once_and_can_tap_before_damage() {
+        let (mut s, jewel, bear) = combat();
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[bear, giant]);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        assert!(tapped(&s, jewel));
+        let pending = s.snapshot();
+        resolve_transfer(&mut s, jewel, 0);
+        let actions = s.action_space().actions.clone();
+        let digest = s.snapshot();
+        s.restore(&pending);
+        resolve_transfer(&mut s, jewel, 0);
+        assert_eq!(s.action_space().actions, actions);
+        assert_eq!(s.snapshot().state_digest(), digest.state_digest());
+        s.assert_life(1, 20);
+        for (mode, mana) in ["WWW", "UUU", "BBB", "RRR", "GGG"].iter().enumerate() {
+            let mut s = s.clone();
+            activate(&mut s, jewel, 0);
+            choose_mode(&mut s, mode);
+            assert_eq!(
+                s.game().state.players[0].mana_pool.mana(),
+                &Mana::parse(mana)
+            );
+            assert!(tapped(&s, jewel));
+            assert_eq!(s.current_step(), StepKind::DeclareBlockers);
+        }
+    }
+
+    #[test]
+    fn controllers_own_attack_does_not_trigger() {
+        let mut s = five_color_unfunded_setup(&[JEWEL, "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, JEWEL);
+        let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+        clear_summoning_sickness(&mut s, bear);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, bear);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    #[test]
+    fn only_an_unblocked_direct_attacker_counts() {
+        let (mut s, jewel, bear) = combat();
+        let blocker = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, bear);
+        let mut mixed = s.clone();
+        add_attacking_goblin(&mut mixed);
+        mixed.advance_to_step(StepKind::DeclareBlockers);
+        choose(
+            &mut mixed,
+            |a| matches!(a, Action::DeclareBlocker { attacker: Some(id), .. } if *id == bear),
+        );
+        resolve_transfer(&mut mixed, jewel, 0);
+
+        s.advance_to_step(StepKind::DeclareBlockers);
+        let mut declined = s.clone();
+        declined.decline_block();
+        resolve_transfer(&mut declined, jewel, 0);
+
+        s.declare_block();
+        assert!(s.game().state.stack_objects.is_empty());
+        let object = card_of(&s, blocker);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        s.advance_to_step(StepKind::CombatDamage);
+        assert_eq!(s.battlefield_permanents_named(1, JEWEL), [jewel]);
+        assert!(hand(&s, 0).is_empty());
+        s.assert_life(1, 20);
+    }
+
+    #[test]
+    fn planeswalker_attack_only_triggers_alongside_a_direct_attack() {
+        let (mut s, jewel, bear) = combat();
+        let walker = put_onto_battlefield(&mut s, 1, "Ajani Resolute");
+        let target = AttackTarget::Permanent(card_of(&s, walker));
+        s.advance_to_step(StepKind::DeclareAttackers);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(t), .. } if *permanent == bear && *t == target),
+        );
+        let mut mixed = s.clone();
+        add_attacking_goblin(&mut mixed);
+        mixed.advance_to_step(StepKind::DeclareBlockers);
+        resolve_transfer(&mut mixed, jewel, 0);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.battlefield_permanents_named(1, JEWEL), [jewel]);
+    }
+
+    #[test]
+    fn attacker_leaving_does_not_change_who_draws_and_control_can_return() {
+        let (mut s, jewel, bear) = combat();
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, bear);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        let object = card_of(&s, bear);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        resolve_transfer(&mut s, jewel, 0);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        resolve_transfer(&mut s, jewel, 1);
+    }
+
+    #[test]
+    fn removing_or_flickering_the_jewel_preserves_only_the_attackers_draw() {
+        let (mut s, jewel, bear) = combat();
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, bear);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        let object = card_of(&s, jewel);
+        let exiled = move_card(&mut s, object, ZoneType::Exile);
+        let mut gone = s.clone();
+        settle(&mut gone);
+        assert_eq!(hand(&gone, 0).len(), 3);
+        assert!(hand(&gone, 1).is_empty());
+        assert_eq!(zone_of(&gone, exiled), Some(ZoneType::Exile));
+
+        let returned = move_card(&mut s, exiled, ZoneType::Battlefield);
+        let new = s.game().state.permanent_of(returned).unwrap();
+        s.game_mut().state.permanents[new].as_mut().unwrap().tapped = true;
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 3);
+        assert_eq!(hand(&s, 1).len(), 3);
+        assert_eq!(s.battlefield_permanents_named(1, JEWEL), [new]);
+        assert!(tapped(&s, new));
+    }
 }
 
 const YURIKO: &str = "Yuriko, the Tiger's Shadow";

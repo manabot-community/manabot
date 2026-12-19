@@ -7881,6 +7881,84 @@ fn zone_definitions(input: &PolicyInput, zone: ZoneType) -> Vec<u32> {
 }
 
 #[test]
+fn coveted_jewel_replays_the_transfer_and_keeps_draws_private() {
+    let attacker = PlayerId(0);
+    let defender = PlayerId(1);
+    let mut game = priority_fixture(&["Coveted Jewel", "Bear Cub", "Forest", "Forest", "Forest"]);
+    game.scenario_force_battlefield(attacker, "Bear Cub", true)
+        .unwrap();
+    game.scenario_force_battlefield(defender, "Coveted Jewel", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    let mut replay = game.clone();
+    for _ in 0..20 {
+        if !game.state.stack_objects.is_empty() {
+            break;
+        }
+        replay_choice(&mut game, &mut replay, |a| {
+            pass_priority(a)
+                || matches!(
+                    a,
+                    Action::DeclareAttacker {
+                        attack: Some(_),
+                        ..
+                    }
+                )
+        });
+    }
+    assert_eq!(game.state.stack_objects.len(), 1);
+    check_views(&game, |view| {
+        assert!(zone_definitions(view, ZoneType::Hand).is_empty())
+    });
+    let resolve = |name: &str| {
+        let mut branch = game.clone();
+        let mut replay = replay.clone();
+        for card in game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, attacker)
+            .iter()
+            .copied()
+            .filter(|&id| game.state[id].name == name)
+            .take(3)
+        {
+            for position in [&mut branch, &mut replay] {
+                position
+                    .state
+                    .zones
+                    .reposition(ZoneType::Library, attacker, card, usize::MAX);
+            }
+        }
+        replay_resolution(&mut branch, &mut replay);
+        let pack = default_content_pack();
+        assert_eq!(
+            branch.state_digest_over(pack),
+            replay.state_digest_over(pack)
+        );
+        check_views(&branch, |view| {
+            // Identical unbound draws can share a node.
+            let visible: f32 = view.nodes.iter().filter(|node| {
+                node.definition.is_some() && matches!(&node.data, NodeData::Object(obj) if obj.zone == ZoneType::Hand as i32 + 1)
+            }).map(|node| node.count).sum();
+            assert_eq!(visible, if view.viewer == attacker { 3.0 } else { 0.0 });
+        });
+        branch
+    };
+    let forest = resolve("Forest");
+    let island = resolve("Island");
+    for frames in [false, true] {
+        let view = |game, player| {
+            project_for_player(game, player, usize::MAX, frames)
+                .unwrap()
+                .admit()
+                .unwrap()
+        };
+        assert_ne!(view(&forest, attacker), view(&island, attacker));
+        assert_eq!(view(&forest, defender), view(&island, defender));
+    }
+}
+
+#[test]
 fn offspring_ability_loss_entry_views_and_replay() {
     use crate::{
         agent::action::ActionSpaceKind,
