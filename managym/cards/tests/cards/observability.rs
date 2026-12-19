@@ -5482,6 +5482,34 @@ fn a_waiting_delayed_trigger_is_observed_until_it_fires_or_expires() {
     assert_eq!(waiting(&s, 0), None, "fired");
 }
 
+/// High Tide's waiting "whenever a player taps an Island" trigger is public to
+/// both viewers, projects its definition, and ends at cleanup.
+#[test]
+fn a_waiting_high_tide_is_observed_by_both_viewers_until_cleanup() {
+    let waiting = |s: &Scenario, viewer: usize| {
+        observe(s, viewer)
+            .continuation
+            .into_iter()
+            .find(|frame| frame.kind == 10)
+    };
+    let mut s = five_color_unfunded_setup(&["High Tide"]);
+    let tide = force_new_card_in_hand(&mut s, 0, "High Tide");
+    assert_eq!(waiting(&s, 0), None);
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, tide);
+    settle(&mut s);
+    for viewer in [0, 1] {
+        let frame = waiting(&s, viewer).expect("visible");
+        assert_eq!((frame.controller, frame.decision), (0, 11));
+        assert!(frame.this_turn);
+        assert!(definitions_seen(&s, viewer).contains(&current_object(&s, tide).definition_id.0));
+    }
+    s.advance_to_active_step(1, StepKind::Main);
+    for viewer in [0, 1] {
+        assert_eq!(waiting(&s, viewer), None, "ended at cleanup");
+    }
+}
+
 #[test]
 fn creature_death_counts_for_the_departing_controller_in_either_view() {
     let (mut game, ogre) = ogre_game();

@@ -5,6 +5,7 @@ use crate::support::{
 };
 use managym::state::{
     game_object::{PlayerId, Target},
+    player::ManaPayment,
     zone::ZoneType,
 };
 
@@ -170,4 +171,35 @@ fn high_tide_adds_blue_when_an_opponent_taps_an_island() {
     tap_for_mana(&mut s, island);
     assert_eq!(s.game().state.players[1].mana_pool, Mana::parse("UU"));
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(""));
+}
+
+/// Phase #11910: High Tide's extra `{U}` pays the `{1}` of Prophetic Prism, so a
+/// lone Island casts an off-color spell.
+fn high_tide_prophetic_prism_cast(payment: ManaPayment) {
+    let mut s = five_color_unfunded_setup(&["High Tide", "Prophetic Prism", "Lightning Strike"]);
+    let tide = force_new_card_in_hand(&mut s, 0, "High Tide");
+    s.force_permanent_on_battlefield(0, "Island");
+    s.force_permanent_on_battlefield(0, "Prophetic Prism");
+    s.game_mut().mana_payment[0] = payment;
+    let strike = force_new_card_in_hand(&mut s, 0, "Lightning Strike");
+    assert!(
+        !castable(&mut s, strike),
+        "one Island cannot pay {{1}}{{R}}"
+    );
+    resolve_high_tide(&mut s, tide);
+    assert!(
+        castable(&mut s, strike),
+        "Island UU, Prism turns one into R"
+    );
+}
+
+#[test]
+fn high_tide_funds_prophetic_prism_for_an_off_color_spell_under_auto_payment() {
+    high_tide_prophetic_prism_cast(ManaPayment::Auto);
+}
+
+#[test]
+#[ignore = "phase-11910: Manual payment does not offer a cast that needs High Tide's bonus mana chained through Prophetic Prism"]
+fn high_tide_funds_prophetic_prism_for_an_off_color_spell_under_manual_payment() {
+    high_tide_prophetic_prism_cast(ManaPayment::Manual);
 }
