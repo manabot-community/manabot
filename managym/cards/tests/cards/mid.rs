@@ -932,3 +932,46 @@ mod intrepid_adversary {
         assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
     }
 }
+
+#[test]
+fn cr_611_2c_sungold_sentinel_binds_each_named_color_when_it_resolves() {
+    use crate::support::play::{
+        activate, choose_entry_value, offers_ability, pay_rest, resolve_top,
+    };
+    use managym::state::{
+        card::{BlockRestriction, SourceQuality, StaticAbility},
+        mana::Color,
+    };
+
+    let mut s = five_color_setup(&["Sungold Sentinel", "Llanowar Elves", "Runeclaw Bear"]);
+    let sentinel = s.force_permanent_on_battlefield(0, "Sungold Sentinel");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.set_player_mana_pool(0, "2WW");
+    // Coven: powers 3 and 1 are only two different powers.
+    assert!(!offers_ability(&mut s, sentinel, 0));
+    s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    assert!(offers_ability(&mut s, sentinel, 0));
+
+    for color in ["Red", "Blue"] {
+        s.set_player_mana_pool(0, "1W");
+        activate(&mut s, sentinel, 0);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, color);
+        settle(&mut s);
+    }
+    let abilities = s.game().characteristics(sentinel).static_abilities.clone();
+    for color in [Color::Red, Color::Blue] {
+        assert!(abilities.contains(&StaticAbility::HexproofFrom(SourceQuality::Color(color))));
+        assert!(abilities.iter().any(|a| matches!(a,
+            StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(p))
+                if p.colors_any == vec![color] && p.source_relation.is_none())));
+    }
+    assert_eq!(
+        abilities
+            .iter()
+            .filter(|a| matches!(a, StaticAbility::HexproofFrom(_)))
+            .count(),
+        2
+    );
+}

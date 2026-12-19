@@ -3631,6 +3631,29 @@ impl Game {
                             };
                             *quality = SourceQuality::Color(*color);
                         }
+                        // CR 611.2c: the color named by a resolving ability is
+                        // fixed as the effect is created, so a later naming
+                        // never rewrites an earlier grant.
+                        StaticAbility::HexproofFrom(quality @ SourceQuality::ChosenColor) => {
+                            let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
+                            else {
+                                return None;
+                            };
+                            *quality = SourceQuality::Color(*color);
+                        }
+                        StaticAbility::BlockRestriction(
+                            crate::state::card::BlockRestriction::CantBeBlockedBy(predicate)
+                            | crate::state::card::BlockRestriction::CantBlock(predicate),
+                        ) if predicate.source_relation
+                            == Some(crate::state::predicate::SourceRelation::ChosenColor) =>
+                        {
+                            let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
+                            else {
+                                return None;
+                            };
+                            predicate.source_relation = None;
+                            predicate.colors_any = vec![*color];
+                        }
                         StaticAbility::CantBeTargetedBy {
                             quality: quality @ SourceQuality::Opponents,
                             ..
