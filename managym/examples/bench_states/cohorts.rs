@@ -56,4 +56,5 @@ cohorts! {
     elemental_selection => "elemental_selection.rs",
     cube_staples => "cube_staples.rs",
     cube_wheels => "cube_wheels.rs",
+    cube_combat => "cube_combat.rs",
 }

@@ -671,3 +671,28 @@ fn nexus_of_fate_never_reaches_the_graveyard() {
     );
     assert_eq!(s.active_player(), 0, "the extra turn is the caster's");
 }
+
+/// Stitcher's Supplier mills three on entering and, independently, three more
+/// when it dies.
+#[test]
+fn stitchers_supplier_mills_three_when_it_enters_and_when_it_dies() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::library,
+        play::{cast, pay_rest, resolve_top, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Stitcher's Supplier"]);
+    cast(&mut s, "Stitcher's Supplier");
+    pay_rest(&mut s);
+    let before = library(&s, 0).len();
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(library(&s, 0).len(), before - 3, "enters");
+    let perm = s.battlefield_permanents_named(0, "Stitcher's Supplier")[0];
+    let card = crate::support::inspect::card_of(&s, perm);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(library(&s, 0).len(), before - 6, "dies");
+}

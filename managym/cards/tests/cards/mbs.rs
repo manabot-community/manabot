@@ -3,7 +3,7 @@
 use crate::support::{
     game::{five_color_setup, set_counters},
     inspect::{counters_of, owned_card, zone_of},
-    play::{cast, choose_mode, settle},
+    play::{cast, choose_mode, settle, settle_targeting_opponent},
 };
 use managym::state::{permanent::CounterKind, zone::ZoneType};
 
@@ -497,4 +497,148 @@ fn countered_green_suns_zenith_goes_to_the_graveyard() {
     crate::counter_pending_spell(&mut s, zenith, 0);
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, zenith)), Some(ZoneType::Graveyard));
+}
+
+/// Hero of Bladehold: each attack makes two tapped Soldiers that are
+/// attacking but were never declared as attackers, so only the battle cry
+/// trigger put on the stack after them can pump them.
+#[test]
+fn hero_of_bladehold_attacks_with_two_tapped_soldiers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Hero of Bladehold"]);
+    let hero = s.force_permanent_on_battlefield(0, "Hero of Bladehold");
+    clear_summoning_sickness(&mut s, hero);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hero);
+    settle(&mut s);
+    let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
+    assert_eq!(soldiers.len(), 2);
+    assert!(soldiers.iter().all(|&soldier| tapped(&s, soldier)));
+    assert_eq!(
+        s.game().characteristics(hero).power,
+        3,
+        "battle cry skips itself"
+    );
+}
+
+/// Hero setup: Hero attacking with a planeswalker also in play, ordering
+/// prompt pending.
+fn hero_attacking_with_walker() -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, put_onto_battlefield},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&["Hero of Bladehold", "Ajani Resolute"]);
+    let hero = s.force_permanent_on_battlefield(0, "Hero of Bladehold");
+    let walker = put_onto_battlefield(&mut s, 1, "Ajani Resolute");
+    clear_summoning_sickness(&mut s, hero);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hero);
+    (s, walker)
+}
+
+/// Ruling 2011-06-01: ordering Hero's triggers so the tokens exist before
+/// battle cry resolves pumps them; the other order leaves them 1/1.
+#[test]
+fn hero_of_bladehold_trigger_order_decides_whether_tokens_get_battle_cry() {
+    let mut powers = Vec::new();
+    for first in [0, 1] {
+        let (mut s, _) = hero_attacking_with_walker();
+        assert_eq!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::OrderTriggers
+        );
+        s.step_action(first);
+        settle_targeting_opponent(&mut s);
+        let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
+        assert_eq!(soldiers.len(), 2);
+        powers.push(s.game().characteristics(soldiers[0]).power);
+    }
+    powers.sort();
+    assert_eq!(powers, vec![1, 2], "exactly one order pumps the tokens");
+}
+
+/// CR 508.4: Hero's Soldier tokens enter attacking without ever being
+/// declared as attackers, so "whenever a creature you control attacks" fires
+/// once for Hero alone.
+#[test]
+fn hero_of_bladehold_tokens_do_not_trigger_attack_watchers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&["Hero of Bladehold", "Ingris Stingerquill"]);
+    let hero = s.force_permanent_on_battlefield(0, "Hero of Bladehold");
+    s.force_permanent_on_battlefield(0, "Ingris Stingerquill");
+    clear_summoning_sickness(&mut s, hero);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hero);
+    settle_targeting_opponent(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
+    s.assert_life(1, 19);
+}
+
+/// Ruling 2011-06-01 (CR 508.4): each token chooses the defending player
+/// or an opponent's planeswalker as it enters, and they may differ.
+#[test]
+fn hero_of_bladehold_tokens_choose_between_player_and_planeswalker() {
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::{PlayerId, Target},
+    };
+    let (mut s, walker) = hero_attacking_with_walker();
+    s.step_action(0);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let mut chosen = Vec::new();
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseTarget { target, .. } => Some(*target),
+                _ => None,
+            })
+            .collect();
+        assert!(offered.contains(&Target::Player(PlayerId(1))));
+        assert!(offered.contains(&Target::Permanent(walker)));
+        let want = if chosen.is_empty() {
+            Target::Permanent(walker)
+        } else {
+            Target::Player(PlayerId(1))
+        };
+        chosen.push(want);
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::ChooseTarget { target, .. } if *target == want))
+            .unwrap();
+        s.step_action(i);
+    }
+    assert_eq!(chosen.len(), 2, "one defender choice per token");
+    crate::support::play::settle(&mut s);
+    let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
+    let combat = s.game().state.combat.as_ref().unwrap();
+    let at_walker = soldiers
+        .iter()
+        .filter(|&&t| {
+            matches!(
+                combat.defender(t),
+                Some(managym::state::game_object::AttackTarget::Permanent(_))
+            )
+        })
+        .count();
+    assert_eq!(at_walker, 1);
 }

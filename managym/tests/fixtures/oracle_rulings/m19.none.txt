@@ -8,3 +8,4 @@ m19.mystic_archaeologist
 m19.skeleton_archer
 m19.viashino_pyromancer
 m19.vivien_reid
+m19.stitchers_supplier

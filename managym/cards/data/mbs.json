@@ -82,6 +82,49 @@
     "text_box": "Search your library for a green creature card with mana value X or less, put it onto the battlefield, then shuffle. Shuffle Green Sun's Zenith into its owner's library."
   },
   {
+    "key": "mbs.hero_of_bladehold",
+    "scryfall_id": "8a3853ec-e307-46e0-96d7-0706b5c45c5e",
+    "name": "Hero of Bladehold",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
+                "except": "This"
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.soldier_1_1_w",
+              "count": 2,
+              "tapped_and_attacking": true
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Battle cry (Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn.)\nWhenever this creature attacks, create two 1/1 white Soldier creature tokens that are tapped and attacking."
+  },
+  {
     "key": "mbs.inkmoth_nexus",
     "scryfall_id": "ec50c1c3-885e-47d3-ada7-cc0edbf09df1",
     "name": "Inkmoth Nexus",
