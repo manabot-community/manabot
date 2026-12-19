@@ -1708,3 +1708,25 @@ fn nishoba_brawler_counts_distinct_basic_land_types_you_control() {
     s.force_permanent_on_battlefield(1, "Mountain");
     assert_eq!(s.game().characteristics(brawler).pt(), (2, 3));
 }
+
+/// Evolved Sleeper's changes have no duration: its Cleric type and 2/2 base
+/// persist into later turns until another activation overwrites them.
+#[test]
+fn evolved_sleeper_effects_persist_across_turns() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, pay_rest, resolve_everything},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Evolved Sleeper"]);
+    let sleeper = s.force_permanent_on_battlefield(0, "Evolved Sleeper");
+    s.set_player_mana_pool(0, "20BBBB");
+    activate(&mut s, sleeper, 0);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(sleeper).pt(), (2, 2));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.game().characteristics(sleeper).pt(), (2, 2));
+}

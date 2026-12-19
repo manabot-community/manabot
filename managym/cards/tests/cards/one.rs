@@ -1287,3 +1287,42 @@ fn archfiend_of_the_dross_counts_down_oil_and_drains_dying_creatures() {
     resolve_everything(&mut s);
     assert!(s.game().is_game_over());
 }
+
+/// Archfiend of the Dross loses its controller the game only when the upkeep
+/// ability resolves: oil removed some other way waits for it, and a departed
+/// Archfiend is read by last-known information.
+#[test]
+fn archfiend_of_the_dross_oil_checks_wait_for_the_upkeep_ability_and_use_lki() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, move_card, set_counters},
+        play::resolve_everything,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Archfiend of the Dross"]);
+    let archfiend = enter_battlefield(&mut s, "Archfiend of the Dross");
+    resolve_everything(&mut s);
+    set_counters(&mut s, archfiend, CounterKind::Oil, 0);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert!(!s.game().is_game_over());
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert!(s.game().is_game_over());
+
+    for (oil, loses) in [(1, false), (0, true)] {
+        let mut s = five_color_setup(&["Archfiend of the Dross"]);
+        let archfiend = enter_battlefield(&mut s, "Archfiend of the Dross");
+        resolve_everything(&mut s);
+        set_counters(&mut s, archfiend, CounterKind::Oil, oil);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        let object = s.game().permanent_object(archfiend).unwrap();
+        move_card(&mut s, object, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert_eq!(s.game().is_game_over(), loses, "oil {oil}");
+    }
+}

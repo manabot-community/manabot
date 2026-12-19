@@ -1589,3 +1589,46 @@ fn trumpeting_carnosaur_discards_itself_to_deal_three() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     assert_ne!(zone_of(&s, ogre_object), Some(ZoneType::Battlefield));
 }
+
+/// Trumpeting Carnosaur's cast trigger discovers 5: lands are exiled past to
+/// the bottom, and the hit is cast or put into hand at its controller's option.
+#[test]
+fn trumpeting_carnosaur_discover_casts_or_hands_the_first_cheap_nonland() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{library, now, zone_of},
+        play::{cast, choose, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    for accept in [true, false] {
+        let mut s = five_color_setup(&["Trumpeting Carnosaur", "Forest", "Gray Ogre"]);
+        let top = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre"]);
+        cast(&mut s, "Trumpeting Carnosaur");
+        spend_colorless(&mut s);
+        s.pass_priority();
+        for _ in 0..100 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                if accept {
+                    choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+                } else {
+                    settle(&mut s);
+                }
+            } else if s.game().state.stack_objects.is_empty() {
+                break;
+            } else {
+                s.pass_priority();
+            }
+        }
+        let expected = if accept {
+            ZoneType::Battlefield
+        } else {
+            ZoneType::Hand
+        };
+        assert_eq!(zone_of(&s, now(&s, top[1])), Some(expected), "{accept}");
+        assert_eq!(library(&s, 0).first().copied(), Some(now(&s, top[0])));
+    }
+}

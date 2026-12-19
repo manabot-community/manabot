@@ -405,3 +405,39 @@ fn ramunap_excavator_plays_your_graveyard_lands_only() {
     assert!(!can_play_land(&s, theirs));
     assert!(!can_play_land(&s, ogre));
 }
+
+/// Ramunap Excavator's graveyard lands follow the ordinary land drop and gain
+/// no activated abilities from the graveyard.
+#[test]
+fn ramunap_excavator_graveyard_land_uses_the_land_drop_without_activations() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{can_play_land, find_object_action_index, has_action},
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["Ramunap Excavator", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Ramunap Excavator");
+    let first = plant_in_graveyard(&mut s, 0, "Forest");
+    let second = plant_in_graveyard(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == first)
+    ));
+    assert!(can_play_land(&s, first) && can_play_land(&s, second));
+    let before = s.battlefield_permanents_named(0, "Forest").len();
+    let i = find_object_action_index(
+        &s,
+        first,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == first),
+        |a| matches!(a, Action::PlayLand { .. }),
+    )
+    .unwrap();
+    s.step_action(i);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Forest").len(),
+        before + 1
+    );
+    assert!(!can_play_land(&s, second));
+}
