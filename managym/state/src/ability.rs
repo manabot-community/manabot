@@ -3474,7 +3474,16 @@ pub enum PaymentCost {
     },
     /// "Remove any number of [kind] counters from this" (CR 107.1c, 602.2b):
     /// the number is the announced X, which may be zero.
+    ///
+    /// With Players(You) the counters are the player's own (CR 107.14), as
+    /// for `RemoveCounters`.
     RemoveCountersX {
+        #[author(default = ObjectSelector::This)]
+        #[serde(
+            default = "ObjectSelector::this",
+            skip_serializing_if = "ObjectSelector::is_this"
+        )]
+        from: ObjectSelector,
         kind: CounterKind,
     },
     /// "Sacrifice X [predicate]" (CR 107.1c, 602.2b): the announced X is the
@@ -7275,6 +7284,7 @@ impl PaymentCost {
             Self::ObjectManaCost { of, .. } => of.reads(read),
             Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(|part| part.reads(read)),
             Self::RemoveCounters { from: what, .. }
+            | Self::RemoveCountersX { from: what, .. }
             | Self::Exile { what }
             | Self::Object { what, .. } => what.reads(read),
             Self::Choose(clause) => ObjectSelector::each((**clause).clone()).reads(read),
@@ -7284,10 +7294,9 @@ impl PaymentCost {
             | Self::ReturnToHand(cost) => {
                 (cost.another || cost.attached_to_source) && read == ContextRead::SourceObject
             }
-            Self::RemoveCountersX { .. }
-            | Self::AddCounters { .. }
-            | Self::Loyalty(_)
-            | Self::TapPower { .. } => read == ContextRead::SourceObject,
+            Self::AddCounters { .. } | Self::Loyalty(_) | Self::TapPower { .. } => {
+                read == ContextRead::SourceObject
+            }
             Self::TapX(cost) => cost.another && read == ContextRead::SourceObject,
             Self::Tap(cost, toward) => {
                 (cost.another || *toward == Toward::Station) && read == ContextRead::SourceObject

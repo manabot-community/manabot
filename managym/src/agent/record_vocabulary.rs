@@ -860,7 +860,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         DiscardX,
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
-        RemoveCountersX { kind: counter },
+        RemoveCountersX { from: this.clone(), kind: counter },
         Exile { what: this.clone() },
         Behold { predicate: creature(), count: 1, exile: false },
         Choose(Box::new(ObjectClause::creature_you_control())),
