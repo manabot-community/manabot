@@ -5144,8 +5144,24 @@ impl Game {
                 least = least.max(adjustment);
             }
             source.counter_count(CounterKind::Loyalty) + adjustment
-        } else if let Some(kind) = ability.remove_counters_x() {
-            source.counter_count(kind)
+        } else if let Some((from, kind)) = ability.remove_counters_x() {
+            let available = if from.is_you() {
+                self.state.players[player.0].counters.get(kind)
+            } else {
+                source.counter_count(kind)
+            };
+            ability
+                .costs
+                .iter()
+                .fold(available, |left, cost| match cost {
+                    PaymentCost::RemoveCounters {
+                        from: payer,
+                        kind: Some(fixed),
+                        count,
+                    } if payer == from && *fixed == kind => left.saturating_sub(i32::from(*count)),
+                    _ => left,
+                })
+                .clamp(0, i32::from(u16::MAX))
         } else if let Some(tap) = ability.tap_x() {
             // The most that could be tapped; the announced ability's payment
             // then decides how many the rest of the cost leaves free.

@@ -3689,6 +3689,72 @@ fn activation_requires_two_creatures_and_offers_every_legal_first_target() {
 }
 
 #[test]
+fn variable_counter_cost_reserves_and_pays_fixed_counters() {
+    use crate::{
+        agent::action::Action,
+        state::{card::ActivatedAbilityDefinition, permanent::CounterKind},
+    };
+    let player = PlayerId(0);
+    for (from, kind) in [
+        (ObjectSelector::This, CounterKind::Loyalty),
+        (ObjectSelector::you(), CounterKind::Energy),
+    ] {
+        use crate::state::player::ManaPayment;
+        for (x, mode) in [
+            (0, ManaPayment::Manual),
+            (2, ManaPayment::Manual),
+            (2, ManaPayment::Auto),
+        ] {
+            let ability = ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::RemoveCounters {
+                        from: from.clone(),
+                        kind: Some(kind),
+                        count: 1,
+                    },
+                    PaymentCost::RemoveCountersX {
+                        from: from.clone(),
+                        kind,
+                    },
+                ],
+                ..Default::default()
+            };
+            let (mut game, permanent) = chandra_with_granted_ability(430_001, 4, ability);
+            game.mana_payment[0] = mode;
+            game.state.players[0]
+                .counters
+                .change(CounterKind::Energy, 4);
+            game.clear_published_decision();
+            game.finish_action_step().unwrap();
+            step_action(
+                &mut game,
+                &Action::ActivateAbility {
+                    player,
+                    permanent,
+                    ability_index: 3,
+                },
+            );
+            let choose = |mode| Action::ChooseMode { player, mode };
+            assert_eq!(
+                game.action_space().unwrap().actions,
+                (0..=3).map(choose).collect::<Vec<_>>()
+            );
+            step_action(&mut game, &choose(x));
+            let remaining = 3 - x as i32;
+            assert_eq!(
+                game.live_permanent(permanent)
+                    .counter_count(CounterKind::Loyalty),
+                if from.is_you() { 4 } else { remaining }
+            );
+            assert_eq!(
+                game.state.players[0].counters.get(CounterKind::Energy),
+                if from.is_you() { remaining } else { 4 }
+            );
+        }
+    }
+}
+
+#[test]
 fn activation_x_offer_requires_enough_removable_counters() {
     use crate::{
         agent::action::Action,
@@ -3697,6 +3763,7 @@ fn activation_x_offer_requires_enough_removable_counters() {
 
     let ability = ActivatedAbilityDefinition {
         costs: vec![PaymentCost::RemoveCountersX {
+            from: ObjectSelector::This,
             kind: CounterKind::Loyalty,
         }],
         x_min: 2,

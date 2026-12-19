@@ -3709,7 +3709,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
                 kind.map(counter_description).unwrap_or("any kind of")
             )
         }
-        PaymentCost::RemoveCountersX { kind } => {
+        PaymentCost::RemoveCountersX { kind, .. } => {
             format!("X removed {} counters", counter_description(*kind))
         }
         PaymentCost::Exile { .. } => "an exiled card".into(),
@@ -3868,7 +3868,10 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
                 _ => one_paid_object(triggering, from),
             }
         ),
-        PaymentCost::RemoveCountersX { kind } => format!(
+        PaymentCost::RemoveCountersX { from, kind } if from.is_you() => {
+            format!("Pay X {} counters", counter_description(*kind))
+        }
+        PaymentCost::RemoveCountersX { kind, .. } => format!(
             "Remove any number of {} counters from this",
             counter_description(*kind)
         ),

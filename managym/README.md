@@ -2426,8 +2426,10 @@ flashback route requires both the stated mana and a discard.
 
 Choosing a counter reserves it until payment commits. H.M.S. Bounty keeps
 all eight charge counters and stays a creature while Lieutenant Commander Data
-chooses counters. See [counter-removal costs](../docs/engine.md#counter-removal-costs)
-for mana abilities and composite payments.
+chooses counters. Announcing X turns `RemoveCountersX` into a fixed
+[counter-removal cost](../docs/engine.md#counter-removal-costs) on the source
+(The Astonishing Ant-Man) or player (Chthonian Nightmare). At X = 0, any
+other costs still apply.
 
 ### Mana taps at priority and during payment
 
