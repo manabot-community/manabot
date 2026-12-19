@@ -584,6 +584,7 @@ fn hypothesize_decklist_keeps_the_visible_top_of_a_controlled_players_library() 
         controller: VIEWER,
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
     game.refresh_priority_actions(VIEWER);
     assert!(game.state.suspended_decision.is_none());
@@ -623,6 +624,7 @@ fn known_decklist_keeps_control_evidence_after_early_cleanup() {
         controller: VIEWER,
         duration: PlayerControlDuration::NextCombat,
         active: true,
+        extra_turn_after: false,
     });
     game.refresh_priority_actions(OWNER);
     let hand_size = game.state.zones.size(ZoneType::Hand, OWNER);
@@ -648,6 +650,7 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
         controller: VIEWER,
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
     let mut frame = EffectFrame::new(
         OWNER,
@@ -975,6 +978,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
         controller: VIEWER,
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
     capture(&mut game);
     // Isolate retained capture evidence from the control interval's ledger.

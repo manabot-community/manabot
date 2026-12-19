@@ -5083,7 +5083,11 @@ impl Game {
                 };
                 None
             }
-            Effect::ControlPlayer { player, duration } => {
+            Effect::ControlPlayer {
+                player,
+                duration,
+                extra_turn_after,
+            } => {
                 for player in self.selected_players(player, frame).collect::<Vec<_>>() {
                     self.state
                         .push_player_control(crate::flow::turn::PlayerControl {
@@ -5091,6 +5095,7 @@ impl Game {
                             controller: frame.controller,
                             duration: *duration,
                             active: false,
+                            extra_turn_after: *extra_turn_after,
                         });
                 }
                 None

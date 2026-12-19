@@ -1616,6 +1616,7 @@ fn trigger_order_projection_tracks_visible_frames_across_groups() {
         controller: opponent,
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
     let space = controlled.flush_triggers().unwrap();
     controlled.publish_action_space(space);

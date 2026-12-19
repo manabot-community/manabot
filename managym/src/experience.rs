@@ -1086,6 +1086,8 @@ pub struct PlayerControlView {
     pub whole_turn: bool,
     pub active: bool,
     pub effective: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub extra_turn_after: bool,
 }
 
 /// Public action due at the start of the next turn that occurs (CR 614.10b).

@@ -537,6 +537,7 @@ impl Game {
                 whole_turn: control.duration
                     == crate::state::ability::PlayerControlDuration::NextTurn,
                 active: control.active,
+                extra_turn_after: control.extra_turn_after,
                 effective: control.active
                     && !self.state.turn.player_controls[index + 1..]
                         .iter()

@@ -896,6 +896,9 @@ class PlayerControlView(ProtocolModel):
     whole_turn: bool
     active: bool
     effective: bool
+    extra_turn_after: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
 
 
 class CombatView(ProtocolModel):

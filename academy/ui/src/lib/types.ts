@@ -524,6 +524,7 @@ export interface PlayerControlView {
   player: number;
   controller: number;
   whole_turn: boolean;
+  extra_turn_after?: boolean;
   active: boolean;
   effective: boolean;
 }

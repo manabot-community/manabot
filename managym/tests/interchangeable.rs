@@ -1121,6 +1121,7 @@ fn revealed_hand_folding_hides_opponent_drawn_this_turn() {
             controller,
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         resolve_duress(&mut controlled);
         let space = controlled.action_space().unwrap();
