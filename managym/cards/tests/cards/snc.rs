@@ -924,4 +924,17 @@ mod unlicensed_hearse {
         move_card(&mut s, exiled, ZoneType::Hand);
         assert_eq!(pt(&s, hearse), (1, 1));
     }
+
+    /// CR 604.3, 607.2a: a characteristic-defining ability that counts cards
+    /// exiled with a source reads zero in every zone with no source.
+    #[test]
+    fn off_battlefield_hearse_has_no_exiled_cards_to_count() {
+        let mut s = five_color_setup(&["Unlicensed Hearse"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Unlicensed Hearse");
+        assert_eq!(s.game().object_pt(card), (0, 0));
+        let card = move_card(&mut s, card, ZoneType::Graveyard);
+        assert_eq!(s.game().object_pt(card), (0, 0));
+        let card = move_card(&mut s, card, ZoneType::Exile);
+        assert_eq!(s.game().object_pt(card), (0, 0));
+    }
 }

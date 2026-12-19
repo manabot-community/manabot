@@ -3225,7 +3225,7 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
             }
             ObjectSelector::ExiledWithSource => {
                 // CR 607.2a: cards exiled with this object's printed
-                // abilities; off the battlefield there is no source, so none.
+                // abilities; a layer view always has its source.
                 if let Some(source) = source {
                     let linked = game.linked_to_printed(source);
                     game.state
