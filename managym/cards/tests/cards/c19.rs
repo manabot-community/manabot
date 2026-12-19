@@ -604,6 +604,42 @@ fn sevinnes_reclamation_with_an_illegal_target_makes_no_copy() {
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
 }
 
+/// The returned permanent's enters trigger goes on the stack after the copy's
+/// target is chosen, so it resolves first (CR 603.3b): Wall of Omens draws
+/// while the copy still waits with Savannah Lions in the graveyard.
+#[test]
+fn sevinnes_reclamation_returned_permanents_trigger_resolves_before_the_copy() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::hand,
+        play::{choose_mode, resolve_everything},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Sevinne's Reclamation",
+        "Wall of Omens",
+        "Savannah Lions",
+        "Gray Ogre",
+    ]);
+    let wall = plant_in_graveyard(&mut s, 0, "Wall of Omens");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let spell = plant_in_graveyard(&mut s, 0, "Sevinne's Reclamation");
+    s.set_player_mana_pool(0, "4W");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::GraveyardCard(wall)));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0); // copy it
+    assert!(s.choose_target(Target::GraveyardCard(lions)));
+    let before = hand(&s, 0).len();
+    // The first resolution is Wall of Omens' trigger, not the copy.
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
+}
+
 /// A graveyard card's {X} counts as 0 (CR 107.3b), so Sevinne's Reclamation
 /// may target Walking Ballista (mana value 0) and returns it.
 #[test]

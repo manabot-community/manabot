@@ -243,3 +243,100 @@ fn lethal_scheme_connives_each_convoker_even_one_it_destroyed() {
         }
     }
 }
+
+/// Lethal Scheme: two creatures told to connive together connive one at a
+/// time, their controller choosing the order (CR 701.50d).
+#[test]
+fn lethal_scheme_offers_the_convokers_controller_the_connive_order() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+        play::{cast_card, choose, pass_until, pay_rest, resolve_top},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Lethal Scheme",
+        "Gray Ogre",
+        "Hill Giant",
+        "Swamp",
+        "Island",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Swamp");
+    s.force_permanent_on_battlefield(0, "Swamp");
+    clear_hand(&mut s, 0);
+    let scheme = force_new_card_in_hand(&mut s, 0, "Lethal Scheme");
+    pin_top(&mut s, &["Hill Giant", "Island"]);
+    cast_card(&mut s, scheme);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    for creature in [ogre, giant] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
+        );
+    }
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    match &s.game().state.suspended_decision.as_ref().unwrap().decision {
+        managym::flow::decision::Decision::ChooseConniver {
+            player, candidates, ..
+        } => {
+            assert_eq!(*player, managym::state::game_object::PlayerId(0));
+            assert_eq!(candidates.len(), 2);
+        }
+        other => panic!("expected ChooseConniver, got {other:?}"),
+    }
+}
+
+/// Convoke taps only as many creatures as the total cost needs: after four
+/// creatures pay {2}{B}{B}, a fifth is not offered (CR 702.51a).
+#[test]
+fn lethal_scheme_convoke_cannot_tap_more_creatures_than_the_cost_needs() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, choose, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Lethal Scheme",
+        "Typhoid Rats",
+        "Vampire Interloper",
+        "Gray Ogre",
+    ]);
+    let mut crew = Vec::new();
+    for _ in 0..4 {
+        crew.push(s.force_permanent_on_battlefield(0, "Typhoid Rats"));
+    }
+    // A fifth black creature that could still pay if the cost allowed it.
+    s.force_permanent_on_battlefield(0, "Vampire Interloper");
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_hand(&mut s, 0);
+    let scheme = force_new_card_in_hand(&mut s, 0, "Lethal Scheme");
+    cast_card(&mut s, scheme);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    for creature in &crew {
+        // A creature able to pay either a colored or generic part asks which.
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            s.step_action(0);
+        }
+        choose(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if permanent == creature),
+        );
+    }
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        s.step_action(0);
+    }
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::WaterbendTap { .. })));
+}
