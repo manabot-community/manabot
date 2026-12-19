@@ -1639,6 +1639,164 @@
     "text_box": "Reach\nWhenever Six attacks, mill three cards. You may put a land card from among them into your hand.\nDuring your turn, nonland permanent cards in your graveyard have retrace. (You may cast permanent cards from your graveyard by discarding a land card in addition to paying their other costs.)"
   },
   {
+    "key": "mh3.sorin_of_house_markov",
+    "scryfall_id": "1d7474fc-0042-4be9-81f3-5f66f4b16740",
+    "name": "Sorin of House Markov",
+    "mana_cost": "{1}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Noble"],
+    "power": 1,
+    "toughness": 4,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{W/B}"},
+              "if_paid": [
+                {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+                {"effect": "GainLife", "amount": "LifeLostThisWay"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+            "op": "Ge",
+            "right": 3
+          },
+          "program": [
+            {
+              "effect": "If",
+              "condition": "SourceOnBattlefield",
+              "then": [
+                {"effect": "Move", "what": "This", "to": "Exile"},
+                {
+                  "effect": "Move",
+                  "what": "Moved",
+                  "to": "Battlefield",
+                  "transformed": true,
+                  "under": "Owner"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nExtort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)\nAt the beginning of each of your postcombat main phases, if you gained 3 or more life this turn, exile Sorin, then return him to the battlefield transformed under his owner's control.",
+    "back_face": {
+      "name": "Sorin, Ravenous Neonate",
+      "color_override": ["White", "Black"],
+      "supertypes": ["Legendary"],
+      "types": ["Planeswalker"],
+      "subtypes": ["Sorin"],
+      "loyalty": 3,
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "Casts", "who": "You"},
+            "program": [
+              {
+                "effect": "OptionalPayment",
+                "cost": {"Mana": "{W/B}"},
+                "if_paid": [
+                  {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+                  {"effect": "GainLife", "amount": "LifeLostThisWay"}
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "activated_abilities": [
+        {
+          "costs": [{"Loyalty": {"Fixed": 2}}],
+          "mana_cost": "{0}",
+          "effects": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -1}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -6}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddSubtypes": ["Vampire"]},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "source_relation": "Other",
+                          "colors_any": ["White"]
+                        },
+                        "except": "Target"
+                      }
+                    },
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [
+                    {"effect": "PutCounters", "on": "Target", "kind": "lifelink", "amount": 1}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "text_box": "Extort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)\n+2: Create a Food token.\n−1: Sorin deals damage equal to the amount of life you gained this turn to any target.\n−6: Gain control of target creature. It becomes a Vampire in addition to its other types. Put a lifelink counter on it if you control a white permanent other than that creature or Sorin."
+    }
+  },
+  {
     "key": "mh3.sowing_mycospawn",
     "scryfall_id": "cdfadb17-76ad-4d4d-9fa7-33c4b88b4c0a",
     "notes": [

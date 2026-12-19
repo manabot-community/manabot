@@ -7,7 +7,9 @@ use crate::support::inspect::{permanent_of, zone_of};
 use crate::support::{
     game::{put_onto_battlefield, ur_lessons_setup},
     inspect::{card_of, counters, visible_permanent},
-    play::{activate, cast_owned, choose, pass_until, resolve_top, select_card, settle},
+    play::{
+        activate, cast_owned, choose, offers_ability, pass_until, resolve_top, select_card, settle,
+    },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -1158,6 +1160,128 @@ fn steamcore_scholar_must_discard_both_draws_without_a_qualifying_card() {
     s.step_action(0);
     assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+}
+
+/// Forensic Gadgeteer: casting an artifact spell investigates, and artifact
+/// activations cost {1} less but never drop below one mana.
+#[test]
+fn forensic_gadgeteer_investigates_and_discounts_artifact_abilities() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, cast, settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Forensic Gadgeteer", "Skullclamp", "Manifold Key"]);
+    let gadgeteer = s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
+    s.set_player_mana_pool(0, "1");
+    cast(&mut s, "Skullclamp");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    // Manifold Key's {3} ability now costs {2}.
+    let key = s.force_permanent_on_battlefield(0, "Manifold Key");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, key, 1);
+    assert!(s.choose_target(Target::Permanent(gadgeteer)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// Forensic Gadgeteer ruling 2024-02-02: only abilities of artifacts on the
+/// battlefield are discounted; an artifact card's cycling in hand still costs
+/// its full {2}.
+#[test]
+fn forensic_gadgeteer_does_not_discount_cycling_from_hand() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{choose, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Forensic Gadgeteer", "Skybox Ferry"]);
+    s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
+    let ferry = force_new_card_in_hand(&mut s, 0, "Skybox Ferry");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == ferry)));
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == ferry),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ferry), Some(ZoneType::Graveyard));
+}
+
+/// Forensic Gadgeteer: the discount never drops an ability below one mana, and
+/// it only removes generic mana: {1} stays {1}, {2} with two Gadgeteers floors
+/// at {1}, and {1}{B} becomes {B}.
+#[test]
+fn forensic_gadgeteer_floors_at_one_mana_and_keeps_colored_mana() {
+    use crate::support::play::spend_colorless;
+    // One Gadgeteer: Manifold Key's {1} untap ability still costs {1}.
+    let mut s = five_color_setup(&["Forensic Gadgeteer", "Manifold Key", "Skullclamp"]);
+    s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
+    let key = s.force_permanent_on_battlefield(0, "Manifold Key");
+    let target = s.force_permanent_on_battlefield(0, "Skullclamp");
+    s.set_player_mana_pool(0, "1");
+    assert!(offers_ability(&mut s, key, 0));
+    activate(&mut s, key, 0);
+    assert!(s.choose_target(Target::Permanent(target)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+
+    // Two Gadgeteers: a Clue's {2} floors at {1}.
+    let mut s = five_color_setup(&["Forensic Gadgeteer", "Skullclamp", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
+    s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
+    s.set_player_mana_pool(0, "1");
+    crate::support::play::cast(&mut s, "Skullclamp");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let clues = s.battlefield_permanents_named(0, "Clue Token");
+    assert_eq!(clues.len(), 2, "each Gadgeteer investigates");
+    let clue = clues[0];
+    s.set_player_mana_pool(0, "1");
+    assert!(offers_ability(&mut s, clue, 0));
+    s.set_player_mana_pool(0, "0");
+    assert!(!offers_ability(&mut s, clue, 0));
+
+    // Pay with Sol Ring alone. Only one of its two mana is needed.
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    activate(&mut s, clue, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token"), [clues[1]]);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+
+    // Colored mana is untouched: Eerie Gravestone's {1}{B} costs {B}.
+    let mut s = five_color_setup(&["Forensic Gadgeteer", "Eerie Gravestone"]);
+    s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
+    let stone = s.force_permanent_on_battlefield(0, "Eerie Gravestone");
+    s.set_player_mana_pool(0, "1");
+    assert!(!offers_ability(&mut s, stone, 0));
+    s.set_player_mana_pool(0, "B");
+    assert!(offers_ability(&mut s, stone, 0));
+}
+
+/// Forensic Gadgeteer only affects artifacts its controller controls: an
+/// opponent's Gadgeteer leaves Manifold Key's {3} at full price.
+#[test]
+fn forensic_gadgeteer_does_not_discount_opponents_artifacts() {
+    let mut s = five_color_setup(&["Forensic Gadgeteer", "Manifold Key"]);
+    s.force_permanent_on_battlefield(1, "Forensic Gadgeteer");
+    let key = s.force_permanent_on_battlefield(0, "Manifold Key");
+    s.set_player_mana_pool(0, "2");
+    assert!(!offers_ability(&mut s, key, 1));
+    s.set_player_mana_pool(0, "3");
+    assert!(offers_ability(&mut s, key, 1));
 }
 
 /// Novice Inspector investigates when it enters.

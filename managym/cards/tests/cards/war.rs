@@ -1,5 +1,6 @@
 //! Tests for cards filed in `src/war.rs`, in card order.
 
+use crate::support::game::planeswalker_with_loyalty;
 use crate::support::{
     game::{five_color_setup, until_end_of_turn},
     inspect::permanent_named,
@@ -2198,4 +2199,186 @@ mod evolution_sage {
             "both orders are offered"
         );
     }
+}
+
+const JACE: &str = "Jace, Wielder of Mysteries";
+
+/// +1: target player mills two cards, then you draw a card.
+#[test]
+fn jace_wielder_of_mysteries_plus_one_mills_the_target_then_draws() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&[JACE]);
+    let walker = planeswalker_with_loyalty(&mut s, JACE, 4);
+    let (lib1, hand0) = (library(&s, 1).len(), hand(&s, 0).len());
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), lib1 - 2);
+    assert_eq!(hand(&s, 0).len(), hand0 + 1);
+    assert!(!s.game().is_game_over());
+}
+
+/// Isd Laboratory Maniac's draw replacement: milling your own library empty
+/// and then drawing wins the game.
+#[test]
+fn jace_wielder_of_mysteries_wins_when_drawing_from_an_empty_library() {
+    use crate::support::{
+        game::shorten_library,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&[JACE]);
+    let walker = planeswalker_with_loyalty(&mut s, JACE, 4);
+    shorten_library(&mut s, 0, 2);
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert!(s.game().is_game_over());
+    s.assert_winner(0);
+}
+
+/// An opponent's empty library doesn't win Jace's controller the game.
+#[test]
+fn jace_wielder_of_mysteries_draw_replacement_is_yours_alone() {
+    use crate::support::{
+        game::shorten_library,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&[JACE]);
+    let walker = planeswalker_with_loyalty(&mut s, JACE, 4);
+    shorten_library(&mut s, 1, 1);
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+}
+
+/// −8: draw seven cards, then win if the library is empty (Fra Fblthp's
+/// draw-then-check shape).
+#[test]
+fn jace_wielder_of_mysteries_minus_eight_wins_only_with_an_empty_library() {
+    use crate::support::{
+        game::shorten_library,
+        inspect::hand,
+        play::{activate, settle},
+    };
+    for (library_size, wins) in [(7, true), (8, false)] {
+        let mut s = five_color_setup(&[JACE]);
+        let walker = planeswalker_with_loyalty(&mut s, JACE, 8);
+        shorten_library(&mut s, 0, library_size);
+        let before = hand(&s, 0).len();
+        activate(&mut s, walker, 1);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 7, "library={library_size}");
+        assert_eq!(s.game().is_game_over(), wins, "library={library_size}");
+    }
+}
+
+/// Each player may control a Jace; with both libraries empty, a symmetric draw
+/// is performed in turn order, so the active player wins first (WAR release
+/// notes, Jace).
+#[test]
+fn jace_wielder_of_mysteries_active_player_wins_first_when_both_draw_empty() {
+    use crate::support::{
+        game::{clear_summoning_sickness, shorten_library},
+        play::{activate, settle},
+    };
+    let mut s = five_color_setup(&[JACE, "Faerie Mastermind"]);
+    shorten_library(&mut s, 0, 0);
+    shorten_library(&mut s, 1, 0);
+    planeswalker_with_loyalty(&mut s, JACE, 4);
+    let theirs = s.force_permanent_on_battlefield(1, JACE);
+    crate::support::game::set_counters(
+        &mut s,
+        theirs,
+        managym::state::permanent::CounterKind::Loyalty,
+        4,
+    );
+    let mastermind = s.force_permanent_on_battlefield(0, "Faerie Mastermind");
+    clear_summoning_sickness(&mut s, mastermind);
+    s.set_player_mana_pool(0, "3U");
+    activate(&mut s, mastermind, 0);
+    settle(&mut s);
+    assert!(s.game().is_game_over());
+    s.assert_winner(0);
+}
+
+/// Jace ruling 2019-05-03: with fewer than seven cards left, the −8 draws what
+/// it can and wins even though Jace already left the battlefield.
+#[test]
+fn jace_wielder_of_mysteries_minus_eight_draws_a_short_library_and_wins() {
+    use crate::support::{
+        game::shorten_library,
+        inspect::hand,
+        play::{activate, settle},
+    };
+    let mut s = five_color_setup(&[JACE]);
+    let walker = planeswalker_with_loyalty(&mut s, JACE, 8);
+    shorten_library(&mut s, 0, 3);
+    let before = hand(&s, 0).len();
+    activate(&mut s, walker, 1);
+    settle(&mut s);
+    assert!(s.game().state.permanents[walker].is_none());
+    assert_eq!(hand(&s, 0).len(), before + 3);
+    assert!(s.game().is_game_over());
+    s.assert_winner(0);
+}
+
+/// Jace ruling 2019-05-03: when Platinum Angel stops you from winning, the
+/// replaced draw from an empty library neither wins nor loses.
+#[test]
+fn jace_wielder_of_mysteries_draw_under_platinum_angel_neither_wins_nor_loses() {
+    use crate::support::{
+        game::shorten_library,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&[JACE, "Platinum Angel"]);
+    s.force_permanent_on_battlefield(1, "Platinum Angel");
+    let walker = planeswalker_with_loyalty(&mut s, JACE, 4);
+    shorten_library(&mut s, 0, 2);
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    assert_eq!(s.game().winner_index(), None);
+}
+
+/// Ruling 2019-05-03: if the +1's player target is illegal on resolution,
+/// the ability does nothing — no mill and no draw.
+#[test]
+fn jace_wielder_of_mysteries_plus_one_does_nothing_if_the_target_gains_protection() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{hand, library},
+        play::{activate, choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&[JACE, "Teferi's Protection"]);
+    let walker = planeswalker_with_loyalty(&mut s, JACE, 4);
+    let protection = move_from_library(&mut s, 1, "Teferi's Protection", ZoneType::Hand);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.set_player_mana_pool(1, "2W");
+    let (lib1, hand0) = (library(&s, 1).len(), hand(&s, 0).len());
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == protection),
+    );
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), lib1, "nothing milled");
+    assert_eq!(hand(&s, 0).len(), hand0, "nothing drawn");
 }

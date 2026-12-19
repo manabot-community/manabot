@@ -3122,6 +3122,60 @@ fn blazing_rootwalla_casts_during_cleanup_and_pumps_once() {
     assert_eq!(s.game().characteristics(lizard).power, 1);
 }
 
+/// Archon of Cruelty: entering makes the targeted opponent sacrifice a
+/// creature, discard and lose 3 life while its controller draws and gains 3.
+#[test]
+fn archon_of_cruelty_drains_the_targeted_opponent_when_it_enters() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, settle, target_opponent},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Archon of Cruelty", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let (mine, theirs) = (s.life(0), s.life(1));
+    let (hand0, hand1) = (
+        s.zone_size(0, ZoneType::Hand),
+        s.zone_size(1, ZoneType::Hand),
+    );
+    enter_and_settle(&mut s, "Archon of Cruelty");
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        target_opponent(&mut s);
+    }
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.life(1), theirs - 3);
+    assert_eq!(s.life(0), mine + 3);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), hand1 - 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand0 + 1);
+}
+
+/// Living weapon (CR 702.92): Kaldra Compleat's Germ enters 0/0 and, equipped,
+/// is a 5/5 with first strike, trample, indestructible and haste.
+#[test]
+fn kaldra_compleat_germ_is_a_five_five_with_granted_keywords() {
+    use crate::support::game::five_color_setup;
+    use crate::support::{inspect::observed, play::enter_and_settle};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Kaldra Compleat"]);
+    enter_and_settle(&mut s, "Kaldra Compleat");
+    let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ");
+    };
+    let view = observed(&s, germ);
+    assert_eq!((view.power, view.toughness), (5, 5));
+    for k in [
+        Keyword::FirstStrike,
+        Keyword::Trample,
+        Keyword::Indestructible,
+        Keyword::Haste,
+    ] {
+        assert!(view.keywords.has(k), "{k:?}");
+    }
+}
+
 mod esper_sentinel {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, until_end_of_turn, Scenario},
@@ -3249,6 +3303,168 @@ mod esper_sentinel {
             check_payment(&mut s, 1);
         }
     }
+}
+
+/// Kaldra Compleat: the equipped creature exiles an indestructible creature
+/// it deals combat damage to, but a creature blocked by nothing only hits the
+/// player.
+#[test]
+fn kaldra_compleat_exiles_an_indestructible_creature_it_damages_in_combat() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{attack_with, enter_and_settle, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+    let setup = || {
+        let mut s = five_color_setup(&["Kaldra Compleat", "Blightsteel Colossus"]);
+        let colossus = s.force_permanent_on_battlefield(1, "Blightsteel Colossus");
+        let object = s.game().state.permanents[colossus].as_ref().unwrap().object;
+        enter_and_settle(&mut s, "Kaldra Compleat");
+        let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+            panic!("one Germ");
+        };
+        (s, germ, object)
+    };
+
+    let (mut s, germ, colossus) = setup();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, germ);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        s.decline_block();
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, colossus)),
+        Some(managym::state::zone::ZoneType::Exile)
+    );
+
+    let (mut s, germ, colossus) = setup();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, germ);
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        s.decline_block();
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 15);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, colossus)),
+        Some(managym::state::zone::ZoneType::Battlefield)
+    );
+}
+
+/// Archon of Cruelty ruling 2021-06-18: the opponent loses 3 life while the
+/// sacrificed creature is already gone, and if that loss is lethal the
+/// creature's death trigger never reaches the stack.
+#[test]
+fn archon_of_cruelty_lethal_life_loss_stops_the_opponents_death_trigger() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, settle, target_opponent},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    for (life, over) in [(3, true), (20, false)] {
+        let mut s = five_color_setup(&["Archon of Cruelty", "Vengeful Bloodwitch"]);
+        s.force_permanent_on_battlefield(1, "Vengeful Bloodwitch");
+        s.game_mut().state.players[1].life = life;
+        enter_and_settle(&mut s, "Archon of Cruelty");
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target_opponent(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(s.game().is_game_over(), over, "life={life}");
+        if over {
+            // Bloodwitch's drain never happened: only Archon's own gain.
+            s.assert_life(0, 23);
+        } else {
+            // The trigger waited, then drained after Archon resolved.
+            s.assert_life(0, 22);
+            s.assert_life(1, 18);
+        }
+    }
+}
+
+/// Archon of Cruelty: the attack trigger drains the targeted opponent the same
+/// way, and a planeswalker is a legal sacrifice when no creature remains.
+#[test]
+fn archon_of_cruelty_attack_trigger_drains_and_may_take_a_planeswalker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        play::{attack_with, pass_until, target_opponent},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    for victim in ["Gray Ogre", "Oko, Thief of Crowns"] {
+        let mut s = five_color_setup(&["Archon of Cruelty", "Gray Ogre", "Oko, Thief of Crowns"]);
+        let archon = s.force_permanent_on_battlefield(0, "Archon of Cruelty");
+        clear_summoning_sickness(&mut s, archon);
+        s.force_permanent_on_battlefield(1, victim);
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let hands = (
+            s.zone_size(0, ZoneType::Hand),
+            s.zone_size(1, ZoneType::Hand),
+        );
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, archon);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target_opponent(&mut s);
+        }
+        for _ in 0..6 {
+            if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty()
+            {
+                break;
+            }
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                s.pass_priority();
+            } else {
+                s.step_action(0);
+            }
+        }
+        assert!(
+            s.battlefield_permanents_named(1, victim).is_empty(),
+            "{victim}: {:?}",
+            s.action_space()
+        );
+        s.assert_life(1, 17);
+        s.assert_life(0, 23);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hands.1 - 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hands.0 + 1);
+    }
+}
+
+/// CR 608.2b: with its only target illegal on resolution, none of Archon's
+/// instructions happen, including the controller's draw and life gain.
+#[test]
+fn archon_of_cruelty_does_nothing_when_its_target_becomes_illegal() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, player_effect},
+        play::{enter_until_target, settle, target_opponent},
+    };
+    use managym::state::{
+        effect::{EffectDuration, Modification},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Archon of Cruelty", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let hands = (
+        s.zone_size(0, ZoneType::Hand),
+        s.zone_size(1, ZoneType::Hand),
+    );
+    enter_until_target(&mut s, "Archon of Cruelty");
+    target_opponent(&mut s);
+    player_effect(&mut s, 1, Modification::Hexproof, EffectDuration::EndOfTurn);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), hands.1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hands.0);
 }
 
 mod urzas_saga {

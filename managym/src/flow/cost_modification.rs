@@ -17,6 +17,7 @@ use crate::state::{
     permanent::CounterKind,
     zone::ZoneType,
 };
+use smallvec::SmallVec;
 use std::sync::Arc;
 
 /// A functioning battlefield or command-zone modifier, indexed by the payer.
@@ -92,22 +93,18 @@ fn activation_price(
 }
 
 fn apply_activation_prices(
-    cost: ManaCost,
+    mut cost: ManaCost,
     prices: impl IntoIterator<Item = ActivationPrice>,
 ) -> ManaCost {
-    let (increases, reductions): (Vec<_>, Vec<_>) = prices
-        .into_iter()
-        .partition(|price| matches!(price, ActivationPrice::Increase(_)));
-    let cost = increases.into_iter().fold(cost, |cost, price| match price {
-        ActivationPrice::Increase(amount) => cost.plus(&amount),
-        ActivationPrice::Reduce(..) => cost,
-    });
-    reductions
-        .into_iter()
-        .fold(cost, |cost, price| match price {
-            ActivationPrice::Reduce(amount, floor) => apply_mana_reduction(cost, (amount, floor)),
-            ActivationPrice::Increase(_) => cost,
-        })
+    // CR 601.2f: apply all increases before the first reduction.
+    let mut reductions = SmallVec::<[(ManaCost, u8); 4]>::new();
+    for price in prices {
+        match price {
+            ActivationPrice::Increase(amount) => cost = cost.plus(&amount),
+            ActivationPrice::Reduce(amount, floor) => reductions.push((amount, floor)),
+        }
+    }
+    reductions.into_iter().fold(cost, apply_mana_reduction)
 }
 
 /// Each floor limits only the reduction that supplied it.
@@ -1018,4 +1015,14 @@ impl Game {
             .sum();
         additional + delta
     }
+}
+
+#[test]
+fn activation_increases_precede_even_earlier_reductions_with_floors() {
+    let one = ManaCost::parse("1");
+    let prices = [
+        ActivationPrice::Reduce(one.clone(), 1),
+        ActivationPrice::Increase(one.clone()),
+    ];
+    assert_eq!(apply_activation_prices(one.clone(), prices), one);
 }

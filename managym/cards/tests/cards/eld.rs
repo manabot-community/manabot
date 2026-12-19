@@ -1,5 +1,7 @@
 //! Tests for cards filed in `src/eld.rs`, in card order.
 
+use crate::support::game::planeswalker_with_loyalty;
+use crate::support::inspect::permanent;
 use crate::support::inspect::permanent_of;
 use crate::support::{
     game::{
@@ -3591,4 +3593,295 @@ fn robber_of_the_rich_any_color_mana_does_not_change_the_colors_sunburst_counts(
             .counter_count(CounterKind::Charge);
         assert_eq!(counters, expected, "{pool}");
     }
+}
+
+const OKO: &str = "Oko, Thief of Crowns";
+
+/// +2: create a Food token.
+#[test]
+fn oko_plus_two_creates_a_food() {
+    let mut s = five_color_setup(&[OKO]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    let food = permanent_named(&s, "Food Token");
+    assert!(s.game().characteristics(food).types.is_artifact());
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 6);
+}
+
+/// +1 turns a Food into a 3/3 green Elk creature that is no longer an
+/// artifact and has lost its abilities (Oko ruling 2019-10-04).
+#[test]
+fn oko_plus_one_makes_a_food_a_vanilla_green_elk() {
+    let mut s = five_color_setup(&[OKO]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
+    let food = s
+        .game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(food)));
+    settle(&mut s);
+    let c = s.game().characteristics(food);
+    assert!(c.types.is_creature());
+    assert!(!c.types.is_artifact());
+    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+    assert_eq!((c.power, c.toughness), (3, 3));
+}
+
+/// +1 on a creature overwrites its base power and toughness and creature
+/// types; it also loses its abilities, so a keyword creature loses flying.
+#[test]
+fn oko_plus_one_strips_a_creatures_abilities_and_types() {
+    let mut s = five_color_setup(&[OKO, "Serra Angel"]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
+    let flyer = s.force_permanent_on_battlefield(1, "Serra Angel");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(flyer)));
+    settle(&mut s);
+    let c = s.game().characteristics(flyer);
+    assert_eq!((c.power, c.toughness), (3, 3));
+    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+    assert!(!c.keywords.has(managym::state::card::Keyword::Flying));
+}
+
+/// Oko's +1 overwrites colors with green and leaves supertypes alone, so a
+/// Legendary creature stays Legendary (Oko ruling 2019-10-04).
+#[test]
+fn oko_plus_one_makes_a_legendary_creature_green_and_keeps_legendary() {
+    use managym::state::mana::{Color, Colors};
+    let mut s = five_color_setup(&[OKO, "Griselbrand"]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
+    let demon = s.force_permanent_on_battlefield(1, "Griselbrand");
+    assert!(s.game().characteristics(demon).is_legendary);
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(demon)));
+    settle(&mut s);
+    let c = s.game().characteristics(demon);
+    assert_eq!(c.colors, Colors::from_iter([Color::Green]));
+    assert!(c.is_legendary);
+    assert_eq!((c.power, c.toughness), (3, 3));
+}
+
+/// Oko's -5 exchange lasts indefinitely: it survives the turn ending, and
+/// pumping the stolen creature above power 3 afterward does not undo it
+/// (Oko ruling 2019-10-04).
+#[test]
+fn oko_minus_five_exchange_persists_past_cleanup_and_a_pump_above_three() {
+    let mut s = five_color_setup(&[OKO, "Gray Ogre", "Hill Giant"]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(small)));
+    settle(&mut s);
+    crate::support::game::set_counters(&mut s, small, CounterKind::PlusOnePlusOne, 3);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(s.game().characteristics(small).power > 3);
+    assert_eq!(permanent(&s, mine).controller, PlayerId(1));
+    assert_eq!(permanent(&s, small).controller, PlayerId(0));
+}
+
+/// −5 exchanges an artifact or creature you control with an opponent's
+/// creature of power 3 or less; a bigger creature isn't a legal target.
+#[test]
+fn oko_minus_five_exchanges_for_a_small_creature_only() {
+    let mut s = five_color_setup(&[OKO, "Gray Ogre", "Serra Angel", "Hill Giant"]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let big = s.force_permanent_on_battlefield(1, "Serra Angel");
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(small)));
+    assert!(!offered.contains(&Target::Permanent(big)));
+    assert!(s.choose_target(Target::Permanent(small)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, mine).controller, PlayerId(1));
+    assert_eq!(permanent(&s, small).controller, PlayerId(0));
+}
+
+/// CR 608.2b: if the opponent's creature grows past power 3 in response, the
+/// -5 target is illegal on resolution and nothing is exchanged.
+#[test]
+fn oko_minus_five_fizzles_when_the_target_is_pumped_above_three_in_response() {
+    let mut s = five_color_setup(&[OKO, "Gray Ogre", "Hill Giant"]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(small)));
+    crate::support::game::set_counters(&mut s, small, CounterKind::PlusOnePlusOne, 3);
+    assert!(s.game().characteristics(small).power > 3);
+    settle(&mut s);
+    assert_eq!(permanent(&s, mine).controller, PlayerId(0));
+    assert_eq!(permanent(&s, small).controller, PlayerId(1));
+}
+
+/// Oko's +1 lasts indefinitely: it survives Oko leaving and the turn ending
+/// (Oko rulings 2019-10-04).
+#[test]
+fn oko_effect_outlasts_oko_and_the_turn() {
+    let mut s = five_color_setup(&[OKO, "Serra Angel"]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    let card = crate::support::inspect::card_of(&s, walker);
+    crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Main);
+    let c = s.game().characteristics(angel);
+    assert_eq!((c.power, c.toughness), (3, 3));
+    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+}
+
+/// Damage stays marked until end of turn, so lowering toughness with Oko's +1
+/// makes nonlethal damage lethal (Oko ruling 2019-10-04).
+#[test]
+fn oko_toughness_change_makes_marked_damage_lethal() {
+    let mut s = five_color_setup(&[OKO, "Serra Angel"]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    s.game_mut().state.permanents[angel]
+        .as_mut()
+        .unwrap()
+        .damage = 3;
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    s.assert_zone_size(1, ZoneType::Graveyard, 1);
+}
+
+/// Oko may target a land that is only temporarily a creature; the Elk effect
+/// outlasts the animation (Oko ruling 2019-10-04).
+#[test]
+fn oko_makes_a_temporarily_animated_land_a_permanent_elk() {
+    use crate::support::{game::clear_summoning_sickness, play::animate_land};
+    let mut s = five_color_setup(&[OKO, "Mishra's Factory"]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
+    let factory = s.force_permanent_on_battlefield(0, "Mishra's Factory");
+    clear_summoning_sickness(&mut s, factory);
+    animate_land(&mut s, factory, 0, "1");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(factory)));
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    let c = s.game().characteristics(factory);
+    assert!(c.types.is_creature());
+    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+    assert_eq!((c.power, c.toughness), (3, 3));
+}
+
+/// Counters and gained abilities apply to the Elk whenever they arrive, and
+/// the effect never expires at cleanup (Oko rulings 2019-10-04).
+#[test]
+fn oko_elk_keeps_later_abilities_and_counters_across_turns() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&[OKO, "Serra Angel", "Lightning Greaves"]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    let greaves = s.force_permanent_on_battlefield(0, "Lightning Greaves");
+    activate(&mut s, greaves, 0);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    crate::support::game::set_counters(&mut s, angel, CounterKind::PlusOnePlusOne, 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    let c = s.game().characteristics(angel);
+    assert!(c.keywords.has(Keyword::Haste));
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+}
+
+/// Taking a creature leaves its Equipment with its old controller, still
+/// attached (Oko ruling 2019-10-04).
+#[test]
+fn oko_exchange_does_not_take_equipment_attached_to_the_creature() {
+    let mut s = five_color_setup(&[OKO, "Gray Ogre", "Hill Giant", "Skullclamp"]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let greaves = s.force_permanent_on_battlefield(1, "Skullclamp");
+    let ogre_card = crate::support::inspect::card_of(&s, small);
+    s.game_mut().state.permanents[greaves]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        ogre_card,
+    ));
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(small)));
+    settle(&mut s);
+    let g = s.game().state.permanents[greaves].as_ref().unwrap();
+    assert_eq!(g.controller, PlayerId(1));
+    assert_eq!(g.attached_object(), Some(ogre_card));
+    let o = s.game().state.permanents[small].as_ref().unwrap();
+    assert_eq!(o.controller, PlayerId(0));
+}
+
+/// Oko ruling 2019-10-04: the Elk's base 3/3 overwrites an earlier setter, and
+/// a setter that starts later overwrites the Elk's.
+#[test]
+fn oko_elk_base_size_overwrites_earlier_and_yields_to_later_setters() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    let mut s = five_color_setup(&[OKO, "Serra Angel", "Diminish"]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    let size = |s: &Scenario| {
+        let c = s.game().characteristics(angel);
+        (c.power, c.toughness)
+    };
+    let diminish = |s: &mut Scenario| {
+        s.set_player_mana_pool(0, "U");
+        let card = force_new_card_in_hand(s, 0, "Diminish");
+        cast_card(s, card);
+        assert!(s.choose_target(Target::Permanent(angel)));
+        s.pass_priority();
+        s.pass_priority();
+    };
+    diminish(&mut s);
+    assert_eq!(size(&s), (1, 1));
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    assert_eq!(size(&s), (3, 3), "Oko's later effect wins");
+    diminish(&mut s);
+    assert_eq!(size(&s), (1, 1), "a later setter wins");
+}
+
+/// Ruling 2019-10-04: the exchange does nothing if either target is illegal
+/// on resolution.
+#[test]
+fn oko_exchange_does_nothing_if_a_target_phases_out_in_response() {
+    use crate::support::{
+        game::move_from_library,
+        play::{choose, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_setup(&[OKO, "Gray Ogre", "Hill Giant", "Teferi's Protection"]);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let protection = move_from_library(&mut s, 1, "Teferi's Protection", ZoneType::Hand);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.set_player_mana_pool(1, "2W");
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    s.pass_priority();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == protection),
+    );
+    settle(&mut s);
+    assert!(s.game().is_phased_out(theirs));
+    assert_eq!(permanent(&s, mine).controller, PlayerId(0));
+    assert_eq!(permanent(&s, theirs).controller, PlayerId(1));
 }

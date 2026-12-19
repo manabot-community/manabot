@@ -1782,3 +1782,127 @@ fn orcish_bowmasters_phased_out_army_creates_second_then_amass_chooses_one() {
         assert_eq!(branch.battlefield_permanents_named(0, ARMY).len(), 2);
     }
 }
+
+const ONE_RING: &str = "The One Ring";
+
+/// Whether `caster`'s Lightning Bolt may target seat 0, the Ring's controller.
+fn bolt_can_target_seat_zero(s: &mut crate::support::game::Scenario, caster: usize) -> bool {
+    use crate::support::{game::force_new_card_in_hand, inspect::offered_targets, play::cast_card};
+    use managym::state::game_object::PlayerId;
+    s.set_player_mana_pool(caster, "R");
+    let bolt = force_new_card_in_hand(s, caster, "Lightning Bolt");
+    cast_card(s, bolt);
+    let offered = offered_targets(s);
+    assert!(offered.contains(&Target::Player(PlayerId(1))));
+    offered.contains(&Target::Player(PlayerId(0)))
+}
+
+/// Entering after being cast gives its controller protection from everything
+/// (even from their own spells); entering any other way does not.
+#[test]
+fn the_one_ring_protects_only_when_cast() {
+    for cast_it in [true, false] {
+        let mut s = five_color_setup(&[ONE_RING, "Lightning Bolt"]);
+        if cast_it {
+            cast(&mut s, ONE_RING);
+            spend_colorless(&mut s);
+            settle(&mut s);
+        } else {
+            s.force_permanent_on_battlefield(0, ONE_RING);
+        }
+        assert_eq!(
+            bolt_can_target_seat_zero(&mut s, 0),
+            !cast_it,
+            "cast={cast_it}"
+        );
+    }
+}
+
+/// The protection lasts through the opponent's turn and ends when its
+/// controller's next turn begins.
+#[test]
+fn the_one_ring_protection_expires_on_your_next_turn() {
+    use managym::flow::turn::StepKind;
+    for (seat, step, protected) in [(1, StepKind::Upkeep, true), (0, StepKind::Draw, false)] {
+        let mut s = five_color_setup(&[ONE_RING, "Lightning Bolt"]);
+        cast(&mut s, ONE_RING);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.advance_to_active_step(seat, step);
+        assert_eq!(
+            !bolt_can_target_seat_zero(&mut s, seat),
+            protected,
+            "seat={seat}"
+        );
+    }
+}
+
+/// {T}: a burden counter, then draw a card for each burden counter; each
+/// upkeep costs 1 life per counter.
+#[test]
+fn the_one_ring_burdens_accumulate_cards_and_life_loss() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{counters_of, hand},
+        play::activate,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&[ONE_RING]);
+    let ring = s.force_permanent_on_battlefield(0, ONE_RING);
+    let before = hand(&s, 0).len();
+    activate(&mut s, ring, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ring, CounterKind::Burden), 1);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    set_counters(&mut s, ring, CounterKind::Burden, 2);
+    let life = s.life(0);
+    s.advance_to_active_step(1, StepKind::Draw);
+    s.advance_to_active_step(0, StepKind::Draw);
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 2);
+}
+
+/// The One Ring ruling 2023-06-16: protection from everything prevents damage
+/// to you, but damage that can't be prevented (Questing Beast) still reduces
+/// your life total.
+#[test]
+fn the_one_ring_does_not_stop_unpreventable_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, cast, settle, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["The One Ring", "Questing Beast"]);
+    cast(&mut s, "The One Ring");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    let beast = s.force_permanent_on_battlefield(1, "Questing Beast");
+    clear_summoning_sickness(&mut s, beast);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, beast);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    s.assert_life(0, 16);
+}
+
+/// The One Ring: with its ability on the stack, the Ring leaving the
+/// battlefield makes the draw count use its last-known burden counters; no
+/// new counter is placed on the departed Ring.
+#[test]
+fn the_one_ring_draw_uses_last_known_burden_counters() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{card_of, hand},
+        play::{activate, move_and_settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[ONE_RING]);
+    let ring = s.force_permanent_on_battlefield(0, ONE_RING);
+    set_counters(&mut s, ring, CounterKind::Burden, 2);
+    let card = card_of(&s, ring);
+    let before = hand(&s, 0).len();
+    activate(&mut s, ring, 0);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), before + 2);
+}
