@@ -11,8 +11,9 @@ use crate::decision_view::{
 
 use crate::flow::decision::DecisionKind;
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
+use crate::state::ability::Actor;
 #[cfg(test)]
-use crate::state::ability::{Actor, LibraryEnd};
+use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
 
 use crate::{
