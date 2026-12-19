@@ -882,6 +882,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ExileFromGraveyardSymbols { predicate: creature(), color: Color::Black, min_symbols: 15 },
         CollectEvidence(6),
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
+        GenericMana(Box::new(EffectValue::Fixed(1))),
     );
     register_rules(
         out,
