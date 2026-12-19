@@ -187,18 +187,6 @@
     "types": ["Planeswalker"],
     "subtypes": ["Jace"],
     "loyalty": 4,
-    "replacement_effects": [
-      {
-        "replace": "ActiveIf",
-        "active_if": {
-          "if": "Compare",
-          "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
-          "op": "Eq",
-          "right": 0
-        },
-        "effect": {"replace": "DrawInstead", "who": "You", "effects": ["WinGame"]}
-      }
-    ],
     "activated_abilities": [
       {
         "costs": [{"Loyalty": {"Fixed": 1}}],
@@ -226,7 +214,19 @@
         ]
       }
     ],
-    "text_box": "If you would draw a card while your library has no cards in it, you win the game instead.\n+1: Target player mills two cards. Draw a card.\n\u22128: Draw seven cards. Then if your library has no cards in it, you win the game."
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+          "op": "Eq",
+          "right": 0
+        },
+        "effect": {"replace": "DrawInstead", "who": "You", "effects": ["WinGame"]}
+      }
+    ],
+    "text_box": "If you would draw a card while your library has no cards in it, you win the game instead.\n+1: Target player mills two cards. Draw a card.\n−8: Draw seven cards. Then if your library has no cards in it, you win the game."
   },
   {
     "key": "war.liliana_dreadhorde_general",

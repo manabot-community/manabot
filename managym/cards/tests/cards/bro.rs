@@ -1356,3 +1356,89 @@ fn the_mightstone_and_weakstone_kills_a_creature_on_entering() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+/// Portal to Phyrexia: with fewer than three creatures an opponent sacrifices
+/// all of them, and nothing is sacrificed from the controller's side.
+#[test]
+fn portal_to_phyrexia_sacrifices_every_creature_when_fewer_than_three() {
+    use crate::support::play::{enter_and_settle, settle};
+
+    let mut s = five_color_setup(&["Portal to Phyrexia", "Gray Ogre"]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Portal to Phyrexia");
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// Portal to Phyrexia: at your upkeep a creature card from an opponent's
+/// graveyard enters under your control as a Phyrexian in addition to its
+/// other types; the opponent's upkeep does nothing.
+#[test]
+fn portal_to_phyrexia_upkeep_reanimates_an_opponents_creature_as_a_phyrexian() {
+    use crate::support::{inspect::now, play::settle};
+
+    let mut s = five_color_setup(&["Portal to Phyrexia", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Portal to Phyrexia");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    settle(&mut s);
+    let [stolen] = s.battlefield_permanents_named(0, "Gray Ogre")[..] else {
+        panic!("one reanimated Ogre under player 0");
+    };
+    let traits = s.game().characteristics(stolen);
+    assert!(traits.has_subtype("Phyrexian") && traits.has_subtype("Ogre"));
+}
+
+/// The Mightstone and Weakstone: its {C}{C} is restricted mana that pays for
+/// an artifact spell but never a nonartifact spell.
+#[test]
+fn the_mightstone_and_weakstone_mana_pays_only_for_artifact_spells() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{castable, tap_for_mana},
+    };
+
+    let mut s = five_color_setup(&[
+        "The Mightstone and Weakstone",
+        "Lightning Greaves",
+        "Gray Ogre",
+    ]);
+    let stone = s.force_permanent_on_battlefield(0, "The Mightstone and Weakstone");
+    let greaves = move_to_hand(&mut s, "Lightning Greaves");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    tap_for_mana(&mut s, stone);
+    assert!(castable(&mut s, greaves));
+    assert!(!castable(&mut s, ogre));
+}
+
+/// The Mightstone and Weakstone: choosing the draw mode draws two cards and
+/// targets nothing.
+#[test]
+fn the_mightstone_and_weakstone_draw_mode_draws_two() {
+    use crate::support::{
+        game::enters_battlefield_with_triggers,
+        play::{choose_mode, settle},
+    };
+
+    let mut s = five_color_setup(&["The Mightstone and Weakstone"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enters_battlefield_with_triggers(&mut s, 0, "The Mightstone and Weakstone");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}

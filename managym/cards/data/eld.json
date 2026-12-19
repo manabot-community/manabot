@@ -1041,15 +1041,38 @@
           {
             "effect": "TargetClause",
             "requirement": {
-              "spec": {"zones": ["Battlefield"], "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]},
+              "spec": {
+                "zones": ["Battlefield"],
+                "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+              },
               "min": 1,
               "max": 1
             },
             "effects": [
-              {"effect": "ApplyContinuous", "affected": "Target", "modification": "LoseAllAbilities", "duration": "Indefinite"},
-              {"effect": "ApplyContinuous", "affected": "Target", "modification": {"SetTypes": {"types": ["Creature"], "subtypes": ["Elk"]}}, "duration": "Indefinite"},
-              {"effect": "ApplyContinuous", "affected": "Target", "modification": {"SetColors": ["Green"]}, "duration": "Indefinite"},
-              {"effect": "ApplyContinuous", "affected": "Target", "modification": {"SetBasePt": {"power": 3, "toughness": 3}}, "duration": "Indefinite"}
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": "LoseAllAbilities",
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetTypes": {"types": ["Creature"], "subtypes": ["Elk"]}},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetColors": ["Green"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
+                "duration": "Indefinite"
+              }
             ]
           }
         ]
@@ -1061,7 +1084,11 @@
           {
             "effect": "TargetClause",
             "requirement": {
-              "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]},
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+              },
               "min": 1,
               "max": 1
             }
@@ -1069,7 +1096,12 @@
           {
             "effect": "TargetClause",
             "requirement": {
-              "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}, "card_type": "Creature", "max_power": 3},
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature",
+                "max_power": 3
+              },
               "min": 1,
               "max": 1
             },
@@ -1078,7 +1110,7 @@
         ]
       }
     ],
-    "text_box": "+2: Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n+1: Target artifact or creature loses all abilities and becomes a green Elk creature with base power and toughness 3/3.\n\u22125: Exchange control of target artifact or creature you control and target creature an opponent controls with power 3 or less."
+    "text_box": "+2: Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n+1: Target artifact or creature loses all abilities and becomes a green Elk creature with base power and toughness 3/3.\n−5: Exchange control of target artifact or creature you control and target creature an opponent controls with power 3 or less."
   },
   {
     "key": "eld.once_upon_a_time",

@@ -1585,7 +1585,13 @@
               "condition": "SourceOnBattlefield",
               "then": [
                 {"effect": "Move", "what": "This", "to": "Exile"},
-                {"effect": "Move", "what": "Moved", "to": "Battlefield", "transformed": true, "under": "Owner"}
+                {
+                  "effect": "Move",
+                  "what": "Moved",
+                  "to": "Battlefield",
+                  "transformed": true,
+                  "under": "Owner"
+                }
               ]
             }
           ]
@@ -1602,20 +1608,20 @@
       "loyalty": 3,
       "abilities": [
         {
-        "Triggered": {
-          "condition": {"when": "Casts", "who": "You"},
-          "program": [
-            {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{W/B}"},
-              "if_paid": [
-                {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
-                {"effect": "GainLife", "amount": "LifeLostThisWay"}
-              ]
-            }
-          ]
+          "Triggered": {
+            "condition": {"when": "Casts", "who": "You"},
+            "program": [
+              {
+                "effect": "OptionalPayment",
+                "cost": {"Mana": "{W/B}"},
+                "if_paid": [
+                  {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+                  {"effect": "GainLife", "amount": "LifeLostThisWay"}
+                ]
+              }
+            ]
+          }
         }
-      }
       ],
       "activated_abilities": [
         {
@@ -1645,10 +1651,24 @@
           "effects": [
             {
               "effect": "TargetClause",
-              "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1},
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
               "effects": [
-                {"effect": "GainControl", "player": "You", "what": "Target", "duration": "Indefinite"},
-                {"effect": "ApplyContinuous", "affected": "Target", "modification": {"AddSubtypes": ["Vampire"]}, "duration": "Indefinite"},
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddSubtypes": ["Vampire"]},
+                  "duration": "Indefinite"
+                },
                 {
                   "effect": "If",
                   "condition": {
@@ -1660,8 +1680,8 @@
                         "clause": {
                           "zones": ["Battlefield"],
                           "whose": {"controlled_by": "You"},
-                          "colors_any": ["White"],
-                          "source_relation": "Other"
+                          "source_relation": "Other",
+                          "colors_any": ["White"]
                         },
                         "except": "Target"
                       }
@@ -1669,14 +1689,16 @@
                     "op": "Ge",
                     "right": 1
                   },
-                  "then": [{"effect": "PutCounters", "on": "Target", "kind": "lifelink", "amount": 1}]
+                  "then": [
+                    {"effect": "PutCounters", "on": "Target", "kind": "lifelink", "amount": 1}
+                  ]
                 }
               ]
             }
           ]
         }
       ],
-      "text_box": "Extort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)\n+2: Create a Food token.\n\u22121: Sorin deals damage equal to the amount of life you gained this turn to any target.\n\u22126: Gain control of target creature. It becomes a Vampire in addition to its other types. Put a lifelink counter on it if you control a white permanent other than that creature or Sorin."
+      "text_box": "Extort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)\n+2: Create a Food token.\n−1: Sorin deals damage equal to the amount of life you gained this turn to any target.\n−6: Gain control of target creature. It becomes a Vampire in addition to its other types. Put a lifelink counter on it if you control a white permanent other than that creature or Sorin."
     }
   },
   {

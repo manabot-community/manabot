@@ -3304,3 +3304,55 @@ mod esper_sentinel {
         }
     }
 }
+
+/// Kaldra Compleat: the equipped creature exiles an indestructible creature
+/// it deals combat damage to, but a creature blocked by nothing only hits the
+/// player.
+#[test]
+fn kaldra_compleat_exiles_an_indestructible_creature_it_damages_in_combat() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{attack_with, enter_and_settle, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+    let setup = || {
+        let mut s = five_color_setup(&["Kaldra Compleat", "Blightsteel Colossus"]);
+        let colossus = s.force_permanent_on_battlefield(1, "Blightsteel Colossus");
+        let object = s.game().state.permanents[colossus].as_ref().unwrap().object;
+        enter_and_settle(&mut s, "Kaldra Compleat");
+        let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+            panic!("one Germ");
+        };
+        (s, germ, object)
+    };
+
+    let (mut s, germ, colossus) = setup();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, germ);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        s.decline_block();
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, colossus)),
+        Some(managym::state::zone::ZoneType::Exile)
+    );
+
+    let (mut s, germ, colossus) = setup();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, germ);
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        s.decline_block();
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 15);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, colossus)),
+        Some(managym::state::zone::ZoneType::Battlefield)
+    );
+}
