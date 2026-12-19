@@ -32,11 +32,7 @@
         "event": {
           "Whenever": {
             "when": "TappedForMana",
-            "subject": {
-              "Matching": {
-                "predicate": {"card_type": "Land", "subtype": "Island"}
-              }
-            }
+            "subject": {"Matching": {"predicate": {"card_type": "Land", "subtype": "Island"}}}
           }
         },
         "frequency": "EachMatch",

@@ -286,7 +286,12 @@
       {
         "effect": "Attach",
         "attachment": "This",
-        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land", "subtype": "Forest"}
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_type": "Land",
+          "subtype": "Forest"
+        }
       }
     ],
     "triggered_mana_abilities": [{"enchanted": true, "output": "ChosenColor"}],

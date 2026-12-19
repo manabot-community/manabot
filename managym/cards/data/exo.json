@@ -144,10 +144,7 @@
             "from": {"Zone": "Library"},
             "predicate": {"card_type": "Creature"},
             "max": 1,
-            "effects": [
-              {"effect": "Move", "what": "Selected", "to": "Hand"},
-              "ShuffleLibrary"
-            ],
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
             "if_declined": ["ShuffleLibrary"]
           }
         ]

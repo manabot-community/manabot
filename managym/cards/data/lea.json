@@ -261,10 +261,7 @@
         "mana_cost": "{0}",
         "effects": [{"effect": "AddMana", "mana": "{C}{C}{C}"}]
       },
-      {
-        "mana_cost": "{3}",
-        "effects": [{"effect": "Untap", "what": "This"}]
-      }
+      {"mana_cost": "{3}", "effects": [{"effect": "Untap", "what": "This"}]}
     ],
     "statics": [{"static": "Restriction", "scope": "This", "kind": "DoesntUntap"}],
     "text_box": "This artifact doesn't untap during your untap step.\n{T}: Add {C}{C}{C}.\n{3}: Untap this artifact."
