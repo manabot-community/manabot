@@ -902,9 +902,13 @@ fn nissa_ascended_animist_compleated_orders_with_doubling_season() {
                 for pick in 0..expected.len() {
                     let mut fork = s.clone();
                     if expected.len() > 1 {
-                        choose_replacement(&mut fork, pick);
+                        fork.assert_exact_restore(|line| {
+                            choose_replacement(line, pick);
+                            settle(line);
+                        });
+                    } else {
+                        settle(&mut fork);
                     }
-                    settle(&mut fork);
                     let walker = fork.battlefield_permanents_named(0, NISSA)[0];
                     assert_eq!(
                         fork.game().state[permanent(&fork, walker).object].mana_value_with_x(0),

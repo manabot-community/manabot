@@ -4100,6 +4100,15 @@
           "format": "uint32",
           "minimum": 0
         },
+        "phyrexian_paid_with_life": {
+          "description": "Printed Phyrexian symbols paid with life for Compleated.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
         "sneak_defender": {
           "description": "The defender a sneaked creature spell will enter attacking.",
           "anyOf": [

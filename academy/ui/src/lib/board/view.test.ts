@@ -1167,6 +1167,12 @@ describe('stack provenance', () => {
     expect(stackProvenance({ ...spell, cast_with })).toEqual([label]);
   });
 
+  it('shows the number of Phyrexian symbols paid with life for Compleated', () => {
+    expect(stackProvenance({ ...spell, phyrexian_paid_with_life: 2 })).toEqual([
+      '2 Phyrexian paid with life',
+    ]);
+  });
+
   it('keeps splice order and repeated names on the original spell', () => {
     const spliced_cards = ["Goryo's Vengeance", 'Through the Breach', 'Through the Breach'];
     expect(stackProvenance({ ...spell, spliced_cards })).toEqual([
