@@ -3079,6 +3079,7 @@ the player affected by the damage-doubling or skip record.
 | Protection (permanent or player, CR 702.16) | `{"Protection": <quality>}` on a permanent, or `PlayerHas` with `{"GrantStatic": {"Protection": <quality>}}` | `{"GrantStatic": {"Protection": <quality>}}` (`Modification::GrantStatic`) on a permanent or player |
 | Play permission (zone-wide, CR 601.3, 611.2c) | `{"static": "PlayPermission", ...}` (`StaticAbility::PlayPermission`) on a permanent | `{"GrantStatic": {"static": "PlayPermission", ...}}` (`Modification::GrantStatic`) on a player |
 | Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
+| No-mana casting restriction (CR 113.6b, 601.2h) | `"CantSpendManaToCast"` (`StaticAbility::CantSpendManaToCast`) | — |
 
 Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-Dillo.
 For “as long as,” negate the condition. Gutter Skulker's exception is
@@ -3813,7 +3814,12 @@ still legal even though one would cover the generic cost.
   CR 601.2g, only printed convoke or another grant can still supply convoke.
   Convoke and improvise taps commit on selection, while delve reserves chosen
   graveyard cards and exiles them together in one batch when payment completes
-  ([delve exile batching](#delve-exile-batching)).
+  ([delve exile batching](#delve-exile-batching)). A creature matching either
+  color of a two-color hybrid symbol (such as `{B/G}`) can convoke that pip
+  (CR 702.51a), both on spells with printed convoke and under granted convoke.
+  Spells that forbid spending mana pair these assists with
+  `StaticAbility::CantSpendManaToCast`
+  ([No-mana casting restrictions](#no-mana-casting-restrictions)).
 
 #### Bestow and collect evidence
 
@@ -4184,6 +4190,60 @@ noncreature spells and sources of the chosen type also qualify.
 If the entry choice was suppressed (CR 607.2d), binding drops only the
 chosen-type predicates. Fixed alternatives still apply. If none remain,
 the ability produces mana that cannot be spent.
+
+#### No-mana casting restrictions
+
+Add `"CantSpendManaToCast"` (`StaticAbility::CantSpendManaToCast`, CR 101.2,
+113.6b, 601.2h) to a spell's `statics` when mana cannot be spent to cast it.
+[Hogaak, Arisen Necropolis](../managym/cards/data/mh1.json) pairs it with
+convoke, delve, and a graveyard play permission:
+
+```json
+{
+  "mana_cost": "{5}{B/G}{B/G}",
+  "mana_assists": ["Convoke", "Delve"],
+  "statics": [
+    "CantSpendManaToCast",
+    {"static": "PlayPermission", "from": {"ThisCard": "Graveyard"}, "who": "You"}
+  ]
+}
+```
+
+With Hogaak in hand or graveyard, an untapped black creature, an untapped green
+creature, five other cards in the graveyard, and three untapped Swamps (or
+floating mana), its controller can cast Hogaak by tapping both creatures for
+`{B/G}{B/G}` and exiling the five other graveyard cards for `{5}`; the lands
+and floating mana stay unspent. With only four other graveyard cards and
+abundant floating, restricted, or land mana, Hogaak is not castable—neither
+ordinary mana, restricted mana, nor mana abilities such as Channel can cover
+the missing `{1}`.
+
+- **Casting zones and mana value.** `CantSpendManaToCast` functions while
+  casting the spell from any zone (hand, graveyard, exile, library, stack, or
+  command zone) and is inert on the battlefield. It does not change the spell's
+  mana value (Hogaak's mana value remains 7, CR 202.3).
+- **Assists and non-mana payments.** Any untapped creature can convoke `{1}`
+  and a black or green creature can convoke `{B/G}` (CR 702.51a); delve exiles
+  other graveyard cards only for generic `{1}` (never the spell itself and
+  never `{B/G}`). Paying 2 life through `Modification::PayLifeForMana`
+  (K'rrik, Son of Yawgmoth) is a life payment rather than spending mana, so 2
+  life can pay a `{B/G}` pip while pooled mana still pays nothing.
+- **Cost modifications, alternatives, and free casts.** Cost increases (Thalia,
+  Trinisphere), cost reductions, and alternative mana costs (Fist of Suns) keep
+  the prohibition on the total cost (CR 601.2f). Free casts (`{0}`, such as
+  Omniscience) remain legal because zero mana is spent (CR 101.2).
+- **Spending permissions.** CR 609.4b mana-spending permissions
+  (`SpendAnyColorToCast`, `SpendAnyManaToCast`) only change how mana is spent,
+  so they have no effect on a no-mana spell and leave hybrid `{B/G}` symbols
+  intact for convoke.
+- **Mana abilities and previews.** The restriction forbids *spending* mana
+  (CR 601.2h), not activating mana abilities (CR 601.2g). On a coupled board,
+  sacrificing a creature to a mana ability such as Phyrexian Tower can put a
+  card into the graveyard for delve while its produced mana remains unspent in
+  the pool. On uncoupled boards, payment previews report
+  `PaymentPreviewState::NeedsChoice` with no suggested mana taps and automatic
+  payment never offers `Action::PayCost` until non-mana steps reduce the
+  remaining cost to `{0}`.
 
 ### Priority-only mana abilities
 

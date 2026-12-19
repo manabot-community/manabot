@@ -1322,7 +1322,8 @@ a white pip for Guardian of Vitu-Ghazi. The player chooses convoke, improvise
 and delve contributions even with automatic mana payment.
 
 The same mana payment matches either color of a two-color hybrid symbol
-(CR 107.4e and 601.2h). Exact floating mana pays without an extra decision.
+(CR 107.4e and 601.2h), and convoke accepts a creature of either color for
+that pip (CR 702.51a). Exact floating mana pays without an extra decision.
 If different units can be spent, the ordinary mana-spend decision records
 what the caster uses. When the half affects the total cost, such as a
 monocolored hybrid symbol or a matching colored reduction, the caster fixes
@@ -1811,10 +1812,16 @@ Activation predicates can restrict the source's card types and subtypes or
 require an equip ability. [Authoring spending restrictions](../docs/engine.md#mana-spending-restrictions)
 `ExceptNonartifactSpells` is a Powerstone's exclusion and
 `ExceptSpellsFromHand` is Heartwood Crafter's. Every cost carries a
-`SpendingContext`: `Cast` with the spell's announced subtypes and types and
-the zone it is cast from, `Activate` with the source's zone, a snapshot of
-its card types and subtypes, and whether the ability is an equip ability, or
-`Resolving`, which only exclusions admit.
+`SpendingContext`: `Cast` with the spell's announced subtypes and types, the
+zone it is cast from, and a `no_mana` flag set at the cast gateway when the
+spell has `StaticAbility::CantSpendManaToCast`
+([No-mana casting restrictions](../docs/engine.md#no-mana-casting-restrictions));
+`Activate` with the source's zone, a snapshot of
+its card types and subtypes, and whether the ability is an equip ability; or
+`Resolving`, which only exclusions admit. `SpendingContext::admits` checks
+both ordinary and restricted mana through one gate so a `no_mana` cast admits
+no mana units while leaving zero-cost casts, convoke, delve, and life
+substitutions intact.
 
 The viewer's `restricted_mana` field covers Lesson spells,
 Lesson or Shrine spells, Ally spells or abilities of Ally sources, and
