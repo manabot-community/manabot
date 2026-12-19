@@ -251,3 +251,40 @@ fn recurring_nightmare_cast_normally_gives_its_controller_priority_to_activate_a
     resolve_top(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
 }
+
+/// Survival of the Fittest discards a creature card as a cost, then fetches a
+/// creature card to hand; without a creature card in hand it cannot be paid.
+#[test]
+fn survival_of_the_fittest_trades_a_creature_card_for_another() {
+    use crate::support::{
+        game::{force_new_card_in_hand, put_onto_battlefield},
+        inspect::zone_of,
+        play::{activate, offers_ability, search_select, select_cost_cards},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = crate::support::game::five_color_setup(&[
+        "Survival of the Fittest",
+        "Gray Ogre",
+        "Sol Ring",
+    ]);
+    let survival = put_onto_battlefield(&mut s, 0, "Survival of the Fittest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    assert!(
+        !offers_ability(&mut s, survival, 0),
+        "a noncreature card cannot pay"
+    );
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    activate(&mut s, survival, 0);
+    select_cost_cards(&mut s);
+    let offered = search_select(&mut s, |_| true);
+    assert!(offered.iter().all(|n| n == "Gray Ogre"), "{offered:?}");
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
+    let in_hand = s
+        .game()
+        .state
+        .zones
+        .size(ZoneType::Hand, managym::state::game_object::PlayerId(0));
+    assert_eq!(in_hand, 2, "Sol Ring plus the fetched Gray Ogre");
+}

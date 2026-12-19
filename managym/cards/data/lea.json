@@ -250,6 +250,26 @@
     "text_box": "Each player chooses a number of lands they control equal to the number of lands controlled by the player who controls the fewest, then sacrifices the rest. Players discard cards and sacrifice creatures the same way."
   },
   {
+    "key": "lea.basalt_monolith",
+    "scryfall_id": "66a74c89-6f86-4ec8-af17-391cd5026054",
+    "name": "Basalt Monolith",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}{C}{C}"}]
+      },
+      {
+        "mana_cost": "{3}",
+        "effects": [{"effect": "Untap", "what": "This"}]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "DoesntUntap"}],
+    "text_box": "This artifact doesn't untap during your untap step.\n{T}: Add {C}{C}{C}.\n{3}: Untap this artifact."
+  },
+  {
     "key": "lea.bayou",
     "scryfall_id": "412ceddd-2b9a-4551-a6bf-ae2830a2010a",
     "name": "Bayou",

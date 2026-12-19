@@ -1429,3 +1429,49 @@ mod shambling_ghast {
         assert_eq!(pt_modifications(&s, ogre), (-1, -1));
     }
 }
+
+fn oswald_sacrificing(fodder: &str, library: &[&str]) -> crate::support::game::Scenario {
+    use crate::support::game::{clear_summoning_sickness, put_onto_battlefield};
+    let mut names = vec!["Oswald Fiddlebender", fodder];
+    names.extend_from_slice(library);
+    let mut s = five_color_setup(&names);
+    let oswald = put_onto_battlefield(&mut s, 0, "Oswald Fiddlebender");
+    clear_summoning_sickness(&mut s, oswald);
+    s.force_permanent_on_battlefield(0, fodder);
+    crate::support::play::activate(&mut s, oswald, 0);
+    crate::support::play::select_cost_cards(&mut s);
+    s
+}
+
+/// Oswald searches for an artifact with mana value exactly one higher than
+/// the sacrificed artifact's and puts it onto the battlefield.
+#[test]
+fn oswald_fiddlebender_finds_an_artifact_one_mana_value_higher() {
+    let mut s = oswald_sacrificing("Sol Ring", &["Dolmen Gate", "Hedron Archive"]);
+    let offered = crate::support::play::search_select(&mut s, |_| true);
+    assert!(!offered.is_empty());
+    assert!(
+        offered.iter().all(|n| n == "Dolmen Gate"),
+        "Sol Ring is mana value 1, so only mana value 2 is offered: {offered:?}"
+    );
+    assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Dolmen Gate").len(), 1);
+}
+
+/// A mana value 0 artifact makes Oswald fetch mana value 1.
+#[test]
+fn oswald_fiddlebender_reads_a_mana_value_zero_sacrifice_as_zero() {
+    let mut s = oswald_sacrificing("Black Lotus", &["Sol Ring", "Dolmen Gate"]);
+    let offered = crate::support::play::search_select(&mut s, |_| true);
+    assert!(offered.iter().all(|n| n == "Sol Ring"), "{offered:?}");
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+}
+
+/// Declining the found card still leaves the sacrifice paid and nothing new.
+#[test]
+fn oswald_fiddlebender_can_fail_to_find() {
+    let mut s = oswald_sacrificing("Sol Ring", &["Dolmen Gate"]);
+    crate::support::play::search_select(&mut s, |_| false);
+    assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Dolmen Gate").is_empty());
+}

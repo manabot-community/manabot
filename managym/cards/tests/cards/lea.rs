@@ -3263,3 +3263,30 @@ fn timetwister_shuffles_hands_and_graveyards_in_and_draws_seven() {
     s.assert_zone_size(1, ZoneType::Graveyard, 0);
     assert_eq!(zone_of(&s, twister), Some(ZoneType::Graveyard));
 }
+
+/// Basalt Monolith stays tapped through the untap step, taps for {C}{C}{C},
+/// and untaps for {3} (net zero mana per cycle, ruling 2004-10-04).
+#[test]
+fn basalt_monolith_stays_tapped_through_untap_but_untaps_for_three() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::tapped, play::activate};
+    let mut s = five_color_unfunded_setup(&["Basalt Monolith"]);
+    let monolith = s.force_permanent_on_battlefield(0, "Basalt Monolith");
+    s.allow_priority_floats();
+    crate::support::play::choose(
+        &mut s,
+        |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == monolith),
+    );
+    assert!(tapped(&s, monolith));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(tapped(&s, monolith));
+    s.set_player_mana_pool(0, "2");
+    assert!(
+        !crate::support::play::offers_ability(&mut s, monolith, 1),
+        "{{2}} is not enough"
+    );
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, monolith, 1);
+    settle(&mut s);
+    assert!(!tapped(&s, monolith));
+}

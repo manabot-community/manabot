@@ -1679,3 +1679,50 @@ pub fn copy_creature_spell(s: &mut Scenario, spell: ObjectId) {
     spend_colorless(s);
     resolve_top(s);
 }
+
+/// Drive a library search to its end. Each `LookAndSelect` offer is recorded
+/// by card name and answered with the first offered card `pick` accepts, or
+/// declined when none qualifies. Returns the names offered, in order, across
+/// every selection.
+pub fn search_select(s: &mut Scenario, pick: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut offered_names = Vec::new();
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            let offered = crate::inspect::offered_cards(s);
+            offered_names.extend(offered.iter().map(|c| s.game().state[*c].name.clone()));
+            match offered.into_iter().find(|c| pick(&s.game().state[*c].name)) {
+                Some(card) => select_card(s, card),
+                None => {
+                    let i = s
+                        .action_space()
+                        .actions
+                        .iter()
+                        .position(|a| matches!(a, Action::Decline { .. }))
+                        .expect("search can be declined");
+                    s.step_action(i);
+                }
+            }
+            continue;
+        }
+        if s.game().state.stack_objects.is_empty()
+            && s.game().state.suspended_decision.is_none()
+            && s.action_space().kind == ActionSpaceKind::Priority
+        {
+            break;
+        }
+        let index = {
+            let actions = &s.action_space().actions;
+            actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .or_else(|| {
+                    actions
+                        .iter()
+                        .position(|a| !matches!(a, Action::Decline { .. }))
+                })
+                .unwrap_or(0)
+        };
+        s.step_action(index);
+    }
+    offered_names
+}
