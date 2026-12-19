@@ -1864,6 +1864,7 @@ impl Game {
                     payment: self.spell_was_cast(&spell).then(|| lki.spent.clone()),
                     cast_from: spell.cast_from,
                     cast_keyword: lki.spent.cast_keyword(),
+                    gift_recipient: spell.gift_recipient,
                 });
                 let object = spell.object;
                 self.retain_departed_spell(spell);
@@ -2100,6 +2101,31 @@ impl Game {
                     EffectDuration::Indefinite,
                 );
                 self.schedule_blitz_sacrifice(object_id, holder);
+            }
+            // CR 702.174b, 707.10: a promised permanent-spell gift (and its
+            // stack copy) is delivered when the permanent enters.
+            let gift = self
+                .live_permanent(permanent_id)
+                .spell_entry
+                .as_deref()
+                .and_then(|spell| {
+                    Some((spell.announced_costs.gift_promised()?, spell.gift_recipient))
+                });
+            if let Some((gift, recipient)) = gift {
+                let player = if recipient == Some(holder) {
+                    crate::state::ability::PlayerSelector::You
+                } else {
+                    crate::state::ability::PlayerSelector::EachOpponent
+                };
+                self.apply_continuous(
+                    None,
+                    holder,
+                    [Affected::Object(object_id)],
+                    Modification::GrantTriggered(Box::new(
+                        crate::state::ability::Ability::gift_enters(gift, player),
+                    )),
+                    EffectDuration::Indefinite,
+                );
             }
             let printed_land = self.state[object_id].types.is_land();
             let is_land = entry_modifications

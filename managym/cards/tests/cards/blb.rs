@@ -3444,3 +3444,89 @@ fn manifold_mouse_grants_double_strike_or_trample_chosen_on_resolution() {
         .keywords
         .has(Keyword::Trample));
 }
+
+fn cast_scrapshooter(s: &mut Scenario, promise: bool) -> ObjectId {
+    let scrapshooter = crate::support::game::force_new_card_in_hand(s, 0, "Scrapshooter");
+    cast_card(s, scrapshooter);
+    pay_or_decline(s, promise);
+    spend_colorless(s);
+    top_spell_object(s)
+}
+
+fn top_spell_object(s: &Scenario) -> ObjectId {
+    crate::support::inspect::top_spell(s).object
+}
+
+/// CR 702.174b: a permanent spell's gift is delivered by a trigger when it
+/// enters, and the destroy trigger beside it needs the promise too.
+#[test]
+fn scrapshooter_promised_gift_draws_on_entry_and_destroys_an_artifact() {
+    use crate::support::inspect::hand;
+
+    let mut s = five_color_setup(&["Scrapshooter", "Sol Ring"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast_scrapshooter(&mut s, true);
+    assert_eq!(hand(&s, 1).len(), 0, "nothing is drawn while it is a spell");
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), 0, "the gift waits for the entry trigger");
+    settle(&mut s);
+    // Two triggers: the gift and the destroy.
+    for _ in 0..3 {
+        if s.choose_target(Target::Permanent(ring)) {
+            break;
+        }
+        resolve_top(&mut s);
+    }
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 1, "the opponent drew the promised card");
+    assert!(
+        s.game().state.permanents[ring].is_none(),
+        "Sol Ring was destroyed"
+    );
+}
+
+/// Ruling: with no artifact or enchantment to destroy the gift still draws.
+#[test]
+fn scrapshooter_promised_gift_draws_with_no_target_to_destroy() {
+    use crate::support::inspect::{hand, permanent_named};
+
+    let mut s = five_color_setup(&["Scrapshooter"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    cast_scrapshooter(&mut s, true);
+    resolve_top(&mut s);
+    settle(&mut s);
+    permanent_named(&s, "Scrapshooter");
+    assert_eq!(hand(&s, 1).len(), 1);
+}
+
+#[test]
+fn scrapshooter_without_the_gift_gives_and_destroys_nothing() {
+    use crate::support::inspect::hand;
+
+    let mut s = five_color_setup(&["Scrapshooter", "Sol Ring"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast_scrapshooter(&mut s, false);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 0);
+    assert!(s.game().state.permanents[ring].is_some());
+}
+
+/// Ruling: a countered gifted permanent spell never gives its gift.
+#[test]
+fn scrapshooter_countered_gives_no_gift() {
+    use crate::support::{game::force_new_card_in_hand, inspect::hand};
+
+    let mut s = five_color_setup(&["Scrapshooter", "Counterspell"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let spell = cast_scrapshooter(&mut s, true);
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 0);
+}

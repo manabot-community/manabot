@@ -2037,7 +2037,12 @@ impl Game {
         let mut effects = program.main_effects();
         // CR 702.174b: the promised opponent gets the gift before the
         // spell's other effects.
-        if let Some(gift) = spell.announced_costs.gift_promised() {
+        // A permanent spell's gift is a trigger on entry instead.
+        if let Some(gift) = spell
+            .announced_costs
+            .gift_promised()
+            .filter(|_| !self.state[object].types.is_permanent())
+        {
             // CR 707.10: a copy gives the gift to the original's recipient.
             let player = if spell.gift_recipient == Some(spell.controller) {
                 PlayerSelector::You

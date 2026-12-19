@@ -1932,6 +1932,7 @@ impl<'a> ReferenceCensus<'a> {
                 payment,
                 cast_from: _,
                 cast_keyword: _,
+                gift_recipient: _,
             } = spell;
             if let Some(receipt) = payment {
                 receipt.visit_referenced_objects(|obj| self.mark_object(obj));
@@ -2400,6 +2401,7 @@ fn settled_spell_entry_key(
             payment,
             cast_from,
             cast_keyword,
+            gift_recipient: _,
         }) => (
             payment.is_some(),
             announced_costs.entries(),

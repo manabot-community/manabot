@@ -104,6 +104,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         payment: Some(Default::default()),
         cast_from: Some(ZoneType::Hand),
         cast_keyword: None,
+        gift_recipient: None,
     }));
     for item in game.state.stack_objects_mut() {
         if let StackObject::Spell(s) = item {
