@@ -601,9 +601,6 @@ macro_rules! for_each_keyword {
             /// the chapter number.
             ReadAhead => read_ahead,
             HiddenAgenda => hidden_agenda,
-            /// CR 702.150a — Enters with two fewer loyalty counters for each
-            /// Phyrexian mana symbol of its cost paid with life.
-            Compleated => compleated,
         }
     };
 }
@@ -643,7 +640,6 @@ impl Keyword {
     pub fn printed(self) -> &'static str {
         match self {
             Keyword::HiddenAgenda => "hidden agenda",
-            Keyword::Compleated => "compleated",
             Keyword::FirstStrike => "first strike",
             Keyword::DoubleStrike => "double strike",
             other => other.name(),

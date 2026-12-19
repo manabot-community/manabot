@@ -843,11 +843,6 @@ impl LifePayment {
         }
     }
 
-    /// A Phyrexian symbol paid with life, not a K'rrik-style substitution (CR 107.4f).
-    pub(super) fn pays_phyrexian(self) -> bool {
-        self.pip.life_permission() == 0
-    }
-
     pub(super) fn apply(self, owed: &mut Vec<CostComponent>) {
         let CostComponent::Mana { cost, .. } = &mut owed[0] else {
             unreachable!("life substitution requires an owed mana cost");

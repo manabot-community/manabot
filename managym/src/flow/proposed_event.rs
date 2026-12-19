@@ -5367,20 +5367,9 @@ impl Game {
         // CR 306.5b, 715.3a, 702.32 and 702.63 use the entering face,
         // including a face chosen by an earlier copy replacement.
         if let Some(face) = self.battlefield_entry_face(object, entry) {
-            // CR 702.150a: two fewer for each Phyrexian symbol paid with life.
-            let compleated = if face.keywords.has(crate::state::card::Keyword::Compleated) {
-                entry
-                    .spell
-                    .as_ref()
-                    .and_then(|spell| spell.payment.as_ref())
-                    .map_or(0, |receipt| i32::from(receipt.phyrexian_life()) * 2)
-            } else {
-                0
-            };
             let loyalty = face
                 .loyalty
-                .filter(|&n| n > 0 && face.types.is_planeswalker())
-                .map(|n| (n - compleated).max(0));
+                .filter(|&n| n > 0 && face.types.is_planeswalker());
             let lore = face.is_saga().then_some(1);
             let read_ahead = face.keywords.has(crate::state::card::Keyword::ReadAhead);
             let keyword_counters = face

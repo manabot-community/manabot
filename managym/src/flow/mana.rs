@@ -6467,9 +6467,6 @@ impl Game {
             .ok_or_else(|| AgentError("illegal life payment for mana".into()))?;
         let mut payment = payment.clone();
         choice.apply(&mut payment.owed);
-        if choice.pays_phyrexian() {
-            payment.receipt.pay_phyrexian_life();
-        }
         self.advance_payment(player, payment)
     }
 
