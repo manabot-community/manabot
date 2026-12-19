@@ -583,6 +583,7 @@ pub(crate) enum ProposedEvent {
     /// binding runs the draw, discard and counter when nothing replaced it.
     /// `controller` is the creature's controller, or its last known one.
     Connive {
+        count: i32,
         conniver: ObjectId,
         controller: PlayerId,
     },
@@ -780,11 +781,19 @@ impl serde::Serialize for ProposedEvent {
                 variant.end()
             }
             Self::Connive {
+                count,
                 conniver,
                 controller,
             } => {
-                let mut variant =
-                    serializer.serialize_struct_variant("ProposedEvent", 9, "Connive", 2)?;
+                let mut variant = serializer.serialize_struct_variant(
+                    "ProposedEvent",
+                    9,
+                    "Connive",
+                    if *count == 1 { 2 } else { 3 },
+                )?;
+                if *count != 1 {
+                    variant.serialize_field("count", count)?;
+                }
                 variant.serialize_field("conniver", &RecordedExact(&Some(*conniver)))?;
                 variant.serialize_field("controller", controller)?;
                 variant.end()
@@ -4933,7 +4942,7 @@ impl Game {
             ProposedEvent::Draw { player, .. } => self.draw_replacements(*player).collect(),
             ProposedEvent::Connive {
                 conniver,
-                controller,
+                controller, ..
             } => self
                 .matching_replacements(None, |source, source_controller, effect| {
                     matches!(effect, ReplacementEffect::ConniveInstead {
@@ -8838,6 +8847,7 @@ mod tests {
             .unwrap();
         let source = game.permanent_object(watcher).unwrap();
         let connive = ProposedEvent::Connive {
+            count: 1,
             conniver: target,
             controller,
         };

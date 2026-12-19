@@ -3059,6 +3059,79 @@ pub(crate) fn check_trigger_reference(input: &PolicyInput, definition: CardDefId
 }
 
 #[test]
+fn connive_zero_skips_even_leaders_replacement() {
+    use crate::flow::decision::EffectFrame;
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Leader, Super-Genius"]);
+    let leader = game
+        .scenario_force_battlefield(player, "Leader, Super-Genius", true)
+        .unwrap();
+    let cursor = game.state.events.len();
+    for count in [0, -1] {
+        let mut frame = EffectFrame::new(
+            player,
+            vec![Effect::Connive {
+                what: ObjectSelector::Selected,
+                count: count.into(),
+            }],
+        );
+        frame.selected.push(game.permanent_object(leader).unwrap());
+        game.run_frame(frame);
+        assert!(game.state.suspended_decision.is_none());
+        assert_eq!(game.state.events.len(), cursor);
+        assert!(game
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, player)
+            .is_empty());
+    }
+}
+
+#[test]
+fn connive_cannot_count_a_hidden_nonland_discard() {
+    use crate::flow::decision::EffectFrame;
+    use crate::state::permanent::CounterKind;
+    let player = PlayerId(0);
+    for count in [1, 2] {
+        let mut game = priority_fixture(&["Library of Leng", "Gray Ogre", "Lightning Bolt"]);
+        game.scenario_force_battlefield(player, "Library of Leng", true)
+            .unwrap();
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let bolt = hand_card(&mut game, player, "Lightning Bolt");
+        let mut frame = EffectFrame::new(
+            player,
+            vec![Effect::Connive {
+                what: ObjectSelector::Selected,
+                count: count.into(),
+            }],
+        );
+        frame.selected.push(game.permanent_object(ogre).unwrap());
+        game.run_frame(frame);
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::SelectCard {object,..} if *object == bolt),
+        );
+        if count == 2 {
+            step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+        }
+        step_offer(&mut game, |a| matches!(a, Action::ChooseMode { .. }));
+        if count == 2 {
+            step_offer(&mut game, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert_eq!(
+            game.state.permanents[ogre]
+                .as_ref()
+                .unwrap()
+                .counter_count(CounterKind::PlusOnePlusOne),
+            0
+        );
+    }
+}
+
+#[test]
 fn two_leaders_keep_a_departed_conniver_in_the_input() {
     let player = PlayerId(0);
     let mut game = priority_fixture(&[
@@ -3107,6 +3180,33 @@ fn two_leaders_keep_a_departed_conniver_in_the_input() {
     // The prompt names the past battlefield object, not the new graveyard card.
     assert!(matches!(&subject.data, NodeData::Object(card)
         if card.zone == 0 && (card.power, card.toughness) == (1, 2)));
+
+    let event = &mut game
+        .state
+        .suspended_decision_mut()
+        .as_mut()
+        .unwrap()
+        .frame
+        .batch
+        .as_mut()
+        .unwrap()
+        .events[0]
+        .event;
+    assert!(serde_json::to_value(&*event).unwrap()["Connive"]
+        .get("count")
+        .is_none());
+    let crate::flow::proposed_event::ProposedEvent::Connive { count, .. } = event else {
+        unreachable!()
+    };
+    *count = 3;
+    assert_eq!(
+        serde_json::to_value(&*event).unwrap()["Connive"]["count"],
+        3
+    );
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert!(ask_text(&input).contains(&(TokenKind::Integer as u16, 3)));
+    }
 }
 
 #[test]
@@ -10479,5 +10579,90 @@ fn splice_must_fit_beside_the_announced_kicker() {
             .iter()
             .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == breach));
         assert_eq!(offered, x == 1);
+    }
+}
+
+#[test]
+fn raffine_connive_replays_between_discard_choices() {
+    use crate::agent::{
+        action::ActionSpaceKind,
+        env::{Env, GameSnapshot, RestoreOptions},
+    };
+    use crate::flow::state_edit::GameStateEdit;
+
+    let attackers = ["Raffine, Scheming Seer", "Gray Ogre"];
+    let deck = BTreeMap::from([
+        (attackers[0].to_owned(), 4),
+        (attackers[1].to_owned(), 4),
+        ("Island".to_owned(), 32),
+    ]);
+    for seed in [213, 214, 215] {
+        for payment in [ManaPayment::Auto, ManaPayment::Manual] {
+            let mut setup = GameSetup::from(vec![
+                PlayerConfig::new("attacker", deck.clone()),
+                PlayerConfig::new("defender", deck.clone()),
+            ]);
+            setup.mana_payment = [payment; 2];
+            let mut env = Env::new(seed, false, false);
+            env.reset(setup).unwrap();
+            env.step(0).unwrap();
+            env.step(0).unwrap();
+            env.edit_game_state(
+                attackers
+                    .map(|name| GameStateEdit::MoveToBattlefield {
+                        player: 0,
+                        name: name.into(),
+                        zone: None,
+                        controller: None,
+                        ready: true,
+                        tapped: false,
+                        attached_to: None,
+                    })
+                    .to_vec(),
+            )
+            .unwrap();
+            for _ in 0..32 {
+                let space = env.game.as_ref().unwrap().action_space().unwrap();
+                if space.kind == ActionSpaceKind::Discard {
+                    break;
+                }
+                let choice = space
+                    .actions
+                    .iter()
+                    .position(|a| {
+                        pass_priority(a)
+                            || matches!(
+                                a,
+                                Action::DeclareAttacker {
+                                    attack: Some(_),
+                                    ..
+                                } | Action::ChooseTarget { .. }
+                            )
+                    })
+                    .unwrap_or(0);
+                env.step(choice as i64).unwrap();
+            }
+            assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::Discard));
+            env.step(0).unwrap();
+            assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::Discard));
+            let json = env.snapshot().unwrap().to_replay_json().unwrap();
+            let mut restored = GameSnapshot::from_replay_json(&json)
+                .unwrap()
+                .restore(RestoreOptions::default())
+                .unwrap();
+            for frames in [false, true] {
+                assert_eq!(
+                    env.policy_input(64, frames).unwrap(),
+                    restored.policy_input(64, frames).unwrap()
+                );
+            }
+            env.step(0).unwrap();
+            restored.step(0).unwrap();
+            assert_ne!(env.action_space_kind(), Some(ActionSpaceKind::Discard));
+            assert_eq!(
+                env.state_digest().unwrap(),
+                restored.state_digest().unwrap()
+            );
+        }
     }
 }

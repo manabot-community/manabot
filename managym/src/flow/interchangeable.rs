@@ -1720,7 +1720,9 @@ impl<'a> ReferenceCensus<'a> {
             | FrameCompletion::Selection(frame)
             | FrameCompletion::Pass(frame)
             | FrameCompletion::ResolutionPayment(frame) => self.walk_effect_frame(frame),
-            FrameCompletion::Connive { frame, remaining } => {
+            FrameCompletion::Connive {
+                frame, remaining, ..
+            } => {
                 for &object in remaining {
                     self.mark_object(object);
                 }
