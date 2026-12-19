@@ -29,7 +29,7 @@ Each set's behavior tests mount in one Cargo integration test target under
 | `--test` root | Mounts (`managym/cards/tests/cards/`) |
 |---|---|
 | `fdn`, `fin`, `fra`, `hob`, `sos`, `tdm`, `tla`, `tle`, `vow` | That set's test file (`<set>.rs`) |
-| `a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z` | Tests for sets in the matching alphabetical bucket |
+| `a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z` | Sets in the matching alphabetical bucket; `a_c` also mounts digit-leading sets (`40k`, `5dn`) as `mod _<set>` |
 | `catalog` | `definitions.rs` (including canonical JSON format check) and `scryfall.rs` |
 | `observability` | `observability.rs` (exhaustive effect witness) |
 

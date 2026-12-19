@@ -251,6 +251,61 @@
     "text_box": "At the beginning of combat on your turn, draw a card. Then you may exile an artifact or creature card from your hand. If you do, create a token that's a copy of the exiled card, except it's a 3/3 Golem artifact creature in addition to its other types."
   },
   {
+    "key": "big.sandstorm_salvager",
+    "scryfall_id": "13b0f27c-a359-4702-833a-82fec161eeec",
+    "name": "Sandstorm Salvager",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.golem_3_3", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "token": true,
+                "card_type": "Creature"
+              }
+            },
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "token": true,
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"AddKeywords": ["trample"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, create a 3/3 colorless Golem artifact creature token.\n{2}, {T}: Put a +1/+1 counter on each creature token you control. They gain trample until end of turn."
+  },
+  {
     "key": "big.simulacrum_synthesizer",
     "scryfall_id": "aaa05ad1-5cda-4edd-b6bf-562ae3e5011a",
     "name": "Simulacrum Synthesizer",

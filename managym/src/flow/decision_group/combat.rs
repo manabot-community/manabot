@@ -60,7 +60,9 @@ impl DecisionGroupKind for DeclarationKind {
                 .filter_map(|(creature, is_suppressed)| {
                     let keep = !is_suppressed
                         || (*self == DeclarationKind::Attackers
-                            && game.attacker_must_attack_in_declaration(creature, &order));
+                            && game
+                                .declaration_obligation(creature, Some(&order))
+                                .must_attack());
                     keep.then_some(creature)
                 })
                 .collect()
@@ -75,24 +77,32 @@ impl DecisionGroupKind for DeclarationKind {
                 if game.any_can_exert_as_attacks(active_order.iter().copied()) {
                     return None;
                 }
-                let can_attack: Vec<ObjectRenderId> = game
+                let defenders: Vec<_> = game
                     .declaration_targets(game.active_player())
                     .filter_map(|target| match target {
-                        AttackTarget::Permanent(object) => {
-                            game.object_event_ref(object).map(Into::into)
-                        }
+                        AttackTarget::Permanent(object) => game
+                            .object_event_ref(object)
+                            .map(|event| (target, ObjectRenderId::from(event))),
                         _ => None,
                     })
                     .collect();
                 Some(DecisionSpec::DeclareAttackers {
                     declarable: active_order
                         .iter()
-                        .map(|creature| AttackerItem {
-                            item: game.permanent_render_id(*creature),
-                            label: game.permanent_label(*creature),
-                            can_attack: can_attack.clone(),
-                            must_attack: game
-                                .attacker_must_attack_in_declaration(*creature, &active_order),
+                        .map(|creature| {
+                            let obligation =
+                                game.declaration_obligation(*creature, Some(&active_order));
+                            AttackerItem {
+                                item: game.permanent_render_id(*creature),
+                                label: game.permanent_label(*creature),
+                                can_attack: defenders
+                                    .iter()
+                                    .filter_map(|&(target, id)| {
+                                        obligation.allows_target(target).then_some(id)
+                                    })
+                                    .collect(),
+                                must_attack: obligation.must_attack(),
+                            }
                         })
                         .collect(),
                     committed: game.declared_attackers(),

@@ -168,6 +168,9 @@ pub enum CounterKind {
     Level,
     /// Fading (CR 702.32a).
     Fade,
+    /// CR 122.1: no rules meaning of its own; Archfiend of the Dross counts
+    /// and removes it.
+    Oil,
 }
 
 impl CounterKind {
@@ -247,6 +250,7 @@ impl CounterKind {
             CounterKind::Silver => "silver",
             CounterKind::Level => "level",
             CounterKind::Fade => "fade",
+            CounterKind::Oil => "oil",
         }
     }
 
@@ -285,7 +289,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 73] = [
+    pub const ALL: [CounterKind; 74] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -359,6 +363,7 @@ impl CounterKind {
         CounterKind::Rev,
         CounterKind::Level,
         CounterKind::Fade,
+        CounterKind::Oil,
     ];
 }
 
@@ -518,6 +523,15 @@ pub enum ValueChoice {
     Objects(
         #[serde(serialize_with = "crate::game_object::exact")] Vec<crate::game_object::ObjectId>,
     ),
+}
+
+impl ValueChoice {
+    pub fn player(&self) -> Option<PlayerId> {
+        match self {
+            Self::Opponent(player) | Self::Player(player) => Some(*player),
+            _ => None,
+        }
+    }
 }
 
 /// Whether a number is odd or even (CR 107.1b).

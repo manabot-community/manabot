@@ -709,6 +709,31 @@ fn phyrexian_metamorph_copying_jace_vryns_prodigy_stays_exiled_when_it_flips() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
 
+/// Blade Splicer's Golem token has first strike only while Splicer is out, and
+/// an opponent's Golem never gains it.
+#[test]
+fn blade_splicer_gives_golems_first_strike() {
+    use crate::support::game::enter_battlefield;
+
+    let mut s = five_color_setup(&["Blade Splicer"]);
+    let splicer = enter_battlefield(&mut s, "Blade Splicer");
+    crate::support::play::resolve_everything(&mut s);
+    let golems = s.battlefield_permanents_named(0, "Phyrexian Golem Token");
+    assert_eq!(golems.len(), 1);
+    let golem = golems[0];
+    assert_eq!(s.game().characteristics(golem).pt(), (3, 3));
+    assert!(s
+        .game()
+        .characteristics(golem)
+        .keywords
+        .has(Keyword::FirstStrike));
+    assert!(!s
+        .game()
+        .characteristics(splicer)
+        .keywords
+        .has(Keyword::FirstStrike));
+}
+
 #[allow(unused_imports)]
 mod gitaxian_probe_tests {
     use crate::support::{

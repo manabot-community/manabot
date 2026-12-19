@@ -2704,9 +2704,8 @@ pub enum PlayerSelector {
     /// The owner of the resolving ability's source, as it is or last existed
     /// ("Gandalf's owner", CR 108.3).
     SourceOwner,
-    /// The opponent the source's as-enters choice named ("the chosen
-    /// player", CR 607.2d); it stays with the permanent through control
-    /// changes.
+    /// The enclosing ChooseValue's player, otherwise the source's
+    /// as-enters choice (CR 607.2d).
     ChosenPlayer,
     /// Each player the preceding damage instruction dealt damage to ("a
     /// player is dealt damage this way", CR 120.3), after prevention and
@@ -5262,6 +5261,9 @@ pub enum Effect {
         token: String,
     },
     ChooseValue {
+        #[author(default)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        random: bool,
         kind: crate::card::ValueChoiceKind,
         effects: Vec<Effect>,
     },
@@ -8391,6 +8393,13 @@ impl Effect {
                     Some(AttachHost::Player(player)) => f(player),
                     _ => None,
                 }),
+            Self::ApplyContinuous {
+                modification: Modification::AttackRequirement(defender),
+                ..
+            } => match defender.as_ref() {
+                crate::effect::RequiredDefender::Player(who) => f(who),
+                crate::effect::RequiredDefender::Exact(_) => None,
+            },
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
             | Self::Train

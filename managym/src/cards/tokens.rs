@@ -33,6 +33,7 @@ use crate::state::{
         ActivatedAbilityDefinition, CardDefId, ObjectDefinition, PrintedCharacteristics,
         QualityLeaf,
     },
+    effect::Modification,
     game_object::CopiableValues,
     mana::SpendingContext,
 };
@@ -159,6 +160,42 @@ pub(crate) fn public_activation(
     let mut public = ability.clone();
     public.mana_cost.purpose = SpendingContext::Resolving;
     public
+}
+
+/// Keep resolved identities in public names and graph edges. The program
+/// uses the same selectors as the authored card.
+pub(crate) fn public_modification(value: &Modification) -> Cow<'_, Modification> {
+    use crate::state::{
+        ability::{ObjectSelector, PlayerSelector},
+        card::{DamageSource, ReplacementEffect},
+        effect::{EnchantCreature, RequiredDefender},
+    };
+
+    match value {
+        Modification::AttackRequirement(_) => Cow::Owned(Modification::AttackRequirement(
+            Box::new(RequiredDefender::Player(PlayerSelector::ChosenPlayer)),
+        )),
+        Modification::SetEnchant(_) => Cow::Owned(Modification::SetEnchant(Box::new(
+            EnchantCreature::Selected(ObjectSelector::Moved),
+        ))),
+        Modification::Replacement(effect) => match effect.as_ref() {
+            ReplacementEffect::ModifyDamage {
+                source: DamageSource::Exact(_),
+                recipient,
+                kind,
+                transform,
+            } => Cow::Owned(Modification::Replacement(Box::new(
+                ReplacementEffect::ModifyDamage {
+                    source: DamageSource::Selected,
+                    recipient: recipient.clone(),
+                    kind: *kind,
+                    transform: transform.clone(),
+                },
+            ))),
+            _ => Cow::Borrowed(value),
+        },
+        _ => Cow::Borrowed(value),
+    }
 }
 
 /// Serialize a resolved rules value with the same vocabulary as card programs.

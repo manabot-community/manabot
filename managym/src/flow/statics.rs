@@ -16,6 +16,7 @@ use super::{cast_permission::StaticPlaySource, cost_modification::CostModifierSo
 use crate::{
     flow::{
         combat::AttackTarget,
+        combat_actions::AttackObligation,
         decision::EffectFrame,
         game::{Game, Revisions, TrackedState},
         history_reads::HistoryReads,
@@ -2917,17 +2918,58 @@ impl Game {
         lock
     }
 
-    /// "attacks each combat if able" (CR 508.1d): the declaration offers it
-    /// no choice to stay home.
+    pub(crate) fn required_defender(&self, attacker: PermanentId) -> Option<AttackTarget> {
+        if !self.state.effects.has_attack_requirement() {
+            return None;
+        }
+        self.effects_on(attacker)
+            .find_map(|effect| effect.modification.required_defender())
+    }
+
+    /// Conservative hint for declaration search, before checking defenders.
     pub(crate) fn must_attack(&self, attacker: PermanentId) -> bool {
         self.has_restriction(attacker, Restriction::AttacksEachCombat)
+            || self.required_defender(attacker).is_some()
             || self.attack_requirement_sources(attacker).next().is_some()
+    }
+
+    /// CR 508.1d: satisfy as many requirements as possible without forcing
+    /// payment. A required player also satisfies "attacks each combat".
+    pub(super) fn attack_requirement(&self, attacker: PermanentId) -> AttackObligation {
+        let mut any = self.has_restriction(attacker, Restriction::AttacksEachCombat);
+        let free =
+            |target| self.attack_permitted(attacker, target) && self.attack_tax(target).is_none();
+        if let Some(target) = self.required_defender(attacker) {
+            if self
+                .declaration_targets(self.active_player())
+                .any(|legal| legal == target)
+                && free(target)
+            {
+                return AttackObligation::MustAttackTarget(target);
+            }
+        }
+        for source in self.attack_requirement_sources(attacker) {
+            any = true;
+            // In a duel only the source controller's creatures can attack
+            // a player other than that controller.
+            if source == self.live_permanent(attacker).controller {
+                let opponent = AttackTarget::Player(self.next_player(source));
+                if free(opponent) {
+                    return AttackObligation::MustAttackTarget(opponent);
+                }
+            }
+        }
+        if any && self.declaration_targets(self.active_player()).any(free) {
+            AttackObligation::MustAttack
+        } else {
+            AttackObligation::Free
+        }
     }
 
     /// The controllers whose "each creature attacks each combat if able and
     /// attacks a player other than you if able" effect binds `attacker`
     /// (CR 508.1d). The effect is on the game, so later arrivals are bound.
-    pub(crate) fn attack_requirement_sources(
+    fn attack_requirement_sources(
         &self,
         attacker: PermanentId,
     ) -> impl Iterator<Item = PlayerId> + '_ {

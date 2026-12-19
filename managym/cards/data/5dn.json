@@ -1,5 +1,37 @@
 [
   {
+    "key": "5dn.auriok_salvagers",
+    "scryfall_id": "09c9cd1b-9260-4f98-ac7a-25bb5ae3e06d",
+    "name": "Auriok Salvagers",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 4,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{W}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Artifact",
+                "max_mana_value": 1
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}{W}: Return target artifact card with mana value 1 or less from your graveyard to your hand."
+  },
+  {
     "key": "5dn.eternal_witness",
     "scryfall_id": "c7e10ca7-1e5d-4224-82cf-798a4d436d72",
     "name": "Eternal Witness",
@@ -112,5 +144,42 @@
       }
     ],
     "text_box": "Search your library for an Equipment card, reveal that card, put it into your hand, then shuffle."
+  },
+  {
+    "key": "5dn.trinket_mage",
+    "scryfall_id": "4c5a41ab-1840-4abb-a8bb-f0b1e7d1b450",
+    "name": "Trinket Mage",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Artifact", "max_mana_value": 1},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for an artifact card with mana value 1 or less, reveal that card, put it into your hand, then shuffle."
   }
 ]

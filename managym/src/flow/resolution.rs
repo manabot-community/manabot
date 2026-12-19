@@ -2771,17 +2771,14 @@ impl Game {
         self.enchanted_player(frame.source_ref()?)
     }
 
-    /// The opponent `source`'s as-enters choice named (CR 607.2d), including its last
+    /// The player `source`'s as-enters choice named (CR 607.2d), including its last
     /// battlefield appearance.
     pub(crate) fn source_chosen_player(&self, source: ObjectId) -> Option<PlayerId> {
         let chosen = match self.state.permanent_of(source) {
             Some(id) => &self.live_permanent(id).chosen,
             None => &self.object_lki(source)?.battlefield.chosen,
         };
-        match chosen.as_deref() {
-            Some(ValueChoice::Opponent(player)) => Some(*player),
-            _ => None,
-        }
+        chosen.as_deref().and_then(ValueChoice::player)
     }
 
     /// The player the Aura `aura` enchants, or enchanted as it left the
@@ -3038,7 +3035,11 @@ impl Game {
                 return Some(seats.into_iter().flatten());
             }
             PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
-            PlayerSelector::ChosenPlayer => self.source_chosen_player(frame?.source_ref()?),
+            PlayerSelector::ChosenPlayer => frame?
+                .chosen_value
+                .as_deref()
+                .and_then(ValueChoice::player)
+                .or_else(|| self.source_chosen_player(frame?.source_ref()?)),
             PlayerSelector::ResolvingController => {
                 let frame = frame?;
                 Some(frame.effect_controller())
@@ -3486,6 +3487,16 @@ impl Game {
                     return None;
                 }
                 let mut modification = match (modification, frame.chosen_value.as_deref()) {
+                    (Modification::AttackRequirement(defender), _) => {
+                        use crate::state::{effect::RequiredDefender, game_object::AttackTarget};
+                        let RequiredDefender::Player(selector) = defender.as_ref() else {
+                            return None;
+                        };
+                        let player = self.selected_player(selector, frame)?;
+                        Modification::AttackRequirement(Box::new(RequiredDefender::Exact(
+                            AttackTarget::Player(player),
+                        )))
+                    }
                     (Modification::Replacement(effect), _)
                         if matches!(
                             **effect,
@@ -6635,15 +6646,41 @@ impl Game {
                 }
                 Some(decision)
             }
-            Effect::ChooseValue { kind, effects } => {
-                frame.choose_value_scope(effects.clone());
-                Some(
-                    super::proposed_event::EntryQuestion {
-                        object: None,
-                        kind: kind.clone(),
+            Effect::ChooseValue {
+                kind,
+                random,
+                effects,
+            } => {
+                let decision = super::proposed_event::EntryQuestion {
+                    object: None,
+                    kind: kind.clone(),
+                }
+                .decision(self, frame.controller);
+                if !random {
+                    frame.choose_value_scope(effects.clone());
+                    return Some(decision);
+                }
+                // Sample the entire vocabulary, independent of prompt pagination.
+                let scope = match &decision {
+                    Decision::ChooseEntryValue { scope, .. } | Decision::NameCard { scope, .. } => {
+                        *scope
                     }
-                    .decision(self, frame.controller),
-                )
+                    _ => return None,
+                };
+                let row = match scope.len() {
+                    0 => return None,
+                    1 => scope.start,
+                    _ => self.state.rng_mut().gen_range(scope.start..scope.end),
+                };
+                let value = match decision {
+                    Decision::NameCard { names, .. } => ValueChoice::CardName(
+                        names.get(names.catalog_row(scope, row))?.name.clone(),
+                    ),
+                    _ => self.entry_value(frame.controller, kind, row).ok()?,
+                };
+                frame.choose_value_scope(effects.clone());
+                frame.chosen_value = Some(Box::new(value));
+                None
             }
             Effect::OpponentChoosesRevealed {
                 from,

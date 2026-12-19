@@ -16,6 +16,34 @@
     "text_box": "Destroy target permanent. Its controller creates a 3/3 green Beast creature token."
   },
   {
+    "key": "nph.blade_splicer",
+    "scryfall_id": "b8e56a28-713b-4a13-a601-1128cf117539",
+    "name": "Blade Splicer",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Human", "Artificer"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.phyrexian_golem_3_3", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Golem"}}
+        },
+        "keywords": ["first_strike"]
+      }
+    ],
+    "text_box": "When this creature enters, create a 3/3 colorless Phyrexian Golem artifact creature token.\nGolems you control have first strike."
+  },
+  {
     "key": "nph.chancellor_of_the_annex",
     "scryfall_id": "be1b482a-badb-4b9a-ab63-2e7944826aa0",
     "name": "Chancellor of the Annex",
