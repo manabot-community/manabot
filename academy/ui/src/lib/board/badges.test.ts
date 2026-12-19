@@ -196,6 +196,16 @@ describe('effective battlefield state', () => {
     expect(board(bear).map(badgeReading)).toEqual(["Can't block · Void Winnower"]);
   });
 
+  it('shows the Beast’s two restrictions and merges a matching effect into its badge', () => {
+    const beast = creature({
+      restrictions: [{ kind: 'cant_attack_alone' }, { kind: 'cant_block_alone' }],
+      effects: [{ modification: 'CantBlockAlone', duration: 'EndOfTurn', source: 'Spell', timestamp: 1 }],
+    });
+    expect(board(beast).map(badgeReading)).toEqual([
+      "Can't attack alone", "Can't block alone · Spell, until end of turn",
+    ]);
+  });
+
   it('names a keyword counter as the source of its keyword, on one chip', () => {
     const mai = creature({ counters: { double_strike: 1 }, keywords: ['double_strike'], keyword_grants: { double_strike: { counter: true } },
       keyword_abilities: [{ label: 'Prowess' }] });
