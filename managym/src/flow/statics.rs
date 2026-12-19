@@ -4480,6 +4480,7 @@ mod cache_tests {
         game.state[card].abilities = vec![Ability::Triggered {
             condition: TriggerCondition::InGraveyard {
                 condition: Box::new(TriggerCondition::Draws {
+                    except_first_in_draw_step: false,
                     who: Actor::You,
                     nth: None,
                     player_condition: None,

@@ -1357,12 +1357,21 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   the cast event and accepts a matching player or permanent. Danitha, Sword
   of Hope uses `AnyOf` for its Equipment and creature-targeting conditions.
   One cast can satisfy both alternatives and still count as one occurrence.
-  The same actor and count vocabulary applies to draws (`Draws { who, nth }`), steps
+  The same actor and count vocabulary applies to draws
+  (`Draws { who, nth, except_first_in_draw_step }`), steps
   (`BeginningOf { step, whose }`), keyword actions such as searching, scrying,
   investigating or bending (`Performs { who, any_of }`), cards reaching a graveyard
   (`PutIntoGraveyard { whose, predicate }`) and putting counters
-  (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
-  instead. `{"Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"card_type": "Creature"}}}`
+  (`PutsCounters { who, kind, on }`).
+
+  [Orcish Bowmasters](../managym/cards/data/ltr.json) uses
+  `{"when": "Draws", "who": "Opponent", "except_first_in_draw_step": true}`.
+  Like `DrawInstead`, this skips only the active player's first actual draw
+  in their draw step. An upkeep draw still triggers Bowmasters. If exile
+  replaces the turn-based draw, the next draw that step is the first. If two
+  draws replace it, only the second triggers Bowmasters (CR 504.1, 614.6).
+
+  Object events name a `TriggerSubject`. `{"Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"card_type": "Creature"}}}`
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as `ObjectClause`, static and entry scopes, and
   damage, graveyard and connive replacements.

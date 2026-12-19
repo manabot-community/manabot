@@ -2073,15 +2073,20 @@ impl TrackedState {
         self.state.turn.history[player.0].speed_trigger_fired = true;
     }
 
-    /// Record a completed draw and return its ordinal for draw triggers.
-    pub(super) fn record_draw(&mut self, player: PlayerId) -> u32 {
+    /// Capture the draw-step exception before marking the active player as having drawn.
+    pub(super) fn record_draw(&mut self, player: PlayerId) -> GameEvent {
+        let first_in_draw_step = self.state.turn.first_draw_in_draw_step(player);
         self.note_turn_or_stack_write();
         if player == self.state.turn.active_player {
             self.state.turn.active_drew_this_step = true;
         }
         let history = self.record_player(player, PlayerHistoryFact::CardsDrawn);
         history.cards_drawn += 1;
-        history.cards_drawn
+        GameEvent::CardDrawn {
+            player,
+            nth_this_turn: history.cards_drawn,
+            first_in_draw_step,
+        }
     }
 
     /// Record a battlefield entry for "entered under your control this turn".
