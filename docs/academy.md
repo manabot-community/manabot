@@ -785,7 +785,7 @@ sick, active restrictions, statuses, and designations (`Can't be blocked`,
 `Can't be blocked except by N or more creatures` — shortened to `N+ blockers` on
 narrow cards — `Can't block`, `Can't attack or block`, `Doesn't untap`,
 `Must attack`, `Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`,
-`Powered up` / `Powered up ×N`, `Struck first`, or
+`Monstrous`, `Powered up` / `Powered up ×N`, `Struck first`, or
 `No abilities` / `Lost base abilities`), counters (`+1/+1`, `Charge ×2`), and
 the effective battlefield abilities it has now (evergreen keywords, `Prowess`,
 `Ward`, active `Firebending N`, and — on a permanent that has lost its base
@@ -865,7 +865,7 @@ explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
 effects with their provenance — deduplicating static and continuous `MinBlockers`
 rules with the same threshold — permanent status and designations such as
-`Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, changes to
+`Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`, and `Monstrous`, changes to
 effective colours, power-up activations, ability loss, and permanent history
 such as `has dealt damage`, `has dealt damage this turn`, `tapped this turn`,
 and counters put on it this turn by its controller or an opponent). For example,
