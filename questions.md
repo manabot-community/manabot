@@ -21,3 +21,5 @@
 10. Use the atomic extension installer with maturin's debug profile for local verification. The normal build helper forces release, excluded by the implement step.
 
 11. Policy projects directly from Game. Share Game::graveyard_ranks with Observation instead of materializing CardData in the policy path. Academy lists ranked cards top first.
+
+12. Private stub attributes are skipped. TypedDict keys remain contract fields even when prefixed with an underscore.

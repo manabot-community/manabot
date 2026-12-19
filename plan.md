@@ -147,7 +147,7 @@ Checked against `main` at `e8c8f24f1`; no code on the branch yet. Applied above:
 
 Pass 5 done in 0f118220b; the graveyard-depth target is met (concept review pass 2).
 
-1. `tests/test_public_api_contract.py` passes without publishing a private name. Today `uv run --no-sync python scripts/public_api.py check` exits 1 with three additions, one of them `managym.GameSetup._closed_graveyard_order`. In `scripts/public_api.py` `stub_class`, skip annotated attributes whose name starts with `_`, as the `FunctionDef` branch already does for methods (no private name is in `tests/public_api.json` today, so nothing recorded moves); add a case to the script's test; then run `uv run python scripts/public_api.py record`. Check: `git diff tests/public_api.json` adds only `managym.Card.graveyard_rank` and `managym.StackObject.buyback`, and `uv run python -m pytest tests/test_public_api_contract.py -q` passes. No native build needed.
+Contract review done in 3a03c9bff. Only Card.graveyard_rank and StackObject.buyback were added. All 23 contract tests, API check and focused Ruff passed.
 
 ## Deferred findings
 
