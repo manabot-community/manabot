@@ -1872,3 +1872,270 @@ mod flame_slash {
             .any(|t| matches!(t, Target::Player(_))));
     }
 }
+
+mod emrakul_the_aeons_torn {
+    use super::*;
+    use crate::support::{
+        game::{pin_top, plant_in_graveyard, until_end_of_turn},
+        inspect::{card_of, offered_targets, top_spell},
+        play::{attack_with, enter_until_target, move_and_settle, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{effect::Modification, mana::Color, permanent::ValueChoice},
+    };
+
+    const EMRAKUL: &str = "Emrakul, the Aeons Torn";
+
+    #[test]
+    fn cast_trigger_survives_reprieve_and_counterspell_cannot_counter_the_spell() {
+        for response in ["Reprieve", "Counterspell"] {
+            let mut s = five_color_setup(&[EMRAKUL, response]);
+            let card = cast(&mut s, EMRAKUL);
+            spend_colorless(&mut s);
+            assert_eq!(s.game().state.stack_objects.len(), 2);
+            let spell = now(&s, card);
+            cast(&mut s, response);
+            assert!(s.choose_target(Target::StackSpell(spell)));
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            assert!(s.game().state.turn.extra_turns.is_empty());
+            resolve_top(&mut s);
+            assert_eq!(s.game().state.turn.extra_turns.len(), 1);
+            assert_eq!(s.game().state.turn.extra_turns[0].player, PlayerId(0));
+            assert_eq!(
+                zone_of(&s, card),
+                Some(if response == "Reprieve" {
+                    ZoneType::Hand
+                } else {
+                    ZoneType::Stack
+                })
+            );
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(0, EMRAKUL).len(),
+                usize::from(response == "Counterspell")
+            );
+        }
+        let mut s = five_color_setup(&[EMRAKUL]);
+        enter_and_settle(&mut s, EMRAKUL);
+        assert!(s.game().state.turn.extra_turns.is_empty());
+    }
+
+    #[test]
+    fn annihilator_precedes_blocks_and_allows_a_surviving_colored_flyer_to_block() {
+        for count in [3, 6] {
+            let mut s = five_color_setup(&[EMRAKUL, "Serra Angel", "Gray Ogre"]);
+            let attacker = s.force_permanent_on_battlefield(0, EMRAKUL);
+            assert!(keywords(&s, attacker).has(Keyword::Flying));
+            clear_summoning_sickness(&mut s, attacker);
+            let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+            let mut victims = vec![];
+            for name in [
+                "Gray Ogre",
+                "Plains",
+                "Island",
+                "Swamp",
+                "Mountain",
+                "Forest",
+            ]
+            .into_iter()
+            .take(count)
+            {
+                let id = s.force_permanent_on_battlefield(1, name);
+                victims.push(card_of(&s, id));
+            }
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, attacker);
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            assert_eq!(s.current_step(), StepKind::DeclareAttackers);
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            for &victim in &victims {
+                select_card(&mut s, victim);
+            }
+            settle(&mut s);
+            assert!(victims
+                .iter()
+                .all(|&id| zone_of(&s, id) == Some(ZoneType::Graveyard)));
+            if count < 6 {
+                assert!(s.game().state.permanents[angel].is_none());
+            } else {
+                pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+                choose(
+                    &mut s,
+                    |a| matches!(a,Action::DeclareBlocker{blocker,attacker:Some(id),..} if *blocker==angel && *id==attacker),
+                );
+                s.advance_to_active_step(0, StepKind::CombatDamage);
+                assert_eq!(permanent(&s, attacker).damage, 4);
+            }
+        }
+    }
+
+    #[test]
+    fn colored_aura_and_its_cast_trigger_both_exclude_emrakul() {
+        let mut s = five_color_setup(&[EMRAKUL, "Supernatural Rescue", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, EMRAKUL);
+        s.force_permanent_on_battlefield(0, EMRAKUL);
+        let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Supernatural Rescue");
+        assert_eq!(offered_targets(&s), [Target::Permanent(ally)]);
+        assert!(s.choose_target(Target::Permanent(ally)));
+        spend_colorless(&mut s);
+        assert_eq!(offered_targets(&s), [Target::Permanent(enemy)]);
+
+        let mut s =
+            five_color_setup(&[EMRAKUL, "Supernatural Rescue", "Show and Tell", "Gray Ogre"]);
+        let titan = s.force_permanent_on_battlefield(0, EMRAKUL);
+        let aura = force_new_card_in_hand(&mut s, 0, "Supernatural Rescue");
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        cast(&mut s, "Show and Tell");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, aura);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, aura), Some(ZoneType::Battlefield));
+        assert_eq!(s.game().characteristics(titan).pt(), (16, 17));
+    }
+
+    #[test]
+    fn painted_leveler_can_target_only_after_becoming_a_permanent() {
+        let mut s = five_color_setup(&[
+            EMRAKUL,
+            "Cityscape Leveler",
+            "Painter's Servant",
+            "Gray Ogre",
+        ]);
+        let titan = s.force_permanent_on_battlefield(1, EMRAKUL);
+        let painter = s.force_permanent_on_battlefield(0, "Painter's Servant");
+        s.game_mut().state.permanents[painter]
+            .as_mut()
+            .unwrap()
+            .chosen = Some(ValueChoice::Color(Color::Blue).into());
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Cityscape Leveler");
+        spend_colorless(&mut s);
+        let offers = offered_targets(&s);
+        assert_eq!(offers.len(), 2);
+        for id in [ogre, painter] {
+            assert!(offers.contains(&Target::Permanent(id)));
+        }
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let leveler = permanent_named(&s, "Cityscape Leveler");
+        clear_summoning_sickness(&mut s, leveler);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, leveler);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(offered_targets(&s).contains(&Target::Permanent(titan)));
+        assert!(s.choose_target(Target::Permanent(titan)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[titan].is_none());
+    }
+
+    #[test]
+    fn colored_permanent_abilities_can_damage_and_exile() {
+        let mut s = five_color_setup(&[EMRAKUL, "Goblin Sharpshooter", "Solitude"]);
+        let titan = s.force_permanent_on_battlefield(1, EMRAKUL);
+        let card = card_of(&s, titan);
+        let goblin = s.force_permanent_on_battlefield(0, "Goblin Sharpshooter");
+        clear_summoning_sickness(&mut s, goblin);
+        activate(&mut s, goblin, 0);
+        assert!(s.choose_target(Target::Permanent(titan)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, titan).damage, 1);
+        enter_until_target(&mut s, "Solitude");
+        assert!(s.choose_target(Target::Permanent(titan)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        s.assert_life(1, 35);
+    }
+
+    #[test]
+    fn bolt_and_its_red_copy_cannot_target_but_colorless_damage_gets_through() {
+        for colorless in [false, true] {
+            let mut s = five_color_setup(&[EMRAKUL, "Lightning Bolt", "Fork", "Gray Ogre"]);
+            let titan = s.force_permanent_on_battlefield(1, EMRAKUL);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+            if colorless {
+                s.game_mut().state[bolt].color_override = Some(Default::default());
+            }
+            cast_card(&mut s, bolt);
+            assert_eq!(
+                offered_targets(&s).contains(&Target::Permanent(titan)),
+                colorless
+            );
+            assert!(s.choose_target(Target::Permanent(if colorless { titan } else { ogre })));
+            let spell = top_spell(&s).object;
+            cast(&mut s, "Fork");
+            assert!(s.choose_target(Target::StackSpell(spell)));
+            resolve_top(&mut s);
+            assert!(!offered_targets(&s).contains(&Target::Permanent(titan)));
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            settle(&mut s);
+            assert_eq!(permanent(&s, titan).damage, if colorless { 3 } else { 0 });
+        }
+    }
+
+    #[test]
+    fn pyroclasm_and_its_copy_only_damage_the_other_creature() {
+        let mut s = five_color_setup(&[EMRAKUL, "Pyroclasm", "Fork", "Serra Angel"]);
+        let titan = s.force_permanent_on_battlefield(1, EMRAKUL);
+        let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+        cast(&mut s, "Pyroclasm");
+        spend_colorless(&mut s);
+        let spell = top_spell(&s).object;
+        cast(&mut s, "Fork");
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[angel].is_none());
+        assert_eq!(permanent(&s, titan).damage, 0);
+    }
+
+    #[test]
+    fn milled_or_stolen_shuffles_only_the_owners_graveyard() {
+        for stolen in [false, true] {
+            let mut s = five_color_setup(&[EMRAKUL, "Gray Ogre", "Crow of Dark Tidings"]);
+            let owner = usize::from(stolen);
+            let other = plant_in_graveyard(&mut s, 1 - owner, "Gray Ogre");
+            let ogre = plant_in_graveyard(&mut s, owner, "Gray Ogre");
+            let card = if stolen {
+                let titan = s.force_permanent_on_battlefield(1, EMRAKUL);
+                until_end_of_turn(&mut s, titan, Modification::Control);
+                assert_eq!(s.battlefield_permanents_named(0, EMRAKUL), [titan]);
+                let card = card_of(&s, titan);
+                move_and_settle(&mut s, card, ZoneType::Graveyard);
+                card
+            } else {
+                let cards = pin_top(&mut s, &[EMRAKUL, "Plains"]);
+                enter_and_settle(&mut s, "Crow of Dark Tidings");
+                assert_eq!(zone_of(&s, cards[1]), Some(ZoneType::Library));
+                cards[0]
+            };
+            assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
+            for id in [ogre, card] {
+                assert_eq!(zone_of(&s, id), Some(ZoneType::Library));
+            }
+        }
+    }
+
+    #[test]
+    fn arrival_from_stack_resolves_above_the_extra_turn_trigger() {
+        let mut s = five_color_setup(&[EMRAKUL, "Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let card = cast(&mut s, EMRAKUL);
+        spend_colorless(&mut s);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        crate::support::play::stack_departures(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        resolve_top(&mut s);
+        for id in [card, ogre] {
+            assert_eq!(zone_of(&s, id), Some(ZoneType::Library));
+        }
+        assert!(s.game().state.turn.extra_turns.is_empty());
+        settle(&mut s);
+        assert_eq!(s.game().state.turn.extra_turns.len(), 1);
+    }
+}

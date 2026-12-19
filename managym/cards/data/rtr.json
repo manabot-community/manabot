@@ -524,5 +524,34 @@
       }
     ],
     "text_box": "Destroy target artifact or enchantment, then populate. (Create a token that's a copy of a creature token you control.)"
+  },
+  {
+    "key": "rtr.worldspine_wurm",
+    "scryfall_id": "543d55cb-3a6b-4620-af25-10ae74ed32c4",
+    "name": "Worldspine Wurm",
+    "mana_cost": "{8}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Wurm"],
+    "power": 15,
+    "toughness": 15,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.wurm_5_5_g_trample", "count": 3}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {"when": "PutIntoGraveyard", "predicate": {"source_relation": "This"}}
+          },
+          "program": [{"effect": "ShuffleIntoLibrary", "player": "SourceOwner", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhen this creature dies, create three 5/5 green Wurm creature tokens with trample.\nWhen Worldspine Wurm is put into a graveyard from anywhere, shuffle it into its owner's library."
   }
 ]

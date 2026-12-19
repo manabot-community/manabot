@@ -868,3 +868,184 @@ mod deathrite_shaman {
         s.assert_life(1, 20);
     }
 }
+
+mod worldspine_wurm {
+    use super::*;
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_top, plant_in_graveyard, until_end_of_turn},
+        inspect::{card_of, keywords, library, zone_of},
+        play::{
+            activate, cast, move_and_settle, pass_until, resolve_top, select_card, spend_colorless,
+            stack_departures,
+        },
+    };
+    use managym::state::{card::Keyword, effect::Modification, mana::Color, zone::ZoneType};
+
+    const WURM: &str = "Worldspine Wurm";
+    const EMRAKUL: &str = "Emrakul, the Aeons Torn";
+
+    #[test]
+    fn death_can_resolve_in_either_order_and_leaves_other_copies_alone() {
+        let mut first_results = vec![];
+        for first in [0, 1] {
+            let mut s = five_color_setup(&[WURM, "Gray Ogre"]);
+            let wurm = s.force_permanent_on_battlefield(0, WURM);
+            let other = plant_in_graveyard(&mut s, 0, WURM);
+            let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            assert_eq!(s.game().characteristics(wurm).pt(), (15, 15));
+            assert!(keywords(&s, wurm).has(Keyword::Trample));
+            let card = card_of(&s, wurm);
+            move_card(&mut s, card, ZoneType::Graveyard);
+            stack_departures(&mut s);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+            s.step_action(first);
+            pass_until(&mut s, ActionSpaceKind::Priority);
+            assert_eq!(s.game().state.stack_objects.len(), 2);
+            resolve_top(&mut s);
+            let shuffled = zone_of(&s, card) == Some(ZoneType::Library);
+            first_results.push(shuffled);
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Wurm Token").len(),
+                if shuffled { 0 } else { 3 }
+            );
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+            for left in [other, ogre] {
+                assert_eq!(zone_of(&s, left), Some(ZoneType::Graveyard));
+            }
+            let tokens = s.battlefield_permanents_named(0, "Wurm Token");
+            assert_eq!(tokens.len(), 3);
+            for token in tokens {
+                let face = s.game().characteristics(token);
+                assert_eq!(face.pt(), (5, 5));
+                assert_eq!(face.colors, [Color::Green].into());
+                assert!(face.keywords.has(Keyword::Trample));
+            }
+        }
+        assert_ne!(first_results[0], first_results[1]);
+    }
+
+    #[test]
+    fn two_milled_copies_each_trigger_once_in_an_empty_graveyard() {
+        let mut s = five_color_setup(&[WURM, "Crow of Dark Tidings"]);
+        let copies = pin_top(&mut s, &[WURM, WURM]);
+        cast(&mut s, "Crow of Dark Tidings");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        pass_until(&mut s, ActionSpaceKind::OrderTriggers);
+        s.step_action(0);
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        resolve_top(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+        settle(&mut s);
+        for copy in copies {
+            assert_eq!(zone_of(&s, copy), Some(ZoneType::Library));
+        }
+        assert!(s.battlefield_permanents_named(0, "Wurm Token").is_empty());
+    }
+
+    #[test]
+    fn countered_spell_shuffles_without_dying() {
+        let mut s = five_color_setup(&[WURM, "Counterspell"]);
+        s.set_player_mana_pool(0, "8GGG");
+        let card = cast(&mut s, WURM);
+        let spell = top_spell(&s).object;
+        s.set_player_mana_pool(0, "UU");
+        cast(&mut s, "Counterspell");
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+        assert!(s.battlefield_permanents_named(0, "Wurm Token").is_empty());
+    }
+
+    #[test]
+    fn discard_shuffles_only_wurm_but_emrakul_the_aeons_torn_includes_the_resolving_spell() {
+        for name in [WURM, EMRAKUL] {
+            let mut s = five_color_setup(&[name, "Romantic Rendezvous"]);
+            let card = force_new_card_in_hand(&mut s, 0, name);
+            let spell = cast(&mut s, "Romantic Rendezvous");
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            select_card(&mut s, card);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+            assert_eq!(
+                zone_of(&s, spell),
+                Some(if name == WURM {
+                    ZoneType::Graveyard
+                } else {
+                    ZoneType::Library
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn rest_in_peace_prevents_both_arrival_and_death() {
+        for name in [WURM, EMRAKUL] {
+            let mut s = five_color_setup(&[name, "Rest in Peace"]);
+            s.force_permanent_on_battlefield(0, "Rest in Peace");
+            let creature = s.force_permanent_on_battlefield(0, name);
+            let card = card_of(&s, creature);
+            let before = library(&s, 0);
+            move_and_settle(&mut s, card, ZoneType::Graveyard);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            assert_eq!(library(&s, 0), before);
+            assert!(s.battlefield_permanents_named(0, "Wurm Token").is_empty());
+        }
+    }
+
+    /// CR 701.24c: the specified object has left the graveyard, but its owner still shuffles.
+    #[test]
+    fn exile_in_response_still_shuffles_and_emrakul_the_aeons_torn_takes_the_rest() {
+        for name in [WURM, EMRAKUL] {
+            let mut s = five_color_setup(&[name, "Scavenging Ooze", "Gray Ogre"]);
+            let ooze = s.force_permanent_on_battlefield(1, "Scavenging Ooze");
+            let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            let card = force_new_card_in_hand(&mut s, 0, name);
+            let arrival = move_card(&mut s, card, ZoneType::Graveyard);
+            stack_departures(&mut s);
+            assert_eq!(s.game().state.stack_objects.len(), 1);
+            activate(&mut s, ooze, 0);
+            assert!(s.choose_target(Target::GraveyardCard(arrival)));
+            resolve_top(&mut s);
+            let before = library(&s, 0);
+            settle(&mut s);
+            assert_ne!(library(&s, 0), before);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            assert_eq!(
+                zone_of(&s, ogre),
+                Some(if name == WURM {
+                    ZoneType::Graveyard
+                } else {
+                    ZoneType::Library
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn stolen_wurm_gives_tokens_to_the_thief_after_its_owner_shuffles() {
+        let mut s = five_color_setup(&[WURM]);
+        let wurm = s.force_permanent_on_battlefield(1, WURM);
+        until_end_of_turn(&mut s, wurm, Modification::Control);
+        let card = card_of(&s, wurm);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        stack_departures(&mut s);
+        let controllers: Vec<_> = s
+            .game()
+            .state
+            .stack_objects
+            .iter()
+            .map(|entry| entry.controller())
+            .collect();
+        assert_eq!(controllers, [PlayerId(0), PlayerId(1)]);
+        resolve_top(&mut s);
+        assert!(library(&s, 1).contains(&crate::support::inspect::now(&s, card)));
+        assert!(s.battlefield_permanents_named(0, "Wurm Token").is_empty());
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Wurm Token").len(), 3);
+    }
+}

@@ -2410,8 +2410,8 @@ currently a spell (the live spell on the stack or that exact object's spell
 last known information — never a permanent, permanent LKI, or bare card face):
 
 ```jsonc
-// Emrakul, the Aeons Torn: uncounterable, protection from colored spells.
-"statics": ["CantBeCountered", {"Protection": "ColoredSpells"}]
+// Emrakul, the Aeons Torn: protection from colored spells.
+{"Protection": "ColoredSpells"}
 ```
 
 - **Stopped:** targeting and damage from colored spells, colored spell copies,
