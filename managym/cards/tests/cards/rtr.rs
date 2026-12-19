@@ -886,8 +886,7 @@ mod worldspine_wurm {
 
     #[test]
     fn death_can_resolve_in_either_order_and_leaves_other_copies_alone() {
-        let mut first_results = vec![];
-        for first in [0, 1] {
+        let [left, right] = [0, 1].map(|first| {
             let mut s = five_color_setup(&[WURM, "Gray Ogre"]);
             let wurm = s.force_permanent_on_battlefield(0, WURM);
             let other = plant_in_graveyard(&mut s, 0, WURM);
@@ -903,7 +902,6 @@ mod worldspine_wurm {
             assert_eq!(s.game().state.stack_objects.len(), 2);
             resolve_top(&mut s);
             let shuffled = zone_of(&s, card) == Some(ZoneType::Library);
-            first_results.push(shuffled);
             assert_eq!(
                 s.battlefield_permanents_named(0, "Wurm Token").len(),
                 if shuffled { 0 } else { 3 }
@@ -921,8 +919,9 @@ mod worldspine_wurm {
                 assert_eq!(face.colors, [Color::Green].into());
                 assert!(face.keywords.has(Keyword::Trample));
             }
-        }
-        assert_ne!(first_results[0], first_results[1]);
+            shuffled
+        });
+        assert_ne!(left, right);
     }
 
     #[test]
@@ -962,7 +961,7 @@ mod worldspine_wurm {
 
     #[test]
     fn discard_shuffles_only_wurm_but_emrakul_the_aeons_torn_includes_the_resolving_spell() {
-        for name in [WURM, EMRAKUL] {
+        for (name, expected) in [(WURM, ZoneType::Graveyard), (EMRAKUL, ZoneType::Library)] {
             let mut s = five_color_setup(&[name, "Romantic Rendezvous"]);
             let card = force_new_card_in_hand(&mut s, 0, name);
             let spell = cast(&mut s, "Romantic Rendezvous");
@@ -971,14 +970,7 @@ mod worldspine_wurm {
             select_card(&mut s, card);
             settle(&mut s);
             assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
-            assert_eq!(
-                zone_of(&s, spell),
-                Some(if name == WURM {
-                    ZoneType::Graveyard
-                } else {
-                    ZoneType::Library
-                })
-            );
+            assert_eq!(zone_of(&s, spell), Some(expected));
         }
     }
 
@@ -1000,7 +992,7 @@ mod worldspine_wurm {
     /// CR 701.24c: the specified object has left the graveyard, but its owner still shuffles.
     #[test]
     fn exile_in_response_still_shuffles_and_emrakul_the_aeons_torn_takes_the_rest() {
-        for name in [WURM, EMRAKUL] {
+        for (name, expected) in [(WURM, ZoneType::Graveyard), (EMRAKUL, ZoneType::Library)] {
             let mut s = five_color_setup(&[name, "Scavenging Ooze", "Gray Ogre"]);
             let ooze = s.force_permanent_on_battlefield(1, "Scavenging Ooze");
             let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
@@ -1015,14 +1007,7 @@ mod worldspine_wurm {
             settle(&mut s);
             assert_ne!(library(&s, 0), before);
             assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
-            assert_eq!(
-                zone_of(&s, ogre),
-                Some(if name == WURM {
-                    ZoneType::Graveyard
-                } else {
-                    ZoneType::Library
-                })
-            );
+            assert_eq!(zone_of(&s, ogre), Some(expected));
         }
     }
 

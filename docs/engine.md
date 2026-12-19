@@ -2311,59 +2311,26 @@ Use `Paid` for an exile cost and `Moved` or `Remembered` for an earlier
 instruction (CR 400.7j). Reading a property of `This`, such as power, can
 still use last known information after departure (CR 608.2h).
 
-For a card that triggers on its own arrival in a graveyard from anywhere
-(CR 603.6c, 113.6k), wrap `PutIntoGraveyard` in `InGraveyard` and match the
-arriving appearance with `{"source_relation": "This"}` (omitting `"whose"` for
-the default `AnyPlayer`):
+A card that triggers on its own arrival from anywhere checks its new
+graveyard appearance (CR 603.6c, 113.6k). Both cards below use this condition:
 
 ```jsonc
-// Worldspine Wurm: shuffles only this arriving card into its owner's library.
 {
-  "Triggered": {
-    "condition": {
-      "when": "InGraveyard",
-      "condition": {
-        "when": "PutIntoGraveyard",
-        "predicate": {"source_relation": "This"}
-      }
-    },
-    "program": [
-      {"effect": "ShuffleIntoLibrary", "player": "SourceOwner", "what": "This"}
-    ]
-  }
-}
-
-// Emrakul, the Aeons Torn: shuffles its owner's entire graveyard into their library.
-{
-  "Triggered": {
-    "condition": {
-      "when": "InGraveyard",
-      "condition": {
-        "when": "PutIntoGraveyard",
-        "predicate": {"source_relation": "This"}
-      }
-    },
-    "program": [
-      {
-        "effect": "ShuffleIntoLibrary",
-        "player": "SourceOwner",
-        "what": {"select": "ZoneOf", "player": "SourceOwner", "zone": "Graveyard"}
-      }
-    ]
-  }
+  "when": "InGraveyard",
+  "condition": {"when": "PutIntoGraveyard", "predicate": {"source_relation": "This"}}
 }
 ```
 
-Both triggers fire when the card enters its owner's graveyard from the
-battlefield, hand, library, or stack, use the stack so players can respond, and
-do not trigger when a replacement effect exiles the card instead. Worldspine
-Wurm shuffles only the arriving incarnation — pre-existing graveyard cards
-(including another copy of Worldspine Wurm) stay put — and if it is exiled in
-response, it stays in exile while its owner's library still shuffles
-(CR 701.24c). Emrakul uses `ZoneOf` with `SourceOwner` so owner attribution
-holds even after a steal or trigger copy, and exiling Emrakul in response still
-shuffles the rest of its owner's graveyard into their library.
-[Emrakul, the Aeons Torn](../managym/cards/data/roe.json) · [Worldspine Wurm](../managym/cards/data/rtr.json)
+Exile replacing the move prevents the trigger. Exile in response leaves the
+trigger on the stack. Both programs use `ShuffleIntoLibrary` with
+`"player": "SourceOwner"`. The `what` selector determines what moves:
+
+- [Worldspine Wurm](../managym/cards/data/rtr.json) uses `"This"`. Other
+  copies stay put. If the arriving Wurm has left, its owner still shuffles
+  (CR 701.24c).
+- [Emrakul](../managym/cards/data/roe.json) uses
+  `{"select": "ZoneOf", "player": "SourceOwner", "zone": "Graveyard"}`.
+  Its owner shuffles in everything still in their graveyard at resolution.
 
 ### Targets
 
@@ -2401,27 +2368,14 @@ from targeting (CR 702.16b) at announcement, on retargeting, and when
 rechecking targets on resolution (CR 608.2b). Ward triggers when an opponent's
 spell or ability targets the permanent (CR 702.21). An Aura entering without being cast can attach
 to a hexproof or shrouded permanent. Protection still restricts what can
-enchant it (CR 303.4, 702.16c), matching the entering Aura as a permanent
-rather than a spell.
+enchant it (CR 303.4, 702.16c), using the entering Aura’s permanent characteristics.
 
-`{"Protection": "ColoredSpells"}` (`SourceQuality::ColoredSpells`, CR 702.16a–b,
-105.2, 112.1) matches only a source that has one or more colors **and** is
-currently a spell (the live spell on the stack or that exact object's spell
-last known information — never a permanent, permanent LKI, or bare card face):
-
-```jsonc
-// Emrakul, the Aeons Torn: protection from colored spells.
-{"Protection": "ColoredSpells"}
-```
-
-- **Stopped:** targeting and damage from colored spells, colored spell copies,
-  cast colored Aura spells, and abilities whose source is currently a colored
-  spell (for example, a colored spell's cast trigger).
-- **Allowed:** colorless spells, colored blockers and combat damage, activated
-  or triggered abilities of colored permanents (for example, Solitude's enters
-  trigger), and a colored Aura put directly onto the battlefield without being
-  cast (CR 303.4f), which attaches and stays attached across state-based
-  actions.
+`{"Protection": "ColoredSpells"}` prevents targeting and damage from spells
+with one or more colors, including copies and abilities whose source is such
+a spell (CR 702.16a–b, 105.2, 112.1). Use the live spell or that exact
+object’s last known spell characteristics. Colored permanents can still
+block, deal damage and target through their abilities. A colored Aura spell
+cannot target Emrakul, but the same Aura entering directly can enchant it.
 
 Observations expose `"colored spells"` in `protection_from`, ability
 descriptions render `"Protection from colored spells"`, and Academy permanent
