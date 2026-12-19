@@ -3101,7 +3101,7 @@ fn life_and_counter_triggers_read_no_x() {
     assert!(reading_x.is_empty(), "{reading_x:?}");
 }
 
-const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
+const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
     (3, &["Massacre Girl", "Ruinous Waterbending"]),
     (
         4,
@@ -3131,6 +3131,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Fire Navy Trebuchet",
             "Fleeting Spirit",
             "Flickerwisp",
+            "Getaway Glamer",
             "Ghost of Illyria",
             "Goryo's Vengeance",
             "Gray and Adira, Forever Joined",
@@ -3282,6 +3283,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
         ],
     ),
     (9, &["Pyre Rhymer"]),
+    (11, &["High Tide"]),
 ];
 
 /// Frozen v11 policy inputs number a waiting delayed trigger's event. Every

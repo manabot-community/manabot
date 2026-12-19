@@ -127,5 +127,29 @@
       }
     ],
     "text_box": "Sacrifice a creature, Return this enchantment to its owner's hand: Return target creature card from your graveyard to the battlefield. Activate only as a sorcery."
+  },
+  {
+    "key": "exo.survival_of_the_fittest",
+    "scryfall_id": "c060c178-3c0e-493f-b6f0-ead5b1d6f191",
+    "name": "Survival of the Fittest",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "DiscardMatching", "card_type": "Creature"}],
+        "mana_cost": "{G}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"card_type": "Creature"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{G}, Discard a creature card: Search your library for a creature card, reveal that card, put it into your hand, then shuffle."
   }
 ]

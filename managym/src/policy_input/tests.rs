@@ -10524,6 +10524,69 @@ fn detectives_phoenix_projects_bestow_price_and_evidence_progress() {
     }
 }
 
+/// CR 101.4: Exhume's second chooser sees the first chooser's public
+/// graveyard pick as a `Chosen` edge, whichever card it was, in both frames.
+#[test]
+fn exhume_projects_the_first_choosers_graveyard_pick_to_the_next_chooser() {
+    let [ap, nap] = [PlayerId(0), PlayerId(1)];
+    for pick in 0..2 {
+        let mut game =
+            priority_fixture(&["Exhume", "Savannah Lions", "Llanowar Elves", "Siege Rhino"]);
+        let exhume = hand_card(&mut game, ap, "Exhume");
+        let mut bury = |player, name: &str| {
+            let card = hand_card(&mut game, player, name);
+            game.move_object(card, ZoneType::Graveyard)
+        };
+        let picked = [bury(ap, "Savannah Lions"), bury(ap, "Llanowar Elves")][pick];
+        bury(nap, "Llanowar Elves");
+        bury(nap, "Siege Rhino");
+        *game.state.mana_pool_mut(ap) = Mana::parse("1B").into();
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == exhume),
+        );
+        while !matches!(
+            game.action_space().unwrap().actions.first(),
+            Some(Action::SelectCard { .. })
+        ) {
+            step_offer(&mut game, pass_priority);
+        }
+        assert_eq!(game.action_space().unwrap().player, Some(ap));
+        let definition = game.state[picked].definition_id.0;
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == picked),
+        );
+        assert_eq!(game.action_space().unwrap().player, Some(nap));
+        check_views(&game, |input| {
+            let chosen: Vec<_> = answers(input, "chosen")
+                .map(|edge| input.nodes[edge.target].definition)
+                .collect();
+            // Only the player being asked carries the decision's answers.
+            let expected = if input.viewer == nap {
+                vec![Some(definition)]
+            } else {
+                vec![]
+            };
+            assert_eq!(chosen, expected);
+        });
+        step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+        while !game.state.stack_objects.is_empty() {
+            step_offer(&mut game, pass_priority);
+        }
+        for player in [ap, nap] {
+            assert_eq!(
+                game.state
+                    .zones
+                    .zone_objects(ZoneType::Battlefield, player)
+                    .len(),
+                1
+            );
+        }
+    }
+}
+
 #[test]
 fn splice_policy_follows_private_picks_and_public_clauses() {
     let player = PlayerId(0);

@@ -328,6 +328,21 @@
     "text_box": "Haste\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)"
   },
   {
+    "key": "ktk.murderous_cut",
+    "scryfall_id": "b2dadff2-883f-4134-a881-be145cdcbd84",
+    "name": "Murderous Cut",
+    "mana_cost": "{4}{B}",
+    "types": ["Instant"],
+    "mana_assists": ["Delve"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nDestroy target creature."
+  },
+  {
     "key": "ktk.opulent_palace",
     "scryfall_id": "21326575-80b9-4a4e-a93c-6880ec6575d5",
     "name": "Opulent Palace",

@@ -277,6 +277,29 @@
     "text_box": "Vigilance\nCreatures you control have \"{T}: Add one mana of any color.\"\nWhen Enduring Vitality dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
   },
   {
+    "key": "dsk.exorcise",
+    "scryfall_id": "f49006f2-a097-417d-8eb0-b8016ff2e0d5",
+    "name": "Exorcise",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [
+            {"card_type": "Artifact"},
+            {"card_type": "Enchantment"},
+            {"min_power": 4, "card_type": "Creature"}
+          ]
+        },
+        "to": "Exile"
+      }
+    ],
+    "text_box": "Exile target artifact, enchantment, or creature with power 4 or greater."
+  },
+  {
     "key": "dsk.fear_of_missing_out",
     "scryfall_id": "9d48aaff-46ab-411b-9456-171d4709f951",
     "name": "Fear of Missing Out",

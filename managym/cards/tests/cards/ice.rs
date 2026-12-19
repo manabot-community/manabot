@@ -391,6 +391,73 @@ fn fire_covenant_with_x_zero_takes_no_targets() {
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
 
+#[allow(unused_imports)]
+mod natures_lore_tests {
+    use crate::support::{
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    #[test]
+    fn natures_lore_finds_a_nonbasic_land_with_the_forest_type() {
+        let mut s = five_color_setup(&["Nature's Lore", "Breeding Pool"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Nature's Lore");
+        s.set_player_mana_pool(0, "1G");
+        cast_card(&mut s, card);
+        crate::support::play::resolve_top(&mut s);
+        let pool = crate::support::inspect::library_card(&s, 0, "Breeding Pool");
+        crate::support::play::select_card(&mut s, pool);
+        resolve_everything(&mut s);
+        let now = s.battlefield_permanents_named(0, "Breeding Pool");
+        assert_eq!(now.len(), 1);
+    }
+
+    #[test]
+    fn natures_lore_fetches_a_forest_untapped() {
+        let mut s = five_color_setup(&["Nature's Lore", "Forest"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Nature's Lore");
+        let forests = s.battlefield_permanents_named(0, "Forest").len();
+        s.set_player_mana_pool(0, "1G");
+        cast_card(&mut s, card);
+        crate::support::play::resolve_top(&mut s);
+        let forest = crate::support::inspect::library_card(&s, 0, "Forest");
+        crate::support::play::select_card(&mut s, forest);
+        resolve_everything(&mut s);
+        let now = s.battlefield_permanents_named(0, "Forest");
+        assert_eq!(now.len(), forests + 1);
+        assert!(now.iter().any(|f| !crate::support::inspect::tapped(&s, *f)));
+    }
+}
+
+/// Fyndhorn Elves taps for {G} once it has been under control since the turn
+/// began (CR 302.6).
+#[test]
+fn fyndhorn_elves_tap_for_green_after_summoning_sickness() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{can_activate, permanent_of},
+        play::{enter_and_settle, tap_for_mana},
+    };
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Fyndhorn Elves"]);
+    s.allow_priority_floats();
+    let card = enter_and_settle(&mut s, "Fyndhorn Elves");
+    let elves = permanent_of(&s, card).unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, elves));
+    clear_summoning_sickness(&mut s, elves);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, elves);
+    assert_eq!(
+        *s.game().state.players[0].mana_pool.mana(),
+        Mana::parse("G")
+    );
+}
+
 /// Zuran Orb: sacrificing a land as the cost gains exactly 2 life per
 /// activation (CR 602.2b); a land is gone from the battlefield each time.
 #[test]

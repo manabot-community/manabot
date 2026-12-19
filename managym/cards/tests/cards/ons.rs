@@ -614,3 +614,59 @@ mod fetchlands {
             .all(|c| { c.characteristics.name != "Meticulous Archive" }));
     }
 }
+
+/// Chain of Smog: the target discards two, then (as the controller of the
+/// copy) copies it back at the caster, who may copy it again; a target with
+/// fewer than two cards still gets the copy offer.
+#[test]
+fn chain_of_smog_volleys_between_players_and_offers_the_copy_with_an_empty_hand() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, zone_of},
+        play::{cast, choose_mode, resolve_top, select_card},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Chain of Smog", "Gray Ogre", "Savannah Lions", "Island"]);
+    let theirs: Vec<_> = ["Gray Ogre", "Savannah Lions"]
+        .iter()
+        .map(|name| force_new_card_in_hand(&mut s, 1, name))
+        .collect();
+    force_new_card_in_hand(&mut s, 0, "Island");
+    cast(&mut s, "Chain of Smog");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+        s.step_action(0); // spend the pool for the generic part
+    }
+    resolve_top(&mut s);
+    // Two cards in hand, discard two: no choice to make.
+    for &card in &theirs {
+        if zone_of(&s, card) == Some(ZoneType::Hand) {
+            select_card(&mut s, card);
+        }
+    }
+    // The opponent copies it, aiming it back at the caster.
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    resolve_top(&mut s);
+    assert_eq!(
+        s.action_space().player,
+        Some(PlayerId(0)),
+        "the caster discards"
+    );
+    assert_eq!(hand(&s, 1).len(), 0);
+    // The caster has one card (Island, plus perhaps others): discard to empty.
+    for card in hand(&s, 0).into_iter().take(2) {
+        if s.action_space().player == Some(PlayerId(0)) {
+            select_card(&mut s, card);
+        }
+    }
+    // The caster, with an empty hand, may still copy it back at the opponent.
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    // The opponent's hand is empty: nothing to discard, yet the copy is offered.
+    choose_mode(&mut s, 1);
+    crate::support::play::settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+}
