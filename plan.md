@@ -171,3 +171,10 @@ Updated in place before implementation:
 
 Open question from doc review:
 - Closed-decklist CR 404.3 gating (already tracked as question 5 in `.lf/scratch/questions.md`): `docs/engine.md` currently documents the standing `HistoryReads::ALL` behavior for closed decklists; if Pass 2's measurement changes that gate to `pool_history_reads`, update `docs/engine.md` and `managym/README.md` alongside the code.
+
+## Compress handoff
+
+Steer 96ec74be. At normal pre-ship sync preserve both Nightmare receipts/layout tests (#1230) and the ranked graveyard tests in managym/src/policy_input/tests.rs. Keep normal QA/CI.
+
+9a3a9bed4 shares suspension and localizes ordering eligibility. 1206ab186 adds the two missing code 4 expectations caught by catalog. Logs in handoff.log (3 graveyard order, 29 state edit, 3 Shallow Grave, 4 printings passed), remaining.log (catalog rerun 62, observability 116, rules 6 including CR, Oracle and mechanic census passed), handoff-python.log (87 infra, 20 labels, 5 readings passed, batch 2/2, Judge QA zero missing/stale), rulings.log (2026-12-19T10:00:32.287+00:00, 12551 tested, 0 ignored, 153 needs, 546 out-of-scope, zero missing/stale). Existing catalog extension used for Python. Printing and snapshot parity already verified in pass 4.
+All 6 conformance tests passed (remaining.log). Handoff checks complete.

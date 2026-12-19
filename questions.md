@@ -23,3 +23,5 @@
 11. Policy projects directly from Game. Share Game::graveyard_ranks with Observation instead of materializing CardData in the policy path. Academy lists ranked cards top first.
 
 12. Private stub attributes are skipped. TypedDict keys remain contract fields even when prefixed with an underscore.
+
+13. Keep the existing catalog build for Python handoff checks. The compression only changes Rust batch ordering control flow, covered directly in the engine and Shallow Grave tests. Use one Cargo job under both native locks on this 16 GiB host.

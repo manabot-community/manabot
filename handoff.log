@@ -1,0 +1,216 @@
+cargo test -p managym-engine --lib graveyard_order
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym/src)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 17s
+  Executable unittests lib.rs (target/debug/deps/managym_engine-fa2d63fd2ad22a2f)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.09s
+     Running unittests lib.rs (target/debug/deps/managym_engine-fa2d63fd2ad22a2f)
+
+running 3 tests
+test flow::resolution::resolution_tests::graveyard_order_is_chosen_top_first_by_each_owner_before_resolution_resumes ... ok
+test agent::env::provenance::setup_tests::closed_graveyard_order_replays_the_recorded_rule ... ok
+test policy_input::tests::graveyard_order_ranks_are_public_only_when_order_can_matter ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1589 filtered out; finished in 0.28s
+
+cargo test -p managym-engine --lib state_edit
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.03s
+  Executable unittests lib.rs (target/debug/deps/managym_engine-fa2d63fd2ad22a2f)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.03s
+     Running unittests lib.rs (target/debug/deps/managym_engine-fa2d63fd2ad22a2f)
+
+running 29 tests
+test agent::env::state_edit_tests::game_state_edits_keep_the_focal_blocker_and_only_prompt_new_declarers ... ok
+test agent::env::state_edit_tests::game_state_edits_clear_pre_edit_decline_suppression_without_reprompting ... ok
+test agent::env::state_edit_tests::game_state_edits_refresh_priority_without_running_sbas ... ok
+test agent::env::state_edit_tests::game_state_edits_replay_a_cold_branch_and_its_next_command ... ok
+test flow::state_edit::tests::automatic_source_replaces_a_hand_card_quietly_without_using_marked_library_cards ... ok
+test flow::state_edit::tests::automatic_source_still_moves_the_card_with_an_empty_library ... ok
+test flow::state_edit::tests::automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum ... ok
+test flow::state_edit::tests::battlefield_edit_accepts_fixture_fronts_only ... ok
+test flow::state_edit::tests::bottoming_a_melded_permanent_places_both_physical_cards ... ok
+test flow::state_edit::tests::card_edits_move_a_known_library_card_to_hand_or_graveyard ... ok
+test flow::state_edit::tests::clear_hand_and_move_card_preserve_library_and_hand_invariants ... ok
+test flow::state_edit::tests::hand_refill_leaves_the_last_library_card_available_to_later_edits ... ok
+test flow::state_edit::tests::library_bottom_keeps_existing_knowledge_and_pins_the_card ... ok
+test flow::state_edit::tests::monarch_duration_preserves_existing_link_encoding ... ok
+test flow::state_edit::tests::monarch_link_survives_quiet_source_removal_and_ignores_a_new_exile_appearance ... ok
+test flow::state_edit::tests::quiet_entry_installs_static_abilities_and_intrinsic_counters ... ok
+test flow::state_edit::tests::quiet_entry_preserves_hand_and_library_knowledge_and_retires_history_links ... ok
+test flow::state_edit::tests::quiet_entry_refuses_invalid_batches_without_publishing_changes ... ok
+test flow::state_edit::tests::quiet_exile_departure_ignores_a_grant_whose_source_left ... ok
+test flow::state_edit::tests::quiet_exile_departure_prefers_a_copy_without_grants_or_counters ... ok
+test flow::state_edit::tests::quiet_exile_departure_prefers_unlinked_cards_and_clears_consumed_links ... ok
+test flow::state_edit::tests::quiet_exile_departure_skips_a_card_a_waiting_trigger_will_return ... ok
+test flow::state_edit::tests::quiet_graveyard_move_keeps_a_full_history_without_firing_death_triggers ... ok
+test flow::state_edit::tests::quiet_move_preserves_exile_cards_and_defers_an_unattached_aura ... ok
+test flow::state_edit::tests::quiet_move_retires_combatants_and_defenders ... ok
+test flow::state_edit::tests::quiet_removal_keeps_a_token_copys_mana_value ... ok
+test flow::state_edit::tests::quiet_token_records_its_later_sacrifice_resolution ... ok
+test flow::state_edit::tests::scalar_edits_preserve_turn_facts_and_validate_the_entire_batch ... ok
+test agent::env::state_edit_tests::splice_policy_cold_replay_preserves_each_cast_decision ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 1563 filtered out; finished in 0.42s
+
+cargo test -p managym-cards --test m shallow_grave
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym/tests/support)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym/cards)
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:187:17
+    |
+187 |         state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:224:17
+    |
+224 |         state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `managym::state::game_object::PlayerId`
+    --> cards/tests/cards/m20.rs:1051:9
+     |
+1051 |     use managym::state::game_object::PlayerId;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "m") generated 3 warnings (run `cargo fix --test "m" -p managym-cards` to apply 3 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 37s
+  Executable tests/m.rs (target/debug/deps/m-27732990c331867b)
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:187:17
+    |
+187 |         state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:224:17
+    |
+224 |         state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `managym::state::game_object::PlayerId`
+    --> cards/tests/cards/m20.rs:1051:9
+     |
+1051 |     use managym::state::game_object::PlayerId;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "m") generated 3 warnings (run `cargo fix --test "m" -p managym-cards` to apply 3 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.08s
+     Running tests/m.rs (target/debug/deps/m-27732990c331867b)
+
+running 3 tests
+test mir::shallow_grave_ignores_opposing_creatures ... ok
+test mir::shallow_grave_and_corpse_dance_exile_only_the_returned_appearance ... ok
+test mir::shallow_grave_returns_the_owner_choice_after_traumatize_or_lethal_damage ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1340 filtered out; finished in 0.19s
+
+cargo test -p managym-cards --lib printings::
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1.25s
+  Executable unittests src/lib.rs (target/debug/deps/managym_cards-3e7a719cb0a7f5f0)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (target/debug/deps/managym_cards-3e7a719cb0a7f5f0)
+
+running 4 tests
+test printings::tests::printing_records_accept_union_merge_order ... ok
+test printings::tests::printing_records_reject_duplicate_definition_keys - should panic ... ok
+test printings::tests::printing_records_reject_duplicate_oracle_ids_across_sets - should panic ... ok
+test printings::tests::printing_records_cover_the_catalog_and_all_shards ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+cargo test -p managym-cards --test catalog --test observability
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 11.15s
+  Executable tests/catalog.rs (target/debug/deps/catalog-d6d4c3c5f2ca802b)
+  Executable tests/observability.rs (target/debug/deps/observability-0d9ef6dc5b8d5568)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.03s
+     Running tests/catalog.rs (target/debug/deps/catalog-d6d4c3c5f2ca802b)
+
+running 62 tests
+test data_format::copied_faces_match_their_cards ... ok
+test data_format::engine_doc_json_snippets_parse ... ok
+test data_format::prototype_profiles_share_the_printed_rules ... ok
+test definitions::a_target_spec_is_declared_once_on_its_first_reader ... ok
+test definitions::additional_life_payments_read_only_announced_x_but_ward_reads_at_resolution ... ok
+test definitions::announced_x_is_bound_only_for_cast_and_self_entry_checks ... ok
+test definitions::any_zone_restrictions_target_activations_of_matching_sources ... ok
+test definitions::authored_object_clauses_use_supported_zones ... ok
+test definitions::authored_predicates_only_read_source_where_available ... ok
+test definitions::authored_programs_set_only_fields_the_engine_reads ... ok
+test definitions::authored_target_reads_have_a_placement_authority ... ok
+test definitions::cast_window_accepts_only_costs_available_during_resolution ... ok
+test definitions::conditional_replacements_wrap_only_ambient_ones ... ok
+test definitions::cost_modification_builder_preserves_serialized_defaults_and_restrictions ... ok
+test definitions::cost_reduction_and_resolution_both_bind_the_source ... ok
+test definitions::cost_reduction_can_read_its_source_but_retained_cda_cannot ... ok
+test definitions::counter_prices_require_a_window_and_player_costs_name_your_counters ... ok
+test definitions::damage_from_the_resolving_source_omits_the_source_selector ... ok
+test definitions::every_authored_cost_modification_is_priced ... ok
+test definitions::every_authored_mana_ability_pays_inline ... ok
+test definitions::every_authored_subtype_has_a_category ... ok
+test data_format::data_files_are_canonical ... ok
+test definitions::every_land_with_a_basic_land_type_has_a_mana_ability ... ok
+test definitions::every_multi_target_instruction_reads_all_its_targets ... ok
+test definitions::exile_until_and_extra_turn_programs_get_the_effect_audit ... ok
+test definitions::generic_mana_requires_a_dynamic_resolution_value ... ok
+test definitions::life_and_counter_triggers_read_no_x ... ok
+test definitions::every_block_restriction_has_a_nonempty_predicate ... ok
+test definitions::mana_value_restricted_mana_is_pooled_before_casting ... ok
+test definitions::modal_trigger_cannot_read_targets_from_its_caller_or_another_mode ... ok
+test definitions::object_clause_zone_audit_checks_alternatives_and_entry_copies ... ok
+test definitions::only_zone_selections_store_the_predicate_without_its_source ... ok
+test definitions::own_player_zone_selectors_must_use_the_frame_free_variants ... ok
+test definitions::rejects_a_move_under_the_default_controller ... ok
+test definitions::rejects_cost_modification_at_the_wrong_pricing_stage ... ok
+test definitions::rejects_hand_to_graveyard_move_discards ... ok
+test definitions::rejects_invalid_target_provenance ... ok
+test definitions::rejects_modes_headers_their_position_ignores ... ok
+test definitions::rejects_modification_without_a_layer_and_a_conditional_cda ... ok
+test definitions::rejects_nested_source_relation_in_sourceless_choice ... ok
+test definitions::rejects_source_relation_in_stored_loyalty_permission ... ok
+test definitions::target_conditions_and_trigger_bindings_require_their_placement_context ... ok
+test definitions::targeted_players_in_object_slots_use_the_object_target ... ok
+test definitions::the_check_rejects_a_resolution_only_intervening_if_and_while ... ok
+test definitions::migrated_delayed_triggers_keep_their_v11_codes ... FAILED
+test definitions::untargeted_exile_linked_owner_passes_the_target_audit ... ok
+test definitions::value_slots_report_unavailable_bindings_and_unknown_slots_at_their_json_pointers ... ok
+test definitions::tla_allocation_has_every_face_and_fixed_token_in_the_catalog ... ok
+test scryfall::collations_are_well_formed ... ok
+test definitions::values_and_conditions_read_only_the_context_available_to_them ... ok
+test scryfall::every_card_key_names_its_set_and_is_unique ... ok
+test scryfall::every_printed_definition_has_a_well_formed_unique_scryfall_id ... ok
+test scryfall::every_token_key_is_a_unique_token_key ... ok
+test scryfall::every_vow_definition_is_in_the_vow_booster_pool ... ok
+test scryfall::fdn_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet ... ok
+test scryfall::fra_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet ... ok
+test scryfall::non_limited_products_and_unflagged_sets_have_no_booster_index ... ok
+test scryfall::rust_strings_matches_python_audit_corpus ... ok
+test scryfall::tla_booster_pool_combines_its_set_with_exactly_the_source_material_sheet ... ok
+test scryfall::unnamed_tokens_are_named_for_their_subtypes ... ok
+test scryfall::whole_bonus_sheets_are_indexed_under_their_host_sets ... ok
+test scryfall::every_admitted_card_is_named_in_its_definition_set_tests ... ok
+
+failures:
+
+---- definitions::migrated_delayed_triggers_keep_their_v11_codes stdout ----
+
+thread 'definitions::migrated_delayed_triggers_keep_their_v11_codes' (108524329) panicked at cards/tests/cards/definitions.rs:3308:5:
+assertion `left == right` failed
+  left: {3: ["Massacre Girl", "Ruinous Waterbending"], 4: ["Avenger of the Fallen", "Berserk", "Biolume Egg", "Blastoneuron", "Bone-Cairn Butcher", "Charming Prince", "Chrome Dome", "Cityscape Leveler", "Conciliator's Duelist", "Corpse Dance", "D-7 Battle Cruiser", "Dalkovan Encampment", "Dalkovan Packbeasts", "Devastating Onslaught", "Dominion Infiltration", "Dr. Leonard \"Bones\" McCoy", "Dragonback Lancer", "Elrond, Moon-Reader", "Emperor of Bones", "Ennis, Debate Moderator", "Erica Ortegas, Plucky Pilot", "Explosive Getaway", "Fire Navy Trebuchet", "Fleeting Spirit", "Flickerwisp", "Ghost of Illyria", "Goryo's Vengeance", "Gray and Adira, Forever Joined", "Hide on the Ceiling", "Inalla, Archmage Ritualist", "Koya, Death from Above", "Kykar, Zephyr Awakener", "L'Rell, Fierce Visionary", "Manaform Hellkite", "Meek Attack", "Memory Jar", "Mimic Vat", "Morningtide's Light", "Mystifying Maze", "Nightblade Brigade", "Nine-Lives Familiar", "Old Hob, Alleycat Blues", "Otherworldly Journey", "Phelia, Exuberant Shepherd", "Push the Limit", "Random Encounter", "Reflection of Kiki-Jiki", "Reigning Victor", "Roll-Roll-Roll-Roll", "Roll-Roll-Roll-Roll", "Roll-Roll-Roll-Roll", "Roll-Roll-Roll-Roll", "Rotting Rats", "S.H.I.E.L.D. Flying Car", "Salt Road Skirmish", "Scrapwork Mutt", "Shallow Grave", "Shock Brigade", "Sneak Attack", "Splinter Twin", "Stadium Headliner", "Systems Override", "Tasha Yar, Out of Time", "Teferi, Hero of Dominaria", "Test of Priorities", "The Fire Crystal", "Through the Breach", "Touch the Spirit Realm", "Twining Twins", "Unexpected Request", "Venerated Stormsinger", "Vindictive Triumph", "Voice of Victory", "War Effort", "Wiccan, Rising Magician", "Yorion, Sky Nomad", "Zurgo's Vanguard", "Zurgo, Thunder's Decree"], 5: ["Codie, Vociferous Codex", "Ether", "Flamehold Grappler", "Glimpse of Nature", "Jeong Jeong, the Deserter", "Loki Laufeyson", "Pigment Wrangler", "Rediscover the Way", "Rimefire Torque", "Sea Gate Stormcaller", "Sea Gate Stormcaller", "Showdown of the Skalds", "Showdown of the Skalds", "Summon: Brynhildr", "Summon: Brynhildr", "Summon: Fenrir", "Summon: G.F. Cerberus", "Summon: G.F. Cerberus", "Teach by Example", "The Clone Saga", "The Mirari Conjecture", "Twinferno", "Vivien, Monsters' Advocate", "Way of the Cryomancer"], 6: ["Aang, at the Crossroads", "Archangel Avacyn", "Firion, Wild Rose Warrior", "The Eagles Are Coming!", "Urza's Bauble"], 7: ["Alchemist's Gambit", "Coalstoke Gearhulk", "Esper Terra", "Esper Terra", "Esper Terra", "Foggy Swamp Visions", "Mardu Siegebreaker", "Will Riker, First in the Field"], 8: ["All-Out Assault", "Animate Dead", "Captain Howler, Sea Scourge", "Casey Jones, Vigilante", "Dalkovan Encampment", "Don't Move", "Dorothea's Retribution", "Dorothea, Vengeful Victim", "Flitterwing Nuisance", "Flitterwing Nuisance", "Forth Eorlingas!", "Full Throttle", "Garruk, Curse Breaker", "Geist of Saint Traft", "Hunter's Insight", "Jace, Reality Sculptor", "Kari Zev, Skyship Raider", "Kavaron Harrier", "Lyra, Tolarian Archangel", "Mana Drain", "Mana Sculpt", "Mysterio, Master of Illusion", "Necromancy", "Okoye, Mighty and Adored", "Pit Automaton", "Roads Go Ever, Ever On", "Stolen Uniform", "Summon: Leviathan", "Summon: Leviathan", "Tamiyo, Seasoned Scholar", "The Clone Saga", "The Inner Light", "The Last Ronin", "The Naked Time", "The Wrath of Khan", "Thunder of Unity", "Thunder of Unity", "Wall of Tears"], 9: ["Pyre Rhymer"]}
+ right: {3: ["Massacre Girl", "Ruinous Waterbending"], 4: ["Avenger of the Fallen", "Berserk", "Biolume Egg", "Blastoneuron", "Bone-Cairn Butcher", "Charming Prince", "Chrome Dome", "Cityscape Leveler", "Conciliator's Duelist", "D-7 Battle Cruiser", "Dalkovan Encampment", "Dalkovan Packbeasts", "Devastating Onslaught", "Dominion Infiltration", "Dr. Leonard \"Bones\" McCoy", "Dragonback Lancer", "Elrond, Moon-Reader", "Emperor of Bones", "Ennis, Debate Moderator", "Erica Ortegas, Plucky Pilot", "Explosive Getaway", "Fire Navy Trebuchet", "Fleeting Spirit", "Flickerwisp", "Ghost of Illyria", "Goryo's Vengeance", "Gray and Adira, Forever Joined", "Hide on the Ceiling", "Inalla, Archmage Ritualist", "Koya, Death from Above", "Kykar, Zephyr Awakener", "L'Rell, Fierce Visionary", "Manaform Hellkite", "Meek Attack", "Memory Jar", "Mimic Vat", "Morningtide's Light", "Mystifying Maze", "Nightblade Brigade", "Nine-Lives Familiar", "Old Hob, Alleycat Blues", "Otherworldly Journey", "Phelia, Exuberant Shepherd", "Push the Limit", "Random Encounter", "Reflection of Kiki-Jiki", "Reigning Victor", "Roll-Roll-Roll-Roll", "Roll-Roll-Roll-Roll", "Roll-Roll-Roll-Roll", "Roll-Roll-Roll-Roll", "Rotting Rats", "S.H.I.E.L.D. Flying Car", "Salt Road Skirmish", "Scrapwork Mutt", "Shock Brigade", "Sneak Attack", "Splinter Twin", "Stadium Headliner", "Systems Override", "Tasha Yar, Out of Time", "Teferi, Hero of Dominaria", "Test of Priorities", "The Fire Crystal", "Through the Breach", "Touch the Spirit Realm", "Twining Twins", "Unexpected Request", "Venerated Stormsinger", "Vindictive Triumph", "Voice of Victory", "War Effort", "Wiccan, Rising Magician", "Yorion, Sky Nomad", "Zurgo's Vanguard", "Zurgo, Thunder's Decree"], 5: ["Codie, Vociferous Codex", "Ether", "Flamehold Grappler", "Glimpse of Nature", "Jeong Jeong, the Deserter", "Loki Laufeyson", "Pigment Wrangler", "Rediscover the Way", "Rimefire Torque", "Sea Gate Stormcaller", "Sea Gate Stormcaller", "Showdown of the Skalds", "Showdown of the Skalds", "Summon: Brynhildr", "Summon: Brynhildr", "Summon: Fenrir", "Summon: G.F. Cerberus", "Summon: G.F. Cerberus", "Teach by Example", "The Clone Saga", "The Mirari Conjecture", "Twinferno", "Vivien, Monsters' Advocate", "Way of the Cryomancer"], 6: ["Aang, at the Crossroads", "Archangel Avacyn", "Firion, Wild Rose Warrior", "The Eagles Are Coming!", "Urza's Bauble"], 7: ["Alchemist's Gambit", "Coalstoke Gearhulk", "Esper Terra", "Esper Terra", "Esper Terra", "Foggy Swamp Visions", "Mardu Siegebreaker", "Will Riker, First in the Field"], 8: ["All-Out Assault", "Animate Dead", "Captain Howler, Sea Scourge", "Casey Jones, Vigilante", "Dalkovan Encampment", "Don't Move", "Dorothea's Retribution", "Dorothea, Vengeful Victim", "Flitterwing Nuisance", "Flitterwing Nuisance", "Forth Eorlingas!", "Full Throttle", "Garruk, Curse Breaker", "Geist of Saint Traft", "Hunter's Insight", "Jace, Reality Sculptor", "Kari Zev, Skyship Raider", "Kavaron Harrier", "Lyra, Tolarian Archangel", "Mana Drain", "Mana Sculpt", "Mysterio, Master of Illusion", "Necromancy", "Okoye, Mighty and Adored", "Pit Automaton", "Roads Go Ever, Ever On", "Stolen Uniform", "Summon: Leviathan", "Summon: Leviathan", "Tamiyo, Seasoned Scholar", "The Clone Saga", "The Inner Light", "The Last Ronin", "The Naked Time", "The Wrath of Khan", "Thunder of Unity", "Thunder of Unity", "Wall of Tears"], 9: ["Pyre Rhymer"]}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    definitions::migrated_delayed_triggers_keep_their_v11_codes
+
+test result: FAILED. 61 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+error: test failed, to rerun pass `-p managym-cards --test catalog`

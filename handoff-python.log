@@ -1,0 +1,35 @@
++ uv run --no-sync python -m pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q
+........................................................................ [ 82%]
+...............                                                          [100%]
+87 passed in 6.63s
++ uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv --bulk '/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz'
++ tail -8 .lf/scratch/coverage.log
+
+| Slice | Assigned | Printed | Eligible | Ready | Blocked |
+|---|---|---|---|---|---|
+| pass-3 | 2 | 2 | 2 | 2 | 0 |
+
+## Problems
+
+None
++ uv run --no-project python scripts/rulings_census.py
++ head -12 .lf/scratch/rulings.log
+rulings snapshot: 2026-12-19T10:00:32.287+00:00
+scope: catalog (5390 cards: 3238 with 13250 rulings, 2152 with none)
+ledger rows: 12551 tested, 0 ignored, 153 needs, 546 out-of-scope
+missing rulings: 0
+missing zero-ruling cards: 0
+stale rows: 0
++ uv run --no-project python scripts/judge_qa_census.py check
+index: 236 columns (4307 questions) since 2021-01-01
+in-scope mined: 61 (tested 55, blocked 3, out-of-scope 3)
+overlays: superseded 1, disagreement 0, ignored divergences 0
+superseded: tested 1, blocked 0, out-of-scope 0
+missing ledger rows: 0
+stale ledger rows: 0
++ uv run --no-sync python -m pytest tests/semantic/test_text_observation.py -k 'label or every_observed_field' -q
+....................                                                     [100%]
+20 passed, 216 deselected in 3.28s
++ uv run --no-sync python -m pytest tests/model/test_input_readings.py -q
+.....                                                                    [100%]
+5 passed in 0.08s
