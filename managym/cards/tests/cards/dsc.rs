@@ -255,7 +255,7 @@ fn draw_fanatic(s: &mut Scenario) -> ObjectId {
 
 #[test]
 fn metamorphosis_fanatic_miracle_casts_for_one_black_and_reanimates_with_lifelink() {
-    let mut s = five_color_unfunded_setup(&[FANATIC, "Divination", "Gray Ogre"]);
+    let mut s = five_color_unfunded_setup(&["Metamorphosis Fanatic", "Divination", "Gray Ogre"]);
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     plant_in_graveyard(&mut s, 1, "Gray Ogre");
     let fanatic = draw_fanatic(&mut s);
