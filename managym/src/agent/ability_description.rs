@@ -4545,9 +4545,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
             text
         }),
-        ChooseValue { kind: crate::state::card::ValueChoiceKind::LifeToPay, effects } => format!("You may pay any amount of life. If you do, {}", effects_description_in(triggering, effects)),
-        ChooseValue { kind: crate::state::card::ValueChoiceKind::PlayerCountersToPay(counter), effects } => format!("You may pay any amount of {} counters. If you do, {}", counter.name(), effects_description_in(triggering, effects)),
-        ChooseValue { kind, effects } => format!("{}. {}", value_choice_description(kind), effects_description_in(triggering, effects)),
+        ChooseValue { kind, random: true, effects } => format!("{} at random. {}", value_choice_description(kind), effects_description_in(triggering, effects)),
+        ChooseValue { random: false, kind: crate::state::card::ValueChoiceKind::LifeToPay, effects } => format!("You may pay any amount of life. If you do, {}", effects_description_in(triggering, effects)),
+        ChooseValue { random: false, kind: crate::state::card::ValueChoiceKind::PlayerCountersToPay(counter), effects } => format!("You may pay any amount of {} counters. If you do, {}", counter.name(), effects_description_in(triggering, effects)),
+        ChooseValue { kind, effects, .. } => format!("{}. {}", value_choice_description(kind), effects_description_in(triggering, effects)),
         PayLifeBid { token } => format!("Starting with you, each player may pay any amount of life. Repeat until all players in a row pay 0. Each player creates a {token} token for each 1 life they paid"),
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
@@ -5950,6 +5951,14 @@ fn modification_sentence(
                 _ => "sources".to_string(),
             };
             format!("{damage} that would be dealt by {by} can't be prevented{until}")
+        }
+        Modification::AttackRequirement(defender) => {
+            use crate::state::effect::RequiredDefender;
+            let target = match defender.as_ref() {
+                RequiredDefender::Player(selector) => player_description(triggering, selector),
+                RequiredDefender::Exact(_) => "the chosen defender".into(),
+            };
+            format!("{subject} {} {target} if able{until}", verb("attacks", "attack"))
         }
         Modification::EachCreatureAttacksAndAvoidsController => format!(
             "Each creature attacks each combat if able and attacks a player other than {} if able{until}",

@@ -242,6 +242,17 @@ impl Game {
                         })
                 })
                 .collect();
+                if self.required_defender(id).is_some()
+                    && !restrictions
+                        .iter()
+                        .any(|rule| rule.kind == PermanentRestriction::MustAttack)
+                {
+                    restrictions.push(RestrictionView {
+                        kind: PermanentRestriction::MustAttack,
+                        source: None,
+                        amount: None,
+                    });
+                }
                 for (source, count) in self.min_blocker_sources(id) {
                     let rule = RestrictionView {
                         kind: PermanentRestriction::MinBlockers,

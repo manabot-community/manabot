@@ -878,6 +878,14 @@ impl Projection<'_> {
                     }
                     program(&(Modification::<i32>::Replacement(shown), effect.duration))?
                 }
+                Modification::AttackRequirement(_) => program(&(
+                    Modification::<i32>::AttackRequirement(Box::new(
+                        crate::state::effect::RequiredDefender::Player(
+                            crate::state::ability::PlayerSelector::ChosenPlayer,
+                        ),
+                    )),
+                    effect.duration,
+                ))?,
                 Modification::SetEnchant(_) => program(&(
                     Modification::<i32>::SetEnchant(Box::new(
                         crate::state::effect::EnchantCreature::Selected(
@@ -909,6 +917,14 @@ impl Projection<'_> {
                     _ => source,
                 };
                 self.object_edge(node, source, (EdgeKind::Source, None));
+            }
+            if let Some(subject) = effect
+                .modification
+                .required_defender()
+                .and_then(|target| game.attack_target_subject(target))
+            {
+                let target = self.target(subject);
+                self.edge(node, target, (EdgeKind::Attacks, None));
             }
             if let Modification::SetEnchant(enchant) = &effect.modification {
                 if let crate::state::effect::EnchantCreature::Exact(Some(host)) = enchant.as_ref() {

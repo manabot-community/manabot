@@ -2918,9 +2918,18 @@ impl Game {
         lock
     }
 
+    pub(crate) fn required_defender(&self, attacker: PermanentId) -> Option<AttackTarget> {
+        if !self.state.effects.has_attack_requirement() {
+            return None;
+        }
+        self.effects_on(attacker)
+            .find_map(|effect| effect.modification.required_defender())
+    }
+
     /// Conservative hint for declaration search, before checking defenders.
     pub(crate) fn must_attack(&self, attacker: PermanentId) -> bool {
         self.has_restriction(attacker, Restriction::AttacksEachCombat)
+            || self.required_defender(attacker).is_some()
             || self.attack_requirement_sources(attacker).next().is_some()
     }
 
@@ -2930,6 +2939,15 @@ impl Game {
         let mut any = self.has_restriction(attacker, Restriction::AttacksEachCombat);
         let free =
             |target| self.attack_permitted(attacker, target) && self.attack_tax(target).is_none();
+        if let Some(target) = self.required_defender(attacker) {
+            if self
+                .declaration_targets(self.active_player())
+                .any(|legal| legal == target)
+                && free(target)
+            {
+                return AttackObligation::MustAttackTarget(target);
+            }
+        }
         for source in self.attack_requirement_sources(attacker) {
             any = true;
             // In a duel only the source controller's creatures can attack

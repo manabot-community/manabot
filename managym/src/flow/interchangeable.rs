@@ -519,6 +519,9 @@ impl<'a> ReferenceCensus<'a> {
                 Affected::Object(object) => self.mark_object(*object),
             }
             self.mark_opt_object(*source_object);
+            if let Some(target) = modification.required_defender() {
+                self.mark_attack_target(target);
+            }
             if let Modification::SetEnchant(enchant) = modification {
                 if let crate::state::effect::EnchantCreature::Exact(host) = enchant.as_ref() {
                     self.mark_opt_object(*host);

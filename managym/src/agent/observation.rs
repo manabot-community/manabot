@@ -854,7 +854,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 114] = [
+pub const MODIFICATION_NAMES: [&str; 115] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -969,6 +969,7 @@ pub const MODIFICATION_NAMES: [&str; 114] = [
     "OpponentEffectsCantCauseDiscard",
     "OpponentEffectsCantCauseSacrifice",
     "UnlimitedLandPlays",
+    "AttackRequirement",
 ];
 
 impl ContinuousEffectData {
@@ -1103,6 +1104,14 @@ impl ContinuousEffectData {
             Modification::GrantStatic(_) => {
                 data.describe_program(modification, subject);
             }
+            Modification::AttackRequirement(_) => data.describe_program(
+                &Modification::AttackRequirement(Box::new(
+                    crate::state::effect::RequiredDefender::Player(
+                        crate::state::ability::PlayerSelector::ChosenPlayer,
+                    ),
+                )),
+                &ObjectSelector::This,
+            ),
             Modification::SetEnchant(_) => {
                 data.describe_program(
                     &Modification::SetEnchant(Box::new(
@@ -1144,7 +1153,7 @@ impl ContinuousEffectData {
             }
             Modification::Replacement(effect) => {
                 // The pinned object is no rules token; the program reads as
-                // authored and `name_chosen_source` names the choice.
+                // authored and `name_public_choice` names the choice.
                 let authored;
                 let modification = if matches!(
                     effect.as_ref(),
@@ -1235,8 +1244,17 @@ impl ContinuousEffectData {
         data
     }
 
-    /// "A source of your choice" is public once chosen (CR 609.7a): name it.
-    pub(super) fn name_chosen_source(&mut self, game: &Game, effect: &ContinuousEffect) {
+    /// Name the public choice while keeping runtime identities out of the program.
+    pub(super) fn name_public_choice(&mut self, game: &Game, effect: &ContinuousEffect) {
+        if let Some(crate::state::game_object::AttackTarget::Player(player)) =
+            effect.modification.required_defender()
+        {
+            self.description = self
+                .description
+                .take()
+                .map(|text| text.replace("the chosen player", &game.state.players[player.0].name));
+            return;
+        }
         let Modification::Replacement(replacement) = &effect.modification else {
             return;
         };
@@ -1255,7 +1273,7 @@ impl ContinuousEffectData {
 
     fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
         let mut data = Self::new(effect);
-        data.name_chosen_source(game, effect);
+        data.name_public_choice(game, effect);
         data
     }
 

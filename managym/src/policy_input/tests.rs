@@ -2206,6 +2206,81 @@ fn input_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
 }
 
 #[test]
+fn random_opponent_binds_attack_requirement_without_a_decision_or_rng_draw() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            ability::PlayerSelector, card::ValueChoiceKind, effect::RequiredDefender,
+            game_object::AttackTarget,
+        },
+    };
+    let actor = PlayerId(0);
+    let opponent = PlayerId(1);
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let ogre = game
+        .scenario_force_battlefield(actor, "Gray Ogre", true)
+        .unwrap();
+    let source = game.permanent_object(ogre);
+    let mut frame = EffectFrame::new(
+        actor,
+        vec![Effect::ChooseValue {
+            random: true,
+            kind: ValueChoiceKind::Opponent,
+            effects: vec![Effect::ApplyContinuous {
+                affected: ObjectSelector::This,
+                modification: Modification::AttackRequirement(Box::new(RequiredDefender::Player(
+                    PlayerSelector::ChosenPlayer,
+                ))),
+                duration: EffectDuration::EndOfCombat,
+            }],
+        }],
+    );
+    frame.bind_source(source, source);
+    let before = game.state.rng.clone();
+    game.run_frame(frame);
+    assert_eq!(game.state.rng, before);
+    assert!(game.suspended_decision_action_space().is_none());
+    assert_eq!(
+        game.required_defender(ogre),
+        Some(AttackTarget::Player(opponent))
+    );
+    game.scenario_refresh_priority().unwrap();
+    for viewer in [actor, opponent] {
+        let records = Observation::for_player(&game, viewer)
+            .shared_effects
+            .unwrap();
+        let effect = &records[0].effect;
+        assert_eq!(effect.modification, "AttackRequirement");
+        assert!(effect
+            .description
+            .as_ref()
+            .unwrap()
+            .contains("attacks opponent if able"));
+    }
+    check_views(&game, |input| {
+        let attacks = links(input, EdgeKind::Attacks.word());
+        let &[(effect, defender)] = attacks.as_slice() else {
+            panic!("expected one required defender")
+        };
+        assert!(matches!(input.nodes[effect].data, NodeData::Effect(_)));
+        let normalized = program(&(
+            Modification::<i32>::AttackRequirement(Box::new(RequiredDefender::Player(
+                PlayerSelector::ChosenPlayer,
+            ))),
+            EffectDuration::EndOfCombat,
+        ))
+        .unwrap();
+        assert!(input.nodes[effect].programs.contains(&normalized));
+        assert!(
+            matches!(&input.nodes[defender].data, NodeData::Player(p) if p.is_viewer == i32::from(input.viewer == opponent))
+        );
+        assert!(links(input, EdgeKind::Affects.word()).iter().any(
+            |&(from, to)| from == effect && matches!(input.nodes[to].data, NodeData::Object(_))
+        ));
+    });
+}
+
+#[test]
 fn life_payment_input_keeps_the_highest_payable_amount() {
     use crate::{
         flow::decision::EffectFrame,
@@ -2228,6 +2303,7 @@ fn life_payment_input_keeps_the_highest_payable_amount() {
     game.run_frame(EffectFrame::new(
         chooser,
         vec![Effect::ChooseValue {
+            random: false,
             kind: ValueChoiceKind::LifeToPay,
             effects: vec![],
         }],
@@ -2264,6 +2340,7 @@ fn anchor_word_input_offers_each_word() {
     game.run_frame(EffectFrame::new(
         chooser,
         vec![Effect::ChooseValue {
+            random: false,
             kind: ValueChoiceKind::AnchorWord(vec!["Abzan".into(), "Mardu".into()]),
             effects: vec![],
         }],

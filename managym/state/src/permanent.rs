@@ -520,6 +520,15 @@ pub enum ValueChoice {
     ),
 }
 
+impl ValueChoice {
+    pub fn player(&self) -> Option<PlayerId> {
+        match self {
+            Self::Opponent(player) | Self::Player(player) => Some(*player),
+            _ => None,
+        }
+    }
+}
+
 /// Whether a number is odd or even (CR 107.1b).
 #[derive(
     Clone,
