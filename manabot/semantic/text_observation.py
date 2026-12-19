@@ -614,6 +614,8 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
 
 
 def _play_keyword_phrase(keyword: str) -> str:
+    if keyword == "AlternativeCost":
+        return "its alternative cost"
     return "beam me up" if keyword == "BeamMeUp" else keyword.lower()
 
 

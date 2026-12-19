@@ -176,7 +176,7 @@ pub struct PermanentData {
     /// It was cast with an optional additional cost paid (kicker; CR 400.7d
     /// keeps the choice on the permanent). Hidden while face down.
     pub kicked: bool,
-    /// The keyword whose alternative cost paid for the cast (`Sneak`).
+    /// The cast keyword or `AlternativeCost` for a marked printed alternative.
     /// Hidden while face down.
     pub cast_with: Option<String>,
     /// Continuous effects on this permanent, in timestamp order; the
