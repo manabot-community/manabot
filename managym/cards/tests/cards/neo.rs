@@ -1817,3 +1817,30 @@ mod junji_the_midnight_sky {
         assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
     }
 }
+
+/// Experimental Synthesizer exiles the top card playable this turn when it
+/// enters and again when it leaves, including when sacrificed for a Samurai.
+#[test]
+fn experimental_synthesizer_impulses_on_entering_and_leaving() {
+    use crate::support::{
+        game::pin_top,
+        inspect::zone_of,
+        play::{enter_and_settle, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Experimental Synthesizer", "Forest", "Island"]);
+    let top = pin_top(&mut s, &["Island", "Forest"]);
+    let entered = enter_and_settle(&mut s, "Experimental Synthesizer");
+    let synth =
+        crate::support::inspect::permanent_of(&s, crate::support::inspect::now(&s, entered))
+            .expect("entered");
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RRR");
+    activate(&mut s, synth, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Samurai Token").len(), 1);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+}

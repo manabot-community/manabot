@@ -106,6 +106,41 @@
     "text_box": "Target creature you control gets +2/+2 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)"
   },
   {
+    "key": "kld.bomat_courier",
+    "scryfall_id": "425bff89-ad15-4d22-bce9-a4a07dbafd87",
+    "name": "Bomat Courier",
+    "mana_cost": "{1}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "Move",
+              "face_down": true,
+              "what": {"LibraryTop": 1},
+              "to": "Exile",
+              "linked": "WithSource"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": ["DiscardHand", {"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{R}",
+        "effects": [{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}]
+      }
+    ],
+    "text_box": "Haste\nWhenever this creature attacks, exile the top card of your library face down. (You can't look at it.)\n{R}, Discard your hand, Sacrifice this creature: Put all cards exiled with this creature into their owners' hands."
+  },
+  {
     "key": "kld.botanical_sanctum",
     "scryfall_id": "8744471b-a528-47d9-84d0-4526273f55e9",
     "name": "Botanical Sanctum",

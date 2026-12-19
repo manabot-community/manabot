@@ -3731,3 +3731,45 @@ mod urzas_saga {
         assert_ne!(library(&s, 0), before);
     }
 }
+
+/// Breya's Apprentice makes a Thopter on entry, and "{T}, Sacrifice an
+/// artifact" can feed either mode: an exiled card playable through your next
+/// turn, or +2/+0 on a target creature.
+#[test]
+fn breyas_apprentice_sacrifices_any_artifact_for_either_mode() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::{now, zone_of},
+        play::{activate, choose_mode, enter_and_settle, resolve_top, settle},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Breya's Apprentice", "Gray Ogre", "Forest"]);
+    let top = pin_top(&mut s, &["Forest"]);
+    let entered = enter_and_settle(&mut s, "Breya's Apprentice");
+    let apprentice =
+        crate::support::inspect::permanent_of(&s, crate::support::inspect::now(&s, entered))
+            .expect("entered");
+    let thopter = s.battlefield_permanents_named(0, "Thopter Token");
+    assert_eq!(thopter.len(), 1);
+    let thopter_object = s.game().state.permanents[thopter[0]]
+        .as_ref()
+        .unwrap()
+        .object;
+    clear_summoning_sickness(&mut s, apprentice);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, apprentice, 0);
+    choose_mode(&mut s, 0);
+    crate::support::play::select_card(&mut s, thopter_object);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Thopter Token")
+        .is_empty());
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    let exiled = now(&s, top[0]);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == exiled)));
+}

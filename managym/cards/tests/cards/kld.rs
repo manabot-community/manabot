@@ -2155,3 +2155,34 @@ fn kld_fastlands_do_not_count_their_simultaneous_entrants() {
     check_simultaneous_fastlands(&["Blooming Marsh", "Concealed Courtyard"]);
     check_simultaneous_fastlands(&["Inspiring Vantage", "Spirebluff Canal"]);
 }
+
+/// Bomat Courier exiles the top card face down on each attack, and its
+/// sacrifice ability (castable with an empty hand) returns that card.
+#[test]
+fn bomat_courier_exiles_face_down_and_returns_its_cards_on_sacrifice() {
+    use crate::support::{
+        game::{pin_top, set_counters},
+        inspect::{hand, now, zone_of},
+        play::{activate, attack_with, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+    let _ = set_counters;
+    let mut s = five_color_setup(&["Bomat Courier", "Gray Ogre", "Forest", "Island"]);
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    let courier = s.force_permanent_on_battlefield(0, "Bomat Courier");
+    crate::support::game::clear_summoning_sickness(&mut s, courier);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, courier);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "R");
+    assert!(hand(&s, 0).is_empty() || !hand(&s, 0).contains(&now(&s, top[0])));
+    activate(&mut s, courier, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    assert!(s
+        .battlefield_permanents_named(0, "Bomat Courier")
+        .is_empty());
+}

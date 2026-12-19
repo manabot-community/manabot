@@ -624,3 +624,66 @@ fn sandstorm_salvager_counterless_token_still_gains_trample() {
         .keywords
         .has(Keyword::Trample));
 }
+
+/// Collector's Cage hides one of the top five cards and lets its controller
+/// play it free only with three creatures of different powers (CR 702.75).
+#[test]
+fn collectors_cage_plays_the_hidden_card_only_with_three_different_powers() {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_top},
+        inspect::{library_card, now, zone_of},
+        play::{activate, pass_until, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+    for (others, free) in [
+        (["Serra Angel", "Craw Wurm"], true),
+        (["Gray Ogre", "Gray Ogre"], false),
+    ] {
+        let mut s = five_color_setup(&[
+            "Collector's Cage",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Serra Angel",
+        ]);
+        let top = pin_top(
+            &mut s,
+            &["Lightning Bolt", "Forest", "Forest", "Forest", "Forest"],
+        );
+        let entered = library_card(&mut s, 0, "Collector's Cage");
+        move_card(&mut s, entered, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        let cage = crate::support::inspect::permanent_of(&s, now(&s, entered)).expect("entered");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for name in others {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "RR");
+        activate(&mut s, cage, 0);
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        spend_colorless(&mut s);
+        let _ = ogre;
+        resolve_top(&mut s);
+        let exiled = now(&s, top[0]);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == exiled));
+        assert_eq!(
+            offered,
+            free,
+            "powers {others:?}: {:?}",
+            s.action_space().actions
+        );
+    }
+}
