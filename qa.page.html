@@ -1,0 +1,9 @@
+<h1>QA: March hand-exile count (0ae3cc)</h1>
+<h2>Scenario</h2>
+<p>Seeded random games (seeds 0–11 per payment mode, auto and manual) with both March spells in 60-card white/black decks, played through the built debug extension via <code>capture_text_decision</code> / <code>submit_response</code>.</p>
+<h2>Result</h2>
+<ul><li>24/24 games reached terminal; no exceptions, no cap hits.</li>
+<li>The exile-count menu ("Exile N …") appeared 13 times per mode; "Exile 0" offered in 6 per mode.</li></ul>
+<h2>Fixes made</h2><p>None needed.</p>
+<h2>Not reached</h2><p>Menu contents were counted, not read per decision; rules details are covered by the directed Rust tests. The deferred clippy and full-gate runs from the plan were not rerun here.</p>
+<h2>Still broken</h2><p>Nothing found.</p>
