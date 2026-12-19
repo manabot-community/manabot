@@ -3889,99 +3889,34 @@ your graveyard, and `{5}{W}{B}{R}{R}` available.
 
 #### Repeatable additional costs
 
-Use `Multikicker(PaymentCost)` (CR 702.33c) and `Squad(PaymentCost)`
-(CR 702.157a) in `additional_costs` for optional costs that may be paid any
-number of times as a spell is cast. Both accept any `PaymentCost` and run
-through the same pricing, payment, and stack-receipt pipeline without aliasing
-`{X}`.
+A face can have one counted slot in `additional_costs`. The caster announces
+its count after splice and before modes, targets, and payment (CR 601.2b).
+`AnnounceAdditionalCount` offers legal counts in order, independently of X.
+A single legal count is automatic. Replicate keeps its `AnnounceX` prompt.
 
-```jsonc
-// Everflowing Chalice (Multikicker {2}, CR 702.33c)
-{
-  "mana_cost": "{0}",
-  "additional_costs": [{"Multikicker": {"Mana": "{2}"}}],
-  "replacement_effects": [
-    {"replace": "EntersWithCounters", "on": "This", "kind": "charge", "count": "TimesKicked"}
-  ]
-}
-```
+- [Everflowing Chalice](../managym/cards/data/wwk.json) uses
+  `{"Multikicker": {"Mana": "{2}"}}` (CR 702.33c). With four mana, the caster
+  can decline, kick once, or kick twice. Paying twice records two Kicker
+  payments, sets `Kicked`, and gives the artifact two charge counters via
+  `TimesKicked`. Its mana value stays zero and it taps for `{C}{C}`.
+- [Securitron Squadron](../managym/cards/data/pip.json) uses
+  `{"Squad": {"Mana": "{3}"}}` (CR 702.157a). Paying twice costs `{7}{W}`
+  including the spell. Its enters trigger checks `SquadPaid` and uses
+  `TimesSquadPaid` for the `CreateTokenCopy` count. Both tokens enter together.
+  All three Squadrons trigger for each token, giving each three +1/+1 counters.
 
-```jsonc
-// Securitron Squadron (Squad {3}, CR 702.157a)
-{
-  "mana_cost": "{1}{W}",
-  "additional_costs": [{"Squad": {"Mana": "{3}"}}],
-  "abilities": [
-    {
-      "Triggered": {
-        "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-        "intervening_if": "SquadPaid",
-        "program": [
-          {"effect": "CreateTokenCopy", "count": "TimesSquadPaid", "of": "This"}
-        ]
-      }
-    }
-  ]
-}
-```
+`AnnouncedCosts::printed_payments` includes each payment even on a free cast.
+Apply increases and reductions once to the total (CR 118.9d, 601.2f).
+Multikicker and Squad add to the price, so the engine doubles the count
+then bisects to find the last payable count. For `AnyNumber`, eligible hand
+cards bound the search and each exile can lower the price.
 
-With `{4}` available, casting [Everflowing Chalice](../managym/cards/data/wwk.json)
-opens a single count choice offering `0`, `1`, and `2` kicker payments. Choosing
-`2` locks a total cost of `{4}` while keeping mana value `0` (CR 202.3); the
-artifact enters with two charge counters and taps for `{C}{C}`. With `{7}{W}`
-available, casting [Securitron Squadron](../managym/cards/data/pip.json) and
-choosing Squad `2` locks `{7}{W}` (mana value `2`). When the original creature
-enters, its Squad trigger resolves and creates two distinct token copies
-simultaneously: each entering token and the original triggers for every token
-that entered, while the token copies themselves have no cast-payment receipt
-so their own Squad triggers fail `SquadPaid` (CR 400.7, 702.157a).
-
-1. **Slot-addressed count choice (`PendingChoice::AnnounceAdditionalCount`, CR 601.2b).**
-   `PrintedCharacteristics::counted_additional_cost()` selects `Multikicker`,
-   `Squad`, and `AnyNumber` independently of `{X}` (so `{X}` and Multikicker or Squad
-   coexist on the same face). The choice opens after free-cast, `AnnounceX`,
-   cast-cost, and splice choices and before spell modes, targets, and payment.
-   If only one count is payable (such as `0` when the extra cost is
-   unaffordable), the engine folds it silently with no prompt. Because
-   Multikicker and Squad costs are purely additive, legal counts up to
-   `u8::MAX` are found by exponential doubling and binary search over
-   `payable_cast_branch`. For `AnyNumber`, eligible hand cards bound the
-   count and the search accounts for the spell's discount. `CastChoices.count_announced` tracks the completed
-   prompt and is omitted from serialized state when `false`. Shipped
-   `Replicate` remains on `PendingChoice::AnnounceX` (keeping `announces_x == true`,
-   its prompt text, and existing 0.4.x wire snapshots and replays unchanged).
-2. **Single-pass pricing, modifiers, and free casts (CR 601.2f, 118.9d).**
-   `AdditionalCost::payment()` returns the `PaymentCost` for all three variants, so
-   repeated payments compile through `AnnouncedCosts::printed_payments` and
-   `price_spell_cost`. Cost increases and reductions apply once to the total
-   cost, and casting a spell without paying its mana cost still allows paying
-   Multikicker or Squad any payable number of times.
-3. **Receipts, stack copies, and zone changes (CR 400.7, 707.10).**
-   Announcing `0` leaves no entry in `AnnouncedCosts`. A nonzero `Multikicker`
-   records `AnnouncedPrintedCost::Kicker` (setting `Condition::Kicked`,
-   `EffectValue::TimesKicked`, and `StackObjectData.kicked`); a nonzero `Squad`
-   records `AnnouncedPrintedCost::Squad` (leaving `kicked` false and feeding
-   `Condition::SquadPaid` and `EffectValue::TimesSquadPaid`). Copying the spell
-   on the stack retains the announced count via `AnnouncedCosts::for_copy()`,
-   and resolution carries it into the permanent's `SpellEntry` and ETB trigger
-   frame. Flickering the permanent or creating token copies starts a new
-   appearance with no cast-payment receipt (`TimesKicked == 0`,
-   `TimesSquadPaid == 0`, `SquadPaid == false`).
-4. **Prompts and waiting-seat visibility.**
-   `AnnounceAdditionalCount` serves `ActionSpaceKind::Modal` on the
-   `"additional_cost"` wire stage (`announces_x == false`) with cost-specific
-   labels (`"Don't kick"` / `"Kick 1 time (...)"` / `"Kick N times (...)"`;
-   `"Don't pay squad"` / `"Squad 1 (...)"` / `"Squad N (...)"`) and Academy's
-   `"Choose what to pay for <source>"` prompt header. In `PolicyInput`, it uses
-   `AskTerm::AdditionalCosts`, `ask_text` from the authored cost slot, and one
-   offer per legal count priced with the resulting effective spell cost in both
-   `card_frames` layouts. For Multikicker and Squad, both seats observe the count
-   on the spell and any trigger carrying its `announced_costs` through
-   `StackObjectData.additional_cost_count` (omitted when zero, populated only
-   for these two costs so single Kicker, Offspring, Replicate, and
-   ordinary stack objects stay byte-identical), text observations, Academy
-   stack rows, and sparse `PolicyInput` runtime facts (`TimesKicked` when
-   `> 1`, `TimesSquadPaid` when `> 0`).
+Zero payments leave no receipt. A spell copy keeps the original count, as
+do the resolving permanent and its enters triggers. Token copies created by
+Squad and permanents returning after a flicker have no cast receipt
+(CR 400.7, 707.10). Both seats see nonzero Multikicker and Squad counts on
+stack objects through `StackObjectData.additional_cost_count`.
+Text and Academy label the count as kicks when `kicked` is true and Squad otherwise.
 
 #### Buyback
 

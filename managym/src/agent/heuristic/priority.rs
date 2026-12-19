@@ -11,7 +11,7 @@ use crate::{
     decision_view::{DecisionProgram, ProgramHolder},
     state::{
         ability::EffectValue,
-        card::{Keyword, ReplacementEffect},
+        card::{AdditionalCost, Keyword, ReplacementEffect},
         mana::Color,
         zone::ZoneType,
     },
@@ -411,20 +411,20 @@ pub(super) fn target(board: &Board<'_>) -> Option<usize> {
 
 pub(super) fn mode(board: &Board<'_>) -> Option<usize> {
     let (ctx, effects, frame) = prompt_context(board)?;
-    if effects.modes.is_empty() && ctx.profile.printed.counted_additional_cost().is_some() {
-        return board
-            .actions
-            .iter()
-            .enumerate()
-            .filter(|(_, a)| a.action_type == Action::ChooseMode && !a.announces_x)
-            .max_by_key(|(_, a)| a.mode_index)
-            .map(|(i, _)| i);
-    }
+    let maximize_count = effects.modes.is_empty()
+        && matches!(
+            ctx.profile.printed.counted_additional_cost(),
+            Some((_, AdditionalCost::Multikicker(_) | AdditionalCost::Squad(_)))
+        );
     let impact = |offer: &ActionOption| {
         if offer.action_type != Action::ChooseMode {
             return None;
         }
-        let mode = effects.modes.get(offer.mode_index?)?;
+        let index = offer.mode_index?;
+        if maximize_count {
+            return Some(index as f32);
+        }
+        let mode = effects.modes.get(index)?;
         Some(
             board
                 .stack_objects

@@ -395,10 +395,9 @@ impl ExecutionNote for CastChoices {
             window_keyword,
         } = self;
         let mut facts = Vec::new();
-        if *count_announced
-            && announced_costs.kicker_count() == 0
-            && announced_costs.squad_count() == 0
-        {
+        let kicks = announced_costs.kicker_count();
+        let squad = announced_costs.squad_count();
+        if *count_announced && kicks == 0 && squad == 0 {
             facts.push(format!(
                 "additional cost count {}",
                 announced_costs.any_number_count()
@@ -429,7 +428,7 @@ impl ExecutionNote for CastChoices {
                 "paying extra for flash",
             ),
             (announced_costs.was_buyback_paid(), "buyback paid"),
-            (announced_costs.kicker_count() == 1, "kicked"),
+            (kicks == 1, "kicked"),
             (announced_costs.was_bargained(), "bargained"),
             (announced_costs.was_offspring_paid(), "offspring paid"),
             (announced_costs.gift_promised().is_some(), "gift promised"),
@@ -440,11 +439,11 @@ impl ExecutionNote for CastChoices {
                 facts.push(words.into());
             }
         }
-        if announced_costs.kicker_count() > 1 {
-            facts.push(format!("kicked {}", announced_costs.kicker_count()));
+        if kicks > 1 {
+            facts.push(format!("kicked {kicks}"));
         }
-        if announced_costs.squad_count() > 0 {
-            facts.push(format!("squad {}", announced_costs.squad_count()));
+        if squad > 0 {
+            facts.push(format!("squad {squad}"));
         }
         match alternative {
             None => {}

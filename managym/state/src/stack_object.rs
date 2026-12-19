@@ -116,7 +116,7 @@ impl AnnouncedCosts {
         use AnnouncedPrintedCost as Kind;
         let kind = match cost {
             AdditionalCost::Pay(_) => return,
-            AdditionalCost::Kicker(_) => Kind::Kicker,
+            AdditionalCost::Kicker(_) | AdditionalCost::Multikicker(_) => Kind::Kicker,
             AdditionalCost::Entwine(_) => Kind::Entwine,
             AdditionalCost::Optional(_) => Kind::Optional,
             AdditionalCost::Bargain => Kind::Bargain,
@@ -126,7 +126,6 @@ impl AnnouncedCosts {
             AdditionalCost::Replicate(_) => Kind::Replicate,
             AdditionalCost::Offspring(_) => Kind::Offspring,
             AdditionalCost::Buyback(_) => Kind::Buyback,
-            AdditionalCost::Multikicker(_) => Kind::Kicker,
             AdditionalCost::Squad(_) => Kind::Squad,
         };
         self.record(AnnouncedCost::Printed { slot, kind, count });

@@ -702,6 +702,7 @@ pub struct StackObjectData {
     /// A spell owns identity and characteristics; abilities do not.
     #[serde(default)]
     pub spell: Option<SpellData>,
+    /// Text and Academy read a nonzero count as Multikicker if kicked, Squad otherwise.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_cost_count: u8,
 }

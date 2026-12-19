@@ -1968,25 +1968,17 @@ impl Game {
         choice
     }
 
-    fn additional_count_limit(
+    fn hand_exile_limit(
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: &CastChoices,
-        slot: usize,
+        cost: &PaymentCost,
     ) -> Option<u8> {
-        let AdditionalCost::AnyNumber(PaymentCost::ExileFromHand(predicate)) =
-            cast.spell(&self.state[object]).additional_costs.get(slot)?
-        else {
+        let PaymentCost::ExileFromHand(predicate) = cost else {
             return None;
         };
-        Some(
-            u8::try_from(
-                self.hand_exile_objects(player, Some(object), predicate)
-                    .len(),
-            )
-            .unwrap_or(u8::MAX),
-        )
+        let cards = self.hand_exile_objects(player, Some(object), predicate);
+        Some(u8::try_from(cards.len()).unwrap_or(u8::MAX))
     }
 
     pub(super) fn additional_count_options(
@@ -1996,33 +1988,30 @@ impl Game {
         cast: &CastChoices,
         slot: usize,
     ) -> Vec<u8> {
-        if let Some(max) = self.additional_count_limit(player, object, cast, slot) {
-            let payable = |&n: &u8| {
-                self.can_pay_cast(
-                    player,
-                    object,
-                    &self.with_additional_count(object, cast, slot, n),
-                )
-            };
-            let mut counts: Vec<_> = (0..=max).collect();
-            // A hand exile only reduces generic mana and consumes no mana sources.
-            // A second cost can compete for cards, breaking monotonicity.
-            if cast.alternative.is_some()
-                || cast.spell(&self.state[object]).additional_costs.len() > 1
-            {
-                return counts.into_iter().filter(payable).collect();
+        let spell = cast.spell(&self.state[object]);
+        let choice = |n| self.with_additional_count(object, cast, slot, n);
+        match spell.additional_costs.get(slot) {
+            Some(AdditionalCost::Multikicker(_) | AdditionalCost::Squad(_)) => {}
+            Some(AdditionalCost::AnyNumber(cost)) => {
+                let Some(max) = self.hand_exile_limit(player, object, cost) else {
+                    return vec![];
+                };
+                let payable = |&n: &u8| self.can_pay_cast(player, object, &choice(n));
+                // A hand exile only reduces generic mana and consumes no mana sources.
+                // A second cost can compete for cards, breaking monotonicity.
+                if cast.alternative.is_some() || spell.additional_costs.len() > 1 {
+                    return (0..=max).filter(payable).collect();
+                }
+                let mut counts: Vec<_> = (0..=max).collect();
+                let first = counts.partition_point(|n| !payable(n));
+                counts.drain(..first);
+                return counts;
             }
-            let first = counts.partition_point(|n| !payable(n));
-            counts.drain(..first);
-            return counts;
+            _ => return vec![],
         }
         let payable = |n| {
-            self.payable_cast_branch(
-                player,
-                object,
-                &self.with_additional_count(object, cast, slot, n),
-            )
-            .is_some()
+            self.payable_cast_branch(player, object, &choice(n))
+                .is_some()
         };
         if !payable(0) {
             return vec![];
@@ -2086,8 +2075,8 @@ impl Game {
     ) -> Option<ManaCost> {
         if !cast.count_announced {
             let spell = cast.spell(&self.state[object]);
-            if let Some((slot, AdditionalCost::AnyNumber(_))) = spell.counted_additional_cost() {
-                let max = self.additional_count_limit(player, object, cast, slot)?;
+            if let Some((slot, AdditionalCost::AnyNumber(cost))) = spell.counted_additional_cost() {
+                let max = self.hand_exile_limit(player, object, cost)?;
                 let min = if cast.alternative.is_some() || spell.additional_costs.len() > 1 {
                     0
                 } else {
