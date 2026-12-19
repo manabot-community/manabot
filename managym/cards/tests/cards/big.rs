@@ -687,3 +687,57 @@ fn collectors_cage_plays_the_hidden_card_only_with_three_different_powers() {
         );
     }
 }
+
+/// Collector's Cage rulings 2024-04-12 (CR 702.75a): the unchosen cards go to
+/// the library bottom; the free-play condition is checked as the ability
+/// resolves, after its +1/+1 counter, and the controller chooses then.
+#[test]
+fn collectors_cage_counts_powers_after_its_counter_and_bottoms_the_rest() {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_top},
+        inspect::{library, library_card, now, zone_of},
+        play::{activate, pass_until, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&[
+        "Collector's Cage",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Serra Angel",
+    ]);
+    let top = pin_top(
+        &mut s,
+        &["Lightning Bolt", "Forest", "Forest", "Forest", "Forest"],
+    );
+    let entered = library_card(&mut s, 0, "Collector's Cage");
+    move_card(&mut s, entered, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    let bottom: Vec<_> = library(&s, 0).into_iter().take(4).collect();
+    for forest in &top[1..] {
+        assert!(bottom.contains(&now(&s, *forest)));
+    }
+    let cage = crate::support::inspect::permanent_of(&s, now(&s, entered)).expect("entered");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Serra Angel");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RR");
+    activate(&mut s, cage, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let exiled = now(&s, top[0]);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == exiled)));
+}

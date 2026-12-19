@@ -925,6 +925,26 @@ mod unlicensed_hearse {
         assert_eq!(pt(&s, hearse), (1, 1));
     }
 
+    /// Oracle ruling 2022-04-29 (CR 702.122, 704.5f): crewing a Hearse that has
+    /// exiled nothing makes it a 0/0 creature, and it dies as a state-based action.
+    #[test]
+    fn crewed_at_zero_cards_is_a_zero_zero_creature_that_dies() {
+        use crate::support::{inspect::card_of, play::select_card};
+        let mut s = five_color_setup(&["Unlicensed Hearse", "Gray Ogre"]);
+        let hearse = s.force_permanent_on_battlefield(0, "Unlicensed Hearse");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hearse_card = card_of(&s, hearse);
+        assert_eq!(pt(&s, hearse), (0, 0));
+        activate(&mut s, hearse, 1);
+        let ogre_card = card_of(&s, ogre);
+        select_card(&mut s, ogre_card);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, hearse_card),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
     /// CR 604.3, 607.2a: a characteristic-defining ability that counts cards
     /// exiled with a source reads zero in every zone with no source.
     #[test]
