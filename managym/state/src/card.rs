@@ -4686,6 +4686,18 @@ fn serialize_mana_bare<S: serde::Serializer>(
 }
 
 impl AdditionalCost {
+    pub fn payment(&self) -> Option<&PaymentCost> {
+        match self {
+            Self::Pay(cost)
+            | Self::Kicker(cost)
+            | Self::Entwine(cost)
+            | Self::Optional(cost)
+            | Self::Offspring(cost)
+            | Self::FlashSurcharge(cost) => Some(cost),
+            Self::Bargain | Self::Gift(_) | Self::Replicate(_) => None,
+        }
+    }
+
     /// Kicker paid with mana.
     pub fn kicker(cost: ManaCost) -> Self {
         Self::Kicker(PaymentCost::Mana(cost))
@@ -5262,6 +5274,8 @@ pub struct PrintedCharacteristics {
     pub keywords: Keywords,
     /// Additional costs of casting this spell (CR 601.2b, 601.2f).
     pub additional_costs: Vec<AdditionalCost>,
+    /// Minimum X when this spell announces one (CR 107.3a).
+    pub x_min: u8,
     /// Alternative costs of casting this spell (CR 118.9).
     pub alternative_costs: Vec<AlternativeCost>,
     /// Convoke, improvise and delve (CR 601.2h).
@@ -5488,6 +5502,8 @@ struct DefinitionWire<'a, Back> {
     alternative_costs: &'a Vec<AlternativeCost>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     additional_costs: &'a Vec<AdditionalCost>,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    x_min: u8,
     #[serde(skip_serializing_if = "ManaPaymentAssists::is_empty")]
     mana_assists: ManaPaymentAssists,
     keywords: &'a Keywords,
@@ -5728,6 +5744,7 @@ impl PrintedCharacteristics {
             spell_effects: &self.spell_effects,
             alternative_costs: &self.alternative_costs,
             additional_costs: &self.additional_costs,
+            x_min: self.x_min,
             mana_assists: self.mana_assists,
             keywords: &self.keywords,
             color_override: &self.color_override,
@@ -6249,6 +6266,7 @@ impl PrintedCharacteristics {
             spell_effects,
             alternative_costs: _,
             additional_costs: _,
+            x_min: _,
             mana_assists: _,
             keywords,
             color_override: _,
