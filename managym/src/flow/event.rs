@@ -320,11 +320,6 @@ pub enum GameEvent {
     /// Block changes from a declaration, an effect, or a simultaneous entry batch.
     /// Trigger-only (CR 509.3).
     BlocksAssigned(Vec<BlockAssignment>),
-    /// CR 509.1h, 509.3g. Trigger-only, once at the end of declaration.
-    AttackersUnblocked {
-        player: PlayerId,
-        attackers: Vec<(PermanentId, Option<super::combat::AttackTarget>)>,
-    },
     /// Viewer-safe assignments after the complete blocker declaration loop.
     BlockersDeclared {
         assignments: Vec<(ObjectEventRef, Vec<ObjectEventRef>)>,
@@ -542,6 +537,11 @@ pub enum GameEvent {
     },
     Investigated {
         player: PlayerId,
+    },
+    /// CR 509.1h, 509.3g. Trigger-only, once at the end of declaration.
+    AttackersUnblocked {
+        player: PlayerId,
+        attackers: Vec<(PermanentId, Option<super::combat::AttackTarget>)>,
     },
 }
 
