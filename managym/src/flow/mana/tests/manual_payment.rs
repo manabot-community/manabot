@@ -1174,6 +1174,29 @@ fn fixed_taps_follow_printed_and_temporary_activation_restrictions() {
 }
 
 #[test]
+fn fixed_bonuses_check_original_production_and_merge_saturated_choices() {
+    use crate::state::card::TriggeredManaOutput::{Fixed, FixedIfProduced, OneProducedType};
+
+    let conditional = FixedIfProduced {
+        produced: Color::Blue,
+        mana: Mana::parse("R"),
+    };
+    let bonuses = [Fixed(Mana::parse("U")), conditional.clone()];
+    assert_eq!(
+        Game::fixed_tap_payment(Mana::parse("G"), 1, &bonuses).0,
+        Some(Mana::parse("GU"))
+    );
+    let mut capped = Mana::parse("GU");
+    capped.scale(255);
+    let choices = [OneProducedType, conditional, Fixed(capped.clone())];
+    capped.add(&Mana::parse("R"));
+    assert_eq!(
+        crate::flow::mana::bonus_alternatives(&Mana::parse("GU"), &choices),
+        [capped]
+    );
+}
+
+#[test]
 fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production() {
     use crate::{
         flow::trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
@@ -1237,6 +1260,14 @@ fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production()
     assert_eq!(bonuses(&game), [(land_object, None)]);
     assert!(can_pay_red(&game));
     assert_eq!(game.producible_mana(player), Mana::parse("GR"));
+    let scan = game.shared_payment_sources(player);
+    let mut fork = game.fork_unobserved();
+    fork.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("G"), None);
+    assert!(std::ptr::eq(scan, fork.shared_payment_sources(player)));
+    assert!(fork.state.tap(land));
+    assert!(!can_pay_red(&fork));
     game.state.delayed_triggers_mut().clear();
     assert!(!can_pay_red(&game));
     assert_eq!(game.producible_mana(player), Mana::parse("G"));

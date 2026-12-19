@@ -5175,7 +5175,7 @@ impl Game {
                 .iter()
                 .any(|sources| !sources.is_empty());
         let triggers = LazyCell::new(|| {
-            let mut triggers = self.mana_triggers(&board);
+            let mut triggers: Vec<_> = self.mana_triggers(&board).collect();
             // Only planning can discard individual trigger origins. Combine before
             // matching the same delayed predicate against every candidate tap.
             if delayed {
@@ -5214,7 +5214,6 @@ impl Game {
         let mut reads = if locked
             || restricted
             || multipliers.is_some()
-            || delayed
             // Releasing a link can change supplies_payment_rules without a board write.
             || !self.state.exile_links.is_empty()
             || (may_trigger && board.static_kinds.trigger_doubler)
@@ -5834,7 +5833,7 @@ impl Game {
                     if source.is_some() && activation.tap_source {
                         let board = self.layer_board();
                         let bonuses = self.tap_bonuses(
-                            &self.mana_triggers(&board),
+                            &self.mana_triggers(&board).collect::<Vec<_>>(),
                             player,
                             *permanent,
                             board.view(*permanent),
@@ -7973,7 +7972,12 @@ impl Game {
             }
             _ => return false,
         };
-        if !self.production_bonuses(player, tapped).is_empty() {
+        if !tapped.matched.is_empty()
+            && self
+                .matching_mana_triggers(&self.layer_board(), player, tapped)
+                .next()
+                .is_some()
+        {
             return false;
         }
         let Some(permanent) = self.state.permanent_of(*source) else {
@@ -8088,19 +8092,21 @@ impl Game {
             ..
         }) = &self.state.suspended_decision
         {
-            let (produced, bonuses) = match production {
+            let after = match production {
                 ManaProduction::Output {
                     tapped: Some(tapped),
                     ..
-                } => (mana, self.production_bonuses(player, tapped)),
-                ManaProduction::Output { .. } => (mana, Vec::new()),
+                } if !tapped.matched.is_empty() => bonus_alternatives(
+                    mana,
+                    self.matching_mana_triggers(&self.layer_board(), player, tapped)
+                        .map(|trigger| trigger.output),
+                ),
+                ManaProduction::Output { .. } => return Some((pool, obligations)),
                 ManaProduction::Split { .. } => return None,
                 ManaProduction::Bonus {
                     produced, pending, ..
-                } => (produced, pending.clone()),
+                } => bonus_alternatives(produced, pending.iter().map(|bonus| &bonus.output)),
             };
-            let bonuses: Vec<_> = bonuses.into_iter().map(|bonus| bonus.output).collect();
-            let after = bonus_alternatives(produced, &bonuses);
             if after != [Mana::default()] {
                 obligations.insert(
                     0,
@@ -9121,13 +9127,21 @@ impl Game {
         if bonuses.is_empty() {
             return (Some(output), None);
         }
-        let has_choice = bonuses
-            .iter()
-            .any(|bonus| bonus.alternatives(&output).len() > 1);
-        let mut outputs = production_alternatives(vec![output], bonuses);
+        // Conditional bonuses see only the original production.
+        let mut extra = Mana::default();
+        let has_choice = bonuses.iter().any(|bonus| {
+            match bonus.alternatives(&output).as_slice() {
+                [] => {}
+                [mana] => extra.add(mana),
+                _ => return true,
+            }
+            false
+        });
         if !has_choice {
-            return (outputs.pop(), None);
+            output.add(&extra);
+            return (Some(output), None);
         }
+        let outputs = production_alternatives(vec![output], bonuses);
         (
             None,
             Some(ManaActivation {
@@ -9150,7 +9164,7 @@ impl Game {
 
     /// Delayed mana triggers follow battlefield triggers and can change
     /// independently of the evaluated board.
-    fn mana_triggers<'a>(&'a self, board: &'a LayerBoard) -> Vec<ManaTrigger<'a>> {
+    fn mana_triggers<'a>(&'a self, board: &'a LayerBoard) -> impl Iterator<Item = ManaTrigger<'a>> {
         let mut triggers = Vec::new();
         for (seat, ids) in board.mana_trigger_sources.iter().enumerate() {
             for &id in ids {
@@ -9193,33 +9207,33 @@ impl Game {
                 }
             }
         }
-        for trigger in &self.state.delayed_triggers {
-            let Some((who, predicate)) = trigger.is_mana_trigger() else {
-                continue;
-            };
-            let crate::state::ability::Program::Effects(effects) = &trigger.effects.body().program
-            else {
-                panic!("expected an effect list")
-            };
-            let [Effect::AddMana {
-                mana,
-                amount: EffectValue::Fixed(1),
-                until_end_of_combat: false,
-            }] = effects.as_slice()
-            else {
-                unreachable!("a delayed mana trigger has a fixed immediate output");
-            };
-            triggers.push(ManaTrigger {
-                source: trigger.source_object(),
-                controller: trigger.controller,
-                printed_index: None,
-                who,
-                only_for: None,
-                predicate,
-                output: Cow::Owned(TriggeredManaOutput::Fixed(mana.clone())),
-            });
-        }
         triggers
+            .into_iter()
+            .chain(self.state.delayed_triggers.iter().filter_map(|trigger| {
+                let (who, predicate) = trigger.is_mana_trigger()?;
+                let crate::state::ability::Program::Effects(effects) =
+                    &trigger.effects.body().program
+                else {
+                    panic!("expected an effect list")
+                };
+                let [Effect::AddMana {
+                    mana,
+                    amount: EffectValue::Fixed(1),
+                    until_end_of_combat: false,
+                }] = effects.as_slice()
+                else {
+                    unreachable!("a delayed mana trigger has a fixed immediate output");
+                };
+                Some(ManaTrigger {
+                    source: trigger.source_object(),
+                    controller: trigger.controller,
+                    printed_index: None,
+                    who,
+                    only_for: None,
+                    predicate,
+                    output: Cow::Owned(TriggeredManaOutput::Fixed(mana.clone())),
+                })
+            }))
     }
 
     /// The planner's estimate of the outputs of the triggered mana abilities
@@ -9330,6 +9344,21 @@ impl Game {
             })
     }
 
+    fn matching_mana_triggers<'a>(
+        &'a self,
+        board: &'a LayerBoard,
+        producer: PlayerId,
+        tapped: &'a TappedForMana,
+    ) -> impl Iterator<Item = ManaTrigger<'a>> {
+        self.mana_triggers(board).filter(move |trigger| {
+            trigger.who.includes(trigger.controller, producer)
+                && tapped.matched.contains(trigger.predicate)
+                && trigger
+                    .only_for
+                    .is_none_or(|host| tapped.permanent == Some(host))
+        })
+    }
+
     /// The triggered mana abilities that `producer` tapping a permanent
     /// for mana triggers, read from the board as the mana is produced
     /// (CR 106.12a): a trigger source removed while the ability's costs were
@@ -9343,15 +9372,7 @@ impl Game {
         if tapped.matched.is_empty() {
             return Vec::new();
         }
-        self.mana_triggers(&self.layer_board())
-            .into_iter()
-            .filter(|trigger| {
-                trigger.who.includes(trigger.controller, producer)
-                    && tapped.matched.contains(trigger.predicate)
-                    && trigger
-                        .only_for
-                        .is_none_or(|host| tapped.permanent == Some(host))
-            })
+        self.matching_mana_triggers(&self.layer_board(), producer, tapped)
             .map(|trigger| PendingManaBonus {
                 source: trigger.source,
                 printed_index: trigger.printed_index,
@@ -9392,7 +9413,7 @@ impl Game {
                 }
                 return Some(Box::new(Decision::ManaChoice {
                     player,
-                    choices,
+                    choices: choices.into_vec(),
                     production: ManaProduction::Bonus {
                         source: bonus.source,
                         tapped,
@@ -10120,7 +10141,7 @@ impl Game {
     pub fn producible_mana(&self, player: PlayerId) -> Mana {
         let mut total = Mana::default();
         let board = self.layer_board();
-        let triggers = self.mana_triggers(&board);
+        let triggers: Vec<_> = self.mana_triggers(&board).collect();
         let multipliers: Vec<_> = self.tap_multipliers(player, &board).collect();
         for permanent_id in self.iter_battlefield_permanents(player) {
             let Some(raw) = board.get(permanent_id) else {
@@ -10204,12 +10225,24 @@ struct ManaTrigger<'a> {
 
 /// Each distinct total the triggered mana abilities `bonuses` can add after a
 /// production of `produced`: one per combination of their alternatives.
-fn bonus_alternatives(produced: &Mana, bonuses: &[TriggeredManaOutput]) -> Vec<Mana> {
+fn bonus_alternatives(
+    produced: &Mana,
+    bonuses: impl IntoIterator<Item = impl Borrow<TriggeredManaOutput>>,
+) -> Vec<Mana> {
     let mut totals = vec![Mana::default()];
     for bonus in bonuses {
-        let alternatives = bonus.alternatives(produced);
-        if alternatives.is_empty() {
-            continue;
+        let alternatives = bonus.borrow().alternatives(produced);
+        match alternatives.as_slice() {
+            [] => continue,
+            [extra] => {
+                for total in &mut totals {
+                    total.add(extra);
+                }
+                // Saturation can collapse distinct choices. Keep their first witnesses.
+                deduplicate_mana(&mut totals);
+                continue;
+            }
+            _ => {}
         }
         let mut next = Vec::new();
         for total in &totals {
@@ -10338,6 +10371,17 @@ pub(super) fn scale_mana_choices(choices: &mut [Mana], factor: u8) {
     }
 }
 
+fn deduplicate_mana(outputs: &mut Vec<Mana>) {
+    let mut index = 0;
+    while index < outputs.len() {
+        if outputs[..index].contains(&outputs[index]) {
+            outputs.remove(index);
+        } else {
+            index += 1;
+        }
+    }
+}
+
 /// Each distinct pool addition of a mana ability with `outputs` followed by
 /// the triggered mana abilities it triggers. The planner reads these as one
 /// output choice; play resolves the bonuses' own choices afterward.
@@ -10345,14 +10389,7 @@ fn production_alternatives(mut outputs: Vec<Mana>, bonuses: &[TriggeredManaOutpu
     if bonuses.is_empty() {
         // Keep the owned modes and their class metadata. Deduplicate in place,
         // preserving the first occurrence and therefore the first witness.
-        let mut index = 0;
-        while index < outputs.len() {
-            if outputs[..index].contains(&outputs[index]) {
-                outputs.remove(index);
-            } else {
-                index += 1;
-            }
-        }
+        deduplicate_mana(&mut outputs);
         return outputs;
     }
     let mut totals = Vec::new();
