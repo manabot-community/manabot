@@ -995,6 +995,19 @@ mod tests {
     }
 
     #[test]
+    fn phyrexian_revoker_describes_sources_across_zones() {
+        let pack = default_content_pack();
+        let id = pack.definition_id("Phyrexian Revoker").unwrap();
+        let mut ability = pack.definition(id).unwrap().printed.statics[0].clone();
+        assert!(static_ability_description(&ability).contains("source with the chosen name"));
+        let StaticAbility::Restriction(rule) = &mut ability else {
+            unreachable!()
+        };
+        rule.any_zone = false;
+        assert!(static_ability_description(&ability).contains("permanent with the chosen name"));
+    }
+
+    #[test]
     fn flash_permission_describes_owned_cards_and_eligible_spells() {
         for (owned, subject) in [(true, "creature cards you own"), (false, "creature spells")] {
             let ability = StaticAbility::CastSpellsAsThoughFlash {

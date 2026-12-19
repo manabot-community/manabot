@@ -4145,8 +4145,34 @@ fn phyrexian_revoker_excludes_named_fixed_taps_until_it_leaves() {
         assert!(!game.can_pay_mana_cost(PAYER, &cost));
         assert!(game.tap_for_mana_action(PAYER, ring).is_err());
         assert!(!game.live_permanent(ring).tapped);
+        let object = game.live_permanent(ring).object;
+        assert!(game.activations_prohibited(ring));
+        game.state[object]
+            .turn_face_down(crate::state::card::PrintedCharacteristics::face_down().clone());
+        assert!(!game.activations_prohibited(ring));
+        assert!(game.state[object].turn_face_up());
+        assert!(game.activations_prohibited(ring));
         game.move_object(game.live_permanent(revoker).object, ZoneType::Graveyard);
         assert_eq!(game.producible_mana(PAYER), Mana::parse("GCC"));
         assert!(game.can_pay_mana_cost(PAYER, &cost));
     }
+}
+
+#[test]
+fn phyrexian_revoker_sacrifice_unlocks_mana_during_payment() {
+    use crate::state::permanent::ValueChoice;
+    let mut game = payment_game(
+        363,
+        [("Forest", 38), ("Sol Ring", 1), ("Phyrexian Revoker", 1)],
+    );
+    game.keep_opening_hands();
+    only_card_in_main(&mut game, PAYER, "Forest");
+    let ring = sacrifice_for_two(&mut game, "Sol Ring", "0");
+    let revoker = sacrifice_for_two(&mut game, "Phyrexian Revoker", "0");
+    game.state.permanents[revoker].as_mut().unwrap().chosen =
+        Some(ValueChoice::CardName("Sol Ring".into()).into());
+    assert!(game.activate_ability_action(PAYER, ring, 0).is_err());
+    assert!(game.can_pay_with_mana_abilities(PAYER, &ManaCost::parse("4"), None));
+    game.activate_ability_action(PAYER, revoker, 0).unwrap();
+    game.activate_ability_action(PAYER, ring, 0).unwrap();
 }

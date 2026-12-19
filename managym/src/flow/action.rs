@@ -3236,6 +3236,90 @@ mod identity_tests {
         );
     }
 
+    #[test]
+    fn phyrexian_revoker_checks_hand_abilities_at_offer_and_execution() {
+        use crate::state::{
+            card::{ActivatedAbilityDefinition, Restriction, StaticAbility},
+            mana::Mana,
+            payment::How,
+            permanent::ValueChoice,
+        };
+        for (source, mana, nonmana) in [
+            ("Phyrexian Revoker", false, false),
+            ("Sorcerous Spyglass", true, false),
+            ("Clarion Conqueror", true, true),
+        ] {
+            let deck = BTreeMap::from([("Sol Ring".into(), 32), (source.into(), 8)]);
+            let (mut game, player, hand) =
+                priority_hand(deck, "Sol Ring", PhaseKind::PrecombatMain);
+            let lock = game
+                .scenario_force_battlefield(player, source, true)
+                .unwrap();
+            if source != "Clarion Conqueror" {
+                game.state.permanents[lock].as_mut().unwrap().chosen =
+                    Some(ValueChoice::CardName("Sol Ring".into()).into());
+            }
+            game.state[hand].activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    zone: ActivationZone::Hand,
+                    costs: vec![PaymentCost::source(How::Exiled)],
+                    effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    zone: ActivationZone::Hand,
+                    costs: vec![PaymentCost::source(How::Discarded)],
+                    cycling: true,
+                    effects: vec![Effect::draw_cards(1.into())].into(),
+                    ..Default::default()
+                },
+            ];
+            let check = |game: &Game, index, allowed: bool| {
+                let action = Action::ActivateCardAbility {
+                    player,
+                    object: hand,
+                    ability_index: index,
+                };
+                assert_eq!(
+                    game.priority_actions(player, true).contains(&action),
+                    allowed,
+                    "{source} {index}"
+                );
+                let card = game.state.card_of(hand).unwrap();
+                assert_eq!(
+                    game.card_ability_in_zone(player, card, index).is_some(),
+                    allowed
+                );
+                let mut branch = game.clone();
+                let result = branch.activate_card_ability_action(player, hand, index);
+                assert_eq!(result.is_ok(), allowed, "{source} {index} {result:?}");
+                assert_eq!(
+                    branch.state.zones.zone_of(branch.state.object_of(card)),
+                    Some(if !allowed {
+                        ZoneType::Hand
+                    } else if index == 0 {
+                        ZoneType::Exile
+                    } else {
+                        ZoneType::Graveyard
+                    })
+                );
+            };
+            check(&game, 0, mana);
+            check(&game, 1, nonmana);
+            let object = game.permanent_object(lock).unwrap();
+            if source == "Clarion Conqueror" {
+                let StaticAbility::Restriction(rule) = &mut game.state[object].statics[0] else {
+                    unreachable!()
+                };
+                rule.kind = Restriction::CantActivateNonmanaAbilities;
+                check(&game, 1, true);
+            }
+            game.move_object(object, ZoneType::Graveyard);
+            check(&game, 0, true);
+            check(&game, 1, true);
+        }
+    }
+
     fn priority_hand(
         deck: BTreeMap<String, usize>,
         card: &str,
