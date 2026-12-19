@@ -1663,3 +1663,53 @@ fn trumpeting_carnosaur_discover_casts_or_hands_the_first_cheap_nonland() {
         assert_eq!(library(&s, 0).first().copied(), Some(now(&s, top[0])));
     }
 }
+
+/// Rulings 8fdb92d86d73 and af315dd1b350 (CR 701.57a, 702.34): Discover 5 skips a split card
+/// whose combined mana value (7) exceeds 5 and bottoms it; an Adventure creature is cast
+/// only as its front face, never as the Adventure.
+#[test]
+fn trumpeting_carnosaur_discover_bottoms_split_and_casts_only_adventure_front() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{library, now, zone_of},
+        play::{cast, choose, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&[
+        "Trumpeting Carnosaur",
+        "Consign // Oblivion",
+        "Bramble Familiar",
+    ]);
+    let top = pin_library_top(&mut s, 0, &["Consign // Oblivion", "Bramble Familiar"]);
+    cast(&mut s, "Trumpeting Carnosaur");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    let mut offered = None;
+    for _ in 0..100 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            offered.get_or_insert(
+                s.action_space()
+                    .actions
+                    .iter()
+                    .filter(|a| !matches!(a, Action::Decline { .. }))
+                    .count(),
+            );
+            choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        } else if s.game().state.stack_objects.is_empty() {
+            break;
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(
+        offered,
+        Some(1),
+        "only Bramble Familiar's front is castable"
+    );
+    assert_eq!(library(&s, 0).first().copied(), Some(now(&s, top[0])));
+    assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Battlefield));
+}
