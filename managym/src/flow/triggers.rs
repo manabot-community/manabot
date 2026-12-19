@@ -1801,9 +1801,7 @@ impl Game {
                                 cause,
                                 source,
                                 ability: origin,
-                                reads_cast_origin: rule
-                                    .program
-                                    .reads(ContextRead::SourceCastOrigin),
+                                reads_cast_origin: rule.reads(ContextRead::SourceCastOrigin),
                                 context,
                                 remembered,
                                 player: self.event_player(leaf, event, &member),
