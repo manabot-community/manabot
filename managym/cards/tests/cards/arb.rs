@@ -614,3 +614,39 @@ fn thopter_foundry_sacrifices_nontoken_artifacts_for_thopters() {
         .count();
     assert_eq!(sacrificed, 1);
 }
+
+/// Thopter Foundry may sacrifice itself to pay its own cost (ruling
+/// 2020-08-07), and the Thopter token it makes is never a legal sacrifice
+/// (the cost reads "nontoken").
+#[test]
+fn thopter_foundry_may_sacrifice_itself_and_never_a_token() {
+    use crate::support::{
+        inspect::{card_of, offered_cards},
+        play::{activate, resolve_top, select_card},
+    };
+    let mut s = five_color_setup(&["Thopter Foundry", "Sol Ring"]);
+    let foundry = s.force_permanent_on_battlefield(0, "Thopter Foundry");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let foundry_card = card_of(&s, foundry);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, foundry, 0);
+    assert!(offered_cards(&s).contains(&foundry_card));
+    select_card(&mut s, foundry_card);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, foundry_card), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(0), 21);
+    let thopters = s.battlefield_permanents_named(0, "Thopter Token");
+    assert_eq!(thopters.len(), 1);
+
+    // The new Thopter is an artifact token: with the Foundry gone it is not offered.
+    let ring = card_of(&s, s.battlefield_permanents_named(0, "Sol Ring")[0]);
+    let again = s.force_permanent_on_battlefield(0, "Thopter Foundry");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, again, 0);
+    let token_card = card_of(&s, thopters[0]);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&ring));
+    assert!(!offered.contains(&token_card));
+}

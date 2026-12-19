@@ -820,3 +820,27 @@ mod nights_whisper_tests {
         assert_eq!(s.life(0), 18);
     }
 }
+
+/// Crucible of Worlds grants land plays only: a graveyard land's cycling stays
+/// unavailable (ruling 2018-07-13), and the play still spends the one land
+/// drop per turn (CR 305.2) in your own main phase.
+#[test]
+fn crucible_of_worlds_grants_no_cycling_and_keeps_land_drop_timing() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, plant_in_graveyard},
+        inspect::{can_activate_card, can_play_land},
+    };
+    let mut s = five_color_unfunded_setup(&["Crucible of Worlds", "Indatha Triome", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Crucible of Worlds");
+    let triome = plant_in_graveyard(&mut s, 0, "Indatha Triome");
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, triome));
+    assert!(!can_activate_card(&s, triome), "cycling stays hand-only");
+
+    let forest = move_to_hand(&mut s, "Forest");
+    crate::support::play::play_land(&mut s, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, triome), "the land drop is spent");
+    let _ = forest;
+}

@@ -2746,3 +2746,24 @@ mod exorcise_tests {
         assert!(s.battlefield_permanents_named(1, "Siege Rhino").is_empty());
     }
 }
+
+/// Splitskin Doll's draw and conditional discard are one resolution: after
+/// the draw, the next decision is the discard itself, with the trigger still
+/// on the stack and no priority window in between (ruling 2024-09-20).
+#[test]
+fn splitskin_doll_discard_follows_the_draw_without_priority() {
+    use crate::support::{
+        game::enters_battlefield_with_triggers,
+        inspect::hand,
+        play::{resolve_top, stack_departures},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Splitskin Doll"]);
+    let before = hand(&s, 0).len();
+    enters_battlefield_with_triggers(&mut s, 0, "Splitskin Doll");
+    stack_departures(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "the draw has happened");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert!(!s.game().state.stack_objects.is_empty());
+}
