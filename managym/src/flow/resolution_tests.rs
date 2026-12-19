@@ -2148,6 +2148,7 @@ fn hidden_selection_known_capture_pins_the_exact_copy_after_control_expires() {
         controller: viewer,
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
     let original = root.state.delayed_triggers[0].remembered[0].object;
     let mut frame = super::EffectFrame::new(player, Vec::new());

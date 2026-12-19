@@ -5462,6 +5462,11 @@ pub enum Effect {
     ControlPlayer {
         player: PlayerSelector,
         duration: PlayerControlDuration,
+        /// "That player takes an extra turn after this one" (CR 500.7): the
+        /// controlled player's extra turn is queued when the control begins.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        extra_turn_after: bool,
     },
     /// "Transform [what]" (CR 701.27): each selected permanent turns over and
     /// stays the same object (CR 701.27a). Nothing happens to a permanent that
@@ -10655,6 +10660,7 @@ mod tests {
             Effect::ControlPlayer {
                 player: target.clone(),
                 duration: PlayerControlDuration::NextTurn,
+                extra_turn_after: false,
             },
             Effect::EachPlayerChooses {
                 by_you: false,
@@ -10685,6 +10691,7 @@ mod tests {
         let triggering = Effect::ControlPlayer {
             player: PlayerSelector::TriggeringPlayer,
             duration: PlayerControlDuration::NextTurn,
+            extra_turn_after: false,
         };
         assert!(triggering.declared_target().is_none());
         assert!(triggering.reads(ContextRead::TriggeringEventValue));
