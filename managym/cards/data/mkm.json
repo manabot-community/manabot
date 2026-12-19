@@ -462,6 +462,25 @@
     "text_box": "Counter target spell unless its controller pays {3}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard."
   },
   {
+    "key": "mkm.novice_inspector",
+    "scryfall_id": "0ad38866-fc5f-4f62-89c1-afc0f50765aa",
+    "name": "Novice Inspector",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "mkm.pick_your_poison",
     "scryfall_id": "f58cfb23-4d99-4133-bf4b-d7e7c7d17cea",
     "name": "Pick Your Poison",

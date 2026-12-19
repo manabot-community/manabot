@@ -1159,3 +1159,14 @@ fn steamcore_scholar_must_discard_both_draws_without_a_qualifying_card() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
 }
+
+/// Novice Inspector investigates when it enters.
+#[test]
+fn novice_inspector_investigates() {
+    use crate::support::game::enter_battlefield;
+
+    let mut s = five_color_setup(&["Novice Inspector"]);
+    enter_battlefield(&mut s, "Novice Inspector");
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+}
