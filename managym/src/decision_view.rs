@@ -395,6 +395,8 @@ pub enum WaitingEvent {
     YourEndStep,
     YourNextEndStep,
     TapForMana,
+    /// Any player taps a matching permanent for mana (CR 605.1b).
+    AnyPlayerTapForMana,
     /// Any other `TriggerCondition`.
     Condition,
 }
@@ -416,8 +418,12 @@ impl WaitingEvent {
 
     /// The watchers that cards print most are told apart.
     fn watching(condition: &TriggerCondition) -> Self {
-        if condition.mana_tap().is_some() {
-            return Self::TapForMana;
+        if let Some((who, _)) = condition.mana_tap() {
+            return match who {
+                Actor::You => Self::TapForMana,
+                Actor::AnyPlayer => Self::AnyPlayerTapForMana,
+                Actor::Opponent => Self::Condition,
+            };
         }
         match condition {
             TriggerCondition::Dies {

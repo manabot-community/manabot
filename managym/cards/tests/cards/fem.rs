@@ -50,3 +50,71 @@ fn hymn_to_tourach_discards_two_at_random_or_the_whole_hand() {
         s.assert_zone_size(1, ZoneType::Graveyard, hand - left);
     }
 }
+
+/// Resolve High Tide from a floating `{U}` and leave player 0 at main-phase
+/// priority with an empty pool.
+fn resolve_high_tide(
+    s: &mut crate::support::game::Scenario,
+    tide: managym::state::game_object::ObjectId,
+) {
+    s.set_player_mana_pool(0, "U");
+    cast_card(s, tide);
+    settle(s);
+    s.set_player_mana_pool(0, "");
+}
+
+/// High Tide adds an additional {U} whenever an Island is tapped for mana,
+/// including an Island that entered after it resolved (the effect watches taps, not
+/// the board), and ignores other lands.
+#[test]
+fn high_tide_adds_blue_for_each_island_tapped_until_cleanup() {
+    use crate::support::{inspect::find_owned_card_off_battlefield, play::tap_for_mana};
+    use managym::{flow::turn::StepKind, state::mana::Mana};
+    let mut s = five_color_unfunded_setup(&["High Tide"]);
+    let tide = find_owned_card_off_battlefield(&s, 0, "High Tide");
+    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    resolve_high_tide(&mut s, tide);
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    tap_for_mana(&mut s, mountain);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("R"));
+    s.set_player_mana_pool(0, "");
+    // An Island that arrives after High Tide resolved still triggers it.
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    tap_for_mana(&mut s, island);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UU"));
+    s.set_player_mana_pool(0, "");
+    // A nonbasic land with the Island subtype triggers it too.
+    let pool = s.force_permanent_on_battlefield(0, "Breeding Pool");
+    tap_for_mana(&mut s, pool);
+    let mana = &s.game().state.players[0].mana_pool;
+    assert_eq!(mana.total(), 2, "{mana:?}");
+    assert!(mana.mana[managym::state::mana::Color::Blue as usize] >= 1);
+    // The effect ends in the cleanup step.
+    s.set_player_mana_pool(0, "");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let fresh = s.force_permanent_on_battlefield(0, "Island");
+    tap_for_mana(&mut s, fresh);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("U"));
+}
+
+/// High Tide's additional mana makes a spell affordable that two Islands
+/// alone could not pay for.
+#[test]
+fn high_tide_funds_a_cast_two_islands_could_not_pay() {
+    use crate::support::inspect::find_owned_card_off_battlefield;
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["High Tide", "Divination"]);
+    let tide = find_owned_card_off_battlefield(&s, 0, "High Tide");
+    s.force_permanent_on_battlefield(0, "Island");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    assert!(!castable(&mut s, divination));
+    resolve_high_tide(&mut s, tide);
+    assert!(
+        !castable(&mut s, divination),
+        "{{U}} + {{U}} is only two mana"
+    );
+    s.force_permanent_on_battlefield(0, "Island");
+    assert!(castable(&mut s, divination));
+}

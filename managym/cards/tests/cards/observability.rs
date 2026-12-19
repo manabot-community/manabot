@@ -5403,6 +5403,9 @@ fn every_delayed_trigger_event_has_its_own_viewer_code() {
             DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::TappedForMana {
                 subject: TriggerSubject::you_control(CardPredicate::subtype("Mountain")),
             })),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::TappedForMana {
+                subject: TriggerSubject::any(CardPredicate::subtype("Island")),
+            })),
             DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::Attacks {
                 subject: TriggerSubject::any(CardPredicate::creature()),
                 per: Per::Batch,
@@ -5419,7 +5422,10 @@ fn every_delayed_trigger_event_has_its_own_viewer_code() {
         ];
     // Frozen viewer event codes, in the order the events are listed.
     let codes: Vec<u8> = events.iter().map(delayed_event_code).collect();
-    assert_eq!(codes, [1, 2, 3, 4, 7, 5, 6, 9, 8, MAX_DELAYED_EVENT_CODE]);
+    assert_eq!(
+        codes,
+        [1, 2, 3, 4, 7, 5, 6, 9, MAX_DELAYED_EVENT_CODE, 8, 10]
+    );
 }
 
 /// Fatal Fissure's waiting trigger is a public continuation frame for both

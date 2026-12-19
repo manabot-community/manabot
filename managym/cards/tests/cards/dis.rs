@@ -468,3 +468,38 @@ fn breeding_pool_pays_life_or_enters_tapped() {
 fn breeding_pool_put_onto_the_battlefield_tapped_stays_tapped() {
     crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Breeding Pool");
 }
+
+/// Utopia Sprawl enchants only a Forest, as it enters its controller chooses a
+/// color, and the enchanted Forest then adds one more mana of that color.
+#[test]
+fn utopia_sprawl_adds_the_chosen_color_when_its_forest_is_tapped() {
+    use crate::support::{
+        inspect::offered_targets,
+        play::{cast, choose_entry_value, resolve_top, tap_for_mana},
+    };
+    use managym::state::{mana::Mana, player::ManaFloats};
+    let mut s = five_color_unfunded_setup(&["Utopia Sprawl"]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let other = s.force_permanent_on_battlefield(0, "Forest");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    s.set_player_mana_pool(0, "G");
+    cast(&mut s, "Utopia Sprawl");
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(forest)));
+    assert!(!targets.contains(&Target::Permanent(mountain)));
+    assert!(s.choose_target(Target::Permanent(forest)));
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Blue");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "");
+    tap_for_mana(&mut s, other);
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        Mana::parse("G"),
+        "an unenchanted Forest adds only its own mana"
+    );
+    s.set_player_mana_pool(0, "");
+    tap_for_mana(&mut s, forest);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("GU"));
+}
