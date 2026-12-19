@@ -171,6 +171,7 @@ input_words!(TextTerm {
     Inherited => field("inherited"),
     Kept => field("kept"),
     LoyaltyActivatedThisTurn => field("loyalty_activated_this_turn"),
+    Monstrous => field("monstrous"),
     NextAnswerTerm => field("next_answer_term"),
     OnceEachTurn => field("once_each_turn"),
     Permission => field("permission"),

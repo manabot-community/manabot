@@ -153,6 +153,7 @@ fn binds_announced_x(mut condition: &Value) -> bool {
         condition = &inner["condition"];
     }
     condition == "YouCastThis"
+        || condition.get("BecomesMonstrous").is_some()
         || condition
             .pointer("/EntersTheBattlefield/subject")
             .is_some_and(|subject| subject == "This")
@@ -1263,6 +1264,7 @@ impl TargetAudit {
                 | Effect::Unattach { .. }
                 | Effect::SetClassLevel(_)
                 | Effect::Harness { .. }
+                | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
                 | Effect::PhaseOut { .. }
                 | Effect::Untap { .. }

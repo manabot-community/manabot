@@ -789,6 +789,9 @@ pub enum TriggerCondition {
     /// prepared copy ("whenever you cast a prepared spell"). Stack copies
     /// retain prepare-spell identity but do not fire cast triggers.
     Prepared { condition: Box<TriggerCondition> },
+    /// "Whenever [subject] becomes monstrous" (CR 701.37); the trigger's X is
+    /// the monstrosity amount (CR 701.37c).
+    BecomesMonstrous { subject: TriggerSubject },
     /// "Whenever [subject] becomes tapped."
     BecomesTapped {
         subject: TriggerSubject,
@@ -5070,6 +5073,13 @@ pub enum Effect {
     Suspect {
         what: ObjectSelector,
     },
+    /// Monstrosity `amount` (CR 701.37a): each non-monstrous permanent `what`
+    /// names gets `amount` +1/+1 counters and becomes monstrous; one already
+    /// monstrous is unchanged.
+    Monstrosity {
+        what: ObjectSelector,
+        amount: EffectValue,
+    },
     /// Phase out each permanent `what` names, with what is attached to it
     /// (CR 702.26); it phases in during its controller's next untap step.
     PhaseOut {
@@ -7724,6 +7734,7 @@ impl Effect {
             | Self::Unattach { .. }
             | Self::Harness { .. }
             | Self::Suspect { .. }
+            | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
@@ -7874,6 +7885,7 @@ impl Effect {
             | Self::CreateDelayedTrigger { x, .. }
             | Self::CounterUnlessPays { x, .. } => x.as_deref().and_then(f),
             Self::PutCounters { amount, .. }
+            | Self::Monstrosity { amount, .. }
             | Self::DealDamage { amount, .. }
             | Self::LoseLife { amount, .. }
             | Self::SetLifeTotal { amount, .. }
@@ -8098,6 +8110,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
             | Self::Suspect { .. }
+            | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
@@ -8265,6 +8278,7 @@ impl Effect {
             | Effect::Unprepare { what: selector }
             | Effect::Harness { what: selector }
             | Effect::Suspect { what: selector }
+            | Effect::Monstrosity { what: selector, .. }
             | Effect::PhaseOut { what: selector }
             | Effect::Tap { what: selector }
             | Effect::Untap { what: selector }
@@ -8454,6 +8468,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
             | Self::Suspect { .. }
+            | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
@@ -8756,6 +8771,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
             | Self::Suspect { .. }
+            | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
@@ -10266,6 +10282,7 @@ impl TriggerCondition {
             | Self::CrewsOrSaddles { .. }
             | Self::Blocks { .. }
             | Self::BecomesBlocked { .. }
+            | Self::BecomesMonstrous { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::TappedForMana { .. }

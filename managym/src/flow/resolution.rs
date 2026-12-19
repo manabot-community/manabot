@@ -55,7 +55,7 @@ use crate::{
         },
         mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
         payment::{How, PaymentReceipt, Toward},
-        permanent::{CounterKind, Counters},
+        permanent::{CounterKind, Counters, Designation},
         predicate::{CardPredicate, SourceRelation},
         stack_object::{
             ActivatedAbilityOnStack, CopiableSpell, Departed, SpellOnStack, StackObject,
@@ -4218,6 +4218,35 @@ impl Game {
             Effect::PhaseOut { what } => {
                 let selected = self.selected_permanents(what, frame);
                 self.phase_out(selected);
+                None
+            }
+            Effect::Monstrosity { what, amount } => {
+                let mut permanents = self.select(what, frame);
+                permanents.retain(|&object| {
+                    self.lookup_current_permanent(object).is_ok_and(|id| {
+                        !self
+                            .live_permanent(id)
+                            .has_designation(Designation::Monstrous)
+                    })
+                });
+                if permanents.is_empty() {
+                    return None;
+                }
+                let amount = self.effect_value(amount, frame).max(0);
+                let events: Vec<_> = permanents
+                    .iter()
+                    .filter_map(|&object| {
+                        ProposedEvent::put_counters(
+                            Affected::Object(object),
+                            CounterKind::PlusOnePlusOne,
+                            amount,
+                            frame.controller,
+                        )
+                    })
+                    .collect();
+                frame.batch = Some(
+                    self.event_batch(EventBinding::Monstrosity { permanents, amount }, events),
+                );
                 None
             }
             Effect::Harness { what } => {
