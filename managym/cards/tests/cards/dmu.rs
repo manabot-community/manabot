@@ -1642,53 +1642,44 @@ mod serra_paragon {
     }
 }
 
+fn activate_sleeper(
+    s: &mut crate::support::game::Scenario,
+    sleeper: managym::state::game_object::PermanentId,
+    ability: usize,
+) {
+    use crate::support::play::{activate, pay_rest, resolve_everything};
+
+    s.set_player_mana_pool(0, "20BBBB");
+    activate(s, sleeper, ability);
+    pay_rest(s);
+    resolve_everything(s);
+}
+
 /// Evolved Sleeper's three abilities step it through Cleric and Phyrexian;
 /// the later ones do nothing without the type they check.
 #[test]
 fn evolved_sleeper_evolves_in_order_and_later_steps_need_the_type() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::counters_of,
-        play::{activate, pay_rest, resolve_everything},
-    };
+    use crate::support::inspect::counters_of;
     use managym::state::{permanent::CounterKind, zone::ZoneType};
 
     let mut s = five_color_setup(&["Evolved Sleeper"]);
     let sleeper = s.force_permanent_on_battlefield(0, "Evolved Sleeper");
-    s.set_player_mana_pool(0, "20BBBB");
-    activate(&mut s, sleeper, 2);
-    pay_rest(&mut s);
-    resolve_everything(&mut s);
-    s.set_player_mana_pool(0, "20BBBB");
-    activate(&mut s, sleeper, 1);
-    pay_rest(&mut s);
-    resolve_everything(&mut s);
+    activate_sleeper(&mut s, sleeper, 2);
+    activate_sleeper(&mut s, sleeper, 1);
     assert_eq!(s.game().characteristics(sleeper).pt(), (1, 1));
     assert_eq!(counters_of(&s, sleeper, CounterKind::Deathtouch), 0);
     assert_eq!((s.life(0), s.zone_size(0, ZoneType::Hand)), (20, 0));
 
-    s.set_player_mana_pool(0, "20BBBB");
-    activate(&mut s, sleeper, 0);
-    pay_rest(&mut s);
-    resolve_everything(&mut s);
+    activate_sleeper(&mut s, sleeper, 0);
     assert_eq!(s.game().characteristics(sleeper).pt(), (2, 2));
-    s.set_player_mana_pool(0, "20BBBB");
-    activate(&mut s, sleeper, 1);
-    pay_rest(&mut s);
-    resolve_everything(&mut s);
+    activate_sleeper(&mut s, sleeper, 1);
     assert_eq!(s.game().characteristics(sleeper).pt(), (3, 3));
     assert_eq!(counters_of(&s, sleeper, CounterKind::Deathtouch), 1);
-    s.set_player_mana_pool(0, "20BBBB");
-    activate(&mut s, sleeper, 2);
-    pay_rest(&mut s);
-    resolve_everything(&mut s);
+    activate_sleeper(&mut s, sleeper, 2);
     assert_eq!(s.game().characteristics(sleeper).pt(), (4, 4));
     assert_eq!((s.life(0), s.zone_size(0, ZoneType::Hand)), (19, 1));
 
-    s.set_player_mana_pool(0, "20BBBB");
-    activate(&mut s, sleeper, 0);
-    pay_rest(&mut s);
-    resolve_everything(&mut s);
+    activate_sleeper(&mut s, sleeper, 0);
     assert_eq!(s.game().characteristics(sleeper).pt(), (3, 3));
 }
 
@@ -1696,8 +1687,6 @@ fn evolved_sleeper_evolves_in_order_and_later_steps_need_the_type() {
 /// control, each type counted once however many lands share it.
 #[test]
 fn nishoba_brawler_counts_distinct_basic_land_types_you_control() {
-    use crate::support::game::five_color_setup;
-
     let mut s = five_color_setup(&["Nishoba Brawler"]);
     let brawler = s.force_permanent_on_battlefield(0, "Nishoba Brawler");
     assert_eq!(s.game().characteristics(brawler).pt(), (0, 3));
@@ -1713,18 +1702,11 @@ fn nishoba_brawler_counts_distinct_basic_land_types_you_control() {
 /// persist into later turns until another activation overwrites them.
 #[test]
 fn evolved_sleeper_effects_persist_across_turns() {
-    use crate::support::{
-        game::five_color_setup,
-        play::{activate, pay_rest, resolve_everything},
-    };
     use managym::flow::turn::StepKind;
 
     let mut s = five_color_setup(&["Evolved Sleeper"]);
     let sleeper = s.force_permanent_on_battlefield(0, "Evolved Sleeper");
-    s.set_player_mana_pool(0, "20BBBB");
-    activate(&mut s, sleeper, 0);
-    pay_rest(&mut s);
-    resolve_everything(&mut s);
+    activate_sleeper(&mut s, sleeper, 0);
     assert_eq!(s.game().characteristics(sleeper).pt(), (2, 2));
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);

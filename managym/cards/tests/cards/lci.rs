@@ -1590,126 +1590,69 @@ fn trumpeting_carnosaur_discards_itself_to_deal_three() {
     assert_ne!(zone_of(&s, ogre_object), Some(ZoneType::Battlefield));
 }
 
-/// Ruling 26724d890eeb (CR 701.57a): a discovered card that cannot be cast
-/// (Disenchant with no artifact or enchantment to target) is put into its owner's hand.
+fn discover_with_carnosaur(s: &mut Scenario, cards: &[&str]) -> Vec<ObjectId> {
+    use crate::support::game::{enter_battlefield, pin_top};
+
+    let top = pin_top(s, cards);
+    enter_battlefield(s, "Trumpeting Carnosaur");
+    s.advance_until(
+        |s| s.action_space().kind != ActionSpaceKind::Priority || now(s, top[0]) != top[0],
+        "resolve discover".into(),
+    );
+    top
+}
+
 #[test]
 fn trumpeting_carnosaur_discover_puts_an_uncastable_hit_into_hand() {
-    use crate::support::{
-        game::{five_color_setup, pin_library_top},
-        inspect::{now, zone_of},
-        play::{cast, choose, spend_colorless},
-    };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::zone::ZoneType,
-    };
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
 
+    // Disenchant has no legal target, so discover skips the cast decision.
     let mut s = five_color_setup(&["Trumpeting Carnosaur", "Disenchant"]);
-    let top = pin_library_top(&mut s, 0, &["Disenchant"]);
-    cast(&mut s, "Trumpeting Carnosaur");
-    spend_colorless(&mut s);
-    s.pass_priority();
-    for _ in 0..100 {
-        if s.action_space().kind != ActionSpaceKind::Priority {
-            choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
-        } else if s.game().state.stack_objects.is_empty() {
-            break;
-        } else {
-            s.pass_priority();
-        }
-    }
+    let top = discover_with_carnosaur(&mut s, &["Disenchant"]);
     assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
 }
 
-/// Trumpeting Carnosaur's cast trigger discovers 5: lands are exiled past to
-/// the bottom, and the hit is cast or put into hand at its controller's option.
 #[test]
 fn trumpeting_carnosaur_discover_casts_or_hands_the_first_cheap_nonland() {
     use crate::support::{
-        game::{five_color_setup, pin_library_top},
-        inspect::{library, now, zone_of},
-        play::{cast, choose, settle, spend_colorless},
+        inspect::{library, zone_of},
+        play::select_card,
     };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::zone::ZoneType,
-    };
+    use managym::state::zone::ZoneType;
 
-    for accept in [true, false] {
+    for expected in [ZoneType::Battlefield, ZoneType::Hand] {
         let mut s = five_color_setup(&["Trumpeting Carnosaur", "Forest", "Gray Ogre"]);
-        let top = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre"]);
-        cast(&mut s, "Trumpeting Carnosaur");
-        spend_colorless(&mut s);
-        s.pass_priority();
-        for _ in 0..100 {
-            if s.action_space().kind != ActionSpaceKind::Priority {
-                if accept {
-                    choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
-                } else {
-                    settle(&mut s);
-                }
-            } else if s.game().state.stack_objects.is_empty() {
-                break;
-            } else {
-                s.pass_priority();
-            }
-        }
-        let expected = if accept {
-            ZoneType::Battlefield
+        let top = discover_with_carnosaur(&mut s, &["Forest", "Gray Ogre"]);
+        if expected == ZoneType::Battlefield {
+            select_card(&mut s, top[1]);
         } else {
-            ZoneType::Hand
-        };
-        assert_eq!(zone_of(&s, now(&s, top[1])), Some(expected), "{accept}");
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[1])), Some(expected));
         assert_eq!(library(&s, 0).first().copied(), Some(now(&s, top[0])));
     }
 }
 
-/// Rulings 8fdb92d86d73 and af315dd1b350 (CR 701.57a, 702.34): Discover 5 skips a split card
-/// whose combined mana value (7) exceeds 5 and bottoms it; an Adventure creature is cast
-/// only as its front face, never as the Adventure.
+/// Both the split card's combined mana value and Fetch Quest's mana value exceed five.
 #[test]
 fn trumpeting_carnosaur_discover_bottoms_split_and_casts_only_adventure_front() {
     use crate::support::{
-        game::{five_color_setup, pin_library_top},
-        inspect::{library, now, zone_of},
-        play::{cast, choose, spend_colorless},
+        inspect::{library, offered_cards, zone_of},
+        play::select_card,
     };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::zone::ZoneType,
-    };
+    use managym::state::zone::ZoneType;
 
     let mut s = five_color_setup(&[
         "Trumpeting Carnosaur",
         "Consign // Oblivion",
         "Bramble Familiar",
     ]);
-    let top = pin_library_top(&mut s, 0, &["Consign // Oblivion", "Bramble Familiar"]);
-    cast(&mut s, "Trumpeting Carnosaur");
-    spend_colorless(&mut s);
-    s.pass_priority();
-    let mut offered = None;
-    for _ in 0..100 {
-        if s.action_space().kind != ActionSpaceKind::Priority {
-            offered.get_or_insert(
-                s.action_space()
-                    .actions
-                    .iter()
-                    .filter(|a| !matches!(a, Action::Decline { .. }))
-                    .count(),
-            );
-            choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
-        } else if s.game().state.stack_objects.is_empty() {
-            break;
-        } else {
-            s.pass_priority();
-        }
-    }
-    assert_eq!(
-        offered,
-        Some(1),
-        "only Bramble Familiar's front is castable"
-    );
+    let top = discover_with_carnosaur(&mut s, &["Consign // Oblivion", "Bramble Familiar"]);
+    assert_eq!(offered_cards(&s), [now(&s, top[1])]);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
     assert_eq!(library(&s, 0).first().copied(), Some(now(&s, top[0])));
     assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Battlefield));
 }
