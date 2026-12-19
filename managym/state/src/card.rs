@@ -4724,6 +4724,7 @@ impl AdditionalCost {
     pub fn payment(&self) -> Option<&PaymentCost> {
         match self {
             Self::Pay(cost)
+            | Self::AnyNumber(cost)
             | Self::Kicker(cost)
             | Self::Entwine(cost)
             | Self::Optional(cost)
@@ -4802,6 +4803,7 @@ pub enum AdditionalCost {
     /// CR 702.27a. Return the resolving spell to hand instead of the graveyard.
     #[serde(serialize_with = "serialize_mana_bare")]
     Buyback(PaymentCost),
+    AnyNumber(PaymentCost),
 }
 
 /// An alternative cost of casting a spell (CR 118.9): paid rather than the
@@ -5921,7 +5923,7 @@ impl AdditionalCost {
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Offspring(_) => Some(9),
             Self::Buyback(_) => Some(10),
-            Self::Pay(_) | Self::Replicate(_) => None,
+            Self::Pay(_) | Self::AnyNumber(_) | Self::Replicate(_) => None,
         }
     }
 
@@ -5935,6 +5937,7 @@ impl AdditionalCost {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
             Self::Pay(cost)
+            | Self::AnyNumber(cost)
             | Self::Kicker(cost)
             | Self::Entwine(cost)
             | Self::Optional(cost)
@@ -5960,6 +5963,7 @@ impl AdditionalCost {
             | Self::Offspring(_)
             | Self::Buyback(_)
             | Self::Pay(_)
+            | Self::AnyNumber(_)
             | Self::Replicate(_) => false,
         }
     }
@@ -5982,6 +5986,7 @@ impl AdditionalCost {
             | Self::Offspring(_)
             | Self::Buyback(_)
             | Self::Pay(_)
+            | Self::AnyNumber(_)
             | Self::Replicate(_) => {
                 return None;
             }
@@ -6144,6 +6149,16 @@ impl PrintedCharacteristics {
         self.payment_costs()
             .find(|cost| matches!(cost, PaymentCost::Waterbend { .. }))
             .and_then(PaymentCost::mana)
+    }
+
+    pub fn any_number_cost(&self) -> Option<(usize, &PaymentCost)> {
+        self.additional_costs
+            .iter()
+            .enumerate()
+            .find_map(|(slot, cost)| match cost {
+                AdditionalCost::AnyNumber(payment) => Some((slot, payment)),
+                _ => None,
+            })
     }
 
     /// The replicate cost, paid once per announced copy.

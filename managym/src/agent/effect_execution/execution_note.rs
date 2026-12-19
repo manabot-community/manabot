@@ -391,9 +391,16 @@ impl ExecutionNote for CastChoices {
             resolving,
             // Where the card was cast from; its reference says that.
             origin: _,
+            count_announced,
             window_keyword,
         } = self;
         let mut facts = Vec::new();
+        if *count_announced {
+            facts.push(format!(
+                "additional cost count {}",
+                announced_costs.any_number_count()
+            ));
+        }
         if let Some(keyword) = window_keyword {
             if *keyword == PlayKeyword::Plot {
                 facts.push("cast from exile as a plotted card".into());
@@ -615,7 +622,7 @@ impl ExecutionNote for CostComponent {
             Self::Reveal(predicate) => format!("reveal: {}", predicate.note()),
             Self::DiscardMatching(predicate) => format!("discard: {}", predicate.note()),
             Self::Unattach(predicate) => format!("unattach from this: {}", predicate.note()),
-            Self::ExileFromHand(predicate) => {
+            Self::ExileFromHand { predicate, .. } => {
                 format!("exile from your hand: {}", predicate.note())
             }
             Self::Sacrifice(cost, toward) | Self::ReturnToHand(cost, toward) => {

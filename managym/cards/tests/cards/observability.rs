@@ -2833,6 +2833,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "ecl",
             "cinder_strike_blights_a_chosen_creature_to_deal_four",
         ),
+        AdditionalCost::AnyNumber(_) => witnessed(
+            "AdditionalCost::AnyNumber",
+            Seen::Actions("the caster announces a count independently of X before selecting cards"),
+            "March of Otherworldly Light",
+            "neo",
+            "march_of_otherworldly_light_announces_exiles_before_targeting",
+        ),
         AdditionalCost::Replicate(_) => witnessed(
             "AdditionalCost::Replicate",
             Seen::Actions("the announcement offers each payable replicate count; the stack spell's announced X shows it"),
@@ -3177,6 +3184,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Optional(PaymentCost::waterbend(6)),
         AdditionalCost::Optional(PaymentCost::Blight(1)),
         AdditionalCost::Pay(PaymentCost::Waterbend { generic: 0, x: 1 }),
+        AdditionalCost::AnyNumber(PaymentCost::ExileFromHand(Default::default())),
         AdditionalCost::Replicate(ManaCost::parse("{R}")),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Life(5),

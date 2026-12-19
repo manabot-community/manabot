@@ -3049,6 +3049,9 @@ impl Game {
                         cycling,
                         exhaust,
                     } => {
+                        ability
+                            .paid
+                            .finish_hand_exiles(|object| self.state.zones.successor(object));
                         let activated_from = ability.source_object;
                         // CR 400.7j: a cost that discarded the source finds
                         // the object it became.
