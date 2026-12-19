@@ -77,6 +77,27 @@
     "text_box": "Magecraft — Whenever you cast or copy an instant or sorcery spell, draw a card."
   },
   {
+    "key": "stx.baleful_mastery",
+    "scryfall_id": "35f1a6ba-e46f-44fb-93f4-fb883d677b36",
+    "name": "Baleful Mastery",
+    "mana_cost": "{3}{B}",
+    "types": ["Instant"],
+    "alternative_costs": [{"Pay": {"cost": {"Mana": "{1}{B}"}, "cast_with": "AlternativeCost"}}],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {"CastWithKeyword": "AlternativeCost"},
+        "then": [{"effect": "DrawCards", "who": "EachOpponent", "count": 1}]
+      },
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+        "to": "Exile"
+      }
+    ],
+    "text_box": "You may pay {1}{B} rather than pay this spell's mana cost.\nIf the {1}{B} cost was paid, an opponent draws a card.\nExile target creature or planeswalker."
+  },
+  {
     "key": "stx.burrog_befuddler",
     "scryfall_id": "6040c573-cd8c-4593-8ade-d9922482035c",
     "name": "Burrog Befuddler",

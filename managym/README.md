@@ -1338,7 +1338,7 @@ Spell costs on `PrintedCharacteristics` separate the three Comprehensive Rules
 layers:
 
 - **`alternative_costs: Vec<AlternativeCost>` (CR 118.9)** — mutually exclusive
-  replacements for the mana cost (`Pay { cost, condition }`, `Evoke`, `Bestow`,
+  replacements for the mana cost (`Pay { cost, condition, cast_with }`, `Evoke`, `Bestow`,
   `Sneak`, `WebSlinging`, `Cleave`, `Overload`), plus battlefield grants via
   `StaticAbility::SpellsHaveAlternative`. For example, Force of Negation uses
   `AlternativeCost::Pay` with `PaymentCost::ExileFromHand` and
@@ -1406,15 +1406,15 @@ move the card. Plain spells allocate nothing here. Costs without `AnyOf`
 use a single branch.
 Card JSON `Condition::Kicked` and observation `kicked` fields use
 `AnnouncedCosts::has_optional_additional_cost()` for Kicker, Entwine, Optional,
-Bargain and Gift. Keyword alternatives and a spell's own printed unkeyworded
+Bargain and Gift. Keyword alternatives and explicitly marked
 `AlternativeCost::Pay` record their `PlayKeyword` (`PlayKeyword::AlternativeCost`
-for a printed `Pay`) on the payment receipt's `cast_with` (propagating through
+for Baleful Mastery) on the payment receipt's `cast_with` (propagating through
 stack copies and `SpellEntry.cast_keyword` to `Condition::CastWithKeyword`) and
 project `cast_with` across the policy input, `Observation`, `Experience`,
 `text_observation` (`"cast with its alternative cost"`), and Academy
 (`alternative cost`) without setting `kicked`. Granted `SpellsHaveAlternative`
-costs (unless equal to a printed alternative, which deduplicates into the
-printed entry), free casts, and permissions without a keyword do not record
+costs without the marker (even at the same price), free casts, and
+permissions without a keyword do not record
 `AlternativeCost`. Catalog `public["cast_option"]` reads
 `PrintedCharacteristics::kicked_cost` strictly from optional additional costs
 (never alternative costs or flash surcharges). Optional waterbend labels as

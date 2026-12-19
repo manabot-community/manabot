@@ -3664,27 +3664,23 @@ its trigger active — including on stack copies.
 Baleful Mastery uses an unkeyworded printed `AlternativeCost::Pay` (`{1}{B}`
 rather than `{3}{B}`) and checks
 `Condition::CastWithKeyword(PlayKeyword::AlternativeCost)` at resolution.
-Choosing a spell's own printed `AlternativeCost::Pay` records
+Choosing this marked `AlternativeCost::Pay` records
 `PlayKeyword::AlternativeCost` on `spent.cast_with` (leaving `kicked = 0`)
 regardless of cost reductions, taxes, or whether the alternative was prompted or
 auto-settled. On the stack (and on any permanent it becomes), `cast_with`
 projects as `"AlternativeCost"` in `Observation` and `Experience`,
 `[CastWith, AlternativeCost]` in both `PolicyInput` layouts, `"cast with its
 alternative cost"` in `text_observation`, and `alternative cost` in Academy.
-Stack copies retain `AlternativeCost` (CR 707.10), while a normal cast, a
-free-cast grant, a permission such as Flashback, or a granted
-`StaticAbility::SpellsHaveAlternative` cost that is not also printed on the
-card does not record it (a grant with the exact same cost deduplicates into the
-printed entry). Every printed `AlternativeCost::Pay` spell (such as Force of
-Negation or Blasphemous Edict) records `AlternativeCost` when cast via its
-printed alternative; `AlternativeCost` witnesses that a printed `Pay`
-alternative was chosen, not a specific slot if a card defines more than one.
+Stack copies retain `AlternativeCost` (CR 707.10). A normal cast, a free
+cast, Flashback and an unmarked grant leave this condition false. The
+optional `cast_with` distinguishes this offer from an equally priced grant.
+Unmarked alternatives such as Force of Negation keep their existing receipts.
 
 ```jsonc
 // Baleful Mastery (unkeyworded printed alternative + CastWithKeyword)
 {
   "mana_cost": "{3}{B}",
-  "alternative_costs": [{"Pay": {"cost": {"Mana": "{1}{B}"}}}],
+  "alternative_costs": [{"Pay": {"cost": {"Mana": "{1}{B}"}, "cast_with": "AlternativeCost"}}],
   "spell_effects": [
     {
       "effect": "If",
@@ -3702,9 +3698,8 @@ alternative was chosen, not a specific slot if a card defines more than one.
 
 - **Alternative costs (`alternative_costs: Vec<AlternativeCost>`, CR 118.9).**
   Mutually exclusive replacements for the mana cost:
-  `Pay { cost: PaymentCost, condition: Option<Condition> }` (Force of Negation,
-  Blasphemous Edict, Baleful Mastery — records `PlayKeyword::AlternativeCost`
-  when chosen from the spell's own printed list), `Evoke(PaymentCost)`,
+  `Pay { cost, condition, cast_with }` (Force of Negation,
+  Blasphemous Edict, Baleful Mastery), `Evoke(PaymentCost)`,
   `Bestow(PaymentCost)`, `Sneak(ManaCost)`, `WebSlinging(ManaCost)`,
   `Dash(ManaCost)`, `Cleave(ManaCost)`, and `Overload(ManaCost)`. `Cleave`,
   `Overload`, and `Bestow` also change the spell's text (CR 702.148a, 702.96a,
@@ -3715,8 +3710,7 @@ alternative was chosen, not a specific slot if a card defines more than one.
   Battlefield statics grant alternative costs to other spells with
   `StaticAbility::SpellsHaveAlternative { predicate, cost }` (for example,
   Amazing Spider-Man granting `AlternativeCost::WebSlinging({G}{W}{U})` to
-  colored legendary spells); a granted `Pay` cost does not record
-  `PlayKeyword::AlternativeCost` unless it matches a printed entry. Once any
+  colored legendary spells). Once any
   alternative is chosen — printed, granted, permission (`PlayCost`), `Warp`,
   `Cleave`, `Overload`, `Bestow`, or `Free` — no second alternative is offered
   (CR 118.9a).
@@ -5660,9 +5654,8 @@ entries counted together. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
 phased-out status, designations (`harnessed`, `suspected`, `prepared`), Class
 level, chosen ability modes, and `[CastWith, <keyword>]` on non-face-down
-permanents cast via a keyword alternative, a printed unkeyworded alternative
-(`AlternativeCost`), or a play permission (such as `Sneak`, `Evoke`, `Warp`, or
-`AlternativeCost`). `EntryController` identifies the original controller after
+permanents cast via a keyword alternative, a marked printed alternative
+(`AlternativeCost`), or a play permission such as `Flashback`. `EntryController` identifies the original controller after
 control changes. When a skipped turn queues a CR 614.10b `then` action for the
 next actual turn, both seats see the ordered actions in continuation frames
 and the Academy schedule. The policy graph projects that queued action program onto its
@@ -5685,7 +5678,7 @@ its identity and `face_down` bit. Other viewers see the concealed exile count.
 **Stack objects.** `EffectiveCharacteristics` records keywords that differ
 from the printing in either column layout. A spell cast from a zone other than
 the hand carries `[CastFrom, <zone>]`, and a spell cast with a keyword
-alternative, a printed unkeyworded alternative (`AlternativeCost`), or a play
+alternative, a marked printed alternative (`AlternativeCost`), or a play
 permission carries `[CastWith, <keyword>]` (leaving `kicked` strictly for
 optional additional costs). A spliced spell encodes its composed
 program (main effects followed by each spliced card's effects with independent

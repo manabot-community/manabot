@@ -935,7 +935,7 @@ The rail flows from the past into the present:
   inline at the live tip of History (top first, pushing older history upward so
   the latest moves stay visible), each entry with its card, who controls it, and
   any cast-provenance badge when a spell was cast via a keyword alternative, its
-  own printed unkeyworded alternative, or a special permission (such as
+  marked printed alternative, or a special permission (such as
   `flashback`, `foretold`, `escape`, `warp`, `evoke`, `harmonize`, `beam me up`,
   `disturb`, `adventure`, `mayhem`, `madness`, `dash`, `suspend`, `sneak`,
   `prepare spell`, or `alternative cost`), any spliced card names in
