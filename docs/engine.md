@@ -3427,38 +3427,21 @@ plays. Cycling and suspend still require a card in hand.
 
   [Blazing Rootwalla](../managym/cards/data/mh2.json) ·
   [Basking Rootwalla and Fiery Temper](../managym/cards/data/tor.json)
-- **Miracle** (CR 702.94). Use `"statics": [{"Miracle": "{1}{B}"}]` for
-  printed miracle (Metamorphosis Fanatic), or
-  `{"static": "CardsInHandHaveMiracle", "predicate": ..., "cost": "{2}"}` to
-  grant miracle to matching cards in hand (Lorehold, the Historian). Because
-  printed miracle lives on `StaticAbility` rather than `AlternativeCost`,
-  ordinary priority casts from hand never offer the miracle price.
+- **Miracle** (CR 702.94). [Metamorphosis Fanatic](../managym/cards/data/dsc.json)
+  prints `"statics": [{"Miracle": "{1}{B}"}]`.
+  [Lorehold, the Historian](../managym/cards/data/sos.json) grants miracle
+  with `CardsInHandHaveMiracle`, a hand-card predicate and a cost.
 
-  When a player draws a card as their first actual draw of the turn (not a
-  replaced draw or a put-into-hand effect), each miracle ability on that card
-  prompts sequentially before any further card in a multi-card draw is drawn:
-  printed `Miracle` instances in printed order, then matching functioning
-  `CardsInHandHaveMiracle` grants. Each prompt (`stage: "miracle"`) asks only
-  the drawing player whether to reveal that exact card for that miracle cost.
-  Opening or declining a prompt creates no trigger and reveals nothing new.
-  Accepting reveals that exact hand appearance to all
-  viewers (keeping other copies in hand private) and queues the linked
-  triggered ability; the hand reveal persists while the trigger is queued,
-  awaiting placement, or on the stack, and clears as soon as that copy leaves
-  hand or the last linked trigger leaves the stack (CR 702.94b). A player
-  can reveal an already revealed card again (CR 701.20c). Each accepted
-  miracle creates its own trigger, ordered normally.
+  On each player's first actual draw each turn, ask privately about each
+  printed miracle in order, then each matching grant, before the next draw.
+  Replaced draws and other moves into hand don't count. Each accepted reveal
+  queues a separate trigger, even if the card is already revealed (CR 701.20c).
+  Only that hand appearance stays revealed, until it leaves hand or the last
+  linked trigger resolves or otherwise leaves the stack.
 
-  On resolution, `Effect::MayCast` offers that exact hand appearance for its
-  miracle alternative cost (`PlayCost::Miracle`), ignoring sorcery timing
-  while keeping the spell's printed mana value, normal targets, cost
-  adjustments, and restrictions (CR 118.9a forbids combining with another
-  alternative cost). Declining the cast, losing the trigger, or moving that
-  copy out of hand before resolution leaves no remaining miracle permission
-  and never lets the trigger cast another copy.
-
-  [Metamorphosis Fanatic](../managym/cards/data/dsc.json) ·
-  [Lorehold, the Historian](../managym/cards/data/sos.json)
+  Only the resolving trigger offers `PlayCost::Miracle` through `Effect::MayCast`.
+  It ignores normal timing and preserves mana value, targeting, restrictions
+  and cost adjustments. Alternative costs can't be combined (CR 118.9a).
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Catalog validation limits `CastWindow.cost` to the costs available during

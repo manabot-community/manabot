@@ -484,9 +484,7 @@ fn miracle_bolt(printed: bool) -> (Game, ObjectId) {
     if printed {
         game.state[bolt]
             .statics
-            .push(crate::state::card::StaticAbility::Miracle(ManaCost::parse(
-                "{1}{B}",
-            )));
+            .push(StaticAbility::Miracle(ManaCost::parse("{1}{B}")));
     }
     game.state.turn.history[player.0].cards_drawn = 0;
     game.draw_cards(player, 1);
@@ -497,35 +495,37 @@ fn miracle_bolt(printed: bool) -> (Game, ObjectId) {
 
 #[test]
 fn miracle_printed_then_granted_names_each_price_and_pins_only_the_reveal() {
-    for reveal in [false, true] {
-        let (mut game, second) = miracle_bolt(true);
-        let definition = game.state[second].definition_id.catalog_id().unwrap().0;
-        for (cost, public) in [("{1}{B}", false), ("{2}", reveal)] {
-            for frames in [false, true] {
-                let input = admitted_input(&game, frames);
-                let ask = ask_text(&input);
-                assert!(ask.contains(&AskTerm::Miracle.word()));
-                let price = program(&ManaCost::parse(cost)).unwrap();
-                assert!(ask.windows(price.len()).any(|part| part == price));
-                let waiting = project_for_player(&game, PlayerId(1), 64, frames)
-                    .unwrap()
-                    .admit()
-                    .unwrap();
-                assert_eq!(offers(&waiting).count(), 0);
-                assert_eq!(
-                    zone_definitions(&waiting, ZoneType::Hand).contains(&definition),
-                    public
-                );
-            }
-            if cost == "{1}{B}" {
-                step_offer(&mut game, |action| {
-                    matches!(
-                        (reveal, action),
-                        (true, Action::PayCost { .. }) | (false, Action::Decline { .. })
-                    )
-                });
-            }
+    let (game, second) = miracle_bolt(true);
+    let definition = game.state[second].definition_id.catalog_id().unwrap().0;
+    let check_prompt = |game: &Game, cost: &str, public: bool| {
+        let price = program(&ManaCost::parse(cost)).unwrap();
+        for frames in [false, true] {
+            let input = admitted_input(game, frames);
+            let ask = ask_text(&input);
+            assert!(ask.contains(&AskTerm::Miracle.word()));
+            assert!(ask.windows(price.len()).any(|part| part == price));
+            let waiting = project_for_player(game, PlayerId(1), 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(offers(&waiting).count(), 0);
+            assert_eq!(
+                zone_definitions(&waiting, ZoneType::Hand).contains(&definition),
+                public
+            );
         }
+    };
+
+    check_prompt(&game, "{1}{B}", false);
+    for reveal in [false, true] {
+        let mut game = game.clone();
+        step_offer(&mut game, |action| {
+            matches!(
+                (reveal, action),
+                (true, Action::PayCost { .. }) | (false, Action::Decline { .. })
+            )
+        });
+        check_prompt(&game, "{2}", reveal);
         let pinned = game.pending_public_objects();
         assert!(!pinned.contains(&second));
         assert_eq!(

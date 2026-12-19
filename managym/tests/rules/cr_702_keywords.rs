@@ -1216,7 +1216,7 @@ fn cr_702_16_protection_from_instants_covers_abilities_of_instant_cards_in_hand(
 fn printed_and_granted_miracle_are_independent() {
     use crate::support::{
         inspect::offered_cards,
-        play::{cast_owned, resolve_top},
+        play::{cast_owned, pay_or_decline, resolve_top},
     };
     use managym::state::{card::StaticAbility, mana::ManaCost};
     for printed in [false, true] {
@@ -1236,13 +1236,8 @@ fn printed_and_granted_miracle_are_independent() {
             s.set_player_mana_pool(0, "UCCCC");
             cast_owned(&mut s, "Divination");
             resolve_top(&mut s);
-            for accept in [printed, granted] {
-                assert!(s.take_action_by_type(if accept {
-                    ActionType::PayCost
-                } else {
-                    ActionType::DeclineChoice
-                }));
-            }
+            pay_or_decline(&mut s, printed);
+            pay_or_decline(&mut s, granted);
             while s.action_space().kind != ActionSpaceKind::Priority {
                 assert!(s.take_action_by_type(ActionType::ChooseTrigger));
             }
