@@ -1217,4 +1217,31 @@ mod exhume_tests {
         assert_eq!(zone_of(&s, bears), Some(ZoneType::Graveyard));
         assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     }
+
+    #[test]
+    fn exhume_shows_the_next_chooser_which_graveyard_creature_was_chosen() {
+        let mut s =
+            five_color_setup(&["Exhume", "Savannah Lions", "Llanowar Elves", "Siege Rhino"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Exhume");
+        let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+        plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        plant_in_graveyard(&mut s, 1, "Siege Rhino");
+        plant_in_graveyard(&mut s, 1, "Llanowar Elves");
+        s.set_player_mana_pool(0, "1B");
+        cast_card(&mut s, card);
+        resolve_top(&mut s);
+        select_card(&mut s, lions);
+        // CR 101.4: the graveyard is public, so the second chooser sees the first pick.
+        let context = s
+            .game()
+            .decision_context(managym::state::game_object::PlayerId(1))
+            .unwrap();
+        assert!(
+            context
+                .instruction
+                .contains("Already chosen: Savannah Lions"),
+            "{}",
+            context.instruction
+        );
+    }
 }
