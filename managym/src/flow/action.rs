@@ -2215,7 +2215,7 @@ impl Game {
 
         self.payable_cast_cost(player, object, cast)
             .or_else(|| {
-                if self.restricted_spend_mana_value(player) == 0 {
+                if !self.nonzero_x_can_help(player, object, cast) {
                     return None;
                 }
                 self.nonzero_x_cost(player, object, cast.clone(), |cast| {

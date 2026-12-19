@@ -43,7 +43,8 @@ use crate::{
     },
     state::{
         ability::{
-            Effect, EffectValue, Modes, PaymentCost, Program, TargetRequirement, TurnOccurrence,
+            Effect, EffectValue, Modes, PaymentCost, Program, TargetClauses, TargetRequirement,
+            TurnOccurrence,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, AlternativeCost, CardType,
@@ -2536,6 +2537,22 @@ impl Game {
         Ok(())
     }
 
+    fn x_target_clauses<'a>(
+        &'a self,
+        object: ObjectId,
+        cast: &CastChoices,
+    ) -> Option<TargetClauses<'a>> {
+        let spell = cast.spell(&self.state[object]);
+        if spell.spell_modes().is_some() {
+            return None;
+        }
+        let clauses = SpellProgram::new(spell, &[], &cast.announced_costs).clauses();
+        clauses
+            .iter()
+            .any(|clause| clause.mana_value_depends_on_x())
+            .then_some(clauses)
+    }
+
     /// Legal announcements within the requested range. Cast prohibitions can
     /// leave gaps among the payable values, and so can mana restricted to
     /// large mana values.
@@ -2638,8 +2655,16 @@ impl Game {
             }
         });
         let board = self.layer_board();
+        let targets = self.x_target_clauses(object, cast);
         candidates
             .take_while(move |&x| checked || x < reach || payable(x))
+            // Missing targets can leave gaps below or between legal X values.
+            .filter(move |&x| {
+                targets.as_ref().is_none_or(|clauses| {
+                    let announced = self.announced(object, cast.clone(), x);
+                    self.spell_targets_available(player, object, &announced, clauses)
+                })
+            })
             // `take_while` already probed everything from `reach` up.
             .filter(move |&x| permission_allows(x) && (checked || x >= reach || payable(x)))
             .filter(move |&x| {
@@ -3309,7 +3334,7 @@ impl Game {
             self.payable_cast_cost(player, object, &cast)
         };
         price(cast.clone()).or_else(|| {
-            if prohibitions.is_empty() && self.restricted_spend_mana_value(player) == 0 {
+            if prohibitions.is_empty() && !self.nonzero_x_can_help(player, object, cast) {
                 return None;
             }
             self.nonzero_x_cost(player, object, cast.clone(), price)
@@ -3325,6 +3350,23 @@ impl Game {
             .mana_pool
             .mana()
             .max_spell_min_mana_value()
+    }
+
+    /// An otherwise uncastable spell may gain a legal target (CR 601.2c)
+    /// or access to restricted mana as X increases.
+    pub(super) fn nonzero_x_can_help(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+    ) -> bool {
+        self.restricted_spend_mana_value(player) > 0
+            || (cast
+                .spell(&self.state[object])
+                .mana_cost
+                .as_ref()
+                .is_some_and(|cost| cost.x > 0)
+                && self.x_target_clauses(object, cast).is_some())
     }
 
     /// `price` of the first legal nonzero X. A spell unpayable at X=0 can

@@ -4884,3 +4884,51 @@ fn colored_spells_distinguishes_cast_triggers_from_permanent_abilities() {
         .targeting_source(controller, graveyard)
         .matches(quality));
 }
+
+#[test]
+fn spell_x_menu_skips_unreachable_targets_without_stopping_at_zero() {
+    use crate::state::mana::ManaCost;
+    for exact in [false, true] {
+        let (mut game, bolt, ..) = fixture();
+        let spell = game.move_object(bolt, ZoneType::Hand);
+        let player = game.state[spell].owner;
+        game.state[spell].mana_cost = Some(ManaCost::parse("{X}{R}"));
+        let mut requirement = TargetRequirement::one(TargetSpec::creature());
+        if exact {
+            requirement.exact_mana_value = Some(Box::new(EffectValue::X));
+        } else {
+            requirement.max_mana_value = Some(Box::new(EffectValue::X));
+        }
+        game.state[spell].spell_effects = vec![Effect::TargetClause {
+            requirement: Box::new(requirement),
+            effects: vec![Effect::tap(ObjectSelector::target(TargetSpec::creature()))],
+        }]
+        .into();
+        let cast = Default::default();
+        for _ in 0..3 {
+            game.scenario_force_battlefield(player, "Mountain", true)
+                .unwrap();
+        }
+        assert!(game
+            .castable_mana_value(player, spell, &cast, &[])
+            .is_none());
+        for _ in 0..2 {
+            game.scenario_force_battlefield(player, "Mountain", true)
+                .unwrap();
+        }
+        assert!(game
+            .castable_mana_value(player, spell, &cast, &[])
+            .is_some());
+        game.begin_cast(player, spell, cast).unwrap();
+        let mut expected = vec![Action::ChooseMode { player, mode: 3 }];
+        if !exact {
+            expected.push(Action::ChooseMode { player, mode: 4 });
+        }
+        assert_eq!(
+            game.pending_choice_action_space().unwrap().actions,
+            expected
+        );
+        assert!(game.announce_x_action(player, 2).is_err());
+        game.announce_x_action(player, 3).unwrap();
+    }
+}

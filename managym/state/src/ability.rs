@@ -9882,6 +9882,12 @@ impl<'a> TargetClauseRef<'a> {
     pub fn exact_mana_value(self) -> Option<&'a EffectValue> {
         self.bounds.exact_mana_value.as_deref()
     }
+    pub fn mana_value_depends_on_x(self) -> bool {
+        [self.max_mana_value(), self.exact_mana_value()]
+            .into_iter()
+            .flatten()
+            .any(|value| value.reads(ContextRead::AnnouncedX))
+    }
     pub fn needs_partner(self) -> bool {
         self.bounds.needs_partner()
     }
