@@ -105,6 +105,75 @@ fn mystic_remora_cumulative_upkeep_grows_until_it_is_sacrificed() {
     assert!(s.game().state.permanents[remora].is_none());
 }
 
+/// Orcish Lumberjack taps and sacrifices a Forest for three mana in any mix
+/// of {R} and {G}: all four mixes are offered, the Forest is gone, and
+/// summoning sickness stops the tap.
+#[test]
+fn orcish_lumberjack_offers_every_red_green_combination() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::tap_for_mana,
+    };
+    const RED: usize = 3;
+    const GREEN: usize = 4;
+    let setup = |sick: bool| {
+        let mut s = five_color_setup(&["Orcish Lumberjack", "Forest"]);
+        let lumberjack = s.force_permanent_on_battlefield(0, "Orcish Lumberjack");
+        if !sick {
+            clear_summoning_sickness(&mut s, lumberjack);
+        }
+        s.force_permanent_on_battlefield(0, "Forest");
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, lumberjack)
+    };
+
+    let (s, sick) = setup(true);
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a,
+        Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
+            if *permanent == sick
+    )));
+
+    let mut mixes = Vec::new();
+    for mode in 0..4 {
+        let (mut s, lumberjack) = setup(false);
+        tap_for_mana(&mut s, lumberjack);
+        s.step_action(0);
+        assert_eq!(s.action_space().actions.len(), 4);
+        choose_mode(&mut s, mode);
+        let pool = &s.game().state.players[0].mana_pool.mana;
+        mixes.push((pool[RED], pool[GREEN]));
+        assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+    }
+    mixes.sort();
+    assert_eq!(mixes, [(0, 3), (1, 2), (2, 1), (3, 0)]);
+}
+
+/// Orcish Lumberjack's three mana plus the sacrificed Forest's own {G} pay a
+/// four-mana cost: the Forest taps for mana before it is sacrificed.
+#[test]
+fn orcish_lumberjack_and_its_forest_pay_for_a_four_mana_spell() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, move_to_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Orcish Lumberjack", "Forest", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let lumberjack = s.force_permanent_on_battlefield(0, "Orcish Lumberjack");
+    clear_summoning_sickness(&mut s, lumberjack);
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    cast_card(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+}
+
 #[test]
 fn cr_208_2a_lost_order_counts_zero_outside_the_battlefield() {
     use crate::support::{

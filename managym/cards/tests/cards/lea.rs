@@ -131,6 +131,27 @@ fn ancestral_recall_decking_loses_game() {
     s.assert_winner(1);
 }
 
+/// Black Lotus sacrifices itself as a cost (CR 605.3b: no stack) to add three
+/// mana of one chosen color.
+#[test]
+fn black_lotus_adds_three_of_one_color_and_is_sacrificed() {
+    use crate::support::{game::five_color_unfunded_setup, play::activate};
+    use managym::state::mana::Mana;
+    for (mode, color) in "WUBRG".chars().enumerate() {
+        let mut s = five_color_unfunded_setup(&["Black Lotus"]);
+        s.allow_priority_floats();
+        let lotus = s.force_permanent_on_battlefield(0, "Black Lotus");
+        activate(&mut s, lotus, 0);
+        assert_eq!(s.action_space().actions.len(), 5);
+        crate::support::play::choose_mode(&mut s, mode);
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            Mana::parse(&color.to_string().repeat(3))
+        );
+        assert!(s.battlefield_permanents_named(0, "Black Lotus").is_empty());
+    }
+}
+
 /// CR 405 — Counterspell can counter a draw spell on the stack; no cards
 /// are drawn and the countered spell goes to the graveyard.
 #[test]
@@ -1120,6 +1141,33 @@ fn mind_twist_discards_through_necrodominance_into_exile() {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+}
+
+/// Each Mox is a noncreature artifact, so it taps the turn it enters for one
+/// mana of its color and stays on the battlefield.
+#[test]
+fn each_mox_taps_for_its_color_the_turn_it_enters() {
+    for (name, color) in [
+        ("Mox Pearl", "W"),
+        ("Mox Sapphire", "U"),
+        ("Mox Jet", "B"),
+        ("Mox Ruby", "R"),
+        ("Mox Emerald", "G"),
+    ] {
+        let mut s = five_color_setup(&[name]);
+        let mox = s.force_permanent_on_battlefield(0, name);
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::tap_for_mana(&mut s, mox);
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            managym::state::mana::Mana::parse(color),
+            "{name}"
+        );
+        assert_eq!(s.battlefield_permanents_named(0, name).len(), 1);
+    }
 }
 
 /// CR 707.10a: a resolved spell copy ceases to exist rather than moving to a

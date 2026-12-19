@@ -116,6 +116,39 @@
     "text_box": "Counter target spell unless its controller pays {3}."
   },
   {
+    "key": "sth.mox_diamond",
+    "scryfall_id": "28028830-83ed-45e2-b495-3b9ad9d3e988",
+    "name": "Mox Diamond",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EnterOrZone",
+        "cost": {"cost": "DiscardMatching", "card_type": "Land"},
+        "otherwise": "Graveyard"
+      }
+    ],
+    "text_box": "If this artifact would enter, you may discard a land card instead. If you do, put this artifact onto the battlefield. If you don't, put it into its owner's graveyard.\n{T}: Add one mana of any color."
+  },
+  {
     "key": "sth.mulch",
     "scryfall_id": "4cf9e9a9-325a-4010-acb8-1406adcaeca9",
     "name": "Mulch",

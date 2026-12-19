@@ -3550,3 +3550,29 @@ mod food_cards {
         assert_eq!(foods(&s), 1);
     }
 }
+
+/// Oracle ruling 2020-08-07 (Pentad Prism): Sunburst counts the colors of mana
+/// actually spent, not the colors it may be treated as. Casting Pentad Prism
+/// with Robber of the Rich's any-color permission, `RR` makes one counter and
+/// `RU` makes two.
+#[test]
+fn robber_of_the_rich_any_color_mana_does_not_change_the_colors_sunburst_counts() {
+    use managym::state::permanent::CounterKind;
+
+    for (pool, expected) in [("RR", 1), ("RU", 2)] {
+        let (mut s, _, cards) = robber_attacks(&["Pentad Prism", "Gray Ogre"], false);
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
+        s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, cards[0]);
+        crate::support::play::pay_rest(&mut s);
+        settle(&mut s);
+        let prism = s.battlefield_permanents_named(0, "Pentad Prism")[0];
+        let counters = s.game().state.permanents[prism]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::Charge);
+        assert_eq!(counters, expected, "{pool}");
+    }
+}
