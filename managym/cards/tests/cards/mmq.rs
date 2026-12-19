@@ -647,3 +647,55 @@ fn snuff_out_destroys_a_creature_that_has_a_regeneration_shield() {
     resolve_top(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+/// Gush may be cast by returning two Islands instead of paying its mana
+/// cost; a dual land with the Island subtype counts, one Island is not enough.
+#[test]
+fn gush_returns_two_islands_instead_of_paying_and_draws_two() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::offer_labels,
+        play::{cast_only, castable},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Gush", "Tropical Island"]);
+    s.force_permanent_on_battlefield(0, "Island");
+    let card = force_new_card_in_hand(&mut s, 0, "Gush");
+    assert!(!castable(&mut s, card), "one Island cannot pay for Gush");
+
+    s.force_permanent_on_battlefield(0, "Tropical Island");
+    assert!(castable(&mut s, card));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_only(&mut s);
+    let labels = offer_labels(&s);
+    assert_eq!(
+        labels,
+        ["Return Island to hand", "Return Tropical Island to hand"]
+    );
+    s.step_action(0);
+    s.step_action(0);
+    resolve_top(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Island").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Tropical Island").is_empty());
+    // Gush left the hand, both lands came back, and two cards were drawn.
+    s.assert_zone_size(0, ZoneType::Hand, hand - 1 + 2 + 2);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Thalia's tax is still paid in mana on top of the alternative cost; an
+/// Island may be tapped for it first and then returned.
+#[test]
+fn gush_still_pays_a_cost_increase_in_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Gush", "Thalia, Guardian of Thraben"]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    s.force_permanent_on_battlefield(0, "Island");
+    s.force_permanent_on_battlefield(0, "Island");
+    let card = force_new_card_in_hand(&mut s, 0, "Gush");
+    // Tapping an Island for mana first still lets Gush return it.
+    assert!(castable(&mut s, card));
+}
