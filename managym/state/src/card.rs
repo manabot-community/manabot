@@ -5681,6 +5681,25 @@ impl PrintedCharacteristics {
         self.inset_definition(SpellProfile::Swapped(TextSwap::Bestow))
     }
 
+    /// What a Room shows with these doors unlocked (CR 709.5): a locked
+    /// door's half is ignored, so one unlocked door shows that half, both
+    /// show this combined card (`None`), and neither shows only the shared
+    /// type line. `self` is the combined card.
+    pub fn room_face(&self, left: bool, right: bool) -> Option<Arc<Self>> {
+        match (left, right) {
+            (true, true) => None,
+            (true, false) => self.inset_definition(SpellProfile::SplitLeft).cloned(),
+            (false, true) => self.inset_definition(SpellProfile::SplitRight).cloned(),
+            (false, false) => Some(Arc::new(Self {
+                types: self.types.clone(),
+                supertypes: self.supertypes.clone(),
+                subtypes: self.subtypes.clone(),
+                color_override: Some(Default::default()),
+                ..Default::default()
+            })),
+        }
+    }
+
     pub fn split_halves(&self) -> Option<(&Arc<Self>, &Arc<Self>)> {
         match &self.inset {
             Some(InsetSpell::Split { left, right }) => Some((left, right)),

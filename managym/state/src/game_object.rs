@@ -1312,6 +1312,24 @@ impl Object {
         }
     }
 
+    /// Show a Room's characteristics for its unlocked doors (CR 709.5),
+    /// re-deriving from the combined card kept as the backing.
+    pub fn show_room_doors(&mut self, left: bool, right: bool) {
+        let (id, combined) = self
+            .form
+            .as_deref_mut()
+            .and_then(|form| form.backing.take())
+            .unwrap_or_else(|| (self.definition_id, Arc::clone(&self.definition)));
+        match combined.room_face(left, right) {
+            None => self.show(id, combined),
+            Some(face) => {
+                self.form.get_or_insert_with(Default::default).backing = Some((id, combined));
+                self.show(id, face);
+            }
+        }
+        self.settle_form();
+    }
+
     /// Turn a face-down object face up in place, showing its hidden printing
     /// (CR 708.8). False when it is not face down.
     pub fn turn_face_up(&mut self) -> bool {

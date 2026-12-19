@@ -1070,6 +1070,33 @@ impl Game {
         }
     }
 
+    /// CR 709.5: unlock `door` (a door designation) of a Room, then show the
+    /// face its unlocked doors give. The one place a door designation is set,
+    /// because the shown face lives on the object, not the permanent. False
+    /// when already unlocked or gone.
+    pub(crate) fn unlock_door(&mut self, id: PermanentId, door: Designation) -> bool {
+        debug_assert!(matches!(
+            door,
+            Designation::LeftDoorUnlocked | Designation::RightDoorUnlocked
+        ));
+        let Some(true) = self.state.edit_permanent(id, |p| p.set_designation(door, true)) else {
+            return false;
+        };
+        self.show_room_doors(id);
+        true
+    }
+
+    /// Show the face of a Room's currently unlocked doors (CR 709.5).
+    pub(crate) fn show_room_doors(&mut self, id: PermanentId) {
+        let permanent = self.live_permanent(id);
+        let (object, left, right) = (
+            permanent.object,
+            permanent.has_designation(Designation::LeftDoorUnlocked),
+            permanent.has_designation(Designation::RightDoorUnlocked),
+        );
+        self.state[object].show_room_doors(left, right);
+    }
+
     /// CR 701.64a: harnessing an already harnessed permanent does nothing.
     pub(crate) fn harness(&mut self, id: PermanentId) {
         if self
