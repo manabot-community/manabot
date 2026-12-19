@@ -10482,10 +10482,9 @@ fn splice_must_fit_beside_the_announced_kicker() {
     }
 }
 
-#[test]
-fn okoye_replays_the_remembered_monarch_attack_in_both_layouts() {
+fn okoye_at_declaration() -> (crate::agent::env::Env, PermanentId) {
     use crate::{
-        agent::env::{Env, GameSnapshot},
+        agent::env::Env,
         flow::state_edit::{CardDestination, GameStateEdit},
         state::game_object::Target,
     };
@@ -10560,8 +10559,17 @@ fn okoye_replays_the_remembered_monarch_attack_in_both_layouts() {
     }
     let game = env.game.as_ref().unwrap();
     assert_eq!(game.state.monarch, Some(PlayerId(0)));
+    assert_eq!(game.state.delayed_triggers[0].controller, PlayerId(1));
+    (env, ogre)
+}
+
+#[test]
+fn okoye_replays_the_remembered_monarch_attack_in_both_layouts() {
+    use crate::agent::env::GameSnapshot;
+
+    let (mut env, ogre) = okoye_at_declaration();
+    let game = env.game.as_ref().unwrap();
     let watcher = &game.state.delayed_triggers[0];
-    assert_eq!(watcher.controller, PlayerId(1));
     let predicate = program(&watcher.event.as_delayed_event().unwrap()).unwrap();
     let definition = default_content_pack().definition_id("Gray Ogre").unwrap();
     check_views(game, |input| {
@@ -10614,33 +10622,16 @@ fn okoye_replays_the_remembered_monarch_attack_in_both_layouts() {
 
 #[test]
 fn okoye_watcher_controlled_by_the_defender_excludes_a_battle() {
-    use crate::state::{
-        card::CardType,
-        game_object::{AttackTarget, Target},
-    };
-    let mut game = priority_fixture(&["Okoye, Mighty and Adored", "Gray Ogre", "Hill Giant"]);
-    let [active, defender] = [PlayerId(0), PlayerId(1)];
-    game.scenario_force_battlefield(active, "Okoye, Mighty and Adored", false)
-        .unwrap();
-    let ogre = game
-        .scenario_force_battlefield(active, "Gray Ogre", true)
-        .unwrap();
+    use crate::state::{card::CardType, game_object::AttackTarget};
+
+    let (mut env, ogre) = okoye_at_declaration();
+    let game = env.fixture_game_mut();
+    let active = game.active_player();
+    let defender = game.next_player(active);
     let permanent = game
-        .scenario_force_battlefield(active, "Hill Giant", true)
+        .scenario_force_battlefield(active, "Forest", true)
         .unwrap();
     let battle = game.permanent_object(permanent).unwrap();
-    game.become_monarch(defender);
-    game.scenario_refresh_priority().unwrap();
-    for _ in 0..12 {
-        if !game.state.delayed_triggers.is_empty() {
-            break;
-        }
-        step_offer(&mut game, |a| {
-            pass_priority(a)
-                || matches!(a, Action::ChooseTrigger { .. })
-                || matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre)
-        });
-    }
     // Duel offers don't yet include battles. Supply the declaration directly
     // with the defending monarch controlling the delayed ability.
     game.state[battle].types = CardTypes::new([CardType::Battle]);

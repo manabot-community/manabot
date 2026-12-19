@@ -4644,10 +4644,10 @@ impl Game {
             (
                 TriggerCondition::ControlChanged { subject, from, to },
                 GameEvent::ControlChanged {
-                    object: _,
                     permanent,
                     from: was,
                     to: now,
+                    ..
                 },
             ) => {
                 from.includes(source_controller, *was)
@@ -4916,10 +4916,7 @@ impl Game {
                     trained: true,
                     ..
                 },
-            ) => {
-                self.state.permanents[*permanent].is_some()
-                    && self.subject_matches_permanent(subject, owner, *permanent)
-            }
+            ) => self.subject_matches_permanent(subject, owner, *permanent),
             (
                 TriggerCondition::PutsCountersOn {
                     who,
@@ -4939,7 +4936,6 @@ impl Game {
                 (*first_this_turn || !only_first)
                     && kind.is_none_or(|kind| kind == *put)
                     && who.includes(source_controller, *by)
-                    && self.state.permanents[*permanent].is_some()
                     && self.subject_matches_permanent(subject, owner, *permanent)
             }
             (

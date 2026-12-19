@@ -1419,14 +1419,11 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   leave those counts intact. Both Delney scopes require `"card_type": "Creature"`
   because noncreatures have no power (CR 208.3).
 - Delayed triggers (`Effect::CreateDelayedTrigger`) reuse `TriggerCondition`
-  through `DelayedEvent::Whenever` for step, cast, attack, death, mana-tap,
-  control-change, and damage events. A condition with `"subject": "Remembered"`
-  matches only the exact appearances (`ObjectId`s) captured by `remember` when
-  the watcher was created—not another permanent and not the same card after it
-  leaves and returns (CR 400.7); on a printed trigger with no captures, it
-  never matches. A damage condition with `source: Remembered` (or
-  `"subject": "Remembered"`) matches the exact captured appearance, including
-  an object that left as damage was dealt. Use `"Dies"` for exact-object death
+  through `DelayedEvent::Whenever`. For permanent events, `"subject": "Remembered"`
+  matches the exact appearances (`ObjectId`s) captured by `remember`. A card
+  that leaves and returns has a new identity (CR 400.7). Printed triggers
+  have no captures. Damage conditions can match a remembered source or
+  recipient even if it left as damage was dealt. Use `"Dies"` for exact-object death
   watchers such as Searing Blood. Cityscape Leveler's unearth watches the next
   end step and exiles the captured object.
   [Cityscape Leveler definition](../managym/cards/data/bro.json)
@@ -3193,48 +3190,15 @@ An opponent who already holds the crown must become monarch again. When that
 happens, each object still in that exile returns immediately under its owner’s
 control, without using the stack (CR 610.3). Entry choices can pause resolution.
 
-Attack triggers can restrict the defender to the current monarch with
-`"attacked_kind": "Monarch"` (composing with `"attacked"` when a seat also
-matters). For example, Okoye, Mighty and Adored pairs `"attacked_kind": "Monarch"`
-with a `"Remembered"` delayed watcher so the targeted creature gains double
-strike and trample until end of turn whenever that exact object is declared
-attacking the monarch this turn:
+Attack triggers with `"attacked_kind": "Monarch"` check who holds the crown
+as attackers are declared (CR 508.3a, 726.1). The defender must also match
+`attacked`. Attacks on a planeswalker or battle and creatures entering
+attacking do not qualify (CR 506.3b, 310.8, 508.4). A later change of monarch
+does not undo the trigger (CR 603.2).
 
-```json
-{
-  "effect": "CreateDelayedTrigger",
-  "event": {
-    "Whenever": {
-      "when": "Attacks",
-      "subject": "Remembered",
-      "per": "Object",
-      "attackers": "Any",
-      "attacked_kind": "Monarch"
-    }
-  },
-  "frequency": "EachMatch",
-  "expiry": "ThisTurn",
-  "remember": "Target",
-  "program": [
-    {
-      "effect": "ApplyContinuous",
-      "affected": "Remembered",
-      "modification": {"AddKeywords": ["trample", "double_strike"]},
-      "duration": "EndOfTurn"
-    }
-  ]
-}
-```
-
-The monarch check runs once as attackers are declared (CR 508.3a, 726.1):
-
-- Only an attack declared at the player who currently holds the crown matches.
-  Attacking a planeswalker that player controls (CR 506.3b), a battle they
-  protect (CR 310.8), or entering tapped and attacking (CR 508.4) does not
-  trigger it, and it never triggers while no player is the monarch.
-- If the crown changes hands before attackers are declared, the new monarch
-  determines whether the trigger fires. Once the ability triggers, a later
-  monarch change before resolution does not stop it from resolving (CR 603.2).
+[Okoye, Mighty and Adored](../managym/cards/data/msc.json) combines this
+filter with `"subject": "Remembered"` so only the creature targeted at the
+beginning of combat can earn double strike and trample that turn.
 
 Both viewers see `Player.monarch` across forks, replay and sampled worlds.
 Observation JSON and Experience v1 omit false values, and older captures

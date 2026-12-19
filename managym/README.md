@@ -455,8 +455,8 @@ land copying a creature. Exile does not count. The fact resets each turn.
 Delayed abilities compose event matching, frequency, expiry, captured subjects
 and a `Program`. `CreateDelayedTrigger.event` is either `DelayedEvent::Dies`
 (an exact-object death watcher on the captured appearance) or
-`DelayedEvent::Whenever(TriggerCondition)` (reusing `TriggerCondition` for
-step, cast, attack, death, mana-tap, control-change, and damage triggers). `DelayedFrequency::Once` consumes its watcher on the first match,
+`DelayedEvent::Whenever(TriggerCondition)` for events such as attacks and
+control changes. `DelayedFrequency::Once` consumes its watcher on the first match,
 even if the occurrence is countered or later does nothing. `EachMatch` keeps
 waiting until `DelayedExpiry::ThisTurn` removes the watcher at cleanup, or
 `Never` supplies no stated expiry. Exact-object death watchers retire when the
