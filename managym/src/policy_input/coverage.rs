@@ -299,6 +299,7 @@ coverage!(PLAYER, PlayerData {
     citys_blessing => Term(TextTerm::CitysBlessing),
     monarch => Term(TextTerm::Monarch),
     speed => Term(TextTerm::Speed),
+    ring_temptations => Term(TextTerm::RingTemptations),
     venture_marker => Term(TextTerm::VentureMarker),
     completed_dungeons => Term(TextTerm::CompletedDungeons),
     hexproof => Derived("effect nodes and player static rules in definitions"),

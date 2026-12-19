@@ -1836,6 +1836,13 @@ impl TrackedState {
         self.state.monarch = Some(player);
     }
 
+    pub(crate) fn advance_ring_temptations(&mut self, player: PlayerId) {
+        self.note_write();
+        self.revisions.speed_and_step += 1;
+        let count = &mut self.state.players[player.0].ring_temptations;
+        *count = count.saturating_add(1);
+    }
+
     /// Speed (CR 702.179) feeds `speed` only.
     pub(crate) fn speed_mut(&mut self, player: PlayerId) -> &mut u8 {
         self.note_write();
