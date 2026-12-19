@@ -2389,25 +2389,18 @@ impl Game {
             }
             // "A card from their hand/graveyard": each chooser's own zone,
             // never the resolving player's.
-            let own_zone = match &walk.from {
-                ObjectSelector::Zone(zone @ (ZoneType::Hand | ZoneType::Graveyard)) => {
-                    Some((*zone, CardPredicate::default()))
+            let (source, predicate) = match &walk.from {
+                ObjectSelector::Matching { of, predicate, .. } => (of.as_ref(), predicate.as_ref()),
+                source => (source, &CardPredicate::default()),
+            };
+            let own_zone = match source {
+                ObjectSelector::Zone(zone @ (ZoneType::Hand | ZoneType::Graveyard)) if walk.own => {
+                    Some(*zone)
                 }
-                ObjectSelector::Matching { of, predicate, .. } => match **of {
-                    ObjectSelector::Zone(zone @ (ZoneType::Hand | ZoneType::Graveyard)) => {
-                        Some((zone, (**predicate).clone()))
-                    }
-                    _ => None,
-                },
                 _ => None,
-            }
-            .filter(|_| walk.own);
-            let hand_filter = own_zone
-                .clone()
-                .filter(|(zone, _)| *zone == ZoneType::Hand)
-                .map(|(_, predicate)| predicate);
-            let pool: Vec<ObjectId> = if let Some((zone, predicate)) = &own_zone {
-                self.selection_zone_objects(player, *zone)
+            };
+            let pool: Vec<ObjectId> = if let Some(zone) = own_zone {
+                self.selection_zone_objects(player, zone)
                     .into_iter()
                     .filter(|&object| {
                         self.object_matches_predicate(object, predicate, Asker::Frame(frame))
@@ -2466,8 +2459,9 @@ impl Game {
                 // A power budget is checked per pick against the signed remaining
                 // total (`available_selections`), so the whole pool stays offered:
                 // a negative-power pick can make room for one over the budget.
+                let from_hand = own_zone == Some(ZoneType::Hand);
                 return Some(Decision::SelectObjects {
-                    origin: if hand_filter.is_some() {
+                    origin: if from_hand {
                         SelectionOrigin::Hand
                     } else {
                         SelectionOrigin::Other
@@ -2477,11 +2471,11 @@ impl Game {
                     } else {
                         player
                     },
-                    from: hand_filter.map(|predicate| {
+                    from: from_hand.then(|| {
                         SelectionDomain::Zone(Arc::new(ZoneSelection {
                             owner: player,
                             zone: ZoneType::Hand,
-                            predicate,
+                            predicate: predicate.clone(),
                         }))
                     }),
                     candidates: pool.clone(),

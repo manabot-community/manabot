@@ -10489,20 +10489,17 @@ fn detectives_phoenix_projects_bestow_price_and_evidence_progress() {
 #[test]
 fn exhume_projects_the_first_choosers_graveyard_pick_to_the_next_chooser() {
     let [ap, nap] = [PlayerId(0), PlayerId(1)];
-    let mut seen = Vec::new();
-    for pick in ["Savannah Lions", "Llanowar Elves"] {
+    for pick in 0..2 {
         let mut game =
             priority_fixture(&["Exhume", "Savannah Lions", "Llanowar Elves", "Siege Rhino"]);
         let exhume = hand_card(&mut game, ap, "Exhume");
-        for (player, name) in [
-            (ap, "Savannah Lions"),
-            (ap, "Llanowar Elves"),
-            (nap, "Llanowar Elves"),
-            (nap, "Siege Rhino"),
-        ] {
+        let mut bury = |player, name: &str| {
             let card = hand_card(&mut game, player, name);
-            game.move_object(card, ZoneType::Graveyard);
-        }
+            game.move_object(card, ZoneType::Graveyard)
+        };
+        let picked = [bury(ap, "Savannah Lions"), bury(ap, "Llanowar Elves")][pick];
+        bury(nap, "Llanowar Elves");
+        bury(nap, "Siege Rhino");
         *game.state.mana_pool_mut(ap) = Mana::parse("1B").into();
         game.scenario_refresh_priority().unwrap();
         step_offer(
@@ -10513,21 +10510,9 @@ fn exhume_projects_the_first_choosers_graveyard_pick_to_the_next_chooser() {
             game.action_space().unwrap().actions.first(),
             Some(Action::SelectCard { .. })
         ) {
-            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+            step_offer(&mut game, pass_priority);
         }
         assert_eq!(game.action_space().unwrap().player, Some(ap));
-        let picked = game
-            .action_space()
-            .unwrap()
-            .actions
-            .iter()
-            .find_map(|a| match a {
-                Action::SelectCard { object, .. } if game.state[*object].name == pick => {
-                    Some(*object)
-                }
-                _ => None,
-            })
-            .unwrap();
         let definition = game.state[picked].definition_id.0;
         step_offer(
             &mut game,
@@ -10546,28 +10531,10 @@ fn exhume_projects_the_first_choosers_graveyard_pick_to_the_next_chooser() {
             };
             assert_eq!(chosen, expected);
         });
-        seen.push(definition);
-        let next = game
-            .action_space()
-            .unwrap()
-            .actions
-            .iter()
-            .find_map(|a| match a {
-                Action::SelectCard { object, .. } => Some(*object),
-                _ => None,
-            })
-            .unwrap();
-        step_offer(
-            &mut game,
-            |a| matches!(a, Action::SelectCard { object, .. } if *object == next),
-        );
-        for _ in 0..8 {
-            if game.state.stack_objects.is_empty() {
-                break;
-            }
-            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+        while !game.state.stack_objects.is_empty() {
+            step_offer(&mut game, pass_priority);
         }
-        assert!(game.state.stack_objects.is_empty());
         for player in [ap, nap] {
             assert_eq!(
                 game.state
@@ -10578,7 +10545,6 @@ fn exhume_projects_the_first_choosers_graveyard_pick_to_the_next_chooser() {
             );
         }
     }
-    assert_ne!(seen[0], seen[1]);
 }
 
 #[test]
