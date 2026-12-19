@@ -36,6 +36,7 @@ export interface CardState {
   face_down?: boolean;
   drawn_this_turn?: boolean;
   put_into_graveyard_this_turn?: boolean;
+  graveyard_rank?: number;
   from_battlefield_this_turn?: boolean;
   discarded_this_turn?: boolean;
   /** The permission to play this card from its current zone, when it has one. */
@@ -501,6 +502,7 @@ export interface StackEntryView {
   /** The player or permanent a Sneak spell enters attacking. */
   sneak_defender?: SubjectRef;
   gift_recipient?: SubjectRef;
+  buyback?: boolean;
   /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
   flash_cleanup_sacrifice?: boolean;

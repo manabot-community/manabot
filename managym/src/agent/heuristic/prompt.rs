@@ -102,6 +102,7 @@ impl<'a> Prompt<'a> {
                 }
                 Kind::Scry => return Self::Scry(&suspended.kept_on_top),
                 Kind::Surveil => return Self::Surveil,
+                Kind::OrderGraveyard => return Self::SelectCard,
                 Kind::OrderLibrary => return Self::OrderLibrary,
                 Kind::DiscardFromRevealedHand | Kind::ExileLinked => return Self::SelectForLoss,
                 Kind::SelectObjects if suspended.each_player => return Self::SelectForLoss,
