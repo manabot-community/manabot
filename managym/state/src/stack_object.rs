@@ -24,11 +24,8 @@ pub enum AnnouncedPrintedCost {
     Replicate,
     Entwine,
     Offspring,
-<<<<<<< HEAD
-    AnyNumber,
-=======
     Buyback,
->>>>>>> 37327046e6ce947d14a8a1fa61d48e8d5c1db5d6
+    AnyNumber,
 }
 
 fn is_one(n: &u8) -> bool {
@@ -197,13 +194,12 @@ impl AnnouncedCosts {
         self.count(AnnouncedPrintedCost::Offspring) > 0
     }
 
-<<<<<<< HEAD
-    pub fn any_number_count(&self) -> u8 {
-        self.count(AnnouncedPrintedCost::AnyNumber)
-=======
     pub fn was_buyback_paid(&self) -> bool {
         self.count(AnnouncedPrintedCost::Buyback) > 0
->>>>>>> 37327046e6ce947d14a8a1fa61d48e8d5c1db5d6
+    }
+
+    pub fn any_number_count(&self) -> u8 {
+        self.count(AnnouncedPrintedCost::AnyNumber)
     }
 
     pub fn replicate_count(&self) -> u8 {

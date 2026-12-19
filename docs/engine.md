@@ -3736,7 +3736,7 @@ still legal even though one would cover the generic cost.
   alternative (CR 118.9d): mandatory `Pay(PaymentCost)`, optional
   `Kicker(PaymentCost)`, `Entwine(PaymentCost)`, `Optional(PaymentCost)`
   (teamwork, optional waterbend), `Bargain`, `Gift(GiftKind)`,
-<<<<<<< HEAD
+  `Offspring(PaymentCost)`, `Buyback(PaymentCost)`,
   `FlashSurcharge(PaymentCost)`, `Replicate(ManaCost)`, and
   `AnyNumber(PaymentCost)`. `AnnouncedCosts` records which printed slots the caster
   chose and how many times. `PaymentReceipt` records what they spent. For
@@ -3753,20 +3753,9 @@ still legal even though one would cover the generic cost.
   singleton counts (such as zero eligible cards in hand or a forced maximum).
   One `AnyNumber` cost with a `PaymentCost::ExileFromHand` payload is supported
   per face. Card JSON `Condition::Kicked` and wire `kicked` fields group
-  Kicker, Entwine, Optional, Bargain and Gift together. Paying Entwine
+  Kicker, Entwine, Optional, Bargain and Gift together (excluding Offspring and Buyback). Paying Entwine
   selects every mode in printed order (CR 702.42a). Separate printed kicker
   costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
-=======
-  `Offspring(PaymentCost)`, `Buyback(PaymentCost)`,
-  `FlashSurcharge(PaymentCost)`, and `Replicate(ManaCost)`. `AnnouncedCosts` records which printed slots the caster
-  chose and how many times. `PaymentReceipt` records what they spent. For
-  example, a Gift promise costs nothing (CR 702.174b), and paying Bargain
-  alone never promises a Gift. Replicate counts are independent of X
-  (CR 702.56a). Card JSON `Condition::Kicked` and wire `kicked` fields group
-  Kicker, Entwine, Optional, Bargain and Gift together (not Offspring or
-  Buyback). Paying Entwine selects every mode in printed order (CR 702.42a).
-  Separate printed kicker costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
->>>>>>> 37327046e6ce947d14a8a1fa61d48e8d5c1db5d6
   those payments from the spell's announcement, including when a copy of that
   spell becomes a permanent (CR 707.10).
   If a chosen optional additional cost introduces X, announce it after

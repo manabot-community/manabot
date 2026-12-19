@@ -11411,7 +11411,6 @@ fn phyrexian_revoker_publishes_the_nonland_choice_in_both_layouts() {
 }
 
 #[test]
-<<<<<<< HEAD
 fn march_count_prices_and_private_reservations_replay_in_offer_order() {
     use crate::agent::decision_surface::{AtomicCommand, DecisionSubmission};
     use crate::agent::env::Env;
@@ -11574,7 +11573,9 @@ fn march_free_cast_at_zero_can_exile_to_pay_thalias_tax() {
         Observation::for_player(&game, player).stack_objects[0].effective_mana_value(),
         Some(1)
     );
-=======
+}
+
+#[test]
 fn graveyard_order_ranks_are_public_only_when_order_can_matter() {
     for (mode, closed_rule, extra, ranked) in [
         (DecklistMode::Open, false, "Forest", false),
@@ -11639,7 +11640,6 @@ fn graveyard_order_ranks_are_public_only_when_order_can_matter() {
             assert_eq!(ranks, expected);
         }
     }
->>>>>>> 37327046e6ce947d14a8a1fa61d48e8d5c1db5d6
 }
 
 #[test]

@@ -1095,11 +1095,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Gift(crate::state::card::GiftKind::Card),
                     Gift(crate::state::card::GiftKind::TappedFish),
                     Offspring,
-<<<<<<< HEAD
-                    AnyNumber,
-=======
                     Buyback,
->>>>>>> 37327046e6ce947d14a8a1fa61d48e8d5c1db5d6
+                    AnyNumber,
                 ]
                 .into_iter()
                 .enumerate()

@@ -4800,13 +4800,10 @@ pub enum AdditionalCost {
     /// `Condition::OffspringPaid`.
     #[serde(serialize_with = "serialize_mana_bare")]
     Offspring(PaymentCost),
-<<<<<<< HEAD
-    AnyNumber(PaymentCost),
-=======
     /// CR 702.27a. Return the resolving spell to hand instead of the graveyard.
     #[serde(serialize_with = "serialize_mana_bare")]
     Buyback(PaymentCost),
->>>>>>> 37327046e6ce947d14a8a1fa61d48e8d5c1db5d6
+    AnyNumber(PaymentCost),
 }
 
 /// An alternative cost of casting a spell (CR 118.9): paid rather than the
@@ -5925,12 +5922,8 @@ impl AdditionalCost {
             Self::Gift(_) => Some(7),
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Offspring(_) => Some(9),
-<<<<<<< HEAD
-            Self::Pay(_) | Self::AnyNumber(_) | Self::Replicate(_) => None,
-=======
             Self::Buyback(_) => Some(10),
-            Self::Pay(_) | Self::Replicate(_) => None,
->>>>>>> 37327046e6ce947d14a8a1fa61d48e8d5c1db5d6
+            Self::Pay(_) | Self::AnyNumber(_) | Self::Replicate(_) => None,
         }
     }
 
@@ -5968,13 +5961,9 @@ impl AdditionalCost {
             | Self::Gift(_) => true,
             Self::FlashSurcharge(_)
             | Self::Offspring(_)
-<<<<<<< HEAD
-            | Self::Pay(_)
-            | Self::AnyNumber(_)
-=======
             | Self::Buyback(_)
             | Self::Pay(_)
->>>>>>> 37327046e6ce947d14a8a1fa61d48e8d5c1db5d6
+            | Self::AnyNumber(_)
             | Self::Replicate(_) => false,
         }
     }
@@ -5995,13 +5984,9 @@ impl AdditionalCost {
             Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::FlashSurcharge(_)
             | Self::Offspring(_)
-<<<<<<< HEAD
-            | Self::Pay(_)
-            | Self::AnyNumber(_)
-=======
             | Self::Buyback(_)
             | Self::Pay(_)
->>>>>>> 37327046e6ce947d14a8a1fa61d48e8d5c1db5d6
+            | Self::AnyNumber(_)
             | Self::Replicate(_) => {
                 return None;
             }
