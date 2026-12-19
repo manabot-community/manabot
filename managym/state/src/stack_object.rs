@@ -38,8 +38,6 @@ pub enum AnnouncedCost {
         #[serde(skip_serializing_if = "is_one")]
         count: u8,
     },
-    /// The chosen alternative contains X, even when announced as zero.
-    AlternativeX,
     Casualty(CostGrant),
     Conspire(CostGrant),
     Splice {
@@ -106,7 +104,6 @@ impl AnnouncedCosts {
             || spell
                 .payment_costs()
                 .any(crate::ability::PaymentCost::announces_x)
-            || self.entries().contains(&AnnouncedCost::AlternativeX)
             || self
                 .printed_payments(spell)
                 .any(crate::ability::PaymentCost::announces_x)
@@ -246,9 +243,7 @@ impl AnnouncedCosts {
 
     pub fn grants(&self) -> impl Iterator<Item = CostGrant> + '_ {
         self.entries().iter().filter_map(|cost| match cost {
-            AnnouncedCost::AlternativeX
-            | AnnouncedCost::Printed { .. }
-            | AnnouncedCost::Splice { .. } => None,
+            AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { .. } => None,
             AnnouncedCost::Casualty(grant) | AnnouncedCost::Conspire(grant) => Some(*grant),
         })
     }
@@ -266,9 +261,7 @@ impl AnnouncedCosts {
         if self.entries().iter().all(|e| {
             matches!(
                 e,
-                AnnouncedCost::AlternativeX
-                    | AnnouncedCost::Printed { .. }
-                    | AnnouncedCost::Splice { revealed: None, .. }
+                AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { revealed: None, .. }
             )
         }) {
             return self.clone();
@@ -277,7 +270,7 @@ impl AnnouncedCosts {
             .entries()
             .iter()
             .filter_map(|&entry| match entry {
-                AnnouncedCost::AlternativeX | AnnouncedCost::Printed { .. } => Some(entry),
+                AnnouncedCost::Printed { .. } => Some(entry),
                 AnnouncedCost::Splice { card, .. } => Some(AnnouncedCost::Splice {
                     card,
                     revealed: None,

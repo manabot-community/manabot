@@ -126,9 +126,7 @@ impl CastCostPrompt<'_> {
         pay: bool,
     ) -> Result<(CastChoices, CastChoiceStep), AgentError> {
         let (answered, next) = match *self {
-            Self::Alternative(index, ref cost) => {
-                return cast.clone().answer_alternative(index, cost, pay)
-            }
+            Self::Alternative(index, _) => return cast.clone().answer_alternative(index, pay),
             Self::Additional(index, slot, cost) => (
                 if pay {
                     cast.with_additional((slot, cost))
@@ -291,18 +289,14 @@ impl CastChoices {
     fn answer_alternative(
         self,
         index: usize,
-        cost: &AlternativeCost,
         pay: bool,
     ) -> Result<(Self, CastChoiceStep), AgentError> {
         if !pay {
             return Ok((self, CastChoiceStep::Alternative(index + 1)));
         }
-        let mut cast = self
+        let cast = self
             .choose_alternative(CastAlternative::Cost(index))
             .ok_or_else(|| AgentError("an alternative cost is already chosen".into()))?;
-        if cost.mana().x > 0 {
-            cast.announced_costs.record(AnnouncedCost::AlternativeX);
-        }
         Ok((cast, CastChoiceStep::Additional(0)))
     }
 
@@ -1876,13 +1870,9 @@ impl Game {
     pub(crate) fn cast_needs_x_before_costs(&self, object: ObjectId, cast: &CastChoices) -> bool {
         let card = cast.spell(&self.state[object]);
         let printed_x = card.mana_cost.as_ref().is_some_and(|cost| cost.x > 0);
-        let selected_x = !cast
-            .announced_costs
-            .entries()
-            .contains(&AnnouncedCost::AlternativeX)
-            && self
-                .casting_mana_cost(object, cast)
-                .is_some_and(|cost| cost.x > 0);
+        let selected_x = self
+            .casting_mana_cost(object, cast)
+            .is_some_and(|cost| cost.x > 0);
         // CR 107.3a/b: additional X applies to a free cast when the printed
         // cost has no X; a replaced printed X is zero. Replicate announces
         // its count at the same boundary (CR 702.56a).
@@ -3348,10 +3338,9 @@ impl Game {
             if !self.alternative_open(player, &costs[index], cast, spell) {
                 return None;
             }
-            let (accepted, _) = cast
+            let accepted = cast
                 .clone()
-                .answer_alternative(index, &costs[index], true)
-                .ok()?;
+                .choose_alternative(CastAlternative::Cost(index))?;
             self.cast_tail_cost_from(player, object, &accepted, 0)
                 .map(|cost| (accepted, index, cost))
         })
@@ -5818,14 +5807,8 @@ mod alternative_cost_tests {
         let cast = CastChoices::default()
             .choose_alternative(CastAlternative::Permission)
             .unwrap();
-        assert!(cast
-            .clone()
-            .answer_alternative(0, &AlternativeCost::Dash(ManaCost::default()), true)
-            .is_err());
-        let (declined, next) = cast
-            .clone()
-            .answer_alternative(0, &AlternativeCost::Dash(ManaCost::default()), false)
-            .unwrap();
+        assert!(cast.clone().answer_alternative(0, true).is_err());
+        let (declined, next) = cast.clone().answer_alternative(0, false).unwrap();
         assert_eq!(declined, cast);
         assert_eq!(next, CastChoiceStep::Alternative(1));
     }
@@ -5841,9 +5824,7 @@ mod alternative_cost_tests {
                 "{alternative:?}"
             );
         }
-        let (cast, next) = CastChoices::default()
-            .answer_alternative(2, &AlternativeCost::Dash(ManaCost::default()), true)
-            .unwrap();
+        let (cast, next) = CastChoices::default().answer_alternative(2, true).unwrap();
         assert_eq!(cast.alternative, Some(CastAlternative::Cost(2)));
         assert!(!cast.announced_costs.has_optional_additional_cost());
         assert_eq!(next, CastChoiceStep::Additional(0));

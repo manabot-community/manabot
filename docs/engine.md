@@ -3525,9 +3525,9 @@ its trigger active — including on stack copies.
   costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
   those payments from the spell's announcement, including when a copy of that
   spell becomes a permanent (CR 707.10).
-  If a chosen optional or alternative cost introduces X, announce it after
-  cost choices and before splice. Printed X, mandatory X and Replicate still
-  prompt before cost choices. Set `x_min` on a face with an X cost to require
+  If a chosen optional additional cost introduces X, announce it after
+  cost choices and before splice. Printed X, mandatory X, text-swap X
+  (such as Cleave), and Replicate still prompt before cost choices. Set `x_min` on a face with an X cost to require
   a minimum announcement (default zero, incompatible with Replicate).
   [Thieving Skydiver](../managym/cards/data/znr.json) pairs
   `{"Kicker": {"Mana": "{X}"}}` with `"x_min": 1`. Offer kicker only if at

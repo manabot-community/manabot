@@ -10206,50 +10206,37 @@ fn variable_kicker_requires_a_payable_positive_x_and_quotes_the_open_pip() {
 }
 
 #[test]
-fn variable_kicker_and_alternative_keep_zero_distinct_from_no_announcement() {
-    use crate::state::{
-        ability::PaymentCost,
-        card::{AdditionalCost, AlternativeCost},
-    };
-    for kicker in [true, false] {
-        let mut game = priority_fixture(&["Gray Ogre"]);
-        let player = PlayerId(0);
-        let card = hand_card(&mut game, player, "Gray Ogre");
-        let cost = PaymentCost::Mana(ManaCost::parse("{X}"));
-        if kicker {
-            game.state[card]
-                .additional_costs
-                .push(AdditionalCost::Kicker(cost));
-        } else {
-            game.state[card]
-                .alternative_costs
-                .push(AlternativeCost::Pay {
-                    cost,
-                    condition: None,
-                });
-        }
-        game.state.players[0]
-            .mana_pool
-            .add(&Mana::parse("2R"), None);
-        game.scenario_refresh_priority().unwrap();
-        step_offer(
-            &mut game,
-            |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
-        );
-        step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
-        step_offer(&mut game, |a| {
-            matches!(a, Action::ChooseMode { mode: 0, .. })
-        });
-        let view = Observation::public(&game);
-        assert!(
-            view.stack_objects[0]
-                .spell
-                .as_ref()
-                .unwrap()
-                .has_announced_x
-        );
-        assert_eq!(view.stack_objects[0].x, 0);
-    }
+fn variable_kicker_keeps_zero_distinct_from_no_announcement() {
+    use crate::state::{ability::PaymentCost, card::AdditionalCost};
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let player = PlayerId(0);
+    let card = hand_card(&mut game, player, "Gray Ogre");
+    game.state[card]
+        .additional_costs
+        .push(AdditionalCost::Kicker(PaymentCost::Mana(ManaCost::parse(
+            "{X}",
+        ))));
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("2R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+    );
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 0, .. })
+    });
+    let view = Observation::public(&game);
+    assert!(
+        view.stack_objects[0]
+            .spell
+            .as_ref()
+            .unwrap()
+            .has_announced_x
+    );
+    assert_eq!(view.stack_objects[0].x, 0);
 }
 
 #[test]

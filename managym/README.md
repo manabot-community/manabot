@@ -1357,8 +1357,8 @@ alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
 announcement order, deduplicated by value (CR 118.9a, 601.2b). Accepting an
 alternative skips the rest. Printed choices follow in `(tail_choice_rank, slot)`
-order, then Casualty and Conspire. If a chosen cost introduces X, offer
-`AnnounceX` before Splice (CR 702.47a). The branch must admit a payable X
+order, then Casualty and Conspire. If a chosen optional additional cost
+introduces X, offer `AnnounceX` before Splice (CR 702.47a). The branch must admit a payable X
 at or above `PrintedCharacteristics.x_min`. Stack `has_announced_x` follows
 the costs even when the announced value is zero. For indexed choices,
 `Game::cast_cost_prompt` resolves the current index once. Both the policy input
