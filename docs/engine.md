@@ -3661,48 +3661,13 @@ its trigger active — including on stack copies.
 }
 ```
 
-March of Otherworldly Light (`neo.march_of_otherworldly_light`) and March of
-Wretched Sorrow (`neo.march_of_wretched_sorrow`) compose an
-`AdditionalCost::AnyNumber` hand-exile payment with their own
-`CostModification` static reading `EffectValue::TimesAdditionalCostPaid`:
-
-```jsonc
-// March of Otherworldly Light (AnyNumber additional cost + own CostModification)
-{
-  "mana_cost": "{X}{W}",
-  "additional_costs": [
-    {"AnyNumber": {"cost": "ExileFromHand", "colors_any": ["White"]}}
-  ],
-  "statics": [
-    {
-      "static": "CostModification",
-      "subject": "This",
-      "change": {
-        "Reduce": {
-          "amount": {
-            "Generic": {
-              "value": "Arithmetic",
-              "op": "Mul",
-              "left": 2,
-              "right": "TimesAdditionalCostPaid"
-            }
-          }
-        }
-      }
-    }
-  ]
-}
-```
-
-With one Plains and two other white cards in hand targeting a mana-value 4
-artifact, the caster announces `X = 4` (lower values with no legal target are
-omitted), announces exiling `2` white cards independently of `X`, locks the
-total cost at `{W}` (reducing `{4}{W}` by `{4}` without changing `{W}` or the
-spell's stack mana value of `5`), and reserves both distinct hand cards so they
-exile together when payment completes (CR 601.2h). Over-exiling beyond what
-reduces the generic cost (such as exiling two white cards when `X = 1`) stays
-legal, and cost increases such as Thalia (`+{1}`) apply before the reduction so
-exiling can reduce them.
+[March of Otherworldly Light and March of Wretched Sorrow](../managym/cards/data/neo.json)
+each reduce generic mana by twice the announced hand-exile count. For example,
+with one Plains and two other white cards in hand, the caster can announce
+`X = 4` and two exiles for March of Otherworldly Light, then target a
+mana-value 4 artifact. The spell costs `{W}` and has mana value 5 on the stack.
+Both cards leave the hand together at payment. At `X = 1`, both exiles are
+still legal even though one would cover the generic cost.
 
 - **Alternative costs (`alternative_costs: Vec<AlternativeCost>`, CR 118.9).**
   Mutually exclusive replacements for the mana cost:

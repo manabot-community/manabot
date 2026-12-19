@@ -3209,10 +3209,12 @@ impl ValueNeeds {
         ..Self::NONE
     };
     pub const CAST_SPELL: Self = Self {
-        announced_costs: true,
         cast_spell: true,
         ..Self::NONE
     };
+    pub const SPELL_PRICING: Self = Self::SOURCE
+        .union(Self::CAST_SPELL)
+        .union(Self::ANNOUNCED_COSTS);
     pub const TRIGGERING: Self = Self {
         triggering: true,
         ..Self::NONE

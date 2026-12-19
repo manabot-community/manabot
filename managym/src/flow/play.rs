@@ -1453,29 +1453,8 @@ impl Game {
                 Toward::Conspire,
             ));
         }
-        components.dedup_by(|next, prior| {
-            if let (
-                CostComponent::ExileFromHand {
-                    predicate: a,
-                    remaining: n,
-                    toward: x,
-                },
-                CostComponent::ExileFromHand {
-                    predicate: b,
-                    remaining: m,
-                    toward: y,
-                },
-            ) = (next, prior)
-            {
-                if a == b && x == y {
-                    if let Some(total) = m.checked_add(*n) {
-                        *m = total;
-                        return true;
-                    }
-                }
-            }
-            false
-        });
+
+        components.dedup_by(CostComponent::merge_hand_exiles);
         if components.is_empty() {
             Vec::new()
         } else if components
@@ -2027,7 +2006,7 @@ impl Game {
                 &self.with_additional_count(object, cast, slot, n),
             )
         };
-        let counts: Vec<_> = (0..=max).collect();
+        let mut counts: Vec<_> = (0..=max).collect();
         // A hand exile only reduces generic mana and consumes no mana sources.
         // A second cost can compete for cards, breaking monotonicity.
         if cast.alternative.is_some() || cast.spell(&self.state[object]).additional_costs.len() > 1
@@ -2035,7 +2014,8 @@ impl Game {
             return counts.into_iter().filter(payable).collect();
         }
         let first = counts.partition_point(|n| !payable(n));
-        counts[first..].to_vec()
+        counts.drain(..first);
+        counts
     }
 
     pub(super) fn announce_additional_count_action(

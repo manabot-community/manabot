@@ -471,6 +471,33 @@ impl CostComponent {
         Self::from_cost(cost, None)
     }
 
+    pub(super) fn merge_hand_exiles(next: &mut Self, prior: &mut Self) -> bool {
+        let Self::ExileFromHand {
+            predicate,
+            remaining,
+            toward,
+        } = prior
+        else {
+            return false;
+        };
+        let Self::ExileFromHand {
+            predicate: other,
+            remaining: count,
+            toward: purpose,
+        } = next
+        else {
+            return false;
+        };
+        if predicate != other || toward != purpose {
+            return false;
+        }
+        let Some(total) = remaining.checked_add(*count) else {
+            return false;
+        };
+        *remaining = total;
+        true
+    }
+
     pub(super) fn for_cast(cost: &PaymentCost, x: u8) -> Vec<Self> {
         Self::from_cost(cost, Some(x))
     }

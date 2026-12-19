@@ -10932,7 +10932,7 @@ fn effect_value_respects_resolution_and_static_bindings() {
         announced_costs: Some(&frame.announced_costs),
         ..cost
     };
-    assert_read_availability(&pricing, ValueNeeds::SOURCE.union(ValueNeeds::CAST_SPELL));
+    assert_read_availability(&pricing, ValueNeeds::SPELL_PRICING);
     let discount = EffectValue::SharedCardTypesWithExiledWithSource.plus(1);
     assert_eq!(read_value(&pricing, &discount), Some(1));
     assert_eq!(read_value(&cost, &discount), None);

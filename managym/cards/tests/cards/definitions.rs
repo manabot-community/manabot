@@ -235,7 +235,7 @@ fn walk_values(
                             subject == "This" || subject.get("Spells").is_some()
                         }) =>
                     {
-                        Needs::SOURCE.union(Needs::CAST_SPELL)
+                        Needs::SPELL_PRICING
                     }
                     (_, "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove") => {
                         Needs::RESOLUTION
