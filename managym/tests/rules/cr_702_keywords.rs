@@ -1210,3 +1210,62 @@ fn cr_702_16_protection_from_instants_covers_abilities_of_instant_cards_in_hand(
     assert_eq!(permanent(&s, protected).damage, 0);
     assert!(s.game().state.permanents[exposed].is_none());
 }
+
+/// CR 702.94a–b. A printed and a granted miracle link to separate casts.
+#[test]
+fn printed_and_granted_miracle_are_independent() {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{cast_owned, resolve_top},
+    };
+    use managym::state::{card::StaticAbility, mana::ManaCost};
+    for printed in [false, true] {
+        for granted in [false, true] {
+            let mut s = five_color_unfunded_setup(&[
+                "Lorehold, the Historian",
+                "Divination",
+                "Lightning Bolt",
+                "Gray Ogre",
+                "Stifle",
+            ]);
+            s.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+            let bolt = pin_top(&mut s, &["Lightning Bolt", "Gray Ogre"])[0];
+            s.game_mut().state[bolt]
+                .statics
+                .push(StaticAbility::Miracle(ManaCost::parse("{1}{B}")));
+            s.set_player_mana_pool(0, "UCCCC");
+            cast_owned(&mut s, "Divination");
+            resolve_top(&mut s);
+            for accept in [printed, granted] {
+                assert!(s.take_action_by_type(if accept {
+                    ActionType::PayCost
+                } else {
+                    ActionType::DeclineChoice
+                }));
+            }
+            while s.action_space().kind != ActionSpaceKind::Priority {
+                assert!(s.take_action_by_type(ActionType::ChooseTrigger));
+            }
+            assert_eq!(
+                s.game().state.stack_objects.len(),
+                usize::from(printed) + usize::from(granted)
+            );
+            if !printed && !granted {
+                assert!(s.game().state.players[0].known_hand.is_empty());
+                continue;
+            }
+            if printed && granted {
+                let top = s.game().state.stack_objects.last().unwrap().id();
+                s.set_player_mana_pool(0, "U");
+                cast_owned(&mut s, "Stifle");
+                assert!(s.choose_target(Target::StackAbility(top)));
+                resolve_top(&mut s);
+                assert_eq!(s.game().state.stack_objects.len(), 1);
+                s.set_player_mana_pool(0, "BC");
+            }
+            resolve_top(&mut s);
+            // Two colorless can pay the grant alone. After Stifle either cost is payable.
+            assert_eq!(!offered_cards(&s).is_empty(), granted);
+        }
+    }
+}

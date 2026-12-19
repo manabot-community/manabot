@@ -421,7 +421,7 @@ impl Game {
                 .zones
                 .zone_of(source)
                 .is_some_and(|zone| zone.is_public())
-                || self.miracle_source(stacked).is_some();
+                || matches!(stacked, StackObject::TriggeredAbility(trigger) if self.miracle_source(trigger).is_some());
             let Some(identity) = public.then(|| self.observed_identity(source)).flatten() else {
                 continue;
             };

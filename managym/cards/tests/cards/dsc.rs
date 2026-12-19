@@ -226,3 +226,42 @@ fn ancient_cellarspawn_retains_the_first_cast_receipt_after_the_card_is_recast()
     settle(&mut s);
     s.assert_life(1, 19);
 }
+
+#[test]
+fn metamorphosis_fanatic_miracle_casts_for_one_black_and_reanimates_with_lifelink() {
+    use crate::support::{
+        game::{pin_top, plant_in_graveyard},
+        inspect::{counters_of, keywords, offered_targets, permanent_of},
+        play::{cast_owned, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{card::Keyword, permanent::CounterKind},
+    };
+
+    let fanatic = "Metamorphosis Fanatic";
+    let mut s = five_color_unfunded_setup(&[fanatic, "Divination", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let top = pin_top(&mut s, &[fanatic, fanatic]);
+    s.set_player_mana_pool(0, "UCC");
+    cast_owned(&mut s, "Divination");
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    s.set_player_mana_pool(0, "BC");
+    resolve_top(&mut s);
+    select_card(&mut s, top[0]);
+    assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Hand));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana.iter().sum::<u8>(),
+        0
+    );
+    resolve_top(&mut s);
+    assert_eq!(offered_targets(&s), [Target::GraveyardCard(ogre)]);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    let returned = permanent_of(&s, ogre).unwrap();
+    assert_eq!(counters_of(&s, returned, CounterKind::Lifelink), 1);
+    assert!(keywords(&s, returned).has(Keyword::Lifelink));
+    assert!(keywords(&s, permanent_of(&s, top[0]).unwrap()).has(Keyword::Lifelink));
+}

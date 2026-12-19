@@ -236,6 +236,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         ),
         StaticAbility::Plot(cost) => format!("Plot {}", cost_description(cost)),
         StaticAbility::Madness(cost) => format!("Madness {}", cost_description(cost)),
+        StaticAbility::Miracle(cost) => format!("Miracle {}", cost_description(cost)),
         StaticAbility::Foretell(cost) => format!("Foretell {}", cost_description(cost)),
         StaticAbility::Companion(_) => "Companion".into(),
         StaticAbility::Morph(cost) => format!("Morph {}", cost_description(cost)),
