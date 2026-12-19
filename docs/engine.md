@@ -1925,6 +1925,26 @@ number from a cast trigger, use `ObjectSelector::Triggering` with
 `ObjectProperty::AnnouncedX`. It reads the live spell or, if the spell has
 left the stack, its last known X (CR 608.2h).
 
+`CardPredicate.mana_cost` matches exact printed symbols (CR 202.1). Use the
+same syntax as a card's mana cost and combine alternatives with `any_of`.
+Urza's Saga uses this predicate for chapter III.
+
+```jsonc
+// Urza's Saga: "an artifact card with mana cost {0} or {1}"
+{
+  "any_of": [{"mana_cost": "{0}"}, {"mana_cost": "{1}"}],
+  "card_type": "Artifact"
+}
+```
+
+Mishra's Bauble (`{0}`) and Shadowspear (`{1}`) match. Costs of `{U}`, `{C}`,
+and `{X}` fail even when their mana value is zero or one. Announcing X = 1
+or changing what you pay leaves the printed symbols unchanged.
+
+A missing cost (Treasure Vault, a face-down permanent, or last known
+information without a cost) fails even `{0}` (CR 202.1b). Omit the field
+to leave the printed cost unconstrained.
+
 Use `SourceRelation` to compare a candidate with the asking ability's source.
 
 ```jsonc
