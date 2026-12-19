@@ -1670,3 +1670,115 @@ mod orcish_bowmasters {
         }
     }
 }
+
+/// Cranial Insertion 4052#q1 (CR 701.47a, 702.26b, 702.26d): while an Orc
+/// Army is phased out, amass creates a second Orc Army token; once the first
+/// phases back in with its original identity intact, the next amass chooses
+/// one of the two to receive the counter.
+#[test]
+fn orcish_bowmasters_phased_out_army_creates_second_then_amass_chooses_one() {
+    use crate::support::{
+        inspect::{card_of, counters},
+        play::{choose, enter_until_target, pass_until, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::PlayerId,
+    };
+
+    const BOW: &str = "Orcish Bowmasters";
+    const ARMY: &str = "Orc Army Token";
+    const OPPONENT: Target = Target::Player(PlayerId(1));
+
+    let mut s = five_color_setup(&[BOW, "Galadriel's Dismissal"]);
+    enter_until_target(&mut s, BOW);
+    assert!(s.choose_target(OPPONENT));
+    settle(&mut s);
+
+    let [first_army] = s.battlefield_permanents_named(0, ARMY)[..] else {
+        panic!("expected one initial Orc Army");
+    };
+    let first_card = card_of(&s, first_army);
+    assert_eq!(counters(&s, first_army), 1);
+
+    // Grow the original Army to 2 counters so the two Armies remain
+    // distinguishable when both are on the battlefield together.
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(OPPONENT));
+    settle(&mut s);
+    assert_eq!(counters(&s, first_army), 2);
+
+    // Phase out the original Orc Army with unkicked Galadriel's Dismissal.
+    cast(&mut s, "Galadriel's Dismissal");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(first_army)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.game().is_phased_out(first_army));
+
+    // Opponent draws while the first Army is phased out: amass creates a second.
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(OPPONENT));
+    settle(&mut s);
+
+    let armies = s.battlefield_permanents_named(0, ARMY);
+    let second_army = armies
+        .into_iter()
+        .find(|&id| id != first_army && !s.game().is_phased_out(id))
+        .expect("amass while phased out must create a second Orc Army");
+    assert_ne!(card_of(&s, second_army), first_card);
+    assert!(s.game().is_phased_out(first_army));
+    assert_eq!(counters(&s, second_army), 1);
+
+    // Advance through player 1's turn (normal draw stays exempt) to player 0's
+    // next turn so the original Army phases back in at player 0's untap step.
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(s.game().is_phased_out(first_army));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!s.game().is_phased_out(first_army));
+    assert!(!s.game().is_phased_out(second_army));
+    assert_eq!(card_of(&s, first_army), first_card);
+    assert_eq!(counters(&s, first_army), 2);
+    assert_eq!(counters(&s, second_army), 1);
+    let active_armies = s.battlefield_permanents_named(0, ARMY);
+    assert_eq!(active_armies.len(), 2);
+    assert!(active_armies.contains(&first_army));
+    assert!(active_armies.contains(&second_army));
+
+    // Next amass offers a choice between the two Armies; only the chosen one grows.
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(OPPONENT));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered.len(), 2);
+    assert!(offered.contains(&first_card));
+    assert!(offered.contains(&card_of(&s, second_army)));
+    for chosen in [first_army, second_army] {
+        let mut branch = s.clone();
+        select_card(&mut branch, card_of(&s, chosen));
+        settle(&mut branch);
+        assert_eq!(
+            counters(&branch, first_army),
+            2 + i32::from(chosen == first_army)
+        );
+        assert_eq!(
+            counters(&branch, second_army),
+            1 + i32::from(chosen == second_army)
+        );
+        assert_eq!(card_of(&branch, first_army), first_card);
+        assert_eq!(branch.battlefield_permanents_named(0, ARMY).len(), 2);
+    }
+}
