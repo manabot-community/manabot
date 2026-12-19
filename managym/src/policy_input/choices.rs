@@ -2152,8 +2152,13 @@ impl<'game> Projection<'game> {
                     }
                     return self.target_offers(actions);
                 }
-                Decision::ChooseConniver { candidates, .. } => {
+                Decision::ChooseConniver {
+                    candidates, count, ..
+                } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    if *count != 1 {
+                        self.ask_text = program(count)?;
+                    }
                     self.ask_term = Some(AskTerm::Order);
                     return self.offers(actions, |view, action| {
                         let Action::ChooseMode { mode, .. } = action else {

@@ -3059,6 +3059,79 @@ pub(crate) fn check_trigger_reference(input: &PolicyInput, definition: CardDefId
 }
 
 #[test]
+fn connive_zero_skips_even_leaders_replacement() {
+    use crate::flow::decision::EffectFrame;
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Leader, Super-Genius"]);
+    let leader = game
+        .scenario_force_battlefield(player, "Leader, Super-Genius", true)
+        .unwrap();
+    let cursor = game.state.events.len();
+    for count in [0, -1] {
+        let mut frame = EffectFrame::new(
+            player,
+            vec![Effect::Connive {
+                what: ObjectSelector::Selected,
+                count: count.into(),
+            }],
+        );
+        frame.selected.push(game.permanent_object(leader).unwrap());
+        game.run_frame(frame);
+        assert!(game.state.suspended_decision.is_none());
+        assert_eq!(game.state.events.len(), cursor);
+        assert!(game
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, player)
+            .is_empty());
+    }
+}
+
+#[test]
+fn connive_cannot_count_a_hidden_nonland_discard() {
+    use crate::flow::decision::EffectFrame;
+    use crate::state::permanent::CounterKind;
+    let player = PlayerId(0);
+    for count in [1, 2] {
+        let mut game = priority_fixture(&["Library of Leng", "Gray Ogre", "Lightning Bolt"]);
+        game.scenario_force_battlefield(player, "Library of Leng", true)
+            .unwrap();
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let bolt = hand_card(&mut game, player, "Lightning Bolt");
+        let mut frame = EffectFrame::new(
+            player,
+            vec![Effect::Connive {
+                what: ObjectSelector::Selected,
+                count: count.into(),
+            }],
+        );
+        frame.selected.push(game.permanent_object(ogre).unwrap());
+        game.run_frame(frame);
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::SelectCard {object,..} if *object == bolt),
+        );
+        if count == 2 {
+            step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+        }
+        step_offer(&mut game, |a| matches!(a, Action::ChooseMode { .. }));
+        if count == 2 {
+            step_offer(&mut game, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert_eq!(
+            game.state.permanents[ogre]
+                .as_ref()
+                .unwrap()
+                .counter_count(CounterKind::PlusOnePlusOne),
+            0
+        );
+    }
+}
+
+#[test]
 fn two_leaders_keep_a_departed_conniver_in_the_input() {
     let player = PlayerId(0);
     let mut game = priority_fixture(&[
@@ -3107,6 +3180,33 @@ fn two_leaders_keep_a_departed_conniver_in_the_input() {
     // The prompt names the past battlefield object, not the new graveyard card.
     assert!(matches!(&subject.data, NodeData::Object(card)
         if card.zone == 0 && (card.power, card.toughness) == (1, 2)));
+
+    let event = &mut game
+        .state
+        .suspended_decision_mut()
+        .as_mut()
+        .unwrap()
+        .frame
+        .batch
+        .as_mut()
+        .unwrap()
+        .events[0]
+        .event;
+    assert!(serde_json::to_value(&*event).unwrap()["Connive"]
+        .get("count")
+        .is_none());
+    let crate::flow::proposed_event::ProposedEvent::Connive { count, .. } = event else {
+        unreachable!()
+    };
+    *count = 3;
+    assert_eq!(
+        serde_json::to_value(&*event).unwrap()["Connive"]["count"],
+        3
+    );
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert!(ask_text(&input).contains(&(TokenKind::Integer as u16, 3)));
+    }
 }
 
 #[test]
