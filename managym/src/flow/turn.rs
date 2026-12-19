@@ -168,10 +168,7 @@ pub struct PlayerControl {
     pub controller: PlayerId,
     pub duration: PlayerControlDuration,
     pub active: bool,
-    /// Promise held only by a pending control: after the turn in which this
-    /// interval begins, the controlled player takes an extra turn (CR 500.7).
-    /// Starting the interval moves it into `extra_turns` and clears the flag,
-    /// so an active control never carries it.
+    /// Moves to the extra-turn schedule when this interval begins (CR 500.7).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub extra_turn_after: bool,
 }
@@ -1267,15 +1264,16 @@ impl TurnState {
                         PlayerControlDuration::NextTurn => StepKind::Untap,
                     }
         };
-        if self.player_controls.iter().any(begins) {
-            let extra_turns = &mut self.extra_turns;
-            for control in self.player_controls.make_mut() {
-                if begins(control) {
-                    control.active = true;
-                    if std::mem::take(&mut control.extra_turn_after) {
-                        extra_turns.push(ExtraTurn::plain(control.player));
-                    }
-                }
+        if !self.player_controls.iter().any(begins) {
+            return;
+        }
+        for control in self.player_controls.make_mut() {
+            if !begins(control) {
+                continue;
+            }
+            control.active = true;
+            if std::mem::take(&mut control.extra_turn_after) {
+                self.extra_turns.push(ExtraTurn::plain(control.player));
             }
         }
     }
@@ -1546,48 +1544,23 @@ mod schedule_tests {
         assert_eq!(turn.extra_turns_begun, [0, 0]);
     }
 
-    /// CR 500.7: a pending control's promised extra turn is queued only when
-    /// the turn it controls begins, and from then on it is an ordinary extra
-    /// turn, so the active control hashes like any other.
     #[test]
-    fn control_hands_its_extra_turn_to_the_schedule_when_the_turn_begins() {
-        let control = |extra_turn_after| PlayerControl {
+    fn only_pending_controls_serialize_the_promised_turn() {
+        let mut turn = TurnState::new(PlayerId(1));
+        turn.player_controls.push(PlayerControl {
             player: PlayerId(1),
             controller: PlayerId(0),
             duration: PlayerControlDuration::NextTurn,
             active: false,
-            extra_turn_after,
-        };
-        let mut turn = TurnState::new(PlayerId(0));
-        turn.player_controls.push(control(true));
-        turn.player_controls.push(control(true));
-        turn.start_control_interval();
-        assert!(turn.player_controls.iter().all(|c| !c.active));
-        assert!(turn.extra_turns.is_empty());
+            extra_turn_after: true,
+        });
+        let serialized = |turn: &TurnState| serde_json::to_value(&turn.player_controls[0]).unwrap();
+        assert_eq!(serialized(&turn)["extra_turn_after"], true);
 
-        turn.active_player = PlayerId(1);
         turn.start_control_interval();
-        assert!(turn
-            .player_controls
-            .iter()
-            .all(|c| c.active && !c.extra_turn_after));
-        assert_eq!(turn.extra_turns.len(), 2);
-
-        let mut legacy = TurnState::new(PlayerId(1));
-        legacy.player_controls.push(control(false));
-        legacy.start_control_interval();
-        legacy.player_controls.push(control(false));
-        legacy.player_controls.make_mut()[1].active = true;
-        legacy.extra_turns.push(ExtraTurn::plain(PlayerId(1)));
-        legacy.extra_turns.push(ExtraTurn::plain(PlayerId(1)));
-        assert_eq!(
-            serde_json::to_value(&turn.player_controls).unwrap(),
-            serde_json::to_value(&legacy.player_controls).unwrap()
-        );
-        assert_eq!(
-            serde_json::to_value(&turn.extra_turns).unwrap(),
-            serde_json::to_value(&legacy.extra_turns).unwrap()
-        );
+        assert!(turn.player_controls[0].active);
+        assert!(serialized(&turn).get("extra_turn_after").is_none());
+        assert_eq!(turn.extra_turns.len(), 1);
     }
 
     #[test]

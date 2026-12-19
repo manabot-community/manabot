@@ -3017,21 +3017,11 @@ battlefield and returns.
 
 ### Controlling another player's turn
 
-Casting Emrakul, the Promised End schedules a pending `PlayerControl` with
-`extra_turn_after: true` on its cast trigger (which resolves even if Emrakul is
-countered). If the target opponent's next turn is skipped, both control and the
-compensating extra turn wait for the next turn that actually begins
-(CR 614.10a). At that turn's untap step, control activates and hands the
-promised turn off into the ordinary LIFO `extra_turns` stack, clearing
-`extra_turn_after` on the active control so the compensating turn sits directly
-after the controlled turn (ahead of earlier extra turns and underneath any
-extra turn created during the controlled turn, CR 500.7). Multiple overlapping
-Emrakul triggers follow latest-control precedence while each still grants its
-own compensating extra turn. During the controlled turn, the controlled player
-stays active and pays from their own resources, the controller sees their hand
-and in-game private zones (never their outside-game sideboard), and private
-inspection ends at cleanup before the opponent's uncontrolled extra turn
-begins. [Player control](../docs/engine.md#player-control)
+Emrakul's cast trigger lets you make the opponent's decisions on their next
+turn, using their resources. If they skip that turn, control waits. Each
+resolved trigger gives them an extra turn afterward, even if another effect
+takes over their decisions. See [Player control](../docs/engine.md#player-control)
+for turn order and visibility.
 
 ## Licence
 
