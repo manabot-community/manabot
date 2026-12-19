@@ -100,7 +100,7 @@ Transferred to code Work 8c718d. Unverified (never compiled) Nightmare-only edit
   - `ice.fyndhorn_elves` (0 rulings) -> add `ice.fyndhorn_elves` to `oracle_rulings/ice.none.txt`.
 - **Test roots & focused filters (under locks + alarm 290):**
   - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test a_c -- afr::oswald_fiddlebender`
-  - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m -- mh1::goblin_engineer mh3::chthonian_nightmare`
+  - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m -- mh1::goblin_engineer`
   - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test d_g -- exo::survival_of_the_fittest fem::high_tide dis::utopia_sprawl`
   - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test h_l -- lea::basalt_monolith ice::fyndhorn_elves`
 
