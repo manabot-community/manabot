@@ -1004,3 +1004,27 @@ fn chrome_host_seedshark_incubates_for_a_noncreature_spell() {
     let tokens = s.battlefield_permanents_named(0, "Incubator Token");
     assert_eq!(tokens.len(), 1);
 }
+
+/// Ruling 2023-04-14: a noncreature spell with {X} in its cost uses the
+/// chosen X for the mana value, so Mind Twist with X = 2 incubates for 3.
+#[test]
+fn chrome_host_seedshark_uses_the_chosen_x_for_the_spells_mana_value() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::counters_of,
+        play::{cast_card, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Chrome Host Seedshark", "Mind Twist"]);
+    s.force_permanent_on_battlefield(0, "Chrome Host Seedshark");
+    let twist = force_new_card_in_hand(&mut s, 0, "Mind Twist");
+    cast_card(&mut s, twist);
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let [token] = s.battlefield_permanents_named(0, "Incubator Token")[..] else {
+        panic!("one Incubator");
+    };
+    assert_eq!(counters_of(&s, token, CounterKind::PlusOnePlusOne), 3);
+}
