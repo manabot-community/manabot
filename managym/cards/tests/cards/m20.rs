@@ -1991,6 +1991,86 @@ fn golos_free_cast_pays_additional_costs_and_offers_no_alternative_cost() {
     assert_eq!(zone_of(&s, held), Some(ZoneType::Graveyard));
 }
 
+/// Manifold Key: its first ability untaps another target artifact, never the
+/// Key itself.
+#[test]
+fn manifold_key_untaps_another_artifact() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Manifold Key", "Zuran Orb"]);
+    let key = s.force_permanent_on_battlefield(0, "Manifold Key");
+    let orb = s.force_permanent_on_battlefield(0, "Zuran Orb");
+    s.game_mut().state.permanents[orb].as_mut().unwrap().tapped = true;
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, key, 0);
+    assert!(!crate::support::inspect::offered_targets(&s).contains(&Target::Permanent(key)));
+    assert!(s.choose_target(Target::Permanent(orb)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(!s.game().state.permanents[orb].as_ref().unwrap().tapped);
+    assert!(s.game().state.permanents[key].as_ref().unwrap().tapped);
+}
+
+/// Manifold Key: {3}, {T} makes a target creature unblockable this turn; the
+/// same attack is blockable without it (WotC 2021-03-19: it does not remove
+/// a creature that already blocked).
+#[test]
+fn manifold_key_makes_a_creature_unblockable_before_blockers_only() {
+    use crate::support::{
+        cards::blocks_against,
+        game::clear_summoning_sickness,
+        play::{activate, attack_with, pass_until, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+
+    let setup = || {
+        let mut s = five_color_setup(&["Manifold Key", "Gray Ogre"]);
+        let key = s.force_permanent_on_battlefield(0, "Manifold Key");
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        (s, key, attacker, blocker)
+    };
+
+    let (mut s, _, attacker, blocker) = setup();
+    let asked = blocks_against(&mut s, attacker);
+    assert!(asked
+        .iter()
+        .any(|(b, a)| *b == blocker && a.contains(&attacker)));
+
+    let (mut s, key, attacker, _) = setup();
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, key, 1);
+    assert!(s.choose_target(Target::Permanent(attacker)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let asked = blocks_against(&mut s, attacker);
+    assert!(asked.iter().all(|(_, a)| !a.contains(&attacker)));
+
+    let (mut s, key, attacker, _) = setup();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        s.decline_block();
+    }
+    s.set_player_mana_pool(0, "3");
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    activate(&mut s, key, 1);
+    assert!(s.choose_target(Target::Permanent(attacker)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 20);
+}
+
 /// Elvish Reclaimer is 3/4 only while three land cards sit in its owner's
 /// graveyard, and its ability sacrifices a land to fetch one tapped.
 #[test]

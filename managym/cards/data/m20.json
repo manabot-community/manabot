@@ -583,6 +583,54 @@
     "text_box": "Hexproof\nThis land enters tapped.\nWhen this land enters, sacrifice two lands.\n{T}: Add three mana of any one color."
   },
   {
+    "key": "m20.manifold_key",
+    "scryfall_id": "715e637a-dfd8-45a0-b1ea-53e4abd29307",
+    "name": "Manifold Key",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [{"effect": "Untap", "what": "Target"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"Restriction": "CantBeBlocked"},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}: Untap another target artifact.\n{3}, {T}: Target creature can't be blocked this turn."
+  },
+  {
     "key": "m20.nightpack_ambusher",
     "scryfall_id": "2c9b1f70-9861-4c66-a52f-c40002679e75",
     "name": "Nightpack Ambusher",

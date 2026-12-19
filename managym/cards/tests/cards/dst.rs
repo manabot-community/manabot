@@ -509,3 +509,21 @@ fn savage_beating_copy_retains_entwined_modes() {
     settle(&mut s);
     assert_eq!(s.game().state.turn.additional_combats.len(), 2);
 }
+
+/// Skullclamp: equipping a 1-toughness creature gives +1/-1, so it dies to
+/// state-based actions (CR 704.5f) and the attached trigger draws two cards.
+#[test]
+fn skullclamp_kills_an_x_one_creature_and_draws_two() {
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Skullclamp", "Llanowar Elves"]);
+    let clamp = s.force_permanent_on_battlefield(0, "Skullclamp");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, clamp, 0);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
