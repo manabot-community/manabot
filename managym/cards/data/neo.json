@@ -528,27 +528,7 @@
     "name": "March of Otherworldly Light",
     "mana_cost": "{X}{W}",
     "types": ["Instant"],
-    "additional_costs": [
-      {"AnyNumber": {"cost": "ExileFromHand", "colors_any": ["White"]}}
-    ],
-    "statics": [
-      {
-        "static": "CostModification",
-        "subject": "This",
-        "change": {
-          "Reduce": {
-            "amount": {
-              "Generic": {
-                "value": "Arithmetic",
-                "op": "Mul",
-                "left": 2,
-                "right": "TimesAdditionalCostPaid"
-              }
-            }
-          }
-        }
-      }
-    ],
+    "additional_costs": [{"AnyNumber": {"cost": "ExileFromHand", "colors_any": ["White"]}}],
     "spell_effects": [
       {
         "effect": "TargetClause",
@@ -564,17 +544,6 @@
         "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
       }
     ],
-    "text_box": "As an additional cost to cast this spell, you may exile any number of white cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nExile target artifact, creature, or enchantment with mana value X or less."
-  },
-  {
-    "key": "neo.march_of_wretched_sorrow",
-    "scryfall_id": "050a604e-6146-4e2e-88a5-863ecb3dfa1f",
-    "name": "March of Wretched Sorrow",
-    "mana_cost": "{X}{B}",
-    "types": ["Instant"],
-    "additional_costs": [
-      {"AnyNumber": {"cost": "ExileFromHand", "colors_any": ["Black"]}}
-    ],
     "statics": [
       {
         "static": "CostModification",
@@ -593,6 +562,15 @@
         }
       }
     ],
+    "text_box": "As an additional cost to cast this spell, you may exile any number of white cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nExile target artifact, creature, or enchantment with mana value X or less."
+  },
+  {
+    "key": "neo.march_of_wretched_sorrow",
+    "scryfall_id": "050a604e-6146-4e2e-88a5-863ecb3dfa1f",
+    "name": "March of Wretched Sorrow",
+    "mana_cost": "{X}{B}",
+    "types": ["Instant"],
+    "additional_costs": [{"AnyNumber": {"cost": "ExileFromHand", "colors_any": ["Black"]}}],
     "spell_effects": [
       {
         "effect": "DealDamage",
@@ -604,6 +582,24 @@
         }
       },
       {"effect": "GainLife", "amount": "X"}
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Arithmetic",
+                "op": "Mul",
+                "left": 2,
+                "right": "TimesAdditionalCostPaid"
+              }
+            }
+          }
+        }
+      }
     ],
     "text_box": "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nMarch of Wretched Sorrow deals X damage to target creature or planeswalker and you gain X life."
   },

@@ -1882,3 +1882,112 @@ fn march_of_wretched_sorrow_gains_the_announced_x() {
     s.assert_life(0, 22);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+#[test]
+fn march_of_wretched_sorrow_gains_life_through_prevention_but_not_a_lost_target() {
+    use crate::support::{game::move_card, play::cast};
+    let name = "March of Wretched Sorrow";
+    for blink in [false, true] {
+        let mut s = five_color_setup(&[name, "Gray Ogre", "Sol Ring"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        set_counters(&mut s, ogre, CounterKind::Shield, 1);
+        s.set_player_mana_pool(0, "3B");
+        cast(&mut s, name);
+        choose_mode(&mut s, 3);
+        assert!(!s.choose_target(Target::Permanent(ring)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if blink {
+            let card = card_of(&s, ogre);
+            let exiled = move_card(&mut s, card, ZoneType::Exile);
+            move_card(&mut s, exiled, ZoneType::Battlefield);
+        }
+        settle(&mut s);
+        s.assert_life(0, if blink { 20 } else { 23 });
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        if !blink {
+            assert_eq!(counters_of(&s, ogre, CounterKind::Shield), 0);
+        }
+    }
+}
+
+#[test]
+fn march_of_otherworldly_light_prices_tax_before_exiles_and_preserves_stack_value() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast, pay_rest},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            cost_modification::{CastOrigin, CostModification, CostSubject},
+            game_object::PlayerId,
+            player::ManaPayment,
+        },
+    };
+    let name = "March of Otherworldly Light";
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        for (x, count, spent) in [(1, 1, 1), (3, 0, 3), (3, 1, 2)] {
+            let mut s = five_color_setup(&[
+                name,
+                "Thalia, Guardian of Thraben",
+                "Savannah Lions",
+                "Sol Ring",
+                "Training Grounds",
+            ]);
+            s.game_mut().mana_payment = [mode; 2];
+            s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+            let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+            let reducer = s.force_permanent_on_battlefield(0, "Training Grounds");
+            let source = card_of(&s, reducer);
+            // This reduction cannot bring the total below two mana on its own.
+            s.game_mut().state[source].statics = vec![CostModification::reduce_with_floor(
+                CostSubject::Spells {
+                    predicate: Default::default(),
+                    origin: CastOrigin::Any,
+                },
+                2,
+                2,
+            )
+            .into()];
+            move_to_hand(&mut s, "Savannah Lions");
+            s.set_player_mana_pool(0, "2W");
+            cast(&mut s, name);
+            choose_mode(&mut s, x);
+            assert_eq!(march_modes(&mut s), [0, 1]);
+            choose_mode(&mut s, count);
+            assert!(s.choose_target(Target::Permanent(ring)));
+            if count == 1 {
+                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            }
+            pay_rest(&mut s);
+            assert_eq!(top_spell(&s).spent.total(), spent);
+            let obs = Observation::for_player(s.game(), PlayerId(1));
+            assert_eq!(
+                obs.stack_objects[0].effective_mana_value(),
+                Some((x + 1) as u8)
+            );
+        }
+    }
+}
+
+#[test]
+fn march_of_otherworldly_light_counts_identical_cards_but_still_requires_white() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        play::{cast_card, castable_with_pool},
+    };
+    let name = "March of Otherworldly Light";
+    let mut s = five_color_setup_counts(&[(name, 1), ("Savannah Lions", 20), ("Hill Giant", 1)]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    for _ in 0..20 {
+        move_to_hand(&mut s, "Savannah Lions");
+    }
+    let spell = move_to_hand(&mut s, name);
+    assert!(!castable_with_pool(&mut s, "10", spell));
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, spell);
+    assert_eq!(march_modes(&mut s), (4..=40).collect::<Vec<_>>());
+    choose_mode(&mut s, 4);
+    assert_eq!(march_modes(&mut s), (2..=20).collect::<Vec<_>>());
+}
