@@ -851,6 +851,21 @@ describe('the spell being cast', () => {
     expect(inspected(lessons[0], inspectBoard(learn))).toMatchObject({ name: 'Accumulate Wisdom', text: expect.stringMatching(/^Look at the top three/) });
   });
 
+  it('shows the ranked graveyard top first for either seat without changing the frame', () => {
+    const { agent, opponent } = navigation.LEARN.frame.projection;
+    const card = agent.graveyard[0];
+    for (const seat of [agent, opponent]) {
+      const graveyard = [
+        { ...card, name: 'Gray Ogre', graveyard_rank: 2 },
+        { ...card, name: 'Llanowar Elves', graveyard_rank: 1 },
+      ];
+      const open: ZoneSelection = { player: seat.player_index, zone: 'Graveyard', scope: 'game' };
+      const cards = openZoneCards(open, 'game', [{ ...seat, graveyard }]);
+      expect(cards?.[0]).toMatchObject({ name: 'Llanowar Elves', graveyard_rank: 1 });
+      expect(graveyard[0].name).toBe('Gray Ogre');
+    }
+  });
+
   it('reads an open graveyard list from each shown stop: empty on stepping back, its card again on stepping forward', () => {
     const learn = navigation.LEARN.frame;
     const scope = `${learn.match_id}:0`;
@@ -1149,6 +1164,7 @@ describe('stack provenance', () => {
   });
 
   it('names a prepare spell even when it spent no mana, and names flashback separately', () => {
+    expect(stackProvenance({ ...spell, buyback: true, flashback: true })).toEqual(['buyback paid', 'flashback']);
     expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepare spell']);
     expect(stackProvenance({ ...spell, from_prepared: true, mana_spent: 3 })).toEqual(['prepare spell']);
     expect(stackProvenance(spell)).toEqual([]);

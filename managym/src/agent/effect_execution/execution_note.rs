@@ -419,6 +419,7 @@ impl ExecutionNote for CastChoices {
                 announced_costs.has_flash_surcharge(),
                 "paying extra for flash",
             ),
+            (announced_costs.was_buyback_paid(), "buyback paid"),
             (announced_costs.kicker_count() == 1, "kicked"),
             (announced_costs.was_bargained(), "bargained"),
             (announced_costs.was_offspring_paid(), "offspring paid"),

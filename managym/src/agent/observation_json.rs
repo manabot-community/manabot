@@ -243,6 +243,9 @@ impl Serialize for CardJson<'_> {
         if value.from_battlefield_this_turn {
             map.serialize_entry("from_battlefield_this_turn", &true)?;
         }
+        if value.graveyard_rank != 0 {
+            map.serialize_entry("graveyard_rank", &value.graveyard_rank)?;
+        }
         map.serialize_entry("id", &value.id)?;
         map.serialize_entry("is_ally", &value.is_ally)?;
         map.serialize_entry("is_legendary", &value.is_legendary)?;
@@ -466,6 +469,9 @@ impl Serialize for StackObjectJson<'_> {
         }
         if value.flash_cleanup_sacrifice {
             map.serialize_entry("flash_cleanup_sacrifice", &true)?;
+        }
+        if value.buyback {
+            map.serialize_entry("buyback", &true)?;
         }
         if value.from_prepared {
             map.serialize_entry("from_prepared", &true)?;
@@ -1051,6 +1057,8 @@ pub(super) struct WireCardData {
     /// (`TurnState::graveyard_arrivals`).
     #[serde(default)]
     pub from_battlefield_this_turn: bool,
+    #[serde(default)]
+    pub graveyard_rank: i32,
     /// A graveyard card that was put there from any zone this turn
     /// (`TurnState::graveyard_arrivals`).
     #[serde(default)]
@@ -1320,6 +1328,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub from_prepared: bool,
     #[serde(default)]
+    pub buyback: bool,
+    #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
     #[serde(default)]
     pub flashback: bool,
@@ -1352,6 +1362,7 @@ impl From<WireCardData> for CardData {
                 .chain(w.cast_permissions)
                 .collect(),
             x: w.x,
+            graveyard_rank: w.graveyard_rank,
             from_battlefield_this_turn: w.from_battlefield_this_turn,
             put_into_graveyard_this_turn: w.put_into_graveyard_this_turn,
             discarded_this_turn: w.discarded_this_turn,
@@ -1485,6 +1496,7 @@ impl PermanentData {
             face_down: false,
             cast_permissions: vec![],
             x: None,
+            graveyard_rank: 0,
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,
@@ -1612,6 +1624,7 @@ impl From<WireStackObjectData> for StackObjectData {
             sneak_defender: w.sneak_defender,
             gift_recipient: w.gift_recipient,
             from_prepared: w.from_prepared,
+            buyback: w.buyback,
             flash_cleanup_sacrifice: w.flash_cleanup_sacrifice,
             flashback: w.flashback,
             chosen_creature_type: w.chosen_creature_type,
@@ -1657,6 +1670,7 @@ impl SpellData {
             face_down: false,
             cast_permissions: vec![],
             x: self.has_announced_x.then_some(x),
+            graveyard_rank: 0,
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,

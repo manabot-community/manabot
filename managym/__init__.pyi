@@ -1110,6 +1110,8 @@ class Card:
     face_down: bool
     cast_permissions: list[CastPermission]
     x: Optional[int]
+    # One-based depth from the top, or zero when order is irrelevant.
+    graveyard_rank: int
     # A graveyard card put there from the battlefield this turn (input v10).
     from_battlefield_this_turn: bool
     # A graveyard card put there from any zone this turn.
@@ -1373,6 +1375,8 @@ class StackObject:
     def sneak_defender(self) -> int | None: ...
     @property
     def gift_recipient(self) -> int | None: ...
+    @property
+    def buyback(self) -> bool: ...
     # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...
@@ -1555,6 +1559,7 @@ class Heuristic:
     def reset(self) -> None: ...
 
 class GameSetup(Sequence[PlayerConfig]):
+    _closed_graveyard_order: bool
     @property
     def players(self) -> tuple[PlayerConfig, ...]: ...
     @property
@@ -1574,6 +1579,17 @@ class GameSetup(Sequence[PlayerConfig]):
         mana_payment: tuple[ManaPayment, ManaPayment] | None = None,
         minimum_deck_size: int | None = None,
     ) -> None: ...
+    @classmethod
+    def _from_recording(
+        cls,
+        players: Sequence[PlayerConfig],
+        *,
+        decklists: DecklistSampling,
+        mana_floats: tuple[ManaFloats, ManaFloats],
+        mana_payment: tuple[ManaPayment, ManaPayment],
+        closed_graveyard_order: bool,
+        minimum_deck_size: int = 60,
+    ) -> GameSetup: ...
     def __len__(self) -> int: ...
     @overload
     def __getitem__(self, index: int) -> PlayerConfig: ...

@@ -1059,6 +1059,12 @@ impl Projection<'_> {
                         (TokenKind::DefinitionRef as u16, definition.0 as i32),
                     ]);
                 }
+                if s.announced_costs.was_buyback_paid() {
+                    self.nodes[node].programs.push(fact(
+                        TextTerm::CastWith,
+                        program(&crate::state::stack_object::AnnouncedPrintedCost::Buyback)?,
+                    ));
+                }
                 if s.flash_cleanup_sacrifice {
                     self.nodes[node].programs.push(fact(
                         TextTerm::CastWith,

@@ -24,6 +24,7 @@ pub enum AnnouncedPrintedCost {
     Replicate,
     Entwine,
     Offspring,
+    Buyback,
     Squad,
 }
 
@@ -122,6 +123,7 @@ impl AnnouncedCosts {
             AdditionalCost::FlashSurcharge(_) => Kind::FlashSurcharge,
             AdditionalCost::Replicate(_) => Kind::Replicate,
             AdditionalCost::Offspring(_) => Kind::Offspring,
+            AdditionalCost::Buyback(_) => Kind::Buyback,
             AdditionalCost::Multikicker(_) => Kind::Kicker,
             AdditionalCost::Squad(_) => Kind::Squad,
         };
@@ -191,6 +193,10 @@ impl AnnouncedCosts {
 
     pub fn was_offspring_paid(&self) -> bool {
         self.count(AnnouncedPrintedCost::Offspring) > 0
+    }
+
+    pub fn was_buyback_paid(&self) -> bool {
+        self.count(AnnouncedPrintedCost::Buyback) > 0
     }
 
     pub fn squad_count(&self) -> u8 {

@@ -4728,6 +4728,7 @@ impl AdditionalCost {
             | Self::Entwine(cost)
             | Self::Optional(cost)
             | Self::Offspring(cost)
+            | Self::Buyback(cost)
             | Self::Multikicker(cost)
             | Self::Squad(cost)
             | Self::FlashSurcharge(cost) => Some(cost),
@@ -4800,6 +4801,9 @@ pub enum AdditionalCost {
     /// `Condition::OffspringPaid`.
     #[serde(serialize_with = "serialize_mana_bare")]
     Offspring(PaymentCost),
+    /// CR 702.27a. Return the resolving spell to hand instead of the graveyard.
+    #[serde(serialize_with = "serialize_mana_bare")]
+    Buyback(PaymentCost),
     /// Multikicker (CR 702.33c): a kicker cost that may be paid any number
     /// of times, announced with the spell. It is a kicker cost, so the cast
     /// is kicked and `TimesKicked` counts the payments.
@@ -5928,6 +5932,7 @@ impl AdditionalCost {
             Self::Gift(_) => Some(7),
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Offspring(_) => Some(9),
+            Self::Buyback(_) => Some(10),
             Self::Pay(_) | Self::Replicate(_) | Self::Multikicker(_) | Self::Squad(_) => None,
         }
     }
@@ -5946,6 +5951,7 @@ impl AdditionalCost {
             | Self::Entwine(cost)
             | Self::Optional(cost)
             | Self::Offspring(cost)
+            | Self::Buyback(cost)
             | Self::Multikicker(cost)
             | Self::Squad(cost)
             | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
@@ -5967,6 +5973,7 @@ impl AdditionalCost {
             | Self::Gift(_) => true,
             Self::FlashSurcharge(_)
             | Self::Offspring(_)
+            | Self::Buyback(_)
             | Self::Pay(_)
             | Self::Replicate(_)
             | Self::Squad(_) => false,
@@ -5989,6 +5996,7 @@ impl AdditionalCost {
             Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::FlashSurcharge(_)
             | Self::Offspring(_)
+            | Self::Buyback(_)
             | Self::Pay(_)
             | Self::Replicate(_)
             | Self::Squad(_) => return None,

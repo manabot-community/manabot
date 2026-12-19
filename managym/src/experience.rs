@@ -233,6 +233,8 @@ pub struct LegacyCardView {
     /// This card entered the graveyard this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub put_into_graveyard_this_turn: bool,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub graveyard_rank: u32,
     /// This card entered the graveyard from the battlefield this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_battlefield_this_turn: bool,
@@ -928,6 +930,8 @@ pub struct StackEntryView {
     /// A prepare spell, including copies of a prepare spell.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub buyback: bool,
     /// The spell used its own flash permission with a cleanup sacrifice.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flash_cleanup_sacrifice: bool,

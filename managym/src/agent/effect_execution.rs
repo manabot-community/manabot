@@ -2854,6 +2854,18 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             out.field(field::ORDERED_PREFIX, next);
             out.field(field::LIBRARY_END, end);
         }
+        Decision::OrderGraveyard {
+            object_ids,
+            next,
+            rest,
+            ..
+        } => {
+            out.object_ids(field::SELECTED_FOR_GRAVEYARD, object_ids);
+            out.field(field::ORDERED_PREFIX, next);
+            if let Some((_, ids)) = rest {
+                out.object_ids(field::REMAINING, ids);
+            }
+        }
         Decision::OrderSpellCopies {
             spell,
             exceptions,
