@@ -918,3 +918,203 @@ fn nissa_ascended_animist_compleated_orders_with_doubling_season() {
         }
     }
 }
+
+#[test]
+fn nissa_ascended_animist_citadel_pays_life_without_paying_phyrexian_symbols() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{counters_of, top_spell},
+        play::{cast_card, settle},
+    };
+    use managym::state::permanent::CounterKind::Loyalty;
+
+    let mut s = five_color_setup(&[NISSA, "Bolas's Citadel"]);
+    s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+    let card = pin_top(&mut s, &[NISSA])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, card);
+    assert_eq!(s.life(0), 13);
+    assert_eq!(top_spell(&s).spent.phyrexian_paid_with_life(), 0);
+    settle(&mut s);
+    let walker = s.battlefield_permanents_named(0, NISSA)[0];
+    assert_eq!(counters_of(&s, walker, Loyalty), 7);
+}
+
+#[test]
+fn nissa_ascended_animist_permission_to_pay_life_for_green_does_not_add_to_compleated() {
+    use crate::support::{
+        game::{five_color_setup, layer_fixture},
+        inspect::{counters_of, top_spell},
+        play::{cast, pay_rest, settle, spend_colorless},
+    };
+    use managym::state::{
+        ability::Actor,
+        card::{PrintedCharacteristics, StaticAbility},
+        effect::Modification,
+        mana::Color,
+        permanent::CounterKind::Loyalty,
+    };
+
+    let mut s = five_color_setup(&[NISSA, "Gray Ogre"]);
+    layer_fixture(
+        &mut s,
+        "Gray Ogre",
+        PrintedCharacteristics {
+            name: "Green life substitution".into(),
+            statics: vec![StaticAbility::PlayerHas {
+                who: Actor::You,
+                modification: Box::new(Modification::PayLifeForMana(Color::Green)),
+                condition: None,
+            }],
+            ..Default::default()
+        },
+    );
+    s.set_player_mana_pool(0, "3");
+    cast(&mut s, NISSA);
+    spend_colorless(&mut s);
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).spent.life(), 8);
+    assert_eq!(top_spell(&s).spent.phyrexian_paid_with_life(), 2);
+    settle(&mut s);
+    let walker = s.battlefield_permanents_named(0, NISSA)[0];
+    assert_eq!(counters_of(&s, walker, Loyalty), 3);
+}
+
+#[test]
+fn nissa_ascended_animist_spell_copy_enters_with_full_loyalty() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_speed},
+        inspect::{counters_of, top_spell},
+        play::{activate, cast, pay_rest, resolve_top, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind::Loyalty};
+
+    let mut s = five_color_setup(&[NISSA, "Slick Imitator"]);
+    let slick = enter_battlefield(&mut s, "Slick Imitator");
+    set_speed(&mut s, 0, 4);
+    s.set_player_mana_pool(0, "4GG");
+    cast(&mut s, NISSA);
+    spend_colorless(&mut s);
+    pay_rest(&mut s);
+    let original = top_spell(&s).object;
+    assert_eq!(top_spell(&s).spent.phyrexian_paid_with_life(), 2);
+    activate(&mut s, slick, 0);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(top_spell(&s).object, original);
+    let copy = s.battlefield_permanents_named(0, NISSA)[0];
+    assert_eq!(counters_of(&s, copy, Loyalty), 7);
+}
+
+#[test]
+fn nissa_ascended_animist_horror_locks_in_live_or_last_known_loyalty() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, counters_of, observed},
+        play::{activate, cast, pay_rest, settle, spend_colorless},
+    };
+    use managym::state::{permanent::CounterKind::Loyalty, zone::ZoneType};
+
+    let mut s = five_color_setup(&[NISSA]);
+    s.set_player_mana_pool(0, "3GGG");
+    cast(&mut s, NISSA);
+    spend_colorless(&mut s);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let walker = s.battlefield_permanents_named(0, NISSA)[0];
+    let card = card_of(&s, walker);
+    assert_eq!(counters_of(&s, walker, Loyalty), 5);
+    activate(&mut s, walker, 0);
+    assert_eq!(counters_of(&s, walker, Loyalty), 6);
+    for (loyalty, departed) in [(6, false), (4, false), (4, true)] {
+        let mut fork = s.clone();
+        set_counters(&mut fork, walker, Loyalty, loyalty);
+        if departed {
+            fork.game_mut().move_object(card, ZoneType::Graveyard);
+        }
+        settle(&mut fork);
+        let token = fork.battlefield_permanents_named(0, "Phyrexian Horror Token")[0];
+        let horror = observed(&fork, token);
+        assert_eq!((horror.power, horror.toughness), (loyalty, loyalty));
+        if !departed {
+            set_counters(&mut fork, walker, Loyalty, 2);
+            assert_eq!(observed(&fork, token).power, loyalty);
+            fork.game_mut().move_object(card, ZoneType::Graveyard);
+            assert_eq!(observed(&fork, token).toughness, loyalty);
+        }
+    }
+}
+
+#[test]
+fn nissa_ascended_animist_minus_one_requires_an_artifact_or_enchantment() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{card_of, counters_of, has_action, offered_targets, zone_of},
+        play::{activate, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, permanent::CounterKind::Loyalty, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&[NISSA, "Gray Ogre", "Sol Ring", "Doubling Season"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Forest");
+    let walker = enter_battlefield(&mut s, NISSA);
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ActivateAbility { permanent, ability_index: 1, .. } if *permanent == walker)
+    ));
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let season = s.force_permanent_on_battlefield(1, "Doubling Season");
+    activate(&mut s, walker, 1);
+    assert_eq!(offered_targets(&s).len(), 2);
+    assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
+    for target in [ring, season] {
+        let mut fork = s.clone();
+        let card = card_of(&fork, target);
+        assert!(fork.choose_target(Target::Permanent(target)));
+        settle(&mut fork);
+        assert_eq!(zone_of(&fork, card), Some(ZoneType::Graveyard));
+        assert_eq!(counters_of(&fork, walker, Loyalty), 6);
+    }
+}
+
+#[test]
+fn nissa_ascended_animist_ultimate_locks_in_forests_and_creatures_at_resolution() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{card_of, counters_of, keywords, observed},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, permanent::CounterKind::Loyalty, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&[NISSA, "Gray Ogre"]);
+    let walker = enter_battlefield(&mut s, NISSA);
+    assert_eq!(counters_of(&s, walker, Loyalty), 7);
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(1, "Forest");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, walker, 2);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    settle(&mut s);
+    let card = card_of(&s, forest);
+    s.game_mut().move_object(card, ZoneType::Graveyard);
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let buffed = observed(&s, ogre);
+    assert_eq!((buffed.power, buffed.toughness), (4, 4));
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    for id in [late, foe] {
+        assert_eq!(observed(&s, id).power, 2);
+        assert!(!keywords(&s, id).has(Keyword::Trample));
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(observed(&s, ogre).power, 2);
+    assert!(!keywords(&s, ogre).has(Keyword::Trample));
+}
