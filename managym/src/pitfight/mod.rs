@@ -271,6 +271,8 @@ impl Fight {
         let (second, b) = seat(1)?;
         Ok(GameSetup {
             decklists: options.decklists.into(),
+            closed_graveyard_order: options.decklists == DecklistDisclosure::Closed
+                && options.pool.reads_graveyard_order(),
             sealed_packs: (opens_pack(&first) || opens_pack(&second)).then(|| {
                 crate::state::player::SealedPacks::Cube {
                     pool: options

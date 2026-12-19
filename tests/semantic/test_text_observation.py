@@ -238,6 +238,36 @@ def test_printed_minimum_blockers_reaches_text_and_academy() -> None:
     assert robot["restrictions"] == [{"kind": "min_blockers", "amount": 3}]
 
 
+def test_baleful_mastery_replays_the_printed_alternative_cost() -> None:
+    env = managym.Env(seed=23, skip_trivial=False)
+    deck = {"Swamp": 20, "Diregraf Ghoul": 10, "Baleful Mastery": 10}
+    setup = managym.GameSetup([managym.PlayerConfig(name, deck) for name in ("a", "b")])
+    reset_to_first_main(env, setup)
+    _play_until(
+        env,
+        (
+            "Play land",
+            "(Diregraf Ghoul)",
+            "Play land",
+            "Play land",
+            "(Baleful Mastery)",
+        ),
+        "cast with its alternative cost",
+    )
+    _advance_quietly(
+        env, lambda d: any(a.description == "Pass priority" for a in d.actions)
+    )
+    replay = managym.GameSnapshot.from_replay_json(
+        env.snapshot().to_replay_json()
+    ).restore()
+    assert replay.state_digest() == env.state_digest()
+    for branch in (env, replay):
+        assert "cast with its alternative cost" in capture_text_decision(branch).text
+        _choose(branch, "Pass priority")
+        _choose(branch, "Pass priority")
+    assert replay.state_digest() == env.state_digest()
+
+
 def test_beam_me_up_spell_is_not_called_flashback() -> None:
     """Beam me up shares flashback's exile on leaving the stack, not its name."""
     env = priority_root(("Raging Goblin", "Open Communications"), ("Island",) * 6)
@@ -1557,6 +1587,20 @@ def test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast() -> None:
     assert [entry.get("mana_spent", 0) for entry in entries] == [0, 3]
 
 
+@pytest.mark.parametrize("paid", [False, True])
+def test_corpse_dance_shows_buyback_separately_from_kicker(paid: bool) -> None:
+    env = priority_root(("Corpse Dance",), ("Swamp",) * 5)
+    _choose(env, "Cast")
+    _choose(env, "Pay the offered cost" if paid else "Decline")
+    stack, _ = _stack_and_continuation(env)
+    assert ("buyback paid" in stack) == paid
+    assert "kicked" not in stack
+    for viewer in (0, 1):
+        [spell] = decision_surface_view(env, viewer)["stack_objects"]
+        assert spell.get("buyback", False) is paid
+        assert not spell.get("kicked")
+
+
 def test_a_taken_optional_cost_is_named_for_what_the_card_offers() -> None:
     """`kicked` records bargain too; the text says which cost was taken."""
     env = priority_root(("Archon's Glory",), ("Gray Ogre", "Prophetic Prism", "Plains"))
@@ -1642,6 +1686,34 @@ def test_drawn_this_turn_reaches_python_json_and_semantic_text() -> None:
     )
     held.drawn_this_turn = True
     assert held.drawn_this_turn
+
+
+@pytest.mark.parametrize("reader", [False, True])
+def test_graveyard_rank_in_text_and_both_academy_views(reader: bool) -> None:
+    names = ("Gray Ogre", "Llanowar Elves")
+    env = priority_root(("Shallow Grave" if reader else "Forest",), names)
+    owner = env.current_agent_index()
+    ids = {
+        p.characteristics.name: p.id
+        for p in env.decision_observation().agent_permanents
+    }
+    env.edit_game_state([managym.GameStateEdit.move_permanent(ids[n]) for n in names])
+    decision = capture_text_decision(env)
+    assert ('"graveyard_rank"' in decision.capture_json) == reader
+    for name, label in zip(
+        names, ("graveyard position 2 from top", "top of graveyard"), strict=True
+    ):
+        assert (
+            any(name in line and label in line for line in decision.text.splitlines())
+            == reader
+        )
+    for viewer in (owner, 1 - owner):
+        board = serialize_observation(env.observation_for_player(viewer))
+        cards = board["agent" if viewer == owner else "opponent"]["graveyard"]
+        assert {c["name"]: c.get("graveyard_rank") for c in cards} == {
+            "Gray Ogre": 2 if reader else None,
+            "Llanowar Elves": 1 if reader else None,
+        }
 
 
 def test_put_into_graveyard_this_turn_text_distinguishes_arrival_origin() -> None:
@@ -2341,6 +2413,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "face_down": "face down",
         "cast_permissions": "all visible play permissions",
         "x": "announced X",
+        "graveyard_rank": "top of graveyard or position from top",
         "from_battlefield_this_turn": "put into the graveyard from the battlefield this turn",
         "put_into_graveyard_this_turn": "put into the graveyard this turn",
         "discarded_this_turn": "discarded this turn",
@@ -2382,6 +2455,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "spliced_cards": "spliced <card> then <card>",
         "sneak_defender": "enters attacking",
         "gift_recipient": "gift promised to",
+        "buyback": "buyback paid",
         "from_prepared": "prepare spell",
         "flash_cleanup_sacrifice": "sacrifice at the beginning of the next cleanup step",
         "flashback": "cast with flashback",

@@ -798,8 +798,10 @@ impl Game {
                     0 => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
                     life => format!("Choose whether to pay {life} life and exile a card from hand rather than pay the mana cost."),
                 },
-                Some(CastCostPrompt::Alternative(_, AlternativeCost::Pay { cost: crate::state::ability::PaymentCost::OpponentGainsLife(life), .. })) => format!("Choose whether to have an opponent gain {life} life instead of paying the mana cost."),
-                Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
+                Some(CastCostPrompt::Alternative(_, route @ AlternativeCost::Pay { cost, .. })) => match cost.as_ref() {
+                    crate::state::ability::PaymentCost::OpponentGainsLife(life) => format!("Choose whether to have an opponent gain {life} life instead of paying the mana cost."),
+                    _ => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&route.mana())),
+                },
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Surge(cost))) => format!("Choose whether to pay the surge cost {}.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(crate::state::ability::PaymentCost::Mana(cost)))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
@@ -820,6 +822,7 @@ impl Game {
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::BeholdChosenType { count, .. }))) => format!("Choose whether to choose a creature type and behold {count} creatures of that type as you cast this spell."),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Buyback(cost))) => format!("Pay the buyback cost {} to return this spell to its owner's hand as it resolves?", payment_description(cost)),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Offspring(cost))) => format!("Choose whether to pay the offspring cost {}: if you do, a 1/1 token copy of this creature is created when it enters.", payment_description(cost)),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Entwine(_))) => "Choose whether to entwine: pay the entwine cost to choose every mode of this spell.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(cost)))
@@ -1180,6 +1183,7 @@ impl Game {
                         "Choose which remaining card to draw next. Earlier choices stay above later choices; the last card is placed automatically.",
                     ),
                 },
+                Decision::OrderGraveyard {..} => ("order_graveyard","Order the cards in your graveyard, top card first."),
                 Decision::OrderSpellCopies {
                     recipients, next, ..
                 } => {

@@ -383,6 +383,49 @@ fn cast_from_objects_projects_each_live_zone() {
     }
 }
 
+#[test]
+fn baleful_mastery_exposes_the_chosen_cost_to_both_viewers() {
+    let mut root = priority_fixture(&["Baleful Mastery", "Gray Ogre"]);
+    root.scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    hand_card(&mut root, PlayerId(0), "Baleful Mastery");
+    *root.state.mana_pool_mut(PlayerId(0)) = Mana::parse("3B").into();
+    root.scenario_refresh_priority().unwrap();
+    step_offer(&mut root, |a| matches!(a, Action::CastSpell { .. }));
+    let marker = fact(
+        TextTerm::CastWith,
+        program(&PlayKeyword::AlternativeCost).unwrap(),
+    );
+    for alternative in [false, true] {
+        let mut game = root.clone();
+        step_offer(&mut game, |a| {
+            matches!(
+                (alternative, a),
+                (true, Action::PayCost { .. }) | (false, Action::Decline { .. })
+            )
+        });
+        step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
+        check_views(&game, |input| {
+            let json = Observation::for_player(&game, input.viewer).to_json();
+            let view: serde_json::Value = serde_json::from_str(&json).unwrap();
+            assert_eq!(
+                view["stack_objects"][0].get("cast_with"),
+                alternative.then_some(&serde_json::json!("AlternativeCost"))
+            );
+            let spell = input
+                .nodes
+                .iter()
+                .find(|node| {
+                    matches!(&node.data,
+                        NodeData::Object(data) if data.zone == ZoneType::Stack as i32 + 1
+                    )
+                })
+                .unwrap();
+            assert_eq!(spell.programs.contains(&marker), alternative);
+        });
+    }
+}
+
 fn flashback_fixture(card: &str, mana: &str, iroh: bool) -> (Game, ObjectId) {
     let player = PlayerId(0);
     let mut game = priority_fixture(&[card, "Iroh, Grand Lotus", "Forest"]);
@@ -5987,6 +6030,46 @@ fn input_binds_each_graveyard_grant_to_its_own_program() {
 }
 
 #[test]
+fn buyback_is_public_in_both_layouts_only_when_paid() {
+    use crate::state::stack_object::AnnouncedPrintedCost;
+    let player = PlayerId(0);
+    let buyback = fact(
+        TextTerm::CastWith,
+        program(&AnnouncedPrintedCost::Buyback).unwrap(),
+    );
+    for paid in [false, true] {
+        let mut game = priority_fixture(&["Corpse Dance"]);
+        let card = hand_card(&mut game, player, "Corpse Dance");
+        *game.state.mana_pool_mut(player) = Mana::parse("4B").into();
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+        );
+        step_offer(&mut game, |a| {
+            matches!(
+                (paid, a),
+                (true, Action::PayCost { .. }) | (false, Action::Decline { .. })
+            )
+        });
+        check_views(&game, |input| {
+            let json = Observation::for_player(&game, input.viewer).to_json();
+            assert_eq!(json.contains("\"buyback\""), paid);
+            let view: Observation = serde_json::from_str(&json).unwrap();
+            assert_eq!(view.stack_objects[0].buyback, paid);
+            assert!(!view.stack_objects[0].kicked);
+            assert_eq!(
+                input
+                    .nodes
+                    .iter()
+                    .any(|node| node.programs.contains(&buyback)),
+                paid
+            );
+        });
+    }
+}
+
+#[test]
 fn compleated_stack_payment_is_public_in_both_layouts() {
     use crate::flow::decision::Decision;
     const NISSA: &str = "Nissa, Ascended Animist";
@@ -11324,5 +11407,130 @@ fn phyrexian_revoker_publishes_the_nonland_choice_in_both_layouts() {
                     .iter()
                     .any(|program| program.contains(&chosen))));
         }
+    }
+}
+
+#[test]
+fn graveyard_order_ranks_are_public_only_when_order_can_matter() {
+    for (mode, closed_rule, extra, ranked) in [
+        (DecklistMode::Open, false, "Forest", false),
+        (DecklistMode::Open, false, "Shallow Grave", true),
+        (DecklistMode::Closed, false, "Forest", false),
+        (DecklistMode::Closed, false, "Shallow Grave", false),
+        (DecklistMode::Closed, true, "Forest", true),
+        (DecklistMode::Closed, true, "Shallow Grave", true),
+    ] {
+        let mut deck = BTreeMap::from([("Island".to_owned(), 40)]);
+        for name in ["Gray Ogre", "Llanowar Elves", extra] {
+            *deck.entry(name.to_owned()).or_default() += 1;
+        }
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("active", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ]);
+        setup.decklists = mode;
+        setup.closed_graveyard_order = closed_rule;
+        setup.mana_payment = [ManaPayment::Auto; 2];
+        let mut game = Game::new(setup, 161, false);
+        game.keep_opening_hands();
+        while !game.can_cast_sorceries(PlayerId(0)) {
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+        game.scenario_clear_hand(PlayerId(0));
+        game.scenario_clear_hand(PlayerId(1));
+        let definitions = ["Gray Ogre", "Llanowar Elves"].map(|name| {
+            let id = hand_card(&mut game, PlayerId(1), name);
+            let card = game.move_object(id, ZoneType::Graveyard);
+            game.state[card].definition_id
+        });
+        game.publish_action_space(game.priority_action_space(PlayerId(0)));
+        let expected = if ranked { [2, 1] } else { [0, 0] };
+        let public = Observation::public(&game);
+        let depths = ["Gray Ogre", "Llanowar Elves"].map(|name| {
+            public
+                .opponent_cards
+                .iter()
+                .find(|card| card.name == name)
+                .unwrap()
+                .graveyard_rank
+        });
+        assert_eq!(depths, expected);
+        for frames in [false, true] {
+            let input = admitted_input(&game, frames);
+            let ranks = definitions.map(|definition| {
+                input
+                    .nodes
+                    .iter()
+                    .find_map(|node| match &node.data {
+                        NodeData::Object(row)
+                            if node.definition == Some(definition.0)
+                                && row.zone == ZoneType::Graveyard as i32 + 1 =>
+                        {
+                            Some(row.rank)
+                        }
+                        _ => None,
+                    })
+                    .unwrap()
+            });
+            assert_eq!(ranks, expected);
+        }
+    }
+}
+
+#[test]
+fn chthonian_nightmare_projects_choices_only_to_the_activator() {
+    let player = PlayerId(0);
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut game = priority_fixture(&[
+            "Chthonian Nightmare",
+            "Bear Cub",
+            "Gray Ogre",
+            "Savannah Lions",
+            "Vampire Nighthawk",
+        ]);
+        game.mana_payment[0] = mode;
+        let source = game
+            .scenario_force_battlefield(player, "Chthonian Nightmare", true)
+            .unwrap();
+        for name in ["Gray Ogre", "Savannah Lions", "Vampire Nighthawk"] {
+            let object = hand_card(&mut game, player, name);
+            game.move_object(object, ZoneType::Graveyard);
+        }
+        game.state
+            .change_player_counters(player, CounterKind::Energy, 4);
+        game.scenario_force_battlefield(player, "Bear Cub", true)
+            .unwrap();
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == source),
+        );
+        let check = |game: &Game, count| {
+            for frames in [false, true] {
+                let input = admitted_input(game, frames);
+                assert_eq!(input.viewer, player);
+                assert_eq!(offers(&input).count(), count);
+                let waiting = project_for_player(game, PlayerId(1), usize::MAX, frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                assert_eq!(offers(&waiting).count(), 0);
+            }
+        };
+        check(&game, 2);
+        step_offer(&mut game, |a| {
+            matches!(a, Action::ChooseMode { mode: 3, .. })
+        });
+        check(&game, 2);
+        step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
+        check(&game, 1);
+        let invalid = Action::SelectCard {
+            player,
+            object: game.permanent_object(source).unwrap(),
+        };
+        assert!(game.execute_action(&invalid).is_err());
+        assert_eq!(game.state.players[0].counters.get(CounterKind::Energy), 4);
+        step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(game.state.players[0].counters.get(CounterKind::Energy), 1);
     }
 }

@@ -360,6 +360,7 @@ class LegacyCardView(ProtocolModel):
     put_into_graveyard_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    graveyard_rank: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     from_battlefield_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
@@ -861,6 +862,7 @@ class StackEntryView(ProtocolModel):
     gift_recipient: SubjectRef | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    buyback: bool = Field(default=False, exclude_if=lambda value: not value)
     # A prepare spell, including copies of a prepare spell.
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     flash_cleanup_sacrifice: bool = Field(
@@ -868,7 +870,7 @@ class StackEntryView(ProtocolModel):
     )
     # A spell cast with flashback, exiled as it leaves the stack.
     flashback: bool = Field(default=False, exclude_if=lambda value: not value)
-    # The keyword whose alternative cost paid for the spell, such as `Harmonize`.
+    # The cast keyword or `AlternativeCost` for a marked printed alternative.
     cast_with: str | None = Field(default=None, exclude_if=lambda value: value is None)
     # The creature type chosen as the spell was cast.
     chosen_creature_type: str | None = Field(

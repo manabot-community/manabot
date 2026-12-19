@@ -225,5 +225,44 @@
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
     "text_box": "As this creature enters, choose a color.\n{T}: Add {G}.\n{T}: Add one mana of the chosen color."
+  },
+  {
+    "key": "mir.shallow_grave",
+    "scryfall_id": "d5c782cc-c951-4c6f-a93f-774ae6c1c214",
+    "name": "Shallow Grave",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "GraveyardTopMatching",
+          "owner": "You",
+          "predicate": {"card_type": "Creature"}
+        },
+        "to": "Battlefield"
+      },
+      {
+        "effect": "If",
+        "condition": "Moved",
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Return the top creature card of your graveyard to the battlefield. That creature gains haste until end of turn. Exile it at the beginning of the next end step."
   }
 ]

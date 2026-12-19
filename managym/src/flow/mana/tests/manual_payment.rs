@@ -548,6 +548,73 @@ fn counted_sacrifices_offer_only_cards_that_can_fund_delve() {
 }
 
 #[test]
+fn composite_departures_require_distinct_permanents() {
+    let player = PlayerId(0);
+    let creature = SacrificeCost {
+        predicate: CardPredicate::creature(),
+        another: false,
+        count: 1,
+        attached_to_source: false,
+    };
+    for how in [
+        Some(How::Returned),
+        Some(How::Exiled),
+        Some(How::Sacrificed),
+        None,
+    ] {
+        let mut game = payment_game(343, [("Gray Ogre", 4), ("Forest", 36)]);
+        game.keep_opening_hands();
+        let source = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let object = game.permanent_object(source).unwrap();
+        let departure = match how {
+            Some(how) => PaymentCost::Object {
+                what: ObjectSelector::This,
+                how,
+            },
+            None => PaymentCost::ReturnToHand(creature.clone()),
+        };
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::Sacrifice(creature.clone()), departure],
+            effects: vec![Effect::gain_life(1)].into(),
+            ..Default::default()
+        }];
+        game.tick().unwrap();
+        let activate = Action::ActivateAbility {
+            player,
+            permanent: source,
+            ability_index: 0,
+        };
+        assert!(
+            !game.action_space().unwrap().actions.contains(&activate),
+            "{how:?}"
+        );
+        assert!(game.execute_action(&activate).is_err());
+        let other = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let other_object = game.permanent_object(other).unwrap();
+        game.scenario_refresh_priority().unwrap();
+        step_action(&mut game, activate).unwrap();
+        let choose = |object| Action::SelectCard { player, object };
+        if how.is_some() {
+            assert_eq!(game.action_space().unwrap().actions, [choose(other_object)]);
+            assert!(game.execute_action(&choose(object)).is_err());
+        } else {
+            assert_eq!(game.action_space().unwrap().actions.len(), 2);
+        }
+        step_action(&mut game, choose(other_object)).unwrap();
+        if how.is_none() {
+            assert_eq!(game.action_space().unwrap().actions, [choose(object)]);
+            step_action(&mut game, choose(object)).unwrap();
+        }
+        assert!(game.state.permanent_of(object).is_none());
+        assert!(game.state.permanent_of(other_object).is_none());
+    }
+}
+
+#[test]
 fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
     let player = PlayerId(0);
     let mut game = payment_game(343, [("Gray Ogre", 4), ("Forest", 36)]);

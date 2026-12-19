@@ -3474,7 +3474,16 @@ pub enum PaymentCost {
     },
     /// "Remove any number of [kind] counters from this" (CR 107.1c, 602.2b):
     /// the number is the announced X, which may be zero.
+    ///
+    /// With Players(You) the counters are the player's own (CR 107.14), as
+    /// for `RemoveCounters`.
     RemoveCountersX {
+        #[author(default = ObjectSelector::This)]
+        #[serde(
+            default = "ObjectSelector::this",
+            skip_serializing_if = "ObjectSelector::is_this"
+        )]
+        from: ObjectSelector,
         kind: CounterKind,
     },
     /// "Sacrifice X [predicate]" (CR 107.1c, 602.2b): the announced X is the
@@ -4214,6 +4223,11 @@ pub enum ObjectSelector {
     NextSpellOfType(crate::card::CardType),
     /// CR 113.7a: sources of abilities countered by the preceding instruction.
     CounteredAbilitySources,
+    /// First matching card from the top, determined at resolution (CR 404.2).
+    GraveyardTopMatching {
+        owner: PlayerSelector,
+        predicate: Box<CardPredicate>,
+    },
 }
 
 /// A player binding that further restricts the controller of an `Each` match.
@@ -4457,9 +4471,9 @@ impl ObjectSelector {
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads_target(),
             Self::Union(members) => members.iter().any(Self::reads_target),
             Self::CanEquip { equipment, hosts } => equipment.reads_target() || hosts.reads_target(),
-            Self::LibraryTopOf { player, .. } | Self::ZoneOf { player, .. } => {
-                player.reads_target()
-            }
+            Self::GraveyardTopMatching { owner: player, .. }
+            | Self::LibraryTopOf { player, .. }
+            | Self::ZoneOf { player, .. } => player.reads_target(),
             _ => false,
         }
     }
@@ -4473,9 +4487,9 @@ impl ObjectSelector {
             Self::CanEquip { equipment, hosts } => equipment
                 .declared_target()
                 .or_else(|| hosts.declared_target()),
-            Self::LibraryTopOf { player, .. } | Self::ZoneOf { player, .. } => {
-                player.declared_target()
-            }
+            Self::GraveyardTopMatching { owner: player, .. }
+            | Self::LibraryTopOf { player, .. }
+            | Self::ZoneOf { player, .. } => player.declared_target(),
             Self::Each {
                 controller: Some(BoundController::TargetPlayer),
                 ..
@@ -7146,6 +7160,9 @@ impl ObjectSelector {
                     )
             }
             Self::ZoneOf { player, .. } => Needs::FRAME.union(player.needs()),
+            Self::GraveyardTopMatching { owner, predicate } => Needs::FRAME
+                .union(owner.needs())
+                .union(Needs::predicate(predicate)),
             Self::LibraryTop(count) => Needs::FRAME.union(count.needs()),
             Self::LibraryTopOf { player, count } => {
                 Needs::FRAME.union(player.needs()).union(count.needs())
@@ -7199,6 +7216,7 @@ impl ObjectSelector {
             Self::Union(members) => members.iter().any(|member| member.reads(read)),
             Self::CanEquip { equipment, hosts } => equipment.reads(read) || hosts.reads(read),
             Self::ZoneOf { player, .. } => player.reads(read),
+            Self::GraveyardTopMatching { owner, .. } => owner.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::LibraryTopOf { player, count } => player.reads(read) || count.reads(read),
             Self::Each {
@@ -7275,6 +7293,7 @@ impl PaymentCost {
             Self::ObjectManaCost { of, .. } => of.reads(read),
             Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(|part| part.reads(read)),
             Self::RemoveCounters { from: what, .. }
+            | Self::RemoveCountersX { from: what, .. }
             | Self::Exile { what }
             | Self::Object { what, .. } => what.reads(read),
             Self::Choose(clause) => ObjectSelector::each((**clause).clone()).reads(read),
@@ -7284,10 +7303,9 @@ impl PaymentCost {
             | Self::ReturnToHand(cost) => {
                 (cost.another || cost.attached_to_source) && read == ContextRead::SourceObject
             }
-            Self::RemoveCountersX { .. }
-            | Self::AddCounters { .. }
-            | Self::Loyalty(_)
-            | Self::TapPower { .. } => read == ContextRead::SourceObject,
+            Self::AddCounters { .. } | Self::Loyalty(_) | Self::TapPower { .. } => {
+                read == ContextRead::SourceObject
+            }
             Self::TapX(cost) => cost.another && read == ContextRead::SourceObject,
             Self::Tap(cost, toward) => {
                 (cost.another || *toward == Toward::Station) && read == ContextRead::SourceObject

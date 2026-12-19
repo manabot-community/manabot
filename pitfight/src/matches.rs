@@ -51,6 +51,15 @@ impl Battle {
             Some(value) if value == "closed" => DecklistDisclosure::Closed,
             _ => return Err(REPLAY),
         };
+        // Closed snapshots predating graveyard ordering omit the flag. The
+        // full comparison below checks both seats against this same rule.
+        let closed_graveyard_order = match disclosure {
+            DecklistDisclosure::Open => false,
+            DecklistDisclosure::Closed => match configs[0].get("closed_graveyard_order") {
+                None => false,
+                Some(value) => value.as_bool().ok_or(REPLAY)?,
+            },
+        };
         // A cube can contain cards neither seat submitted. Its order also
         // determines which cards the recorded random draws select.
         let pool = match replay.get("sealed_packs") {
@@ -64,7 +73,7 @@ impl Battle {
                 CardPool::new(pool).map_err(|_| REPLAY)?
             }
         };
-        let admitted = Submission::replay(
+        let (mut setup, labels) = Submission::replay(
             stage.try_into().map_err(|_| REPLAY)?,
             builds,
             map,
@@ -72,7 +81,8 @@ impl Battle {
             pool,
         )
         .map_err(|_| REPLAY)?;
-        let mut battle = Self::start(seed, admitted).map_err(|_| REPLAY)?;
+        setup.closed_graveyard_order = closed_graveyard_order;
+        let mut battle = Self::start(seed, (setup, labels)).map_err(|_| REPLAY)?;
         // Snapshot v1 splits the start across format and player_configs (including sideboards).
         let initial: Value = serde_json::from_str(&battle.replay_json()?).map_err(|_| REPLAY)?;
         for key in ["format", "player_configs", "sealed_packs"] {
@@ -298,6 +308,98 @@ mod tests {
                 "null"
             );
         }
+    }
+
+    #[test]
+    fn restore_preserves_the_recorded_graveyard_rule_after_an_action() {
+        for (visibility, cube_with_order, ordered) in [
+            ("closed", false, false),
+            ("closed", true, true),
+            ("open", true, false),
+        ] {
+            let mut data = submission();
+            data["buildVisibility"] = json!(visibility);
+            if cube_with_order {
+                data["cardPool"] = json!([
+                    "Bonecrusher Giant",
+                    "Lightning Bolt",
+                    "Captain Lannery Storm",
+                    "Corpse Dance",
+                ]);
+            }
+            let builds = data["builds"].to_string();
+            let mut game = Battle::create(7, &data.to_string()).unwrap();
+            game.env.step(0).unwrap();
+            let raw = game.replay_json().unwrap();
+            let replay: Value = serde_json::from_str(&raw).unwrap();
+            for seat in replay["player_configs"].as_array().unwrap() {
+                assert_eq!(
+                    seat.get("closed_graveyard_order").cloned(),
+                    ordered.then_some(json!(true))
+                );
+            }
+            let restored = Battle::restore(&raw, &builds, "{}").unwrap();
+            assert_eq!(
+                restored.state_digest().unwrap(),
+                game.state_digest().unwrap()
+            );
+            assert_eq!(restored.replay_json().unwrap(), raw);
+        }
+    }
+
+    #[test]
+    fn restores_frozen_legacy_closed_snapshot() {
+        let raw = include_str!("../../managym/tests/fixtures/pitfight_legacy.jsonl")
+            .lines()
+            .next()
+            .unwrap();
+        let saved: Value = serde_json::from_str(raw).unwrap();
+        let cards = |seat: usize, section: &str, ids: &[&str]| {
+            ids.iter()
+                .enumerate()
+                .map(|(i, id)| json!({"instanceId": format!("{seat}-{section}-{i}"), "scryfallId": id}))
+                .collect::<Vec<_>>()
+        };
+        let basics = |seat: usize, lands: [&str; 3]| {
+            lands
+                .into_iter()
+                .enumerate()
+                .map(|(i, land)| json!({"instanceId": format!("{seat}-basic-{i}"), "land": land}))
+                .collect::<Vec<_>>()
+        };
+        let builds = json!([
+            {
+                "hand": cards(0, "hand", &[
+                    GIANT,
+                    "d573ef03-4730-45aa-93dd-e45ac1dbaf4a",
+                    "d4ddf9cc-40a7-4b4f-bb51-b08171453c9a",
+                ]),
+                "basics": basics(0, ["Mountain", "Mountain", "Plains"]),
+                "sideboard": cards(0, "side", &["2478a8d2-ca44-4c42-8d75-dd9cb1b59f61"]),
+                "upgrades": [],
+                "treasures": 2,
+                "poison": 3,
+            },
+            {
+                "hand": cards(1, "hand", &[
+                    "82d5ce46-7118-4ede-ba1d-c387e7ce16e7",
+                    "73f24785-c7b3-46ab-833e-666af3d86c63",
+                    "0b1a46ab-95cb-4c24-924f-fc2afd4fcac7",
+                ]),
+                "basics": basics(1, ["Plains", "Island", "Mountain"]),
+                "sideboard": cards(1, "side", &["02da8709-4228-4fed-9d2d-781e686661df"]),
+                "upgrades": [],
+                "treasures": 0,
+                "poison": 0,
+            },
+        ]);
+        let restored = Battle::restore(raw, &builds.to_string(), "{}").unwrap();
+        assert_eq!(
+            restored.state_digest().unwrap(),
+            saved["state_digest"].as_str().unwrap()
+        );
+        let reexported: Value = serde_json::from_str(&restored.replay_json().unwrap()).unwrap();
+        assert_eq!(reexported["player_configs"], saved["player_configs"]);
     }
 
     #[test]

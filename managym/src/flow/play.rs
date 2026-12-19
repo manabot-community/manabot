@@ -4960,8 +4960,24 @@ impl Game {
                 least = least.max(adjustment);
             }
             source.counter_count(CounterKind::Loyalty) + adjustment
-        } else if let Some(kind) = ability.remove_counters_x() {
-            source.counter_count(kind)
+        } else if let Some((from, kind)) = ability.remove_counters_x() {
+            let available = if from.is_you() {
+                self.state.players[player.0].counters.get(kind)
+            } else {
+                source.counter_count(kind)
+            };
+            ability
+                .costs
+                .iter()
+                .fold(available, |left, cost| match cost {
+                    PaymentCost::RemoveCounters {
+                        from: payer,
+                        kind: Some(fixed),
+                        count,
+                    } if payer == from && *fixed == kind => left.saturating_sub(i32::from(*count)),
+                    _ => left,
+                })
+                .clamp(0, i32::from(u16::MAX))
         } else if let Some(tap) = ability.tap_x() {
             // The most that could be tapped; the announced ability's payment
             // then decides how many the rest of the cost leaves free.
@@ -5886,7 +5902,21 @@ mod alternative_cost_tests {
             AdditionalCost::FlashSurcharge(PaymentCost::Mana(mana())),
             AdditionalCost::Replicate(mana()),
             AdditionalCost::Entwine(PaymentCost::Mana(mana())),
+            AdditionalCost::Buyback(PaymentCost::Mana(mana())),
         ]
+    }
+
+    #[test]
+    fn buyback_is_an_optional_payment_copied_without_marking_kicked() {
+        use crate::state::ability::PaymentCost;
+        let cost = AdditionalCost::Buyback(PaymentCost::Mana(ManaCost::default().with_generic(2)));
+        assert!(cost.is_cast_choice() && cost.may_spend_mana());
+        let cast = CastChoices::default();
+        assert!(!cast.announced_costs.was_buyback_paid());
+        let paid = cast.with_additional((0, &cost)).announced_costs;
+        assert!(paid.was_buyback_paid());
+        assert!(!paid.has_optional_additional_cost());
+        assert!(paid.for_copy().was_buyback_paid());
     }
 
     #[test]

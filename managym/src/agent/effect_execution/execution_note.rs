@@ -244,7 +244,10 @@ impl ExecutionNote for SpellProfile {
 
 impl ExecutionNote for PlayKeyword {
     fn note(&self) -> String {
-        play_keyword_words(*self).into()
+        match self {
+            Self::AlternativeCost => "its alternative cost".into(),
+            _ => play_keyword_words(*self).into(),
+        }
     }
 }
 
@@ -415,6 +418,7 @@ impl ExecutionNote for CastChoices {
                 announced_costs.has_flash_surcharge(),
                 "paying extra for flash",
             ),
+            (announced_costs.was_buyback_paid(), "buyback paid"),
             (announced_costs.was_kicked(), "kicked"),
             (announced_costs.was_bargained(), "bargained"),
             (announced_costs.was_offspring_paid(), "offspring paid"),

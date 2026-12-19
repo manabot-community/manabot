@@ -304,7 +304,14 @@ impl CostComponent {
         }
     }
 
-    /// How an object this component takes is paid: sacrificed or returned.
+    fn fixed_departure(&self, source: Option<ObjectId>) -> Option<ObjectId> {
+        match self {
+            Self::Source(how) if how.leaves_battlefield() => source,
+            Self::ExileGrantor(object) => Some(*object),
+            _ => None,
+        }
+    }
+
     fn object_cost_how(&self) -> How {
         match self {
             Self::ReturnToHand(..) => How::Returned,
@@ -1712,8 +1719,6 @@ impl Game {
             })
     }
 
-    /// Candidates for a nonmana component, independent of whether the rest
-    /// of the cost is payable. The receipt excludes reserved sacrifices.
     /// "Attached to this" (CR 301.5c): the permanent is attached to `source`.
     fn attached_to_source(&self, object: ObjectId, source: Option<ObjectId>) -> bool {
         source.is_some()
@@ -1724,6 +1729,22 @@ impl Game {
                 .is_some_and(|permanent| permanent.attached_object() == source)
     }
 
+    fn claimed_departures(
+        &self,
+        source: Option<ObjectId>,
+        receipt: &PaymentReceipt,
+        owed: &[CostComponent],
+    ) -> SmallVec<[PermanentId; 2]> {
+        receipt
+            .contributions()
+            .iter()
+            .filter(|paid| paid.how.leaves_battlefield())
+            .map(|paid| paid.object)
+            .chain(owed.iter().filter_map(|part| part.fixed_departure(source)))
+            .filter_map(|object| self.state.permanent_of(object))
+            .collect()
+    }
+
     pub(crate) fn cost_objects(
         &self,
         player: PlayerId,
@@ -1731,22 +1752,21 @@ impl Game {
         frame: &EffectFrame,
         component: &CostComponent,
         receipt: &PaymentReceipt,
+        owed: &[CostComponent],
     ) -> Vec<ObjectId> {
         match component {
             CostComponent::Sacrifice(cost, toward) | CostComponent::ReturnToHand(cost, toward) => {
+                let claimed = self.claimed_departures(source, receipt, owed);
                 let sneak = self.returns_unblocked_attacker(component, source);
                 let how = component.object_cost_how();
                 self.cost_candidates(player, how, &cost.predicate, Asker::Frame(frame))
+                    .filter(|id| !claimed.contains(id))
                     .filter(|&id| !sneak || self.is_unblocked_attacker(id))
                     .filter(|&id| self.can_pay_toward(id, *toward))
                     .filter_map(|id| self.permanent_object(id))
                     .filter(|&object| {
                         !(cost.another && Some(object) == source)
                             && (!cost.attached_to_source || self.attached_to_source(object, source))
-                            && !receipt
-                                .paid_as(How::Sacrificed)
-                                .chain(receipt.paid_as(How::Returned))
-                                .any(|other| other == object)
                     })
                     .collect()
             }
@@ -1775,9 +1795,15 @@ impl Game {
                 .select(from, frame)
                 .into_iter()
                 .filter(|&object| {
-                    self.removable_kinds(object, *kind, receipt)
-                        .next()
-                        .is_some()
+                    if owed.is_empty() {
+                        self.removable_kinds(object, *kind, receipt)
+                            .next()
+                            .is_some()
+                    } else {
+                        !self
+                            .counter_choices(owed, frame, receipt, object)
+                            .is_empty()
+                    }
                 })
                 .collect(),
             CostComponent::Exile { what } => self.select(what, frame),
@@ -1875,7 +1901,7 @@ impl Game {
         }
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
-        let mut sacrifices = Vec::new();
+        let mut departures = Vec::new();
         let mut hand_exiles = Vec::new();
         let mut discards = 0;
         let each = parts.iter().all(|part| match part.borrow() {
@@ -1898,13 +1924,18 @@ impl Game {
             CostComponent::ExileFromGraveyard { .. } | CostComponent::CollectEvidence { .. } => {
                 true
             }
+            part @ (CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _)) => {
+                let candidates =
+                    self.cost_objects(player, Some(source), &frame, part, &receipt, &[]);
+                if candidates.len() < cost.count {
+                    return false;
+                }
+                departures.extend(std::iter::repeat_n(candidates, cost.count));
+                true
+            }
             part => {
-                if let CostComponent::Sacrifice(cost, _) = part {
-                    let asker = Asker::Frame(&frame);
-                    let candidates: Vec<_> = self
-                        .cost_candidates(player, How::Sacrificed, &cost.predicate, asker)
-                        .collect();
-                    sacrifices.extend(std::iter::repeat_n(candidates, cost.count));
+                if let Some(object) = part.fixed_departure(Some(source)) {
+                    departures.push(vec![object]);
                 }
                 if let CostComponent::ExileFromHand(predicate) = part {
                     hand_exiles.push(self.hand_exile_objects(player, Some(source), predicate));
@@ -1913,16 +1944,15 @@ impl Game {
                     || self.can_pay_component(player, Some(source), &frame, part, &receipt)
             }
         });
-        // CR 701.21a: a permanent is sacrificed once, so two sacrifice costs
-        // need different permanents; likewise two exile-from-hand costs need
-        // different cards (CR 118.3).
+        // CR 118.10: each departure needs a distinct object, even when one
+        // is fixed and another is chosen.
         each && (discards < 2
             || self
                 .discard_candidates(player, reserved)
                 .take(discards)
                 .count()
                 == discards)
-            && (sacrifices.len() < 2 || every_slot_fills(&sacrifices))
+            && (departures.len() < 2 || every_slot_fills(&departures))
             && (hand_exiles.len() < 2 || every_slot_fills(&hand_exiles))
             && self.can_pay_player_counter_components(player, parts.iter().map(Borrow::borrow))
             && self.counter_costs_payable(&parts, &frame, &receipt, None)
@@ -2054,6 +2084,7 @@ impl Game {
         component: &CostComponent,
         receipt: &PaymentReceipt,
     ) -> bool {
+        let objects = || self.cost_objects(player, source, frame, component, receipt, &[]);
         match component {
             CostComponent::Mana { cost, help } => self.payable_with_help(
                 player,
@@ -2096,16 +2127,12 @@ impl Game {
                 .behold_types(player, source, predicate, *count, receipt)
                 .is_empty(),
             CostComponent::Blight(_) => self.blight_candidates(player).next().is_some(),
-            CostComponent::Choose(_) | CostComponent::Unattach(_) => !self
-                .cost_objects(player, source, frame, component, receipt)
-                .is_empty(),
+            CostComponent::Choose(_) | CostComponent::Unattach(_) => !objects().is_empty(),
             CostComponent::AddCounters(..) => source
                 .and_then(|object| self.state.permanent_of(object))
                 .is_none_or(|id| self.can_have_counters_put_on(id)),
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
-                self.cost_objects(player, source, frame, component, receipt)
-                    .len()
-                    >= cost.count
+                objects().len() >= cost.count
             }
             CostComponent::SacrificePower { power } => {
                 if *power <= 0 {
@@ -2138,9 +2165,7 @@ impl Game {
                 self.counter_costs_payable(std::slice::from_ref(component), frame, receipt, None)
             }
             CostComponent::ExileFromGraveyard { remaining, .. } => {
-                self.cost_objects(player, source, frame, component, receipt)
-                    .len()
-                    >= usize::from(*remaining)
+                objects().len() >= usize::from(*remaining)
             }
             CostComponent::ExileFromGraveyardSymbols {
                 color,
@@ -2148,22 +2173,20 @@ impl Game {
                 symbols,
                 ..
             } => {
-                let available: u32 = self
-                    .cost_objects(player, source, frame, component, receipt)
+                let available: u32 = objects()
                     .into_iter()
                     .map(|object| self.graveyard_symbols(object, *color))
                     .sum();
                 available + u32::from(*symbols) >= u32::from(*min_symbols)
             }
-            CostComponent::CollectEvidence { min_value, value } => self.has_evidence(
-                self.cost_objects(player, source, frame, component, receipt),
-                min_value.saturating_sub(*value),
-            ),
+            CostComponent::CollectEvidence { min_value, value } => {
+                self.has_evidence(objects(), min_value.saturating_sub(*value))
+            }
             CostComponent::ExileFromGraveyardCardTypes {
                 min_types, types, ..
             } => {
                 let mut among = *types;
-                for object in self.cost_objects(player, source, frame, component, receipt) {
+                for object in objects() {
                     among.extend(self.state[object].types.types);
                 }
                 among.len() >= usize::from(*min_types)
@@ -2175,9 +2198,7 @@ impl Game {
             | CostComponent::DiscardMatching(_)
             | CostComponent::Reveal(_)
             | CostComponent::ExileFromHand(_)
-            | CostComponent::Exile { .. } => !self
-                .cost_objects(player, source, frame, component, receipt)
-                .is_empty(),
+            | CostComponent::Exile { .. } => !objects().is_empty(),
             _ => true,
         }
     }
@@ -2314,16 +2335,14 @@ impl Game {
         if !self.can_pay_component(payment.player, source, &frame, component, &payment.receipt) {
             return Vec::new();
         }
-        let mut objects =
-            self.cost_objects(payment.player, source, &frame, component, &payment.receipt);
-        if matches!(component, CostComponent::RemoveCounters { .. }) {
-            objects.retain(|&object| {
-                !self
-                    .counter_choices(&payment.owed, &frame, &payment.receipt, object)
-                    .is_empty()
-            });
-        }
-        objects
+        self.cost_objects(
+            payment.player,
+            source,
+            &frame,
+            component,
+            &payment.receipt,
+            &payment.owed,
+        )
     }
 
     /// Whether `payment` can finish after choosing `branch` of its front
@@ -2468,13 +2487,8 @@ impl Game {
         toward: Toward,
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
-        let chosen: Vec<PermanentId> = payment
-            .receipt
-            .paid_as(How::Sacrificed)
-            .chain(payment.receipt.paid_as(How::Returned))
-            .filter_map(|object| self.state.permanent_of(object))
-            .collect();
         let source = self.payment_source_object(&payment.operation);
+        let chosen = self.claimed_departures(source, &payment.receipt, &payment.owed);
         let sneak = payment
             .owed
             .first()
@@ -3368,11 +3382,8 @@ impl Game {
                 let separate = |(kind, _): &(CounterKind, u16)| {
                     *kind != CounterKind::Loyalty || ability.loyalty_cost().is_none()
                 };
-                if let Some((kind, count)) = ability.remove_counters().filter(separate) {
+                for (kind, count) in ability.remove_source_counters().filter(separate) {
                     owed.push(CostComponent::RemoveSourceCounters(kind, i32::from(count)));
-                }
-                if let Some(kind) = ability.remove_counters_x().filter(|_| *x > 0) {
-                    owed.push(CostComponent::RemoveSourceCounters(kind, *x));
                 }
                 if let Some((kind, count)) = ability.add_counters().filter(separate) {
                     owed.push(CostComponent::AddCounters(kind, count));
@@ -4901,15 +4912,14 @@ impl Game {
         }
         let source = self.payment_source_object(&payment.operation);
         let frame = self.cost_frame(player, source);
-        let mut objects = self.cost_objects(player, source, &frame, component, &payment.receipt);
-        if matches!(component, CostComponent::RemoveCounters { .. }) {
-            objects.retain(|&object| {
-                !self
-                    .counter_choices(&payment.owed, &frame, &payment.receipt, object)
-                    .is_empty()
-            });
-        }
-        objects
+        self.cost_objects(
+            player,
+            source,
+            &frame,
+            component,
+            &payment.receipt,
+            &payment.owed,
+        )
     }
 
     pub(crate) fn payment_source_object<A>(&self, operation: &Operation<A>) -> Option<ObjectId> {

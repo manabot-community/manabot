@@ -659,7 +659,8 @@ fn web_slinging_leaves_other_payable_alternatives_on_decline() {
         let spell = force_new_card_in_hand(&mut s, 0, teval);
         let alternative = if exile {
             AlternativeCost::Pay {
-                cost: PaymentCost::ExileFromHand(Box::new(CardPredicate::creature())),
+                cast_with: None,
+                cost: PaymentCost::ExileFromHand(Box::new(CardPredicate::creature())).into(),
                 condition: None,
             }
         } else {

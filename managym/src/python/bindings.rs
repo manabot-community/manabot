@@ -1775,6 +1775,14 @@ impl PyCard {
         self.data.x = value;
     }
     #[getter]
+    fn graveyard_rank(&self) -> i32 {
+        self.data.graveyard_rank
+    }
+    #[setter]
+    fn set_graveyard_rank(&mut self, value: i32) {
+        self.data.graveyard_rank = value;
+    }
+    #[getter]
     #[allow(clippy::wrong_self_convention)]
     fn from_battlefield_this_turn(&self) -> bool {
         self.data.from_battlefield_this_turn
@@ -2927,6 +2935,11 @@ impl PyStackObject {
     fn sneak_defender(&self) -> Option<i32> {
         self.data.sneak_defender
     }
+    #[getter]
+    fn buyback(&self) -> bool {
+        self.data.buyback
+    }
+
     #[getter(from_prepared)]
     fn prepared_origin(&self) -> bool {
         self.data.from_prepared
@@ -5796,6 +5809,7 @@ pub(crate) fn game_setup(value: &Bound<'_, PyAny>) -> PyResult<crate::state::pla
         decklists,
         mana_floats: seat_modes(value, "mana_floats", ManaFloats::from_name)?,
         mana_payment: seat_modes(value, "mana_payment", ManaPayment::from_name)?,
+        closed_graveyard_order: value.getattr("_closed_graveyard_order")?.extract()?,
         minimum_deck_size: match value.getattr("minimum_deck_size") {
             Ok(size) => size.extract()?,
             Err(_) => GameSetup::from(Vec::new()).minimum_deck_size,
@@ -5818,19 +5832,17 @@ fn seat_modes<T>(
 
 pub(crate) fn python_game_setup(
     py: Python<'_>,
-    players: Vec<PlayerConfig>,
-    disclosure: DecklistDisclosure,
-    mana_floats: [ManaFloats; 2],
-    mana_payment: [ManaPayment; 2],
+    setup: &crate::state::player::GameSetup,
 ) -> PyResult<PyObject> {
+    let class = py.import_bound("managym")?.getattr("GameSetup")?;
     let kwargs = pyo3::types::PyDict::new_bound(py);
-    kwargs.set_item("decklists", disclosure_name(disclosure))?;
-    kwargs.set_item("mana_floats", mana_floats.map(ManaFloats::name))?;
-    kwargs.set_item("mana_payment", mana_payment.map(ManaPayment::name))?;
-    Ok(py
-        .import_bound("managym")?
-        .getattr("GameSetup")?
-        .call((players,), Some(&kwargs))?
+    kwargs.set_item("decklists", disclosure_name(setup.decklists.resolve(0)))?;
+    kwargs.set_item("mana_floats", setup.mana_floats.map(ManaFloats::name))?;
+    kwargs.set_item("mana_payment", setup.mana_payment.map(ManaPayment::name))?;
+    kwargs.set_item("minimum_deck_size", setup.minimum_deck_size)?;
+    kwargs.set_item("closed_graveyard_order", setup.closed_graveyard_order)?;
+    Ok(class
+        .call_method("_from_recording", (setup.players.clone(),), Some(&kwargs))?
         .unbind())
 }
 

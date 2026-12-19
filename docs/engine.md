@@ -1274,6 +1274,10 @@ a strict JSON serialization of `managym-state`'s types:
   - Use `PaymentCost::Mana` for fixed costs. Only `OptionalPayment`,
     `CounterUnlessPays`, and `Ward` accept `GenericMana`, including inside
     `All` and `AnyOf`.
+  - `PaymentCost::RemoveCountersX { from, kind }` accepts `from: "This"`
+    (omitted in canonical JSON, as on The Astonishing Ant-Man) or
+    `from: {"Players": "You"}` (as on Chthonian Nightmare) with an explicit
+    `CounterKind`; other `from` selectors are rejected by `--test catalog`.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -2073,9 +2077,9 @@ cannot match that restriction.
 
 Use `ObjectSelector::Players(who)` for non-targeted players in
 `AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, `PutCounters`, and
-player-counter `PaymentCost::RemoveCounters` (`from: {"Players": "You"}` with
-an explicit `kind`, CR 107.14). Painlands use `{"Players": "You"}` in their
-mana abilities.
+player-counter `PaymentCost::RemoveCounters` / `PaymentCost::RemoveCountersX`
+(`from: {"Players": "You"}` with an explicit `kind`, CR 107.14). Painlands use
+`{"Players": "You"}` in their mana abilities.
 Lightning, Army of One uses `Players(TriggeringPlayer)` for its damage
 replacement. Fynn, the Fangbearer uses the same selector to put two poison
 counters on the player dealt combat damage by a deathtouch creature. An empty
@@ -2279,6 +2283,36 @@ ordering the surviving arrivals together with cards already in the library.
 The owner orders two or more cards privately (CR 401.4). This also covers
 [Stillness in Motion](../managym/cards/data/tdm.json), where every card
 comes from the graveyard.
+
+### Graveyard order and top-matching selectors
+
+At resolution, `ObjectSelector::GraveyardTopMatching { owner, predicate }`
+scans from the top without targeting (CR 404.2). With Lightning Bolt above
+Llanowar Elves above Gray Ogre, [Shallow Grave](../managym/cards/data/mir.json)
+and [Corpse Dance](../managym/cards/data/tmp.json) return Llanowar Elves.
+Both use `If(Moved)` to grant haste until end of turn and schedule exile at
+the next end step. Without a match, neither spell creates a trigger. Leaving
+the battlefield breaks the trigger's reference even if the card returns
+(CR 400.7).
+
+`HistoryReads::GRAVEYARD_ORDER` scans both admitted rosters in open games.
+In closed games it never inspects private submitted cards; it enables only
+when a public rule (`GameSetup::closed_graveyard_order`) or publicly declared
+eligible cube/pool (such as a Pitfight `CardPool` or `SealedPacks::Cube`)
+contains a graveyard-order card. Enabled closed recordings store
+`closed_graveyard_order: true` on both seats; ordinary and legacy closed
+recordings omit it and retain their original action indices, folding, and
+unranked graveyards.
+
+When order matters, each owner orders simultaneous arrivals top first via
+`Decision::OrderGraveyard` in APNAP order (CR 404.3). Sequential
+`SelectCard` picks cover only cards matching a catalog order predicate.
+Skip the prompt for a single definition or one already ordered melded pair.
+
+A decision can expose a card early, so use `CardData.graveyard_rank`
+instead of observation list position. Text identifies the top card and
+Academy lists it first. Both policy layouts use `ObjectNode.rank` with
+1 at the top. Cards at different depths [stay distinct](#runtime-facts-history-gating-and-coverage).
 
 ### Conditions
 
@@ -3663,20 +3697,28 @@ its trigger active — including on stack copies.
 
 - **Alternative costs (`alternative_costs: Vec<AlternativeCost>`, CR 118.9).**
   Mutually exclusive replacements for the mana cost:
-  `Pay { cost: PaymentCost, condition: Option<Condition> }` (Force of Negation,
-  Blasphemous Edict), `Evoke(PaymentCost)`, `Bestow(PaymentCost)`,
-  `Sneak(ManaCost)`, `WebSlinging(ManaCost)`, `Dash(ManaCost)`,
-  `Cleave(ManaCost)`, and `Overload(ManaCost)`. `Cleave`, `Overload`, and
-  `Bestow` also change the spell's text (CR 702.148a, 702.96a, 702.103a): the card
-  authors that text as `inset: {"Cleave" | "Overload" | "Bestow": ...}`, and the offer
-  that selects it takes the cost. `Bestow` keeps bare-mana shorthand (`{"Bestow": "{1}{G}"}`)
-  for mana-only costs and accepts any `PaymentCost` for compound costs. Battlefield
-  statics grant alternative costs to other spells with
+  `Pay { cost, condition, cast_with }` (Force of Negation,
+  Blasphemous Edict, Baleful Mastery), `Evoke(PaymentCost)`,
+  `Bestow(PaymentCost)`, `Sneak(ManaCost)`, `WebSlinging(ManaCost)`,
+  `Dash(ManaCost)`, `Cleave(ManaCost)`, and `Overload(ManaCost)`. `Cleave`,
+  `Overload`, and `Bestow` also change the spell's text (CR 702.148a, 702.96a,
+  702.103a): the card authors that text as
+  `inset: {"Cleave" | "Overload" | "Bestow": ...}`, and the offer that selects
+  it takes the cost. `Bestow` keeps bare-mana shorthand (`{"Bestow": "{1}{G}"}`)
+  for mana-only costs and accepts any `PaymentCost` for compound costs.
+  Battlefield statics grant alternative costs to other spells with
   `StaticAbility::SpellsHaveAlternative { predicate, cost }` (for example,
   Amazing Spider-Man granting `AlternativeCost::WebSlinging({G}{W}{U})` to
-  colored legendary spells). Once any alternative is chosen — printed, granted,
-  permission (`PlayCost`), `Warp`, `Cleave`, `Overload`, `Bestow`, or `Free` — no second alternative
-  is offered (CR 118.9a).
+  colored legendary spells). Once any
+  alternative is chosen — printed, granted, permission (`PlayCost`), `Warp`,
+  `Cleave`, `Overload`, `Bestow`, or `Free` — no second alternative is offered
+  (CR 118.9a).
+  When an effect checks the printed alternative, set `"cast_with": "AlternativeCost"`
+  on that `Pay` entry. [Baleful Mastery](../managym/cards/data/stx.json) checks
+  `{"CastWithKeyword": "AlternativeCost"}` to decide whether the opponent draws.
+  The receipt records the choice even if a tax or reduction changes the price.
+  Stack copies keep it (CR 707.10). An equally priced unmarked grant stays a
+  separate offer and leaves the receipt unmarked.
 - **Mode costs (`Modes.costs`, CR 700.2h).** One additional cost per bullet,
   paid even on a free cast. Tiered chooses exactly one (CR 702.183); spree is
   `min: 1` with `up_to` the bullet count (CR 702.172a). A bullet is offered only
@@ -3686,14 +3728,15 @@ its trigger active — including on stack copies.
   alternative (CR 118.9d): mandatory `Pay(PaymentCost)`, optional
   `Kicker(PaymentCost)`, `Entwine(PaymentCost)`, `Optional(PaymentCost)`
   (teamwork, optional waterbend), `Bargain`, `Gift(GiftKind)`,
+  `Offspring(PaymentCost)`, `Buyback(PaymentCost)`,
   `FlashSurcharge(PaymentCost)`, and `Replicate(ManaCost)`. `AnnouncedCosts` records which printed slots the caster
   chose and how many times. `PaymentReceipt` records what they spent. For
   example, a Gift promise costs nothing (CR 702.174b), and paying Bargain
   alone never promises a Gift. Replicate counts are independent of X
   (CR 702.56a). Card JSON `Condition::Kicked` and wire `kicked` fields group
-  Kicker, Entwine, Optional, Bargain and Gift together. Paying Entwine
-  selects every mode in printed order (CR 702.42a). Separate printed kicker
-  costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
+  Kicker, Entwine, Optional, Bargain and Gift together (not Offspring or
+  Buyback). Paying Entwine selects every mode in printed order (CR 702.42a).
+  Separate printed kicker costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
   those payments from the spell's announcement, including when a copy of that
   spell becomes a permanent (CR 707.10).
   If a chosen optional additional cost introduces X, announce it after
@@ -3821,6 +3864,24 @@ your graveyard, and `{5}{W}{B}{R}{R}` available.
    Vengeance (`bok.goryos_vengeance`) both guard haste and their exact-object
    delayed sacrifice/exile triggers with `If(Moved)` so declining Breach or
    preventing the move leaves no phantom trigger.
+
+#### Buyback
+
+[Corpse Dance](../managym/cards/data/tmp.json) adds
+`{"Buyback": {"Mana": "{2}"}}` to `additional_costs`. Buyback accepts any
+`PaymentCost`, even on a free cast (CR 118.9d). Paying it replaces the
+resolving spell's move to the graveyard with a move to its owner's hand
+(CR 702.27a). A countered spell or one with no remaining legal targets
+gets no such replacement.
+
+- Copies inherit the choice and cease to exist after leaving the stack
+  without adding a known card to hand (CR 707.10, 704.5e).
+- With Rest in Peace or Yawgmoth's Will, the affected player chooses via
+  `Decision::OrderReplacement` (CR 616.1). Flashback replaces any stack
+  exit, so either order exiles the spell (CR 702.34a).
+- Paid buyback sets `StackObject.buyback` independently of `kicked`.
+  Observation JSON and Experience omit false values. Text and Academy
+  show `buyback paid` and the policy graph emits `[CastWith, Buyback]`.
 
 ### Cost modifications
 
@@ -5582,7 +5643,9 @@ its boast ability reads that history. The attacker then carries
 `AttackedThisTurn` and has its own node. The graph and
 [object interchangeability](../managym/README.md#indistinguishable-objects)
 use the same history mask over both rosters, sideboards and reachable cards.
-Closed decklists enable all history. Source-specific reads also follow the
+Closed decklists enable all history except for the
+[graveyard ordering](#graveyard-order-and-top-matching-selectors) replay rule.
+Source-specific reads also follow the
 permanent's effective abilities.
 
 - Player nodes carry positive counts as `[word, n]` and previous-turn counts as
@@ -5599,6 +5662,11 @@ permanent's effective abilities.
   from the battlefield also carries `FromBattlefieldThisTurn`. With
   Spider-Islanders in the roster, `DiscardedThisTurn` distinguishes the copy
   eligible for Mayhem.
+- When [graveyard ordering](#graveyard-order-and-top-matching-selectors) is
+  enabled, graveyard cards carry their 1-based
+  depth from the top in `ObjectNode.rank` (`1` = top, matching remembered
+  library ranks) in both `card_frames` layouts, and duplicate graveyard cards
+  at different depths stop folding.
 - A visible `DrawnThisTurn` fact keeps a drawn card distinct from a held copy.
   In a revealed opponent hand, copies whose only difference is private draw
   history fold together.
@@ -5617,8 +5685,8 @@ entries counted together. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
 phased-out status, designations (`harnessed`, `suspected`, `prepared`), Class
 level, chosen ability modes, and `[CastWith, <keyword>]` on non-face-down
-permanents cast via a keyword alternative or permission (such as `Sneak`,
-`Evoke`, or `Warp`). `EntryController` identifies the original controller after
+permanents cast via a keyword alternative, a marked printed alternative
+(`AlternativeCost`), or a play permission such as `Flashback`. `EntryController` identifies the original controller after
 control changes. When a skipped turn queues a CR 614.10b `then` action for the
 next actual turn, both seats see the ordered actions in continuation frames
 and the Academy schedule. The policy graph projects that queued action program onto its
@@ -5641,8 +5709,10 @@ its identity and `face_down` bit. Other viewers see the concealed exile count.
 **Stack objects.** `EffectiveCharacteristics` records keywords that differ
 from the printing in either column layout. A spell cast from a zone other than
 the hand carries `[CastFrom, <zone>]`, and a spell cast with a keyword
-alternative or permission carries `[CastWith, <keyword>]` (leaving `kicked`
-strictly for optional additional costs). A spliced spell encodes its composed
+alternative, a marked printed alternative (`AlternativeCost`), a play
+permission, or paid buyback carries `[CastWith, <keyword>]`. Paid buyback sets
+`StackObject.buyback` (omitted when false). The `kicked` flag tracks kicker-family
+optional additional costs. A spliced spell encodes its composed
 program (main effects followed by each spliced card's effects with independent
 target clauses) in both `card_frames` layouts, hides uncommitted splice picks
 from the opponent until simultaneous reveal, and exposes spliced card names in
@@ -6184,11 +6254,18 @@ before the caster chooses a target. If the caster chooses the sacrifice cost,
 the payment prompt points to each eligible artifact or creature. The chosen
 permanent stays reserved on the battlefield until the casting cost is paid.
 Return-to-hand costs reserve chosen permanents on the battlefield the same way.
-When a sacrifice or return-to-hand cost requires more than one permanent. The graph
-and text payment views report how many remain (`sacrifices remaining` /
+When a sacrifice or return-to-hand cost requires more than one permanent, the
+graph and text payment views report how many remain (`sacrifices remaining` /
 `returns remaining`) and link each reserved permanent to the announced spell or
 ability (`sacrificed` / `returned`) until the payment completes; once returned,
 hidden cards in hand are not linked on the stack.
+
+Each sacrifice or return needs a distinct permanent (CR 118.10, 601.2h,
+701.21a). Choices exclude permanents already committed to leave, including
+a source that must return to hand or a grantor that must be exiled. If an
+animated Chthonian Nightmare is your only creature, you cannot activate it.
+You need another creature to sacrifice because Nightmare must return to its
+owner's hand (CR 400.3).
 
 <a id="counter-removal-costs"></a>
 
@@ -6218,6 +6295,19 @@ over-offer, and emit `PlayerCounterChange` in the announced cost batch
 (CR 601.2h) or immediately on resolution payment — sharing the same check and
 removal helpers with variable player-counter payments such as Galvanic
 Discharge (`PlayerCountersToPay`).
+
+Announcing X turns `RemoveCountersX` into `RemoveCounters` on the same source
+or player (CR 107.1c, 602.2b). Fixed costs of that kind reserve counters first.
+X is bounded by the remaining counters and `u16::MAX`. At zero, only the
+variable cost disappears.
+
+[Chthonian Nightmare](../managym/cards/data/mh3.json) uses
+`{"cost": "RemoveCountersX", "from": {"Players": "You"}, "kind": "energy"}`.
+With four energy, a creature to sacrifice and only mana values 1 and 3 among
+creature cards in your graveyard, you can announce 1 or 3. A Walking Ballista
+there also permits 0 because its printed X counts as zero (CR 202.3e).
+You choose the target before paying, so the creature you sacrifice cannot
+be that target (CR 601.2b–c, 602.2b).
 
 <a id="delve-exile-batching"></a>
 

@@ -494,6 +494,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Amassed => "ObjectSelector::Amassed",
         ObjectSelector::LibraryTop(_) => "ObjectSelector::LibraryTop",
         ObjectSelector::LibraryTopOf { .. } => "ObjectSelector::LibraryTopOf",
+        ObjectSelector::GraveyardTopMatching { .. } => "ObjectSelector::GraveyardTopMatching",
         ObjectSelector::LibraryExceptBottom => "ObjectSelector::LibraryExceptBottom",
         ObjectSelector::ExiledWithSource => "ObjectSelector::ExiledWithSource",
         ObjectSelector::Remembered => "ObjectSelector::Remembered",
@@ -547,6 +548,10 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::CreatedThisWay,
         ObjectSelector::Amassed,
         ObjectSelector::Remembered,
+        ObjectSelector::GraveyardTopMatching {
+            owner: PlayerSelector::You,
+            predicate: Box::new(CardPredicate::creature()),
+        },
         ObjectSelector::LibraryExceptBottom,
         ObjectSelector::ExiledWithSource,
         ObjectSelector::Grantor,
@@ -2849,6 +2854,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "woe",
             "archons_glory_gains_flying_and_lifelink_only_when_bargained",
         ),
+        AdditionalCost::Buyback(_) => witnessed(
+            "AdditionalCost::Buyback",
+            Seen::Actions("buyback is offered as an additional payment and recorded on the stack"),
+            "Corpse Dance",
+            "tmp",
+            "corpse_dance_buyback_returns_the_resolving_spell",
+        ),
         AdditionalCost::Offspring(_) => witnessed(
             "AdditionalCost::Offspring",
             Seen::Actions("the cast offers the offspring cost as a yes-or-no choice that never marks the spell kicked"),
@@ -2876,14 +2888,14 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "msh",
             "elektra_sneaks_in_tapped_and_attacking_by_returning_an_unblocked_attacker",
         ),
-        AlternativeCost::Pay { cost: PaymentCost::ExileFromHand(_), .. } => witnessed(
+        AlternativeCost::Pay { cost, .. } if matches!(cost.as_ref(), PaymentCost::ExileFromHand(_)) => witnessed(
             "AlternativeCost::Pay",
             Seen::Actions("the alternative is offered only while another matching card is in hand outside your turn, then its exile choices"),
             "Force of Negation",
             "mh1",
             "force_of_negation_offers_its_alternative_only_outside_your_turn",
         ),
-        AlternativeCost::Pay { cost: PaymentCost::OpponentGainsLife(_), .. } => witnessed(
+        AlternativeCost::Pay { cost, .. } if matches!(cost.as_ref(), PaymentCost::OpponentGainsLife(_)) => witnessed(
             "AlternativeCost::Pay",
             Seen::Actions("the opponent's ability to gain life gates the alternative and the cost changes their public life total"),
             "Invigorate",
@@ -3174,6 +3186,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Gift(GiftKind::Card),
         AdditionalCost::Gift(GiftKind::TappedFish),
+        AdditionalCost::Buyback(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Offspring(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),
@@ -3203,7 +3216,8 @@ fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
             from: Box::new(CardPredicate::default()),
         },
         AlternativeCost::Pay {
-            cost: PaymentCost::OpponentGainsLife(3),
+            cast_with: None,
+            cost: PaymentCost::OpponentGainsLife(3).into(),
             condition: None,
         },
     ]

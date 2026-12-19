@@ -1192,6 +1192,19 @@ impl Game {
         })
     }
 
+    pub(crate) fn graveyard_ranks(
+        &self,
+        owner: PlayerId,
+    ) -> impl Iterator<Item = (ObjectId, i32)> + '_ {
+        self.state
+            .zones
+            .zone_objects(ZoneType::Graveyard, owner)
+            .iter()
+            .rev()
+            .enumerate()
+            .map(|(position, &object)| (object, position as i32 + 1))
+    }
+
     /// Count cards in a player's graveyard matching a predicate (e.g.
     /// "Lesson cards in your graveyard").
     pub(crate) fn count_graveyard_matching(

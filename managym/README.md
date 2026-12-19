@@ -787,7 +787,7 @@ classification. Use one of the following dispositions.
 | --- | --- |
 | `tested` | A registered Rust `#[test]` named by `test` as `cards::<set>::<fn>` or `rules::<module>::<fn>`. Fix a divergence or file it and mark the reproducer `#[ignore = "<bug task ID>: <reason>"]`. IDs may be six lowercase hex digits or `MTG-<n>`. |
 | `needs` | One or more missing card or mechanic slugs in `needs`. Reuse the lowercase kebab-case slugs from the other rules ledgers. |
-| `out-of-scope` | A specific `reason`, such as Commander, multiplayer, table procedure, or an informational note. |
+| `out-of-scope` | A specific `reason`, such as Commander, multiplayer, table procedure, or an informational note. Check the catalog for another card exercising the same condition before marking a ruling `out-of-scope`. |
 
 Each row has a unique `(card, ruling_hash)`. Append each batch's new rows to
 the shard. The hash is the first 12 lowercase
@@ -796,9 +796,9 @@ collapsing whitespace to single spaces, and trimming. Keep the earliest
 publication date in `YYYY-MM-DD` form. Identical text across cards shares
 its summary. Each card's row records the witness, missing dependencies, or
 scope that applies to its setup. When these differ, the census prefills only
-the summary. When a ruling restates a release-note
-ruling, give both ledgers the same disposition and reuse its witness when it
-covers the full ruling. Write Oracle rulings to `oracle_rulings/<set>.jsonl`,
+the summary. Reuse a witness only when it verifies the ruling's actual
+behavior; when an Oracle ruling restates a release-note ruling, give both
+ledgers the same disposition. Write Oracle rulings to `oracle_rulings/<set>.jsonl`,
 using the set in the card's definition key. For a card with zero rulings, add
 its key at the end of that set's `<set>.none.txt` in the same directory. Local `lf sync`
 union-merges additions to the same set file.
@@ -1338,14 +1338,17 @@ Spell costs on `PrintedCharacteristics` separate the three Comprehensive Rules
 layers:
 
 - **`alternative_costs: Vec<AlternativeCost>` (CR 118.9)** — mutually exclusive
-  replacements for the mana cost (`Pay { cost, condition }`, `Evoke`, `Bestow`,
+  replacements for the mana cost (`Pay { cost, condition, cast_with }`, `Evoke`, `Bestow`,
   `Sneak`, `WebSlinging`, `Cleave`, `Overload`), plus battlefield grants via
   `StaticAbility::SpellsHaveAlternative`. For example, Force of Negation uses
   `AlternativeCost::Pay` with `PaymentCost::ExileFromHand` and
   `Condition::not(Condition::YourTurn)`; Blasphemous Edict uses
   `AlternativeCost::Pay` with `PaymentCost::Mana({B})` and a 13-creature
-  condition; Leonardo, Leader in Blue uses `AlternativeCost::Sneak({3}{W}{W})`
-  and checks `Condition::CastWithKeyword(PlayKeyword::Sneak)`.
+  condition; Baleful Mastery uses `AlternativeCost::Pay` with
+  `PaymentCost::Mana({1}{B})` and checks
+  `Condition::CastWithKeyword(PlayKeyword::AlternativeCost)`; Leonardo, Leader
+  in Blue uses `AlternativeCost::Sneak({3}{W}{W})` and checks
+  `Condition::CastWithKeyword(PlayKeyword::Sneak)`.
 - **`additional_costs: Vec<AdditionalCost>` (CR 118.8)** — mandatory and
   optional additive costs (`Pay`, `Kicker`, `Optional`, `FlashSurcharge`,
   `Replicate`, `Bargain`, `Gift`) that still compose with any chosen
@@ -1403,11 +1406,11 @@ move the card. Plain spells allocate nothing here. Costs without `AnyOf`
 use a single branch.
 Card JSON `Condition::Kicked` and observation `kicked` fields use
 `AnnouncedCosts::has_optional_additional_cost()` for Kicker, Entwine, Optional,
-Bargain and Gift. Keyword alternatives record their `PlayKeyword` on the payment
-receipt's `cast_with` (propagating through stack copies and
-`SpellEntry.cast_keyword` to `Condition::CastWithKeyword`) and project
-`cast_with` across the policy input, `Experience`, and `text_observation` without setting
-`kicked`. Catalog `public["cast_option"]` reads
+Bargain and Gift. Keyword alternatives and marked `Pay` entries record
+`cast_with` on the payment receipt without setting `kicked`. Stack copies and
+`SpellEntry.cast_keyword` preserve that choice for `Condition::CastWithKeyword`.
+Observation, Experience, both policy input layouts, text observations and
+Academy read the same value. Catalog `public["cast_option"]` reads
 `PrintedCharacteristics::kicked_cost` strictly from optional additional costs
 (never alternative costs or flash surcharges). Optional waterbend labels as
 `"optional cost"`.
@@ -2090,7 +2093,8 @@ Two objects in the same zone (or outside-game sideboard entries for
 - **No match-pool reader for differing turn history.** Per-object turn-history
   fields on `Permanent` and `TurnState` — tapped this turn, dealt or taken
   damage this turn, counters put this turn, attacks, crewing, turn of entry,
-  damage pairs, combat-hit sources, graveyard arrivals, discards, and draws —
+  damage pairs, combat-hit sources, graveyard arrivals, discards, draws, and
+  graveyard order —
   distinguish two otherwise identical objects only when a card in the match's
   card pool can read that fact. The pool covers both rosters, sideboards, and
   definitions they can create (named tokens, back faces, and meld results), so
@@ -2100,9 +2104,11 @@ Two objects in the same zone (or outside-game sideboard entries for
   source-scoped counter checks) additionally check the candidates' shared
   layered abilities, so a single `power_up` card in the pool does not stop
   plain lands from folding across turn of entry. Under a closed opposing
-  decklist, every gated history fact counts as read so folded action spaces
-  never depend on hidden rosters; a `hypothesize_decklist` branch uses the same
-  closed-decklist gate throughout its continuation. Always-active legality
+  decklist, history reads are conservative except graveyard ordering, which
+  enables only from a public rule (`closed_graveyard_order`) or publicly
+  declared cube/pool — never private submitted cards — so ordinary and legacy
+  closed recordings retain their original folding and action indices.
+  Always-active legality
   fields (such as `loyalty_activated_this_turn`, `ability_history` for spent
   abilities and scoped chosen modes, `control_differs_from_entry`, `casts`, and
   per-turn ability use or resolution counts) remain unconditionally compared.
@@ -2119,7 +2125,8 @@ Two objects in the same zone (or outside-game sideboard entries for
   a layered static ability (printed or granted) that does more than grant
   their own triggered ability, never fold; equal ordinary counters (such as
   three tokens each carrying one `+1/+1` counter) still fold.
-  Hand and graveyard order and card `incarnation` are not distinguishing.
+  Hand order and card `incarnation` are not distinguishing; graveyard order is
+  distinguishing only when graveyard-order history is read.
 - **Eligible decision.** Folding applies to `PlayLand`, `CastSpell`,
   `ActivateCardAbility`, `Foretell`, `ActivateAbility`, `TapForMana`,
   `WaterbendTap`, permanent and graveyard `ChooseTarget`, `LearnDiscard`,
@@ -2128,7 +2135,7 @@ Two objects in the same zone (or outside-game sideboard entries for
   Graveyard, face-up Exile or outside-game Sideboard. `TurnFaceUp` never folds
   (its object is face down), nor do positional and order-sensitive choices:
   Library cards, Stack objects as fold members, `ChooseMode`, `ScryCard`,
-  `OrderLibrary`, `ChooseTrigger`, `DistributeCounters`, `PassPriority`,
+  `OrderLibrary`, `OrderGraveyard`, `ChooseTrigger`, `DistributeCounters`, `PassPriority`,
   `PayCost` and `Decline`. Multi-pick permutation orders (picking A then C
   versus C then A) and assigning two interchangeable blockers across two
   different attackers in either order remain separate.
@@ -2409,8 +2416,10 @@ flashback route requires both the stated mana and a discard.
 
 Choosing a counter reserves it until payment commits. H.M.S. Bounty keeps
 all eight charge counters and stays a creature while Lieutenant Commander Data
-chooses counters. See [counter-removal costs](../docs/engine.md#counter-removal-costs)
-for mana abilities and composite payments.
+chooses counters. Announcing X turns `RemoveCountersX` into a fixed
+[counter-removal cost](../docs/engine.md#counter-removal-costs) on the source
+(The Astonishing Ant-Man) or player (Chthonian Nightmare). At X = 0, any
+other costs still apply.
 
 ### Mana taps at priority and during payment
 

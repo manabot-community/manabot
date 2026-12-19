@@ -91,6 +91,19 @@ fn counter_prices_require_a_window_and_player_costs_name_your_counters() {
         card.validate().unwrap_err(),
         "counter pricing requires a CastWindow"
     );
+    for from in [
+        ObjectSelector::Target(None),
+        ObjectSelector::Players(PlayerSelector::EachOpponent),
+    ] {
+        card.printed.statics = vec![StaticAbility::Ward(PaymentCost::RemoveCountersX {
+            from,
+            kind: CounterKind::Energy,
+        })];
+        assert_eq!(
+            card.validate().unwrap_err(),
+            "variable counter costs require This or You"
+        );
+    }
     for (payer, kind) in [
         (PlayerSelector::EachOpponent, Some(CounterKind::Energy)),
         (PlayerSelector::You, None),
@@ -3102,6 +3115,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Chrome Dome",
             "Cityscape Leveler",
             "Conciliator's Duelist",
+            "Corpse Dance",
             "D-7 Battle Cruiser",
             "Dalkovan Encampment",
             "Dalkovan Packbeasts",
@@ -3148,6 +3162,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "S.H.I.E.L.D. Flying Car",
             "Salt Road Skirmish",
             "Scrapwork Mutt",
+            "Shallow Grave",
             "Shock Brigade",
             "Sneak Attack",
             "Splinter Twin",
@@ -3429,4 +3444,19 @@ fn any_zone_restrictions_target_activations_of_matching_sources() {
     for definition in authored_definitions() {
         definition.walk(&mut check);
     }
+}
+
+#[test]
+fn variable_counter_cost_preserves_source_json() {
+    use managym_state::authoring::{Authoring, Json, Path};
+    let json = Json::parse(r#"{"cost":"RemoveCountersX","kind":"plus_one_plus_one"}"#).unwrap();
+    let cost = PaymentCost::from_json(json.clone(), &mut Path::default()).unwrap();
+    assert!(matches!(
+        cost,
+        PaymentCost::RemoveCountersX {
+            from: ObjectSelector::This,
+            ..
+        }
+    ));
+    assert_eq!(cost.to_json(), json);
 }

@@ -2640,7 +2640,6 @@ impl ActivatedAbilityDefinition {
     pub fn announces_x(&self) -> bool {
         self.mana_cost.x > 0
             || self.loyalty_cost() == Some(LoyaltyCost::MinusX)
-            || self.remove_counters_x().is_some()
             || self.has_counted_cost_x()
     }
 
@@ -2655,6 +2654,7 @@ impl ActivatedAbilityDefinition {
                     | PaymentCost::TapX(_)
                     | PaymentCost::ExileFromGraveyardX { .. }
                     | PaymentCost::DiscardX
+                    | PaymentCost::RemoveCountersX { .. }
             ) || matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
         })
     }
@@ -2698,12 +2698,13 @@ impl ActivatedAbilityDefinition {
         }
         let count = u8::try_from(x).unwrap_or(u8::MAX);
         let mut announced = self.clone();
-        // Tapping zero permanents or paying zero life is no cost at all.
-        announced.costs.retain(|cost| {
-            x > 0
-                || !matches!(cost, PaymentCost::TapX(_))
-                    && !matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
-        });
+        if x <= 0 {
+            announced.costs.retain(|cost| match cost {
+                PaymentCost::TapX(_) | PaymentCost::RemoveCountersX { .. } => false,
+                PaymentCost::LifeValue(value) => **value != EffectValue::X,
+                _ => true,
+            });
+        }
         if let Some(at) = announced
             .costs
             .iter()
@@ -2741,16 +2742,23 @@ impl ActivatedAbilityDefinition {
                 PaymentCost::LifeValue(value) if **value == EffectValue::X => {
                     *cost = PaymentCost::Life(u32::try_from(x).unwrap_or(0));
                 }
+                PaymentCost::RemoveCountersX { from, kind } => {
+                    *cost = PaymentCost::RemoveCounters {
+                        from: from.clone(),
+                        kind: Some(*kind),
+                        count: u16::try_from(x).unwrap_or(u16::MAX),
+                    };
+                }
                 _ => {}
             }
         }
         Some(announced)
     }
 
-    /// The kind of counter the source removes in the announced number X.
-    pub fn remove_counters_x(&self) -> Option<CounterKind> {
+    /// Whose counters, and of what kind, are removed in the announced number X.
+    pub fn remove_counters_x(&self) -> Option<(&ObjectSelector, CounterKind)> {
         self.costs.iter().find_map(|cost| match cost {
-            PaymentCost::RemoveCountersX { kind } => Some(*kind),
+            PaymentCost::RemoveCountersX { from, kind } => Some((from, *kind)),
             _ => None,
         })
     }
@@ -3007,7 +3015,11 @@ impl ActivatedAbilityDefinition {
     /// Counters removed from the source as a cost ("Remove a +1/+1 counter
     /// from this"), paid without a choice.
     pub fn remove_counters(&self) -> Option<(CounterKind, u16)> {
-        self.costs.iter().find_map(|cost| match cost {
+        self.remove_source_counters().next()
+    }
+
+    pub fn remove_source_counters(&self) -> impl Iterator<Item = (CounterKind, u16)> + '_ {
+        self.costs.iter().filter_map(|cost| match cost {
             PaymentCost::RemoveCounters {
                 from: ObjectSelector::This,
                 kind: Some(kind),
@@ -3120,8 +3132,8 @@ impl ActivatedAbilityDefinition {
         self.costs.iter().find_map(|cost| match cost {
             PaymentCost::Object {
                 what: ObjectSelector::This,
-                how: how @ (How::Sacrificed | How::Exiled | How::Returned),
-            } => Some(*how),
+                how,
+            } if how.leaves_battlefield() => Some(*how),
             _ => None,
         })
     }
@@ -4716,6 +4728,7 @@ impl AdditionalCost {
             | Self::Entwine(cost)
             | Self::Optional(cost)
             | Self::Offspring(cost)
+            | Self::Buyback(cost)
             | Self::FlashSurcharge(cost) => Some(cost),
             Self::Bargain | Self::Gift(_) | Self::Replicate(_) => None,
         }
@@ -4786,6 +4799,9 @@ pub enum AdditionalCost {
     /// `Condition::OffspringPaid`.
     #[serde(serialize_with = "serialize_mana_bare")]
     Offspring(PaymentCost),
+    /// CR 702.27a. Return the resolving spell to hand instead of the graveyard.
+    #[serde(serialize_with = "serialize_mana_bare")]
+    Buyback(PaymentCost),
 }
 
 /// An alternative cost of casting a spell (CR 118.9): paid rather than the
@@ -4808,9 +4824,13 @@ pub enum AlternativeCost {
     /// cost (Force of Negation's exile of a blue card from hand, offered
     /// only when it is not your turn).
     Pay {
-        cost: PaymentCost,
+        cost: Arc<PaymentCost>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Box<Condition>>,
+        /// Record this route when an effect checks which cost was chosen.
+        /// It also distinguishes the offer from an equally priced grant.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cast_with: Option<PlayKeyword>,
     },
     /// Evoke (CR 702.74a). The sacrifice is `Ability::evoke()`.
     #[serde(serialize_with = "serialize_mana_bare")]
@@ -4900,7 +4920,8 @@ impl AlternativeCost {
     /// "Rather than pay this spell's mana cost, pay `cost`."
     pub fn pay_mana(cost: ManaCost, condition: Condition) -> Self {
         Self::Pay {
-            cost: PaymentCost::Mana(cost),
+            cast_with: None,
+            cost: PaymentCost::Mana(cost).into(),
             condition: Some(Box::new(condition)),
         }
     }
@@ -4909,7 +4930,8 @@ impl AlternativeCost {
     /// hand rather than pay this spell's mana cost."
     pub fn exile_from_hand_off_turn(predicate: crate::predicate::CardPredicate) -> Self {
         Self::Pay {
-            cost: PaymentCost::ExileFromHand(Box::new(predicate)),
+            cast_with: None,
+            cost: PaymentCost::ExileFromHand(Box::new(predicate)).into(),
             condition: Some(Box::new(Condition::not(Condition::YourTurn))),
         }
     }
@@ -4918,9 +4940,8 @@ impl AlternativeCost {
     /// alternative that costs no mana.
     pub fn mana(&self) -> ManaCost {
         match self {
-            Self::Pay { cost, .. } | Self::Evoke(cost) | Self::Bestow(cost) => {
-                cost.mana().unwrap_or_default()
-            }
+            Self::Pay { cost, .. } => cost.mana().unwrap_or_default(),
+            Self::Evoke(cost) | Self::Bestow(cost) => cost.mana().unwrap_or_default(),
             Self::Emerge { cost, .. } => cost.clone(),
             Self::Dash(cost)
             | Self::Sneak(cost)
@@ -4948,7 +4969,8 @@ impl AlternativeCost {
                 attached_to_source: false,
             })),
             Self::Sneak(_) => Some(Self::creature_return()),
-            Self::Pay { cost, .. } | Self::Evoke(cost) | Self::Bestow(cost) => cost.without_mana(),
+            Self::Pay { cost, .. } => cost.without_mana(),
+            Self::Evoke(cost) | Self::Bestow(cost) => cost.without_mana(),
             _ => None,
         }
     }
@@ -4969,7 +4991,8 @@ impl AlternativeCost {
     /// hand as it is paid.
     pub fn exile_from_hand(&self) -> Option<&crate::predicate::CardPredicate> {
         let cost = match self {
-            Self::Pay { cost, .. } | Self::Evoke(cost) => cost,
+            Self::Pay { cost, .. } => cost.as_ref(),
+            Self::Evoke(cost) => cost,
             _ => return None,
         };
         let parts = match cost {
@@ -4985,11 +5008,10 @@ impl AlternativeCost {
     /// The life paid alongside this alternative's other costs (Force of
     /// Will's "pay 1 life and exile a blue card").
     pub fn life(&self) -> u32 {
-        let Self::Pay {
-            cost: PaymentCost::All(parts),
-            ..
-        } = self
-        else {
+        let Self::Pay { cost, .. } = self else {
+            return 0;
+        };
+        let PaymentCost::All(parts) = cost.as_ref() else {
             return 0;
         };
         parts
@@ -5028,7 +5050,8 @@ impl AlternativeCost {
             Self::Bestow(_) => Some(PlayKeyword::Bestow),
             Self::Impending(_) => Some(PlayKeyword::Impending),
             Self::Emerge { .. } => Some(PlayKeyword::Emerge),
-            Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
+            Self::Pay { cast_with, .. } => *cast_with,
+            Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
 
@@ -5036,9 +5059,8 @@ impl AlternativeCost {
     pub fn may_spend_mana(&self) -> bool {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
-            Self::Pay { cost, .. } | Self::Evoke(cost) | Self::Bestow(cost) => {
-                cost.may_spend_mana()
-            }
+            Self::Pay { cost, .. } => cost.may_spend_mana(),
+            Self::Evoke(cost) | Self::Bestow(cost) => cost.may_spend_mana(),
             Self::Emerge { cost, .. } => spends(cost),
             Self::Dash(cost)
             | Self::Sneak(cost)
@@ -5898,6 +5920,7 @@ impl AdditionalCost {
             Self::Gift(_) => Some(7),
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Offspring(_) => Some(9),
+            Self::Buyback(_) => Some(10),
             Self::Pay(_) | Self::Replicate(_) => None,
         }
     }
@@ -5916,6 +5939,7 @@ impl AdditionalCost {
             | Self::Entwine(cost)
             | Self::Optional(cost)
             | Self::Offspring(cost)
+            | Self::Buyback(cost)
             | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
             Self::Replicate(cost) => spends(cost),
             Self::Bargain | Self::Gift(_) => false,
@@ -5932,9 +5956,11 @@ impl AdditionalCost {
             | Self::Optional(_)
             | Self::Bargain
             | Self::Gift(_) => true,
-            Self::FlashSurcharge(_) | Self::Offspring(_) | Self::Pay(_) | Self::Replicate(_) => {
-                false
-            }
+            Self::FlashSurcharge(_)
+            | Self::Offspring(_)
+            | Self::Buyback(_)
+            | Self::Pay(_)
+            | Self::Replicate(_) => false,
         }
     }
 
@@ -5952,7 +5978,11 @@ impl AdditionalCost {
             Self::Optional(_) => ("cast with its optional cost paid", "optional cost"),
             Self::Bargain => ("bargained", "bargain"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
-            Self::FlashSurcharge(_) | Self::Offspring(_) | Self::Pay(_) | Self::Replicate(_) => {
+            Self::FlashSurcharge(_)
+            | Self::Offspring(_)
+            | Self::Buyback(_)
+            | Self::Pay(_)
+            | Self::Replicate(_) => {
                 return None;
             }
         })

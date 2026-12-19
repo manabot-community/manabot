@@ -2736,6 +2736,11 @@ fn describe_selector(
         ),
         ObjectSelector::CreatedThisWay => "that token".into(),
         ObjectSelector::Amassed => "the amassed Army".into(),
+        ObjectSelector::GraveyardTopMatching { owner, predicate } => format!(
+            "the top {} of {} graveyard",
+            predicate_description(predicate, "card"),
+            possessive(&player_description(triggering, owner))
+        ),
         ObjectSelector::LibraryExceptBottom => "all but the bottom card of your library".into(),
         ObjectSelector::ExiledWithSource => "the cards exiled with this permanent".into(),
         ObjectSelector::Remembered => "the remembered objects".into(),
@@ -3706,7 +3711,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
                 kind.map(counter_description).unwrap_or("any kind of")
             )
         }
-        PaymentCost::RemoveCountersX { kind } => {
+        PaymentCost::RemoveCountersX { kind, .. } => {
             format!("X removed {} counters", counter_description(*kind))
         }
         PaymentCost::Exile { .. } => "an exiled card".into(),
@@ -3865,7 +3870,10 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
                 _ => one_paid_object(triggering, from),
             }
         ),
-        PaymentCost::RemoveCountersX { kind } => format!(
+        PaymentCost::RemoveCountersX { from, kind } if from.is_you() => {
+            format!("Pay X {} counters", counter_description(*kind))
+        }
+        PaymentCost::RemoveCountersX { kind, .. } => format!(
             "Remove any number of {} counters from this",
             counter_description(*kind)
         ),
@@ -6249,6 +6257,7 @@ pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
         PlayKeyword::Surge => "surge",
         PlayKeyword::Retrace => "retrace",
         PlayKeyword::Madness => "madness",
+        PlayKeyword::AlternativeCost => "alternative",
         PlayKeyword::Aftermath => "aftermath",
         PlayKeyword::Plot => "plot",
         PlayKeyword::Harmonize => "harmonize",
@@ -7601,6 +7610,25 @@ mod tests {
                 &ObjectSelector::Moved.count()
             ),
             "the number of objects moved this way"
+        );
+    }
+
+    #[test]
+    fn alternative_cost_wording_avoids_doubled_phrases() {
+        assert_eq!(
+            condition_text(
+                "spell",
+                &Condition::CastWithKeyword(PlayKeyword::AlternativeCost)
+            ),
+            "its alternative cost was paid"
+        );
+        let predicate = CardPredicate {
+            cast_with: Some(PlayKeyword::AlternativeCost),
+            ..Default::default()
+        };
+        assert_eq!(
+            predicate_description(&predicate, "spell"),
+            "spell that was cast for its alternative cost"
         );
     }
 
