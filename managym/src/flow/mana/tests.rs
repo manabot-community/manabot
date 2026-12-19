@@ -2123,8 +2123,8 @@ fn projected_output_bound_keeps_class_maxima_and_saturation() {
                 for mode in modes {
                     reference.max_with(mode);
                 }
-                let (upper, max_usable) =
-                    super::optimistic_supply(modes, |class| class.allows(&cost.purpose));
+                let mut supply = super::PurposeSupply::build(&forests(0), &purpose);
+                let (upper, max_usable) = super::optimistic_supply(modes, &mut supply);
                 let projected = Mana {
                     mana: upper,
                     classes: None,
@@ -2142,9 +2142,7 @@ fn projected_output_bound_keeps_class_maxima_and_saturation() {
                 // even when their allowed classes differ.
                 for mode in &outputs {
                     let (mode_upper, _) =
-                        super::optimistic_supply(std::slice::from_ref(mode), |class| {
-                            class.allows(&cost.purpose)
-                        });
+                        super::optimistic_supply(std::slice::from_ref(mode), &mut supply);
                     let mut combined = projected.clone();
                     combined.add(&Mana {
                         mana: mode_upper,
@@ -3625,4 +3623,49 @@ fn tap_and_sacrifice_offers_require_an_independent_payer() {
         .plan(pool.clone(), cost.to_vec(), SourcePolicy::All)
         .is_some());
     check(&model, 1, false);
+}
+
+#[test]
+fn convoke_hybrid_with_and_without_mana() {
+    use crate::state::mana::Color;
+    let mut model = forests(0);
+    Arc::make_mut(&mut model.sources).push(source(1, None, vec![]));
+    let pool = Mana::parse("G");
+    let mut cost = ManaCost::parse("{B/G}{B/G}");
+    cost.purpose = SpendingContext::cast(["Avatar"], []);
+    Arc::make_mut(&mut model.sources)[0].convoke_colors = ManaTypeSet::of(Color::Black);
+
+    let check = |model: &PaymentModel, cost: &ManaCost, expected: bool| {
+        let obligations = tap_obligations(cost, 0, 0, true);
+        assert_eq!(
+            model.payable(PaymentQuery::new(&pool, &obligations)),
+            expected
+        );
+        let mut state = search_state(model, obligations);
+        state.pool = pool.clone();
+        let path = bounded_search(model, state, SourcePolicy::All, 64, true);
+        assert_eq!(path.is_some(), expected);
+        path.unwrap_or_default()
+    };
+    assert!(check(&model, &cost, true).contains(&PaymentStep::Convoke(PermanentId(1))));
+    let SpendingContext::Cast { no_mana, .. } = &mut cost.purpose else {
+        unreachable!()
+    };
+    *no_mana = true;
+    assert_eq!(super::matcher::unfunded(&cost, &pool), cost);
+    let sources = Arc::make_mut(&mut model.sources);
+    sources.insert(0, source(0, Some("G"), vec![]));
+    sources.push(source(
+        2,
+        None,
+        vec![tapping_ability(vec![Mana::parse("B")])],
+    ));
+    check(&model, &cost, false);
+    Arc::make_mut(&mut model.sources)[2].convoke_colors = ManaTypeSet::of(Color::Green);
+    let path = check(&model, &cost, true);
+    assert!(path.contains(&PaymentStep::Convoke(PermanentId(1))));
+    assert!(path.contains(&PaymentStep::Convoke(PermanentId(2))));
+    assert!(!path
+        .iter()
+        .any(|step| matches!(step, PaymentStep::Fixed(_))));
 }

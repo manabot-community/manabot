@@ -256,6 +256,7 @@ impl BoardArithmeticProfile {
             | BlockRestriction(_)
             | CantBeCountered
             | CantBeCopied
+            | CantSpendManaToCast
             | FlashIf(_)
             | FlashWithCleanupSacrifice
             | CastOnlyIf(_)

@@ -3079,6 +3079,7 @@ the player affected by the damage-doubling or skip record.
 | Protection (permanent or player, CR 702.16) | `{"Protection": <quality>}` on a permanent, or `PlayerHas` with `{"GrantStatic": {"Protection": <quality>}}` | `{"GrantStatic": {"Protection": <quality>}}` (`Modification::GrantStatic`) on a permanent or player |
 | Play permission (zone-wide, CR 601.3, 611.2c) | `{"static": "PlayPermission", ...}` (`StaticAbility::PlayPermission`) on a permanent | `{"GrantStatic": {"static": "PlayPermission", ...}}` (`Modification::GrantStatic`) on a player |
 | Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
+| No-mana casting restriction (CR 113.6b, 601.2h) | `"CantSpendManaToCast"` (`StaticAbility::CantSpendManaToCast`) | — |
 
 Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-Dillo.
 For “as long as,” negate the condition. Gutter Skulker's exception is
@@ -3812,7 +3813,12 @@ still legal even though one would cover the generic cost.
   CR 601.2g, only printed convoke or another grant can still supply convoke.
   Convoke and improvise taps commit on selection, while delve reserves chosen
   graveyard cards and exiles them together in one batch when payment completes
-  ([delve exile batching](#delve-exile-batching)).
+  ([delve exile batching](#delve-exile-batching)). A creature matching either
+  color of a two-color hybrid symbol (such as `{B/G}`) can convoke that pip
+  (CR 702.51a), both on spells with printed convoke and under granted convoke.
+  Spells that forbid spending mana pair these assists with
+  `StaticAbility::CantSpendManaToCast`
+  ([No-mana casting restrictions](#no-mana-casting-restrictions)).
 
 #### Bestow and collect evidence
 
@@ -4214,6 +4220,29 @@ noncreature spells and sources of the chosen type also qualify.
 If the entry choice was suppressed (CR 607.2d), binding drops only the
 chosen-type predicates. Fixed alternatives still apply. If none remain,
 the ability produces mana that cannot be spent.
+
+#### No-mana casting restrictions
+
+Add `"CantSpendManaToCast"` to a spell's `statics` to forbid spending mana
+from any source or pool when casting it from any zone (CR 113.6b, 601.2h).
+The restriction applies to the total after alternative costs, increases and
+reductions (CR 601.2f). It leaves mana value unchanged.
+
+[Hogaak, Arisen Necropolis](../managym/cards/data/mh1.json) combines this
+static with `Convoke`, `Delve` and graveyard `PlayPermission`. From hand or
+graveyard, tap two black or green creatures you control for `{B/G}{B/G}`
+and exile five other cards from your graveyard for `{5}`. With only four
+other cards, another untapped creature of any color can pay the last `{1}`.
+Floating mana cannot.
+
+- Heartless Summoning reduces the generic cost to `{3}`. Omniscience lets
+  you cast Hogaak for free from hand. Its mana value stays 7 (CR 202.3).
+- Spending permissions (CR 609.4b) leave the hybrid symbols intact for
+  convoke. K'rrik can still let you pay 2 life for a `{B/G}` symbol.
+- Mana abilities remain legal during casting (CR 601.2g). Phyrexian Tower
+  can sacrifice a creature to supply a card for delve. The mana stays in
+  the pool. Previews suggest no mana taps and automatic payment waits
+  until the remaining cost reaches zero.
 
 ### Priority-only mana abilities
 
@@ -4650,6 +4679,9 @@ attacker–blocker rules share `BlockRestriction` across both static abilities
 
 // Relentless X-ATM092: "This creature can't be blocked except by three or more creatures."
 {"static": "Restriction", "scope": "This", "kind": {"MinBlockers": 3}}
+
+// Toby, Beastie Befriender's Beast token: "This creature can't attack or block alone."
+{"static": "Restriction", "scope": "This", "kind": "CantBlockAlone"}
 ```
 
 In this setup, Falkenrath Forebear is excluded from `eligible_blockers` and
@@ -4664,10 +4696,17 @@ does not remove it. Relentless X-ATM092 requires at least three blockers.
 Academy shows its threshold as `3+ blockers` when the full label would exceed
 the card's width.
 
+Toby's Beast needs another declared blocker on its side. They can block
+different attackers (CR 506.5, 509.1b–c). With no legal partner, the Beast
+can only decline. The solver maximizes requirements such as `BlocksEachCombat`
+and `MustBeBlocked` across two cases. Either all creatures that can't block
+alone sit out, or at least two creatures block.
+
 | Meaning | Authoring form | Eligibility & permanent details |
 | --- | --- | --- |
 | Unconditional static "can't block" | `{"static": "Restriction", "scope": ..., "kind": "CantBlock"}` (with optional `"unless"`) | Evaluated through the shared restriction evaluator alongside effect records; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
 | Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `"modification": {"Restriction": "CantBlock"}` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
+| Can't block alone | `{"static": "Restriction", "scope": ..., "kind": "CantBlockAlone"}` or `"modification": {"Restriction": "CantBlockAlone"}` | Stays in `eligible_blockers`. Reports `PermanentRestriction::CantBlockAlone` (`source: None` for an own static or continuous effect, source name for external statics). Academy shows `Can't block alone`. |
 | Minimum blocker count ("can't be blocked except by N or more creatures") | `{"static": "Restriction", "scope": ..., "kind": {"MinBlockers": n}}` or `"modification": {"Restriction": {"MinBlockers": n}}` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and the graph expose the printed definition and the active effect record. |
 | Filtered pair restriction ("can't block [predicate]" / "can't be blocked by [predicate]") | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` as a static or inside `Effect::ApplyContinuous`'s `modification`, with a nonempty `CardPredicate` | Checked through one shared attacker–blocker pair evaluator; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
@@ -4676,6 +4715,8 @@ The catalog test rejects an empty `CardPredicate` in both
 Use `Restriction::CantBlock` or `Restriction::CantBeBlocked` when the rule
 applies regardless of the other creature.
 [Speed, Young Avenger](../managym/cards/data/msh.json) ·
+[Toby, Beastie Befriender](../managym/cards/data/dsk.json) ·
+[Beast token](../managym/cards/data/tokens.json) ·
 [Continuous restrictions](#continuous-restrictions-replacements-and-player-statics)
 
 ### Block triggers and effect-added blockers
