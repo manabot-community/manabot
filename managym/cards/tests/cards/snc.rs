@@ -945,6 +945,25 @@ mod unlicensed_hearse {
         );
     }
 
+    /// CR 400.7, 607.2a: a Hearse that leaves and re-enters the battlefield is a
+    /// new object that remembers none of the cards its old self exiled.
+    #[test]
+    fn re_entering_the_battlefield_forgets_exiled_cards() {
+        let mut s = five_color_setup(&["Unlicensed Hearse", "Lightning Bolt"]);
+        let hearse = s.force_permanent_on_battlefield(0, "Unlicensed Hearse");
+        let a = bear(&mut s, 0, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, hearse, 0);
+        assert!(s.choose_target(Target::GraveyardCard(a)));
+        settle(&mut s);
+        assert_eq!(pt(&s, hearse), (1, 1));
+
+        let card = crate::support::inspect::card_of(&s, hearse);
+        let in_hand = move_card(&mut s, card, ZoneType::Hand);
+        let back = move_card(&mut s, in_hand, ZoneType::Battlefield);
+        assert_eq!(s.game().object_pt(back), (0, 0));
+    }
+
     /// CR 604.3, 607.2a: a characteristic-defining ability that counts cards
     /// exiled with a source reads zero in every zone with no source.
     #[test]
