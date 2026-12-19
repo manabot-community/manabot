@@ -238,6 +238,36 @@ def test_printed_minimum_blockers_reaches_text_and_academy() -> None:
     assert robot["restrictions"] == [{"kind": "min_blockers", "amount": 3}]
 
 
+def test_baleful_mastery_replays_the_printed_alternative_cost() -> None:
+    env = managym.Env(seed=23, skip_trivial=False)
+    deck = {"Swamp": 20, "Diregraf Ghoul": 10, "Baleful Mastery": 10}
+    setup = managym.GameSetup([managym.PlayerConfig(name, deck) for name in ("a", "b")])
+    reset_to_first_main(env, setup)
+    _play_until(
+        env,
+        (
+            "Play land",
+            "(Diregraf Ghoul)",
+            "Play land",
+            "Play land",
+            "(Baleful Mastery)",
+        ),
+        "cast with its alternative cost",
+    )
+    _advance_quietly(
+        env, lambda d: any(a.description == "Pass priority" for a in d.actions)
+    )
+    replay = managym.GameSnapshot.from_replay_json(
+        env.snapshot().to_replay_json()
+    ).restore()
+    assert replay.state_digest() == env.state_digest()
+    for branch in (env, replay):
+        assert "cast with its alternative cost" in capture_text_decision(branch).text
+        _choose(branch, "Pass priority")
+        _choose(branch, "Pass priority")
+    assert replay.state_digest() == env.state_digest()
+
+
 def test_beam_me_up_spell_is_not_called_flashback() -> None:
     """Beam me up shares flashback's exile on leaving the stack, not its name."""
     env = priority_root(("Raging Goblin", "Open Communications"), ("Island",) * 6)
