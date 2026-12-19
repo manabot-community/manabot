@@ -46,5 +46,17 @@
       "scryfall": "*",
       "reason": "Creator-set X/X token (CR 111.3): Devastating Summons (roe #140) sets its base toughness over the unset 0/0 definition. troe #2 uses a star placeholder without characteristic-defining text."
     }
+  },
+  "1f5fc2cb-a172-418a-a0f3-1a63a5f1aa2c": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Nissa, Ascended Animist (one #175) sets its base power at resolution. tone #7 uses a star placeholder without characteristic-defining text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Nissa, Ascended Animist (one #175) sets its base toughness at resolution. tone #7 uses a star placeholder without characteristic-defining text."
+    }
   }
 }

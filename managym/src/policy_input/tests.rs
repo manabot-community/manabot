@@ -5855,6 +5855,94 @@ fn input_binds_each_graveyard_grant_to_its_own_program() {
 }
 
 #[test]
+fn compleated_stack_payment_is_public_in_both_layouts() {
+    use crate::flow::decision::Decision;
+    const NISSA: &str = "Nissa, Ascended Animist";
+    let player = PlayerId(0);
+    for (name, mana, paid, visible) in [
+        (NISSA, "3GGGG", 0, 0),
+        (NISSA, "3GGG", 1, 1),
+        (NISSA, "3GG", 2, 2),
+        ("Dismember", "1", 2, 0),
+        ("Phyrexian Metamorph", "3", 1, 0),
+    ] {
+        let mut game = priority_fixture(&[name, "Doubling Season", "Gray Ogre"]);
+        let card = hand_card(&mut game, player, name);
+        game.scenario_force_battlefield(player, "Doubling Season", true)
+            .unwrap();
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        *game.state.mana_pool_mut(player) = Mana::parse(mana).into();
+        game.scenario_refresh_priority().unwrap();
+        check_views(&game, |_| {});
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+        );
+        if name == "Dismember" {
+            step_offer(
+                &mut game,
+                |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre),
+            );
+        }
+        for _ in 0..paid {
+            step_offer(&mut game, |a| matches!(a, Action::ChooseMode { .. }));
+        }
+        if game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+        }
+        assert_eq!(game.state.players[0].life, 20 - 2 * paid);
+        check_views(&game, |input| {
+            let json = Observation::for_player(&game, input.viewer).to_json();
+            assert_eq!(json.contains("phyrexian_paid_with_life"), visible > 0);
+            let view: Observation = serde_json::from_str(&json).unwrap();
+            assert_eq!(view.stack_objects[0].phyrexian_paid_with_life, visible);
+            let term = TextTerm::PhyrexianPaidWithLife;
+            let mut facts = input
+                .nodes
+                .iter()
+                .flat_map(|node| &node.programs)
+                .filter(|p| p.first() == Some(&term.word()));
+            assert_eq!(
+                facts.next(),
+                (visible > 0)
+                    .then(|| fact(term, number(i32::from(visible))))
+                    .as_ref()
+            );
+            assert!(facts.next().is_none());
+        });
+        if visible > 0 {
+            for _ in 0..2 {
+                step_offer(&mut game, pass_priority);
+            }
+            assert!(matches!(
+                game.state.suspended_decision.as_ref().map(|s| &s.decision),
+                Some(Decision::OrderReplacement { .. })
+            ));
+            check_views(&game, |_| {});
+            game.step(0).unwrap();
+            step_offer(&mut game, |a| {
+                matches!(
+                    a,
+                    Action::ActivateAbility {
+                        ability_index: 0,
+                        ..
+                    }
+                )
+            });
+            check_views(&game, |_| {});
+        }
+    }
+}
+
+#[test]
 fn input_projects_stack_spell_origin_keywords_and_mana() {
     use crate::{
         agent::effect_execution::ManaSpent,

@@ -1360,6 +1360,9 @@ class StackObject:
     def cast_from_graveyard(self) -> bool: ...
     # Whether a spell's kicker cost was paid.
     kicked: bool
+    # Printed Phyrexian symbols paid with life for Compleated.
+    @property
+    def phyrexian_paid_with_life(self) -> int: ...
     # Spliced names in resolution order.
     @property
     def spliced_cards(self) -> list[str]: ...
