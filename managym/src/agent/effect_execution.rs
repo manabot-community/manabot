@@ -109,6 +109,7 @@ macro_rules! execution_fields {
 
 execution_fields! {
     X, "X", 1_416_018_423;
+    CONNIVE_COUNT, "connive count", 1_145_485_783;
     CONNIVE, "connive", 811_026_396;
     POWER_AS_IT_LEFT_THE_GRAVEYARD, "power as it left the graveyard", 1_515_549_180;
     TOUGHNESS_AS_IT_LEFT_THE_GRAVEYARD, "toughness as it left the graveyard", 2_061_292_433;
@@ -728,6 +729,12 @@ impl<'a> Projection<'a> {
         self.reference(name, self.visible.target(target).reference);
     }
 
+    fn connive_count(&mut self, count: i32) {
+        if count != 1 {
+            self.field(field::CONNIVE_COUNT, &count);
+        }
+    }
+
     fn objects(&mut self, name: ExecutionField, objects: &[ObjectId]) {
         if objects.is_empty() {
             return;
@@ -858,7 +865,10 @@ impl<'a> Projection<'a> {
                 self.text_field(field::RETURN, field::FINISH_STATE_BASED_ACTIONS);
                 self.completion(next)?;
             }
-            FrameCompletion::Connive { remaining, .. } => {
+            FrameCompletion::Connive {
+                remaining, count, ..
+            } => {
+                self.connive_count(*count);
                 self.objects(field::STILL_TO_CONNIVE, remaining);
             }
             FrameCompletion::Frame(_)
@@ -1537,11 +1547,13 @@ impl<'a> Projection<'a> {
                     });
                 }
                 ProposedEvent::Connive {
+                    count,
                     conniver,
                     controller,
                 } => {
                     self.object(field::CONNIVING_CREATURE, *conniver);
                     self.field(field::CONNIVE, &controller);
+                    self.connive_count(*count);
                     let visible = self.visible;
                     self.summary(|| {
                         format!(
@@ -2675,8 +2687,12 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             out.decision_instructions(decision);
         }
         Decision::ChooseConniver {
-            candidates, others, ..
+            candidates,
+            others,
+            count,
+            ..
         } => {
+            out.connive_count(*count);
             out.objects(field::CHOOSE_THE_NEXT_CONNIVER, candidates);
             out.objects(field::STILL_TO_CONNIVE, others);
         }
