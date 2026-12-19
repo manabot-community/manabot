@@ -177,6 +177,24 @@ impl Game {
                 seat.0 + 1,
                 self.observed_object_name(self.permanent_object(*permanent)?),
             )),
+            Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
+                if let Some(Decision::CastDuringResolution {
+                    offer: offer @ super::decision::CastOffer {
+                        cost: PlayCost::PayCountersManaValue(kind), ..
+                    }, ..
+                }) = self.state.suspended_decision.as_ref().map(|s| &s.decision) =>
+            {
+                let card = &self.state[*object];
+                let profile = action.spell_profile();
+                let cast = offer.cast_choices(card, profile)?;
+                let face = cast.spell(card);
+                let price = crate::agent::ability_description::counters_description(
+                    cast.mana_value(card, face).into(), Some(*kind),
+                );
+                Some(format!(
+                    "Cast {}{} by paying {price}", face.name, spell_profile_label(profile, face)
+                ))
+            }
             Action::CastSpell {
                 object,
                 route: None,
@@ -781,6 +799,7 @@ impl Game {
                     | CostComponent::OpponentGainsLife(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
+                    | CostComponent::RemovePlayerCounters(..)
                     | CostComponent::GetCounters(..)
                     | CostComponent::DiscardAtRandom
                     | CostComponent::DiscardHand
@@ -2642,6 +2661,7 @@ impl Game {
             | CostComponent::OpponentGainsLife(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
+            | CostComponent::RemovePlayerCounters(..)
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
             | CostComponent::DiscardHand
@@ -3833,6 +3853,21 @@ mod identity_tests {
     /// names the airbend grant the same exiled card holds at priority.
     #[test]
     fn a_resolution_cast_never_inherits_a_priority_route() {
+        cast_concerted_care(PlayCost::WithoutPayingManaCost, "Cast Concerted Care");
+    }
+
+    #[test]
+    fn resolution_cast_prices_the_adventure_in_energy() {
+        cast_concerted_care(
+            PlayCost::PayCountersManaValue(crate::state::permanent::CounterKind::Energy),
+            "Cast Concerted Care by paying 2 energy counters",
+        );
+    }
+
+    fn cast_concerted_care(cost: PlayCost, label: &str) {
+        use crate::state::permanent::CounterKind;
+        let energy = CounterKind::Energy;
+        let pays_energy = cost == PlayCost::PayCountersManaValue(energy);
         use crate::{
             agent::observation::Observation,
             flow::decision::{CastOffer, Decision, EffectFrame, OfferedCards, SuspendedResolution},
@@ -3881,12 +3916,22 @@ mod identity_tests {
                 player,
                 spends: None,
                 offer: CastOffer {
-                    cost: PlayCost::WithoutPayingManaCost,
+                    cost,
                     remaining: None,
                     ..CastOffer::new(OfferedCards::Objects(vec![exiled]))
                 },
             },
         });
+        if pays_energy {
+            game.state.change_player_counters(player, energy, 1);
+            let space = game.suspended_decision_action_space().unwrap();
+            assert!(!space.actions.contains(&cast));
+            assert!(space.actions.contains(&Action::SelectCard {
+                player,
+                object: exiled
+            }));
+            game.state.change_player_counters(player, energy, 1);
+        }
         let space = game.suspended_decision_action_space().unwrap();
         assert!(space.actions.contains(&cast));
         game.publish_action_space(space);
@@ -3896,7 +3941,7 @@ mod identity_tests {
             .action_space
             .actions
             .iter()
-            .find(|option| option.description.as_deref() == Some("Cast Concerted Care"))
+            .find(|option| option.description.as_deref() == Some(label))
             .expect("the resolution offer names only its face");
         assert_eq!(option.play_route, None);
         assert_eq!(option.route_mana_value, None);
@@ -3920,12 +3965,12 @@ mod identity_tests {
                 .unwrap()
         };
         game.step(index(&game, &cast)).unwrap();
-        // Concerted Care's only legal target is the Bofur on the battlefield.
-        if game.state.stack_objects.is_empty() {
-            let choose = Action::ChooseTarget {
-                player,
-                target: crate::state::game_object::Target::Permanent(target),
-            };
+        // The spell is already on the stack before targeting and payment (CR 601.2a–h).
+        let choose = Action::ChooseTarget {
+            player,
+            target: crate::state::game_object::Target::Permanent(target),
+        };
+        if game.action_space().unwrap().actions.contains(&choose) {
             game.step(index(&game, &choose)).unwrap();
         }
         let Some(crate::state::stack_object::StackObject::Spell(spell)) =
@@ -3933,6 +3978,8 @@ mod identity_tests {
         else {
             panic!("the resolution cast puts Concerted Care on the stack");
         };
+        assert_eq!(spell.answers.chosen.len(), 1);
+        assert_eq!(game.state.players[player.0].counters.get(energy), 0);
         assert_eq!(spell.profile, SpellProfile::Adventure);
         assert!(game.play_grants_on(spell.object).next().is_none());
     }

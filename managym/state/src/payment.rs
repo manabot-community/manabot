@@ -182,6 +182,10 @@ struct Paid {
     /// The play permission whose keyword cost paid for the cast (mayhem).
     #[serde(skip_serializing_if = "Option::is_none")]
     cast_with: Option<crate::permission::PlayKeyword>,
+    /// An entry trigger may ask where its source was cast after it has left.
+    /// Same distinction as SpellEntry::cast_origin, including outside the game.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cast_origin: Option<Option<crate::zone::ZoneType>>,
     /// The creature type chosen while paying (CR 601.2b).
     #[serde(skip_serializing_if = "Option::is_none")]
     creature_type: Option<String>,
@@ -196,6 +200,7 @@ static NOTHING: Paid = Paid {
     life: 0,
     phyrexian_paid_with_life: 0,
     cast_with: None,
+    cast_origin: None,
     creature_type: None,
     attack_target: None,
 };
@@ -213,6 +218,14 @@ static NOTHING: Paid = Paid {
 pub struct PaymentReceipt(Option<Arc<Paid>>);
 
 impl PaymentReceipt {
+    pub fn record_cast_origin(&mut self, from: Option<crate::zone::ZoneType>) {
+        Arc::make_mut(self.0.get_or_insert_with(Default::default)).cast_origin = Some(from);
+    }
+
+    pub fn cast_origin(&self) -> Option<Option<crate::zone::ZoneType>> {
+        self.paid().cast_origin
+    }
+
     /// Nothing was spent.
     pub const NONE: Self = Self(None);
 
@@ -239,6 +252,7 @@ impl PaymentReceipt {
             life: _,
             phyrexian_paid_with_life: _,
             cast_with: _,
+            cast_origin: _,
             creature_type: _,
             attack_target: _,
         } = paid;

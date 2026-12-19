@@ -123,6 +123,11 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
         CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
         CostComponent::OpponentGainsLife(life) => Ok(PaymentCost::OpponentGainsLife(*life)),
         CostComponent::LifeForMana(_) => Ok(PaymentCost::Life(LifePayment::LIFE)),
+        CostComponent::RemovePlayerCounters(kind, count) => Ok(PaymentCost::RemoveCounters {
+            from: ObjectSelector::you(),
+            kind: Some(*kind),
+            count: *count,
+        }),
         CostComponent::GetCounters(kind, count) => Ok(PaymentCost::GetCounters {
             kind: *kind,
             count: *count,
@@ -533,6 +538,10 @@ impl<'game> Projection<'game> {
         } else {
             program(&(zones, predicate, below, budget, remaining, free))?
         };
+        let counters = matches!(cost, PlayCost::PayCountersManaValue(_));
+        if counters {
+            self.ask_text.extend(program(cost)?);
+        }
         let mut decline = match &offer.leftover {
             Leftover::Stay => Vec::new(),
             Leftover::Hand => program(&ZoneType::Hand)?,
@@ -564,10 +573,19 @@ impl<'game> Projection<'game> {
                     Some(TextTerm::CastSpell.word())
                 };
                 let (mut operands, focus) = view.play_offer(*object, profile, role, None)?;
+                if let Some(payment) = counters
+                    .then(|| game.cast_nonmana(*object, &cast))
+                    .flatten()
+                {
+                    append_term(
+                        &mut operands,
+                        literal(Some(TextTerm::PayCost.word()), program(&payment)?),
+                    );
+                }
                 // Waiving the mana cost still leaves taxes and additional costs (CR 118.9d).
                 if let Some(cost) = game
                     .fixed_cast_price(player, *object, cast.clone())
-                    .filter(|cost| !free || cost.mana_value != 0)
+                    .filter(|cost| !(free || counters) || cost.mana_value != 0)
                 {
                     append_term(
                         &mut operands,
@@ -2567,6 +2585,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::OpponentGainsLife(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
+                    | CostComponent::RemovePlayerCounters(..)
                     | CostComponent::GetCounters(..)
                     | CostComponent::DiscardAtRandom
                     | CostComponent::DiscardHand

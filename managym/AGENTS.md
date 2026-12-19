@@ -2,11 +2,11 @@
 
 ## Rust commands and bindings
 
-- Serialize Cargo/Maturin builds across checkouts on one foreground blocking lock (macOS: `/usr/bin/lockf -k /tmp/manabot-native-build.lock`), releasing between commands (`CARGO_BUILD_JOBS=2`, `1` on 16 GiB hosts; `--test-threads 2`).
-- Rebuild `managym/_managym*.so` atomically via `uv run python scripts/build_managym_extension.py` (avoids macOS codesign `SIGKILL`).
-- Check Python bindings without linking via `cargo check -p managym --features python` (maturin supplies macOS Python linker flags).
+- Serialize Cargo/Maturin builds across checkouts via `/usr/bin/lockf -k /tmp/manabot-native-build.lock`, releasing between commands (`CARGO_BUILD_JOBS=2`, `1` on 16 GiB hosts; `--test-threads 2`).
+- Rebuild `managym/_managym*.so` atomically via `uv run python scripts/build_managym_extension.py`.
+- Check Python bindings without linking via `cargo check -p managym --features python`.
 - Validate Rust in debug (`cargo nextest run --profile ci --ignore-default-filter`); `-j` is test threads, not build jobs.
-- Run `cargo fmt --all -- --check` before publishing.
+- Before pushing Rust edits, run `cargo fmt --all -- --check` (and `cargo clippy --workspace --all-targets` for cross-crate enum/struct changes).
 - Match Cargo package selection in local release benchmarks: workspace defaults enable `fixtures`, whereas `-p managym` uses package defaults.
 
 ## Decisions, replay, and observations
@@ -34,7 +34,7 @@
 
 ## State, identity, and performance
 
-- Box cold fields (`Option<Box<...>>`) for `size_of` ceilings such as those in `flow/game.rs`, and box large `thread_local!` caches for Linux `dlopen` TLS. Keep hot tables such as `ZoneManager.slots` inline.
+- Box cold fields (`Option<Box<...>>`) for `size_of` ceilings and large `thread_local!` caches (`dlopen` TLS); keep hot tables like `ZoneManager.slots` inline.
 - Hold `ObjectId` for targets/events and `CardId` for ownership/"that card"; facts cross zone changes only via a `CarryOver` field citing CR 400.7, never hand-copied.
 - Use dense `CardDefId`s in hot loops; key external hashes, fixtures, receipts, and replay/model boundaries by stable card key + definitions.
 - Route `flow/` moves through `LatestAppearance` (`move_appearance`/`move_object_with_entry`), cessation through `cease_object` (LKI), and quiet transitions (meld) through `capture_object_move`.
