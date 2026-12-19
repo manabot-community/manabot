@@ -175,6 +175,9 @@ struct Paid {
     contributions: Vec<Contribution>,
     #[serde(skip_serializing_if = "crate::is_zero")]
     life: u32,
+    /// Phyrexian mana symbols paid with 2 life each (CR 107.4f, 702.150a).
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    phyrexian_life: u8,
     /// The play permission whose keyword cost paid for the cast (mayhem).
     #[serde(skip_serializing_if = "Option::is_none")]
     cast_with: Option<crate::permission::PlayKeyword>,
@@ -190,6 +193,7 @@ static NOTHING: Paid = Paid {
     mana: Vec::new(),
     contributions: Vec::new(),
     life: 0,
+    phyrexian_life: 0,
     cast_with: None,
     creature_type: None,
     attack_target: None,
@@ -232,6 +236,7 @@ impl PaymentReceipt {
             mana,
             contributions,
             life: _,
+            phyrexian_life: _,
             cast_with: _,
             creature_type: _,
             attack_target: _,
@@ -439,6 +444,17 @@ impl PaymentReceipt {
         if life > 0 {
             Arc::make_mut(self.0.get_or_insert_with(Default::default)).life += life;
         }
+    }
+
+    /// Phyrexian mana symbols paid with life, each 2 life (CR 702.150a).
+    pub fn phyrexian_life(&self) -> u8 {
+        self.paid().phyrexian_life
+    }
+
+    /// Record one Phyrexian mana symbol paid with life.
+    pub fn pay_phyrexian_life(&mut self) {
+        let paid = Arc::make_mut(self.0.get_or_insert_with(Default::default));
+        paid.phyrexian_life = paid.phyrexian_life.saturating_add(1);
     }
 
     /// "The amount of mana spent to cast" it.
