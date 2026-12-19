@@ -334,7 +334,7 @@ impl Game {
         };
         let targeting = match spell {
             Some((object, cast)) => {
-                self.face_targeting_source(player, cast.spell(&self.state[object]))
+                self.spell_targeting_source(player, cast.spell(&self.state[object]))
             }
             None => self.ability_targeting_source(player, identity),
         };

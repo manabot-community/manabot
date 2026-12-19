@@ -1,3 +1,5 @@
+use managym::state::card::NameFilter;
+
 #[test]
 fn printed_creature_bishops_soldier() {
     use managym::state::card::Keyword;
@@ -143,6 +145,15 @@ fn entry_choice_sorcerous_spyglass() {
 
 #[test]
 fn spyglass_naming_excludes_token_only_names_and_stops_equip_not_entry() {
+    check_cutlass_entry("Sorcerous Spyglass", NameFilter::Any);
+}
+
+#[test]
+fn phyrexian_revoker_stops_equip_but_allows_casting_and_the_entry_trigger() {
+    check_cutlass_entry("Phyrexian Revoker", NameFilter::Nonland);
+}
+
+fn check_cutlass_entry(source: &str, filter: NameFilter) {
     use crate::support::{
         game::five_color_setup,
         inspect::{card_of, permanent_named},
@@ -156,22 +167,25 @@ fn spyglass_naming_excludes_token_only_names_and_stops_equip_not_entry() {
         flow::decision::Decision,
         state::game_object::{PlayerId, Target},
     };
-    let mut s = five_color_setup(&["Sorcerous Spyglass", "Pirate's Cutlass", "Kitesail Corsair"]);
+    let mut s = five_color_setup(&[source, "Pirate's Cutlass", "Kitesail Corsair"]);
     let pirate = s.force_permanent_on_battlefield(0, "Kitesail Corsair");
     let boulder = s
         .game_mut()
         .create_token("token.ballistic_boulder", PlayerId(0))
         .unwrap();
     let token_name = s.game().characteristics(boulder).name.clone();
-    cast(&mut s, "Sorcerous Spyglass");
+    cast(&mut s, source);
     spend_colorless(&mut s);
     resolve_top(&mut s);
     let Decision::NameCard { names, scope, .. } =
         &s.game().state.suspended_decision.as_ref().unwrap().decision
     else {
-        panic!("Spyglass must offer a card name");
+        panic!("{source} must offer a card name");
     };
-    assert_eq!(*scope, names.root());
+    assert_eq!(scope.filter, filter);
+    if filter == NameFilter::Any {
+        assert_eq!(*scope, names.root());
+    }
     assert!(!names.iter().any(|entry| entry.name == token_name));
     choose_entry_value(&mut s, "Pirate's Cutlass");
     cast(&mut s, "Pirate's Cutlass");

@@ -107,6 +107,61 @@
     "text_box": "{T}: Add {C}.\n{T}: Add {C}{C}. Spend this mana only to cast colorless Eldrazi spells or activate abilities of colorless Eldrazi."
   },
   {
+    "key": "roe.emrakul_the_aeons_torn",
+    "scryfall_id": "67600383-bbb8-411c-b8e6-2296650bc747",
+    "name": "Emrakul, the Aeons Torn",
+    "mana_cost": "{15}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi"],
+    "power": 15,
+    "toughness": 15,
+    "keywords": ["flying"],
+    "abilities": [
+      {"Triggered": {"condition": "YouCastThis", "program": [{"effect": "TakeExtraTurn"}]}},
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                  },
+                  "min": 6,
+                  "max": 6,
+                  "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {"when": "PutIntoGraveyard", "predicate": {"source_relation": "This"}}
+          },
+          "program": [
+            {
+              "effect": "ShuffleIntoLibrary",
+              "player": "SourceOwner",
+              "what": {"select": "ZoneOf", "player": "SourceOwner", "zone": "Graveyard"}
+            }
+          ]
+        }
+      }
+    ],
+    "statics": ["CantBeCountered", {"Protection": "ColoredSpells"}],
+    "text_box": "This spell can't be countered.\nWhen you cast this spell, take an extra turn after this one.\nFlying, protection from spells that are one or more colors, annihilator 6\nWhen Emrakul is put into a graveyard from anywhere, its owner shuffles their graveyard into their library."
+  },
+  {
     "key": "roe.evolving_wilds",
     "scryfall_id": "bc7e0407-fea1-43ef-8580-82271e440bb3",
     "name": "Evolving Wilds",

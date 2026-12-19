@@ -5624,6 +5624,7 @@ fn modification_sentence(
             if matches!(
                 ability.as_ref(),
                 StaticAbility::Restriction(StaticRestriction {
+                    any_zone: false,
                     kind: Restriction::CantBlock,
                     scope: StaticScope::This,
                     unless: None,

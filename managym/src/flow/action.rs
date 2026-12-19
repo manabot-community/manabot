@@ -1581,13 +1581,7 @@ impl Game {
     pub(super) fn priority_actions(&self, player: PlayerId, skip_forced_pass: bool) -> Vec<Action> {
         let mode = self.mana_float_mode(player);
         let board = self.layer_board();
-        let lock =
-            self.activation_lock(player, Some(&board))
-                .max(if self.split_second_on_stack() {
-                    ActivationLock::Nonmana
-                } else {
-                    ActivationLock::None
-                });
+        let lock = self.priority_activation_lock(player, Some(&board));
         let locked = lock != ActivationLock::None;
         let rules = &board.play_rules[player.0];
         let mut spell_spends = false;
@@ -1704,7 +1698,7 @@ impl Game {
                             player,
                             (object, card),
                             zone,
-                            lock,
+                            lock.max(self.source_activation_lock_on(&board, object)),
                             scavenge_grants,
                             &mut card_activations,
                         );
@@ -1724,7 +1718,7 @@ impl Game {
                     player,
                     pair,
                     ZoneType::Exile,
-                    lock,
+                    lock.max(self.source_activation_lock_on(&board, pair.0)),
                     0,
                     &mut card_activations,
                 );
@@ -1948,9 +1942,11 @@ impl Game {
                 continue;
             }
             let raw = board.view(permanent_id);
-            if raw.activated_abilities.is_empty()
-                || self.activations_prohibited_on(board, permanent_id)
-            {
+            if raw.activated_abilities.is_empty() {
+                continue;
+            }
+            let lock = lock.max(self.source_activation_lock_on(board, permanent.object));
+            if lock == ActivationLock::All {
                 continue;
             }
             let view = self.finalized_view(board, permanent.controller, permanent_id, raw);
@@ -1959,11 +1955,7 @@ impl Game {
                     continue;
                 }
                 let source = ActivationSource::Permanent(permanent_id);
-                if ability.zone != ActivationZone::Battlefield
-                    || ((lock != ActivationLock::None
-                        || self.nonmana_source_prohibited(permanent.object))
-                        && !ability.is_mana_ability())
-                {
+                if ability.zone != ActivationZone::Battlefield || lock.prohibits(ability) {
                     continue;
                 }
                 // Target availability prices every candidate host, so it runs
@@ -1982,7 +1974,7 @@ impl Game {
                     .check_loyalty_timing(player, permanent_id, ability)
                     .is_err()
                     || self
-                        .check_unlocked_activation_terms(player, permanent.object, ability)
+                        .check_activation_terms(player, permanent.object, ability)
                         .is_err()
                     || !self.can_pay_ability_counters(player, permanent_id, ability)
                     || self.activation_used(permanent, ability, *limits)
@@ -2066,10 +2058,9 @@ impl Game {
         let source = ActivationSource::Card(card);
         for (ability_index, ability) in self.card_abilities(object, scavenge_grants).enumerate() {
             if ability.zone.zone() != zone
-                || ((lock != ActivationLock::None || self.nonmana_source_prohibited(object))
-                    && !ability.is_mana_ability())
+                || lock.prohibits(&ability)
                 || self
-                    .check_unlocked_activation_terms(player, object, &ability)
+                    .check_activation_terms(player, object, &ability)
                     .is_err()
                 || !self.activation_costs_payable(player, object, &ability)
             {
@@ -3243,6 +3234,90 @@ mod identity_tests {
             ),
             "{actions:?}"
         );
+    }
+
+    #[test]
+    fn phyrexian_revoker_checks_hand_abilities_at_offer_and_execution() {
+        use crate::state::{
+            card::{ActivatedAbilityDefinition, Restriction, StaticAbility},
+            mana::Mana,
+            payment::How,
+            permanent::ValueChoice,
+        };
+        for (source, mana, nonmana) in [
+            ("Phyrexian Revoker", false, false),
+            ("Sorcerous Spyglass", true, false),
+            ("Clarion Conqueror", true, true),
+        ] {
+            let deck = BTreeMap::from([("Sol Ring".into(), 32), (source.into(), 8)]);
+            let (mut game, player, hand) =
+                priority_hand(deck, "Sol Ring", PhaseKind::PrecombatMain);
+            let lock = game
+                .scenario_force_battlefield(player, source, true)
+                .unwrap();
+            if source != "Clarion Conqueror" {
+                game.state.permanents[lock].as_mut().unwrap().chosen =
+                    Some(ValueChoice::CardName("Sol Ring".into()).into());
+            }
+            game.state[hand].activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    zone: ActivationZone::Hand,
+                    costs: vec![PaymentCost::source(How::Exiled)],
+                    effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    zone: ActivationZone::Hand,
+                    costs: vec![PaymentCost::source(How::Discarded)],
+                    cycling: true,
+                    effects: vec![Effect::draw_cards(1.into())].into(),
+                    ..Default::default()
+                },
+            ];
+            let check = |game: &Game, index, allowed: bool| {
+                let action = Action::ActivateCardAbility {
+                    player,
+                    object: hand,
+                    ability_index: index,
+                };
+                assert_eq!(
+                    game.priority_actions(player, true).contains(&action),
+                    allowed,
+                    "{source} {index}"
+                );
+                let card = game.state.card_of(hand).unwrap();
+                assert_eq!(
+                    game.card_ability_in_zone(player, card, index).is_some(),
+                    allowed
+                );
+                let mut branch = game.clone();
+                let result = branch.activate_card_ability_action(player, hand, index);
+                assert_eq!(result.is_ok(), allowed, "{source} {index} {result:?}");
+                assert_eq!(
+                    branch.state.zones.zone_of(branch.state.object_of(card)),
+                    Some(if !allowed {
+                        ZoneType::Hand
+                    } else if index == 0 {
+                        ZoneType::Exile
+                    } else {
+                        ZoneType::Graveyard
+                    })
+                );
+            };
+            check(&game, 0, mana);
+            check(&game, 1, nonmana);
+            let object = game.permanent_object(lock).unwrap();
+            if source == "Clarion Conqueror" {
+                let StaticAbility::Restriction(rule) = &mut game.state[object].statics[0] else {
+                    unreachable!()
+                };
+                rule.kind = Restriction::CantActivateNonmanaAbilities;
+                check(&game, 1, true);
+            }
+            game.move_object(object, ZoneType::Graveyard);
+            check(&game, 0, true);
+            check(&game, 1, true);
+        }
     }
 
     fn priority_hand(

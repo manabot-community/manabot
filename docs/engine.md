@@ -1953,6 +1953,9 @@ Use `SourceRelation` to compare a candidate with the asking ability's source.
 
 // Phoenix Fleet Airship: "permanents named Phoenix Fleet Airship"
 {"source_relation": "Namesake"}
+
+// Emrakul / Worldspine Wurm: this exact arriving card off the battlefield
+{"source_relation": "This"}
 ```
 
 Every engine matching verb takes an `Asker` that identifies the source context.
@@ -1965,7 +1968,10 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
 
 - `Source` names the exact source appearance. `Entering` also supplies its
   prospective entry choice. `Frame` reads the exact source of a resolving
-  ability and keeps that identity across offers and submission.
+  ability and keeps that identity across offers and submission. Off-battlefield
+  predicate matching supplies the candidate's `ObjectId`, so
+  `{"source_relation": "This"}` matches only that exact card appearance (for
+  example, an `InGraveyard` self-arrival trigger).
 - The source's effective name comes from the current layer context or its last
   known information. A live or prospective source can supply an entry choice.
   A source with no choice fails the chosen-value check. An unnamed source fails
@@ -2201,7 +2207,11 @@ library determines the count.
 For multiple players, `ShuffleIntoLibrary` evaluates the object selector from
 each selected player's perspective, moves the cards in one batch, then shuffles
 each selected library in APNAP order. A selected player still shuffles when no
-cards were moved into their library. The next instruction can use
+cards were moved into their library (CR 701.24c–d). `PlayerSelector::SourceOwner`
+reads the live source, its battlefield last known information, or its retired
+object provenance (CR 108.3), so an arrival trigger still resolves its owner
+and shuffles their library even if the card was exiled from the graveyard in
+response or copied on the stack by another player. The next instruction can use
 `ObjectSelector::Matching` with `owned_by` to count each player's share of
 `Moved`, as Winds of Change does.
 [Winds of Change definition](../managym/cards/data/leg.json)
@@ -2321,6 +2331,27 @@ Use `Paid` for an exile cost and `Moved` or `Remembered` for an earlier
 instruction (CR 400.7j). Reading a property of `This`, such as power, can
 still use last known information after departure (CR 608.2h).
 
+A card that triggers on its own arrival from anywhere checks its new
+graveyard appearance (CR 603.6c, 113.6k). Both cards below use this condition:
+
+```jsonc
+{
+  "when": "InGraveyard",
+  "condition": {"when": "PutIntoGraveyard", "predicate": {"source_relation": "This"}}
+}
+```
+
+Exile replacing the move prevents the trigger. Exile in response leaves the
+trigger on the stack. Both programs use `ShuffleIntoLibrary` with
+`"player": "SourceOwner"`. The `what` selector determines what moves:
+
+- [Worldspine Wurm](../managym/cards/data/rtr.json) uses `"This"`. Other
+  copies stay put. If the arriving Wurm has left, its owner still shuffles
+  (CR 701.24c).
+- [Emrakul](../managym/cards/data/roe.json) uses
+  `{"select": "ZoneOf", "player": "SourceOwner", "zone": "Graveyard"}`.
+  Its owner shuffles in everything still in their graveyard at resolution.
+
 ### Targets
 
 Every targeting clause declares its [`TargetSpec`](../managym/state/src/ability.rs)
@@ -2357,7 +2388,18 @@ from targeting (CR 702.16b) at announcement, on retargeting, and when
 rechecking targets on resolution (CR 608.2b). Ward triggers when an opponent's
 spell or ability targets the permanent (CR 702.21). An Aura entering without being cast can attach
 to a hexproof or shrouded permanent. Protection still restricts what can
-enchant it (CR 303.4, 702.16c).
+enchant it (CR 303.4, 702.16c), using the entering Aura’s permanent characteristics.
+
+`{"Protection": "ColoredSpells"}` prevents targeting and damage from spells
+with one or more colors, including copies and abilities whose source is such
+a spell (CR 702.16a–b, 105.2, 112.1). Use the live spell or that exact
+object’s last known spell characteristics. Colored permanents can still
+block, deal damage and target through their abilities. A colored Aura spell
+cannot target Emrakul, but the same Aura entering directly can enchant it.
+
+Observations expose `"colored spells"` in `protection_from`, ability
+descriptions render `"Protection from colored spells"`, and Academy permanent
+badges show `"protection from colored spells"`.
 
 An Aura can also enchant a graveyard card (CR 702.5a). Its attachment names
 the exact graveyard appearance. When that card leaves, an Aura still
@@ -2571,7 +2613,10 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 ### Static and entry scopes
 
 A static ability's `StaticScope::Matching` selects battlefield permanents
-by `CardPredicate` and `Whose`. The `another` flag excludes the source.
+by `CardPredicate` and `Whose` (CR 109.2); activation restrictions can opt
+into matching sources in every zone with `StaticRestriction.any_zone: true`
+([Continuous restrictions](#continuous-restrictions-replacements-and-player-statics)).
+The `another` flag excludes the source.
 For “other Elves you control”, write
 `{"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Elf"}, "another": true}}`.
 To include creatures you own even when an opponent controls them, write
@@ -2970,7 +3015,7 @@ the player affected by the damage-doubling or skip record.
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
-| Permanent restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
+| Permanent or source restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ..., "any_zone": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
 | Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (`StaticAbility::BlockRestriction`) | `Modification::BlockRestriction(restriction)` |
 | Creature rule (defender, damage stat, crew/saddle/station) | `{"static": "CreatureRule", "scope": ..., "rule": ..., "condition": ...}` (`StaticAbility::CreatureRule`) | `Modification::CreatureRule(rule)` on a player |
 | Replacement or prevention | Damage, graveyard, tokens, skips, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, departure exile (`ExileInstead`), tokens, skips, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
@@ -2986,6 +3031,23 @@ For “as long as,” negate the condition. Gutter Skulker's exception is
 `"unless": {"Not": "SourceAttackingAlone"}`. A spell's own `CastOnlyIf`
 takes a positive condition. Proft counts seven graveyard cards, excluding
 itself with `Except::This` when cast from the graveyard. [Gutter Skulker](../managym/cards/data/vow.json) · [Tiger-Dillo](../managym/cards/data/tla.json) · [Proft](../managym/cards/data/fra.json)
+
+Activation restrictions match battlefield permanents by default (CR 109.2).
+For sources in every zone, set `any_zone` to `true` on a `Matching` scope
+with `Whose::ANY` and `another: false` (CR 113.6). The restriction kind
+determines whether mana abilities are exempt (CR 605.1a).
+
+| Card | Kind | `any_zone` | Affected sources |
+| --- | --- | --- | --- |
+| [Phyrexian Revoker](../managym/cards/data/mbs.json) | `CantActivateAbilities` | true | Sources with the chosen name |
+| [Sorcerous Spyglass](../managym/cards/data/xln.json) | `CantActivateNonmanaAbilities` | true | Sources with the chosen name |
+| [Clarion Conqueror](../managym/cards/data/tdm.json) | `CantActivateAbilities` | false | Artifacts, creatures and planeswalkers on the battlefield |
+
+`ChosenName` checks the current layered name on the battlefield and the
+object's current name elsewhere. A copy can match. A face-down permanent
+or an unset choice never matches. The restriction applies to activation
+offers, execution and mana payments. Casting, triggered abilities and
+non-activation costs such as convoke remain legal (CR 602.5).
 
 Evaluate `PlayerHas.condition` from the source controller's perspective.
 The `who` field selects the affected players. Yuriko uses `DuringCombat` with `AnyPlayer`.
@@ -3017,8 +3079,8 @@ permanent (CR 702.16b, 702.16e, 702.16j–k):
 ```
 
 Any `SourceQuality` tested against targeting sources (`Everything`, `Opponents`,
-`Color`, `CardType`, or `Subtype`) blocks matching targeting, enchanting, and
-damage to the protected player.
+`Color`, `CardType`, `Subtype`, or `ColoredSpells`) blocks matching targeting,
+enchanting, and damage to the protected player.
 
 Functioning static player protection from a battlefield permanent or
 command-zone emblem (`StaticAbility::PlayerHas` with
@@ -3447,6 +3509,21 @@ plays. Cycling and suspend still require a card in hand.
 
   [Blazing Rootwalla](../managym/cards/data/mh2.json) ·
   [Basking Rootwalla and Fiery Temper](../managym/cards/data/tor.json)
+- **Miracle** (CR 702.94). [Metamorphosis Fanatic](../managym/cards/data/dsc.json)
+  prints `"statics": [{"Miracle": "{1}{B}"}]`.
+  [Lorehold, the Historian](../managym/cards/data/sos.json) grants miracle
+  with `CardsInHandHaveMiracle`, a hand-card predicate and a cost.
+
+  On each player's first actual draw each turn, ask privately about each
+  printed miracle in order, then each matching grant, before the next draw.
+  Replaced draws and other moves into hand don't count. Each accepted reveal
+  queues a separate trigger, even if the card is already revealed (CR 701.20c).
+  Only that hand appearance stays revealed, until it leaves hand or the last
+  linked trigger resolves or otherwise leaves the stack.
+
+  Only the resolving trigger offers `PlayCost::Miracle` through `Effect::MayCast`.
+  It ignores normal timing and preserves mana value, targeting, restrictions
+  and cost adjustments. Alternative costs can't be combined (CR 118.9a).
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Catalog validation limits `CastWindow.cost` to the costs available during

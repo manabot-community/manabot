@@ -459,9 +459,7 @@ fn flashback_nodes(input: &PolicyInput) -> impl Iterator<Item = &Node> {
         .filter(move |node| node.programs.contains(&exile))
 }
 
-/// CR 702.94a: the ask is about the miracle cost, and accepting is not a payment.
-#[test]
-fn miracle_reveals_only_the_drawn_copy_until_it_leaves_hand() {
+fn miracle_bolt(printed: bool) -> (Game, ObjectId) {
     let player = PlayerId(0);
     let mut names = vec!["Lorehold, the Historian"];
     names.extend(["Lightning Bolt"; 20]);
@@ -483,10 +481,67 @@ fn miracle_reveals_only_the_drawn_copy_until_it_leaves_hand() {
     game.state
         .zones
         .reposition(ZoneType::Library, player, bolt, usize::MAX);
+    if printed {
+        game.state[bolt]
+            .statics
+            .push(StaticAbility::Miracle(ManaCost::parse("{1}{B}")));
+    }
     game.state.turn.history[player.0].cards_drawn = 0;
     game.draw_cards(player, 1);
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
 
+    (game, second)
+}
+
+#[test]
+fn miracle_printed_then_granted_names_each_price_and_pins_only_the_reveal() {
+    let (game, second) = miracle_bolt(true);
+    let definition = game.state[second].definition_id.catalog_id().unwrap().0;
+    let check_prompt = |game: &Game, cost: &str, public: bool| {
+        let price = program(&ManaCost::parse(cost)).unwrap();
+        for frames in [false, true] {
+            let input = admitted_input(game, frames);
+            let ask = ask_text(&input);
+            assert!(ask.contains(&AskTerm::Miracle.word()));
+            assert!(ask.windows(price.len()).any(|part| part == price));
+            let waiting = project_for_player(game, PlayerId(1), 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(offers(&waiting).count(), 0);
+            assert_eq!(
+                zone_definitions(&waiting, ZoneType::Hand).contains(&definition),
+                public
+            );
+        }
+    };
+
+    check_prompt(&game, "{1}{B}", false);
+    for reveal in [false, true] {
+        let mut game = game.clone();
+        step_offer(&mut game, |action| {
+            matches!(
+                (reveal, action),
+                (true, Action::PayCost { .. }) | (false, Action::Decline { .. })
+            )
+        });
+        check_prompt(&game, "{2}", reveal);
+        let pinned = game.pending_public_objects();
+        assert!(!pinned.contains(&second));
+        assert_eq!(
+            pinned
+                .iter()
+                .filter(|&&id| game.state.zones.zone_of(id) == Some(ZoneType::Hand))
+                .count(),
+            usize::from(reveal)
+        );
+    }
+}
+
+/// CR 702.94a: the ask is about the miracle cost, and accepting is not a payment.
+#[test]
+fn miracle_reveals_only_the_drawn_copy_until_it_leaves_hand() {
+    let (mut game, second) = miracle_bolt(false);
     let input = project(&game).unwrap().admit().unwrap();
     let ask = ask_text(&input);
     assert!(ask.contains(&AskTerm::Miracle.word()));
@@ -11001,6 +11056,81 @@ fn raffine_connive_replays_between_discard_choices() {
                 env.state_digest().unwrap(),
                 restored.state_digest().unwrap()
             );
+        }
+    }
+}
+
+#[test]
+fn phyrexian_revoker_publishes_the_nonland_choice_in_both_layouts() {
+    use crate::{cards::names::NameOption, flow::decision::Decision, state::card::NameFilter};
+    let me = PlayerId(0);
+    let name = "Phyrexian Revoker";
+    let pack = default_content_pack();
+    let id = pack.definition_id(name).unwrap();
+    let printed = definition_tokens_unchecked(pack.definition(id).unwrap(), pack).unwrap();
+    assert!(printed.contains(&field("any_zone")));
+    assert!(printed.contains(&variant("Restriction::CantActivateAbilities")));
+
+    let mut game = priority_fixture(&[name]);
+    let card = hand_card(&mut game, me, name);
+    *game.state.mana_pool_mut(me) = Mana::parse("2").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell {object,..} if *object == card),
+    );
+    for _ in 0..2 {
+        step_offer(&mut game, pass_priority);
+    }
+
+    let chosen = loop {
+        let Decision::NameCard { names, scope, .. } =
+            &game.state.suspended_decision.as_ref().unwrap().decision
+        else {
+            panic!("expected entry choice")
+        };
+        assert_eq!(scope.filter, NameFilter::Nonland);
+        if *scope == names.scope(NameFilter::Nonland) {
+            let mut pending = vec![*scope];
+            while let Some(group) = pending.pop() {
+                for index in 0..group.option_count() {
+                    match names.option(group, index).unwrap() {
+                        NameOption::Group(child) => pending.push(child),
+                        NameOption::Name(row) => assert!(!matches!(
+                            names.get(row).unwrap().name.as_str(),
+                            "Island" | "Plains" | "Forest" | "Ballistic Boulder"
+                        )),
+                    }
+                }
+            }
+        }
+        for frames in [false, true] {
+            let input = admitted_input(&game, frames);
+            assert_eq!(offers(&input).count(), scope.option_count());
+        }
+        let choice = match names.option(*scope, 0).unwrap() {
+            NameOption::Group(_) => None,
+            NameOption::Name(row) => Some(replacements::name_word(
+                &names.get(row).unwrap().name,
+                names,
+            )),
+        };
+        game.step(0).unwrap();
+        if let Some(word) = choice {
+            break word;
+        }
+    };
+    for viewer in [me, PlayerId(1)] {
+        for frames in [false, true] {
+            let input = project_for_player(&game, viewer, 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert!(input.nodes.iter().any(|node| node.definition == Some(id.0)
+                && node
+                    .programs
+                    .iter()
+                    .any(|program| program.contains(&chosen))));
         }
     }
 }

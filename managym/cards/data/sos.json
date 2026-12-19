@@ -5488,7 +5488,8 @@
       {
         "static": "Restriction",
         "scope": {"Matching": {"predicate": {"source_relation": "ChosenName"}}},
-        "kind": "CantActivateNonmanaAbilities"
+        "kind": "CantActivateNonmanaAbilities",
+        "any_zone": true
       },
       {
         "static": "Continuous",
