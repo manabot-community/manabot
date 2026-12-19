@@ -1380,6 +1380,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   damage, graveyard and connive replacements.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
+  `AttacksUnblocked { subject, per, attacked, attacked_kind }`
+  ([unblocked attack triggers](#unblocked-attack-triggers)),
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
   `DealsCombatDamage { subject, to, per }` and
   `DealsDamage { kind, source, to, per, min_amount }`, where `per` says whether
@@ -4361,6 +4363,74 @@ Observation and Academy expose `PermanentData.blocked` and the live attacker
 in `PermanentData.blocking`. The graph shows the same links. When an attacker
 leaves, the graph and decision memory retain its blocker's blocking status.
 `BlockersDeclared` records only the declaration.
+
+### Unblocked attack triggers
+
+"Attacks and isn't blocked" abilities (CR 508.3f, 509.3g) use
+`TriggerCondition::AttacksUnblocked` rather than `Attacks`. For example,
+[Coveted Jewel](../managym/cards/data/c18.json) watches for one or more
+opponent-controlled creatures attacking its controller directly and remaining
+unblocked:
+
+```json
+{
+  "Triggered": {
+    "condition": {
+      "when": "AttacksUnblocked",
+      "subject": {
+        "Matching": {
+          "whose": {"controlled_by": "Opponent"},
+          "predicate": {"card_type": "Creature"}
+        }
+      },
+      "per": "Batch",
+      "attacked": "You",
+      "attacked_kind": "Player"
+    },
+    "program": [
+      {"effect": "DrawCards", "who": "TriggeringPlayer", "count": 3},
+      {"effect": "GainControl", "player": "TriggeringPlayer", "what": "This", "duration": "Indefinite"},
+      {"effect": "Untap", "what": "This"}
+    ]
+  }
+}
+```
+
+When an opponent attacks you with one or more creatures and you declare no
+blockers (or leave at least one direct attacker unblocked), Coveted Jewel
+triggers once at the end of the declare-blockers turn-based action, before
+priority in `COMBAT_DECLARE_BLOCKERS`. On resolution, before `COMBAT_DAMAGE`,
+the attacking opponent draws three cards, gains indefinite control of Coveted
+Jewel, and untaps it — so they receive priority in `COMBAT_DECLARE_BLOCKERS`
+able to tap it for mana before combat damage is dealt. Attacking only a
+planeswalker, or having every direct attacker blocked, does not trigger it.
+
+| Combat case | Triggers `AttacksUnblocked`? |
+| --- | --- |
+| Declared attacker with no blockers declared (including zero-blocker combats) | Yes |
+| Creature put onto the battlefield attacking before blockers are declared (CR 509.3g) | Yes, if unblocked |
+| Creature put onto the battlefield attacking during `COMBAT_DECLARE_BLOCKERS` priority (e.g., ninjutsu, CR 506.3d) | No (arrives after the turn-based action) |
+| Blocked attacker whose blocker leaves combat before damage (CR 509.1h) | No (remains blocked) |
+| Post-declaration block effects (`make_creature_block`, `create_token_blocking`, `make_attacker_blocked`) | No (never re-fires `AttacksUnblocked`) |
+
+- **Fields and defaults:** `per` defaults to `"Object"` (omitted in JSON),
+  firing once per matching unblocked attacker and binding that creature to
+  `ObjectSelector::Triggering` — so "whenever this creature attacks and isn't
+  blocked" is `{"when": "AttacksUnblocked", "subject": "This"}`. Setting
+  `"per": "Batch"` fires once when at least one matching unblocked attacker
+  exists, binding the count to `EffectValue::TriggeringAmount` and the batch
+  to `ObjectSelector::Remembered`.
+- **Defender filter:** `attacked` (default `"AnyPlayer"`, omitted) and
+  `attacked_kind` (default `"Any"`, omitted) share the same defender check as
+  `Attacks`. An attacker whose attacked planeswalker left combat before
+  blockers (CR 506.4c) has no defender and matches only when both `attacked`
+  and `attacked_kind` are unrestricted.
+- **Event attribution:** `PlayerSelector::TriggeringPlayer` binds the attacking
+  player directly on the event, so it still resolves if every unblocked
+  attacker leaves the battlefield before the trigger resolves.
+- **Zero-cost fast path:** The internal unblocked-attackers event is
+  trigger-only and skipped whenever no permanent or delayed trigger watches it,
+  leaving public event logs and ordinary-game state digests unchanged.
 
 ### Creature rules
 
