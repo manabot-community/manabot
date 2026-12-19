@@ -528,3 +528,65 @@ fn utopia_sprawl_on_a_nonbasic_forest_funds_an_auto_payment() {
         "Breeding Pool + Sprawl = two mana"
     );
 }
+
+/// Utopia Sprawl's bonus mana goes to whoever taps the enchanted Forest, even
+/// an opponent's Forest.
+#[test]
+fn utopia_sprawl_on_an_opponents_forest_adds_mana_for_that_player() {
+    use crate::support::play::{cast, choose_entry_value, resolve_top, tap_for_mana};
+    use managym::state::{mana::Mana, player::ManaFloats};
+    let mut s = five_color_unfunded_setup(&["Utopia Sprawl"]);
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    s.set_player_mana_pool(0, "G");
+    cast(&mut s, "Utopia Sprawl");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Blue");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().mana_floats[1] = ManaFloats::All;
+    s.pass_priority();
+    tap_for_mana(&mut s, forest);
+    assert_eq!(s.game().state.players[1].mana_pool, Mana::parse("GU"));
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(""));
+}
+
+/// CR 704.5m: an Aura attached to an illegal object goes to its owner's
+/// graveyard. Harbinger of the Seas turns the enchanted nonbasic Forest into
+/// an Island, so Utopia Sprawl falls off.
+#[test]
+fn utopia_sprawl_is_put_into_the_graveyard_when_its_land_stops_being_a_forest() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{cast, choose_entry_value, resolve_top},
+    };
+    use managym::state::player::{ManaFloats, ManaPayment};
+    let mut s =
+        five_color_unfunded_setup(&["Utopia Sprawl", "Breeding Pool", "Harbinger of the Seas"]);
+    let pool = s.force_permanent_on_battlefield(0, "Breeding Pool");
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "G");
+    cast(&mut s, "Utopia Sprawl");
+    assert!(s.choose_target(Target::Permanent(pool)));
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Blue");
+    settle(&mut s);
+    let sprawl = s.battlefield_permanents_named(0, "Utopia Sprawl")[0];
+    let sprawl_card = card_of(&s, sprawl);
+    s.force_permanent_on_battlefield(0, "Harbinger of the Seas");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    s.pass_priority();
+    assert_eq!(
+        s.game()
+            .characteristics(pool)
+            .subtypes
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>(),
+        ["Island"]
+    );
+    assert_eq!(zone_of(&s, sprawl_card), Some(ZoneType::Graveyard));
+}

@@ -154,3 +154,20 @@ fn high_tide_ignores_a_non_island_land_that_taps_for_blue() {
     tap_for_mana(&mut s, otawara);
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("U"));
 }
+
+/// High Tide watches every player's Islands: the opponent's Island tap adds
+/// `{U}` to the opponent's pool, and nothing reaches High Tide's controller.
+#[test]
+fn high_tide_adds_blue_when_an_opponent_taps_an_island() {
+    use crate::support::play::tap_for_mana;
+    use managym::state::{mana::Mana, player::ManaFloats};
+    let mut s = five_color_unfunded_setup(&["High Tide"]);
+    let tide = force_new_card_in_hand(&mut s, 0, "High Tide");
+    resolve_high_tide(&mut s, tide);
+    let island = s.force_permanent_on_battlefield(1, "Island");
+    s.game_mut().mana_floats[1] = ManaFloats::All;
+    s.pass_priority();
+    tap_for_mana(&mut s, island);
+    assert_eq!(s.game().state.players[1].mana_pool, Mana::parse("UU"));
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(""));
+}

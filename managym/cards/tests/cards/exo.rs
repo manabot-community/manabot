@@ -310,3 +310,51 @@ fn survival_of_the_fittest_may_decline_a_creature_that_is_present() {
     );
     assert_eq!(in_hand, 0, "nothing was fetched");
 }
+
+/// Survival of the Fittest needs {G}; the fetched creature is revealed to the
+/// opponent while unfound library cards stay hidden, and the fetched creature
+/// can pay for the next activation.
+#[test]
+fn survival_of_the_fittest_needs_green_reveals_its_find_and_chains() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, put_onto_battlefield},
+        inspect::zone_of,
+        play::{activate, offers_ability, search_select, select_cost_cards, settle},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    let mut s = five_color_unfunded_setup(&["Survival of the Fittest", "Gray Ogre"]);
+    let survival = put_onto_battlefield(&mut s, 0, "Survival of the Fittest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "UUU");
+    assert!(!offers_ability(&mut s, survival, 0), "{{G}} is required");
+    s.set_player_mana_pool(0, "G");
+    let cursor = s.game().state.events.len();
+    activate(&mut s, survival, 0);
+    select_cost_cards(&mut s);
+    search_select(&mut s, |_| true);
+    settle(&mut s);
+    assert!(s.game().state.events.iter().skip(cursor).any(|e| matches!(
+        e,
+        managym::flow::event::GameEvent::CardRevealed {
+            owner: PlayerId(0),
+            ..
+        }
+    )));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 1);
+    let view = Observation::for_player(s.game(), PlayerId(1));
+    assert!(view.opponent.known_library.is_empty());
+    assert!(view
+        .opponent_cards
+        .iter()
+        .all(|c| c.zone != ZoneType::Library));
+    s.set_player_mana_pool(0, "G");
+    assert!(
+        offers_ability(&mut s, survival, 0),
+        "the find pays for the next"
+    );
+}
