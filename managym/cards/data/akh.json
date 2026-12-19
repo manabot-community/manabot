@@ -165,6 +165,50 @@
     "text_box": "Other Cats you control get +1/+1 and have lifelink.\nWhen this creature enters, create two 1/1 white Cat creature tokens with lifelink."
   },
   {
+    "key": "akh.soul_scar_mage",
+    "scryfall_id": "a8003786-6e2a-4e2d-a915-f23293c7273a",
+    "name": "Soul-Scar Mage",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "recipient": {
+          "Matching": {
+            "whose": {"controlled_by": "Opponent"},
+            "permanents": {"card_type": "Creature"}
+          }
+        },
+        "kind": "Noncombat",
+        "transform": {"ReplaceWithCounters": "minus_one_minus_one"}
+      }
+    ],
+    "text_box": "Prowess\nIf a source you control would deal noncombat damage to a creature an opponent controls, put that many -1/-1 counters on that creature instead."
+  },
+  {
     "key": "akh.vizier_of_the_menagerie",
     "scryfall_id": "ca204351-7a7e-4e4b-8c2b-f90fa0f9d724",
     "name": "Vizier of the Menagerie",

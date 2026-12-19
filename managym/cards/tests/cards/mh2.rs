@@ -3466,3 +3466,268 @@ fn archon_of_cruelty_does_nothing_when_its_target_becomes_illegal() {
     assert_eq!(s.zone_size(1, ZoneType::Hand), hands.1);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hands.0);
 }
+
+mod urzas_saga {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, until_end_of_turn, Scenario},
+        inspect::{
+            can_cast, can_play_land, card_of, counters_of, has_action, library, library_card,
+            offered_cards, offered_cards_with_aliases, permanent_named, permanent_of, tapped,
+            zone_of,
+        },
+        play::{
+            activate, fork_selecting, next_precombat_main_of, pass_until, play_land, settle,
+            tap_for_mana,
+        },
+    };
+    use managym::{
+        agent::{
+            action::{Action, ActionSpaceKind},
+            observation::Observation,
+        },
+        flow::{event::GameEvent, turn::StepKind},
+        state::{
+            effect::Modification,
+            game_object::{PermanentId, PlayerId},
+            mana::{Mana, ManaCost},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    const SAGA: &str = "Urza's Saga";
+    const MOON: &str = "Magus of the Moon";
+
+    fn chapter_two(s: &mut Scenario) -> PermanentId {
+        let saga = play_land(s, SAGA);
+        assert_eq!(counters_of(s, saga, CounterKind::Lore), 1);
+        assert!(s
+            .game()
+            .characteristics(saga)
+            .activated_abilities
+            .is_empty());
+        settle(s);
+        assert_eq!(s.game().characteristics(saga).activated_abilities.len(), 1);
+        next_precombat_main_of(s, 0);
+        assert_eq!(counters_of(s, saga, CounterKind::Lore), 2);
+        saga
+    }
+
+    fn final_chapter(s: &mut Scenario, saga: PermanentId) {
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert_eq!(counters_of(s, saga, CounterKind::Lore), 3);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+    }
+
+    #[test]
+    fn cr_715_3a_blood_moon_on_entry_pauses_chapters_without_replaying_one() {
+        let mut s = five_color_setup(&[SAGA, MOON]);
+        let moon = s.force_permanent_on_battlefield(0, MOON);
+        s.set_player_mana_pool(0, "");
+        let saga = play_land(&mut s, SAGA);
+        let view = s.game().characteristics(saga);
+        assert!(view.has_subtype("Saga") && view.has_subtype("Mountain"));
+        assert!(!view.has_subtype("Urza's"));
+        assert!(view.triggered_abilities.is_empty());
+        assert_eq!(view.activated_abilities.len(), 1);
+        assert!(s.game().state.stack_objects.is_empty());
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, saga);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &Mana::parse("R")
+        );
+        next_precombat_main_of(&mut s, 0);
+        assert_eq!(counters_of(&s, saga, CounterKind::Lore), 1);
+        let source = card_of(&s, moon);
+        s.game_mut().move_object(source, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s
+            .game()
+            .characteristics(saga)
+            .activated_abilities
+            .is_empty());
+        next_precombat_main_of(&mut s, 0);
+        assert_eq!(counters_of(&s, saga, CounterKind::Lore), 2);
+        assert_eq!(s.game().characteristics(saga).activated_abilities.len(), 1);
+        let object = card_of(&s, saga);
+        final_chapter(&mut s, saga);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn cr_305_7_blood_moon_preserves_granted_abilities() {
+        for chapter in [1, 2] {
+            let mut s = five_color_setup(&[SAGA, MOON]);
+            let saga = play_land(&mut s, SAGA);
+            settle(&mut s);
+            if chapter == 2 {
+                next_precombat_main_of(&mut s, 0);
+            }
+            let grants = s.game().characteristics(saga).activated_abilities.clone();
+            s.force_permanent_on_battlefield(0, MOON);
+            next_precombat_main_of(&mut s, 0);
+            assert_eq!(counters_of(&s, saga, CounterKind::Lore), chapter);
+            let view = s.game().characteristics(saga);
+            assert!(view.triggered_abilities.is_empty());
+            assert_eq!(view.activated_abilities.len(), grants.len() + 1);
+            for grant in grants.iter() {
+                assert!(view
+                    .activated_abilities
+                    .iter()
+                    .any(|a| a.acquired == grant.acquired && a.effects == grant.effects));
+            }
+        }
+    }
+
+    #[test]
+    fn cr_715_4_losing_chapters_at_three_delays_sacrifice_until_they_return() {
+        let mut s = five_color_setup(&[SAGA]);
+        let saga = chapter_two(&mut s);
+        let object = card_of(&s, saga);
+        final_chapter(&mut s, saga);
+        until_end_of_turn(&mut s, saga, Modification::LoseAllAbilities);
+        settle(&mut s);
+        assert_eq!(permanent_of(&s, object), Some(saga));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn urzas_land_type_alone_does_not_complete_tron() {
+        let mut s = five_color_setup(&[SAGA]);
+        let saga = play_land(&mut s, SAGA);
+        let view = s.game().characteristics(saga);
+        assert!(view.has_subtype("Urza's"));
+        for subtype in ["Mine", "Power-Plant", "Tower"] {
+            assert!(!view.has_subtype(subtype));
+        }
+    }
+
+    #[test]
+    fn cr_400_7_land_grants_belong_to_one_incarnation() {
+        let mut s = five_color_setup(&[SAGA]);
+        let mut hand = s.clone();
+        let card = move_to_hand(&mut hand, SAGA);
+        assert!(can_play_land(&hand, card));
+        assert!(!can_cast(&hand, card));
+        let saga = chapter_two(&mut s);
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, saga);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &Mana::parse("C")
+        );
+        let object = card_of(&s, saga);
+        let exiled = s.game_mut().move_object(object, ZoneType::Exile);
+        let returned = s.game_mut().move_object(exiled, ZoneType::Battlefield);
+        let fresh = permanent_of(&s, returned).unwrap();
+        assert!(s
+            .game()
+            .characteristics(fresh)
+            .activated_abilities
+            .is_empty());
+        assert_eq!(counters_of(&s, fresh, CounterKind::Lore), 1);
+    }
+
+    #[test]
+    fn chapter_three_searches_privately_by_printed_cost_and_always_shuffles() {
+        const ZERO: &str = "Mishra's Bauble";
+        const ONE: &str = "Soul-Guide Lantern";
+        let cards = [
+            SAGA,
+            ZERO,
+            ONE,
+            "Engineered Explosives",
+            "Atomic Microsizer",
+            "Treasure Vault",
+            "Chromatic Star",
+            "Bear Cub",
+        ];
+        let mut s = five_color_setup(&cards);
+        let saga = chapter_two(&mut s);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, saga, 1);
+        settle(&mut s);
+        let token = permanent_named(&s, "Construct Token");
+        assert_eq!(s.game().characteristics(token).pt(), (1, 1));
+        let object = card_of(&s, saga);
+        final_chapter(&mut s, saga);
+        // The catalog lacks both a {C} artifact and a nonartifact costing {1}.
+        let before = library(&s, 0);
+        for &id in &before {
+            let cost = match s.game().state[id].name.as_str() {
+                "Chromatic Star" => "{C}",
+                "Bear Cub" => "{1}",
+                _ => continue,
+            };
+            s.game_mut().state[id].mana_cost = Some(ManaCost::parse(cost));
+        }
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert!(has_action(&s, |a| matches!(a, Action::Decline { .. })));
+        let mut offers = offered_cards_with_aliases(&s);
+        let mut expected: Vec<_> = before
+            .iter()
+            .copied()
+            .filter(|&id| matches!(s.game().state[id].name.as_str(), ZERO | ONE))
+            .collect();
+        offers.sort();
+        expected.sort();
+        assert_eq!(offers, expected);
+        let waiting = Observation::for_player(s.game(), PlayerId(1));
+        assert!(waiting.action_space.actions.is_empty());
+        assert_eq!(
+            waiting.continuation.len(),
+            s.game().state.stack_objects.len()
+        );
+        assert!(waiting
+            .opponent_cards
+            .iter()
+            .all(|card| card.zone != ZoneType::Library));
+        for &name in &cards[1..] {
+            library_card(&s, 0, name);
+        }
+        for name in [ZERO, ONE] {
+            let chosen = offered_cards(&s)
+                .into_iter()
+                .find(|&id| s.game().state[id].name == name)
+                .unwrap();
+            let cursor = s.game().state.events.len();
+            let mut found = fork_selecting(&s, chosen);
+            settle(&mut found);
+            let permanent = permanent_of(&found, chosen).unwrap();
+            assert!(!tapped(&found, permanent));
+            assert_eq!(found.game().characteristics(token).pt(), (2, 2));
+            assert!(!found
+                .game()
+                .state
+                .events
+                .iter()
+                .skip(cursor)
+                .any(|event| matches!(event, GameEvent::SpellCast { .. })));
+            assert_ne!(
+                library(&found, 0),
+                before
+                    .iter()
+                    .copied()
+                    .filter(|&id| id != chosen)
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(
+                zone_of(&found, object),
+                Some(if name == ONE {
+                    ZoneType::Exile
+                } else {
+                    ZoneType::Graveyard
+                })
+            );
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+        assert_eq!(library(&s, 0).len(), before.len());
+        assert_ne!(library(&s, 0), before);
+    }
+}
