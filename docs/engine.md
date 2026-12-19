@@ -3661,22 +3661,65 @@ its trigger active — including on stack copies.
 }
 ```
 
+Baleful Mastery uses an unkeyworded printed `AlternativeCost::Pay` (`{1}{B}`
+rather than `{3}{B}`) and checks
+`Condition::CastWithKeyword(PlayKeyword::AlternativeCost)` at resolution.
+Choosing a spell's own printed `AlternativeCost::Pay` records
+`PlayKeyword::AlternativeCost` on `spent.cast_with` (leaving `kicked = 0`)
+regardless of cost reductions, taxes, or whether the alternative was prompted or
+auto-settled. On the stack (and on any permanent it becomes), `cast_with`
+projects as `"AlternativeCost"` in `Observation` and `Experience`,
+`[CastWith, AlternativeCost]` in both `PolicyInput` layouts, `"cast with its
+alternative cost"` in `text_observation`, and `alternative cost` in Academy.
+Stack copies retain `AlternativeCost` (CR 707.10), while a normal cast, a
+free-cast grant, a permission such as Flashback, or a granted
+`StaticAbility::SpellsHaveAlternative` cost that is not also printed on the
+card does not record it (a grant with the exact same cost deduplicates into the
+printed entry). Every printed `AlternativeCost::Pay` spell (such as Force of
+Negation or Blasphemous Edict) records `AlternativeCost` when cast via its
+printed alternative; `AlternativeCost` witnesses that a printed `Pay`
+alternative was chosen, not a specific slot if a card defines more than one.
+
+```jsonc
+// Baleful Mastery (unkeyworded printed alternative + CastWithKeyword)
+{
+  "mana_cost": "{3}{B}",
+  "alternative_costs": [{"Pay": {"cost": {"Mana": "{1}{B}"}}}],
+  "spell_effects": [
+    {
+      "effect": "If",
+      "condition": {"CastWithKeyword": "AlternativeCost"},
+      "then": [{"effect": "DrawCards", "who": "EachOpponent", "count": 1}]
+    },
+    {
+      "effect": "Move",
+      "what": {"select": "Target", "zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+      "to": "Exile"
+    }
+  ]
+}
+```
+
 - **Alternative costs (`alternative_costs: Vec<AlternativeCost>`, CR 118.9).**
   Mutually exclusive replacements for the mana cost:
   `Pay { cost: PaymentCost, condition: Option<Condition> }` (Force of Negation,
-  Blasphemous Edict), `Evoke(PaymentCost)`, `Bestow(PaymentCost)`,
-  `Sneak(ManaCost)`, `WebSlinging(ManaCost)`, `Dash(ManaCost)`,
-  `Cleave(ManaCost)`, and `Overload(ManaCost)`. `Cleave`, `Overload`, and
-  `Bestow` also change the spell's text (CR 702.148a, 702.96a, 702.103a): the card
-  authors that text as `inset: {"Cleave" | "Overload" | "Bestow": ...}`, and the offer
-  that selects it takes the cost. `Bestow` keeps bare-mana shorthand (`{"Bestow": "{1}{G}"}`)
-  for mana-only costs and accepts any `PaymentCost` for compound costs. Battlefield
-  statics grant alternative costs to other spells with
+  Blasphemous Edict, Baleful Mastery — records `PlayKeyword::AlternativeCost`
+  when chosen from the spell's own printed list), `Evoke(PaymentCost)`,
+  `Bestow(PaymentCost)`, `Sneak(ManaCost)`, `WebSlinging(ManaCost)`,
+  `Dash(ManaCost)`, `Cleave(ManaCost)`, and `Overload(ManaCost)`. `Cleave`,
+  `Overload`, and `Bestow` also change the spell's text (CR 702.148a, 702.96a,
+  702.103a): the card authors that text as
+  `inset: {"Cleave" | "Overload" | "Bestow": ...}`, and the offer that selects
+  it takes the cost. `Bestow` keeps bare-mana shorthand (`{"Bestow": "{1}{G}"}`)
+  for mana-only costs and accepts any `PaymentCost` for compound costs.
+  Battlefield statics grant alternative costs to other spells with
   `StaticAbility::SpellsHaveAlternative { predicate, cost }` (for example,
   Amazing Spider-Man granting `AlternativeCost::WebSlinging({G}{W}{U})` to
-  colored legendary spells). Once any alternative is chosen — printed, granted,
-  permission (`PlayCost`), `Warp`, `Cleave`, `Overload`, `Bestow`, or `Free` — no second alternative
-  is offered (CR 118.9a).
+  colored legendary spells); a granted `Pay` cost does not record
+  `PlayKeyword::AlternativeCost` unless it matches a printed entry. Once any
+  alternative is chosen — printed, granted, permission (`PlayCost`), `Warp`,
+  `Cleave`, `Overload`, `Bestow`, or `Free` — no second alternative is offered
+  (CR 118.9a).
 - **Mode costs (`Modes.costs`, CR 700.2h).** One additional cost per bullet,
   paid even on a free cast. Tiered chooses exactly one (CR 702.183); spree is
   `min: 1` with `up_to` the bullet count (CR 702.172a). A bullet is offered only
@@ -5617,8 +5660,9 @@ entries counted together. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
 phased-out status, designations (`harnessed`, `suspected`, `prepared`), Class
 level, chosen ability modes, and `[CastWith, <keyword>]` on non-face-down
-permanents cast via a keyword alternative or permission (such as `Sneak`,
-`Evoke`, or `Warp`). `EntryController` identifies the original controller after
+permanents cast via a keyword alternative, a printed unkeyworded alternative
+(`AlternativeCost`), or a play permission (such as `Sneak`, `Evoke`, `Warp`, or
+`AlternativeCost`). `EntryController` identifies the original controller after
 control changes. When a skipped turn queues a CR 614.10b `then` action for the
 next actual turn, both seats see the ordered actions in continuation frames
 and the Academy schedule. The policy graph projects that queued action program onto its
@@ -5641,8 +5685,9 @@ its identity and `face_down` bit. Other viewers see the concealed exile count.
 **Stack objects.** `EffectiveCharacteristics` records keywords that differ
 from the printing in either column layout. A spell cast from a zone other than
 the hand carries `[CastFrom, <zone>]`, and a spell cast with a keyword
-alternative or permission carries `[CastWith, <keyword>]` (leaving `kicked`
-strictly for optional additional costs). A spliced spell encodes its composed
+alternative, a printed unkeyworded alternative (`AlternativeCost`), or a play
+permission carries `[CastWith, <keyword>]` (leaving `kicked` strictly for
+optional additional costs). A spliced spell encodes its composed
 program (main effects followed by each spliced card's effects with independent
 target clauses) in both `card_frames` layouts, hides uncommitted splice picks
 from the opponent until simultaneous reveal, and exposes spliced card names in

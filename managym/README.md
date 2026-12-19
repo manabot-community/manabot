@@ -1344,8 +1344,11 @@ layers:
   `AlternativeCost::Pay` with `PaymentCost::ExileFromHand` and
   `Condition::not(Condition::YourTurn)`; Blasphemous Edict uses
   `AlternativeCost::Pay` with `PaymentCost::Mana({B})` and a 13-creature
-  condition; Leonardo, Leader in Blue uses `AlternativeCost::Sneak({3}{W}{W})`
-  and checks `Condition::CastWithKeyword(PlayKeyword::Sneak)`.
+  condition; Baleful Mastery uses `AlternativeCost::Pay` with
+  `PaymentCost::Mana({1}{B})` and checks
+  `Condition::CastWithKeyword(PlayKeyword::AlternativeCost)`; Leonardo, Leader
+  in Blue uses `AlternativeCost::Sneak({3}{W}{W})` and checks
+  `Condition::CastWithKeyword(PlayKeyword::Sneak)`.
 - **`additional_costs: Vec<AdditionalCost>` (CR 118.8)** — mandatory and
   optional additive costs (`Pay`, `Kicker`, `Optional`, `FlashSurcharge`,
   `Replicate`, `Bargain`, `Gift`) that still compose with any chosen
@@ -1403,11 +1406,16 @@ move the card. Plain spells allocate nothing here. Costs without `AnyOf`
 use a single branch.
 Card JSON `Condition::Kicked` and observation `kicked` fields use
 `AnnouncedCosts::has_optional_additional_cost()` for Kicker, Entwine, Optional,
-Bargain and Gift. Keyword alternatives record their `PlayKeyword` on the payment
-receipt's `cast_with` (propagating through stack copies and
-`SpellEntry.cast_keyword` to `Condition::CastWithKeyword`) and project
-`cast_with` across the policy input, `Experience`, and `text_observation` without setting
-`kicked`. Catalog `public["cast_option"]` reads
+Bargain and Gift. Keyword alternatives and a spell's own printed unkeyworded
+`AlternativeCost::Pay` record their `PlayKeyword` (`PlayKeyword::AlternativeCost`
+for a printed `Pay`) on the payment receipt's `cast_with` (propagating through
+stack copies and `SpellEntry.cast_keyword` to `Condition::CastWithKeyword`) and
+project `cast_with` across the policy input, `Observation`, `Experience`,
+`text_observation` (`"cast with its alternative cost"`), and Academy
+(`alternative cost`) without setting `kicked`. Granted `SpellsHaveAlternative`
+costs (unless equal to a printed alternative, which deduplicates into the
+printed entry), free casts, and permissions without a keyword do not record
+`AlternativeCost`. Catalog `public["cast_option"]` reads
 `PrintedCharacteristics::kicked_cost` strictly from optional additional costs
 (never alternative costs or flash surcharges). Optional waterbend labels as
 `"optional cost"`.

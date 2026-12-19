@@ -934,10 +934,11 @@ The rail flows from the past into the present:
 - **On the stack**: when spells or abilities are on the stack, they appear
   inline at the live tip of History (top first, pushing older history upward so
   the latest moves stay visible), each entry with its card, who controls it, and
-  any cast-provenance badge when a spell was cast via a keyword alternative or
-  special permission (such as `flashback`, `foretold`, `escape`, `warp`,
-  `evoke`, `harmonize`, `beam me up`, `disturb`, `adventure`, `mayhem`,
-  `madness`, `dash`, `suspend`, `sneak`, or `prepare spell`), any spliced card names in
+  any cast-provenance badge when a spell was cast via a keyword alternative, its
+  own printed unkeyworded alternative, or a special permission (such as
+  `flashback`, `foretold`, `escape`, `warp`, `evoke`, `harmonize`, `beam me up`,
+  `disturb`, `adventure`, `mayhem`, `madness`, `dash`, `suspend`, `sneak`,
+  `prepare spell`, or `alternative cost`), any spliced card names in
   resolution order (for example, `spliced Through the Breach → Goryo's Vengeance`),
   and, for a Compleated spell with printed Phyrexian symbols paid with life, the
   life-paid count (for example, `1 Phyrexian paid with life` or `2 Phyrexian paid with life`).
