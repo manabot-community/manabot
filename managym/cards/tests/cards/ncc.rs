@@ -244,6 +244,35 @@ fn lethal_scheme_connives_each_convoker_even_one_it_destroyed() {
     }
 }
 
+/// Lethal Scheme cast with no convoke: nothing connives (CR 702.51a), so the
+/// hand and graveyard change only by the spell itself.
+#[test]
+fn lethal_scheme_without_convokers_connives_nothing() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+        play::{cast_card, pass_until, pay_rest, resolve_everything},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Lethal Scheme", "Gray Ogre", "Swamp", "Island"]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    clear_hand(&mut s, 0);
+    let scheme = force_new_card_in_hand(&mut s, 0, "Lethal Scheme");
+    pin_top(&mut s, &["Island"]);
+    cast_card(&mut s, scheme);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert!(crate::support::inspect::hand(&s, 0).is_empty());
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    s.assert_zone_size(1, ZoneType::Graveyard, 1);
+}
+
 /// Lethal Scheme: two creatures told to connive together connive one at a
 /// time, their controller choosing the order (CR 701.50d).
 #[test]
