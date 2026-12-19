@@ -2392,6 +2392,10 @@ fn tolsimir_friend_to_wolves_creates_voja_and_gains_life() {
     let life = s.game().state.players[0].life;
     enter_and_settle(&mut s, "Tolsimir, Friend to Wolves");
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Voja, Friend to Elves").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Voja, Friend to Elves")
+            .len(),
+        1
+    );
     assert_eq!(s.game().state.players[0].life, life + 3);
 }

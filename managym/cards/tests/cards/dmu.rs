@@ -1723,7 +1723,11 @@ fn elas_il_kor_gains_on_entering_creatures_and_drains_on_dying_ones() {
         play::{bolt, resolve_everything},
     };
 
-    let mut s = five_color_setup(&["Elas il-Kor, Sadistic Pilgrim", "Gray Ogre", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Elas il-Kor, Sadistic Pilgrim",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
     let elas = put_onto_battlefield(&mut s, 0, "Elas il-Kor, Sadistic Pilgrim");
     resolve_everything(&mut s);
     s.assert_life(0, 20);

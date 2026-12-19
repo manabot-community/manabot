@@ -822,6 +822,9 @@ fn ulamog_the_ceaseless_hunger_attack_exiles_two_of_three_permanents() {
         select_card(&mut s, land);
     }
     settle(&mut s);
-    let exiled = lands.iter().filter(|&&id| zone_of(&s, id) == Some(ZoneType::Exile)).count();
+    let exiled = lands
+        .iter()
+        .filter(|&&id| zone_of(&s, id) == Some(ZoneType::Exile))
+        .count();
     assert_eq!(exiled, 2);
 }

@@ -3444,3 +3444,43 @@ fn manifold_mouse_grants_double_strike_or_trample_chosen_on_resolution() {
         .keywords
         .has(Keyword::Trample));
 }
+
+/// Beza's four comparisons each look at the board as it stands when they
+/// resolve: an opponent ahead on lands, life, creatures and cards in hand
+/// pays out all four, and an even table pays out none.
+#[test]
+fn beza_the_bounding_spring_rewards_each_deficit_independently() {
+    use crate::support::{game::clear_hand, play::enter_and_settle};
+    for behind in [true, false] {
+        let mut s = five_color_setup(&["Beza, the Bounding Spring", "Gray Ogre", "Mountain"]);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        // Opponent: 2 lands, 2 creatures, 2 cards, 30 life. Beza itself is our
+        // only creature, so a second opposing creature is the lead.
+        let (lands, ogres, hand) = if behind { (2, 2, 2) } else { (0, 1, 0) };
+        for _ in 0..lands {
+            s.force_permanent_on_battlefield(1, "Mountain");
+        }
+        for _ in 0..ogres {
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+        }
+        for _ in 0..hand {
+            crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        s.game_mut()
+            .scenario_set_life(PlayerId(1), if behind { 30 } else { 20 });
+        s.game_mut().scenario_set_life(PlayerId(0), 20);
+        enter_and_settle(&mut s, "Beza, the Bounding Spring");
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            behind as usize
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Fish Token").len(),
+            2 * behind as usize
+        );
+        s.assert_life(0, if behind { 24 } else { 20 });
+        assert_eq!(s.zone_size(0, ZoneType::Hand), behind as usize);
+    }
+}

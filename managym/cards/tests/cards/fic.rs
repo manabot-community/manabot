@@ -149,3 +149,22 @@ fn the_destined_white_mage_counter_cannot_save_a_lifelink_creature_dealt_lethal_
         1
     );
 }
+
+/// Gau's Rage puts a +1/+1 counter on it each time it attacks.
+#[test]
+fn gau_feral_youth_grows_each_time_it_attacks() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::counters,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Gau, Feral Youth"]);
+    let gau = s.force_permanent_on_battlefield(0, "Gau, Feral Youth");
+    clear_summoning_sickness(&mut s, gau);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, gau);
+    settle(&mut s);
+    assert_eq!(counters(&s, gau), 1);
+    assert_eq!(s.game().characteristics(gau).power, 3);
+}

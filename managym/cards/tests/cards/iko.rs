@@ -2747,7 +2747,10 @@ fn kogla_the_titan_ape_fights_an_opposing_creature_on_entering() {
     crate::support::play::enter_until_target(&mut s, "Kogla, the Titan Ape");
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
-    assert_eq!(zone_of(&s, ogre_card), Some(managym::state::zone::ZoneType::Graveyard));
+    assert_eq!(
+        zone_of(&s, ogre_card),
+        Some(managym::state::zone::ZoneType::Graveyard)
+    );
     let kogla = s.battlefield_permanents_named(0, "Kogla, the Titan Ape")[0];
     assert_eq!(crate::support::inspect::permanent(&s, kogla).damage, 2);
 }

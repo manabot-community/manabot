@@ -229,7 +229,10 @@ fn council_of_reeds_lets_legendary_creatures_coexist() {
     s.force_permanent_on_battlefield(0, "Council of Reeds");
     enter_and_settle(&mut s, "Council of Reeds");
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Council of Reeds").len(), 2);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Council of Reeds").len(),
+        2
+    );
 }
 
 /// Doctor Doom's tap ability draws a card and costs 1 life.

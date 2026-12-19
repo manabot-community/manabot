@@ -1338,7 +1338,8 @@ fn migloz_maze_crusher_spends_its_oil_counters_on_three_abilities() {
     };
     use managym::state::{card::Keyword, permanent::CounterKind};
 
-    let mut s = crate::support::game::five_color_setup(&["Migloz, Maze Crusher", "Prophetic Prism"]);
+    let mut s =
+        crate::support::game::five_color_setup(&["Migloz, Maze Crusher", "Prophetic Prism"]);
     let migloz = enter_battlefield(&mut s, "Migloz, Maze Crusher");
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, migloz, CounterKind::Oil), 5);
@@ -1371,7 +1372,8 @@ fn migloz_maze_crusher_destroys_an_artifact_for_three_oil_counters() {
     };
     use managym::state::{game_object::Target, permanent::CounterKind};
 
-    let mut s = crate::support::game::five_color_setup(&["Migloz, Maze Crusher", "Prophetic Prism"]);
+    let mut s =
+        crate::support::game::five_color_setup(&["Migloz, Maze Crusher", "Prophetic Prism"]);
     let migloz = enter_battlefield(&mut s, "Migloz, Maze Crusher");
     resolve_everything(&mut s);
     let prism = put_onto_battlefield(&mut s, 1, "Prophetic Prism");
@@ -1380,7 +1382,9 @@ fn migloz_maze_crusher_destroys_an_artifact_for_three_oil_counters() {
     spend_colorless(&mut s);
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, migloz, CounterKind::Oil), 2);
-    assert!(s.battlefield_permanents_named(1, "Prophetic Prism").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Prophetic Prism")
+        .is_empty());
 }
 
 /// Glissa Sunslayer's combat-damage trigger offers a draw-and-lose-life mode.
@@ -1403,5 +1407,8 @@ fn glissa_sunslayer_combat_damage_draws_and_loses_one_life() {
     resolve_everything(&mut s);
     s.assert_life(1, 17);
     s.assert_life(0, 19);
-    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), hand + 1);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hand + 1
+    );
 }
