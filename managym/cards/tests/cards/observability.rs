@@ -2876,14 +2876,14 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "msh",
             "elektra_sneaks_in_tapped_and_attacking_by_returning_an_unblocked_attacker",
         ),
-        AlternativeCost::Pay { cost: PaymentCost::ExileFromHand(_), .. } => witnessed(
+        AlternativeCost::Pay { cost, .. } if matches!(cost.as_ref(), PaymentCost::ExileFromHand(_)) => witnessed(
             "AlternativeCost::Pay",
             Seen::Actions("the alternative is offered only while another matching card is in hand outside your turn, then its exile choices"),
             "Force of Negation",
             "mh1",
             "force_of_negation_offers_its_alternative_only_outside_your_turn",
         ),
-        AlternativeCost::Pay { cost: PaymentCost::OpponentGainsLife(_), .. } => witnessed(
+        AlternativeCost::Pay { cost, .. } if matches!(cost.as_ref(), PaymentCost::OpponentGainsLife(_)) => witnessed(
             "AlternativeCost::Pay",
             Seen::Actions("the opponent's ability to gain life gates the alternative and the cost changes their public life total"),
             "Invigorate",
@@ -3203,7 +3203,8 @@ fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
             from: Box::new(CardPredicate::default()),
         },
         AlternativeCost::Pay {
-            cost: PaymentCost::OpponentGainsLife(3),
+            cast_with: None,
+            cost: PaymentCost::OpponentGainsLife(3).into(),
             condition: None,
         },
     ]

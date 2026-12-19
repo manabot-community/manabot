@@ -512,10 +512,12 @@ fn charring_bite_uses_the_selected_profiles_alternative_cost() {
     std::sync::Arc::make_mut(omen)
         .alternative_costs
         .push(AlternativeCost::Pay {
+            cast_with: None,
             cost: PaymentCost::ExileFromHand(Box::new(CardPredicate {
                 colors_any: vec![Color::Red],
                 ..Default::default()
-            })),
+            }))
+            .into(),
             condition: None,
         });
     s.set_player_mana_pool(0, "RR");
