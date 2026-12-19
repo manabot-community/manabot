@@ -2325,20 +2325,27 @@ impl Game {
                 walk.waiting.remove(0);
                 walk.next_type = 0;
             }
-            // "A card from their hand": each chooser's own zone, never the
-            // resolving player's.
-            let hand_filter = match &walk.from {
-                ObjectSelector::Zone(ZoneType::Hand) => Some(CardPredicate::default()),
-                ObjectSelector::Matching { of, predicate, .. }
-                    if **of == ObjectSelector::Zone(ZoneType::Hand) =>
-                {
-                    Some((**predicate).clone())
+            // "A card from their hand/graveyard": each chooser's own zone,
+            // never the resolving player's.
+            let own_zone = match &walk.from {
+                ObjectSelector::Zone(zone @ (ZoneType::Hand | ZoneType::Graveyard)) => {
+                    Some((*zone, CardPredicate::default()))
                 }
+                ObjectSelector::Matching { of, predicate, .. } => match **of {
+                    ObjectSelector::Zone(zone @ (ZoneType::Hand | ZoneType::Graveyard)) => {
+                        Some((zone, (**predicate).clone()))
+                    }
+                    _ => None,
+                },
                 _ => None,
             }
             .filter(|_| walk.own);
-            let pool: Vec<ObjectId> = if let Some(predicate) = &hand_filter {
-                self.selection_zone_objects(player, ZoneType::Hand)
+            let hand_filter = own_zone
+                .clone()
+                .filter(|(zone, _)| *zone == ZoneType::Hand)
+                .map(|(_, predicate)| predicate);
+            let pool: Vec<ObjectId> = if let Some((zone, predicate)) = &own_zone {
+                self.selection_zone_objects(player, *zone)
                     .into_iter()
                     .filter(|&object| {
                         self.object_matches_predicate(object, predicate, Asker::Frame(frame))
