@@ -1923,6 +1923,37 @@ number from a cast trigger, use `ObjectSelector::Triggering` with
 `ObjectProperty::AnnouncedX`. It reads the live spell or, if the spell has
 left the stack, its last known X (CR 608.2h).
 
+`CardPredicate.mana_cost` matches an object's exact printed mana cost
+(CR 202.1) rather than its mana value or what was paid. Compose alternatives
+with `any_of` to accept several costs, as in Urza's Saga's chapter III search:
+
+```jsonc
+// Urza's Saga: "an artifact card with mana cost {0} or {1}"
+{
+  "any_of": [{"mana_cost": "{0}"}, {"mana_cost": "{1}"}],
+  "card_type": "Artifact"
+}
+```
+
+With this predicate, `Mishra's Bauble` (`{0}`) and `Shadowspear` (`{1}`)
+match, while `Engineered Explosives` (`{X}`), `Atomic Microsizer` (`{U}`), an
+artifact costing `{C}`, and `Treasure Vault` (no mana cost, CR 202.1b) do not.
+
+- **Exact symbols, not mana value or announced X.** Values use the same
+  canonical mana-cost string as a card's `mana_cost` (such as `"{0}"`, `"{1}"`,
+  or `"{W/P}"`) and are rejected at build time if malformed. On the stack,
+  matching reads the unannounced printed cost, so `{X}` cast for X = 1 does
+  not match `"{1}"`.
+- **Absent cost is not `{0}`.** An object with no mana cost (a land, a
+  face-down permanent, or a departed permanent whose LKI omits `mana_cost`)
+  fails every `mana_cost` predicate, including `"{0}"`. Omitting `mana_cost`
+  leaves mana cost unconstrained.
+- **Descriptions and tokens.** Academy and text observations describe the
+  predicate as `with mana cost {0}` (and compose `any_of` clauses as
+  `(with mana cost {0} or with mana cost {1})`). Policy inputs reuse the
+  existing `ManaCost` token structure without adding columns or changing
+  `MATCH_STATE_HASH_VERSION`.
+
 Use `SourceRelation` to compare a candidate with the asking ability's source.
 
 ```jsonc
