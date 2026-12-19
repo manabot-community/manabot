@@ -395,6 +395,7 @@ pub(crate) struct EncodedCharacteristics {
 
 fn characteristic_values(lki: &PermanentLki) -> impl Serialize + '_ {
     let PermanentLki {
+        designations: _,
         copiable: _,
         transforms,
         inherited_from,

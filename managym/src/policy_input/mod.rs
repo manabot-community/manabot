@@ -356,6 +356,7 @@ fn designation_term(designation: crate::state::permanent::Designation) -> TextTe
         Designation::Suspected => TextTerm::Suspected,
         Designation::Prepared => TextTerm::Prepared,
         Designation::Monstrous => TextTerm::Monstrous,
+        Designation::RingBearer => TextTerm::RingBearer,
     }
 }
 

@@ -1789,6 +1789,31 @@ fn order_next(cards: &mut [ObjectId], next: &mut usize, object: ObjectId) -> boo
 }
 
 impl Decision {
+    pub(super) fn select_one(
+        player: PlayerId,
+        candidates: Vec<ObjectId>,
+        effects: Vec<Effect>,
+    ) -> Self {
+        Decision::SelectObjects {
+            origin: SelectionOrigin::Other,
+            player,
+            from: None,
+            pool: candidates.clone(),
+            look: None,
+            candidates,
+            selected: Vec::new(),
+            max_total_mana_value: None,
+            slots: None,
+            min: 1,
+            max: 1,
+            distinct_names: false,
+            may: false,
+            walk: None,
+            effects,
+            if_declined: Vec::new(),
+        }
+    }
+
     /// The player searching their own library (CR 701.23).
     pub(crate) fn own_library_searcher(&self) -> Option<PlayerId> {
         match self {

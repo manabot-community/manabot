@@ -1154,6 +1154,7 @@ fn observed_predicate_atoms(
         with_counter,
         attacking,
         tapped,
+        designation,
         untapped,
         entered_this_turn,
         from_battlefield_this_turn,
@@ -1228,7 +1229,8 @@ fn observed_predicate_atoms(
     }
     let Some(p) = permanent else {
         // Other spell restrictions may need facts the heuristic does not read.
-        let type_only = named.is_none()
+        let type_only = designation.is_none()
+            && named.is_none()
             && keyword.is_none()
             && !in_combat
             && !attacking_you
@@ -1275,6 +1277,7 @@ fn observed_predicate_atoms(
         || (*toughness_greater_than_power && p.toughness <= p.power)
         || (*entered_this_turn && !p.entered_this_turn)
         || (*tapped && !p.tapped)
+        || designation.is_some_and(|d| !p.designations.iter().any(|name| name == d.name()))
         || (*untapped && p.tapped)
         || (*attacking && !p.attacking)
         || (*attacked_this_turn && !p.attacked_this_turn)

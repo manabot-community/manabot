@@ -434,6 +434,7 @@ impl<'a> ReferenceCensus<'a> {
                 enduring_story: _,
                 citys_blessing: _,
                 speed: _,
+                ring_temptations: _,
                 dungeon: _, // no object references
                 mana_pool,
             } = player;
@@ -805,6 +806,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_object_lki(&mut self, lki: &PermanentLki) {
         let PermanentLki {
+            designations: _,
             copiable: _,
             transforms: _,
             inherited_from: _,
@@ -1087,6 +1089,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::DieRolled { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::Connived { .. }
+            | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }

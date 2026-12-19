@@ -222,6 +222,7 @@ fn every_player_quantity_reaches_tokens_and_description() {
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "the number of +1/+1 counters on each opponent";
         PartySize => PartySize, "the number of creatures in each opponent's party";
         Speed => Speed, "each opponent's speed";
+        RingTemptations => RingTemptations, "the number of times the Ring has tempted each opponent";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);
         assert_witness(&value, token, text);

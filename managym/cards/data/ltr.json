@@ -576,6 +576,49 @@
     "text_box": "Return target spell to its owner's hand.\nDraw a card."
   },
   {
+    "key": "ltr.samwise_the_stouthearted",
+    "scryfall_id": "214c270e-29ca-4d69-bea6-9252ae7707ad",
+    "name": "Samwise the Stouthearted",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Halfling", "Peasant"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "from_battlefield_this_turn": true,
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "max": 1
+              }
+            },
+            {"effect": "Move", "what": "Targets", "to": "Hand"},
+            "RingTemptsYou"
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen Samwise enters, choose up to one target permanent card in your graveyard that was put there from the battlefield this turn. Return it to your hand. Then the Ring tempts you."
+  },
+  {
     "key": "ltr.stern_scolding",
     "scryfall_id": "3ca1e1de-b916-445f-b3b2-0f4d0cc7ceeb",
     "name": "Stern Scolding",
