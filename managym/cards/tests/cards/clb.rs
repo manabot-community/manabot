@@ -599,6 +599,31 @@ fn delayed_blast_fireball_deals_five_only_when_cast_from_exile() {
     assert!(s.game().state.permanents[mine].is_some());
 }
 
+/// "Cast from exile" is not "foretold": Delayed Blast Fireball impulse-exiled by
+/// Light Up the Stage and cast for its ordinary mana cost still deals 5.
+#[test]
+fn delayed_blast_fireball_deals_five_when_cast_from_exile_without_foretell() {
+    use crate::support::game::pin_library_top;
+    let mut s = five_color_unfunded_setup(&[
+        "Light Up the Stage",
+        "Delayed Blast Fireball",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let light = force_new_card_in_hand(&mut s, 0, "Light Up the Stage");
+    let top = pin_library_top(&mut s, 0, &["Delayed Blast Fireball", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, light);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "1RR");
+    cast_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(s.life(1), 15);
+    assert_eq!(s.life(0), 20);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
 const MINSC_BOO: &str = "Minsc & Boo, Timeless Heroes";
 
 /// +1: three +1/+1 counters on a creature with trample or haste, never on
