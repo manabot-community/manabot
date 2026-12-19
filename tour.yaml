@@ -1,0 +1,15 @@
+at: 11b631af13f411b0d4b6e0310400b3b3b4f04f84
+first:
+  - path: managym/state/src/permission.rs
+    why: PlayKeyword::AlternativeCost and the Pay marker
+  - path: managym/src/flow/action.rs
+    why: records the marker on cast
+  - path: managym/cards/data/stx.json
+    why: Baleful Mastery definition
+  - path: managym/cards/tests/cards/stx.rs
+    why: behavior tests
+hide:
+  - path: managym/tests/fixtures/
+    why: regenerated Scryfall and Oracle fixtures
+  - path: managym/cards/src/printings/stx.tsv
+    why: printing registration row
