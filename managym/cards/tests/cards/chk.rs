@@ -1156,3 +1156,76 @@ fn through_the_breach_splice_requires_arcane_and_legal_targets() {
     assert_eq!(zone_of(&s, creature), Some(ZoneType::Hand));
     assert!(s.game().state.delayed_triggers.is_empty());
 }
+
+mod kiki_jiki_mirror_breaker {
+    use super::*;
+
+    const KIKI: &str = "Kiki-Jiki, Mirror Breaker";
+
+    fn copies(s: &Scenario, name: &str) -> Vec<PermanentId> {
+        s.battlefield_permanents_named(0, name)
+    }
+
+    /// The token copy has haste and is sacrificed at the next end step.
+    #[test]
+    fn copies_a_nonlegendary_creature_with_haste_and_sacrifices_it_at_end_step() {
+        let mut s = five_color_setup(&[KIKI, "Gray Ogre"]);
+        let kiki = s.force_permanent_on_battlefield(0, KIKI);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        activate(&mut s, kiki, 0);
+        assert!(!s.choose_target(Target::Permanent(kiki)), "legendary");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let token = *copies(&s, "Gray Ogre")
+            .iter()
+            .find(|p| **p != ogre)
+            .expect("token copy");
+        assert!(crate::support::inspect::keywords(&s, token).has(Keyword::Haste));
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(copies(&s, "Gray Ogre"), vec![ogre]);
+    }
+
+    /// Only creatures you control can be copied.
+    #[test]
+    fn cannot_target_an_opposing_creature() {
+        let mut s = five_color_setup(&[KIKI, "Gray Ogre"]);
+        let kiki = s.force_permanent_on_battlefield(0, KIKI);
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        activate(&mut s, kiki, 0);
+        assert!(!s.choose_target(Target::Permanent(theirs)));
+    }
+
+    /// The end-step sacrifice still happens after Kiki-Jiki has left.
+    #[test]
+    fn sacrifice_trigger_survives_kiki_jiki_leaving() {
+        let mut s = five_color_setup(&[KIKI, "Gray Ogre"]);
+        let kiki = s.force_permanent_on_battlefield(0, KIKI);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        activate(&mut s, kiki, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let kiki_card = card_of(&s, kiki);
+        crate::support::game::move_card(&mut s, kiki_card, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(copies(&s, "Gray Ogre"), vec![ogre]);
+    }
+
+    /// Doubling Season doubles the token; each one is sacrificed.
+    #[test]
+    fn every_token_made_with_doubling_season_is_sacrificed() {
+        let mut s = five_color_setup(&[KIKI, "Gray Ogre", "Doubling Season"]);
+        let kiki = s.force_permanent_on_battlefield(0, KIKI);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        activate(&mut s, kiki, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(copies(&s, "Gray Ogre").len(), 3);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(copies(&s, "Gray Ogre"), vec![ogre]);
+    }
+}
