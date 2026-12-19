@@ -701,3 +701,38 @@ fn gush_still_pays_a_cost_increase_in_mana() {
     // Tapping an Island for mana first still lets Gush return it.
     assert!(castable(&mut s, card));
 }
+
+/// Under Thalia, floating {U} pays the {1} tax; both Islands are
+/// then returned for Gush's alternative cost and two cards are drawn. With the
+/// Islands tapped and no mana floating, the tax cannot be paid.
+#[test]
+fn gush_pays_thalias_tax_with_a_tapped_island_then_returns_both() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_only, castable},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Gush", "Thalia, Guardian of Thraben"]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let first = s.force_permanent_on_battlefield(0, "Island");
+    let second = s.force_permanent_on_battlefield(0, "Island");
+    let card = force_new_card_in_hand(&mut s, 0, "Gush");
+
+    for island in [first, second] {
+        s.game_mut().state.permanents[island].as_mut().unwrap().tapped = true;
+    }
+    assert!(
+        !castable(&mut s, card),
+        "tapped Islands with no floating mana cannot pay Thalia's tax"
+    );
+    s.set_player_mana_pool(0, "U");
+    assert!(castable(&mut s, card));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_only(&mut s);
+    s.step_action(0);
+    s.step_action(0);
+    resolve_top(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Island").is_empty());
+    s.assert_zone_size(0, ZoneType::Hand, hand - 1 + 2 + 2);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
