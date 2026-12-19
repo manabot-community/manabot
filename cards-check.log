@@ -1,0 +1,31 @@
+
+running 1 test
+test data_format::data_files_are_canonical ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 0.26s
+
+
+running 3 tests
+test mir::shallow_grave_and_corpse_dance_exile_only_the_returned_appearance ... ok
+test mir::shallow_grave_ignores_opposing_creatures ... ok
+test mir::shallow_grave_returns_the_owner_choice_after_traumatize_or_lethal_damage ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1340 filtered out; finished in 0.19s
+
+
+running 4 tests
+test tmp::corpse_dance_buyback_returns_the_resolving_spell ... ok
+test tmp::corpse_dance_cast_during_end_step_loses_haste_before_next_exile ... ok
+test tmp::corpse_dance_competes_with_rest_in_peace_even_on_an_empty_graveyard ... ok
+test tmp::corpse_dance_counter_and_fork_only_return_a_resolving_card ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1946 filtered out; finished in 0.20s
+
+
+running 3 tests
+test observability::every_static_and_cost_variant_covers_the_cost_modification_parts ... ok
+test observability::every_static_and_cost_variant_names_a_real_card_and_its_behavior_test ... ok
+test observability::every_static_and_cost_variant_reaches_the_learning_tokens ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 113 filtered out; finished in 0.20s
+

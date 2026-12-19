@@ -1,0 +1,27 @@
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0e4841-add-buyback-and/managym/cards)
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:187:17
+    |
+187 |         state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:224:17
+    |
+224 |         state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `managym::state::game_object::PlayerId`
+    --> cards/tests/cards/m20.rs:1051:9
+     |
+1051 |     use managym::state::game_object::PlayerId;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "m") generated 3 warnings (run `cargo fix --test "m" -p managym-cards` to apply 3 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 19.87s
+  Executable tests/catalog.rs (target/debug/deps/catalog-d6d4c3c5f2ca802b)
+  Executable tests/m.rs (target/debug/deps/m-27732990c331867b)
+  Executable tests/observability.rs (target/debug/deps/observability-0d9ef6dc5b8d5568)
+  Executable tests/s_z.rs (target/debug/deps/s_z-52034d00cc0de529)

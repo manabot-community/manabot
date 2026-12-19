@@ -1,0 +1,13 @@
+
+running 5 tests
+test agent::env::provenance::setup_tests::closed_graveyard_order_replays_the_recorded_rule ... ok
+test flow::resolution::resolution_tests::graveyard_order_is_chosen_top_first_by_each_owner_before_resolution_resumes ... ok
+test flow::resolution::resolution_tests::graveyard_order_probe ... joint-4set@40901 endpoint ["Emrakul, the Exigent Doom"]
+joint-4set@40902 endpoint ["Emrakul, the Exigent Doom"]
+closed seed 419: 382 actions, 0 graveyard prompts
+ok
+test policy_input::tests::buyback_is_public_in_both_layouts_only_when_paid ... ok
+test policy_input::tests::graveyard_order_ranks_are_public_only_when_order_can_matter ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1587 filtered out; finished in 0.76s
+

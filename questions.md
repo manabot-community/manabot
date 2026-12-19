@@ -15,3 +15,5 @@
 7. Steer 478fc1a9 supersedes the admitted-pool trial for closed lists. Closed matches never use hidden rosters for ordering, folding or rank. The public catalog alone cannot distinguish an old recording after new readers ship. See closed-cost.md.
 
 8. Record closed_graveyard_order only on fresh closed seats. Open recordings continue using the public roster. The fixed SEED/DECKS/ACTIONS reporter script in bench_payment.rs has no rules metadata and is treated as historical. Vector recapture reads the resolved setup as a unit, including its minimum deck size.
+
+9. Before the extension rebuild, generated only the two printing and snapshot additions with refresh_printings.refresh using authored IDs and the repository snapshot_printing function on local Paper rows. Verify native parity in the next pass.
