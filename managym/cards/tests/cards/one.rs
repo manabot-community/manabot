@@ -1326,3 +1326,59 @@ fn archfiend_of_the_dross_oil_checks_wait_for_the_upkeep_ability_and_use_lki() {
         assert_eq!(s.game().is_game_over(), loses, "oil {oil}");
     }
 }
+
+/// Migloz, Maze Crusher enters with five oil counters; each activation
+/// removes its own number of them.
+#[test]
+fn migloz_maze_crusher_spends_its_oil_counters_on_three_abilities() {
+    use crate::support::{
+        game::enter_battlefield,
+        inspect::{counters_of, keywords},
+        play::{activate, resolve_everything, spend_colorless},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+
+    let mut s = crate::support::game::five_color_setup(&["Migloz, Maze Crusher", "Prophetic Prism"]);
+    let migloz = enter_battlefield(&mut s, "Migloz, Maze Crusher");
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, migloz, CounterKind::Oil), 5);
+
+    activate(&mut s, migloz, 0);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, migloz, CounterKind::Oil), 4);
+    assert!(keywords(&s, migloz).has(Keyword::Vigilance));
+    assert!(keywords(&s, migloz).has(Keyword::Menace));
+
+    activate(&mut s, migloz, 1);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, migloz, CounterKind::Oil), 2);
+    let view = s.game().characteristics(migloz);
+    assert_eq!((view.power, view.toughness), (6, 6));
+
+    // Two counters cannot pay for the three-counter ability.
+    assert!(!crate::support::play::offers_ability(&mut s, migloz, 2));
+}
+
+/// The third ability destroys an artifact or enchantment for three counters.
+#[test]
+fn migloz_maze_crusher_destroys_an_artifact_for_three_oil_counters() {
+    use crate::support::{
+        game::{enter_battlefield, put_onto_battlefield},
+        inspect::counters_of,
+        play::{activate, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s = crate::support::game::five_color_setup(&["Migloz, Maze Crusher", "Prophetic Prism"]);
+    let migloz = enter_battlefield(&mut s, "Migloz, Maze Crusher");
+    resolve_everything(&mut s);
+    let prism = put_onto_battlefield(&mut s, 1, "Prophetic Prism");
+    activate(&mut s, migloz, 2);
+    assert!(s.choose_target(Target::Permanent(prism)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, migloz, CounterKind::Oil), 2);
+    assert!(s.battlefield_permanents_named(1, "Prophetic Prism").is_empty());
+}

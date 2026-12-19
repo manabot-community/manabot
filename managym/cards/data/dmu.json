@@ -111,6 +111,51 @@
     "text_box": "Destroy target creature with total power and toughness 5 or less."
   },
   {
+    "key": "dmu.elas_il_kor_sadistic_pilgrim",
+    "scryfall_id": "1c3f0ffe-cf51-4c30-8cd5-9e3c7e92c019",
+    "name": "Elas il-Kor, Sadistic Pilgrim",
+    "mana_cost": "{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Kor", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever another creature you control enters, you gain 1 life.\nWhenever another creature you control dies, each opponent loses 1 life."
+  },
+  {
     "key": "dmu.ertai_resurrected",
     "scryfall_id": "7f7e780e-fbc5-4dc0-b5c7-efcb8645c7c6",
     "name": "Ertai Resurrected",

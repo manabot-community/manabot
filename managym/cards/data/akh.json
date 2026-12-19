@@ -130,6 +130,39 @@
     "text_box": "Flying, haste\nYou may exert this creature as it attacks. When you do, it deals 4 damage to target non-Dragon creature an opponent controls. (An exerted creature won't untap during your next untap step.)"
   },
   {
+    "key": "akh.hazoret_the_fervent",
+    "scryfall_id": "36ed9f9d-99a7-49f4-b0ad-d71355809d32",
+    "name": "Hazoret the Fervent",
+    "mana_cost": "{3}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["God"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["haste", "indestructible"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "DiscardMatching"}],
+        "mana_cost": "{2}{R}",
+        "effects": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantAttackOrBlock",
+        "unless": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "op": "Le",
+          "right": 1
+        }
+      }
+    ],
+    "text_box": "Indestructible, haste\nHazoret the Fervent can't attack or block unless you have one or fewer cards in hand.\n{2}{R}, Discard a card: Hazoret the Fervent deals 2 damage to each opponent."
+  },
+  {
     "key": "akh.regal_caracal",
     "scryfall_id": "cd349f95-3eae-4ef2-abf8-e911bb8e93e5",
     "name": "Regal Caracal",

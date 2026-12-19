@@ -1712,3 +1712,37 @@ fn evolved_sleeper_effects_persist_across_turns() {
     s.advance_to_active_step(0, StepKind::Main);
     assert_eq!(s.game().characteristics(sleeper).pt(), (2, 2));
 }
+
+/// Elas il-Kor gains 1 life for each other creature entering under its
+/// controller, and drains each opponent 1 whenever another of them dies; its
+/// own entering and the opponent's creatures do nothing.
+#[test]
+fn elas_il_kor_gains_on_entering_creatures_and_drains_on_dying_ones() {
+    use crate::support::{
+        game::put_onto_battlefield,
+        play::{bolt, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&["Elas il-Kor, Sadistic Pilgrim", "Gray Ogre", "Lightning Bolt"]);
+    let elas = put_onto_battlefield(&mut s, 0, "Elas il-Kor, Sadistic Pilgrim");
+    resolve_everything(&mut s);
+    s.assert_life(0, 20);
+
+    put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    resolve_everything(&mut s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    resolve_everything(&mut s);
+    s.assert_life(0, 21);
+
+    bolt(&mut s, ogre);
+    resolve_everything(&mut s);
+    s.assert_life(1, 19);
+    s.assert_life(0, 21);
+
+    bolt(&mut s, elas);
+    resolve_everything(&mut s);
+    s.assert_life(1, 19);
+}
