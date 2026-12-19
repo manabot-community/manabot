@@ -714,7 +714,7 @@ fn exile_returns_preserve_seen_copies_across_public_moves_and_shuffles() {
             let top = game.library_from_top(OWNER).next().unwrap();
             let exiled = exile_card(&mut game, top, true);
             if i == 0 {
-                game.let_look_at_face_down(exiled, FaceDownViewer::Player(VIEWER), None);
+                game.let_look_at_face_down(exiled, FaceDownViewer::Player(VIEWER), None, None);
             }
             moves.push((exiled, ZoneType::Hand));
         }
@@ -822,7 +822,7 @@ fn large_exile_capture_preserves_order_and_separates_memory_from_look_permission
     frame.remembered[0].known_to[OWNER.0] = true;
     let remembered = frame.moved[0];
     let exposed = frame.moved[17];
-    game.let_look_at_face_down(exposed, FaceDownViewer::Player(VIEWER), None);
+    game.let_look_at_face_down(exposed, FaceDownViewer::Player(VIEWER), None, None);
     frame.moved.reverse();
     let bindings = game.capture_bindings(&ObjectSelector::Moved, &frame);
     assert_eq!(bindings.len(), frame.moved.len());
@@ -871,7 +871,7 @@ fn exile_evidence_tracks_only_inspectable_copies_for_each_viewer() {
             }
             match i {
                 0 => {}
-                1 | 19 => game.let_look_at_face_down(object, FaceDownViewer::Player(viewer), None),
+                1 | 19 => game.let_look_at_face_down(object, FaceDownViewer::Player(viewer), None, None),
                 _ => continue,
             }
             visible.insert(object);
@@ -914,6 +914,7 @@ fn known_decklist_keeps_a_printing_after_a_conditioned_look_stops_showing_it() {
             EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
             20,
         )),
+        None,
     );
     game.refresh_priority_actions(VIEWER);
     assert!(game.state.suspended_decision.is_none());
@@ -1364,7 +1365,7 @@ fn hidden_slot_classes_reports_foretold_and_ignores_other_face_down_exile() {
     let mut game = game(&[("Sozin's Comet", 15), ("Island", 15)], &[]);
     let top = game.library_from_top(OWNER).next().unwrap();
     let exiled = exile_card(&mut game, top, true);
-    game.let_look_at_face_down(exiled, FaceDownViewer::Player(OWNER), None);
+    game.let_look_at_face_down(exiled, FaceDownViewer::Player(OWNER), None, None);
     game.state.cast_permissions.grants.push(PlayGrant::new(
         exiled,
         OWNER,
