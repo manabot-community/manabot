@@ -1965,67 +1965,62 @@ impl Game {
         let receipt = PaymentReceipt::default();
         let mut departures = Vec::new();
         let mut hand_slots = Vec::new();
-        let each = parts.iter().all(|part| match part.borrow() {
-            part @ (CostComponent::Discard
-            | CostComponent::DiscardMatching(_)
-            | CostComponent::ExileFromHand { .. }) => {
-                let (cards, count) = match part {
-                    CostComponent::ExileFromHand {
-                        predicate,
-                        remaining,
-                        ..
-                    } => (
-                        self.hand_exile_objects(player, Some(source), predicate),
-                        usize::from(*remaining),
-                    ),
-                    _ => (
-                        self.discard_candidates(player, reserved)
-                            .filter(|&candidate| match part {
-                                CostComponent::DiscardMatching(predicate) => self
-                                    .object_matches_predicate(
-                                        candidate,
-                                        predicate,
-                                        Asker::if_present(Some(source)),
-                                    ),
-                                _ => true,
-                            })
-                            .collect(),
-                        1,
-                    ),
-                };
-                if cards.len() < count {
-                    return false;
+        for part in &parts {
+            let part = part.borrow();
+            let (slots, candidates, count) = match part {
+                CostComponent::Discard => (
+                    &mut hand_slots,
+                    self.discard_candidates(player, reserved).collect(),
+                    1,
+                ),
+                CostComponent::DiscardMatching(predicate) => {
+                    let asker = Asker::if_present(Some(source));
+                    let cards = self
+                        .discard_candidates(player, reserved)
+                        .filter(|&card| self.object_matches_predicate(card, predicate, asker))
+                        .collect();
+                    (&mut hand_slots, cards, 1)
                 }
-                if parts.len() > 1 {
-                    hand_slots.extend(std::iter::repeat_n(cards, count));
+                CostComponent::ExileFromHand {
+                    predicate,
+                    remaining,
+                    ..
+                } => (
+                    &mut hand_slots,
+                    self.hand_exile_objects(player, Some(source), predicate),
+                    usize::from(*remaining),
+                ),
+                CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => (
+                    &mut departures,
+                    self.cost_objects(player, Some(source), &frame, part, &receipt, &[]),
+                    cost.count,
+                ),
+                // Graveyard cards are checked with mana (graveyard_shortfall),
+                // and counter costs are checked together below.
+                CostComponent::ExileFromGraveyard { .. }
+                | CostComponent::CollectEvidence { .. }
+                | CostComponent::RemoveCounters { .. } => continue,
+                _ => {
+                    if let Some(object) = part.fixed_departure(Some(source)) {
+                        departures.push(vec![object]);
+                    }
+                    if !self.can_pay_component(player, Some(source), &frame, part, &receipt) {
+                        return false;
+                    }
+                    continue;
                 }
-                true
+            };
+            if candidates.len() < count {
+                return false;
             }
-            // Chosen after mana abilities, which can add cards: checked with
-            // the mana (`graveyard_shortfall`).
-            CostComponent::ExileFromGraveyard { .. } | CostComponent::CollectEvidence { .. } => {
-                true
+            // One component already has distinct candidates.
+            if parts.len() > 1 {
+                slots.extend(std::iter::repeat_n(candidates, count));
             }
-            part @ (CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _)) => {
-                let candidates =
-                    self.cost_objects(player, Some(source), &frame, part, &receipt, &[]);
-                if candidates.len() < cost.count {
-                    return false;
-                }
-                departures.extend(std::iter::repeat_n(candidates, cost.count));
-                true
-            }
-            part => {
-                if let Some(object) = part.fixed_departure(Some(source)) {
-                    departures.push(vec![object]);
-                }
-                matches!(part, CostComponent::RemoveCounters { .. })
-                    || self.can_pay_component(player, Some(source), &frame, part, &receipt)
-            }
-        });
+        }
         // CR 118.10: each departure needs a distinct object, even when one
         // is fixed and another is chosen.
-        each && (departures.len() < 2 || every_slot_fills(&departures))
+        (departures.len() < 2 || every_slot_fills(&departures))
             && (hand_slots.len() < 2 || every_slot_fills(&hand_slots))
             && self.can_pay_player_counter_components(player, parts.iter().map(Borrow::borrow))
             && self.counter_costs_payable(&parts, &frame, &receipt, None)
