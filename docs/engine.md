@@ -1380,6 +1380,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   damage, graveyard and connive replacements.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
+  `AttacksUnblocked { subject, per, attacked, attacked_kind }`
+  ([unblocked attack triggers](#unblocked-attack-triggers)),
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
   `DealsCombatDamage { subject, to, per }` and
   `DealsDamage { kind, source, to, per, min_amount }`, where `per` says whether
@@ -4141,6 +4143,41 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
   Two-color hybrid Phyrexian symbols (`{G/W/P}`, etc.) and colored cost
   reductions over Phyrexian pips are not modeled.
 
+#### Compleated
+
+Add `"compleated"` to the planeswalker's `keywords` as in
+[Nissa, Ascended Animist](../managym/cards/data/one.json). For spells with Compleated or an
+`EntersAsCopy` replacement,
+`PaymentReceipt.phyrexian_paid_with_life` counts printed Phyrexian symbols
+paid with life (CR 107.4f, 702.150a). Other life costs and substitutions
+through `PayLifeForMana` contribute nothing. Stack copies and planeswalkers
+that enter without being cast start with full loyalty (CR 707.10).
+
+After base loyalty applies, Compleated makes the planeswalker enter with
+two fewer counters per symbol. The controller orders this `ModifyCounters` replacement
+with Doubling Season through `Decision::OrderReplacement` (CR 306.5b, 614.15,
+616.1e–g). Nissa's mana value stays 7 in every zone. Both payment modes give
+the same starting loyalty. At zero, only Doubling Season applies and there
+is no order prompt.
+
+| `{G/P}` paid with life | No Doubling Season | Compleated first | Doubling Season first |
+| ---: | ---: | ---: | ---: |
+| 0 | 7 | 14 | 14 |
+| 1 | 5 | 10 | 12 |
+| 2 | 3 | 6 | 10 |
+
+Applied Geometry can make a Fractal creature copy of Nissa. Keep the token
+under the legend rule. Phyrexian Metamorph copying that token enters with
+5 loyalty if its `{U/P}` was paid with life or 7 if paid with blue mana.
+Check loyalty at the next legend choice. The six +1/+1 counters stay on
+the token, so the 0/0 Metamorph dies when state-based actions apply.
+
+The copy choice happens after casting. A life-paid Metamorph therefore
+changes the exact state digest wherever its receipt is retained, even if
+it eventually copies something else. Only spells with Compleated on the
+stack show the count publicly. Zero counts stay omitted, preserving the
+receipt and digest for mana-paid copies and unrelated spells like Dismember.
+
 ### Maximum hand size
 
 Use `Modification::MaxHandSize` in `StaticAbility::PlayerHas` (omitting `"who"`
@@ -4470,6 +4507,28 @@ Observation and Academy expose `PermanentData.blocked` and the live attacker
 in `PermanentData.blocking`. The graph shows the same links. When an attacker
 leaves, the graph and decision memory retain its blocker's blocking status.
 `BlockersDeclared` records only the declaration.
+
+### Unblocked attack triggers
+
+Use `{"when": "AttacksUnblocked", "subject": "This"}` for “whenever this
+creature attacks and isn't blocked” (CR 508.3f, 509.3g). Check once as
+blocker declaration ends, even if no blockers were declared. Creatures that
+entered attacking before declaration count. Later entries (including
+ninjutsu) and block effects cannot trigger it again. A blocked attacker
+stays blocked if its blocker leaves (CR 509.1h).
+
+- By default each matching attacker binds to `ObjectSelector::Triggering`.
+  With `"per": "Batch"`, a nonempty group triggers once and supplies
+  `ObjectSelector::Remembered` and `EffectValue::TriggeringAmount`.
+- `attacked` and `attacked_kind` work as in `Attacks`. If the defending
+  planeswalker left combat (CR 506.4c), both filters must be unrestricted.
+- `PlayerSelector::TriggeringPlayer` remains the attacking player even if
+  every attacker leaves before resolution.
+
+[Coveted Jewel](../managym/cards/data/c18.json) uses a batch with
+`"attacked": "You"` and `"attacked_kind": "Player"`. One unblocked direct
+attacker suffices. On resolution the opponent draws three, gains control
+of the Jewel and untaps it. They can tap it for mana before combat damage.
 
 ### Creature rules
 
@@ -5512,7 +5571,9 @@ program (main effects followed by each spliced card's effects with independent
 target clauses) in both `card_frames` layouts, hides uncommitted splice picks
 from the opponent until simultaneous reveal, and exposes spliced card names in
 resolution order on `StackObject.spliced_cards` (omitted when empty;
-`description` stays absent on spells). Stack objects carry source power when their instructions
+`description` stays absent on spells). For [Compleated](#compleated) spells, both seats
+see nonzero `phyrexian_paid_with_life` counts in policy facts, text observations
+and Academy. Stack objects carry source power when their instructions
 read it, including last known power after a sacrifice. Activated abilities
 carry the paid amount when their effects read it.
 When the source has left the battlefield, its stacked activation carries any

@@ -545,6 +545,7 @@ fn combat_trigger(condition: &TriggerCondition) -> bool {
     matches!(
         condition,
         TriggerCondition::Attacks { .. }
+            | TriggerCondition::AttacksUnblocked { .. }
             | TriggerCondition::Trains { .. }
             | TriggerCondition::BecomesBlocked { .. }
             | TriggerCondition::BecomesTapped {
@@ -634,7 +635,12 @@ fn fodder_event(condition: &TriggerCondition) -> bool {
 fn defending_event(condition: &TriggerCondition) -> bool {
     matches!(
         condition,
-        TriggerCondition::Blocks { .. } | TriggerCondition::IsDealtDamage { .. }
+        TriggerCondition::Blocks { .. }
+            | TriggerCondition::IsDealtDamage { .. }
+            | TriggerCondition::AttacksUnblocked {
+                attacked: Actor::You,
+                ..
+            }
     )
 }
 

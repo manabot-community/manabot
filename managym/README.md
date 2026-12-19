@@ -1322,9 +1322,12 @@ Printed mana value and colors follow the card.
 
 For each Phyrexian pip or symbol covered by K'rrik, the payer can choose
 “Pay 2 life” and keep funding the remaining cost. The engine records the
-life on `PaymentReceipt.life` when payment completes. A creature of the
-matching color can also convoke a printed Phyrexian pip.
-[Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution)
+life on `PaymentReceipt.life` when payment completes. Spells with Compleated or an
+entry copy choice also record how many printed Phyrexian symbols were paid with life
+to determine starting loyalty (CR 702.150a). A creature of the matching color can also
+convoke a printed Phyrexian pip.
+[Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution) ·
+[Compleated](../docs/engine.md#compleated)
 
 Spell costs on `PrintedCharacteristics` separate the three Comprehensive Rules
 layers:
@@ -2789,6 +2792,10 @@ After declaration, effects can make a creature block, put a creature onto the
 battlefield blocking, or make an attacker blocked without a blocker. Each
 route sets the combat state used by damage, observations and block triggers.
 [Block triggers and effect-added blockers (CR 509.3)](../docs/engine.md#block-triggers-and-effect-added-blockers)
+
+[Unblocked attack triggers](../docs/engine.md#unblocked-attack-triggers)
+check once when blocker declaration ends, before priority in
+`COMBAT_DECLARE_BLOCKERS`, even when no blockers were declared.
 
 Unconditional static "can't block" rules (`StaticAbility::restriction(..., Restriction::CantBlock)`)
 and duration-limited `Modification::Restriction(Restriction::CantBlock)` effects

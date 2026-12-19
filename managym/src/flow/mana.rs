@@ -17,7 +17,7 @@ mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
 use super::history_reads::HistoryReads;
 use super::layers::{ReadSet, StateReads};
-use crate::cards::content_pack::default_content_pack;
+use crate::cards::content_pack::{default_content_pack, spell_face};
 use crate::fast_hash::{FastHashMap, FastHashSet, FastHasher};
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
@@ -69,7 +69,7 @@ use crate::{
         },
         card::{
             fixed_tap, mana_output_choices, ActivatedAbilityDefinition, ActivationZone,
-            EffectiveActivation, FixedTap, ReplacementEffect, SacrificeCost, TapCost,
+            EffectiveActivation, FixedTap, Keyword, ReplacementEffect, SacrificeCost, TapCost,
             TriggeredManaOutput,
         },
         effect::{ContinuousEffect, Modification},
@@ -6467,7 +6467,25 @@ impl Game {
             .ok_or_else(|| AgentError("illegal life payment for mana".into()))?;
         let mut payment = payment.clone();
         choice.apply(&mut payment.owed);
+        if choice.pays_phyrexian() && self.can_enter_compleated(&payment.operation) {
+            payment.receipt.pay_phyrexian_with_life();
+        }
         self.advance_payment(player, payment)
+    }
+
+    // CR 702.150a checks the entering permanent. The caster can choose
+    // to copy a permanent with Compleated after paying for the spell.
+    fn can_enter_compleated(&self, operation: &Operation) -> bool {
+        let Operation::Spell { object, cast, .. } = operation else {
+            return false;
+        };
+        spell_face(&self.state[*object], cast.profile).is_some_and(|face| {
+            face.keywords.has(Keyword::Compleated)
+                || face
+                    .replacement_effects
+                    .iter()
+                    .any(|effect| matches!(effect, ReplacementEffect::EntersAsCopy { .. }))
+        })
     }
 
     /// Resolution payments share the mana and life offers of announced costs.

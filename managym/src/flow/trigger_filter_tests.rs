@@ -536,6 +536,18 @@ fn coarse_filter_admits_trigger_occurrences() {
             earlier_max_power: 0,
         },
     );
+    check(
+        C::AttacksUnblocked {
+            subject: This,
+            per: Per::Object,
+            attacked: any,
+            attacked_kind: Default::default(),
+        },
+        E::AttackersUnblocked {
+            player,
+            attackers: vec![(permanent, None)],
+        },
+    );
     let block = |attacker, blocker| {
         E::BlocksAssigned(vec![BlockAssignment {
             attacker,
@@ -920,4 +932,24 @@ fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
     Arc::make_mut(source.lki.as_mut().unwrap()).granted_abilities =
         Box::new([EffectiveTrigger::printed(1, dies(any))]);
     assert_eq!(candidates(&before, victim), [first, victim, survivor, last]);
+}
+
+#[test]
+fn ordinary_unblocked_attack_skips_event_and_preserves_hash() {
+    let (mut game, _, _, Target::Permanent(attacker), _) = target_authority_tests::fixture() else {
+        unreachable!()
+    };
+    game.state.combat = Some(Box::default());
+    game.state
+        .combat
+        .as_mut()
+        .unwrap()
+        .attack_targets
+        .push((attacker, Some(AttackTarget::Player(PlayerId(1)))));
+    assert!(game.is_unblocked_attacker(attacker));
+    let before = game.state.deterministic_hash();
+    let pending = game.state.pending_events.len();
+    game.emit_attackers_unblocked();
+    assert_eq!(pending, game.state.pending_events.len());
+    assert_eq!(before, game.state.deterministic_hash());
 }
