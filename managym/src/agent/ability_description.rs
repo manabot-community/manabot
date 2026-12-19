@@ -724,6 +724,9 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             )
         }
         TriggerCondition::YourAttackingCreatureTriggers => "Whenever a creature you control attacking causes a triggered ability of that creature to trigger".into(),
+        TriggerCondition::BecomesMonstrous { subject } => {
+            format!("When {} becomes monstrous", subject_description(subject, attached))
+        }
         TriggerCondition::BecomesClassLevel(level) => format!("When this Class becomes level {level}"),
         TriggerCondition::LastCounterRemoved { subject, kind } => format!(
             "When the last {} counter is removed from {}",
@@ -4423,6 +4426,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Prepare { what } => format!("Prepare {}", selector_description(triggering, what)),
         Unprepare { what } => format!("Unprepare {}", selector_description(triggering, what)),
         SetClassLevel(level) => format!("Level {level}"),
+        Monstrosity { what, amount } => format!(
+            "Monstrosity {} on {}",
+            value_description(triggering, amount),
+            selector_description(triggering, what)
+        ),
         Suspect { what } => format!("Suspect {}", selector_description(triggering, what)),
         Harness { what } => format!("Harness {}", selector_description(triggering, what)),
         PhaseOut { what } => format!("Phase out {}", selector_description(triggering, what)),

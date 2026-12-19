@@ -1208,6 +1208,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }
             | GameEvent::ClassLevelGained { permanent, .. }
+            | GameEvent::BecameMonstrous { permanent, .. }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::PermanentTargeted {
                 permanent,
@@ -1853,6 +1854,11 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             EventBinding::Exploit { exploiter } => self.mark_object(*exploiter),
+            EventBinding::Monstrosity { permanents, .. } => {
+                for object in permanents {
+                    self.mark_object(*object);
+                }
+            }
             EventBinding::Moved {
                 reordered,
                 linked,
