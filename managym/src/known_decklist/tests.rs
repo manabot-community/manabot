@@ -871,7 +871,9 @@ fn exile_evidence_tracks_only_inspectable_copies_for_each_viewer() {
             }
             match i {
                 0 => {}
-                1 | 19 => game.let_look_at_face_down(object, FaceDownViewer::Player(viewer), None, None),
+                1 | 19 => {
+                    game.let_look_at_face_down(object, FaceDownViewer::Player(viewer), None, None)
+                }
                 _ => continue,
             }
             visible.insert(object);
