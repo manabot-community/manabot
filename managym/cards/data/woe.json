@@ -2026,5 +2026,42 @@
       }
     },
     "text_box": "When this creature enters, draw a card."
+  },
+  {
+    "key": "woe.beseech_the_mirror",
+    "scryfall_id": "18c59776-e1f1-4197-a128-db1d603f56b7",
+    "name": "Beseech the Mirror",
+    "mana_cost": "{1}{B}{B}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "face_down": true, "what": "Selected", "to": "Exile"},
+          {"effect": "MayLookAtWhileExiled", "what": "Moved"},
+          "ShuffleLibrary",
+          {
+            "effect": "If",
+            "condition": "Bargained",
+            "then": [
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Moved"},
+                "mana_value": {"Below": 5},
+                "cost": "WithoutPayingManaCost",
+                "if_none_cast": [{"effect": "Move", "unrevealed": true, "what": "Moved", "to": "Hand"}]
+              }
+            ],
+            "otherwise": [{"effect": "Move", "unrevealed": true, "what": "Moved", "to": "Hand"}]
+          }
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nSearch your library for a card, exile it face down, then shuffle. If this spell was bargained, you may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the exiled card into your hand if it wasn't cast this way."
   }
 ]
