@@ -5763,7 +5763,15 @@ fn modification_sentence(
             Restriction::AttacksEachCombat => {
                 format!("{subject} {} each combat if able{until}", verb("attacks", "attack"))
             }
-            Restriction::CantBlock => format!("{subject} can't block{until}"),
+            Restriction::CantBlock => match affected {
+                ObjectSelector::Players(PlayerSelector::You) => {
+                    format!("Creatures you control can't block{until}")
+                }
+                ObjectSelector::Players(_) => {
+                    format!("Creatures {subject} controls can't block{until}")
+                }
+                _ => format!("{subject} can't block{until}"),
+            },
             Restriction::CantBeBeamedUp => format!("{subject} can't be beamed up{until}"),
             Restriction::CantPhaseIn => format!("Permanents can't phase in{until}"),
             Restriction::BlocksEachCombat => format!("{subject} {} each combat if able{until}", verb("blocks", "block")),

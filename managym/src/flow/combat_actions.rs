@@ -1130,6 +1130,13 @@ impl Game {
         )
     }
 
+    fn player_can_block(&self, player: PlayerId) -> bool {
+        !self.player_has(
+            player,
+            &crate::state::effect::Modification::Restriction(Restriction::CantBlock),
+        )
+    }
+
     fn permanent_can_attack(&self, id: PermanentId) -> bool {
         self.state.permanents[id].as_ref().is_some_and(|permanent| {
             self.creature_can_attack(id) && self.player_can_attack(permanent.controller)
@@ -1162,6 +1169,9 @@ impl Game {
     }
 
     pub(crate) fn eligible_blockers(&self, player: PlayerId) -> Vec<PermanentId> {
+        if !self.player_can_block(player) {
+            return Vec::new();
+        }
         let board = self.layer_board();
         self.iter_battlefield_permanents(player)
             .filter(|&permanent_id| self.can_block(&board, permanent_id))
