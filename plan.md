@@ -131,11 +131,10 @@ Pass 1a complete in 6a489e0ca — counted hand-exile reservation, batching, arri
 
 Pass 1b complete in 3f5a17baa — X-dependent target probing, menu and acceptance passed 3 focused engine tests. TargetClauseRef::mana_value_depends_on_x uses ContextRead::AnnouncedX, including nested values.
 
-### Pass 1c — Core shared mechanism + both NEO March definitions & directed rules suite (riskiest slice first)
-1. Add `AdditionalCost::AnyNumber`, `AnnouncedPrintedCost::AnyNumber`, `EffectValue::TimesAdditionalCostPaid`, `PrintedCharacteristics::any_number_cost`, in `managym-state`.
-2. Add `CastChoices.count_announced`, `PendingChoice::AnnounceAdditionalCount`, `announced_costs` on the pricing value environment (no new pricing stage), and  $O(\log W)$ `additional_count_options` in `play.rs` and `action.rs`.
-3. Wire every consumer surface: `decision_context.rs`, `decision_view.rs`, `observation.rs`, `ability_description.rs`, `effect_execution.rs`, `execution_note.rs`, `interchangeable.rs`, `mana/preview.rs`, `policy_input/{choices,mod}.rs`, `record_vocabulary.rs`, `observability.rs`.
-4. Author `neo.march_of_otherworldly_light` and `neo.march_of_wretched_sorrow` in `managym/cards/data/neo.json` and canonicalize JSON (`MANAGYM_CARDS_FORMAT=write`).
+Pass 1c complete in a0ae45efa — AnyNumber announcement/pricing, projections, both NEO definitions and first casts passed five focused checks. Native lock waits resumed without deadline expiry or duplicate builds. Initial prebuild found two missing CastChoices bindings (fixed). Wretched Sorrow passed, Light initially offered one interchangeable pair of Lions and passed with distinguishable white cards on retry along with three engine tests.
+
+### Pass 1d — Directed rules, projections, and privacy verification
+Canonicalize neo.json and run the new catalog and observability witnesses. Extend existing March tests rather than duplicating the first two casts. 
 5. Add directed Rust tests in `managym/cards/tests/cards/neo.rs` (plus unit tests in `play.rs` / `policy_input/tests.rs`) covering:
    - Both Marches: zero exiles, 1 exile, multi-exile (2+ distinct eligible cards, non-matching colors rejected, March cannot exile itself, already-picked card cannot be re-picked), legitimate over-exile, `{W}`/`{B}` colored mana floor, stack mana value `X + 1` (e.g., Disdainful Stroke / Spell Snare check).
    - Post-addition cost + Thalia tax (`+{1}` reduced by exiling) + free cast with Thalia tax + `CostModification::reduce_with_floor` cost floor interaction.

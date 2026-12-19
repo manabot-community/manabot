@@ -22,3 +22,5 @@
    - **Why not now:** it changes the serialized pending choice for shipped replicate cards on the 0.4.x line.
 
 6. Printed exiles also record battlefield departures. Use Toward::HandExile during reservation and convert to Printed at commit, preserving the identity of permanent costs. Alternative pitch retains Toward::Alternative throughout. Split out this payment slice before adding the March catalog vocabulary.
+
+7. Enforce one AnyNumber hand-exile payment per face in the catalog. Probe counts linearly for any alternative or multiple additional costs because those costs may compete for cards. Ordinary March casts use one maximum probe and binary search for the menu.
