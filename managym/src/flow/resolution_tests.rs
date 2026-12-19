@@ -2714,6 +2714,50 @@ fn checked_command(game: &mut Game, action: Action) {
 }
 
 #[test]
+fn connive_count_survives_order_choice_and_each_completion() {
+    use crate::flow::decision::EffectFrame;
+    let (mut game, first, second) = fixture(PlayerId(0));
+    let player = PlayerId(1);
+    let mut frame = EffectFrame::new(
+        PlayerId(0),
+        vec![Effect::Connive {
+            what: ObjectSelector::Selected,
+            count: ObjectSelector::Selected.count(),
+        }],
+    );
+    frame.selected = [first, second]
+        .map(|id| game.permanent_object(id).unwrap())
+        .to_vec();
+    let cursor = game.state.events.len();
+    game.run_frame(frame);
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    checked_command(&mut game, Action::ChooseMode { player, mode: 1 });
+    for _ in 0..4 {
+        let space = game.action_space().unwrap();
+        assert_eq!(space.kind, crate::agent::action::ActionSpaceKind::Discard);
+        for card_frames in [false, true] {
+            let input =
+                crate::policy_input::project_with_offer_limit(&game, usize::MAX, card_frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+            assert_eq!(input.viewer, player);
+        }
+        let discard = space.actions[0].clone();
+        checked_command(&mut game, discard);
+    }
+    assert_eq!(
+        game.state
+            .events
+            .iter()
+            .skip(cursor)
+            .filter(|e| matches!(e, GameEvent::Connived { .. }))
+            .count(),
+        2
+    );
+}
+
+#[test]
 fn simultaneous_connives_finish_one_at_a_time_in_apnap_order() {
     use crate::flow::decision::Decision;
 

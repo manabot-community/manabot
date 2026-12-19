@@ -1926,6 +1926,35 @@ mod seasoned_pyromancer {
         s.assert_zone_size(0, ZoneType::Hand, 2);
     }
 
+    #[test]
+    fn redrawing_a_hidden_discard_does_not_reveal_its_characteristics() {
+        use super::{choose, Action};
+
+        let mut s = five_color_setup(&["Seasoned Pyromancer", "Gray Ogre", "Library of Leng"]);
+        clear_hand(&mut s, 0);
+        s.force_permanent_on_battlefield(0, "Library of Leng");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let pyromancer = force_new_card_in_hand(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "1RR");
+        cast_card(&mut s, pyromancer);
+        s.advance_until(
+            |s| {
+                s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::Decline { .. }))
+            },
+            "no Library of Leng offer".into(),
+        );
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+        settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Hand, 2);
+        s.assert_zone_size(0, ZoneType::Graveyard, 0);
+        assert!(s
+            .battlefield_permanents_named(0, "Elemental Token")
+            .is_empty());
+    }
+
     /// CR 701.8c: the Elementals count cards discarded this way, so cards
     /// Rest in Peace exiles instead still count.
     #[test]
