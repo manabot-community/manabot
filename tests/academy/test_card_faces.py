@@ -88,15 +88,16 @@ def test_a_retired_token_name_reads_its_current_face() -> None:
 
 
 def test_a_name_several_tokens_share_answers_only_what_they_all_print() -> None:
-    """Three Beast definitions are all "Beast Token": 3/3, 4/4 and 4/4 trample.
-    The face keeps what they share and never claims one Beast's power."""
+    """Four Beast definitions are all "Beast Token": 3/3, 4/4 and 4/4 trample
+    green Beasts plus a 4/4 white Beast. The face keeps what they share and
+    never claims one Beast's color or power."""
     with TestClient(server.app) as client:
         faces = client.get(
             "/api/card-faces", params={"names": ["Beast Token", "Beast"]}
         ).json()
     shared = {
         "cost": "",
-        "colors": ["G"],
+        "colors": None,
         "type_line": "Token Creature — Beast",
         "keywords": None,
         "power": None,
@@ -142,7 +143,12 @@ def test_a_card_request_never_answers_a_token() -> None:
 
 
 def test_ambiguous_objects_resolve_their_own_faces_by_key() -> None:
-    beasts = ["token.beast_3_3_g", "token.beast_4_4_g", "token.beast_4_4_g_trample"]
+    beasts = [
+        "token.beast_3_3_g",
+        "token.beast_4_4_g",
+        "token.beast_4_4_g_trample",
+        "token.beast_4_4_w_cant_attack_or_block_alone",
+    ]
     goblins = ["token.goblin_1_1_br", "token.goblin_1_1_r"]
     ajanis = ["m11.ajanis_pridemate", "token.ajanis_pridemate"]
     keys = beasts + goblins + ajanis
@@ -151,10 +157,14 @@ def test_ambiguous_objects_resolve_their_own_faces_by_key() -> None:
     assert response.status_code == 200
     faces = response.json()
     assert faces.keys() == set(keys)
-    assert [(faces[key]["power"], faces[key]["keywords"]) for key in beasts] == [
-        (3, []),
-        (4, []),
-        (4, ["trample"]),
+    assert [
+        (faces[key]["colors"], faces[key]["power"], faces[key]["keywords"])
+        for key in beasts
+    ] == [
+        (["G"], 3, []),
+        (["G"], 4, []),
+        (["G"], 4, ["trample"]),
+        (["W"], 4, []),
     ]
     assert [faces[key]["colors"] for key in goblins] == [["B", "R"], ["R"]]
     assert [faces[key]["cost"] for key in ajanis] == ["{1}{W}", ""]

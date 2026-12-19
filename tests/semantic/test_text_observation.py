@@ -79,6 +79,7 @@ def test_every_native_decision_code_has_a_label() -> None:
     ("modification", "phrase"),
     [
         ("CantPhaseIn", "can't phase in"),
+        ("CantBlockAlone", "can't block alone"),
         ("CantGainLife", "can't gain life"),
         ("DamageCantBePrevented", "damage can't be prevented"),
         ("AdditionalLandPlay", "may play an additional land each turn"),

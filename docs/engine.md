@@ -4741,6 +4741,9 @@ effects (`Modification::BlockRestriction`, CR 509.1b).
 
 // Relentless X-ATM092: "This creature can't be blocked except by three or more creatures."
 {"static": "Restriction", "scope": "This", "kind": {"MinBlockers": 3}}
+
+// Toby, Beastie Befriender's Beast token: "This creature can't attack or block alone."
+{"static": "Restriction", "scope": "This", "kind": "CantBlockAlone"}
 ```
 
 In this setup, Falkenrath Forebear is excluded from `eligible_blockers` and
@@ -4758,10 +4761,17 @@ a continuous effect record, so losing abilities does not remove it. Relentless
 X-ATM092 requires at least three blockers. Academy shows its threshold as
 `3+ blockers` when the full label would exceed the card's width.
 
+Toby's Beast needs another declared blocker on its side. They can block
+different attackers (CR 506.5, 509.1b–c). With no legal partner, the Beast
+can only decline. The solver maximizes requirements such as `BlocksEachCombat`
+and `MustBeBlocked` across two cases. Either all creatures that can't block
+alone sit out, or at least two creatures block.
+
 | Meaning | Authoring form | Eligibility & permanent details |
 | --- | --- | --- |
 | Unconditional static "can't block" | `{"static": "Restriction", "scope": ..., "kind": "CantBlock"}` (with optional `"unless"`) | Evaluated through the shared restriction evaluator alongside effect records; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
 | Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `"modification": {"Restriction": "CantBlock"}` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
+| Can't block alone | `{"static": "Restriction", "scope": ..., "kind": "CantBlockAlone"}` or `"modification": {"Restriction": "CantBlockAlone"}` | Stays in `eligible_blockers`. Reports `PermanentRestriction::CantBlockAlone` (`source: None` for an own static or continuous effect, source name for external statics). Academy shows `Can't block alone`. |
 | Minimum blocker count ("can't be blocked except by N or more creatures") | `{"static": "Restriction", "scope": ..., "kind": {"MinBlockers": n}}` or `"modification": {"Restriction": {"MinBlockers": n}}` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and the graph expose the printed definition and the active effect record. |
 | Filtered pair restriction ("can't block [predicate]" / "can't be blocked by [predicate]") | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (self), `{"static": "ScopedBlockRestriction", "scope": ..., "restriction": ...}` (external/emblem), or `Effect::ApplyContinuous` `"modification"`, each with a nonempty `CardPredicate` | Checked through one shared attacker–blocker pair evaluator with the affected combatant as holder (so `PowerGreaterThanSource` reads that combatant's live layered power); leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
@@ -4772,6 +4782,8 @@ The catalog test rejects an empty `CardPredicate` in both
 Use `Restriction::CantBlock` or `Restriction::CantBeBlocked` when the rule
 applies regardless of the other creature.
 [Speed, Young Avenger](../managym/cards/data/msh.json) ·
+[Toby, Beastie Befriender](../managym/cards/data/dsk.json) ·
+[Beast token](../managym/cards/data/tokens.json) ·
 [Continuous restrictions](#continuous-restrictions-replacements-and-player-statics)
 
 ### Block triggers and effect-added blockers

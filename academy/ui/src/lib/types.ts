@@ -158,7 +158,8 @@ export type PermanentRestriction =
   | 'min_blockers'
   | 'cant_have_counters_put_on_it'
   | 'cant_be_sacrificed'
-  | 'cant_be_beamed_up';
+  | 'cant_be_beamed_up'
+  | 'cant_block_alone';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
