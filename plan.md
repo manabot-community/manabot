@@ -38,15 +38,7 @@ Steer bea67396 supersedes blanket recording. The original membership test cannot
 
 Pass 1 — 2a0692e52. All five s_z baleful_mastery witnesses and a_c Force of Will exact receipt parity passed, plus focused rustfmt. See findings below. Carry ordinary serialized stack parity into Pass 2. Engine vocabulary and observability filters deferred to CI.
 
-### Pass 2 — Consumer evidence & snapshot/replay parity
-- No projection code beyond `_play_keyword_phrase` and the Academy table test. Add tests covering:
-  - Both `card_frames: false` and `card_frames: true` graph policy layouts distinguishing `{1}{B}` vs `{3}{B}` on the stack for both caster and opponent (a `TextTerm::CastWith` program present vs absent), plus `PolicyInput::admit()` and unchanged ordinary-cast facts.
-  - `Observation` JSON: no `cast_with` on the normal cast, `"cast_with": "AlternativeCost"` on the alternative cast; `text_observation` phrase; Academy `view.test.ts`.
-  - Cold snapshot/replay roundtrip of mid-stack alternative-cast Baleful Mastery plus unchanged `conformance_tests` and legacy snapshot tests.
-- **Verify (under both locks + `CARGO_BUILD_JOBS=1` + bounded timeout):**
-  - `cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib -- policy_input::tests`
-  - `cargo test --manifest-path managym/Cargo.toml --test conformance_tests --test match_state_hash_tests`
-  - Rebuild extension (`uv run python scripts/build_managym_extension.py` under both locks), then `uv run --no-sync python -m pytest tests/semantic/test_text_observation.py tests/academy/test_academy_drift_gates.py -q` and Academy vitest on `view.test.ts`.
+Pass 2 — 25ab62f12. Both graph layouts and viewers, historical JSON, cross-catalog digest, Academy badge and drift, frozen Emrakul replays and live Baleful cold replay passed. Scenario injection breaks replay journaling, so play from opening hands. Debug checkout extension installed. Defer printed-face conformance until fixture refresh, plus match_state_hash_tests and broader CI.
 
 ### Pass 3 — Catalog hygiene, rulings, Judge Q&A census, docs, and CI closure
 - Canonicalize `stx.json` via `MANAGYM_CARDS_FORMAT=write cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog`.
