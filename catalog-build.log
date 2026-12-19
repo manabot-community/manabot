@@ -1,0 +1,13 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/3ad94e-retain-chosen-printed/managym/src)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/3ad94e-retain-chosen-printed/managym/cards)
+   Compiling proc-macro2 v1.0.106
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/3ad94e-retain-chosen-printed/managym)
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.46
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/3ad94e-retain-chosen-printed/managym/tests/support)
+   Compiling syn v2.0.119
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 03s
+  Executable tests/experience_protocol_tests.rs (managym/target/debug/deps/experience_protocol_tests-ea9be702bfbbb91c)
+  Executable tests/rules_tests.rs (managym/target/debug/deps/rules_tests-5e47a9b16eae4e93)
+  Executable tests/catalog.rs (managym/target/debug/deps/catalog-d6d4c3c5f2ca802b)
+  Executable tests/s_z.rs (managym/target/debug/deps/s_z-52034d00cc0de529)

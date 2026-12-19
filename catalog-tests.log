@@ -1,0 +1,35 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.07s
+     Running tests/experience_protocol_tests.rs (managym/target/debug/deps/experience_protocol_tests-ea9be702bfbbb91c)
+
+running 1 test
+test checked_in_schema_is_generated_from_the_rust_authority ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
+
+     Running tests/rules_tests.rs (managym/target/debug/deps/rules_tests-5e47a9b16eae4e93)
+
+running 2 tests
+test rules::judge_qa_ledger::judge_qa_ledger_is_valid ... ok
+test rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 539 filtered out; finished in 1.26s
+
+     Running tests/catalog.rs (managym/target/debug/deps/catalog-d6d4c3c5f2ca802b)
+
+running 2 tests
+test data_format::engine_doc_json_snippets_parse ... ok
+test data_format::data_files_are_canonical ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 60 filtered out; finished in 0.25s
+
+     Running tests/s_z.rs (managym/target/debug/deps/s_z-52034d00cc0de529)
+
+running 5 tests
+test stx::baleful_mastery::draw_depends_on_choice_even_at_equal_prices ... ok
+test stx::baleful_mastery::free_and_flashback_casts_do_not_draw ... ok
+test stx::baleful_mastery::granted_alternative_stays_distinct_even_at_the_same_price ... ok
+test stx::baleful_mastery::illegal_target_stops_the_draw_and_recasting_starts_fresh ... ok
+test stx::baleful_mastery::copies_keep_the_choice_without_spending_mana ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1946 filtered out; finished in 0.18s
+

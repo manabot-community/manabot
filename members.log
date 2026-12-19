@@ -1,0 +1,1716 @@
+
+## Members: cube-staples
+
+| Card | Oracle ID | Owner | Definition | Tested | Verified |
+|---|---|---|---|---|---|
+| Aang's Iceberg | 646f9ad8-9d18-4b42-954a-e21a62e9f0e8 | main | tla.aang_s_iceberg | yes | yes |
+| Aang, at the Crossroads // Aang, Destined Savior | 96e5d4a1-e59f-4140-823f-a17e15ee5d8d | main | tla.aang_at_the_crossroads | yes | yes |
+| Aang, Swift Savior // Aang and La, Ocean's Fury | cbf09050-39d0-463b-96db-9e22011ae0d8 | main | tla.aang_swift_savior | yes | yes |
+| Abandoned Air Temple | 9575d7ce-f26d-4b90-87a3-6329e9799572 | main | tla.abandoned_air_temple | yes | yes |
+| Abhorrent Oculus | b1a0e129-27f0-4a09-b00d-497e18777306 | main | dsk.abhorrent_oculus | yes | yes |
+| Abrade | f9db72dc-9a5b-48a4-a86e-7464d9a2166a | main | hou.abrade | yes | yes |
+| Abrupt Decay | 1c747fe2-289e-492a-a846-aa77707e2dc3 | main | rtr.abrupt_decay | yes | yes |
+| Absorbing Man | ec8e310f-e871-498f-8d80-c3617c5e1433 | main | msh.absorbing_man | yes | yes |
+| Abuelo's Awakening | 2b22cf44-7b03-4919-9812-6796bf193484 | cube-staples | — | — | — |
+| Abyssal Harvester | 68cc5065-0514-4adf-885f-da554e1db00a | main | fdn.abyssal_harvester | yes | yes |
+| Academy Manufactor | f36d1d8b-8303-44a9-ab56-531931641ea2 | main | mh2.academy_manufactor | yes | yes |
+| Academy Rector | e3c85068-b4b6-40b9-a16c-5c3b2d059ec4 | cube-staples | — | — | — |
+| Accursed Marauder | d8ad23a1-0b43-48ea-9fbe-d89b29194509 | cube-staples | — | — | — |
+| Ad Nauseam | 981b0e21-e5e6-4a1e-bfde-679d56623f7f | main | ala.ad_nauseam | yes | yes |
+| Adeline, Resplendent Cathar | 38515f89-348b-4cf3-b7bd-1f6fe4ce2fba | main | mid.adeline_resplendent_cathar | yes | yes |
+| Aerid Konstrari | 172a8f58-c420-4497-b962-c5853f923667 | main | fra.aerid_konstrari | yes | yes |
+| Aether Gust | ecf1e378-d6bc-4ee0-800e-eb8a955d781f | cube-staples | — | — | — |
+| Aether Spellbomb | 4b033a0a-c1ae-44d7-9662-72cbbfda024b | main | mrd.aether_spellbomb | yes | yes |
+| Aetherflux Reservoir | 5f15125e-ae89-471e-b055-226a783bc7c1 | cube-staples | — | — | — |
+| Aftermath Analyst | 374e54d8-8e73-4268-9dde-c28c77bbbf32 | main | mkm.aftermath_analyst | yes | yes |
+| Agatha's Soul Cauldron | c259e16f-2a44-4552-8678-815f757a02e8 | main | woe.agathas_soul_cauldron | yes | yes |
+| Agent Bishop, Man in Black | f33217cc-175f-45e8-bc69-801f41cb4495 | main | tmt.agent_bishop_man_in_black | yes | yes |
+| Agonasaur Rex | 1ad5766b-9ae3-437b-bd91-c4c988a8b095 | main | dft.agonasaur_rex | yes | yes |
+| Airbender Ascension | c4d2fdf9-637d-4e97-ae33-45f2d27bf8cd | main | tla.airbender_ascension | yes | yes |
+| Ajani Unrelenting | 71620e92-45a4-49cb-94d5-348013ecf886 | main | fra.ajani_unrelenting | yes | yes |
+| Ajani, Nacatl Pariah // Ajani, Nacatl Avenger | 2588f348-d7a3-46c8-9ace-dca53ed5ef99 | main | mh3.ajani_nacatl_pariah | yes | yes |
+| Ajani, Outland Chaperone | 3ba809ce-3556-415c-9fcc-291cb10a43cd | main | ecl.ajani_outland_chaperone | yes | yes |
+| Alesha, Who Laughs at Fate | 17ce2c17-b69b-4ebf-9c3c-c64e771af101 | main | fdn.alesha_who_laughs_at_fate | yes | yes |
+| Alpha Deathclaw | 0a7d0d1f-a5ac-4db9-860c-9fcbe3fd9e71 | cube-staples | — | — | — |
+| Altar of Dementia | d64e9152-ef24-4394-aeb0-9c3befc56549 | cube-staples | — | — | — |
+| Ambitious Augmenter | d87f0e52-486e-49b4-9cf1-12e238857340 | main | sos.ambitious_augmenter | yes | yes |
+| Amped Raptor | 3ed14ea7-ee62-4604-af3b-deafb00108c3 | main | mh3.amped_raptor | yes | yes |
+| Analyze the Pollen | ec7d550b-9e13-4249-89c7-6ad43f71ea11 | cube-staples | — | — | — |
+| Ancestral Recall | 550c74d4-1fcb-406a-b02a-639a760a4380 | main | lea.ancestral_recall | yes | yes |
+| Ancient Cornucopia | f0950c95-a297-489d-b166-74bba6af5376 | cube-staples | — | — | — |
+| Ancient Tomb | 23467047-6dba-4498-b783-1ebc4f74b8c2 | main | tmp.ancient_tomb | yes | yes |
+| Andúril, Flame of the West | e6521404-8474-4727-b2d0-537d15d8a63f | cube-staples | — | — | — |
+| Anep, Vizier of Hazoret | 0a73289f-0f0b-4316-be21-8edcbb08bd7c | cube-staples | — | — | — |
+| Anger | eaabd151-2160-4bff-82c0-3fa88659be98 | cube-staples | — | — | — |
+| Anim Pakal, Thousandth Moon | 05551d91-50c6-46d1-86a4-cd3d177d0923 | cube-staples | — | — | — |
+| Animate Dead | c0d8fef4-65f4-4769-982d-b397d2b7e977 | main | lea.animate_dead | yes | yes |
+| Anje's Ravager | 8f1016c7-0551-4813-987d-36abf3b2ffeb | main | c19.anjes_ravager | yes | yes |
+| Anointed Peacekeeper | a67f78be-8fbe-414a-9574-bb11ac50e1a5 | cube-staples | — | — | — |
+| Anticausal Vestige | aceea999-90ab-472c-86a7-48af1542cbcf | main | eoe.anticausal_vestige | yes | yes |
+| Antiquities on the Loose | 9c45682f-48b5-4e58-9277-ff4211f389ae | main | sos.antiquities_on_the_loose | yes | yes |
+| Ao, the Dawn Sky | 697ac261-263b-4879-bf45-6d10d23312ae | main | neo.ao_the_dawn_sky | yes | yes |
+| Aphemia, the Cacophony | 820dab0f-3b6b-437c-ba4b-2311437709c3 | cube-staples | — | — | — |
+| Appa, Aang's Companion | 215215b8-6ddc-4e94-8640-6d324ff65f9c | cube-staples | — | — | — |
+| Appa, Steadfast Guardian | 03c141ca-11e4-4927-a6bd-980ee1203c73 | main | tla.appa_steadfast_guardian | yes | yes |
+| Applied Geometry | 88fc179c-055b-47c2-b830-1fd2b1377147 | main | sos.applied_geometry | yes | yes |
+| Approach of the Second Sun | e4125377-34c0-4b54-bdf8-4e88f5d24565 | cube-staples | — | — | — |
+| April O'Neil, Hacktivist | d379a919-02cd-46fd-a6ce-b66a77745ae7 | main | tmt.april_oneil_hacktivist | yes | yes |
+| Arachne, Psionic Weaver | 28d500ea-720f-4332-891e-404fb03acb5c | main | spm.arachne_psionic_weaver | yes | yes |
+| Aragorn, King of Gondor | be97c400-c690-426d-a39e-4082080a3823 | cube-staples | — | — | — |
+| Arbor Elf | 4567a528-75f0-4ea6-b927-3a500caf76ac | cube-staples | — | — | — |
+| Arcbound Ravager | 62e7e7b1-9887-4d15-b0e5-a8ddc711bd88 | main | dst.arcbound_ravager | yes | yes |
+| Archangel Avacyn // Avacyn, the Purifier | 432b37a5-d32a-4b78-91ab-860aa026b7cc | main | soi.archangel_avacyn | yes | yes |
+| Archfiend of the Dross | 9188031e-1c24-4981-a3d2-461a2bf917b6 | main | one.archfiend_of_the_dross | yes | yes |
+| Archmage's Charm | 85cbb035-25df-43bb-ae06-ab098f448b02 | cube-staples | — | — | — |
+| Archnemesis | c408717c-e07b-484f-9c81-5666595adf81 | cube-staples | — | — | — |
+| Archon of Cruelty | aa1a6646-c1e6-4bff-9092-43ee3e137914 | main | mh2.archon_of_cruelty | yes | yes |
+| Archon of Emeria | ceef2d5a-77ea-4e56-9806-fd1a2d5be400 | cube-staples | — | — | — |
+| Ardyn, the Usurper | 9ae13026-960a-4d31-b775-d47209a1e313 | main | fin.ardyn_the_usurper | yes | yes |
+| Arena of Glory | 63dfe794-5f56-41ec-9883-5523b41cc3e0 | main | mh3.arena_of_glory | yes | yes |
+| Arid Mesa | c5acf2a5-40f4-433d-a74d-1cb56c521464 | main | zen.arid_mesa | yes | yes |
+| Ark of Hunger | 2c654772-c786-4966-a46e-9556bbf31d7c | main | sos.ark_of_hunger | yes | yes |
+| Armageddon | c9ed8b01-959a-47d6-891e-0abbdccf6e4f | main | lea.armageddon | yes | yes |
+| Armored Scrapgorger | 0d3a4db2-df79-4946-8f87-b174cf9c293c | cube-staples | — | — | — |
+| Armus, Skin of Evil | 42c77c4d-90bb-45d6-a9e0-36704b5a2b11 | main | trk.armus_skin_of_evil | yes | yes |
+| Artist's Talent | ea734863-5793-49d6-b10e-109432aec0a3 | cube-staples | — | — | — |
+| Arwen, Mortal Queen | 9519a4ea-c4a0-4127-b06a-aac9ffaf7a32 | main | ltr.arwen_mortal_queen | yes | yes |
+| Asmoranomardicadaistinaculdacar | 1f74e26f-5cf3-4b0e-bcc6-f858599474fc | cube-staples | — | — | — |
+| Assimilation Aegis | 6d39d218-254a-4886-907a-89df605d7ce4 | cube-staples | — | — | — |
+| Astrid Peth | fa55177c-ba65-4113-9c05-2d63318cf7c5 | cube-staples | — | — | — |
+| Astrologian's Planisphere | 4dcd0583-cee0-46a6-ba43-93bca5eb0428 | main | fin.astrologians_planisphere | yes | yes |
+| Atraxa, Grand Unifier | abbcb153-0763-44c6-964f-b4ff0eb64257 | main | one.atraxa_grand_unifier | yes | yes |
+| Attune with Aether | b337c241-f2c4-48e3-a303-371b172fcd18 | cube-staples | — | — | — |
+| Augur of Autumn | 9e774188-caa1-4b62-b9cc-547f8e444b7f | cube-staples | — | — | — |
+| Auriok Salvagers | db2f3a06-f75e-4689-b147-9820aebb30e2 | main | 5dn.auriok_salvagers | yes | yes |
+| Auroral Procession | 511d3de9-076b-4811-bddf-00623f98993f | main | tdm.auroral_procession | yes | yes |
+| Avacyn's Pilgrim | 069f6530-e65c-4d52-85f3-e0a2acd148c5 | main | isd.avacyns_pilgrim | yes | yes |
+| Avacyn, Angel of Horror | 4af61d45-7114-4eb4-a905-9e03caf87454 | cube-staples | — | — | — |
+| Avatar Kyoshi, Earthbender | fd751ed4-4002-4cae-9d1d-1fe0f1fd4965 | cube-staples | — | — | — |
+| Avatar of Burgeoning Echoes | 08e8a63c-9fcc-48cf-a9af-15cbaeec943f | main | fra.avatar_of_burgeoning_echoes | yes | yes |
+| Aven Interrupter | d31fd12f-b4dd-4bc3-ace4-703dabd0f607 | main | otj.aven_interrupter | yes | yes |
+| Axebane Ferox | 35b3ae1c-4116-49b0-89a9-7332fe9bbff0 | cube-staples | — | — | — |
+| Azure Beastbinder | 7bb51602-60e8-4730-b11c-2870d6b42e20 | cube-staples | — | — | — |
+| Ba Sing Se | de1ae205-ca5b-4d26-8194-ca85f1406e53 | main | tla.ba_sing_se | yes | yes |
+| Badgermole Cub | 2b0afb89-0944-4861-b9c3-e909e2ac215e | main | tla.badgermole_cub | yes | yes |
+| Badlands | 13ff3222-91cb-4796-a34e-899ed817694c | main | lea.badlands | yes | yes |
+| Balance | 17fa98cd-ed8f-483f-9525-7e989a82ebb2 | main | lea.balance | yes | yes |
+| Baleful Mastery | adfcdadd-ddda-477b-8e72-0cae2430fb63 | main | stx.baleful_mastery | yes | yes |
+| Baleful Strix | 37688720-03de-4eca-a82d-a0afe8d58adc | main | pc2.baleful_strix | yes | yes |
+| Balmor, Battlemage Captain | 7da19fc5-cb85-4ec7-beea-95210378bbfe | main | dmu.balmor_battlemage_captain | yes | yes |
+| Baloth Prime | dba3dcc1-2177-4a8c-8cf3-7d4fb83c7a16 | main | eoc.baloth_prime | yes | yes |
+| Balustrade Wurm | 2dd32fec-5bc3-4cc0-a9b4-814229a64914 | cube-staples | — | — | — |
+| Bandage | c664df64-0103-462b-a0f8-c483b152974a | cube-staples | — | — | — |
+| Barbed Spike | 28b22709-3e69-4eb7-8a3d-b75b6e65f30e | cube-staples | — | — | — |
+| Bard, Heir of Girion | b0e88bd6-50a3-48d7-a15f-ec51f6bced0d | cube-staples | — | — | — |
+| Barrowgoyf | 74c0164c-130f-4572-9066-626c77f6e2ff | main | m3c.barrowgoyf | yes | yes |
+| Basalt Monolith | 6b8cf2a0-b045-4d91-9d91-c602d40c6237 | cube-staples | — | — | — |
+| Basim Ibn Ishaq | 8a70bde5-c514-4dcf-919a-48bdd1c17768 | cube-staples | — | — | — |
+| Basking Rootwalla | b2ec080f-ad5d-4274-91e3-bc6ac89fc3e4 | main | tor.basking_rootwalla | yes | yes |
+| Batroc the Leaper | ebbea7a7-c990-43fa-8f67-a5da17fbbb10 | cube-staples | — | — | — |
+| Batterskull | d12e5ce0-5705-4c35-9a93-b883db52c80c | cube-staples | — | — | — |
+| Battle Menu | 8af57b80-bbc6-47ce-83f6-34ae8e2f5bd5 | main | fin.battle_menu | yes | yes |
+| Battle Screech | e73131cd-b454-405b-9539-9d777e232b9e | cube-staples | — | — | — |
+| Bayou | b76d1ae6-ad1d-4bac-b4c3-2e03e0e84d9b | main | lea.bayou | yes | yes |
+| Bazaar of Baghdad | 54022a10-c9f0-458d-a0ed-228843cd9a40 | cube-staples | — | — | — |
+| Bebop & Rocksteady | a08b0a07-6da2-4ff6-88e5-88355dd84589 | main | tmt.bebop_and_rocksteady | yes | yes |
+| Become Immense | 40e5b83e-5f53-4b15-8bfd-c0c0b8355a6f | cube-staples | — | — | — |
+| Beifong's Bounty Hunters | 8561b088-56b3-4732-82e9-8da1e3affd55 | main | tla.beifong_s_bounty_hunters | yes | yes |
+| Bejeweled Warg | 051ff7e0-dd00-4467-8796-a5d1c21934ed | main | hob.bejeweled_warg | yes | yes |
+| Beorn the Fierce | 30ca8e92-5955-46a1-86c1-094a873f518f | main | hob.beorn_the_fierce | yes | yes |
+| Berserk | 8b67d192-9a05-4a47-82ae-5fc4b7834d88 | main | lea.berserk | yes | yes |
+| Beseech the Mirror | cbbe535b-12d6-4e6c-8b26-9220f06a1604 | cube-staples | — | — | — |
+| Betrayer's Bargain | bfb3d862-d92d-4a4f-9a22-671b55d954fd | cube-staples | — | — | — |
+| Beza, the Bounding Spring | 020de6d7-f5a2-4036-ad25-451e5977b4d4 | cube-staples | — | — | — |
+| Bilbo, Thief in the Night | 72a9a85d-7cfc-4b3c-82db-9d35be6c0982 | main | hob.bilbo_thief_in_the_night | yes | yes |
+| Biotech Specialist | 78de77ef-c325-4342-869f-042921229577 | main | eoe.biotech_specialist | yes | yes |
+| Birds of Paradise | d3a0b660-358c-41bd-9cd2-41fbf3491b1a | main | lea.birds_of_paradise | yes | yes |
+| Birgi, God of Storytelling // Harnfel, Horn of Bounty | fb81e4d3-1d8c-4779-be62-87cf49277e51 | cube-staples | — | — | — |
+| Birthing Pod | f8b9dd54-0837-47f4-ad14-7a0322d46d5f | cube-staples | — | — | — |
+| Birthing Ritual | 37a5ab64-12e4-4aad-9a09-46a26fe9953b | cube-staples | — | — | — |
+| Bitter Reunion | 173e86f4-17f3-44f5-8073-78e7e2e12c4a | cube-staples | — | — | — |
+| Bitter Triumph | 776341cb-d2ec-423f-9250-92dc8bd8d503 | main | lci.bitter_triumph | yes | yes |
+| Bitterbloom Bearer | 5effb651-f9e0-4c14-8192-bd0e132b8d5d | main | ecl.bitterbloom_bearer | yes | yes |
+| Bitterblossom | fb868840-09fa-49b1-85cb-b08ad065e972 | main | mor.bitterblossom | yes | yes |
+| Black Lotus | 5089ec1a-f881-4d55-af14-5d996171203b | main | lea.black_lotus | yes | yes |
+| Black Widow, Super Spy | 579f9a86-a1af-4c2a-a7e5-8fea0bd0eb61 | main | msh.black_widow_super_spy | yes | yes |
+| Blackcleave Cliffs | 5ad94412-6f79-4c5d-bbd4-4ef5779a7b6d | main | som.blackcleave_cliffs | yes | yes |
+| Blade Historian | 314f0a96-5e91-42a3-9d75-3f641f22a9ee | cube-staples | — | — | — |
+| Blade of the Oni | 6d9ac636-3c6c-40ca-90f3-1a3387836bb4 | cube-staples | — | — | — |
+| Blade Splicer | 194166ad-0179-42a3-86b9-ba7f322ec576 | main | nph.blade_splicer | yes | yes |
+| Blazemire Verge | 977c2f33-b622-4172-9efb-7f523becd32b | main | dsk.blazemire_verge | yes | yes |
+| Blazing Rootwalla | d43f5977-0532-4653-bc57-ce29f9a531c9 | main | mh2.blazing_rootwalla | yes | yes |
+| Bleachbone Verge | 2b8144a0-08d2-4c28-9fd7-5d90f90105e4 | main | dft.bleachbone_verge | yes | yes |
+| Blightsteel Colossus | e80772e2-8623-4094-81a2-70828b2b151c | main | mbs.blightsteel_colossus | yes | yes |
+| Blinkmoth Nexus | 40d45c02-6416-4e19-8fe3-0ddadf5ba627 | main | dst.blinkmoth_nexus | yes | yes |
+| Blood Artist | 310f141c-7f37-4729-aed6-dd9c09db448d | cube-staples | — | — | — |
+| Blood Crypt | 43985bbc-a0f6-4812-984e-392bc8562633 | main | dis.blood_crypt | yes | yes |
+| Blood Fountain | abfa5753-8c02-4e2f-8f98-b0636907293a | main | vow.blood_fountain | yes | yes |
+| Blood Moon | 94fac5fe-97d5-4c12-a80c-8efff9d853ae | cube-staples | — | — | — |
+| Bloodbraid Challenger | 6e111622-c7cc-49cf-83e8-3555e06518c1 | main | m3c.bloodbraid_challenger | yes | yes |
+| Bloodbraid Elf | 3f0c9466-5ab9-4205-a84f-b4b27b5a678e | cube-staples | — | — | — |
+| Bloodchief's Thirst | 4236851b-5366-43a1-bde4-f525b4fbcbce | cube-staples | — | — | — |
+| Bloodghast | e97f9c2b-b41e-4f36-9245-77c0ac125647 | main | zen.bloodghast | yes | yes |
+| Bloodsoaked Champion | cad09970-14c8-4d80-82fe-6c855efb0191 | cube-staples | — | — | — |
+| Bloodstained Mire | fc0707c7-d504-4ccf-a0d2-3eb6e26e7a57 | main | ons.bloodstained_mire | yes | yes |
+| Bloodthirsty Adversary | 3b943c3e-1f18-4997-b6d0-28ef75aed88e | cube-staples | — | — | — |
+| Bloodthirsty Conqueror | fd505c02-c59e-476d-8e88-35da862ddc23 | main | fdn.bloodthirsty_conqueror | yes | yes |
+| Bloodtithe Harvester | 419a8ab2-cff6-4811-a559-8791c9bb3d8e | main | vow.bloodtithe_harvester | yes | yes |
+| Blooming Marsh | 66fa2326-1b5d-41fb-b919-83bf9f383577 | main | kld.blooming_marsh | yes | yes |
+| Blue Elemental Blast | 65e1558c-6b09-4ddc-b520-f19f4fb972af | cube-staples | — | — | — |
+| Bolas's Citadel | 2bd111bb-ce02-414c-b5b7-e0e037d8d96b | main | war.bolass_citadel | yes | yes |
+| Bomat Courier | a88f3881-4f43-4473-965f-f5c24ae5752f | cube-staples | — | — | — |
+| Bone Shards | 6e760cfe-45b9-4a3f-b2e2-4ca6ec2bd13a | main | mh2.bone_shards | yes | yes |
+| Bonecrusher Giant // Stomp | d6d72f5f-8f5d-4180-b514-f22ff5482902 | main | eld.bonecrusher_giant | yes | yes |
+| Bonehoard Dracosaur | 7ba550a5-81fc-42c2-8df8-ad455d938605 | main | lci.bonehoard_dracosaur | yes | yes |
+| Bonesplitter | 452e3f5f-ce17-4682-966b-5cc100210aee | cube-staples | — | — | — |
+| Bookwurm | ce77fff1-32f8-4a55-9124-b1dafe95840d | cube-staples | — | — | — |
+| Boomerang Basics | acd881eb-f3b4-4174-9fc2-e3c7c213886b | main | tla.boomerang_basics | yes | yes |
+| Booster Tutor | a6eab631-77d8-4fc2-9305-a299ecf33e46 | main | pal04.booster_tutor | yes | yes |
+| Boseiju, Who Endures | bf1341dd-41a3-49f6-87ec-63170dde4324 | main | neo.boseiju_who_endures | yes | yes |
+| Botanical Sanctum | 88f8f683-738e-48f3-afff-c8f73f1033a2 | main | kld.botanical_sanctum | yes | yes |
+| Bothersome Noisemaker | 978e07fd-8b8c-4eab-850e-e4c0e712251e | main | hob.bothersome_noisemaker | yes | yes |
+| Boulder Dash | 30a9ad0e-1b23-41ce-bacc-3b27f78ef628 | main | ecl.boulder_dash | yes | yes |
+| Bountiful Landscape | 2eb69a8f-9456-4852-b868-85ae609d3441 | main | mh3.bountiful_landscape | yes | yes |
+| Brain Freeze | 464c0150-3dbc-403b-9ada-fef25ab1f29d | main | scg.brain_freeze | yes | yes |
+| Brainstorm | 36cd2364-d113-47d1-b2c4-b088d9eb88dd | main | ice.brainstorm | yes | yes |
+| Brainsurge | 46c727cb-1f47-4775-8af4-0230ef53966b | cube-staples | — | — | — |
+| Brazen Borrower // Petty Theft | c7b044c3-3cfa-407e-bf20-2875e8e04b7b | main | eld.brazen_borrower | yes | yes |
+| Breach the Multiverse | ebbd5b9c-07ff-4b42-81c2-ba09539f3a42 | cube-staples | — | — | — |
+| Breeding Pool | 20283c4a-f1f0-42f0-bc08-6da87474426b | main | dis.breeding_pool | yes | yes |
+| Breya's Apprentice | 8fb9ff2d-1e90-4a26-8397-bb981fda2f7b | cube-staples | — | — | — |
+| Briarbridge Tracker | 8fe6e954-f19b-4d11-83d3-74c634d51bad | cube-staples | — | — | — |
+| Bridgeworks Battle // Tanglespan Bridgeworks | 9d581188-ce80-494e-bd38-f411e1f4efb5 | cube-staples | — | — | — |
+| Brightclimb Pathway // Grimclimb Pathway | 1c633e02-95ef-445e-b4e0-fbfbc5ed9cc9 | cube-staples | — | — | — |
+| Brightglass Gearhulk | 0c7019a7-3cca-481a-9af0-abedb89c15ad | main | dft.brightglass_gearhulk | yes | yes |
+| Brimaz, King of Oreskos | 49471b65-be9d-4ded-b2e5-dfc81b306b54 | cube-staples | — | — | — |
+| Bristlebane Battler | 592689f2-f17c-40d6-b880-431f4b6a6b0c | main | ecl.bristlebane_battler | yes | yes |
+| Bristlebud Farmer | 3e44226b-51a2-4099-aff8-a5befab720cb | main | big.bristlebud_farmer | yes | yes |
+| Bristly Bill, Spine Sower | d3b2d8a2-d3bc-448c-9cf6-6bead6010c28 | main | otj.bristly_bill_spine_sower | yes | yes |
+| Broadside Bombardiers | e0c00a74-bdf8-4fee-8042-42c5878e9e3c | main | lcc.broadside_bombardiers | yes | yes |
+| Bruce Banner // The Incredible Hulk | b6c0ee14-2028-4e8b-9acd-ff78821bca9b | main | msh.bruce_banner | yes | yes |
+| Bumi, Unleashed | 1fef13d8-5da2-46a6-91ed-7a31bd46e538 | main | tla.bumi_unleashed | yes | yes |
+| Burst Lightning | ac2086fe-98ee-4280-9c7c-c5c2d6548a8b | main | zen.burst_lightning | yes | yes |
+| Buster Sword | 5e060d58-4d6e-425c-b7d4-727669fcce5b | main | fin.buster_sword | yes | yes |
+| Cabal Ritual | 5b5bf1fa-6502-4790-b66b-f0f8504ebc7c | cube-staples | — | — | — |
+| Cache Grab | 06ccec61-27d2-4079-80b5-29ebd3a980ee | cube-staples | — | — | — |
+| Caldaia Guardian | fd55d686-510e-4b6c-b8eb-458ee7c19fff | cube-staples | — | — | — |
+| Calix, Guided by Fate | 1bcc8ca6-5fd0-4fc9-8f0c-f81d8abf9249 | cube-staples | — | — | — |
+| Candelabra of Tawnos | c7c7bffa-442d-4ba5-b778-ad394c192f27 | main | atq.candelabra_of_tawnos | yes | yes |
+| Cankerbloom | d5b80895-621a-40df-bf48-6c7295658f21 | main | one.cankerbloom | yes | yes |
+| Captain James T. Kirk | 19edde54-153f-46b8-8a8d-a20fdef0667f | main | trk.captain_james_t_kirk | yes | yes |
+| Captain Jean-Luc Picard | 04624f75-5981-4607-aa8f-706554f826e1 | main | trk.captain_jean_luc_picard | yes | yes |
+| Captain Kathryn Janeway | d77d1895-ce02-4302-87c9-649e852fd0ea | main | trk.captain_kathryn_janeway | yes | yes |
+| Captain Marvel, Earth's Protector | 2e665a03-bece-43df-bd15-b4496e233f2e | main | msh.captain_marvel_earths_protector | yes | yes |
+| Captain Pike, Fullness of Time | 745633e6-8635-4d99-8a4e-edc5d500bb3d | main | trk.captain_pike_fullness_of_time | yes | yes |
+| Caretaker's Talent | c97957a2-8310-4cff-8aad-871b7901d124 | cube-staples | — | — | — |
+| Carnage Interpreter | 4bc79fb3-81bb-42ed-9bbb-93f8cede3094 | main | clu.carnage_interpreter | yes | yes |
+| Carnage, Crimson Chaos | c0efafc6-8ffb-4908-ae64-3f391722370a | main | spm.carnage_crimson_chaos | yes | yes |
+| Carnivorous Cultivator // Enroot | db655c5a-06f6-42bc-8180-d9ca1c1d939a | main | fra.carnivorous_cultivator | yes | yes |
+| Carpet of Flowers | 2ffc6372-f63b-4f32-8dd0-2d7938aeb412 | main | usg.carpet_of_flowers | yes | yes |
+| Carrion Feeder | a1cc5e37-b09a-4b7f-afd5-77c1c35aa425 | cube-staples | — | — | — |
+| Case of the Gateway Express | 42a9aeac-5b9c-4675-8c96-7c8ce7e9098c | cube-staples | — | — | — |
+| Casey Jones, Vigilante | bc163b5a-0b1a-4257-8c07-5c7d5284015f | main | tmt.casey_jones_vigilante | yes | yes |
+| Castle Doom | 9bd013df-ad75-4099-940b-1765c58faf26 | main | msh.castle_doom | yes | yes |
+| Cathar Commando | 774dce79-67e0-4820-8013-c7a7347993ce | main | mid.cathar_commando | yes | yes |
+| Caustic Bronco | 165bdc68-1da0-47db-a069-978fc4c04b3f | main | otj.caustic_bronco | yes | yes |
+| Cavalier of Thorns | 96b909ab-55f1-4cde-a675-2504de3da772 | cube-staples | — | — | — |
+| Cave of the Frost Dragon | 1e4146d2-cfa0-4f5e-9761-3c83519b90c3 | cube-staples | — | — | — |
+| Cecil, Dark Knight // Cecil, Redeemed Paladin | e4719557-d94e-490f-8a56-c1867a01d2ef | main | fin.cecil_dark_knight | yes | yes |
+| Celes, Rune Knight | aea8345a-191d-4c62-8d15-a716a9934b66 | cube-staples | — | — | — |
+| Celestial Colonnade | 876ac6f6-74de-4666-84c6-83d81f054723 | main | wwk.celestial_colonnade | yes | yes |
+| Cemetery Gatekeeper | fa450433-85b0-4f95-bd4e-f141ba036bee | main | vow.cemetery_gatekeeper | yes | yes |
+| Cemetery Prowler | fa53cc50-f06f-44b0-850f-cfa6e0caa4c5 | main | vow.cemetery_prowler | yes | yes |
+| Censor | 3a42558c-7432-4c05-9599-95343eb09be1 | cube-staples | — | — | — |
+| Chain Lightning | 8785f42f-87b9-4a0a-89ce-ea423649ba9c | main | leg.chain_lightning | yes | yes |
+| Chain of Smog | ea14c26b-bf2f-48b4-b879-6e63069ded1f | cube-staples | — | — | — |
+| Chained to the Rocks | afb0c14c-41ac-4536-bfce-f1c36066b278 | cube-staples | — | — | — |
+| Chainsaw | 3db40361-5f55-417e-a7cd-7e360cc91b4d | main | dsk.chainsaw | yes | yes |
+| Chandra, Chill of Compliance | c3dfa1e2-6785-49a0-a194-fb842a8eb63c | main | fra.chandra_chill_of_compliance | yes | yes |
+| Chandra, Hope's Beacon | 53231b31-fb3c-4b30-bfe9-0ee8e754247b | cube-staples | — | — | — |
+| Chandra, Torch of Defiance | 12cc800c-c7be-4811-8207-fd01a99cc892 | main | kld.chandra_torch_of_defiance | yes | yes |
+| Channel | d1b815d1-2848-40d4-a555-66822d1becbc | main | lea.channel | yes | yes |
+| Channeled Dragonfire | 91179937-6f55-4d1b-8f06-2efe1c8fea7a | main | tdm.channeled_dragonfire | yes | yes |
+| Chaos Defiler | eba7ef08-f444-4d23-92b8-29d2ac08b156 | cube-staples | — | — | — |
+| Charming Prince | c48d844c-3976-4fa5-8e0d-3f0e535e7619 | main | eld.charming_prince | yes | yes |
+| Chart a Course | 05878e49-93ad-4144-9c50-a0bb86126c2e | main | fdn.chart_a_course | yes | yes |
+| Chatterfang, Squirrel General | f15b3b76-d38a-48db-bb44-3296183c8641 | cube-staples | — | — | — |
+| Chief Warg's Company | 372d7086-b7dc-4b6d-bdf6-e9ed9c995456 | main | hob.chief_wargs_company | yes | yes |
+| Chromatic Sphere | 2e03e44a-9fff-4490-859f-b42e89e8563a | main | inv.chromatic_sphere | yes | yes |
+| Chromatic Star | fedbd40b-e3a5-449c-a8a3-b42e9da191a9 | main | tsp.chromatic_star | yes | yes |
+| Chrome Dome | 3dc71e16-b935-4ad7-b3f7-945ac2c179a7 | main | tmt.chrome_dome | yes | yes |
+| Chrome Host Seedshark | 837c5d0e-0a33-4f9d-ae25-68a687bdf640 | main | mom.chrome_host_seedshark | yes | yes |
+| Chrome Mox | ec3d4466-547c-4e02-b1b5-a156ec4637e9 | main | mrd.chrome_mox | yes | yes |
+| Chthonian Nightmare | c7a360f5-725e-4864-93cc-87f96f95975e | cube-staples | — | — | — |
+| City of Brass | f25351e3-539b-4bbc-b92d-6480acf4d722 | cube-staples | — | — | — |
+| City of Traitors | f161111d-9747-47b3-bb10-3c8bded32e21 | main | exo.city_of_traitors | yes | yes |
+| Cityscape Leveler | d4d65797-2b92-4265-9169-133120c86c7f | main | bro.cityscape_leveler | yes | yes |
+| Claim // Fame | 16da9e4b-c6ee-4e70-8653-31ca147f3b01 | cube-staples | — | — | — |
+| Clarion Conqueror | f1266a1b-bae6-4ded-b4d5-7586a5b6c5d0 | main | tdm.clarion_conqueror | yes | yes |
+| Clarion Spirit | dec20b18-afe6-405e-b47d-a757a5645c63 | cube-staples | — | — | — |
+| Cloak and Dagger | 73ca14bb-0586-4716-8d4c-738a93950ed5 | cube-staples | — | — | — |
+| Cloak and Dagger, Entwined | 64132f93-66ac-4794-8c07-a88f9ed0e22b | main | msh.cloak_and_dagger_entwined | yes | yes |
+| Clockwork Percussionist | 3b74c8ac-9c19-45b0-935f-8630b8da4543 | cube-staples | — | — | — |
+| Cloud, Midgar Mercenary | 33d2584b-bf29-4c22-bd45-14ba2fb98c0e | main | fin.cloud_midgar_mercenary | yes | yes |
+| Coalition Relic | 008cb342-79f5-4df6-a6b7-0e9e22ed693f | main | fut.coalition_relic | yes | yes |
+| Cogwork Librarian | ec0d964e-ca2c-4252-8551-cf1916576653 | cube-staples | — | — | — |
+| Collective Brutality | 22a78443-db21-4656-b38a-e3e3186fd94b | main | emn.collective_brutality | yes | yes |
+| Collector Ouphe | 0c4bc9ea-a5fd-4f44-96a1-5448eee228c4 | cube-staples | — | — | — |
+| Collector's Cage | 8f5b71fd-469f-4370-a806-9bfefbae03a2 | cube-staples | — | — | — |
+| Comet, Stellar Pup | e7c67480-1816-4071-9eab-a1d1b535a344 | cube-staples | — | — | — |
+| Commercial District | b33656ae-3473-4223-845f-f9147f87678b | main | mkm.commercial_district | yes | yes |
+| Commit // Memory | 56fd8895-3be2-4591-86fa-87567d9cdc14 | cube-staples | — | — | — |
+| Concealed Courtyard | 2d899466-b1eb-4901-b626-1f2fb09b786d | main | kld.concealed_courtyard | yes | yes |
+| Concealing Curtains // Revealing Eye | a3a56b02-7290-4352-a862-f2de608f2a86 | main | vow.concealing_curtains | yes | yes |
+| Conclave Mentor | a2fe5937-212c-4e71-8d6e-f408b38100aa | cube-staples | — | — | — |
+| Condemn | 377d31b5-0a48-4d5b-91bd-b5a62d4f7899 | main | dis.condemn | yes | yes |
+| Confounding Riddle | 3df49c4d-a285-4826-824e-b742b0deed3a | cube-staples | — | — | — |
+| Consider | 4c9bcba6-87b5-4fb3-97ee-6fe5b739337d | main | mid.consider | yes | yes |
+| Consult the Star Charts | e921839f-9d91-41a9-bc89-016af3c757aa | main | eoe.consult_the_star_charts | yes | yes |
+| Containment Priest | 8a76a9b9-3127-45fe-b20f-a8f643276281 | main | c14.containment_priest | yes | yes |
+| Control Magic | cd0d7141-46d2-4aa3-bc77-6b3b4513803e | cube-staples | — | — | — |
+| Cool but Rude | 1f076303-d160-4e02-aa1e-9ed6040c3735 | main | tmt.cool_but_rude | yes | yes |
+| Copperline Gorge | a05f641c-15c9-43dc-ae0d-1ea372fd33d5 | main | som.copperline_gorge | yes | yes |
+| Cori-Steel Cutter | 46b1a169-bc32-47bf-b379-fa0c3d13878f | main | tdm.cori_steel_cutter | yes | yes |
+| Corpse Dance | 59b02ca7-e7bd-4820-ac32-87ea1a8c64c0 | cube-staples | — | — | — |
+| Cosmic Rebirth | add60aad-2532-4f59-bfb9-f0168c2adda6 | main | mat.cosmic_rebirth | yes | yes |
+| Cosmogrand Zenith | e2cd65f6-7cbc-497c-bdc9-698ff17da31e | main | eoe.cosmogrand_zenith | yes | yes |
+| Council of Reeds | 33fa949c-f29e-4a98-9381-ecfa9e5c3f6d | cube-staples | — | — | — |
+| Council's Judgment | acf4d685-a718-42f7-9a7a-dee069ae8db2 | main | cns.councils_judgment | yes | yes |
+| Counterspell | cc187110-1148-4090-bbb8-e205694a39f5 | main | lea.counterspell | yes | yes |
+| Courser of Kruphix | 46779609-4fa7-4fd2-b5b4-7d4d749339e6 | cube-staples | — | — | — |
+| Court of Bounty | e55d9377-f89a-41e5-a094-730d6f24caf0 | cube-staples | — | — | — |
+| Court of Garenbrig | 1f3f6336-6f99-4181-be3c-1814f7b8ef36 | cube-staples | — | — | — |
+| Court of Grace | f63c2438-27d4-449a-828f-f0a2ea86ff16 | cube-staples | — | — | — |
+| Coveted Jewel | 98492d7d-3b9e-4ae1-ac45-1b508d6d2670 | main | c18.coveted_jewel | yes | yes |
+| Crabomination | 5c26c30b-bc4a-4d20-8406-ef9022256e0d | main | mh3.crabomination | yes | yes |
+| Cranial Ram | e958b3c5-0666-4a99-a933-e5cb8b0da9da | cube-staples | — | — | — |
+| Craterhoof Behemoth | 8c52bd39-0586-48ca-b263-17210cf9feb6 | main | avr.craterhoof_behemoth | yes | yes |
+| Creeping Tar Pit | 250cb58b-2924-4dff-92fe-ac0ebbbeb218 | main | wwk.creeping_tar_pit | yes | yes |
+| Crop Rotation | 28b46183-c62f-47b1-9fee-3ba148202cab | main | ulg.crop_rotation | yes | yes |
+| Crucible of Worlds | 33c722cf-b4bf-431f-aefd-ee96241a7fbf | cube-staples | — | — | — |
+| Cruel Ultimatum | 01294ac9-1a06-4ee8-b3b1-db1f07c9d94e | cube-staples | — | — | — |
+| Cruelclaw's Heist | 7a0bc265-6b40-48d6-a588-c9624df7d1bc | main | blb.cruelclaws_heist | yes | yes |
+| Cryogen Relic | 106e9c0d-67a2-4db7-97d9-03e1ea1b40b5 | main | eoe.cryogen_relic | yes | yes |
+| Cryptbreaker | 16f75a65-d067-4f79-81b9-833c373cf4d2 | cube-staples | — | — | — |
+| Cryptic Coat | 73b8adea-1786-44fc-b190-bf240b07f5b6 | cube-staples | — | — | — |
+| Cryptic Command | a3e51a35-09df-4189-b131-08a21e6a557d | main | lrw.cryptic_command | yes | yes |
+| Culling the Weak | 6385fd0d-256d-4400-9319-afa8170024db | main | exo.culling_the_weak | yes | yes |
+| Currency Converter | 981298e6-ddee-49c0-9377-f47f019b4138 | main | ncc.currency_converter | yes | yes |
+| Curse-Marred Demon | f30a084c-5705-40f5-8e0d-2083d33973c7 | main | fra.curse_marred_demon | yes | yes |
+| Cut Down | 1b30210d-10e9-4703-8967-032063bb4f26 | main | dmu.cut_down | yes | yes |
+| Dack Fayden | 9d4b1e44-3c66-4b1b-8a1d-308aa4f841f8 | main | cns.dack_fayden | yes | yes |
+| Damn | b01d61cc-9844-4191-86a0-f2db6d42d6e5 | main | mh2.damn | yes | yes |
+| Damnation | d57a8f0b-7989-4db5-8756-6f2690097252 | main | plc.damnation | yes | yes |
+| Dark Confidant | 2068185c-1b50-47d0-aa3f-bf505d199428 | main | rav.dark_confidant | yes | yes |
+| Dark Depths | c9b82110-7dfd-4617-9399-9510be449043 | main | csp.dark_depths | yes | yes |
+| Dark Fortress | 40760bfa-a423-487c-ba29-043b2d00c736 | main | msh.dark_fortress | yes | yes |
+| Dark Matter Manipulator | 6a3862f0-8dfc-4ac9-8eb9-faefcad685d4 | main | fra.dark_matter_manipulator | yes | yes |
+| Dark Petition | 79acdb37-8d52-4bc8-a7be-a7e92b6166e5 | cube-staples | — | — | — |
+| Dark Ritual | 53f7c868-b03e-4fc2-8dcf-a75bbfa3272b | main | lea.dark_ritual | yes | yes |
+| Darkslick Shores | a2b48695-f7d7-42ce-a8a0-2a723428542a | main | som.darkslick_shores | yes | yes |
+| Dauthi Voidwalker | f1c2dbe2-fbe0-4058-bdf1-91d1b1832786 | main | mh2.dauthi_voidwalker | yes | yes |
+| Dawnhand Dissident | 2cabf7a4-17af-45c7-b314-a84f5dc0d070 | main | ecl.dawnhand_dissident | yes | yes |
+| Day of Judgment | d057289d-5e28-43d5-8ff3-4a1bc723477d | main | zen.day_of_judgment | yes | yes |
+| Day's Undoing | 810a6cf5-e9f4-48e1-8e06-3e0af85633ce | cube-staples | — | — | — |
+| Daze | 70486bee-6ee7-41ea-b834-8caf4699302b | main | nem.daze | yes | yes |
+| Dead // Gone | 86790a10-c564-44b7-a177-1e66ab9afe77 | cube-staples | — | — | — |
+| Dead Weight | b1804304-fac1-4b19-a48d-6ade9407972a | cube-staples | — | — | — |
+| Deadly Dispute | 457af74a-02b3-4659-846d-63e482667f34 | main | afr.deadly_dispute | yes | yes |
+| Deanna Troi, Psychic Counsel | cf612cbe-7af8-48fd-875e-a669e05cfb49 | main | trk.deanna_troi_psychic_counsel | yes | yes |
+| Death-Greeter's Champion | 81abb451-5ee0-4f90-bacc-a8ff69726a27 | main | moc.death_greeters_champion | yes | yes |
+| Deathrite Shaman | 22f1a4a4-c423-4d1c-8775-0ed604a9fa51 | main | rtr.deathrite_shaman | yes | yes |
+| Deceit | d7dddeac-c6ed-4111-ba40-e2830c08d480 | main | ecl.deceit | yes | yes |
+| Deceptive Landscape | 1831fe12-dbe0-437f-8fc8-f01bbb701fe1 | main | mh3.deceptive_landscape | yes | yes |
+| Deep Space 9 | 14442f5b-0bad-4c58-b268-d775787571d8 | main | trk.deep_space_9 | yes | yes |
+| Deep-Cavern Bat | e46f6644-6bf1-47b1-817c-906bd3eca99f | main | lci.deep_cavern_bat | yes | yes |
+| Deeproot Wayfinder | 3ec767f2-40ba-46c9-b7cd-5821986dda0c | cube-staples | — | — | — |
+| Defiant Strike | f8c2d9c5-6fe6-4698-9972-83cdd625d94b | cube-staples | — | — | — |
+| Delayed Blast Fireball | 99915b5a-5092-4900-8824-6de2aab1b2c1 | cube-staples | — | — | — |
+| Delighted Halfling | f9d3b046-0b95-4103-a630-4b3fb88bb60b | main | ltr.delighted_halfling | yes | yes |
+| Deliver from Chaos | edea104c-b563-4fae-9e74-82164a8e090b | cube-staples | — | — | — |
+| Demon Wall | 077b5ed2-05c2-4a16-b5eb-794884ee1c21 | main | fin.demon_wall | yes | yes |
+| Demonic Consultation | 9a1412db-45ad-46ea-8f12-a85d203113d8 | cube-staples | — | — | — |
+| Demonic Tutor | 82004860-e589-4e38-8d61-8c0210e4ea39 | main | lea.demonic_tutor | yes | yes |
+| Den of the Bugbear | f451b8f0-1ff5-4e8d-9f30-9352d83ed687 | cube-staples | — | — | — |
+| Descendant of Storms | ca773c52-ca64-463c-99cf-e71b59d2cff7 | main | tdm.descendant_of_storms | yes | yes |
+| Detective's Phoenix | 52c3fe55-74ee-44cb-b62b-dc6c5dfdc33e | main | mh3.detectives_phoenix | yes | yes |
+| Devoted Druid | cb814e16-acf7-41d5-a357-1323dcc369f3 | main | shm.devoted_druid | yes | yes |
+| Dig Through Time | f8b17b89-26ce-4208-874a-9e1d66514640 | main | ktk.dig_through_time | yes | yes |
+| Dion, Bahamut's Dominant // Bahamut, Warden of Light | 4a0cc2a2-3711-473a-b2c5-b1e52b34e4fb | main | fin.dion_bahamuts_dominant | yes | yes |
+| Dismember | fd74f8eb-0253-42dd-8277-186d4934da38 | main | nph.dismember | yes | yes |
+| Dismiss | 5c828a5e-10ae-4f63-86fd-2f160af43cc3 | cube-staples | — | — | — |
+| Displacer Kitten | 09ef446c-a13d-49d9-a94c-cd5f5a2d440b | main | clb.displacer_kitten | yes | yes |
+| Disrupt | 76347258-71d5-4874-adde-ff7aa932b808 | cube-staples | — | — | — |
+| Dissection Tools | 50de5faa-d22e-4909-a1ff-3810cfcfcb1a | cube-staples | — | — | — |
+| Divide by Zero | 7b1c1a0c-f443-4eb5-a430-9eea886361ca | main | stx.divide_by_zero | yes | yes |
+| Divining Duelist | d0ce03fa-2284-4217-85b2-4db6b8a88c94 | main | fra.divining_duelist | yes | yes |
+| Doctor Doom | 9e4fa592-71f8-4c71-8c91-78e6326cd736 | main | msh.doctor_doom | yes | yes |
+| Doctor Doom, Unrivaled | cb3dd50b-ce78-4727-b174-06f99fc5ec74 | cube-staples | — | — | — |
+| Does Machines | df54b79d-f31d-4582-86c0-1d34ec77be0f | main | tmt.does_machines | yes | yes |
+| Doom Blade | 59e7f2ae-4535-4191-98be-3e65b6b2befa | cube-staples | — | — | — |
+| Doomsday | 721eb5a2-d7cf-4db0-8013-ef3f596c52a5 | main | wth.doomsday | yes | yes |
+| Dr. Leonard "Bones" McCoy | 0157faee-f307-43c0-b308-bbf36ce02e32 | main | trk.dr_leonard_bones_mccoy | yes | yes |
+| Draconautics Engineer | 380d8d64-9aec-4656-b5b8-d336ebf803c8 | main | dft.draconautics_engineer | yes | yes |
+| Dragon's Rage Channeler | 0c016ccc-a341-4b76-87ba-69c639d2746d | main | mh2.dragon_s_rage_channeler | yes | yes |
+| Dragonhawk, Fate's Tempest | f7f435bc-1716-4412-9505-a1f2f2d83d08 | cube-staples | — | — | — |
+| Dragonkin Berserker | 06b77a80-4968-4385-960a-fb66bb4faa94 | main | khm.dragonkin_berserker | yes | yes |
+| Dragonsguard Elite | 9bc966b3-1b6e-4bea-ab1d-321bc03d2bc7 | cube-staples | — | — | — |
+| Dragoon's Lance | a66c35fc-d5db-4cfd-9b85-d70b001d83d3 | main | fin.dragoons_lance | yes | yes |
+| Drake Hatcher | 4de0ccab-bb5d-4c7c-827e-36aa1d00b182 | main | fdn.drake_hatcher | yes | yes |
+| Dread Return | 352b64d2-2ae5-44ee-a64f-94932ef545d3 | cube-staples | — | — | — |
+| Dreadhorde Arcanist | 4c05b382-58ab-4a2d-a81c-408ea273b6b6 | main | war.dreadhorde_arcanist | yes | yes |
+| Dreadmaw's Ire | 781d6981-d389-4677-9eaf-9c46c9192ed6 | cube-staples | — | — | — |
+| Dream Halls | d901e17f-a5f4-49d9-8a6d-ab771949af24 | cube-staples | — | — | — |
+| Dreams of Steel and Oil | 8c308ebf-df5e-4f47-9b97-5c31944fe91c | cube-staples | — | — | — |
+| Dredger's Insight | 3f21c1c6-7992-4036-ad3e-b599153e54fe | main | dft.dredgers_insight | yes | yes |
+| Dress Down | c1cbbda0-e02b-4b9c-8669-ea87ca629520 | main | mh2.dress_down | yes | yes |
+| Dromoka's Command | 3bd8ea71-cbcc-4659-b9a8-88cf27ee12d8 | cube-staples | — | — | — |
+| Dryad of the Ilysian Grove | bdbde5d0-f5e4-44da-b27c-b4ad6f374cc9 | main | thb.dryad_of_the_ilysian_grove | yes | yes |
+| Duelist of the Mind | ff78f166-cca2-44bc-abe3-3a338bf543be | main | otj.duelist_of_the_mind | yes | yes |
+| Duress | 33d405ea-7a9a-4970-b70f-9c05d90dd6f0 | main | usg.duress | yes | yes |
+| Dusk Rose Reliquary | dca7102e-c020-4fdc-9b59-f186e3e615a5 | cube-staples | — | — | — |
+| Dyadrine, Synthesis Amalgam | 618a2272-62e0-4d0e-834d-7b81719eba12 | main | eoe.dyadrine_synthesis_amalgam | yes | yes |
+| Eagles of the North | e519cebf-0f09-4da9-abef-82928738514d | main | ltr.eagles_of_the_north | yes | yes |
+| Earthbender Ascension | f8966fd5-2926-4ba0-b7d6-cfea40cd4e05 | main | tla.earthbender_ascension | yes | yes |
+| Earthshaker Khenra | df660a8e-39c2-455d-8860-522e2998a95e | cube-staples | — | — | — |
+| Echo of Eons | 23d3e5fe-3f82-44cf-91a1-6646a12a0255 | main | mh1.echo_of_eons | yes | yes |
+| Eiganjo, Seat of the Empire | 7edb3d15-4f70-4ebe-8c5e-caf6a225076d | cube-staples | — | — | — |
+| Eladamri, Korvecdal | 9aff3d55-e25d-4f06-a783-c3aa9eb9fd50 | cube-staples | — | — | — |
+| Elas il-Kor, Sadistic Pilgrim | a4d33e21-d3fe-4d5b-903c-b75e859d6f7f | cube-staples | — | — | — |
+| Elder Gargaroth | 397b9dcf-690a-4a58-8637-bb9baab7cc2f | cube-staples | — | — | — |
+| Eldritch Evolution | 0f77c0c9-4dc4-489a-b547-e93287c4d1a5 | cube-staples | — | — | — |
+| Elegant Parlor | 9ea747cf-5d04-4aa7-bdc3-8145860cd1ba | main | mkm.elegant_parlor | yes | yes |
+| Elegy Acolyte | f7d52eac-edc9-464b-a163-07c136aa6e4c | main | eoe.elegy_acolyte | yes | yes |
+| Elite Interceptor // Rejoinder | d97de156-5a6d-4dc6-953e-d4bad63cbad2 | main | sos.elite_interceptor | yes | yes |
+| Elite Spellbinder | 8c4d7cbc-9cfc-4f0a-8844-e458ab806056 | main | stx.elite_spellbinder | yes | yes |
+| Ellivere of the Wild Court | 97f9b82f-b3cf-44ff-9abc-2d92d7cbaa27 | cube-staples | — | — | — |
+| Elspeth Conquers Death | 40c88392-2aa7-4e12-86a4-8d680219e670 | cube-staples | — | — | — |
+| Elspeth, Knight-Errant | eab0d8b9-c66f-402f-b259-f46f15cefd78 | cube-staples | — | — | — |
+| Elspeth, Storm Slayer | f78af825-023a-42e9-8374-5c52303a1417 | main | tdm.elspeth_storm_slayer | yes | yes |
+| Elves of Deep Shadow | 20347559-95a9-4689-bb79-c5bb3809b719 | cube-staples | — | — | — |
+| Elvish Mystic | 3f3b2c10-21f8-4e13-be83-4ef3fa36e123 | main | m14.elvish_mystic | yes | yes |
+| Elvish Reclaimer | 94f01534-7bb3-4b1e-8f77-e84156408686 | main | m20.elvish_reclaimer | yes | yes |
+| Elvish Spirit Guide | 6b0e23cf-7d68-4329-86db-7adc26abd86b | cube-staples | — | — | — |
+| Embercleave | 4d6120d6-fcce-40bc-9fc6-e1f5beb6c728 | main | eld.embercleave | yes | yes |
+| Embereth Shieldbreaker // Battle Display | 52e439d0-a263-4d53-9ae3-fa1f8aa8293e | cube-staples | — | — | — |
+| Emberheart Challenger | 5b4b21ed-c24e-4038-83fb-bd7f3c3426cd | main | blb.emberheart_challenger | yes | yes |
+| Emberwilde Captain | 4f4ec0fa-fcaf-4dc2-9c67-ee7881f5f77d | cube-staples | — | — | — |
+| Emeritus of Abundance // Regrowth | e5152e8d-9f55-493d-a0fc-753cc72ee299 | main | sos.emeritus_of_abundance | yes | yes |
+| Emeritus of Conflict // Lightning Bolt | 5963eef1-1022-42b1-8a0c-fc9850bfc2a3 | main | sos.emeritus_of_conflict | yes | yes |
+| Emeritus of Ideation // Ancestral Recall | 24a29be4-5bc2-469b-b2ce-2fb305c3facb | main | sos.emeritus_of_ideation | yes | yes |
+| Emeritus of Truce // Swords to Plowshares | e6c41473-2398-4888-9f0c-467dce7c39a4 | main | sos.emeritus_of_truce | yes | yes |
+| Emeritus of Woe // Demonic Tutor | 93056597-b964-421f-be2f-e92abef1c2a4 | main | sos.emeritus_of_woe | yes | yes |
+| Emet-Selch, Unsundered // Hades, Sorcerer of Eld | 3b102ccc-7629-457c-aba6-e9b00fd50c85 | main | fin.emet_selch_unsundered | yes | yes |
+| Emperor of Bones | cb70a360-898e-443a-b053-38e35ea2baa2 | main | mh3.emperor_of_bones | yes | yes |
+| Emptiness | dc5dd7f7-375e-4d51-85cb-1abf16ca3854 | main | ecl.emptiness | yes | yes |
+| Empty the Warrens | 3a59c882-8bb8-49ba-862f-125020dd5bec | main | tsp.empty_the_warrens | yes | yes |
+| Emrakul, the Aeons Torn | 900ca697-ad38-4b2b-bc74-2ff7eb6ea951 | main | roe.emrakul_the_aeons_torn | yes | yes |
+| Emrakul, the Promised End | 4e7a8817-1a66-45c3-ade9-eac79b40b89f | cube-staples | — | — | — |
+| Emry, Lurker of the Loch | da3e7d3d-2ca0-40c3-9602-fca37c92f507 | cube-staples | — | — | — |
+| Endurance | c85d824b-c190-4d04-ab99-918ad0e6516c | main | mh2.endurance | yes | yes |
+| Enduring Curiosity | 9d2460c3-8eeb-4f35-b6f6-748c478664c7 | main | dsk.enduring_curiosity | yes | yes |
+| Enduring Innocence | 98a389f4-2905-47f3-b60e-3d4afb3e5cb0 | main | dsk.enduring_innocence | yes | yes |
+| Enduring Tenacity | 98e698ae-1a69-469c-9cfb-0e3fedeb71d4 | cube-staples | — | — | — |
+| Enduring Vitality | 3577c47e-76d3-4659-b922-31c4b74be3a0 | main | dsk.enduring_vitality | yes | yes |
+| Engineered Explosives | 95fd897e-9086-42c4-8e0d-61bb02333c5f | main | trk.engineered_explosives | yes | yes |
+| Enlightened Confidant | a139eb7f-3853-490c-a839-35d0e5aed7b5 | main | fra.enlightened_confidant | yes | yes |
+| Enlightened Tutor | c5229c17-b7be-4b05-b683-f2277edc4849 | main | mir.enlightened_tutor | yes | yes |
+| Entity Tracker | c9db5293-4866-46ec-9ae8-059d27bd50fc | cube-staples | — | — | — |
+| Entomb | 299fc083-0834-4064-8344-f895aff68867 | main | ody.entomb | yes | yes |
+| Environmental Scientist | f30aa897-7027-47e7-ae58-73cbc448c1f0 | main | sos.environmental_scientist | yes | yes |
+| Ephemerate | 0fd57894-b917-41c8-a394-360d1d31b236 | main | mh1.ephemerate | yes | yes |
+| Erode | 2e467fab-e808-44d3-99bf-e3621baeb7cb | main | sos.erode | yes | yes |
+| Ertai Resurrected | 3d038f7c-95fa-4b71-8f74-b9b4dd45cde0 | main | dmu.ertai_resurrected | yes | yes |
+| Escape to the Wilds | 45a8c126-5396-4736-a37e-460a50706a98 | main | eld.escape_to_the_wilds | yes | yes |
+| Eshki Dragonclaw | 85d87087-48ee-4dc8-a1c0-9c9ccb885adc | main | tdm.eshki_dragonclaw | yes | yes |
+| Esika's Chariot | 8e7b079d-9ede-421c-bd2b-f9a5126a8e6f | main | khm.esikas_chariot | yes | yes |
+| Esper Origins // Summon: Esper Maduin | 947b40a2-e272-4ef6-85fb-3d767a21bc7a | main | fin.esper_origins | yes | yes |
+| Esper Sentinel | 5def9f38-0a0b-4e8d-9f9d-29dcb46520b4 | main | mh2.esper_sentinel | yes | yes |
+| Estrid's Invocation | 7f5f10ee-6428-4053-8824-3bc70420ec2c | cube-staples | — | — | — |
+| Etali, Primal Conqueror // Etali, Primal Sickness | 7514e401-7aa1-405d-9f7a-312b4e630cc2 | main | mom.etali_primal_conqueror | yes | yes |
+| Eternal Witness | 30b24e8e-3b0e-4d8e-90f3-f66eb7c1858c | main | 5dn.eternal_witness | yes | yes |
+| Etherium Pteramander | 3e254cae-6e14-4a40-bc02-7ca23750bb26 | cube-staples | — | — | — |
+| Eureka | 917f2b4b-79ec-4ded-b4c8-cbcf363cb23b | cube-staples | — | — | — |
+| Everflowing Chalice | 0a79237e-0811-4a8a-bd4d-db3ca91bff22 | cube-staples | — | — | — |
+| Evolved Sleeper | 12367806-5924-485c-814a-5b67dd79235e | main | dmu.evolved_sleeper | yes | yes |
+| Evolved Spinoderm | 482ec736-7d4a-49c6-a757-e134123329ca | cube-staples | — | — | — |
+| Exhibition Tidecaller | d32c9439-4c97-412b-83cc-6d9acb48be3c | main | sos.exhibition_tidecaller | yes | yes |
+| Exhume | fbe61f74-1b3c-4e12-8758-7029872c9ff1 | cube-staples | — | — | — |
+| Exorcise | 58916455-844c-4d97-908f-8205bdc117c0 | cube-staples | — | — | — |
+| Expedition Map | 8fcf50cd-e6d0-4516-850f-d42ee75dcc3a | main | zen.expedition_map | yes | yes |
+| Experimental Synthesizer | 11db299a-0918-46a3-b39b-16acc3f4e281 | cube-staples | — | — | — |
+| Exploration | 0c2841bb-038c-4fbf-8360-bc0a1522b58d | main | usg.exploration | yes | yes |
+| Explore | b8f566ea-8283-4afa-9ac8-737e26419283 | cube-staples | — | — | — |
+| Expressive Iteration | c7aecca5-2f67-4245-ab2d-e723d8b23a67 | main | stx.expressive_iteration | yes | yes |
+| Extinguisher Battleship | cce3dcc3-57bb-4b95-8b70-337c67bb3c4e | main | eoe.extinguisher_battleship | yes | yes |
+| Eyetwitch | 6a7a5e93-fea8-4aa0-a2b1-73d466220cfb | main | stx.eyetwitch | yes | yes |
+| Fable of the Mirror-Breaker // Reflection of Kiki-Jiki | c0957e5e-c71b-439c-931c-9f55d2f76ace | main | neo.fable_of_the_mirror_breaker | yes | yes |
+| Fabled Passage | 0c85b8f7-0bd0-4680-9ec5-d4b110460a54 | main | eld.fabled_passage | yes | yes |
+| Fading Hope | 64883ef2-c536-42e2-b52f-cfd1984fcdfd | cube-staples | — | — | — |
+| Faerie Guidemother // Gift of the Fae | 04fbb7aa-0dd4-4ac6-837d-822227fb6356 | main | eld.faerie_guidemother | yes | yes |
+| Faerie Mastermind | a984db23-40ea-428d-829f-e944267280f8 | main | mom.faerie_mastermind | yes | yes |
+| Faithless Looting | 3d6fa57a-aa53-4b5c-b8af-a7612c823117 | main | dka.faithless_looting | yes | yes |
+| Faithless Salvaging | 0366ccfd-c717-4ea2-8176-86e184f920f4 | cube-staples | — | — | — |
+| Falkenrath Aristocrat | cd2a87c4-d1c3-4a9e-b2df-e6fe251421c4 | cube-staples | — | — | — |
+| Fall from Favor | e89e1fae-bac3-4cc0-a233-24b9e08a5290 | cube-staples | — | — | — |
+| Fallaji Archaeologist | bf037457-82e3-45fd-bc17-5bc25e66c15e | cube-staples | — | — | — |
+| Fallen Shinobi | 4fc5f871-a809-4a4a-adfb-eb4cd52837c8 | main | mh1.fallen_shinobi | yes | yes |
+| Fanatic of Rhonas | 7973820b-fdaf-46ec-9e3e-d4c0e77b5067 | main | mh3.fanatic_of_rhonas | yes | yes |
+| Farseek | 495e52e6-4c2b-4574-9474-eadbdcc8b4ac | main | rav.farseek | yes | yes |
+| Fastbond | e27193b7-1a47-4555-865d-b1fd4c6d597f | main | lea.fastbond | yes | yes |
+| Fatal Push | 16437a83-be52-44cd-a768-a767c9347eb2 | main | aer.fatal_push | yes | yes |
+| Fblthp, Impossibly Lost | 17e7212e-69d8-4014-af98-447baed2cae7 | main | fra.fblthp_impossibly_lost | yes | yes |
+| Fear of Missing Out | 236ce592-1321-4a7c-b695-fd84496f8924 | main | dsk.fear_of_missing_out | yes | yes |
+| Feather, the Redeemed | aa219936-661b-4ccb-8741-78b70cff2b1a | cube-staples | — | — | — |
+| Fecund Greenshell | a090be5a-b0f2-4c17-8f7d-e742f9de8f6b | cube-staples | — | — | — |
+| Fell | 8f968470-ce00-43a3-95f5-2e3fe987be19 | cube-staples | — | — | — |
+| Fell the Profane // Fell Mire | 053a69d8-2b5e-4f14-8b02-ca405891dc4a | cube-staples | — | — | — |
+| Feral Encounter | 5a8196ef-24ee-40b6-97d1-8a2257180f86 | cube-staples | — | — | — |
+| Field of the Dead | aa959340-c869-4caa-92c7-572bd8d23eef | cube-staples | — | — | — |
+| Field Trip | 29423b70-7cb7-4617-898c-78a38eb233ad | main | stx.field_trip | yes | yes |
+| Fiend Artisan | 43b8456a-3333-4936-a09c-324327619c36 | main | iko.fiend_artisan | yes | yes |
+| Fiery Confluence | 3c22e031-4804-4c31-bd3c-c3f29d456b34 | main | c15.fiery_confluence | yes | yes |
+| Fiery Islet | 026f4a4b-eedd-44e1-9d37-ca4fb8d6db98 | main | mh1.fiery_islet | yes | yes |
+| Fiery Temper | f07bd49d-8e71-4d56-be2a-638514011318 | main | tor.fiery_temper | yes | yes |
+| Fight Rigging | 117d89b2-b4c0-4421-a631-37810c0e0969 | cube-staples | — | — | — |
+| Figure of Destiny | cd51cc2d-0d39-4aba-b0ea-70e8118149bc | main | eve.figure_of_destiny | yes | yes |
+| Figure of Fable | 5d4ea910-3b16-4f98-89be-c1b2cfff4bf0 | main | ecl.figure_of_fable | yes | yes |
+| Final Showdown | 7e7ec3d6-a84f-4cc3-93f4-4d181d41e126 | main | otj.final_showdown | yes | yes |
+| Fire // Ice | ae92942b-919c-4ea9-b693-85fcef765d5a | cube-staples | — | — | — |
+| Fire Covenant | 025939a0-424a-41bf-8fc9-2ef9ea5485f7 | main | ice.fire_covenant | yes | yes |
+| Fire Magic | c87db803-3490-41bc-af7a-78f99bcd77c8 | main | fin.fire_magic | yes | yes |
+| Fire Nation Occupation | 2a99c0d6-3200-44ff-8d4c-f7a38cecb05f | cube-staples | — | — | — |
+| Firebending Student | 1ad3be51-f68b-46d6-b58e-400b50e384f1 | main | tla.firebending_student | yes | yes |
+| Fireblast | 9dd7f27a-e862-47d7-9158-034cf4d353b8 | main | vis.fireblast | yes | yes |
+| Firebolt | 7aa31280-12c3-479d-a6dd-f1c669043083 | cube-staples | — | — | — |
+| Fires of Invention | 27e27681-9221-4e64-8c78-e153a86bc6e0 | cube-staples | — | — | — |
+| Fists of Flame | e05abb6b-e9f4-4d9e-ad1e-7805ebc09914 | main | mh1.fists_of_flame | yes | yes |
+| Flame of Anor | ecd49d85-9c8c-4cc9-9a83-072ecd433677 | main | ltr.flame_of_anor | yes | yes |
+| Flame Slash | 8d98d674-6811-4d45-b22a-63792e272a2b | main | roe.flame_slash | yes | yes |
+| Flamehold Grappler | e2d21635-182f-4ebf-a6f5-d4c1fd7f9705 | main | tdm.flamehold_grappler | yes | yes |
+| Flametongue Kavu | b215196a-3716-451f-bdbd-d16c05ace5b4 | main | pls.flametongue_kavu | yes | yes |
+| Flare of Denial | 437cfd16-94bc-43ba-afd8-e9e9d028a4ca | cube-staples | — | — | — |
+| Flash | 3e057471-e415-4105-9064-8236a0a5047d | main | mir.flash | yes | yes |
+| Flash Thompson, Spider-Fan | f536a518-160e-4267-89da-3d34accc6d2c | main | spm.flash_thompson_spider_fan | yes | yes |
+| Flashback | 02070488-9203-4304-9392-a111d20218c5 | main | sos.flashback | yes | yes |
+| Flickering Hound | 162421d2-8761-437f-bed9-578b61c96f1f | main | fra.flickering_hound | yes | yes |
+| Flickerwisp | b23a3d30-6b8e-4aad-890f-db0c3af43ace | main | eve.flickerwisp | yes | yes |
+| Flitterwing Nuisance | 9148f2cb-5594-463c-a21b-a67706ec46d1 | main | ecl.flitterwing_nuisance | yes | yes |
+| Flooded Strand | f3c7af78-a77d-4134-82a2-a5ce84285a84 | main | ons.flooded_strand | yes | yes |
+| Floodfarm Verge | f1e9abfb-c3c8-483e-b446-5c2afc9f6394 | main | dsk.floodfarm_verge | yes | yes |
+| Floodpits Drowner | 43c69d19-c06c-470a-bdba-a0335ff2d655 | main | dsk.floodpits_drowner | yes | yes |
+| Flow State | e7194bca-0cf4-4a86-8b84-d2f9219a08b3 | main | sos.flow_state | yes | yes |
+| Force of Negation | ac2173f9-f223-440a-9231-fd98762bdc6f | main | mh1.force_of_negation | yes | yes |
+| Force of Vigor | 5f627e45-deee-4a4f-8128-57b0d8ebc553 | main | mh1.force_of_vigor | yes | yes |
+| Force of Will | 956381ba-6d37-4a8a-846c-bad79222dbee | main | all.force_of_will | yes | yes |
+| Force Spike | 896ea218-3019-47e4-b0a0-2487335872bb | cube-staples | — | — | — |
+| Foreboding Landscape | bcfe1653-e602-4d38-abe7-bfcc7f203f9d | main | mh3.foreboding_landscape | yes | yes |
+| Forensic Gadgeteer | 9d5917d5-4fb3-4f37-9278-e08c1f73aae5 | main | mkm.forensic_gadgeteer | yes | yes |
+| Formidable Speaker | 5bd06f9e-9a42-455d-ad26-24bc04e51c7c | main | ecl.formidable_speaker | yes | yes |
+| Forsaken Miner | d37e0127-6f68-438e-8b9e-a71bb3c34733 | main | otj.forsaken_miner | yes | yes |
+| Forth Eorlingas! | 35807c14-4647-482f-9ba1-6d640fd5e8d8 | main | ltc.forth_eorlingas | yes | yes |
+| Fountainport | 94e8b0a9-44a1-4dce-8d44-78681ae638a1 | main | blb.fountainport | yes | yes |
+| Fractured Identity | 1515b0c2-1b55-4cd4-ad81-fb6b1f3e8188 | main | c17.fractured_identity | yes | yes |
+| Frantic Search | 16e015b2-f8a3-4b1a-80be-58a8f5fb5e8c | main | ulg.frantic_search | yes | yes |
+| Fresh Start | 77f1734d-ea0b-4344-8a9e-9d1a34eb6164 | main | tdm.fresh_start | yes | yes |
+| Frilled Mystic | 724bc69c-cd09-4ff8-91e7-70500b9474e1 | cube-staples | — | — | — |
+| Fury | fbf9f8c5-849f-45d5-8129-5fc683c21a04 | main | mh2.fury | yes | yes |
+| Fyndhorn Elves | df317532-7d36-40fd-938f-e972749c8792 | cube-staples | — | — | — |
+| Gaea's Cradle | 7c427c3d-ecd8-45ef-bebd-8f10f4a311db | main | usg.gaeas_cradle | yes | yes |
+| Galazeth Prismari | f9217532-f7cf-4436-b476-72d97a3147dc | main | stx.galazeth_prismari | yes | yes |
+| Galvanic Blast | d211c03a-03cd-40c5-b7c8-ada352fd01a6 | main | som.galvanic_blast | yes | yes |
+| Galvanic Discharge | ef0f06f1-3991-4897-bf62-d4cab7ec79a0 | main | mh3.galvanic_discharge | yes | yes |
+| Gamble | a54f0869-94c8-42af-9080-166efb9486a4 | cube-staples | — | — | — |
+| Gandalf, Goblins' Bane // Flameshape | f48f2a9b-4ba5-4984-8180-3950889bba65 | main | hob.gandalf_goblins_bane | yes | yes |
+| Garruk Wildspeaker | 186b4def-4fff-4a2b-bcbf-5318b0ac5fa9 | cube-staples | — | — | — |
+| Garruk, Curse Breaker | 184d4672-05a9-4182-8b3f-3561fb33ed62 | main | fra.garruk_curse_breaker | yes | yes |
+| Gathering Place | 36b58705-c5a5-4547-8d8b-a7c35e1f69ae | main | msh.gathering_place | yes | yes |
+| Gau, Feral Youth | 9e96d12b-8381-4706-8089-3521aa2b5422 | cube-staples | — | — | — |
+| Geist of Saint Thalia | ef32a4a9-14e2-4738-b4c2-53ce5e1d2a53 | main | fra.geist_of_saint_thalia | yes | yes |
+| Gemstone Caverns | c0adbddc-b070-4c5f-afe0-0474c72a9251 | main | tsp.gemstone_caverns | yes | yes |
+| Gemstone Mine | 0c828f10-4775-492f-9224-1e2814ad2cad | cube-staples | — | — | — |
+| Gene Pollinator | 0a356d04-2e86-435b-9766-27b93b468a61 | main | eoe.gene_pollinator | yes | yes |
+| Genemorph Imago | bf3a0585-3976-4078-8beb-6afa79f97027 | main | eoe.genemorph_imago | yes | yes |
+| General Ferrous Rokiric | 64c15098-f893-44f2-bf7f-162db8ab80e9 | main | mh2.general_ferrous_rokiric | yes | yes |
+| Generous Ent | b6859c7a-4c4d-4652-938f-ecedce29d506 | main | ltr.generous_ent | yes | yes |
+| Generous Plunderer | 91c835d1-22ca-4c90-9ba6-c8e01bbc0347 | main | big.generous_plunderer | yes | yes |
+| Germination Practicum | c8d22139-7b25-4bb1-b0d9-d4c622401edf | main | sos.germination_practicum | yes | yes |
+| Get Lost | 522dd417-364b-44ab-8ca9-fb55db5f26a6 | main | lci.get_lost | yes | yes |
+| Getaway Glamer | 98eac0f7-3f4d-46ef-9575-680c52e967cf | cube-staples | — | — | — |
+| Ghost Vacuum | 4ef583ab-e0a0-4e4b-bd65-af766038b1fd | main | dsk.ghost_vacuum | yes | yes |
+| Ghostfire Slice | 986a7ad0-527a-4079-aa1b-c8acdf087020 | cube-staples | — | — | — |
+| Ghostly Dancers | c53d958a-f660-4d2e-87cd-87702f973b3a | cube-staples | — | — | — |
+| Giant Killer // Chop Down | 91e71279-c9d2-4873-916a-59da03a65741 | main | eld.giant_killer | yes | yes |
+| Gideon the Oathless | 7afa530f-ea51-4bee-af3b-59b83ea5cb25 | main | fra.gideon_the_oathless | yes | yes |
+| Gideon, Ally of Zendikar | 51eae7ff-fed9-4afe-8053-7690379449dd | cube-staples | — | — | — |
+| Gilded Goose | f2f09757-1931-47c0-a5f0-39280445489d | main | eld.gilded_goose | yes | yes |
+| Ginger, Queen of Sweets | 5ea93956-085d-409b-bd95-dd669fa69eeb | cube-staples | — | — | — |
+| Gingerbrute | 10b8d4c7-7553-4d76-b643-d98b80701e13 | cube-staples | — | — | — |
+| Gisa, the Hellraiser | 696363c9-e8a7-4c65-b65c-4a94891ec43d | cube-staples | — | — | — |
+| Gitaxian Probe | 1d67f5ff-1fce-45e5-b6a1-416c569351e2 | cube-staples | — | — | — |
+| Giver of Runes | 4ec85850-f274-4c0c-9a03-0488267caa14 | main | mh1.giver_of_runes | yes | yes |
+| Gix's Command | 9270eb03-4600-40cc-83a5-ea987d5d4978 | cube-staples | — | — | — |
+| Gix, Yawgmoth Praetor | 928d977e-cff0-4e0e-83bb-16d73a754f35 | main | bro.gix_yawgmoth_praetor | yes | yes |
+| Glacier Godmaw | 300e48df-7f7f-47ff-b450-8ba7bd1b1c67 | main | eoe.glacier_godmaw | yes | yes |
+| Glamermite | a7b0d897-38c0-4f90-81e8-3c5b8d31a607 | main | ecl.glamermite | yes | yes |
+| Glaring Fleshraker | 0ffce5e0-6b1d-4d1a-9318-1a1a219df532 | cube-staples | — | — | — |
+| Gleaming Bastion | 7785ffd4-f169-475d-9558-ce4877b3378a | main | msh.gleaming_bastion | yes | yes |
+| Glen Elendra Guardian | 97febf6b-302c-4c41-8838-eef7c7353bdc | main | ecl.glen_elendra_guardian | yes | yes |
+| Glimmer Lens | bb7cebb7-a979-4879-b834-deab13f2a22c | main | onc.glimmer_lens | yes | yes |
+| Glint-Sleeve Siphoner | ea34ec71-2f3b-4119-937d-4629cbf7ac5e | cube-staples | — | — | — |
+| Glissa Sunslayer | 8859a692-d107-4de2-9110-4681fc2761c7 | cube-staples | — | — | — |
+| Gloomlake Verge | d71bda4c-3dee-4398-8fd0-f77d8743b887 | main | dsk.gloomlake_verge | yes | yes |
+| Glorybringer | b75c3902-633e-4d24-acde-d7a9cc8f466e | main | akh.glorybringer | yes | yes |
+| Glyph Elemental | 288ea954-a880-4731-8fe7-93d2ff6a043f | cube-staples | — | — | — |
+| Gnarled Professor | e66083f0-62a9-4ff7-8bb0-3eafc6d2e95d | main | stx.gnarled_professor | yes | yes |
+| Go for the Throat | 2f092562-9e17-43cd-aeb8-d0567f99363e | cube-staples | — | — | — |
+| Goblin Bombardment | edad60c6-80de-4033-af1b-a703ac332983 | main | tmp.goblin_bombardment | yes | yes |
+| Goblin Cratermaker | 1962d9b3-f057-4d2c-9c5b-386d9a66148a | cube-staples | — | — | — |
+| Goblin Engineer | c1d6cce8-085f-42cb-8b0c-b6fbbf88b16a | cube-staples | — | — | — |
+| Goblin Rabblemaster | 24661b81-6bee-4ad8-b3ab-53cb65005c51 | main | m15.goblin_rabblemaster | yes | yes |
+| Goblin Welder | 9fc28e1f-f4ea-4bf8-9442-a36dba3b3b29 | main | ulg.goblin_welder | yes | yes |
+| Godless Shrine | 73864fcc-1bde-4bc0-831e-2b93e546e417 | main | gpt.godless_shrine | yes | yes |
+| Goldspan Dragon | 716b3ea2-45b7-4a8f-af72-de7f4e510eff | main | khm.goldspan_dragon | yes | yes |
+| Goldvein Hydra | 2b62543f-a475-457a-a96b-b5d070383d3c | main | otj.goldvein_hydra | yes | yes |
+| Gollum, Riddle Master | 514b451b-814d-45fb-a2ba-8fe6f0bdad60 | main | hob.gollum_riddle_master | yes | yes |
+| Golos, Tireless Pilgrim | efe9c3e0-7315-408e-9903-9d25a681039b | main | m20.golos_tireless_pilgrim | yes | yes |
+| Gonti, Lord of Luxury | d5be0ff6-39d9-4f9f-a028-e62dc38463f2 | cube-staples | — | — | — |
+| Goryo's Vengeance | 3ea3c681-f0ad-45a2-bc25-2813efd8d560 | main | bok.goryos_vengeance | yes | yes |
+| Grapeshot | ebd2d760-5ad8-4027-b124-171822f3edfe | cube-staples | — | — | — |
+| Grave Researcher // Reanimate | 6cb8b8c4-0674-4f14-9d89-010969fbb80e | main | sos.grave_researcher | yes | yes |
+| Grave Titan | f3abd4d1-a975-4e85-8684-aa0fce029670 | main | m11.grave_titan | yes | yes |
+| Gravecrawler | 09ff28b1-b6c9-48e6-b12e-2f0e644f709f | main | dka.gravecrawler | yes | yes |
+| Graveyard Trespasser // Graveyard Glutton | 0bbd6cad-9b6f-45a6-9f2e-d7b4853586ae | cube-staples | — | — | — |
+| Greasewrench Goblin | 952300de-766e-4ceb-bd36-e0b721bebc17 | main | dft.greasewrench_goblin | yes | yes |
+| Great Divide Guide | 79e69a91-d580-47fb-be76-1e32c50d2fa0 | main | tla.great_divide_guide | yes | yes |
+| Greater Gargadon | 406b4b1d-756b-4062-897d-3693832086a0 | main | tsp.greater_gargadon | yes | yes |
+| Green Sun's Zenith | 0d96b60b-a060-48ee-bb83-93f1c4a10669 | main | mbs.green_suns_zenith | yes | yes |
+| Grief | 0d6b89dc-23fb-48e9-a54b-cea2838ae7c8 | main | mh2.grief | yes | yes |
+| Grim Lavamancer | 37445e06-88a1-4e2e-a432-383736c9b977 | main | tor.grim_lavamancer | yes | yes |
+| Grim Monolith | 229d6627-1292-4ae1-8849-b0f956fa6540 | main | ulg.grim_monolith | yes | yes |
+| Grindstone | 97560adc-814e-450c-9ca7-f9364e910a0b | main | tmp.grindstone | yes | yes |
+| Griselbrand | f759d112-76db-4091-a22b-b9f19ab6fa5f | main | avr.griselbrand | yes | yes |
+| Grist, the Hunger Tide | 0efb0d7e-dea0-4817-a243-15066e9ef333 | main | mh2.grist_the_hunger_tide | yes | yes |
+| Growth Spiral | 34bcc217-dd91-45a0-90d7-a94d02f1f317 | cube-staples | — | — | — |
+| Gruff Triplets | 32de1b70-f993-4423-b0ef-0762c2b4d1b1 | cube-staples | — | — | — |
+| Guardian of New Benalia | 33747a34-79cc-446f-8718-b499bd497687 | cube-staples | — | — | — |
+| Guardian Scalelord | d6c7d7a6-2d38-4c06-ab83-bee9cc18de52 | main | moc.guardian_scalelord | yes | yes |
+| Guerrilla Gorilla | 6cb65b68-91b2-45ba-867b-3b31d6dd5643 | main | msh.guerrilla_gorilla | yes | yes |
+| Guide of Souls | b304ac72-7f40-40de-b8d6-6392909b6029 | main | mh3.guide_of_souls | yes | yes |
+| Guiding Hydra | 24f1445c-16c9-45c0-be56-0266e6c78cdb | main | fra.guiding_hydra | yes | yes |
+| Gumdrop Poisoner // Tempt with Treats | 4f5ebbb8-f49b-488f-bb85-888aaa918bdd | main | woe.gumdrop_poisoner | yes | yes |
+| Gush | 16d8ee99-8ec8-429f-9ba7-818a74b6f910 | cube-staples | — | — | — |
+| Gut Shot | 9afb3b6e-4909-4efa-aa79-81c0229411c9 | cube-staples | — | — | — |
+| Gut, True Soul Zealot | 60e7130a-d321-4e50-93a4-999013c76054 | main | clb.gut_true_soul_zealot | yes | yes |
+| Gwen Stacy // Ghost-Spider | 5f143d87-35fb-40e3-94ae-f85cfff9adb5 | main | spm.gwen_stacy_ghost_spider | yes | yes |
+| Halana and Alena, Partners | b347be2d-9aa1-42a9-b652-8fb032832f09 | main | vow.halana_and_alena_partners | yes | yes |
+| Haliya, Guided by Light | 9b0af3ad-1b4d-4480-af91-fe9baee5d1c5 | main | eoe.haliya_guided_by_light | yes | yes |
+| Hall of Storm Giants | 087c8c0e-a91c-4e3c-8387-9312db01f343 | cube-staples | — | — | — |
+| Hallowed Fountain | f1750962-a87c-49f6-b731-02ae971ac6ea | main | dis.hallowed_fountain | yes | yes |
+| Hangarback Walker | dde55256-5259-44e7-a267-fca45a7f0d04 | cube-staples | — | — | — |
+| Hard Evidence | 0728b195-2dfe-4d73-91ae-e658a97b0b9a | cube-staples | — | — | — |
+| Hardened Academic | 921252df-6679-4f70-ae26-d4956c90b7df | main | sos.hardened_academic | yes | yes |
+| Harm's Way | 4c34a882-3786-4d3c-9ca4-04fa85d5e51b | cube-staples | — | — | — |
+| Harmonized Trio // Brainstorm | f6036065-7196-44d4-8a27-2199f0e1a03c | main | sos.harmonized_trio | yes | yes |
+| Harvester of Misery | a0d3bb63-2977-41b2-bcc3-2488e6696cb8 | main | big.harvester_of_misery | yes | yes |
+| Hawkeye, Master Marksman | 6b59bb1f-f2d4-4d47-bd57-23927d588381 | main | msh.hawkeye_master_marksman | yes | yes |
+| Haywire Mite | 749d2994-44e7-40d3-8630-7bebed239e9e | main | bro.haywire_mite | yes | yes |
+| Hazel's Brewmaster | e8180024-1979-4677-9a0d-e08d4b7c825a | cube-staples | — | — | — |
+| Hazoret the Fervent | 2c6934b6-67c4-457a-ae8f-59914fd8f256 | cube-staples | — | — | — |
+| Headliner Scarlett | f5420901-b5e6-4d54-b3e8-5f45e37f1fab | cube-staples | — | — | — |
+| Heartfire Hero | 49e1e202-37bf-46ed-93d1-1adb13726039 | cube-staples | — | — | — |
+| Heartless Act | 3641d572-8335-4804-88ad-edf4dc67a8e4 | main | tla.heartless_act | yes | yes |
+| Hedge Maze | ca4b6689-04ee-4227-9bdc-cb5a9590c745 | main | mkm.hedge_maze | yes | yes |
+| Heliod, Sun-Crowned | 63e596a2-9126-4af6-8782-c38687d664ad | cube-staples | — | — | — |
+| Heliod, the Radiant Dawn // Heliod, the Warped Eclipse | c27c6ba9-8d72-4101-b3a5-1e8d81755568 | cube-staples | — | — | — |
+| Hellrider | f02557b0-f422-48cb-875e-2c814c39967d | cube-staples | — | — | — |
+| Heritage Reclamation | 09955b4b-6052-4c27-8b63-9548482b3c5c | main | tdm.heritage_reclamation | yes | yes |
+| Hermit Druid | 16f6438d-2a29-41cb-bf0c-4d02bd66112b | cube-staples | — | — | — |
+| Hero of Bladehold | 454a8902-8120-4373-96ee-bbf352b04e8d | main | mbs.hero_of_bladehold | yes | yes |
+| Heroes' Hangout | 43306a78-85b5-4df4-a018-75dd75aa8997 | main | spm.heroes_hangout | yes | yes |
+| Hexdrinker | 69bc2afd-9f53-47f2-b9c8-f12732784e10 | main | mh1.hexdrinker | yes | yes |
+| Hexhaven Invigorator | 12d617b1-c95b-4b1c-a586-ccfdf5898b03 | main | fra.hexhaven_invigorator | yes | yes |
+| Hexing Squelcher | 96c2d71e-0fc9-42aa-bc6b-6d0ae3f66f8b | main | ecl.hexing_squelcher | yes | yes |
+| Hidden Lair | 7069d241-4e66-40bf-afd1-551a4a5457f0 | main | msh.hidden_lair | yes | yes |
+| Hide on the Ceiling | 376fa374-ead1-4728-ab8b-aca230b72031 | main | spm.hide_on_the_ceiling | yes | yes |
+| High Tide | dc671205-f2fa-454f-9957-921a6069ad53 | cube-staples | — | — | — |
+| Highway Robbery | df020a47-1784-479b-9882-be77b7f30950 | cube-staples | — | — | — |
+| Hildibrand Manderville // Gentleman's Rise | 6df03db9-e4b3-4931-94e3-c582d2b04110 | cube-staples | — | — | — |
+| Hired Claw | 031cfc7d-8bda-454b-b88a-15d3f5fe47e2 | main | blb.hired_claw | yes | yes |
+| Hit It! | 62361438-3da4-4ce9-95b8-fc361b824f58 | main | trk.hit_it | yes | yes |
+| Hoarding Broodlord | 18e856b5-aab7-4802-8cec-1d44dd95d9f7 | cube-staples | — | — | — |
+| Hobgoblin, Mantled Marauder | 1d453331-6b8e-4d3d-b658-683eab2760da | main | spm.hobgoblin_mantled_marauder | yes | yes |
+| Hogaak, Arisen Necropolis | 97acd977-164d-49d5-b3a1-72e0d75c9016 | cube-staples | — | — | — |
+| Honor | 48c0cd06-465d-4901-bf23-948a003afc0b | main | eoe.honor | yes | yes |
+| Horizon Canopy | 262a5d83-506c-4781-9bc9-1a2b5d83955c | main | fut.horizon_canopy | yes | yes |
+| Horned Loch-Whale // Lagoon Breach | adca3929-4ecc-45bc-932e-604bcc32550a | main | woe.horned_loch_whale | yes | yes |
+| Hostile Investigator | de83b1a4-0ce0-4cc1-aff3-6d0239d92302 | cube-staples | — | — | — |
+| Huatli, Poet of Unity // Roar of the Fifth People | 2e6ed3e6-d2b8-4b75-b7e1-0773da4987a1 | cube-staples | — | — | — |
+| Hullbreacher | 2f533667-e29b-4bec-897a-e7a9eee08314 | main | cmr.hullbreacher | yes | yes |
+| Hungering Puppetbeast | 690ae865-87bd-46b2-8e65-c53bd80c1a18 | main | fra.hungering_puppetbeast | yes | yes |
+| Hunter's Talent | a8a9b103-0cb8-4810-a2d7-42f6a10f80bd | main | blb.hunters_talent | yes | yes |
+| Huntmaster of the Fells // Ravager of the Fells | 582328cd-660d-47a4-bb23-e91e80b9a907 | main | dka.huntmaster_of_the_fells | yes | yes |
+| Hushwood Verge | cce328b9-6100-417e-9ddf-808bbe3e3bc5 | main | dsk.hushwood_verge | yes | yes |
+| Hydroid Krasis | 6bd872b2-5c40-4e11-9a7f-0136a51b0642 | cube-staples | — | — | — |
+| Hymn to Tourach | 992d9a72-d34d-47d7-96fb-37f0efb515ef | main | fem.hymn_to_tourach | yes | yes |
+| Icetill Explorer | 109cdefd-e8cc-4ac7-b6ba-2cfdef8d780f | main | eoe.icetill_explorer | yes | yes |
+| Ichor Wellspring | 5b5ef43b-13fd-4461-8d2d-18be65e9a790 | cube-staples | — | — | — |
+| Igneous Inspiration | 2e31af8f-5e94-4888-857d-911253eac2cd | main | stx.igneous_inspiration | yes | yes |
+| Ignoble Hierarch | c8de43a3-ebd3-4000-b343-a6ffed11d34d | main | mh2.ignoble_hierarch | yes | yes |
+| Ill-Timed Explosion | 6e3b3a3f-e32f-4c72-a9fb-dd1e877876b6 | cube-staples | — | — | — |
+| Illuminator Virtuoso | ed2af15e-955b-43a1-80af-2484be373db3 | cube-staples | — | — | — |
+| Imodane's Recruiter // Train Troops | 50bee80e-89df-48c2-b608-ba66ff3e794a | main | woe.imodanes_recruiter | yes | yes |
+| Imperial Seal | 16cd0b90-f70c-4efa-b252-8de8784ef9a3 | cube-staples | — | — | — |
+| Impractical Joke | c8da73ed-2834-4094-8723-a4ad75660290 | main | sos.impractical_joke | yes | yes |
+| Improvised Arsenal | 4f02aa99-481c-4089-8f7c-cfe7eaa7dda0 | main | tmt.improvised_arsenal | yes | yes |
+| Indatha Triome | ec2b3779-55f7-4169-aa66-6312fb52721f | main | iko.indatha_triome | yes | yes |
+| Infernal Grasp | 94f0a572-e91c-4b56-a5d1-6cbbeabd210d | main | mid.infernal_grasp | yes | yes |
+| Informed Inkwright | d2a372d8-3eb2-4ba4-a75f-7951654de383 | main | sos.informed_inkwright | yes | yes |
+| Innkeeper's Talent | 915b75d1-b5e3-4aca-a54c-beaccef0a2e4 | cube-staples | — | — | — |
+| Inquisition of Kozilek | 395611fa-aec2-4c9e-92c3-70cf95cc00f4 | main | roe.inquisition_of_kozilek | yes | yes |
+| Inscription of Abundance | a5e28749-18ea-4a2b-b7d9-905cf2913d4e | cube-staples | — | — | — |
+| Insidious Roots | d75b2b8e-05c9-47da-b359-a867256d78ea | cube-staples | — | — | — |
+| Inspiring Vantage | 3f17c60e-923a-4392-9da8-87d9ded009b7 | main | kld.inspiring_vantage | yes | yes |
+| Inti, Seneschal of the Sun | 176f5ba8-6e7b-4234-a298-b6164f51656f | main | lci.inti_seneschal_of_the_sun | yes | yes |
+| Intimidation Tactics | 121bd1af-da21-4937-a911-377c5b430796 | main | dft.intimidation_tactics | yes | yes |
+| Into the Flood Maw | 8cb36a67-9206-4665-a03f-64f52ba559c4 | main | blb.into_the_flood_maw | yes | yes |
+| Intrepid Adversary | b72fde5e-862a-45e8-9880-f2c16975a9ac | main | mid.intrepid_adversary | yes | yes |
+| Intrude on the Mind | eedb1527-548a-435a-a3e1-8ad7d9d6d8a9 | cube-staples | — | — | — |
+| Invasion of Amonkhet // Lazotep Convert | fd9b8889-a78a-4cda-9a6b-39f5536c3a0b | cube-staples | — | — | — |
+| Invasion of Gobakhan // Lightshield Array | 86c32a56-3272-4738-b0b3-a8aa49a17ce4 | cube-staples | — | — | — |
+| Invasion of Ikoria // Zilortha, Apex of Ikoria | 21d90735-5e04-4a8c-a546-ff26d4d5998d | cube-staples | — | — | — |
+| Invert Polarity | 69e12b1f-0fd9-43a9-b3db-fe08290442c6 | cube-staples | — | — | — |
+| Invigorate | 9264c198-76c7-4ac0-9334-37c691de1b54 | main | mmq.invigorate | yes | yes |
+| Iridescent Vinelasher | 4f8c4927-46c2-4c18-b5af-c6288dbaff6d | cube-staples | — | — | — |
+| Iroh's Demonstration | 8dd2e73a-d1b4-4d26-857f-9eb8e384c8ff | main | tla.iroh_s_demonstration | yes | yes |
+| Iroh, Dragon of the West | 98f9b97b-4c15-4d24-895a-a9bebb68e79b | main | tle.iroh_dragon_of_the_west | yes | yes |
+| Iron Man Armor | 958d81c2-ca09-4275-890e-3bb595317325 | main | msh.iron_man_armor | yes | yes |
+| Iron Man, Titan of Innovation | 67ab82de-1167-42f5-90bd-21c63edcc712 | main | sld.iron_man_titan_of_innovation | yes | yes |
+| Iron Spider, Stark Upgrade | e123fd7d-ace9-48a4-9510-eedcc837d8e8 | main | spm.iron_spider_stark_upgrade | yes | yes |
+| Iron-Shield Elf | 1c77b4da-b580-4ce9-b127-76de674f5694 | main | ecl.iron_shield_elf | yes | yes |
+| Ivora, Insatiable Heir | d847542b-7522-43ec-91b0-f0aba5d7dddd | main | j25.ivora_insatiable_heir | yes | yes |
+| Jace, the Mind Sculptor | 7f77a84e-5a4b-4834-aefa-3cecc175ae8e | main | wwk.jace_the_mind_sculptor | yes | yes |
+| Jace, Vryn's Prodigy // Jace, Telepath Unbound | 594f6881-c059-46f8-aa4e-7151d502de73 | main | ori.jace_vryns_prodigy | yes | yes |
+| Jace, Wielder of Mysteries | 5277a68e-1ceb-4b40-8e10-3d0564f5d7be | main | war.jace_wielder_of_mysteries | yes | yes |
+| Jacked Rabbit | 5a343a5f-3f9b-43c3-8532-8391de7a5443 | main | blc.jacked_rabbit | yes | yes |
+| Jadar, Ghoulcaller of Nephalia | fb3defc0-c93a-4423-9ff9-c399f8a8ef1f | main | mid.jadar_ghoulcaller_of_nephalia | yes | yes |
+| Jadzi, Steward of Fate // Oracle's Gift | c63b3511-d597-4c6e-9094-eabdeaa8a394 | main | sos.jadzi_steward_of_fate | yes | yes |
+| Jadzia Dax, Living Legacy | 67601646-f906-4824-9269-3cf89766d25f | main | trk.jadzia_dax_living_legacy | yes | yes |
+| Jennifer Walters // The Sensational She-Hulk | c867a778-97ef-4872-b890-b088b96a1281 | main | msh.jennifer_walters | yes | yes |
+| Jenova, Ancient Calamity | 9370f6bf-d6a0-4c5b-828f-7229f563cc07 | main | fin.jenova_ancient_calamity | yes | yes |
+| Jeskai Revelation | 61b6b1d1-4350-41c1-ac47-835b2831f24a | main | tdm.jeskai_revelation | yes | yes |
+| Jet Collector | 191f5f95-bfb8-4d3c-a223-c7654cc507d8 | cube-staples | — | — | — |
+| Jetmir's Garden | f5896356-5744-4f7e-a4e5-1cc36dde5958 | main | snc.jetmirs_garden | yes | yes |
+| Jeweled Amulet | e2ad4b4d-d5fe-4a64-9b40-296c8fc8bcce | cube-staples | — | — | — |
+| Jill, Shiva's Dominant // Shiva, Warden of Ice | c6655e05-9e31-4a74-a97d-1eeb473fe900 | main | fin.jill_shivas_dominant | yes | yes |
+| Jolrael, Mwonvuli Recluse | f8640899-2458-40f2-98a3-35c402ee9a7a | cube-staples | — | — | — |
+| Joo Dee, One of Many | 4601ed7b-716e-4c89-b733-1eeabe8bf5a2 | main | tla.joo_dee_one_of_many | yes | yes |
+| Joshua, Phoenix's Dominant // Phoenix, Warden of Fire | f4629329-a79b-4460-a1bc-9ae0f59adf5a | main | fin.joshua_phoenixs_dominant | yes | yes |
+| Journey to Nowhere | 2bfec482-be0d-4768-84e7-1c2c74ea1373 | cube-staples | — | — | — |
+| Judith, the Scourge Diva | c01516e0-eec3-4370-b935-7674982e8850 | cube-staples | — | — | — |
+| Justice, Vance Astrovik | 184dba74-63ed-4820-9174-68adf26bfabf | main | msh.justice_vance_astrovik | yes | yes |
+| Kaito Shizuki | ba48e067-f4d9-45b2-ade1-71cf8cda418c | cube-staples | — | — | — |
+| Kaito, Bane of Nightmares | fa43077b-5d8b-4fb1-8dda-2a9185e6715e | main | dsk.kaito_bane_of_nightmares | yes | yes |
+| Kaldra Compleat | 7359e82b-db79-488d-a1d4-75a00f12a4cf | main | mh2.kaldra_compleat | yes | yes |
+| Kappa Cannoneer | 7fffbe7f-ad78-4bb6-a611-c37e495c6ee0 | main | nec.kappa_cannoneer | yes | yes |
+| Karakas | 59119143-c0fa-49dd-adf0-e2fd3029c48b | main | leg.karakas | yes | yes |
+| Kari Zev, Skyship Raider | 786baa29-afd4-40f0-95c8-920a972b9175 | main | aer.kari_zev_skyship_raider | yes | yes |
+| Karn, Legacy Reforged | bc8802db-8c94-4eb4-817f-5f4f5408b7a4 | cube-staples | — | — | — |
+| Karn, Scion of Urza | 060209fa-4b7d-4e08-bf8b-8759bba5641b | main | dom.karn_scion_of_urza | yes | yes |
+| Katara, Waterbending Master | 2e3af413-6706-4023-871a-e5e49da5beab | cube-staples | — | — | — |
+| Kavaron Harrier | 1972e0db-e595-4ec2-b97c-902561bb275b | main | eoe.kavaron_harrier | yes | yes |
+| Keen-Eyed Curator | 46ce3698-e4e6-44e9-8b99-2b12a703e91e | main | blb.keen_eyed_curator | yes | yes |
+| Kefka, Court Mage // Kefka, Ruler of Ruin | 6d3ca5cb-781d-4608-b7f1-38c020536376 | main | fin.kefka_court_mage | yes | yes |
+| Kellan, Planar Trailblazer | e8fd428f-7521-4e6a-86b7-835f20ee3c5c | main | fdn.kellan_planar_trailblazer | yes | yes |
+| Kellan, the Fae-Blooded // Birthright Boon | 10c48d19-d91f-4674-b186-477acaf08e5a | cube-staples | — | — | — |
+| Kenrith, the Returned King | d209b948-9afb-4fd1-a961-72c87282878c | main | eld.kenrith_the_returned_king | yes | yes |
+| Ketramose, the New Dawn | de41ad94-b9d7-4c2b-bfa6-394d18737228 | main | dft.ketramose_the_new_dawn | yes | yes |
+| Ketria Triome | 6bae00e8-06cf-4ac4-a1cc-757e454109fe | main | iko.ketria_triome | yes | yes |
+| Kiki-Jiki, Mirror Breaker | a34b7416-cfe3-4a1e-a8c1-a3056b747519 | cube-staples | — | — | — |
+| Killian, Ink Duelist | e233cb5b-7237-4271-8157-9179cc897b6c | cube-staples | — | — | — |
+| King T'Challa // Black Panther, Hope Enduring | fe00278d-4385-4e3f-919c-12a794fd86f5 | main | msh.king_tchalla | yes | yes |
+| Kinnan, Bonder Prodigy | 8d11aa49-d4cd-48b1-aa0f-8548fa733416 | main | iko.kinnan_bonder_prodigy | yes | yes |
+| Kinscaer Sentry | fdf0fba8-f335-419c-b96b-e99037727c43 | main | ecl.kinscaer_sentry | yes | yes |
+| Kiora Bests the Sea God | 84d0c616-2fce-47f4-bfdd-783741a63fd2 | cube-staples | — | — | — |
+| Kiora, the Rising Tide | 5d748bce-dff8-46fa-a3d1-633863b7bbff | main | fdn.kiora_the_rising_tide | yes | yes |
+| Kirol, Attentive First-Year | 3a272fa9-5f28-43a4-95de-10cb511f1b43 | main | ecl.kirol_attentive_first_year | yes | yes |
+| Kishla Skimmer | a3275d80-112b-4839-a014-e44ef48d2e6b | main | tdm.kishla_skimmer | yes | yes |
+| Kitchen Finks | 5470dcfa-4eff-43da-abf7-19922841f719 | main | shm.kitchen_finks | yes | yes |
+| Kitesail Freebooter | 8aa1bbc9-b047-4d68-93f4-728e40dafc5e | cube-staples | — | — | — |
+| Kitesail Larcenist | 2452be47-cc23-47f7-a3a1-fec900bb0119 | cube-staples | — | — | — |
+| Kitsa, Otterball Elite | 16414460-11ce-481d-ab54-6f0e0ea7d83d | cube-staples | — | — | — |
+| Klothys, God of Destiny | e8473969-195f-41ee-a84d-463cc8c0ef02 | cube-staples | — | — | — |
+| Knight of Autumn | c4212ba4-8c43-40ca-aa36-b3b535659fa8 | cube-staples | — | — | — |
+| Knight of the Ebon Legion | 3b4eaa50-dff6-4825-97da-42b2f5554218 | cube-staples | — | — | — |
+| Knight of the Reliquary | 393e5331-4456-4ba3-b410-bb630bb053db | main | con.knight_of_the_reliquary | yes | yes |
+| Kogla, the Titan Ape | 8b21062e-97b0-4967-96df-30e8309f4fba | cube-staples | — | — | — |
+| Koh, the Face Stealer | 2bbb33e3-7d03-457c-92bb-b0c943615fa1 | main | tla.koh_the_face_stealer | yes | yes |
+| Kolaghan's Command | 45f1e957-09f0-4d46-8e32-238f26060a87 | main | dtk.kolaghans_command | yes | yes |
+| Korvold, Fae-Cursed King | 9ae669dd-7e60-4649-b96e-35da28be641a | cube-staples | — | — | — |
+| Koya, Death from Above | e7cd87d4-028c-49d9-9416-69f57e7dfec5 | main | tmt.koya_death_from_above | yes | yes |
+| Krang, Master Mind | 52562194-4a97-40d2-aa73-7827f7834f2f | main | tmt.krang_master_mind | yes | yes |
+| Krang, Utrom Warlord | 2d56a491-b3eb-4f3e-82ab-981d3036c45d | main | tmt.krang_utrom_warlord | yes | yes |
+| Krark-Clan Ironworks | 68e1f7e0-a9b3-437f-8086-0c0cb85f2880 | main | 5dn.krark_clan_ironworks | yes | yes |
+| Kroxa, Titan of Death's Hunger | 2cb1c213-b3f2-4433-8f89-6a3b4c3d2795 | main | thb.kroxa_titan_of_deaths_hunger | yes | yes |
+| Kumano Faces Kakkazan // Etching of Kumano | 535916f8-b51a-4414-8ab0-fdccdefd9433 | cube-staples | — | — | — |
+| Kutzil, Malamet Exemplar | 3233af43-7826-4895-b67e-03c6102c2cd5 | cube-staples | — | — | — |
+| Kytheon, Hero of Akros // Gideon, Battle-Forged | e49d745c-5130-4b54-bcbb-643b08528456 | cube-staples | — | — | — |
+| Laelia, the Blade Reforged | a0be9bb2-3234-4c6c-b8ce-0879b1f43003 | main | c21.laelia_the_blade_reforged | yes | yes |
+| Lava Dart | e48891e3-30a2-4fc8-a858-cec33c6e4ab5 | main | jud.lava_dart | yes | yes |
+| Lavaspur Boots | 63bfb9ca-d9d5-4c17-be39-82eb115bc20c | main | otj.lavaspur_boots | yes | yes |
+| Lazav, Wearer of Faces | 4ec0b64d-c793-47a6-9c26-9ad4d9e9c182 | cube-staples | — | — | — |
+| Leader, Super-Genius | bec686dd-a9ea-4db5-bc20-8e40420b9a9b | main | msh.leader_super_genius | yes | yes |
+| Leatherhead, Swamp Stalker | ee9b606a-a1fe-43c8-84d0-9bf7b012cc75 | main | tmt.leatherhead_swamp_stalker | yes | yes |
+| Ledger Shredder | e9117015-1050-44dd-a46b-e7ffe2085fae | main | snc.ledger_shredder | yes | yes |
+| Legion Extruder | c77dc11e-d95d-4e7e-bb24-d971c179e9b0 | main | big.legion_extruder | yes | yes |
+| Legion's Landing // Adanto, the First Fort | f7d8b91b-6541-4d3e-af51-7e000eac69c1 | cube-staples | — | — | — |
+| Legolas's Quick Reflexes | 59154c04-6bc5-4b95-af1f-6de5fed05649 | main | ltc.legolass_quick_reflexes | yes | yes |
+| Leonardo, Leader in Blue | 348c7e22-2179-41b8-a5d2-8dd488e7e66d | main | tmt.leonardo_leader_in_blue | yes | yes |
+| Leonardo, Sewer Samurai | 74e3243b-6707-4769-8767-7cf2ef71009a | main | tmt.leonardo_sewer_samurai | yes | yes |
+| Leonin Lightscribe | 14079b33-cf68-4d16-962c-5c40518c4163 | cube-staples | — | — | — |
+| Leovold, Emissary of Trest | d5d91377-fd66-4dbe-a092-07f2ea379ca7 | main | cn2.leovold_emissary_of_trest | yes | yes |
+| Lethal Scheme | c4660b3c-a234-4a3e-83e7-e2fa9d556685 | cube-staples | — | — | — |
+| Leyline Binding | b49642f6-20bd-468d-9dac-e578f9ac3091 | main | dmu.leyline_binding | yes | yes |
+| Library of Alexandria | 2111588d-9af5-4a33-989e-b074d83f0463 | main | arn.library_of_alexandria | yes | yes |
+| Lich's Relic | 0540eaca-0e03-4831-955a-192ae2b87d35 | main | fra.lichs_relic | yes | yes |
+| Lieutenant Commander Data | ebe988c1-96e0-4a99-86b5-d948837545de | main | trk.lieutenant_commander_data | yes | yes |
+| Life // Death | d476f4b3-db63-4756-ab76-4b35f63c2825 | main | apc.life_death | yes | yes |
+| Life from the Loam | ac8fba34-512c-4f24-999a-ab72f1ce4acb | cube-staples | — | — | — |
+| Lightning Axe | 81b90905-fbc0-426a-a084-c3300533abb4 | cube-staples | — | — | — |
+| Lightning Bolt | 4457ed35-7c10-48c8-9776-456485fdf070 | main | lea.lightning_bolt | yes | yes |
+| Lightning Greaves | ca204b66-8d0c-431a-8d34-282f7c2d17da | main | mrd.lightning_greaves | yes | yes |
+| Lightning Helix | 800c258a-cfc4-4a54-a667-065ea8dea69e | cube-staples | — | — | — |
+| Lightning, Army of One | 585eb5bc-5a3d-44d8-b593-1ff0d67f96a7 | main | fin.lightning_army_of_one | yes | yes |
+| Lightstall Inquisitor | 57012049-06d7-4354-8125-9ea9e742f14d | main | eoe.lightstall_inquisitor | yes | yes |
+| Liliana of the Veil | 0ba134d8-ee7d-48ec-8dc6-57942b8e9261 | main | isd.liliana_of_the_veil | yes | yes |
+| Liliana the Faultless | 22c2e66d-a2a1-46db-a70a-dff5ad5d6c14 | main | fra.liliana_the_faultless | yes | yes |
+| Lingering Souls | 0b8c3337-04dd-4798-8203-6d8b8cfb936b | main | dka.lingering_souls | yes | yes |
+| Lion Sash | 50330e48-db74-4c5f-a0bc-f9a8607e8f31 | main | neo.lion_sash | yes | yes |
+| Lion's Eye Diamond | ee6099b0-fb1f-42f1-b862-7708c6e36d05 | main | mir.lions_eye_diamond | yes | yes |
+| Living Death | 9e6a3df4-67a3-452e-a6ef-f04dbadb21ef | cube-staples | — | — | — |
+| Llanowar Elves | 68954295-54e3-4303-a6bc-fc4547a4e3a3 | main | lea.llanowar_elves | yes | yes |
+| Lluwen, Imperfect Naturalist | 81ff5764-72ce-4b9a-a14f-07413700d935 | main | ecl.lluwen_imperfect_naturalist | yes | yes |
+| Loch Mare | 631eb3e9-a3e0-4341-ad2d-e79142ce537d | main | ecl.loch_mare | yes | yes |
+| Lodestone Golem | a698c9f5-325a-49f6-8902-eef09f4260c5 | cube-staples | — | — | — |
+| Loki, God of Mischief | c112852f-61d5-4b94-b864-c7d0b5333b29 | main | msh.loki_god_of_mischief | yes | yes |
+| Loot, the Pathfinder | 68c7e459-0932-4644-a3c0-9a1eae1db7a3 | main | dft.loot_the_pathfinder | yes | yes |
+| Loran of the Third Path | b3d81980-76f2-44e2-b1c9-01e30c726312 | main | bro.loran_of_the_third_path | yes | yes |
+| Lord Skitter, Sewer King | f5bed085-bb7a-4250-9599-b2a8a95e6b6f | main | woe.lord_skitter_sewer_king | yes | yes |
+| Lorehold Charm | a5729f11-6cde-4830-b882-ab4c5251c1a9 | main | sos.lorehold_charm | yes | yes |
+| Lorehold Command | 107becb1-f8a3-4777-b39f-a0456c2d580e | main | stx.lorehold_command | yes | yes |
+| Lorehold, the Historian | 61a41cf1-60cc-45ba-aa98-493c14e87d9d | main | sos.lorehold_the_historian | yes | yes |
+| Lose Focus | 1cea6439-7ae5-4887-8c33-7da9fb36e2d4 | main | mh2.lose_focus | yes | yes |
+| Lotus Cobra | 8ad91f64-ccab-4edc-bd54-b2ee9267d614 | main | zen.lotus_cobra | yes | yes |
+| Lotus Field | 134d5b82-7940-4b33-a922-7f9d1f403e50 | main | m20.lotus_field | yes | yes |
+| Lotus Petal | 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5 | main | tmp.lotus_petal | yes | yes |
+| Lovestruck Beast // Heart's Desire | 7e84aff5-2cb6-4214-befd-3d2de31229e5 | main | eld.lovestruck_beast | yes | yes |
+| Lumbering Worldwagon | 7e60a641-1f2d-45ff-b3f2-d389be938b22 | main | dft.lumbering_worldwagon | yes | yes |
+| Luminarch Aspirant | cb9994b9-924b-4e10-9075-9cfbec88f2bf | main | znr.luminarch_aspirant | yes | yes |
+| Lumra, Bellow of the Woods | 97a84e9d-bfc4-4ca2-b1e8-908dba56ccdb | cube-staples | — | — | — |
+| Lurrus of the Dream-Den | 3bc757c1-3adb-4321-8832-8e1cc9e687f7 | main | iko.lurrus_of_the_dream_den | yes | yes |
+| Lush Portico | d51831b1-7394-456e-a1de-6787a59f5932 | main | mkm.lush_portico | yes | yes |
+| Lutri, the Spellchaser | 158a6225-a246-4fd6-aa57-0df8067b4383 | main | iko.lutri_the_spellchaser | yes | yes |
+| Lyra, Tolarian Archangel | d9060fff-0b65-4b3d-930d-6e36315b802c | main | fra.lyra_tolarian_archangel | yes | yes |
+| Lórien Revealed | 66f28905-c7fc-4ada-8fa0-199626d9bedb | main | ltr.lorien_revealed | yes | yes |
+| Magda, Brazen Outlaw | 3d268e48-3004-4384-bf52-e63243fb5e02 | main | khm.magda_brazen_outlaw | yes | yes |
+| Magda, the Hoardmaster | 7fd2beb8-f823-4723-beec-e59b62127490 | main | otj.magda_the_hoardmaster | yes | yes |
+| Magma Opus | 985f9dd7-e693-48ff-9dd6-a1a3cbaa236b | main | stx.magma_opus | yes | yes |
+| Magmablood Archaic | c6a5adc8-ee57-421e-8235-0b3160f44568 | main | sos.magmablood_archaic | yes | yes |
+| Magmatic Hellkite | 2a3b29c3-f69d-4671-8907-600d21528153 | main | tdm.magmatic_hellkite | yes | yes |
+| Magmatic Sinkhole | 2da7f1b7-316b-4e8e-9fa3-5880b258d601 | cube-staples | — | — | — |
+| Mai, Scornful Striker | 953a2bd3-5bca-41fc-8785-66b2d7fa381a | main | tla.mai_scornful_striker | yes | yes |
+| Make Disappear | 5f12f665-f083-48ae-b61a-541051c996ec | cube-staples | — | — | — |
+| Malcolm, Alluring Scoundrel | 3bba3b36-f8d7-4fd6-892a-797226210b6e | main | lci.malcolm_alluring_scoundrel | yes | yes |
+| Malevolent Rumble | d30d8968-ec24-4155-97e2-28efd52c8810 | main | mh3.malevolent_rumble | yes | yes |
+| Mana Confluence | d0ee5bdc-2b69-4b73-9a20-ffcc18783b29 | main | jou.mana_confluence | yes | yes |
+| Mana Crypt | 2c63e4e1-89d2-4bc6-a232-94e75c4b1c8a | main | phpr.mana_crypt | yes | yes |
+| Mana Drain | 74d3277a-38e5-4732-afed-084a56148f20 | main | leg.mana_drain | yes | yes |
+| Mana Leak | c61fe162-2202-4e56-9ba0-393547f9875f | main | sth.mana_leak | yes | yes |
+| Mana Tithe | 948217ac-289e-455f-8c7c-519aa75fa345 | main | plc.mana_tithe | yes | yes |
+| Mana Vault | 736892cb-a34b-4bb9-b56c-e26e3db207a2 | main | lea.mana_vault | yes | yes |
+| Manamorphose | 89c83a6d-f6c8-4984-a888-0db62dfb93b1 | main | shm.manamorphose | yes | yes |
+| Manifold Key | 370c37f7-2484-40e8-8fd9-c10cf6f5d5f2 | main | m20.manifold_key | yes | yes |
+| Manifold Mouse | b254ca74-2a96-4590-91bc-650f407daf5d | main | blb.manifold_mouse | yes | yes |
+| Marang River Regent // Coil and Catch | 099b8d2c-b482-48dd-b6bc-dedf546d66c5 | main | tdm.marang_river_regent | yes | yes |
+| Marauding Mako | e349be42-5f14-44a9-9608-281985c10e2d | main | dft.marauding_mako | yes | yes |
+| March of Otherworldly Light | ed06e421-480c-40c8-8c3e-1e466e5327b2 | cube-staples | — | — | — |
+| March of Wretched Sorrow | 6e638332-fba1-4e91-9237-fdff23826640 | cube-staples | — | — | — |
+| Mardu Siegebreaker | 1f82e4b9-e67f-4f34-ac4c-57b0b300ee42 | main | tdm.mardu_siegebreaker | yes | yes |
+| Marionette Apprentice | 726d9d2c-736a-4852-9938-a0f50d8fd89f | main | mh3.marionette_apprentice | yes | yes |
+| Marketback Walker | 0405e0a9-6d02-4691-bdb8-59c72b824dab | main | dft.marketback_walker | yes | yes |
+| Marsh Flats | dab520d0-20b4-4273-ba6b-eb07f85ea433 | main | zen.marsh_flats | yes | yes |
+| Marwyn, the Preserver | eb03f6c1-c94f-4f09-b2e9-a55ce5533653 | main | fra.marwyn_the_preserver | yes | yes |
+| Master of Death | 3a16bdda-8499-47e4-b870-b9576f4c1a83 | cube-staples | — | — | — |
+| Maul of the Skyclaves | 088a1f56-198c-41a1-b244-ec1c7a771041 | cube-staples | — | — | — |
+| Mawloc | e5d928dc-b465-4cf7-ab11-d5bd3328f8e7 | cube-staples | — | — | — |
+| Mayhem Devil | 4709f11c-aef8-45ac-b2bf-e640c568dfac | main | war.mayhem_devil | yes | yes |
+| Melded Moxite | 86e0e718-82b5-4c99-9837-1b4d8729a27e | main | eoe.melded_moxite | yes | yes |
+| Meltstrider's Resolve | 6f9bc0c6-1792-4771-a839-95a22d9c699a | main | eoe.meltstriders_resolve | yes | yes |
+| Memnarch, the Warden | f2630b02-fb48-4167-8a47-8284f7d4c484 | cube-staples | — | — | — |
+| Memory Deluge | e6fd55f2-7e26-469c-a44a-ea2eb90e19a9 | cube-staples | — | — | — |
+| Memory Jar | eb9c9a34-88a8-4afe-a053-806f6b29834f | main | ulg.memory_jar | yes | yes |
+| Memory Lapse | bbfb3e4a-b389-4391-8141-13b68c0ef2e0 | main | hml.memory_lapse | yes | yes |
+| Mental Note | e8d5f31c-7abf-4fbb-977e-8353a97daf7a | cube-staples | — | — | — |
+| Metamorphosis Fanatic | 017aa9b3-a8ea-4588-9c50-e914a7d8e4ee | main | dsc.metamorphosis_fanatic | yes | yes |
+| Meticulous Archive | ccfb8b4d-651c-418a-aa19-cb23105b3f2f | main | mkm.meticulous_archive | yes | yes |
+| Michelangelo, Improviser | 1939679b-ea2e-4a75-b3ce-d7af68437484 | main | tmt.michelangelo_improviser | yes | yes |
+| Michelangelo, the Heart | f11e914c-16bc-4836-bc14-bc1b5de9cd87 | cube-staples | — | — | — |
+| Michelangelo, Weirdness to 11 | 170ab932-9d50-4ce7-9a42-08e1edce7e7c | main | tmt.michelangelo_weirdness_to_11 | yes | yes |
+| Michiko's Reign of Truth // Portrait of Michiko | 94794f7c-62e7-43c8-ba7f-ac5c0bc9a712 | cube-staples | — | — | — |
+| Micromancer | d2605782-09f1-4d52-b3e7-5ec1442bd9b5 | main | dmu.micromancer | yes | yes |
+| Midnight Reaper | e8c7566d-7cc0-48af-a986-83223ec7e06c | main | grn.midnight_reaper | yes | yes |
+| Might of the Meek | 19b5c94b-b4fa-41a9-b649-51c4e6f03602 | cube-staples | — | — | — |
+| Mightform Harmonizer | 8e025cda-71c5-4d06-8436-decd408667af | main | eoe.mightform_harmonizer | yes | yes |
+| Migloz, Maze Crusher | 85eb890e-a5e1-48f8-b813-e8424d18b28a | cube-staples | — | — | — |
+| Mikey & Leo, Chaos & Order | a86117c1-b83d-4350-9a10-a23b7e67e1bd | main | tmt.mikey_and_leo_chaos_and_order | yes | yes |
+| Miles Morales // Ultimate Spider-Man | be48c721-bdc6-4f2c-96d6-82d934b31615 | main | spm.miles_morales | yes | yes |
+| Mind Stone | c97361b5-af16-4a7b-af85-a429dbaf4ad2 | cube-staples | — | — | — |
+| Mind Twist | 78f9c223-9982-4282-a496-a6f892f0a5bf | main | lea.mind_twist | yes | yes |
+| Mine Collapse | 83df0f44-86ca-4adb-9f3a-da1ba6dd7a6d | main | mh2.mine_collapse | yes | yes |
+| Minsc & Boo, Timeless Heroes | 3a310554-3f69-4158-bb94-9d6965c7125a | main | clb.minsc_and_boo_timeless_heroes | yes | yes |
+| Miscalculation | 9078db26-3a54-4a11-9aae-e45c38da7226 | main | ulg.miscalculation | yes | yes |
+| Mischievous Mystic | 542831c6-6279-4977-9b29-0fb9c0ebf04d | main | fdn.mischievous_mystic | yes | yes |
+| Misery's Shadow | 928c62fe-9c4d-4e89-bd7a-0d3b6a81f393 | cube-staples | — | — | — |
+| Mishra's Bauble | 63afc3d1-7653-476e-838f-fc18d4a62a21 | main | csp.mishras_bauble | yes | yes |
+| Mishra's Research Desk | 95ac482c-c6ad-49b4-937e-460241ae355f | cube-staples | — | — | — |
+| Mishra's Workshop | ba284fe6-bb29-455c-8321-9714a0cdc05e | main | atq.mishras_workshop | yes | yes |
+| Mister Fantastic | a8011dce-17fb-46e1-8297-81a4acccbd05 | cube-staples | — | — | — |
+| Misty Rainforest | 09dd85aa-47bc-4713-a9b9-8b52ff2285ed | main | zen.misty_rainforest | yes | yes |
+| Mizzium Mortars | 48ddba1e-2ad7-463f-9307-d2379a800e51 | cube-staples | — | — | — |
+| Mizzix's Mastery | 40362fe0-a1a9-4d76-8c35-eac474b91af5 | main | c15.mizzixs_mastery | yes | yes |
+| Mockingbird | b9df2cdf-397c-458d-89cf-911568737ffa | main | blb.mockingbird | yes | yes |
+| Mole Man, Moloid Master | 34994475-b914-44f6-8ca1-c2747b6d5956 | main | msh.mole_man_moloid_master | yes | yes |
+| Molt Tender | 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93 | main | dft.molt_tender | yes | yes |
+| Molten-Core Maestro | 485233bf-dc4b-4f31-8dfb-5054aee70c08 | main | sos.molten_core_maestro | yes | yes |
+| Momentum Breaker | 087d2e42-c69f-4cd2-b2e3-e0b64ac2893b | main | dft.momentum_breaker | yes | yes |
+| Monastery Mentor | 3979067a-9c68-443d-a85f-d9f07be880b9 | main | frf.monastery_mentor | yes | yes |
+| Monastery Swiftspear | dafd2713-d1bc-474b-b390-d2ff20b5375e | main | ktk.monastery_swiftspear | yes | yes |
+| Monica Rambeau // Photon, Living Light | 8dd929cb-0fe1-4cb3-bc8d-96ca37f194f3 | main | msh.monica_rambeau | yes | yes |
+| Monoskelion | c16d79d9-c159-421f-90a2-13313a1de5f6 | cube-staples | — | — | — |
+| Monstrous Rage | 646a2371-54c0-4492-ac2f-20f109d6108c | main | woe.monstrous_rage | yes | yes |
+| Monument to Endurance | e69e8de4-b521-4888-8074-17f1efe2f345 | main | dft.monument_to_endurance | yes | yes |
+| Moonlit Lamenter | ce009bd4-5ffb-46a4-a9dd-b9c060926467 | main | ecl.moonlit_lamenter | yes | yes |
+| Moonshadow | a3635b3f-839c-4fe5-83a5-7c70e8630184 | main | ecl.moonshadow | yes | yes |
+| Morlun, Devourer of Spiders | 273ad15c-366a-4691-978b-d6028b57005a | main | spm.morlun_devourer_of_spiders | yes | yes |
+| Moseo, Vein's New Dean | c2e2f21a-0338-44d7-96a5-5a277f0ec419 | main | sos.moseo_vein_s_new_dean | yes | yes |
+| Mosswood Dreadknight // Dread Whispers | 5783facf-d26e-4aae-a753-b9dc553361c1 | main | woe.mosswood_dreadknight | yes | yes |
+| Mother of Runes | 60433b48-d27f-413c-905c-43839b1943f1 | main | ulg.mother_of_runes | yes | yes |
+| Mox Amber | 7a43bd27-fdd8-41f0-9bc4-92568f3408f1 | cube-staples | — | — | — |
+| Mox Diamond | f3c5978a-70fa-431f-933b-b954bd0db0ea | main | sth.mox_diamond | yes | yes |
+| Mox Emerald | 376ee366-e082-402f-b4db-6592fcfcacd2 | main | lea.mox_emerald | yes | yes |
+| Mox Jet | 0677f49e-f8bf-4349-af52-2ccde9287c2e | main | lea.mox_jet | yes | yes |
+| Mox Opal | de2440de-e948-4811-903c-0bbe376ff64d | main | som.mox_opal | yes | yes |
+| Mox Pearl | 824597b8-c89a-47ec-8526-7efc6e24ef0e | main | lea.mox_pearl | yes | yes |
+| Mox Ruby | ed85fa82-e4fa-434b-92a8-36b6075708d1 | main | lea.mox_ruby | yes | yes |
+| Mox Sapphire | d5ed1233-df87-4b90-8918-13922ec95249 | main | lea.mox_sapphire | yes | yes |
+| Mu Yanling, Wind Rider | aaafcd69-6295-4d79-8e67-98df0c9bae88 | main | dft.mu_yanling_wind_rider | yes | yes |
+| Multiply by Zero | d940611f-f84d-43fa-82d6-eecb4fb54164 | main | fra.multiply_by_zero | yes | yes |
+| Multiversal Passage | 17770eeb-ecbf-4510-af2d-acececfbe146 | main | spm.multiversal_passage | yes | yes |
+| Munitions Enthusiast | 0013f005-2b49-48a4-8a74-9bbdadc88c9f | main | trk.munitions_enthusiast | yes | yes |
+| Murderous Cut | c0ce7d5a-68fd-41f3-b5ba-a1a178cee9ec | cube-staples | — | — | — |
+| Murderous Redcap | a498bc70-36e7-4454-bc44-906893df38b8 | cube-staples | — | — | — |
+| Murktide Regent | 7f993ac7-c2cd-413c-a106-2c051a77ebf6 | cube-staples | — | — | — |
+| Mutable Explorer | 34b93a66-de1e-4133-a479-e0d90ba94a3a | main | ecl.mutable_explorer | yes | yes |
+| Mutagen Man, Living Ooze | 472d9a18-19a0-46c0-a4bf-328ebec7ce41 | main | tmt.mutagen_man_living_ooze | yes | yes |
+| Mutagenic Growth | c17b9e5b-58b6-4ccf-8283-945ba77429e7 | cube-staples | — | — | — |
+| Mutavault | 6b3cc59a-7ea5-4eb5-9bf9-5a9c07f80e2b | main | mor.mutavault | yes | yes |
+| Myr Battlesphere | c53ba31a-ba27-4e17-9a92-311acb1cab29 | main | som.myr_battlesphere | yes | yes |
+| Myr Retriever | d07d3be3-f69d-4484-8467-cffd43871788 | main | mrd.myr_retriever | yes | yes |
+| Mystic Confluence | cd11c27b-9368-4622-bc5a-2e0b993cc42b | main | c15.mystic_confluence | yes | yes |
+| Mystic Forge | 994bc16d-fdc6-475c-96df-beeb4d5aa03e | cube-staples | — | — | — |
+| Mystic Sanctuary | 17b60106-a4c7-410a-8ac3-ec8e74e29a7c | main | eld.mystic_sanctuary | yes | yes |
+| Mystical Dispute | 48390b8d-db41-48a5-9bac-316660ab7252 | cube-staples | — | — | — |
+| Mystical Tutor | fb81f95c-70f8-4eb7-8d15-15d0ae23ec03 | main | mir.mystical_tutor | yes | yes |
+| Nadu, Winged Wisdom | 0ff11a61-6fe3-4c70-aba8-417023a5e54e | main | mh3.nadu_winged_wisdom | yes | yes |
+| Narset, Parter of Veils | ab26fbe2-e808-48b9-8d0d-3fbb6c3d554f | main | war.narset_parter_of_veils | yes | yes |
+| Nasty Little Rabbit | ee86cce6-c7c1-40a6-896b-cde9b86bb532 | main | hob.nasty_little_rabbit | yes | yes |
+| Natural Order | 8c1fe337-375a-4add-93b6-0ac39ed72b4f | main | vis.natural_order | yes | yes |
+| Nature's Lore | 78826359-fe63-44ad-adc4-a17ffcd710e4 | cube-staples | — | — | — |
+| Nature's Rhythm | 0259f063-3e3f-4e07-9066-f748d4819829 | main | tdm.natures_rhythm | yes | yes |
+| Necromancy | 699b192c-f3f2-4ac5-9ca9-e35bcf08ad8a | main | vis.necromancy | yes | yes |
+| Necron Deathmark | 45866598-4ee4-46b6-ade2-ffcdbe98e58f | cube-staples | — | — | — |
+| Necropotence | 94a844d2-0574-45a7-b347-e0e329767c42 | cube-staples | — | — | — |
+| Nethergoyf | 040cbd8a-a9e5-454b-a5ae-9b66bb66b8e9 | main | mh3.nethergoyf | yes | yes |
+| Nettlecyst | 04c7f4fe-2098-4311-866d-6733c08d5178 | main | mh2.nettlecyst | yes | yes |
+| Nexus of Becoming | 07142ee9-dc2c-4b33-ad20-2f5285225e86 | main | big.nexus_of_becoming | yes | yes |
+| Nicol Bolas, the Ravager // Nicol Bolas, the Arisen | 55e4b27e-5447-4fc2-8cae-a03e344600c6 | cube-staples | — | — | — |
+| Night Nurse, Healer of Heroes | e3559565-0512-4525-addb-bf27903bcd13 | main | msh.night_nurse_healer_of_heroes | yes | yes |
+| Night Scythe | dea9741a-3360-4a17-aeea-a854e2174d25 | cube-staples | — | — | — |
+| Night's Whisper | 7ffae8f8-3006-4969-a339-6d30678f87ea | cube-staples | — | — | — |
+| Nightpack Ambusher | 4d67357c-5939-45c8-a656-aaf76728a5a6 | main | m20.nightpack_ambusher | yes | yes |
+| Nishoba Brawler | c501e577-5137-4dd6-b923-95408b78258a | main | dmu.nishoba_brawler | yes | yes |
+| Nissa, Ascended Animist | 9c8845d6-fa65-4731-b348-dc724fc2d285 | main | one.nissa_ascended_animist | yes | yes |
+| Nissa, Resurgent Animist | c1fc5923-c3cd-448a-98d1-c154661c2812 | cube-staples | — | — | — |
+| Nissa, Who Shakes the World | 5aa3abf1-d56b-4f42-8c84-7e5a2c15ee0f | main | war.nissa_who_shakes_the_world | yes | yes |
+| Niv-Mizzet Reborn | 10764b35-5c6c-4161-8579-1124d5963a0e | cube-staples | — | — | — |
+| No More Lies | ead1ee6a-e0da-46d5-89e8-31e8c0270bc2 | main | mkm.no_more_lies | yes | yes |
+| Noble Hierarch | 98aa9424-5912-4bd6-9300-b3972a31d8af | main | con.noble_hierarch | yes | yes |
+| Nog, Ambitious Cadet | 5a8ae1c0-1935-4d03-aa94-9e9088650821 | main | trk.nog_ambitious_cadet | yes | yes |
+| Nomads en-Kor | b8d395a3-0bfe-45c3-bb3a-820d4f235b88 | cube-staples | — | — | — |
+| Norman Osborn // Green Goblin | aa5b06a4-90c3-45e7-ab83-cb5c96ded21d | main | spm.norman_osborn | yes | yes |
+| North Wind Avatar | b408c345-b308-4920-8494-4f204d856aa3 | main | tmt.north_wind_avatar | yes | yes |
+| Nova Hellkite | 9635d79e-62ec-4d80-ae37-2793489cc13b | main | eoe.nova_hellkite | yes | yes |
+| Novice Inspector | c206bdcb-d2c4-4bda-a979-6c0627ef8f73 | main | mkm.novice_inspector | yes | yes |
+| Nowhere to Run | da82ca96-a613-4d00-9e6b-1fece4fc23d0 | main | dsk.nowhere_to_run | yes | yes |
+| Noxious Gearhulk | a77b5be2-f361-4135-ba25-670a74d268ac | main | kld.noxious_gearhulk | yes | yes |
+| Null Summoner | 56c412be-daab-4461-931f-1e2ea8ecd75d | main | fra.null_summoner | yes | yes |
+| Nurturing Peatland | 8ed932ff-986c-4592-ad70-53b3fac80d69 | main | mh1.nurturing_peatland | yes | yes |
+| Nurturing Pixie | 8ecd3743-7c32-41ce-9ac1-c8c855a47302 | main | otj.nurturing_pixie | yes | yes |
+| Nutrient Block | 04a0382f-7e4e-4450-ae70-18999379d875 | main | eoe.nutrient_block | yes | yes |
+| Oath of Druids | cf0dcb27-f02e-4065-81dc-75fbbb09ea3f | main | exo.oath_of_druids | yes | yes |
+| Ob Nixilis, the Adversary | a6abb6af-7ea2-43f3-8718-2a077ad0c947 | cube-staples | — | — | — |
+| Obsessive Pursuit | 7e7abb44-47b0-4d80-b8a1-36f0c1032aa3 | main | tla.obsessive_pursuit | yes | yes |
+| Occult Epiphany | 6df1c314-b97b-4bbc-8b7e-a07785347a49 | main | voc.occult_epiphany | yes | yes |
+| Ocelot Pride | b4ce2c8f-a19c-461e-8a2e-0ec2bd3ebca3 | main | mh3.ocelot_pride | yes | yes |
+| Oko, Thief of Crowns | 60c60923-ff1b-43f7-8768-731499fcffc9 | main | eld.oko_thief_of_crowns | yes | yes |
+| Okoye, Mighty and Adored | 8fbfc5b1-2146-4d07-a5fe-5f025da31bd6 | main | msc.okoye_mighty_and_adored | yes | yes |
+| Old One Eye | 86ef2ceb-b7e6-4451-92ec-8528ea191d3a | cube-staples | — | — | — |
+| Oliphaunt | 186b2256-4af3-48cb-96b0-b0e80a7ee6dc | main | ltr.oliphaunt | yes | yes |
+| Oltec Matterweaver | 3cb91696-242f-4e91-806b-61b1bb45a20c | cube-staples | — | — | — |
+| Omnath, Locus of Creation | cd133d30-51ff-4114-a7d7-029345f0f0d7 | main | znr.omnath_locus_of_creation | yes | yes |
+| Omnivorous Flytrap | 0aa2ab46-c5ad-462b-b441-dbbc4b2c3532 | cube-staples | — | — | — |
+| Once Upon a Time | d00ade82-caab-43c6-9756-6e9e6edfc519 | main | eld.once_upon_a_time | yes | yes |
+| Oni-Cult Anvil | c018f072-8f6d-4835-a717-ed4ecba70d97 | cube-staples | — | — | — |
+| Opera Love Song | 22f259b3-9de1-44a1-a89d-f2f1b1249d4d | main | fin.opera_love_song | yes | yes |
+| Ophiomancer | 55eca80c-dcd8-4c2f-aa0f-fb0aec7b80f7 | main | c13.ophiomancer | yes | yes |
+| Opposition | bf0b252d-1295-44e4-bac3-113b5732a2a9 | cube-staples | — | — | — |
+| Opposition Agent | 1f438b8f-fe23-4f3b-ab2e-f6c33676c462 | main | cmr.opposition_agent | yes | yes |
+| Opt | 713332c1-5bd8-400f-bfff-c1ca0697a043 | main | inv.opt | yes | yes |
+| Optimistic Scavenger | 0180c67b-c5c8-4a67-9562-d51f9e7ffff5 | cube-staples | — | — | — |
+| Oracle of the Alpha | b77dcee1-f42e-4c9d-b6b7-6d5885826060 | cube-staples | — | — | — |
+| Orcish Bowmasters | ea5103f5-27e0-4eb1-902c-7f34652d6bf3 | main | ltr.orcish_bowmasters | yes | yes |
+| Orcish Lumberjack | 383e3fe4-8558-4561-8632-6eadb5d5963c | main | ice.orcish_lumberjack | yes | yes |
+| Oscorp Industries | f432eb6a-f1bf-4ce7-b915-1488dccb4bb9 | main | spm.oscorp_industries | yes | yes |
+| Ossification | e29bfd62-286f-4982-813f-7086573c333b | cube-staples | — | — | — |
+| Oswald Fiddlebender | dbc9ea19-cf68-41d3-88a8-b5ab8df75c5a | cube-staples | — | — | — |
+| Otawara, Soaring City | e9b6a394-691c-425a-9307-76d8edc7375e | main | neo.otawara_soaring_city | yes | yes |
+| Otharri, Suns' Glory | b081352b-d17b-4031-bbcc-c5c02cbfa6b6 | cube-staples | — | — | — |
+| Ouroboroid | 50d6fd91-23d3-4d32-804f-6233e4386904 | main | eoe.ouroboroid | yes | yes |
+| Oust | efc12fda-054b-466a-a863-06cf54878172 | main | roe.oust | yes | yes |
+| Outcaster Trailblazer | 3b5ff623-c44e-4f2d-8ab7-ee6b11f1deee | cube-staples | — | — | — |
+| Outland Liberator // Frenzied Trapbreaker | 9545f126-062f-4410-a362-e16255a128d6 | cube-staples | — | — | — |
+| Overgrown Tomb | 975ec9a3-6f20-4177-8211-82526e092538 | main | rav.overgrown_tomb | yes | yes |
+| Overlord of the Balemurk | 652e87af-7cf0-407f-9fb7-1a630fb8dd47 | main | dsk.overlord_of_the_balemurk | yes | yes |
+| Overlord of the Boilerbilges | c2db05e0-879b-43e4-9009-37a95fd848dc | cube-staples | — | — | — |
+| Overlord of the Floodpits | 31196f0b-33ee-4981-ac97-24226e8b405f | cube-staples | — | — | — |
+| Overlord of the Hauntwoods | 4669e8c7-fc37-4b97-9cb7-8d29b43d9176 | cube-staples | — | — | — |
+| Overlord of the Mistmoors | 7e64b1dc-a238-4bff-98ff-2bea44340568 | main | dsk.overlord_of_the_mistmoors | yes | yes |
+| Overwhelming Surge | bc8a37f1-c36b-4d0f-82da-4558ff712565 | main | tdm.overwhelming_surge | yes | yes |
+| Painter's Servant | baf93873-35e6-4bf2-bdcc-78a5206422fb | main | shm.painters_servant | yes | yes |
+| Palace Jailer | 180eda7c-fca2-403b-85cd-8ffebaf9f408 | main | cn2.palace_jailer | yes | yes |
+| Palantír of Orthanc | 7798a4d9-1c1d-48e6-b9a2-ecd6aec1efa7 | main | ltr.palantir_of_orthanc | yes | yes |
+| Paradoxical Outcome | 2cce7250-f8f9-4c0a-87b1-ba3c5b8ed6b3 | cube-staples | — | — | — |
+| Parallax Wave | 0accfb04-bc8b-4cab-997a-2337ac42db8f | main | nem.parallax_wave | yes | yes |
+| Party Thrasher | 03cd7583-d054-4359-8c94-7776c54198ed | main | mh3.party_thrasher | yes | yes |
+| Patchwork Automaton | 0ba86a50-13df-4b26-8b3a-9e3917ff850f | cube-staples | — | — | — |
+| Patchwork Beastie | 6cf995e9-115a-4659-bace-9fbe75898b48 | cube-staples | — | — | — |
+| Path to Exile | d683d985-9888-4d21-8b5f-69e69ce4a03b | main | con.path_to_exile | yes | yes |
+| Pawpatch Recruit | 50ab0194-c7dc-4f11-abc0-1a82393cc42e | main | blb.pawpatch_recruit | yes | yes |
+| Pelt Collector | 2348f3d4-02cc-4611-a7e0-b77604d5f2e8 | cube-staples | — | — | — |
+| Pentad Prism | 72e8d67a-41e6-4074-bcbd-b54ead995237 | main | 5dn.pentad_prism | yes | yes |
+| Perish | dd84d291-cb7a-4f44-81cd-9f1181bb5ae5 | cube-staples | — | — | — |
+| Pernicious Deed | 62e44e0d-eda0-4275-8367-49dab9a087c3 | cube-staples | — | — | — |
+| Persist | 367d4cf2-270f-4236-af10-7d5e8ea8c9fe | cube-staples | — | — | — |
+| Pest Control | 072db429-3838-42ba-89b6-e26cbce22af9 | cube-staples | — | — | — |
+| Pest Infestation | 1b704798-0c69-4c18-ac7e-42933ce90028 | main | c21.pest_infestation | yes | yes |
+| Pestermite | 83cf4235-eb4e-4c55-839a-f2740d41ed5e | cube-staples | — | — | — |
+| Phantasmal Image | bde94af8-faea-41ff-8eed-ba642eac9968 | main | m12.phantasmal_image | yes | yes |
+| Phantasmal Shieldback | 8e514bc9-7c8c-4257-9dbc-19a78f61df05 | cube-staples | — | — | — |
+| Phantom Interference | 0db20037-35b3-4b1f-8dd6-3ee797c421ca | cube-staples | — | — | — |
+| Phelia, Exuberant Shepherd | 5d86a59a-ba1f-45f7-b829-dca6f9f3e624 | main | mh3.phelia_exuberant_shepherd | yes | yes |
+| Phlage, Titan of Fire's Fury | 3407eb6e-b74d-4159-a801-d7163937953c | main | mh3.phlage_titan_of_fires_fury | yes | yes |
+| Phoenix Fleet Airship | 6ffe71c0-acb5-4ba9-8c2f-719330e1ea69 | main | tla.phoenix_fleet_airship | yes | yes |
+| Phyrexian Dragon Engine | 022b42a6-ee0f-4080-b973-c1b68938c3be | cube-staples | — | — | — |
+| Phyrexian Fleshgorger | d3a5a830-cd14-49da-9412-c50049c74c92 | main | bro.phyrexian_fleshgorger | yes | yes |
+| Phyrexian Metamorph | 340bbe8b-e987-4c3e-ab4e-9dee63e57d4f | main | nph.phyrexian_metamorph | yes | yes |
+| Phyrexian Revoker | 786b3657-b595-4b38-83f2-d40915e51e2b | main | mbs.phyrexian_revoker | yes | yes |
+| Phyrexian Tower | 1861e642-21d5-4232-89f3-b5557f2946c1 | main | usg.phyrexian_tower | yes | yes |
+| Pia and Kiran Nalaar | 86084ed9-b8bb-4289-9579-6056194787bc | cube-staples | — | — | — |
+| Pia Nalaar, Consul of Revival | 65d4ebdb-8757-4e5e-9411-d78597e20d57 | cube-staples | — | — | — |
+| Pick Your Poison | 9af4a832-d634-47aa-91ed-79d44fe08864 | main | mkm.pick_your_poison | yes | yes |
+| Pile On | 361b0d7f-1e43-45c5-92c2-92baacaf326f | main | mom.pile_on | yes | yes |
+| Pillage the Bog | 91740570-1a97-4513-8af9-b32c363daf15 | main | otj.pillage_the_bog | yes | yes |
+| Pinnacle Emissary | 522e8db5-857e-492f-afed-d60cd2ce3dcd | main | eoe.pinnacle_emissary | yes | yes |
+| Pinnacle Starcage | 10e0b563-4dfc-4530-a010-0ba40bdf02ac | main | eoe.pinnacle_starcage | yes | yes |
+| Plagon, Lord of the Beach | 1c95b7cf-be4d-4961-9073-3e39487492c8 | main | j25.plagon_lord_of_the_beach | yes | yes |
+| Plague Engineer | df130616-8efe-42ed-a7f0-b58bef3f11c4 | cube-staples | — | — | — |
+| Planar Genesis | b368121b-9984-4a01-8d35-d1e4a8a87539 | cube-staples | — | — | — |
+| Plateau | c7a15ca4-085f-4d92-8387-c3711c04c8fa | main | lea.plateau | yes | yes |
+| Poet's Quill | f474d421-5fd0-4d76-95cb-4824a2381a29 | main | stx.poets_quill | yes | yes |
+| Polluted Delta | ef86989d-ce80-4e55-aece-7d11710eeffa | main | ons.polluted_delta | yes | yes |
+| Polukranos, Unchained | 649e7237-b38b-43e9-83f4-763751fb1bea | cube-staples | — | — | — |
+| Polukranos, World Eater | ecbf5560-853a-43a9-bf70-ac8d403b0ce8 | cube-staples | — | — | — |
+| Pompous Battlemage // Improvised Act | 33e3793c-098f-4897-88f3-9f9ce9081e0f | main | fra.pompous_battlemage | yes | yes |
+| Ponder | 02090581-61aa-4348-ad57-451be8ee91c2 | main | lrw.ponder | yes | yes |
+| Portable Hole | 5e57a8cd-f4f0-40b2-84a0-e002751c0d40 | main | afr.portable_hole | yes | yes |
+| Portal to Phyrexia | 301d1d8e-d3fc-4010-8b29-4724fa0b31cd | main | bro.portal_to_phyrexia | yes | yes |
+| Postmortem Professor | 0859d16e-2a1f-4b48-8687-99af8a8bdb38 | main | sos.postmortem_professor | yes | yes |
+| Power Word Kill | ea935885-acbc-450d-a3ad-f80c09e12ce7 | main | afr.power_word_kill | yes | yes |
+| Practiced Offense | 99678cc9-59c8-4358-b847-8c38ffb4a050 | main | sos.practiced_offense | yes | yes |
+| Practiced Scrollsmith | a02f9f42-4c3a-4a97-8667-68ba4617f193 | main | sos.practiced_scrollsmith | yes | yes |
+| Pre-War Formalwear | c5782f70-05c6-4df9-812d-7ecbe2dbaaff | cube-staples | — | — | — |
+| Preacher of the Schism | 74947e47-c4ff-4f47-9845-befa7403cbde | main | lci.preacher_of_the_schism | yes | yes |
+| Preordain | ac641490-ca14-48d7-8cc4-b69ce984befa | main | m11.preordain | yes | yes |
+| Priest of Fell Rites | ec6ccd8f-cc75-4a50-8639-f4ec31a280aa | cube-staples | — | — | — |
+| Priest of Forgotten Gods | 2ad8ff62-d090-4835-9274-3b755ba0f8e6 | main | rna.priest_of_forgotten_gods | yes | yes |
+| Primal Might | 58d7b8b3-ac47-4805-8259-4ba8e70d7dc3 | main | m21.primal_might | yes | yes |
+| Primeval Herald | 495348d7-bc11-4209-8b0f-72db2e6c6993 | cube-staples | — | — | — |
+| Primeval Titan | ae83ef2c-960f-4c5b-97cc-52465c687c18 | main | m11.primeval_titan | yes | yes |
+| Prismari Charm | c3c25a2c-f71c-4cb7-9117-0bcda9248bfd | main | sos.prismari_charm | yes | yes |
+| Prismari Command | fa3e28b1-131c-4223-81e0-18dfbab22c26 | cube-staples | — | — | — |
+| Prismatic Ending | 2cb98ca9-d7bb-416b-a17e-ee5f8e4d78f2 | main | mh2.prismatic_ending | yes | yes |
+| Prismatic Vista | 032b8a0d-491a-4a12-ab9f-689010054d5b | main | mh1.prismatic_vista | yes | yes |
+| Professor Dellian Fel | 8c5fe985-69e1-4a03-99fc-a6fd2314a9a7 | main | sos.professor_dellian_fel | yes | yes |
+| Professor of Symbology | 1a8ae444-6237-4591-97ab-f43e181b2f4f | main | stx.professor_of_symbology | yes | yes |
+| Proft's Eidetic Memory | b749e9e4-0f2a-4157-8cca-facd6b48157f | main | mkm.proft_s_eidetic_memory | yes | yes |
+| Prophesied End | 45f4d057-5134-40a2-9590-ddba73a65582 | main | fra.prophesied_end | yes | yes |
+| Psychic Frog | e157ad1e-be35-47f3-92db-01799f8fb6a5 | main | mh3.psychic_frog | yes | yes |
+| Pyretic Ritual | 86ef6474-613f-41fb-931c-d4279b03ed99 | main | m11.pyretic_ritual | yes | yes |
+| Pyrite Spellbomb | 2c10cae2-951a-4f4f-94e4-8713b58d07dd | main | mrd.pyrite_spellbomb | yes | yes |
+| Pyroblast | ecc435e2-deb1-420a-a79f-01dd08747314 | cube-staples | — | — | — |
+| Pyrogoyf | 7fd7457a-388d-4cca-a7cf-86b4ea922037 | main | m3c.pyrogoyf | yes | yes |
+| Pyrokinesis | d001febc-d511-4e65-a631-91dc9415056b | main | all.pyrokinesis | yes | yes |
+| Q, Stacking the Deck | 6866f0a4-5fe6-40d9-bbfc-6f116f4e415d | main | trk.q_stacking_the_deck | yes | yes |
+| Qarsi Revenant | bbea79bc-71d4-4100-92f4-783c2c4b46da | main | tdm.qarsi_revenant | yes | yes |
+| Qasali Pridemage | 10821e37-8a83-4d8e-a12f-249a10933a22 | cube-staples | — | — | — |
+| Quag Feast | 78957246-4092-4f4a-80e3-142e24226962 | main | dft.quag_feast | yes | yes |
+| Quandrix Apprentice | 92116bbd-c7ad-4033-8d98-3ea09fea8ae7 | cube-staples | — | — | — |
+| Quandrix Charm | f43e36ea-6bf5-45bd-a4ad-cc507ae45641 | main | sos.quandrix_charm | yes | yes |
+| Quandrix Command | 9c0f7cdc-9095-40ae-bf83-75a5ffda72b9 | cube-staples | — | — | — |
+| Quandrix Cultivator | 73a63c92-6dce-4804-bcd4-3fcc942cf270 | cube-staples | — | — | — |
+| Quantum Riddler | 58582fac-4c42-4a1c-9ab1-4a892b500da4 | main | eoe.quantum_riddler | yes | yes |
+| Queen Mother Ramonda | f5619a13-b229-4202-a217-bf6509706e77 | cube-staples | — | — | — |
+| Questing Beast | b685757b-521e-4353-a233-97052359723d | main | eld.questing_beast | yes | yes |
+| Questing Druid // Seek the Beast | 555df32f-f8e9-49af-bc4a-1194ea325a97 | main | woe.questing_druid | yes | yes |
+| Quirion Beastcaller | d777e428-cc50-40b1-a241-41576d2575d1 | cube-staples | — | — | — |
+| Quirion Ranger | 3ecaefc8-ead2-47a3-a7ea-b030faab65a7 | cube-staples | — | — | — |
+| Rabbit Battery | c739e180-2f14-41ed-8e7e-50b7df985f35 | cube-staples | — | — | — |
+| Radiant Lotus | 307be184-176a-40a8-944c-48aa00cfdd29 | main | dft.radiant_lotus | yes | yes |
+| Raffine's Informant | 838c4831-7d5c-4025-92b3-46eee59d6b34 | cube-staples | — | — | — |
+| Raffine's Tower | 6e9ef5ef-6aed-4d3e-a59b-9e3dc8740b1b | main | snc.raffines_tower | yes | yes |
+| Raffine, Scheming Seer | 9307f7e9-bcd9-41f9-88f8-0fb9700a6b12 | main | snc.raffine_scheming_seer | yes | yes |
+| Ragavan, Nimble Pilferer | 37108cd4-bbab-4ce3-9ed6-f60e8422e703 | main | mh2.ragavan_nimble_pilferer | yes | yes |
+| Raging Ravine | 8d38194e-b607-4ff4-9c19-0e8636d463bf | main | wwk.raging_ravine | yes | yes |
+| Rain of Filth | aa77980d-0434-40f0-990f-1c8c50610174 | cube-staples | — | — | — |
+| Rakdos, the Muscle | e2c141af-925e-42bd-8d83-e1a71f4c9794 | cube-staples | — | — | — |
+| Rally the Monastery | 3f6101a5-3038-45b0-8302-b2e4127b9510 | main | tdm.rally_the_monastery | yes | yes |
+| Rampaging Ferocidon | 3e5ca524-8dd1-4f7f-a467-5210d768b8a1 | cube-staples | — | — | — |
+| Rampaging Raptor | 450a07f5-709c-48a6-aaa8-ddbd7da4fd2e | main | mom.rampaging_raptor | yes | yes |
+| Rampant Growth | 8539f295-5d58-4436-a73a-b9277c4c7795 | cube-staples | — | — | — |
+| Ramunap Excavator | 4f819ba4-52ef-4fdd-8e4c-5ae3b2f44db5 | main | hou.ramunap_excavator | yes | yes |
+| Rancor | 9d2d6479-531c-4ce1-b52b-00e36fa63b64 | main | ulg.rancor | yes | yes |
+| Ranger Class | d1586808-efc2-469a-8384-ba4acf231e69 | main | afr.ranger_class | yes | yes |
+| Ranger of Eos | b9c8b929-f3ee-457f-9cbc-9de18eb69dc5 | cube-staples | — | — | — |
+| Ranger-Captain of Eos | cada3481-cc2b-4412-b9b5-0436af53aad2 | main | mh1.ranger_captain_of_eos | yes | yes |
+| Rankle, Master of Pranks | b8619990-9dc2-4fcc-bc7e-457b77cd2a8e | main | eld.rankle_master_of_pranks | yes | yes |
+| Raph & Mikey, Troublemakers | 82563a5f-cae4-4ece-876c-0df245d2dc58 | main | tmt.raph_and_mikey_troublemakers | yes | yes |
+| Raphael, the Nightwatcher | 8c1e5b25-ee5a-4ea9-a715-08dd1a4f51c4 | main | tmt.raphael_the_nightwatcher | yes | yes |
+| Rat King, Verminister | a5656dab-5ce6-48fd-9eae-2c06969bb8df | main | tmt.rat_king_verminister | yes | yes |
+| Raucous Theater | 04e5e84f-8fd4-43ab-8f9d-5b24646f7ae5 | main | mkm.raucous_theater | yes | yes |
+| Raugrin Triome | c7fa1dda-9312-4ec8-82cd-a1ba7bc33497 | main | iko.raugrin_triome | yes | yes |
+| Raven Eagle | f75ac0a3-8795-48b4-91fd-4717900ef5b7 | main | tla.raven_eagle | yes | yes |
+| Ravenous Chupacabra | 7b459306-149b-4f43-abc1-2dd70c748c0e | cube-staples | — | — | — |
+| Ravenous Robots | 45873747-f2a4-4d83-9492-bfc97df7b605 | main | tmt.ravenous_robots | yes | yes |
+| Razorkin Needlehead | a78f981a-bf8a-42a4-b171-d655cc2cc1a2 | main | dsk.razorkin_needlehead | yes | yes |
+| Razorlash Transmogrant | 580996d4-db9a-4b57-a0e1-a2dbb524121a | cube-staples | — | — | — |
+| Razorverge Thicket | 94f6c407-e665-4032-be13-a01e40c1f306 | main | som.razorverge_thicket | yes | yes |
+| Reanimate | a044474a-cd72-4e9d-bd8d-a08f2de9cdc0 | main | tmp.reanimate | yes | yes |
+| Reckless Charge | 45bee121-0beb-4901-9473-20e4704ba6dc | cube-staples | — | — | — |
+| Reckless Pyrosurfer | 65c35934-796c-4495-a6b5-eea654dfcd55 | cube-staples | — | — | — |
+| Reckless Rage | d7e2b2ba-cb5e-41f1-ad33-baf56c0b72ed | cube-staples | — | — | — |
+| Reckless Stormseeker // Storm-Charged Slasher | ea5fd21a-c23a-49ee-aab8-0a9618d65c11 | cube-staples | — | — | — |
+| Reckoner Bankbuster | b6be94dc-7162-4887-b959-3bda709724eb | main | neo.reckoner_bankbuster | yes | yes |
+| Reclamation Sage | 032ec6e2-6cc3-4a97-9cc7-3233f5e11904 | main | pm15.reclamation_sage | yes | yes |
+| Recruiter of the Guard | d521a329-a53a-4962-810a-2abed80df260 | cube-staples | — | — | — |
+| Recurring Nightmare | a6708b11-1bcd-4208-a967-fe91f2e3313c | main | exo.recurring_nightmare | yes | yes |
+| Red Elemental Blast | bb329a5c-b9f9-4973-a53f-090024146325 | main | lea.red_elemental_blast | yes | yes |
+| Redcap Gutter-Dweller | ada48353-4c86-44d6-83a5-e7e3c703b948 | main | fdn.redcap_gutter_dweller | yes | yes |
+| Redirect Lightning | c62b5c22-e058-436f-9575-a01cb2112829 | main | tla.redirect_lightning | yes | yes |
+| Regal Bunnicorn | efd93428-88a5-4f7b-95f3-1d6eec069a4c | main | woe.regal_bunnicorn | yes | yes |
+| Regrowth | e6e4a8bd-5c40-4654-8de1-0da9afed90fd | cube-staples | — | — | — |
+| Relic of Progenitus | 6a9c3401-570c-41cb-a605-75dfa57d6ab7 | cube-staples | — | — | — |
+| Relic of Sauron | b3a81bb1-cbd5-41a0-8dd4-faea06593f84 | main | ltc.relic_of_sauron | yes | yes |
+| Remand | d71cd08e-3e84-41ff-b9db-9e343c0af6b4 | main | rav.remand | yes | yes |
+| Renegade Rallier | 6fa07b6c-f01a-4416-b0fc-986b0fc4e412 | cube-staples | — | — | — |
+| Repeal | b1f2b26c-91b2-4f3c-9f48-6429ec3fde48 | cube-staples | — | — | — |
+| Replenish | 523ae937-5535-490d-96ea-07f331b5e5ad | cube-staples | — | — | — |
+| Reprieve | f0449cbd-855c-4c20-a1f5-f76a395d8d39 | main | ltr.reprieve | yes | yes |
+| Repulsive Mutation | 611bfaa6-b098-48d9-9e49-1e7dc8687f15 | cube-staples | — | — | — |
+| Repurposed Enforcer | b775a404-ec0a-47ff-bb9d-eae2273d945b | main | fra.repurposed_enforcer | yes | yes |
+| Repurposing Bay | 1787ac2f-762d-4f3a-b7e5-12db6d3d470d | main | dft.repurposing_bay | yes | yes |
+| Requiem Monolith | 13a8b19b-23bd-4e45-81ff-23371665e4fc | main | eoe.requiem_monolith | yes | yes |
+| Restless Bivouac | b3c7b46f-c9ab-40ca-b50b-a4e0d0bd9be8 | main | woe.restless_bivouac | yes | yes |
+| Restless Cottage | 7e16595f-bdeb-422e-b99a-bfc0ed52e9f8 | cube-staples | — | — | — |
+| Restless Fortress | 8b3726f1-20b8-42ec-8f9b-b361515c3f05 | cube-staples | — | — | — |
+| Restless Prairie | c071257a-63e7-48d0-a677-0b396a09b624 | cube-staples | — | — | — |
+| Restless Ridgeline | 4c0f4a63-586a-4dde-9621-b0dd9118b2e5 | cube-staples | — | — | — |
+| Restless Spire | 0ca4e80e-c19c-4b74-b531-c5a4dc5a8ba9 | cube-staples | — | — | — |
+| Restless Vents | 696e7ddb-bdc7-40ee-bc5c-59e98f4a7401 | cube-staples | — | — | — |
+| Restless Vinestalk | 0935faa2-fb90-48db-8a92-906ba0f374c7 | main | woe.restless_vinestalk | yes | yes |
+| Restoration Angel | dfbd3afc-9905-4cff-a4f4-df08a4d0a7fa | main | avr.restoration_angel | yes | yes |
+| Retrofitter Foundry | aaadfe41-b2be-4183-b45e-a70e53a59d2e | main | c18.retrofitter_foundry | yes | yes |
+| Rhys, the Evermore | 9f013b5d-fff0-4c50-8621-158b6dc34834 | main | ecl.rhys_the_evermore | yes | yes |
+| Riddles in the Dark | 78bed291-0ec7-466f-bc7a-9dae7d0b56ae | main | hob.riddles_in_the_dark | yes | yes |
+| Ripples of Undeath | 2acf8e34-9215-4a72-a24f-09d3bdd0083a | cube-staples | — | — | — |
+| Rise of Extus | 810f2b50-59c7-490a-8e6a-00f982cd16a0 | main | stx.rise_of_extus | yes | yes |
+| Riverglide Pathway // Lavaglide Pathway | 4924b3a4-a218-4783-8a4d-82361fdecc78 | cube-staples | — | — | — |
+| Riverpyre Verge | 510a6ac5-f098-4145-ac07-771b1b6f7cdf | main | dft.riverpyre_verge | yes | yes |
+| Roadkill Rodney | cd8761ef-b57b-456b-aa12-374ac825087e | cube-staples | — | — | — |
+| Roaring Furnace // Steaming Sauna | d5f31713-d380-42ba-8052-4b8d9beb3958 | cube-staples | — | — | — |
+| Robber of the Rich | 4df0d381-fc05-4d30-9307-48963aa2ecfd | main | eld.robber_of_the_rich | yes | yes |
+| Rofellos, Llanowar Emissary | 3015882b-4897-4d2c-8e33-6731c85a0d03 | main | uds.rofellos_llanowar_emissary | yes | yes |
+| Roiling Canopy | c6e87760-4cd0-4281-82d4-7a377ea960ad | main | fra.roiling_canopy | yes | yes |
+| Roiling Dragonstorm | 6badc583-fabb-4d63-b70c-e7380acafc23 | main | tdm.roiling_dragonstorm | yes | yes |
+| Rona, Herald of Invasion // Rona, Tolarian Obliterator | cf5bd3a4-3899-4c25-ad1f-f1778c1d9c60 | cube-staples | — | — | — |
+| Rot-Curse Rakshasa | 9fee2572-8864-475c-bade-a64e36ef69c4 | main | tdm.rot_curse_rakshasa | yes | yes |
+| Rottenmouth Viper | 2c75623c-59f4-4449-ab43-9d1225185ad9 | cube-staples | — | — | — |
+| Rotting Regisaur | acdbaa99-18c9-4aa1-8797-69837ca7d8f5 | main | m20.rotting_regisaur | yes | yes |
+| Royal Treatment | fd0f8fdc-4065-41f4-b8fb-ecb8f185774d | main | woe.royal_treatment | yes | yes |
+| Rust Harvester | 9ad956c8-71d3-436f-961e-e2dfc1d2ca70 | main | eoe.rust_harvester | yes | yes |
+| Sacred Foundry | 45181cb8-2090-4471-ba90-e5a8f04d525f | main | rav.sacred_foundry | yes | yes |
+| Sage of the Skies | cfc7cef7-0a95-49f8-970f-abff2cacd82d | main | tdm.sage_of_the_skies | yes | yes |
+| Saheeli, Sublime Artificer | ab655810-f67e-4576-9174-35b16f5e3235 | main | war.saheeli_sublime_artificer | yes | yes |
+| Salt Vampire | 31c7453e-33b8-4eb6-abac-28cdb35fb993 | main | trk.salt_vampire | yes | yes |
+| Samut, Hazoret's Champion | add02a36-8811-438b-a8e1-f5c8a8146b4e | main | fra.samut_hazorets_champion | yes | yes |
+| Samwise Gamgee | 7ce37c26-91ea-493f-bfc3-a890d4538bc1 | cube-staples | — | — | — |
+| Samwise the Stouthearted | 0e26b429-0469-474a-818a-2d4696c38a05 | cube-staples | — | — | — |
+| Sanctum Lurker | 3ebd64d2-c178-45a2-a51f-9869754baa0f | main | fra.sanctum_lurker | yes | yes |
+| Sanctum Weaver | acfe7ec0-0606-4d5e-b1fa-25f0c7aeec47 | cube-staples | — | — | — |
+| Sandman, Shifting Scoundrel | 8b205480-b1fb-490c-b1c9-cf5cc3c5acdb | main | spm.sandman_shifting_scoundrel | yes | yes |
+| Sandstorm Salvager | ec19a9bc-6fc1-4150-976b-37a47b165016 | main | big.sandstorm_salvager | yes | yes |
+| Sanguine Evangelist | a70d9645-7c25-4fcb-9d16-fb73ce8b55e2 | main | lci.sanguine_evangelist | yes | yes |
+| Satoru, the Infiltrator | 7555c429-5f2d-4171-b6b0-8e3c8da7f314 | cube-staples | — | — | — |
+| Satya, Aetherflux Genius | ce8af7dd-49df-4419-9776-4157efc60b0f | cube-staples | — | — | — |
+| Satyr Wayfinder | ead4c01a-e2ae-49c9-95d9-651d81005907 | main | bng.satyr_wayfinder | yes | yes |
+| Sauron, Dino Devotee | f5295bfe-7e73-44ad-9cfd-200e31c5d52b | cube-staples | — | — | — |
+| Savai Triome | 00625242-9348-4ef4-b975-f2ac82fee21d | main | iko.savai_triome | yes | yes |
+| Savannah | 703243f0-8cb3-420f-958f-5fd4bde30293 | main | lea.savannah | yes | yes |
+| Saw in Half | eea18c55-8695-4ba1-9b38-3e7638692f5f | main | unf.saw_in_half | yes | yes |
+| Sazh Katzroy | 0e5b40dc-debf-48a1-8398-5ea00b5a5166 | main | fin.sazh_katzroy | yes | yes |
+| Sazh's Chocobo | c2b082b4-5d9c-4125-b353-d1cf4f334720 | main | fin.sazh_s_chocobo | yes | yes |
+| Scalding Tarn | cb027150-848c-4a66-88ad-e20222304dd8 | main | zen.scalding_tarn | yes | yes |
+| Scale Up | 2fd025ef-14f5-4621-831d-dd12b7c604dd | main | mh1.scale_up | yes | yes |
+| Scavenger's Talent | aefea339-8a0d-4531-8a62-afaecc88d078 | main | blb.scavengers_talent | yes | yes |
+| Scavenging Ooze | 1ff25f67-36a7-4cfa-a2b1-2135b5b6fb67 | main | cmd.scavenging_ooze | yes | yes |
+| Scheming Silvertongue // Sign in Blood | 44443716-8356-40cd-a879-35264b29108c | main | sos.scheming_silvertongue | yes | yes |
+| Scholar of New Horizons | 3c7ea603-c985-4107-806b-a467b5fcca36 | cube-staples | — | — | — |
+| Scion of Draco | fd547632-a29a-4dad-a9da-155882391815 | main | mh2.scion_of_draco | yes | yes |
+| Scorching Shot | e13113ba-1923-493c-a48d-ca320b7adbde | cube-staples | — | — | — |
+| Scotty, Miracle Worker | 8e5057ae-165c-4fe4-b712-a638b7eea038 | main | trk.scotty_miracle_worker | yes | yes |
+| Scourge of the Skyclaves | c6dfc91f-bfac-40c2-99e5-0cec981f7f1f | cube-staples | — | — | — |
+| Scrap Trawler | 164f3f85-21fc-40b7-9871-4f303ba98428 | main | aer.scrap_trawler | yes | yes |
+| Scrapshooter | 235e3231-c5e5-4696-a867-705b2c4158fe | cube-staples | — | — | — |
+| Scrapwork Mutt | 5906b378-c7a7-44fd-a63b-55a347d97854 | main | bro.scrapwork_mutt | yes | yes |
+| Scrawling Crawler | 1d60c80d-9a95-4051-bbf7-02ca51ee1be2 | main | fdn.scrawling_crawler | yes | yes |
+| Screaming Nemesis | fcb7c93c-46ab-49b5-a6e0-35d73f3be8f0 | main | dsk.screaming_nemesis | yes | yes |
+| Scrubland | c8d95ca8-7d12-4072-aeaf-e20f248c7e39 | main | lea.scrubland | yes | yes |
+| Scuzzback Scrounger | af38d683-77a3-4599-ad2a-1c293ae01d45 | main | ecl.scuzzback_scrounger | yes | yes |
+| Scythecat Cub | 929117cd-caa6-402b-9d7b-1f684d75695c | main | j25.scythecat_cub | yes | yes |
+| Seachrome Coast | 9e7a240d-dc33-47ac-9f17-77fab4c1c340 | main | som.seachrome_coast | yes | yes |
+| Seal of Fire | 348a345e-4639-41ca-b015-a5d43459eb64 | cube-staples | — | — | — |
+| Seam Rip | dfd5939e-a71a-4e16-9b93-752162be4ccd | main | eoe.seam_rip | yes | yes |
+| Sear | 23b11fdc-61b5-4f5e-ad80-f81b729fc91d | main | ecl.sear | yes | yes |
+| Search for Azcanta // Azcanta, the Sunken Ruin | f74c4d96-bc4a-4d32-9519-a753d192144e | cube-staples | — | — | — |
+| Searslicer Goblin | 86ec0b56-497f-481c-a03a-c4e64e8e7404 | main | fdn.searslicer_goblin | yes | yes |
+| Seasoned Cryomancer | c3936db3-d3b6-4a92-9773-6f3c52dc419d | main | fra.seasoned_cryomancer | yes | yes |
+| Seasoned Pyromancer | 02238355-9c84-4ae0-b850-269f460144a8 | main | mh1.seasoned_pyromancer | yes | yes |
+| Securitron Squadron | 96312b75-3110-4506-9f95-0c6c17d9da11 | cube-staples | — | — | — |
+| Sedgemoor Witch | 25dce517-ac0a-4577-89ed-04296c7c4069 | cube-staples | — | — | — |
+| Seething Song | 64bf8929-f5f2-4d50-8667-13b1d007bcfc | main | mrd.seething_song | yes | yes |
+| Seismic Sense | 9d586c74-b1dd-4fcb-a24a-c703d250fa63 | main | tla.seismic_sense | yes | yes |
+| Selfless Savior | 49dc3434-2501-4788-84f2-93e55730f67c | cube-staples | — | — | — |
+| Selfless Spirit | 71d785a9-ddc8-472e-a778-a551b444a4bd | cube-staples | — | — | — |
+| Selvala, Heart of the Wilds | 1d725121-e50c-42f0-9128-56802f07c89e | cube-staples | — | — | — |
+| Sensei's Divining Top | 13575cf9-65c1-4861-b21e-eb2155e07766 | cube-staples | — | — | — |
+| Sentinel of the Nameless City | a5bbfe32-2fb9-48a0-bc8a-e9899aac1fda | main | lci.sentinel_of_the_nameless_city | yes | yes |
+| Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel | 70113003-be5e-406a-9aec-cb480468c36d | main | fin.sephiroth_fabled_soldier | yes | yes |
+| Serra Paragon | ecd8d7f4-7b11-4097-afc0-ef3c81edd90c | main | dmu.serra_paragon | yes | yes |
+| Serra's Sanctum | 34187c71-6033-4058-aadc-2bc266f762be | cube-staples | — | — | — |
+| Setessan Champion | 38513660-260f-4663-b199-6473fa004a3b | cube-staples | — | — | — |
+| Settle the Wreckage | 2a2ea189-b663-4f4a-bb23-ff7a4af25f71 | main | xln.settle_the_wreckage | yes | yes |
+| Sevinne's Reclamation | 1b9f9f5b-8712-4f00-90cb-1b7b9970eccc | cube-staples | — | — | — |
+| Sewer-veillance Cam | 25c83d45-581f-48ba-b6bb-feb66e8a65c7 | main | tmt.sewer_veillance_cam | yes | yes |
+| Shadow of the Goblin | f343b6f9-41c3-419b-a57c-a7b08603ef5c | main | spm.shadow_of_the_goblin | yes | yes |
+| Shadowspear | 8b27326f-e7b8-4a4d-b589-df459246d19a | main | thb.shadowspear | yes | yes |
+| Shadowy Backstreet | 216a2a92-9ca3-4ca3-8af7-686c13b04290 | main | mkm.shadowy_backstreet | yes | yes |
+| Shallow Grave | 9843d8a6-bcbf-40c2-8c41-316e97db9c62 | cube-staples | — | — | — |
+| Shambling Ghast | e5e6229a-3422-4afd-9a87-86daa2d31d3a | main | afr.shambling_ghast | yes | yes |
+| Shang-Chi, Master of Kung Fu | 700ef9c8-698b-45f7-a1fd-dec74e553224 | main | msh.shang_chi_master_of_kung_fu | yes | yes |
+| Shark Typhoon | 8c0520fa-276b-4d21-b4a9-dce1fce59f6b | cube-staples | — | — | — |
+| Shatterskull Smashing // Shatterskull, the Hammer Pass | 78301998-fd9b-4cd5-afad-dbcb43cac2a7 | cube-staples | — | — | — |
+| Shelinda, Yevon Acolyte | b06c9a4b-f309-45b3-ae5b-0ce3f067a5cb | cube-staples | — | — | — |
+| Shelldock Isle | f748b2fb-6c2a-400a-8e96-fa4e4a1dfe80 | cube-staples | — | — | — |
+| Sheltered by Ghosts | d13fc657-c6fc-4394-bc70-691050550226 | main | dsk.sheltered_by_ghosts | yes | yes |
+| Sheltering Landscape | 5b932be0-4dac-41b9-9c59-f79e4cecc31a | main | mh3.sheltering_landscape | yes | yes |
+| Sheoldred's Edict | 217062f5-96f1-454c-9507-17f34ef37070 | main | one.sheoldreds_edict | yes | yes |
+| Sheoldred, the Apocalypse | 34f34409-326d-4994-a0ea-1a69aa278f03 | main | dmu.sheoldred_the_apocalypse | yes | yes |
+| Shifting Woodland | 7c2a4fe5-43e8-4e20-bef2-0278d18afc4b | main | mh3.shifting_woodland | yes | yes |
+| Shigeki, Jukai Visionary | cbad3570-5417-42e6-b3ef-f42194098314 | cube-staples | — | — | — |
+| Shiko, Paragon of the Way | d3bdd3f2-9e38-436a-93a3-f87d9f4d4f86 | main | tdm.shiko_paragon_of_the_way | yes | yes |
+| Shoot the Sheriff | 2038138e-2e52-41e4-90fc-443fa054c5c0 | main | otj.shoot_the_sheriff | yes | yes |
+| Shoreline Looter | c15cad77-e70f-42cc-a9f5-50e1fd8c9c96 | cube-staples | — | — | — |
+| Shorikai, Genesis Engine | e2962883-6daf-4a84-af73-917afc73092c | cube-staples | — | — | — |
+| Show and Tell | b83a3ba0-249e-4c39-bbf0-cb005413f7d2 | main | usg.show_and_tell | yes | yes |
+| Showdown of the Skalds | 6107f9aa-3373-4166-b4b8-a26fd6d69c72 | main | khm.showdown_of_the_skalds | yes | yes |
+| Shrapnel Blast | d3c623f3-c7c9-47c0-8096-6dee3267baff | cube-staples | — | — | — |
+| Sicarian Infiltrator | 65db1ec4-70b9-45f9-a2c2-01f6c8e8fd89 | cube-staples | — | — | — |
+| Silent Clearing | fd45063f-c83c-431c-9104-f139c497ec0d | main | mh1.silent_clearing | yes | yes |
+| Silent Hallcreeper | 6aea681e-88d2-48df-a717-3ce0bc95205b | cube-staples | — | — | — |
+| Silverbluff Bridge | 081bfd50-a436-463b-9d2c-5bc8a32b387c | cube-staples | — | — | — |
+| Silverquill Charm | d985b12e-2731-4ccf-9f51-90218b20b42a | main | sos.silverquill_charm | yes | yes |
+| Simian Simulacrum | 77eb44ca-53e9-4924-b19f-31732f14ef14 | cube-staples | — | — | — |
+| Simian Spirit Guide | 44e0ffa3-8915-4c1f-8f1a-4aeea1365f07 | cube-staples | — | — | — |
+| Simulacrum Shaper | 9e45e2da-7064-4ec0-8d09-55fc7d1aeaa8 | main | fra.simulacrum_shaper | yes | yes |
+| Simulacrum Synthesizer | eb7a1f21-a66d-415b-8520-710b44890bb6 | main | big.simulacrum_synthesizer | yes | yes |
+| Sin, Spira's Punishment | 3bcc378c-4470-4757-a0d5-025a32c918ea | main | fin.sin_spiras_punishment | yes | yes |
+| Sink into Stupor // Soporific Springs | bcc6eece-75ea-494c-b33a-d4477d504e0b | main | mh3.sink_into_stupor | yes | yes |
+| Sinkhole Surveyor | 83a47724-b8d1-4884-9442-b62aa1510dc3 | main | tdm.sinkhole_surveyor | yes | yes |
+| Siphon Insight | aee82122-d13e-4175-b499-9dde718e4da9 | cube-staples | — | — | — |
+| Six | dbcbdf37-c40f-4068-b4a7-a849cab1056c | main | mh3.six | yes | yes |
+| Skateboard | decfde5e-ea53-4b15-8f69-51da7ef39d15 | main | tmt.skateboard | yes | yes |
+| Skittering Precursor | 7b1519b1-665c-47b8-8f96-0027410ed81c | cube-staples | — | — | — |
+| Skrelv, Defector Mite | 20053847-6623-493c-8cdb-a69cda3b1577 | cube-staples | — | — | — |
+| Skullclamp | 65986c1b-8e51-4604-b685-d82fa7d1263a | main | dst.skullclamp | yes | yes |
+| Skyclave Apparition | d90af00a-d322-4265-9954-7b1e80702e18 | main | znr.skyclave_apparition | yes | yes |
+| Skycoach Conductor // All Aboard | 788d3cfa-7706-4728-9c48-cf7bc963d002 | main | sos.skycoach_conductor | yes | yes |
+| Skysovereign, Consul Flagship | 50b14338-9318-4327-a1dd-c0ef38903cc4 | main | kld.skysovereign_consul_flagship | yes | yes |
+| Sleep Magic | 33d6f4f0-e1ad-4363-a012-46a1bd9daeb7 | main | fin.sleep_magic | yes | yes |
+| Sleight of Hand | 05a039ad-1689-4d13-b393-6c1219583b5d | main | p02.sleight_of_hand | yes | yes |
+| Slickshot Show-Off | 74c7a029-59aa-4511-8e4c-f8f167cda4e2 | main | otj.slickshot_show_off | yes | yes |
+| Slimefoot and Squee | 5a6f4181-f5ad-4ecf-9566-e52870af14d0 | main | moc.slimefoot_and_squee | yes | yes |
+| Slumbering Trudge | d04bce9a-822b-4a52-8826-b503ef5f5b2e | main | sos.slumbering_trudge | yes | yes |
+| Smaug the Magnificent | c53b7602-5e36-4900-896c-844bf6eac22e | main | hob.smaug_the_magnificent | yes | yes |
+| Smuggler's Copter | 49136bdc-bc50-49a2-999a-1ef9c16ea130 | main | kld.smugglers_copter | yes | yes |
+| Snapcaster Mage | 2bb2eda7-3b38-4c56-870f-c3218a1056f5 | main | isd.snapcaster_mage | yes | yes |
+| Sneak Attack | e7aee670-e6ac-4b3a-b3d1-7b7013db8f3d | main | usg.sneak_attack | yes | yes |
+| Snuff Out | 324824cb-f938-401c-b9b5-d8908b431ef0 | main | mmq.snuff_out | yes | yes |
+| Sokenzan, Crucible of Defiance | c5ee72d5-3a9e-4fe5-8802-3286ee612055 | cube-staples | — | — | — |
+| Sol Ring | 6ad8011d-3471-4369-9d68-b264cc027487 | main | lea.sol_ring | yes | yes |
+| Solarium Sentry | afddba56-f9a0-4917-8167-c9fd17ca9954 | main | fra.solarium_sentry | yes | yes |
+| Solitary Cell | 66a22b35-3dc0-4a74-8474-e73293403de6 | main | fra.solitary_cell | yes | yes |
+| Solitude | dcb9c2a7-ae54-4ddc-a567-640bf4bf4366 | main | mh2.solitude | yes | yes |
+| Sorin of House Markov // Sorin, Ravenous Neonate | 84e84532-498b-40ea-9510-46fb2403939b | main | mh3.sorin_of_house_markov | yes | yes |
+| Soul-Guide Lantern | 1b5e6560-ff2e-4475-96cb-63f64c8a86db | main | thb.soul_guide_lantern | yes | yes |
+| Soul-Scar Mage | 009240f3-b7f8-4cbe-a3e9-974da66fb62c | main | akh.soul_scar_mage | yes | yes |
+| Soulherder | 92019547-f6db-4ea6-8356-d0a90ace5662 | cube-staples | — | — | — |
+| Souls of the Lost | c05d5a51-8e39-4475-9743-1adc60283c5a | cube-staples | — | — | — |
+| Sowing Mycospawn | 63a19c7c-49d7-4b75-aac8-d0ff36c45fb8 | main | mh3.sowing_mycospawn | yes | yes |
+| Spara's Headquarters | 3123ec89-8e95-4761-ba17-747ec667509f | main | snc.sparas_headquarters | yes | yes |
+| Sparring Regimen | 2aac3575-4a06-452c-bb0f-68dc34086226 | main | stx.sparring_regimen | yes | yes |
+| Spectacular Spider-Man | eed5e0cc-8f88-4779-bf10-6a823c72df7f | main | spm.spectacular_spider_man | yes | yes |
+| Spell Pierce | d64b0848-0193-4025-ba62-63ecd8fb9f50 | main | zen.spell_pierce | yes | yes |
+| Spell Queller | 135135f2-1643-40db-91f2-bb7b956d212c | cube-staples | — | — | — |
+| Spell Snare | 38877c68-b69b-4ee1-8e8f-5137a184a8f7 | main | dis.spell_snare | yes | yes |
+| Spellbook Vendor | 51dad7d3-f91d-4bd8-aaed-235da42a448b | cube-staples | — | — | — |
+| Spellseeker | 47a785ed-8095-4685-8daa-02c4e2b0ffcd | main | bbd.spellseeker | yes | yes |
+| Sphinx of False Conclusions | 9f004382-c57b-4fde-af97-0c85516c3cf4 | main | fra.sphinx_of_false_conclusions | yes | yes |
+| Sphinx of Forgotten Lore | ddb7e868-8f1d-4d57-9ee2-ebadb17b398a | main | fdn.sphinx_of_forgotten_lore | yes | yes |
+| Spider-Woman, Stunning Savior | be2b9c6d-4ecb-49ec-b276-4aa93c5dfc00 | main | spm.spider_woman_stunning_savior | yes | yes |
+| Spiked Corridor // Torture Pit | e49b902f-a556-4dab-8928-93caf0a3f609 | cube-staples | — | — | — |
+| Spikefield Hazard // Spikefield Cave | 81036c9f-fe0a-45a7-bcd5-0d344f31055a | cube-staples | — | — | — |
+| Spire of Industry | 55a519b4-61cb-448a-875b-4d6dbe00580f | cube-staples | — | — | — |
+| Spirebluff Canal | eb0d8093-5f93-4b25-9384-08f9731bfb28 | main | kld.spirebluff_canal | yes | yes |
+| Spirited Companion | 9c5f0d91-9d86-4e66-94fd-4af93ad01838 | cube-staples | — | — | — |
+| Splinter Twin | 2df3187b-4b91-4de9-9b26-d48a30700cec | main | roe.splinter_twin | yes | yes |
+| Splitskin Doll | 934e2634-4b1c-4d92-b4d6-9241620f3770 | cube-staples | — | — | — |
+| Springheart Nantuko | 8a3ad2ef-8bcb-40c0-85de-f03328c2b644 | main | mh3.springheart_nantuko | yes | yes |
+| Sprite Dragon | a9d8ab76-70a4-475e-b87e-4737c090553a | cube-staples | — | — | — |
+| Spyglass Siren | 4ec9d9eb-14e2-47ea-88a2-d2394e363784 | main | lci.spyglass_siren | yes | yes |
+| Spymaster's Vault | 69ddca4b-5cc0-45f3-b2e6-a047c8d601be | cube-staples | — | — | — |
+| Squandered Resources | 620d0572-6d22-43e2-83a9-000e605c8a2b | cube-staples | — | — | — |
+| Squee, Goblin Nabob | 0ef760f4-bbec-4735-8d60-fc24d973452a | cube-staples | — | — | — |
+| Stadium Headliner | d8cfa20a-343e-4661-9f5a-a8265f6917a8 | main | tdm.stadium_headliner | yes | yes |
+| Staff of the Storyteller | 0c4e2c90-c17b-42cc-b4d7-cf75970fbe90 | main | onc.staff_of_the_storyteller | yes | yes |
+| Stalactite Stalker | c8c28807-8abf-4f91-81f3-1d7d9e856c25 | cube-staples | — | — | — |
+| Starfield Shepherd | 42fa99ab-d35f-4439-ab00-fe99bad626ac | main | eoe.starfield_shepherd | yes | yes |
+| Starting Town | d04e0975-f401-41b8-a9db-9bcf9cbbce66 | main | fin.starting_town | yes | yes |
+| Static Prison | b1bc8e58-ea4f-46a9-b833-d780cf6758b3 | cube-staples | — | — | — |
+| Steam Vents | 17039058-822d-409f-938c-b727a366ba63 | main | gpt.steam_vents | yes | yes |
+| Steamcore Scholar | 0fb9a928-9adb-4dc1-9761-857df7e6c643 | main | mkm.steamcore_scholar | yes | yes |
+| Steel Overseer | 986ae327-f433-4c58-93dc-afc544b9bfcb | cube-staples | — | — | — |
+| Steel Seraph | 7ff8940f-d798-41eb-b82e-a1eba2163fe7 | cube-staples | — | — | — |
+| Stern Scolding | 3bc8a406-3ae7-4f56-a33c-b4a2c115b917 | main | ltr.stern_scolding | yes | yes |
+| Stillness in Motion | d73913ea-44d0-408f-9f8b-8e91843f2826 | main | tdm.stillness_in_motion | yes | yes |
+| Stingcaster Mage | 056b651e-e0e2-4333-9235-d1ffe8fcca29 | main | fra.stingcaster_mage | yes | yes |
+| Stirring Hopesinger | 7244d04a-bb9c-4fbe-a346-4a3f45709da7 | main | sos.stirring_hopesinger | yes | yes |
+| Stirring Wildwood | e900f211-dc8b-40f7-a217-1b1462b15c26 | main | wwk.stirring_wildwood | yes | yes |
+| Stitcher's Supplier | 7fd61a18-6e4f-40c5-aa00-3d101ec1ec82 | main | m19.stitchers_supplier | yes | yes |
+| Stock Up | 2251e34e-4ce8-4452-9dc6-d8cce8583996 | main | dft.stock_up | yes | yes |
+| Stoke the Flames | 2249001c-08d5-4c0a-86f8-d97519a39f37 | main | m15.stoke_the_flames | yes | yes |
+| Stomping Ground | 16052b52-ade1-406f-a06b-ce7ea607fb63 | main | gpt.stomping_ground | yes | yes |
+| Stonecoil Serpent | 78124cd1-2658-43f3-a339-0755d84154d2 | cube-staples | — | — | — |
+| Stoneforge Mystic | 358789f9-7d87-411d-919e-d597da665cbd | main | wwk.stoneforge_mystic | yes | yes |
+| Storm, Force of Nature | 7c47876d-143f-4e4c-b151-90c099e452a1 | main | sld.storm_force_of_nature | yes | yes |
+| Stormchaser's Talent | 00c1788d-c52f-4839-9cd8-11fb86c418b6 | main | blb.stormchasers_talent | yes | yes |
+| Stormscale Scion | cf37426d-b0ad-42c3-81be-79701aa4e0cf | main | tdm.stormscale_scion | yes | yes |
+| Strip Mine | d21a89eb-7c5b-459a-acc7-12b20b13bf79 | main | atq.strip_mine | yes | yes |
+| Subcommander T'Pol | e6973668-4ea7-4920-82a5-73abfc1c9fd5 | main | trk.subcommander_t_pol | yes | yes |
+| Sublime Epiphany | 56148ae7-a9df-4771-8d53-d9ffb815c884 | main | m21.sublime_epiphany | yes | yes |
+| Submerge | 99427ebe-c00d-4206-84ca-9764f6e952c6 | cube-staples | — | — | — |
+| Subtlety | 377179d5-ac83-4d34-b5b1-f3d8caa60f79 | main | mh2.subtlety | yes | yes |
+| Suki, Courageous Rescuer | 70ea1a9d-ec52-4c11-8c4d-0d957e5491ad | main | tla.suki_courageous_rescuer | yes | yes |
+| Summon: Bahamut | fe9f6825-597b-4d80-ab7c-f4ee4e824b6f | main | fin.summon_bahamut | yes | yes |
+| Summon: Brynhildr | bab5e9ce-6d55-4d1e-a9ac-c2b954191be9 | main | fin.summon_brynhildr | yes | yes |
+| Summon: Esper Valigarmanda | cecd2f49-8ccb-472d-9cf1-fd0f4d93546d | cube-staples | — | — | — |
+| Summon: Fenrir | 3509171e-8d7d-4e9e-97a1-58e6c7d225ed | main | fin.summon_fenrir | yes | yes |
+| Summon: Good King Mog XII | 2148820c-85b6-4598-adf2-10873001a779 | cube-staples | — | — | — |
+| Summon: Ixion | 1ccb8122-9135-4b8d-b1d1-18997fd7e9d2 | cube-staples | — | — | — |
+| Summon: Knights of Round | 73122880-d7f4-422f-a336-18773bcb7bfe | main | fin.summon_knights_of_round | yes | yes |
+| Summon: Kujata | 9fe77f70-85cf-4a18-9451-2fad4c341f07 | cube-staples | — | — | — |
+| Summon: Primal Odin | 032f59c3-9f47-4db3-a43c-065a99ed7efe | main | fin.summon_primal_odin | yes | yes |
+| Summon: Titan | 66ce0c60-f406-4ece-915f-675da4e8b16d | main | fin.summon_titan | yes | yes |
+| Summon: Valefor | 67d29e56-9ca8-46bc-9ee0-20184e867ce4 | cube-staples | — | — | — |
+| Summon: Yojimbo | ff70d743-280e-476f-a3b8-92026419419d | cube-staples | — | — | — |
+| Sun Titan | b2e950fb-cb7e-40a0-a311-5bbdd0477b29 | cube-staples | — | — | — |
+| Sun-Blessed Healer | 1729c6f2-2452-4fbc-a1bc-3e625f2ad8e1 | main | fdn.sun_blessed_healer | yes | yes |
+| Sunbaked Canyon | f97fd068-b83a-4621-bf8c-cc96e880ce90 | main | mh1.sunbaked_canyon | yes | yes |
+| Sunbillow Verge | a202276b-1f1b-4277-95ee-26877a204f5e | main | dft.sunbillow_verge | yes | yes |
+| Sundering Eruption // Volcanic Fissure | c95309e9-5c2f-4518-b2fd-825d3d0a4ae0 | cube-staples | — | — | — |
+| Sundering Titan | d17d071d-dbee-4d65-8435-137f35cd89ca | cube-staples | — | — | — |
+| Sunfall | fb3f5097-0da0-458c-8508-60823567e2da | main | mom.sunfall | yes | yes |
+| Sungold Sentinel | 410f5067-3380-4afb-9881-4b3bf0268493 | cube-staples | — | — | — |
+| Sunken Ruins | e6415ffb-8b7a-41c3-bedf-0d4112b7b795 | cube-staples | — | — | — |
+| Sunset Saboteur | c3731735-2b78-4a15-bff4-4d8559401f68 | main | eoe.sunset_saboteur | yes | yes |
+| Sunset Strikemaster | d81ade13-e7c7-4fe3-bb0c-5007ed9f1198 | main | tdm.sunset_strikemaster | yes | yes |
+| Super Shredder | b7ee76bf-d15a-489e-8f05-414788f8f649 | main | tmt.super_shredder | yes | yes |
+| Super-Skrull | 4644013f-c96a-450e-a7bc-ddfa7a563050 | main | msh.super_skrull | yes | yes |
+| Superior Spider-Man | 636cc915-9d1b-4ffe-9e74-795b78663911 | main | spm.superior_spider_man | yes | yes |
+| Suplex | 2d1bbeda-2e81-4aaa-9494-094ec3dd6c3b | main | fin.suplex | yes | yes |
+| Supreme Verdict | 0230de18-8d15-4cfa-9d42-7ccddd9f9570 | cube-staples | — | — | — |
+| Surrak, Elusive Hunter | 7a0fe73f-6e08-4c9a-80e1-c2ead6cebe06 | main | tdm.surrak_elusive_hunter | yes | yes |
+| Survival of the Fittest | 119d719d-e965-45b4-9bc9-ac03211b10c2 | cube-staples | — | — | — |
+| Suspicious Stowaway // Seafaring Werewolf | da412474-1da8-409b-bd7b-87cbfc239fb0 | cube-staples | — | — | — |
+| Swift Reconfiguration | 5d47e820-913f-441a-a6cc-37ab3181d79a | main | nec.swift_reconfiguration | yes | yes |
+| Sword of Feast and Famine | d0901053-6de0-46d0-9ee3-8d40510236c1 | cube-staples | — | — | — |
+| Sword of Fire and Ice | 2ccdc60a-49a9-44b9-a7af-0ebf18b26785 | main | dst.sword_of_fire_and_ice | yes | yes |
+| Sword of Light and Shadow | 01c8a554-45a6-46ca-b40a-af0fd4529e40 | cube-staples | — | — | — |
+| Sword of the Meek | 215c287d-56a5-46da-b49e-8524b6d320a4 | cube-staples | — | — | — |
+| Swords to Plowshares | b1544f21-7e98-461b-aed5-e748b0168c52 | main | lea.swords_to_plowshares | yes | yes |
+| Sylvan Caryatid | 13d4c46b-c2d6-44cc-a252-4a991d471854 | main | ths.sylvan_caryatid | yes | yes |
+| Sylvan Library | 92eed395-62ca-4293-882b-8565c40daab5 | main | leg.sylvan_library | yes | yes |
+| Sylvan Safekeeper | bddf8f4a-3149-4dd6-a9e5-7747e7e45a1c | main | jud.sylvan_safekeeper | yes | yes |
+| Sylvan Scrying | ee24bf27-484d-4e1c-998e-6a74e3d3f6c4 | cube-staples | — | — | — |
+| Synth Eradicator | c68f09d8-a1eb-449b-8bf5-4251d7a14337 | cube-staples | — | — | — |
+| Syr Ginger, the Meal Ender | 2eb16535-718f-4b88-92bc-96429d796327 | cube-staples | — | — | — |
+| Syr Vondam, Sunstar Exemplar | 9e597063-c077-4236-a9e4-b0721b24677f | main | eoe.syr_vondam_sunstar_exemplar | yes | yes |
+| Taiga | 22e3cf1d-3559-4ce1-954c-8dc815342979 | main | lea.taiga | yes | yes |
+| Tainted Pact | 1a85ba2b-ae10-4917-954a-7709b75a9740 | cube-staples | — | — | — |
+| Takenuma, Abandoned Mire | ac2dd694-d2f1-4025-8400-12332bdc882a | cube-staples | — | — | — |
+| Talisman of Conviction | 6c326439-5620-4ec6-a56a-fe9c3d5d2a46 | main | mh1.talisman_of_conviction | yes | yes |
+| Talisman of Creativity | 14d2979d-5728-42d7-a027-0eb1f754655d | main | mh1.talisman_of_creativity | yes | yes |
+| Talisman of Curiosity | 8c34b089-aad1-476e-958a-3077bf1bbb51 | cube-staples | — | — | — |
+| Talisman of Dominance | 4c0a0448-b9d6-43a0-8549-64066dac63f0 | main | mrd.talisman_of_dominance | yes | yes |
+| Talisman of Hierarchy | b693c3de-2eaf-4850-b405-e79d00adefda | cube-staples | — | — | — |
+| Talisman of Impulse | f2ccc9e8-8e92-4f8c-8728-8c748630e0dd | cube-staples | — | — | — |
+| Talisman of Indulgence | 1d9aeaaa-66f6-41cb-9bac-162d6fd8662c | cube-staples | — | — | — |
+| Talisman of Progress | 00e35322-1a9a-41e3-9ce1-359c8eaa3bc7 | main | mrd.talisman_of_progress | yes | yes |
+| Talisman of Resilience | 42b8aa14-10bc-4bd6-88d9-4bb287eadd19 | cube-staples | — | — | — |
+| Talisman of Unity | e5fcc5d7-6a60-4a5b-9d02-6c30041a95b9 | cube-staples | — | — | — |
+| Talon Gates of Madara | 8c45bf9d-a017-43bf-9e32-67810a8a217b | main | m3c.talon_gates_of_madara | yes | yes |
+| Tam, Mindful First-Year | 096a878e-cff0-430a-90b5-031ecb9bfe1b | main | ecl.tam_mindful_first_year | yes | yes |
+| Tameshi, Reality Architect | b47b3cfe-7005-4b33-9d41-83b60808e12b | main | neo.tameshi_reality_architect | yes | yes |
+| Tamiyo's Safekeeping | bb2b324c-970a-4920-884e-c92ba49669f0 | cube-staples | — | — | — |
+| Tamiyo, Collector of Tales | 75d56a0a-2f64-4e80-b83e-85942d3e6dd7 | main | war.tamiyo_collector_of_tales | yes | yes |
+| Tamiyo, Inquisitive Student // Tamiyo, Seasoned Scholar | 1ed9e351-0000-4b75-8ecb-d15bd88df68a | main | mh3.tamiyo_inquisitive_student | yes | yes |
+| Tangle Wire | c4ea0931-43e0-4214-9e0b-213eee3a7e69 | main | nem.tangle_wire | yes | yes |
+| Tarfire | f07b821c-bbc1-4def-b009-6c03689478d0 | cube-staples | — | — | — |
+| Tarmogoyf | 45900b2f-f6a9-4c42-9642-008f3c1cf6dd | main | fut.tarmogoyf | yes | yes |
+| Tasha Yar, Out of Time | 1a9607a2-58cb-4bb8-b454-4813528221f8 | main | trk.tasha_yar_out_of_time | yes | yes |
+| Tatsunari, Toad Rider | e87be082-eafd-480e-b150-d27fd937e1b1 | cube-staples | — | — | — |
+| Tear Asunder | 610af0f7-b5e3-43fb-9d02-7c59bd99034c | main | dmu.tear_asunder | yes | yes |
+| Teferi, Hero of Dominaria | f2f165b6-ef0a-42ad-9352-ba68be8248b0 | main | dom.teferi_hero_of_dominaria | yes | yes |
+| Teferi, Time Raveler | ae7604bb-4818-45a3-960c-cf3d83f15964 | main | war.teferi_time_raveler | yes | yes |
+| Temple Garden | f413a83d-a40d-434c-b20a-4c707c0527fa | main | rav.temple_garden | yes | yes |
+| Temporal Manipulation | 6b6ac99a-7548-4cad-9fe5-ea611618ab9e | main | p02.temporal_manipulation | yes | yes |
+| Temur Battle Rage | 2fdc0d17-b683-4263-949e-4f74ec76badf | cube-staples | — | — | — |
+| Tenacious Underdog | 598e3ed2-659f-4400-b41d-3aee8068fba6 | cube-staples | — | — | — |
+| Tendrils of Agony | 78db3190-59bc-4033-95bc-32d8ed872b6a | main | scg.tendrils_of_agony | yes | yes |
+| Terminal Velocity | cdda2f04-d59e-4ef8-a26d-964d80750940 | main | eoe.terminal_velocity | yes | yes |
+| Terra, Magical Adept // Esper Terra | 54ca5904-9099-497a-9684-101656025487 | main | fin.terra_magical_adept | yes | yes |
+| Terrapact Intimidator | c08e0958-8fa2-49c7-ab17-a70dfc1ef33a | main | eoe.terrapact_intimidator | yes | yes |
+| Territorial Kavu | 5f0be4ce-898e-4849-ab8f-a85fb05c3017 | main | mh2.territorial_kavu | yes | yes |
+| Terror of the Peaks | f8e17f4f-080d-4bba-bd05-ca27e94ccecc | cube-staples | — | — | — |
+| Tersa Lightshatter | 9918eb7b-054e-4b1c-afc7-1163ab642d50 | main | tdm.tersa_lightshatter | yes | yes |
+| Test of Courage | 101b2387-58a1-4ef9-8395-0024713e217b | main | trk.test_of_courage | yes | yes |
+| Teysa, Opulent Oligarch | d4f5748f-bb0e-4c48-8802-45a7ad5a80a4 | cube-staples | — | — | — |
+| Tezzeret, Cruel Captain | 0eb11b2d-a397-48da-a0f3-9f0f83f42282 | main | eoe.tezzeret_cruel_captain | yes | yes |
+| Thalia, Guardian of Thraben | 9b7f1d05-707c-4ed3-9f0e-8ced1232c2ee | main | dka.thalia_guardian_of_thraben | yes | yes |
+| Thalia, Heretic Cathar | 13be47e4-9da2-4f9e-baf0-db96f7777ccb | cube-staples | — | — | — |
+| Thassa's Oracle | 1de1b591-a73f-4974-b507-8c63e07a0868 | main | thb.thassas_oracle | yes | yes |
+| The Aetherspark | 483c747a-b602-4747-95bc-72c2c17ed509 | main | dft.the_aetherspark | yes | yes |
+| The Akroan War | 8c0b9596-c44f-44fb-89c9-056da0db33d3 | cube-staples | — | — | — |
+| The Cruelty of Gix | 2b5c62af-af5f-4beb-9688-19604ca46918 | cube-staples | — | — | — |
+| The Death of Gwen Stacy | 2624b5c5-ba59-4e20-8e66-e463268366e4 | main | spm.the_death_of_gwen_stacy | yes | yes |
+| The Duke, Rebel Sentry | 1c55047d-badc-49bb-b791-e9759577e4eb | cube-staples | — | — | — |
+| The Eagles Are Coming! | 169a4a77-12ff-4997-9550-bdcd456aa2f7 | main | hob.the_eagles_are_coming | yes | yes |
+| The Earth King | d5770b0f-4493-42e9-a2d7-0e74a28da4ba | main | tla.the_earth_king | yes | yes |
+| The Echoverse Fulcrum | c04197ad-d2f3-499f-b863-bed0c869519c | main | fra.the_echoverse_fulcrum | yes | yes |
+| The Endstone | 57ee0730-3ac5-4f17-ac82-bd4a6673c2bb | main | eoe.the_endstone | yes | yes |
+| The Eternal Wanderer | 20a1671d-e8a4-4cf1-87a7-f2f6319f4b9e | cube-staples | — | — | — |
+| The Fantasticar | 9b0abb58-4e2c-45dc-99b1-61a4cb79354b | cube-staples | — | — | — |
+| The Gitrog Monster | a5e54d2b-aad8-4ddd-af4b-13668913762b | cube-staples | — | — | — |
+| The Goose Mother | de595f1b-3f7d-45e0-a31b-ed23e5d1ee48 | main | woe.the_goose_mother | yes | yes |
+| The Great Henge | 78427103-9543-41fb-b6d4-72963fe87275 | main | eld.the_great_henge | yes | yes |
+| The Huntsman's Redemption | ae63fd5c-46ff-41fb-a1f6-6259336525c1 | cube-staples | — | — | — |
+| The Jolly Balloon Man | 82ea519f-0e14-43d3-bf46-a1c5352e9600 | cube-staples | — | — | — |
+| The Last Agni Kai | fd1998c0-c18e-4310-82de-b6320be5fe10 | main | tla.the_last_agni_kai | yes | yes |
+| The Legend of Kuruk // Avatar Kuruk | 201b8936-18f4-4881-a1d4-c308cf3832bf | main | tla.the_legend_of_kuruk | yes | yes |
+| The Legend of Roku // Avatar Roku | 2f26f270-26d9-46d3-957f-19f52d51eb03 | main | tla.the_legend_of_roku | yes | yes |
+| The Legend of Yangchen // Avatar Yangchen | 521a63cf-5e83-4649-9800-c62b2fc474d6 | main | tla.the_legend_of_yangchen | yes | yes |
+| The Meathook Massacre | 127de52b-df75-4342-95a0-20d84c5bf916 | cube-staples | — | — | — |
+| The Mechanist, Aerial Artisan | bad27b43-7716-4ce1-82ba-2a6d437363e7 | main | tla.the_mechanist_aerial_artisan | yes | yes |
+| The Mightstone and Weakstone | c396db03-bf11-4e20-b630-4f9aa8fd78da | main | bro.the_mightstone_and_weakstone | yes | yes |
+| The Mind Stone | b175e826-09e8-4fae-9f2e-b902f95b282d | main | msh.the_mind_stone | yes | yes |
+| The Naked Time | 2cf79dd0-c9db-403e-969d-6c09e7aaa575 | main | trk.the_naked_time | yes | yes |
+| The One Ring | 3aa83ed2-f48b-4ce6-a614-2c54ddf50538 | main | ltr.the_one_ring | yes | yes |
+| The Ooze | 82a6fa6f-13c2-4ea3-bec2-c51b56b2783b | main | tmt.the_ooze | yes | yes |
+| The Queen of Dale | a2ec1dd0-86c7-423d-b562-ed95b79bf8f7 | main | hob.the_queen_of_dale | yes | yes |
+| The Reaper, King No More | 39b67a4d-6a87-41f0-a86f-b66671ccc20d | cube-staples | — | — | — |
+| The Regalia | 27a7610e-acbe-4a2b-9f61-81b383eb20a5 | main | fin.the_regalia | yes | yes |
+| The Restoration of Eiganjo // Architect of Restoration | 9d9b52b2-2edc-4f7f-a8d9-e024b1398847 | cube-staples | — | — | — |
+| The Royal Scions | 4ecde8d1-e4ec-4bd9-8a80-49885b032557 | cube-staples | — | — | — |
+| The Ruinous Wrecking Crew | 0ff9c0cc-4fb3-4117-9a8e-5b51f62306c4 | main | msh.the_ruinous_wrecking_crew | yes | yes |
+| The Super Hero Civil War | 11d74dc2-8c11-4d4b-b727-8216d2eb6b4e | main | msh.the_super_hero_civil_war | yes | yes |
+| The Theorist, Jace Beleren | 89a6e876-0b00-4671-9652-766fd7ef9bf2 | main | fra.the_theorist_jace_beleren | yes | yes |
+| The Unbeatable Squirrel Girl | 80312910-5d53-44f1-9982-e46dc7532abb | main | msh.the_unbeatable_squirrel_girl | yes | yes |
+| The Underworld Cookbook | 37d5c720-d090-44bc-91df-0a7bab79a03e | cube-staples | — | — | — |
+| The Wandering Emperor | 0c7f18d5-36cb-4bc6-a358-443b97666215 | main | neo.the_wandering_emperor | yes | yes |
+| The Wondrous Wasp | 5ad8963b-8091-4787-9147-20a1fe7bf0fb | main | msh.the_wondrous_wasp | yes | yes |
+| The Wrath of Khan | 22249955-0741-470e-bc2b-f32d4510849b | main | trk.the_wrath_of_khan | yes | yes |
+| Theorist's Proxy | 0089acfe-da66-4dd7-b1e5-4d7407f58257 | main | fra.theorists_proxy | yes | yes |
+| Theorix Charm | cf527bbd-e898-4aa9-909d-daec2f4b62ad | main | fra.theorix_charm | yes | yes |
+| Thespian's Stage | b01e698b-608a-4fc7-8073-b01d044743ec | main | gtc.thespian_s_stage | yes | yes |
+| Thieving Skydiver | f509ac02-f22e-4d1a-9fe1-afa96dd7806d | main | znr.thieving_skydiver | yes | yes |
+| Third Path Iconoclast | f7156897-2b02-4ecd-868d-d4d59244e9ed | main | bro.third_path_iconoclast | yes | yes |
+| Thirst for Discovery | 1e05e6ef-14af-451d-9d54-e75b1f8871ab | main | vow.thirst_for_discovery | yes | yes |
+| Thirst for Identity | 045ece1e-23aa-4122-8726-86b2af4345ba | main | ecl.thirst_for_identity | yes | yes |
+| This Town Ain't Big Enough | 2550c2ae-834d-46e7-9ab4-d7bf7bfa6a78 | cube-staples | — | — | — |
+| Thopter Foundry | 88bef744-550e-4f33-b1ff-a8ee990ec754 | cube-staples | — | — | — |
+| Thor, God of Thunder | 2842217a-173e-4879-8b25-fefe2fc1123f | main | msh.thor_god_of_thunder | yes | yes |
+| Thornspire Verge | e861bc08-4f0b-4d22-9b85-9d20227fd5b4 | main | dsk.thornspire_verge | yes | yes |
+| Thought Monitor | 9deded8b-cec4-4ede-a50b-131404d456d4 | cube-staples | — | — | — |
+| Thought Scour | 83101ba8-a569-4827-8c53-9ca0dfcd59a7 | cube-staples | — | — | — |
+| Thought-Stalker Warlock | 25a63171-a1a0-4c61-ac61-49bb59fe83c1 | main | blb.thought_stalker_warlock | yes | yes |
+| Thoughtseize | edd8d1e8-be43-4c38-bb3a-83081fbaf0b5 | main | lrw.thoughtseize | yes | yes |
+| Thousand Moons Smithy // Barracks of the Thousand | 32af5f7b-a970-484a-9aff-226749551d32 | cube-staples | — | — | — |
+| Thraben Charm | 7eccd10d-f224-4467-af25-f2b768993f9f | cube-staples | — | — | — |
+| Thraben Inspector | caa02547-66e3-4e27-a2d3-5e94f3e7a069 | main | soi.thraben_inspector | yes | yes |
+| Thragtusk | 0dd0e91a-d16b-4718-8d11-1a3fcf8e0753 | main | m13.thragtusk | yes | yes |
+| Three Steps Ahead | 282dfeaa-6243-4f92-838a-5cb54fa85184 | main | otj.three_steps_ahead | yes | yes |
+| Through the Breach | c207aaee-0b67-4520-ad02-2c289228be2a | main | chk.through_the_breach | yes | yes |
+| Thundering Falls | d2bcff58-7a8a-46ef-b6b3-39501d4c8e6e | main | mkm.thundering_falls | yes | yes |
+| Thundertrap Trainer | d0be5969-0442-4557-a5fc-bee56e1835c2 | main | blb.thundertrap_trainer | yes | yes |
+| Tidehollow Sculler | 51b55057-8b14-4277-894b-4813b4f7eb39 | main | ala.tidehollow_sculler | yes | yes |
+| Tifa Lockhart | 878df304-9d6d-4ce9-b65b-1439c251f3e0 | main | fin.tifa_lockhart | yes | yes |
+| Time Spiral | cac55e46-b730-4569-b92c-a4b5922fc20c | main | usg.time_spiral | yes | yes |
+| Time Vault | 99d4d99d-cf56-45aa-aa39-a250695612f2 | main | lea.time_vault | yes | yes |
+| Time Walk | d0209d3f-3f7e-4fd5-bce5-10bce6f29c86 | main | lea.time_walk | yes | yes |
+| Time Warp | dbd6a94b-62ff-4a10-9d52-bdd90b26e425 | main | tmp.time_warp | yes | yes |
+| Timeless Dragon | a5ae93e9-0385-47fd-9d8f-306e9a6b7fe6 | cube-staples | — | — | — |
+| Timeless Witness | a52a06aa-56fc-4845-bbcd-a54f16369b34 | cube-staples | — | — | — |
+| Timeline Culler | 3c307122-bc18-41f1-87d5-ae6b3ca9b8b9 | main | eoe.timeline_culler | yes | yes |
+| Timetwister | c823e687-6311-4c99-974b-fd77d204141a | main | lea.timetwister | yes | yes |
+| Tinder Wall | dd2f698c-b3b4-4dc8-9950-9be03ca7dc9e | cube-staples | — | — | — |
+| Tinker | 254878f0-be90-4653-a395-0c41258fceaf | main | ulg.tinker | yes | yes |
+| Tinybones, the Pickpocket | 7bc4c7e2-6758-4a85-84e7-03ab93981106 | cube-staples | — | — | — |
+| Tireless Provisioner | ab8d5f5c-1976-4f77-8ed2-8d28ee666741 | main | mh2.tireless_provisioner | yes | yes |
+| Tireless Tracker | e6555cca-e608-4c87-b835-9cd47fd1f543 | main | soi.tireless_tracker | yes | yes |
+| Tishana's Tidebinder | 2993dc7d-723d-4a9b-94bd-4bb02a9f7243 | main | lci.tishanas_tidebinder | yes | yes |
+| Titan of Industry | 5d8acafe-c13e-43ca-a89e-0cfd12d95662 | cube-staples | — | — | — |
+| Titania, Protector of Argoth | d0ade00d-a496-441d-9b7e-7dc033d3292c | main | c14.titania_protector_of_argoth | yes | yes |
+| Tithe Taker | c916b81f-700e-4a1a-8c8e-c4685ceaecd2 | cube-staples | — | — | — |
+| Toby, Beastie Befriender | b4c27c89-fa50-4cf0-bf37-039732d16fef | cube-staples | — | — | — |
+| Together as One | 234f1c4b-dd0c-4c4e-b3c1-3b9ccfc42226 | main | sos.together_as_one | yes | yes |
+| Tolarian Academy | dba4fd31-8931-42dd-bd86-45479c2abf74 | main | usg.tolarian_academy | yes | yes |
+| Tolls of War | 5d1d9914-3ef2-45c5-b1cb-cb85d2f7394c | main | tla.tolls_of_war | yes | yes |
+| Tolsimir, Friend to Wolves | 3cef501b-5ce1-4699-89a5-3949f7e65bf1 | cube-staples | — | — | — |
+| Tony Stark // The Invincible Iron Man | 4a46ea59-6c5d-4bed-9951-b5590f9a1bdb | main | msh.tony_stark | yes | yes |
+| Toph, Greatest Earthbender | 3741206f-8ef5-4b8f-ae4c-df3ab0a17683 | main | tle.toph_greatest_earthbender | yes | yes |
+| Torch the Tower | 10d33e95-3e5d-447e-ba4a-acd3c33b4045 | main | woe.torch_the_tower | yes | yes |
+| Torgal, A Fine Hound | 9d6ab594-aea9-4f13-8802-f3794ee45425 | main | fin.torgal_a_fine_hound | yes | yes |
+| Tormod's Crypt | 1573f7f9-672c-421a-b1ac-3d0d8aea59ca | cube-staples | — | — | — |
+| Torrential Gearhulk | a6395447-677d-4c39-8eda-2d57e527c94e | main | kld.torrential_gearhulk | yes | yes |
+| Torsten, Founder of Benalia | 3b1c6c1e-e298-4f45-8ab7-e0bb5358e11f | main | dmc.torsten_founder_of_benalia | yes | yes |
+| Tortured Existence | fa9dfcf7-069c-4441-9ea0-133de47ecada | cube-staples | — | — | — |
+| Touch the Spirit Realm | 52f0dcbd-ccf3-4525-8e55-2d38b4991834 | main | neo.touch_the_spirit_realm | yes | yes |
+| Tough Cookie | 8a1a5862-c027-4c15-99a7-1795d0da96da | main | woe.tough_cookie | yes | yes |
+| Tourach, Dread Cantor | 0c952586-e522-4982-bebd-96f1db73053d | cube-staples | — | — | — |
+| Town Greeter | 9dc61ef6-da22-42a8-b348-dfd5722deadf | main | fin.town_greeter | yes | yes |
+| Toxic Deluge | afaef788-34d1-460b-b884-9d7ae6ddeb18 | main | c13.toxic_deluge | yes | yes |
+| Tragedy Feaster | 0c4277ec-aa12-41f5-8896-c83cfc754d6e | main | sos.tragedy_feaster | yes | yes |
+| Tragic Trajectory | e5e19326-3e90-439c-a3b2-749d43a1af0c | main | eoe.tragic_trajectory | yes | yes |
+| Training Compound | 99c70f4e-de8a-426d-99aa-17b2f87625ba | main | msh.training_compound | yes | yes |
+| Tranquil Frillback | e87a4461-f3d1-443f-ad4c-dba91a993809 | cube-staples | — | — | — |
+| Tranquil Landscape | d4eb65d5-99fd-4daf-b7d3-8ebf99ee9c61 | main | mh3.tranquil_landscape | yes | yes |
+| Transmute Artifact | dbe792f9-22be-4972-b418-99a6190c4421 | cube-staples | — | — | — |
+| Trash for Treasure | e69279f6-50a1-4db5-83be-30a2ea7fc6a9 | cube-staples | — | — | — |
+| Traumatic Critique | 06c1f8a4-4948-435b-ae98-b1276b57e958 | main | sos.traumatic_critique | yes | yes |
+| Traveling Chocobo | 2e5675d3-3fb0-43b5-a65c-95aacbe48bf9 | main | fin.traveling_chocobo | yes | yes |
+| Traverse the Ulvenwald | c9dd2bf5-32e0-47f7-9a49-501c262d745b | cube-staples | — | — | — |
+| Traxos, Scourge of Kroog | c1c78144-b335-4d22-a668-9173ab6a0d04 | main | dom.traxos_scourge_of_kroog | yes | yes |
+| Treachery | 8ed57194-7508-4aef-9373-64f7e80612d8 | cube-staples | — | — | — |
+| Treasure Cruise | 5b6bdf5a-2742-4851-92cd-a857a3852836 | main | ktk.treasure_cruise | yes | yes |
+| Tribal Flames | c82eda61-d195-49c9-8ff0-a78dfa650689 | main | inv.tribal_flames | yes | yes |
+| Trinket Mage | ffc95093-24a2-4616-a44a-24788e8df9c8 | main | 5dn.trinket_mage | yes | yes |
+| Triplicate Titan | 56e05b17-aa1d-483d-857c-4cab4f12aa8a | cube-staples | — | — | — |
+| Troll of Khazad-dûm | 222fd9fc-7af4-4269-bbb9-cd7b8ac029bd | main | ltr.troll_of_khazad_dum | yes | yes |
+| Tropical Island | 74b7fe23-5d3a-4092-8d78-7c0eba8f6f73 | main | lea.tropical_island | yes | yes |
+| Trostani Discordant | 9a2fdc0e-e0de-47fc-95e4-04e725ddf060 | cube-staples | — | — | — |
+| True-Name Nemesis | 112322ad-8f66-4cd4-98a1-f425d61a69ce | main | c13.true_name_nemesis | yes | yes |
+| Trumpeting Carnosaur | f2ef8bda-373d-4387-900d-0f1b6ccf72e9 | main | lci.trumpeting_carnosaur | yes | yes |
+| Tundra | 02418479-9455-417f-a6a1-004356faff37 | main | lea.tundra | yes | yes |
+| Tune the Narrative | 4262a726-d1da-4bdc-ab14-73212aa83f9c | cube-staples | — | — | — |
+| Turnabout | 715d0777-4d36-463b-9102-6bb6bb00b7e9 | cube-staples | — | — | — |
+| Turncoat Kunoichi | 0f35cf85-6783-4d69-b5e6-a81f7c1f21e7 | main | tmt.turncoat_kunoichi | yes | yes |
+| Twilight Diviner | 05d7222b-cc08-4f1f-8e35-6058599572ba | main | ecl.twilight_diviner | yes | yes |
+| Twisted Landscape | db659cae-2078-423e-a6ed-63898dbab87f | main | mh3.twisted_landscape | yes | yes |
+| Twitching Doll | fd6e1967-237a-41f6-bbf4-2c869f9447c8 | cube-staples | — | — | — |
+| Tyvar's Stand | 4247b667-a0a8-4995-97c7-622d20132f7d | cube-staples | — | — | — |
+| Tyvar, the Pummeler | 5a242eab-204c-4411-860f-c0f3582a8f38 | cube-staples | — | — | — |
+| U.S.S. Enterprise-D, Galaxy-Class | d95af032-3efd-40c7-8229-ade9d974934f | main | trk.uss_enterprise_d_galaxy_class | yes | yes |
+| Ugin, Eye of the Storms | 5c58353a-fd60-4528-bf0d-669626cda0b2 | main | tdm.ugin_eye_of_the_storms | yes | yes |
+| Ulamog, the Ceaseless Hunger | 0bfa4512-e35a-4c93-b324-80ec659f5a97 | cube-staples | — | — | — |
+| Ulamog, the Infinite Gyre | b817bc56-9b4d-4c50-bafa-3c652b99578f | cube-staples | — | — | — |
+| Uldaros Theorix | 020d561b-2e5d-439e-9e6a-318d23e73542 | main | fra.uldaros_theorix | yes | yes |
+| Ultima | c9a45c28-826e-4e6e-8adc-1368ea1af11a | main | fin.ultima | yes | yes |
+| Ultron, Artificial Malevolence | a8f25e67-2112-4355-9298-363ed04a5cb8 | main | msh.ultron_artificial_malevolence | yes | yes |
+| Ulvenwald Oddity // Ulvenwald Behemoth | 90379825-1894-4b79-bf72-445175e97ffb | main | vow.ulvenwald_oddity | yes | yes |
+| Umbral Collar Zealot | 12db6263-75c2-442f-a1a5-7af7915f8f9f | main | eoe.umbral_collar_zealot | yes | yes |
+| Umezawa's Jitte | 1da10d5c-36a8-473f-a5d4-782ad61d8057 | main | bok.umezawas_jitte | yes | yes |
+| Unable to Scream | 3d240726-5214-4493-8537-29bf65db1e4b | cube-staples | — | — | — |
+| Unburial Rites | d48e1545-7997-45ed-83a1-aee45b3d3d20 | cube-staples | — | — | — |
+| Under the Skin | 8e121178-e9e3-43a5-a174-ecbe47d759f9 | cube-staples | — | — | — |
+| Undercity Sewers | 08d80efc-9542-4ba2-824c-c8615d8d07f2 | main | mkm.undercity_sewers | yes | yes |
+| Underground Mortuary | 840119bf-e60f-4ff7-9c9b-d420d09df545 | main | mkm.underground_mortuary | yes | yes |
+| Underground Sea | 4b22be3a-8ce1-47d1-b82e-6c3ccfb0548b | main | lea.underground_sea | yes | yes |
+| Underworld Breach | 27e0948b-9916-473b-8d8c-a51bdfbc7457 | main | thb.underworld_breach | yes | yes |
+| Unearth | 4e0b647a-6e1a-421b-bca9-8d5e346bda80 | main | ulg.unearth | yes | yes |
+| Unexpectedly Absent | e8d78a83-c932-4b55-8f75-7094c672c3a9 | main | c13.unexpectedly_absent | yes | yes |
+| Unholy Annex // Ritual Chamber | bd388ad9-a47b-4b0b-b94a-8e4343cd3de5 | cube-staples | — | — | — |
+| Unholy Heat | b23cba46-6ed2-442d-bc39-7c4933f6b083 | main | mh2.unholy_heat | yes | yes |
+| Unidentified Hovership | bde67dfb-706b-4942-a365-984ea6e97a2b | cube-staples | — | — | — |
+| Unlicensed Hearse | c640654c-487e-4a2c-aced-126ed835b78f | cube-staples | — | — | — |
+| Unmarked Grave | 134dfb35-0c32-4143-aa63-7701f406b59e | cube-staples | — | — | — |
+| Unnerving Grasp | 7a335332-87ff-42dc-a547-c84295dd8138 | cube-staples | — | — | — |
+| Unruly Krasis | 8420f73d-fdcf-4425-b9a7-c9d359fc028d | cube-staples | — | — | — |
+| Unstoppable Slasher | 6662968e-ca9e-454c-be44-24ad10e43d3e | cube-staples | — | — | — |
+| Up the Beanstalk | 050f5733-7c0b-4991-9a6c-7ea12ccf0ca9 | cube-staples | — | — | — |
+| Upheaval | 7cafc972-a6f5-4cac-a3d3-8a3ae36ffb1e | main | ody.upheaval | yes | yes |
+| Urban Retreat | 18290c4b-cff6-4ee5-a487-fe0d5706d3de | main | spm.urban_retreat | yes | yes |
+| Urborg, Tomb of Yawgmoth | db6174d7-211d-4817-b8e4-8384594c83f9 | cube-staples | — | — | — |
+| Ureni, the Song Unending | 1c995c80-3301-409b-822b-9297aa260823 | main | tdm.ureni_the_song_unending | yes | yes |
+| Uro, Titan of Nature's Wrath | ee302659-59ed-4eef-babe-451b9ccf7f14 | main | thb.uro_titan_of_natures_wrath | yes | yes |
+| Ursine Monstrosity | 647feda9-2876-4430-902f-10dc1f4f99a9 | main | dsc.ursine_monstrosity | yes | yes |
+| Urza's Bauble | 17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24 | main | ice.urzas_bauble | yes | yes |
+| Urza's Saga | 4c6a0c30-b547-4eff-8ff4-0ca25803c076 | main | mh2.urzas_saga | yes | yes |
+| Urza, Lord High Artificer | e87906d2-db1a-4e19-b910-adb4eb339945 | main | mh1.urza_lord_high_artificer | yes | yes |
+| Usher of the Fallen | a6eb06dc-a62d-4fdb-b336-e304d8d68c92 | main | khm.usher_of_the_fallen | yes | yes |
+| Utopia Sprawl | 00d8efa6-a2d9-4249-8da7-b45173675329 | cube-staples | — | — | — |
+| Valgavoth's Onslaught | 663d9559-6619-46fe-8ff4-655f1d5e0e4c | cube-staples | — | — | — |
+| Valgavoth, Terror Eater | cae3ec72-436d-4086-9dcb-17b3d92ad5c4 | cube-staples | — | — | — |
+| Valki, God of Lies // Tibalt, Cosmic Impostor | 907ae517-22d5-4ac7-bc3a-3f4d5eaeeb57 | cube-staples | — | — | — |
+| Vampire Hexmage | fcb2a95b-cef0-4b29-8b2b-538f380aff2b | cube-staples | — | — | — |
+| Vampiric Tutor | ededbdae-d9dc-4206-9335-d7158f2d7700 | main | vis.vampiric_tutor | yes | yes |
+| Vanishing Verse | 5b8f0cdf-572d-4025-b930-79291f7c35be | cube-staples | — | — | — |
+| Vastlands Scavenger // Bind to Life | 3a97bc8d-bd81-468e-9277-eba4fac11ee0 | main | sos.vastlands_scavenger | yes | yes |
+| Vaultborn Tyrant | e8d0accc-b320-4c07-8a71-a09db860351e | main | big.vaultborn_tyrant | yes | yes |
+| Veil of Summer | 002965be-a36f-4a09-9ce0-c6535bca1703 | main | m20.veil_of_summer | yes | yes |
+| Velomachus Lorehold | 43832745-5d7d-4957-8e30-2072ad012564 | cube-staples | — | — | — |
+| Vendilion Clique | 244d4807-0802-41bc-9460-55ac38a28a72 | cube-staples | — | — | — |
+| Vengevine | 7ed52301-81ea-4e7f-b985-cfab0593cae4 | cube-staples | — | — | — |
+| Venser, Shaper Savant | 0f41cefc-d6ff-4db7-ba35-502b7e081de1 | main | fut.venser_shaper_savant | yes | yes |
+| Verdant Catacombs | 67d60b24-d429-4ded-90d9-06e49f28c396 | main | zen.verdant_catacombs | yes | yes |
+| Verdurous Gearhulk | 3765e8bb-e70d-4503-b8dc-1e684e434c18 | main | kld.verdurous_gearhulk | yes | yes |
+| Vibrance | 52867cdd-8bf2-4cae-bb8d-0f16a18a455b | main | ecl.vibrance | yes | yes |
+| Vicious Rivalry | 90898c76-21f9-4597-88fe-dc9179911cde | main | sos.vicious_rivalry | yes | yes |
+| Vindicate | 63c1ac21-e3d8-40c2-8c09-3f31c52992ef | main | apc.vindicate | yes | yes |
+| Violent Urge | 0ef80a38-f464-4d1f-9e81-d4087d6ecc9b | cube-staples | — | — | — |
+| Virtue of Loyalty // Ardenvale Fealty | f61f4307-4eec-476a-97e5-d4d3da2b54c3 | main | woe.virtue_of_loyalty | yes | yes |
+| Virtue of Persistence // Locthwain Scorn | fae36da0-bf9c-484f-b2fe-dd8ab2effc5c | main | woe.virtue_of_persistence | yes | yes |
+| Vivi Ornitier | 0452be2a-e97a-4269-a9e3-b616265ecb2e | main | fin.vivi_ornitier | yes | yes |
+| Vivien Reid | b5f20a6d-8c3e-452f-9d98-4886f0fa052a | main | m19.vivien_reid | yes | yes |
+| Voice of Resurgence | 5cbbb3f3-63a4-4983-81ea-8c405b10e63f | cube-staples | — | — | — |
+| Voice of Victory | b12cbda1-ac09-49eb-96b3-a4df27bc37ea | main | tdm.voice_of_victory | yes | yes |
+| Volcanic Island | c718911c-c955-4eb9-9e16-be4bd49a4e4e | main | leb.volcanic_island | yes | yes |
+| Voldaren Epicure | cef82674-1f61-407b-801b-a76a3803e598 | main | vow.voldaren_epicure | yes | yes |
+| Voldaren Thrillseeker | b3cc2ed9-1da3-4ad2-a9a7-de7665d800ff | cube-staples | — | — | — |
+| Voltaic Key | 09aeea91-b1dc-443f-a509-4758f052c0a7 | cube-staples | — | — | — |
+| Voq, Torchbearer | 1b8be000-e2fd-4157-ace2-7b8603c03fba | cube-staples | — | — | — |
+| Voracious Hydra | ff8f5a4b-112a-425e-b489-7ee26d1d9fb3 | cube-staples | — | — | — |
+| Vorinclex // The Grand Evolution | 166e5680-b8cf-47da-bcae-3591367c5fb4 | cube-staples | — | — | — |
+| Vorinclex, Monstrous Raider | 5a3fdf5a-bff8-4896-b288-3f43f9a72d9b | cube-staples | — | — | — |
+| Vraska's Final Mercy | 7799413d-e313-4a05-ad28-f4c926c26d28 | main | fra.vraskas_final_mercy | yes | yes |
+| Vraska, Betrayal's Sting | 05d09c55-f551-4cb4-a8d2-4811dccc848d | cube-staples | — | — | — |
+| Walk-In Closet // Forgotten Cellar | 52e77cc3-f8e9-4a20-811b-fe1e46a96ad7 | cube-staples | — | — | — |
+| Walking Ballista | 4b515bb0-f275-4400-8032-3173b799ab40 | main | aer.walking_ballista | yes | yes |
+| Wall of Blossoms | ef4d5fb3-70a3-433d-a9d3-18b2beb8d79f | cube-staples | — | — | — |
+| Wall of Omens | 5f601f48-d24b-4883-9fde-b3f620e7c9ea | main | roe.wall_of_omens | yes | yes |
+| Wan Shi Tong, All-Knowing | 6927bd2e-cb05-487a-af86-89ede6e8dabd | main | tle.wan_shi_tong_all_knowing | yes | yes |
+| Wan Shi Tong, Librarian | 2bace3ea-7d28-4a1c-857a-d3c3a1c11b59 | main | tla.wan_shi_tong_librarian | yes | yes |
+| Wanderbrine Trapper | 915d70ac-46ce-41d0-a137-f17e7aaea87d | main | ecl.wanderbrine_trapper | yes | yes |
+| Warden of the Inner Sky | 5268f772-5b42-4b5b-9e57-c32c662a42f3 | main | lci.warden_of_the_inner_sky | yes | yes |
+| Warren Soultrader | ace86e56-efde-4eb7-8815-71456a4c3abe | main | mh3.warren_soultrader | yes | yes |
+| Warren Warleader | a7e7059e-83f8-4124-9cc0-64ba150b5d96 | cube-staples | — | — | — |
+| Wasteland | 09a70ae8-3859-4a09-901d-dce063fa3b5f | main | tmp.wasteland | yes | yes |
+| Wastewood Verge | c6e0574c-3e2b-4c40-b17a-05bce3d49309 | main | dft.wastewood_verge | yes | yes |
+| Water Tribe Rallier | 64acb083-a0a3-46ec-9c93-b2ac36878703 | main | tla.water_tribe_rallier | yes | yes |
+| Waterlogged Grove | 70fa2eba-565e-4fed-adc9-7f5d9fcbf1fa | main | mh1.waterlogged_grove | yes | yes |
+| Watery Grave | fc9ec820-4245-4a96-b009-5308a818ca58 | main | rav.watery_grave | yes | yes |
+| We Say Thee Nay! | 1abe8246-d2f9-407b-8c16-83da0a6b7de3 | main | msh.we_say_thee_nay | yes | yes |
+| Weapons Manufacturing | e48a8160-cffe-4e00-a3e9-a59d7fc7b3a2 | main | eoe.weapons_manufacturing | yes | yes |
+| Wedding Announcement // Wedding Festivity | 259ac30c-cc05-4c04-9b23-71283f84b808 | main | vow.wedding_announcement | yes | yes |
+| Wheel of Fortune | a8abd966-de7b-46a3-8ac7-8747ab35653a | main | lea.wheel_of_fortune | yes | yes |
+| Whirler Rogue | 7060f2c8-fca0-4b7a-bddf-37682f434596 | cube-staples | — | — | — |
+| Wicked Wolf | 19cede61-1982-47d1-9e0e-49ac6de00798 | main | eld.wicked_wolf | yes | yes |
+| Wight of the Reliquary | 4507df69-6bf7-43d6-a609-c032b61835d5 | main | mh3.wight_of_the_reliquary | yes | yes |
+| Wild Nacatl | 35d3d96a-d303-4bf5-b972-f311331ec07a | cube-staples | — | — | — |
+| Wild Ride | 61978202-538b-4f92-acfc-e95f4a6ce466 | main | tdm.wild_ride | yes | yes |
+| Wilderness Reclamation | 6f856f99-4cb4-479d-958d-964220965ed6 | main | rna.wilderness_reclamation | yes | yes |
+| Wildgrowth Archaic | 4469ff35-54ec-4ff5-bc19-3808ae0f711b | main | sos.wildgrowth_archaic | yes | yes |
+| Willowrush Verge | c52eaa87-9251-4a47-83fd-04e582ade612 | main | dft.willowrush_verge | yes | yes |
+| Winds of Abandon | 499a4715-6776-461b-bee4-22ed172d455e | main | mh1.winds_of_abandon | yes | yes |
+| Windswept Heath | 29737a60-3ebd-40d9-b935-c4f54b90d45d | main | ons.windswept_heath | yes | yes |
+| Winota, Joiner of Forces | 02598a35-1b11-4abe-89cd-fc44c8c36c15 | main | iko.winota_joiner_of_forces | yes | yes |
+| Winter Orb | 1dcbd583-3388-4b34-a7cd-131648aa6abd | cube-staples | — | — | — |
+| Winternight Stories | d64687e4-ec37-4db2-9e60-4626c7a3b011 | main | tdm.winternight_stories | yes | yes |
+| Wishclaw Talisman | 81c70ae7-3c18-4c9b-8505-e4db9e0e6518 | main | eld.wishclaw_talisman | yes | yes |
+| Wistfulness | e5e8fce4-c97a-4ae4-9583-003c565e3bd6 | main | ecl.wistfulness | yes | yes |
+| Witch Enchanter // Witch-Blessed Meadow | 0355249a-8e4e-41db-9cea-1b901faffbe6 | main | mh3.witch_enchanter | yes | yes |
+| Witch of the Moors | 7ad97dd9-1342-4ed4-bea9-1bb21d748e04 | cube-staples | — | — | — |
+| Witherbloom Apprentice | 696f554d-0485-48a5-9273-3f6fb7d16a5d | main | stx.witherbloom_apprentice | yes | yes |
+| Witherbloom Charm | ee1db746-f5c1-4dce-82eb-24b273cc9507 | main | sos.witherbloom_charm | yes | yes |
+| Witherbloom Command | 7cc81fb3-495c-47cd-8c56-96197d87e9e0 | cube-staples | — | — | — |
+| Woe Strider | 3adbd963-e85d-4569-963a-4472594f06f9 | cube-staples | — | — | — |
+| Wolverine, Best There Is | 6e53a43e-5a23-4057-9bb5-281508da57af | main | sld.wolverine_best_there_is | yes | yes |
+| Wolverine, Fierce Fighter | 8429ba6a-6c06-4a83-a6ee-023b64b825f8 | main | msh.wolverine_fierce_fighter | yes | yes |
+| Wooded Foothills | 6587a463-a108-4854-b6d1-944e89b8c8a4 | main | ons.wooded_foothills | yes | yes |
+| Woodfall Primus | 2f70f1bb-29fa-4abb-afc2-653acd0a08b9 | main | shm.woodfall_primus | yes | yes |
+| Worf, Intelligence Contractor | dfff6f8f-b038-4619-8190-7a6918afab1e | main | trk.worf_intelligence_contractor | yes | yes |
+| World War Hulk | 8c4da760-8913-46ca-b00c-bba6d877d482 | main | msh.world_war_hulk | yes | yes |
+| Worldly Tutor | e8863518-0bfa-49c3-8c6e-6c9116a81051 | cube-staples | — | — | — |
+| Worldsoul's Rage | 3b6ef144-bb98-4686-9718-204f1c3cf020 | cube-staples | — | — | — |
+| Worldspine Wurm | 254f87cc-e0c2-484d-b5e8-1ea8c366990c | main | rtr.worldspine_wurm | yes | yes |
+| Wrath of God | 34515b16-c9a4-4f98-8c77-416a7a523407 | main | lea.wrath_of_god | yes | yes |
+| Wrath of the Skies | 21efa6f2-3e7c-4576-b5a3-0b75b2843442 | cube-staples | — | — | — |
+| Wrenn and Six | 108ae90a-50fa-4cfd-b751-d630e41425fe | main | mh1.wrenn_and_six | yes | yes |
+| Wurmcoil Engine | d1a60f44-7696-49ee-91fb-cab5b3102962 | main | som.wurmcoil_engine | yes | yes |
+| Xander's Lounge | 8291543f-d086-48aa-b2b7-5481ca8c9198 | main | snc.xanders_lounge | yes | yes |
+| Yavimaya, Cradle of Growth | 8dd5f5af-d2d8-4356-8617-8381081b930c | cube-staples | — | — | — |
+| Yawgmoth's Will | 322f0459-f394-44f0-977b-55fd0cbe0712 | main | usg.yawgmoths_will | yes | yes |
+| Yawgmoth, Thran Physician | a1e232c0-dc38-47be-a5a0-f68bc1d86a29 | main | mh1.yawgmoth_thran_physician | yes | yes |
+| Yorion, Sky Nomad | e15504a7-2b67-4185-b916-172145f10b19 | main | iko.yorion_sky_nomad | yes | yes |
+| Young Pyromancer | 5fac139a-07d3-4e6c-98e3-d98b199f7a6f | cube-staples | — | — | — |
+| Yuffie, Materia Hunter | acdcbb49-9d71-4c36-8ccb-650fb11c3a58 | cube-staples | — | — | — |
+| Yuna's Decision | 77dd6ce0-91fc-4e71-99ff-47cdf3359067 | cube-staples | — | — | — |
+| Yuna, Hope of Spira | 3dee768a-612c-4960-bad2-2fe5b83a70c3 | main | fin.yuna_hope_of_spira | yes | yes |
+| Yuriko, the Tiger's Shadow | a7043fbd-1dfd-42cf-be4b-cc343d0949e5 | main | c18.yuriko_the_tigers_shadow | yes | yes |
+| Zack Fair | e84d146a-1c67-49df-b062-622794e45c42 | main | fin.zack_fair | yes | yes |
+| Zagoth Triome | fdd46004-eaba-4024-8687-39b23dc6a58c | main | iko.zagoth_triome | yes | yes |
+| Zealous Conscripts | 1dae6f39-2cbd-485c-b190-017a26401fd4 | main | avr.zealous_conscripts | yes | yes |
+| Zero, Incorporeal Sensate | 746e494e-fdc4-415e-8a82-d35e11ebeccb | main | trk.zero_incorporeal_sensate | yes | yes |
+| Zhao, the Moon Slayer | 94c64d41-d756-42b6-b0e7-0a351d64a68c | main | tla.zhao_the_moon_slayer | yes | yes |
+| Ziatora's Proving Ground | f7e7b78c-c769-4720-8585-1874773eb342 | main | snc.ziatoras_proving_ground | yes | yes |
+| Zirda, the Dawnwaker | 7b515c56-7b1e-42a8-82b0-1b30201fb162 | main | iko.zirda_the_dawnwaker | yes | yes |
+| Zur, Eternal Schemer | cfc5dc9c-6f26-460b-a624-3681b8584eb3 | cube-staples | — | — | — |
+| Zuran Orb | 08cb8a30-9cb4-4517-bee5-8848aa60d1a2 | main | ice.zuran_orb | yes | yes |
+| Éomer, King of Rohan | 4f8191e6-a6aa-4426-9014-eff4e0efee9e | cube-staples | — | — | — |

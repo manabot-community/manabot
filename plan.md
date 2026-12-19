@@ -40,23 +40,9 @@ Pass 1 — 2a0692e52. All five s_z baleful_mastery witnesses and a_c Force of Wi
 
 Pass 2 — 25ab62f12. Both graph layouts and viewers, historical JSON, cross-catalog digest, Academy badge and drift, frozen Emrakul replays and live Baleful cold replay passed. Scenario injection breaks replay journaling, so play from opening hands. Debug checkout extension installed. Defer printed-face conformance until fixture refresh, plus match_state_hash_tests and broader CI.
 
-### Pass 3 — Catalog hygiene, rulings, Judge Q&A census, docs, and CI closure
-- Canonicalize `stx.json` via `MANAGYM_CARDS_FORMAT=write cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog`.
-- Rebuild checkout extension under both locks, then refresh printings and Scryfall fixture from `"/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`:
-  - `uv run --no-sync python scripts/cards/refresh_printings.py "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
-  - `uv run --no-sync python scripts/refresh_card_fixture.py --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
-- Author all Baleful Mastery Oracle rulings in `managym/tests/fixtures/oracle_rulings/stx.jsonl` (`uv run --no-project python scripts/rulings_census.py` -> 0 missing, 0 stale).
-- Run `uv run --no-sync python scripts/judge_qa_census.py check` and link a directed test for `3528#q10` in `managym/tests/fixtures/judge_qa.jsonl`.
-- Verify the pre-written docs (`docs/engine.md`, `managym/README.md`, `docs/academy.md`) match the implemented behavior and resolve the `cast_with` schema-description wording question above.
-- Final verification gates (all native commands under both locks + `CARGO_BUILD_JOBS=1` + `perl -e 'alarm 290; exec @ARGV' --` for test runs):
-  - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
-  - `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features`
-  - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --lib printings::` and `--test catalog`
-  - `cargo test --manifest-path managym/Cargo.toml --test rules_tests -- oracle_rulings mechanic_rulings cr_citations`
-  - `uv run --no-sync python -m pytest tests/infra/test_check_scryfall.py tests/model/test_admission.py -q`
-  - `uv run --no-sync python scripts/cards/coverage.py report --set cube-staples` (confirm `Baleful Mastery` Ready) and `uv run --no-project python scripts/card_tests.py`.
-  - Bounded seeded QA covering both payment modes and bounded cost/allocation check on affected cast path.
+Pass 3 — cc49c904b and f7a5b8e32. Schema wording, canonical card, paper printing, face and five rulings complete. Ten focused Rust tests, printed-face pytest, fmt, Ruff, both censuses and cube-staples --members --bulk (tested and verified) passed. Use PYTHONPATH="$PWD" for refresh_card_fixture.py. Defer both-mode seeded QA, cost measurement, match_state_hash_tests, admission, printing suite and all-target clippy to QA/pre-push and CI.
 
 ## Pass 1 implementation findings
 - Adding cast_with beside an inline PaymentCost failed the 272-byte AlternativeCost assertion in flow/game.rs. Pay now shares its immutable cost by Arc and keeps the same JSON with cast_with omitted when unset.
 - If the shared build queue has an inverted lock holder, use lockf -t 45 on the inner lock. Keep both locks and one Cargo job.
+Plan correction — scripts/judge_qa_census.py in_scope restricts ordinary columns to fdn/tla/fra/hob. 3528 is neither a quiz nor Foundations. The proposed 3528#q10 ledger row was rejected as stale and removed. Its multiplayer choice cannot be exercised in two-player play.
