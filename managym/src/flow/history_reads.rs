@@ -362,9 +362,27 @@ impl HistoryReads {
         }
     }
 
-    pub(super) fn definition(id: CardDefId) -> Self {
+    pub(crate) fn definition(id: CardDefId) -> Self {
         static READS: LazyLock<Vec<HistoryReads>> = LazyLock::new(catalog_reads);
         READS.get(id.0 as usize).copied().unwrap_or(Self::ALL)
+    }
+
+    pub(crate) fn card_name_reads_graveyard_order(name: &str) -> bool {
+        default_content_pack()
+            .definition_id(name)
+            .is_some_and(|id| Self::definition(id).reads(Self::GRAVEYARD_ORDER))
+    }
+
+    /// Only public cube pools opt closed matches into graveyard ordering; literal packs stay private.
+    pub(crate) fn sealed_cube_reads_graveyard_order(
+        packs: &crate::state::player::SealedPacks,
+    ) -> bool {
+        match packs {
+            crate::state::player::SealedPacks::Cube { pool } => pool
+                .iter()
+                .any(|name| Self::card_name_reads_graveyard_order(name)),
+            crate::state::player::SealedPacks::Packs { .. } => false,
+        }
     }
 
     pub(super) fn graveyard_order_predicates() -> &'static [CardPredicate] {

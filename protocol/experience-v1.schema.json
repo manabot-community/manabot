@@ -798,6 +798,11 @@
           "description": "This card entered the graveyard from the battlefield this turn.",
           "type": "boolean"
         },
+        "graveyard_rank": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "id": {
           "type": "integer",
           "format": "uint32",
@@ -3998,6 +4003,9 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "buyback": {
+          "type": "boolean"
         },
         "cast_with": {
           "description": "The keyword whose alternative cost paid for the spell, such as `Harmonize`.",

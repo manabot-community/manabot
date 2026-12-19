@@ -11369,47 +11369,67 @@ fn phyrexian_revoker_publishes_the_nonland_choice_in_both_layouts() {
 
 #[test]
 fn graveyard_order_ranks_are_public_only_when_order_can_matter() {
-    for mode in [DecklistMode::Open, DecklistMode::Closed] {
-        for extra in ["Forest", "Shallow Grave"] {
-            let mut game =
-                priority_fixture_with_decklists(&["Gray Ogre", "Llanowar Elves", extra], mode);
-            let definitions = ["Gray Ogre", "Llanowar Elves"].map(|name| {
-                let id = hand_card(&mut game, PlayerId(1), name);
-                let card = game.move_object(id, ZoneType::Graveyard);
-                game.state[card].definition_id
-            });
-            game.publish_action_space(game.priority_action_space(PlayerId(0)));
-            let ranked = mode == DecklistMode::Closed || extra == "Shallow Grave";
-            let expected = if ranked { [2, 1] } else { [0, 0] };
-            let public = Observation::public(&game);
-            let depths = ["Gray Ogre", "Llanowar Elves"].map(|name| {
-                public
-                    .opponent_cards
+    for (mode, closed_rule, extra, ranked) in [
+        (DecklistMode::Open, false, "Forest", false),
+        (DecklistMode::Open, false, "Shallow Grave", true),
+        (DecklistMode::Closed, false, "Forest", false),
+        (DecklistMode::Closed, false, "Shallow Grave", false),
+        (DecklistMode::Closed, true, "Forest", true),
+        (DecklistMode::Closed, true, "Shallow Grave", true),
+    ] {
+        let mut deck = BTreeMap::from([("Island".to_owned(), 40)]);
+        for name in ["Gray Ogre", "Llanowar Elves", extra] {
+            *deck.entry(name.to_owned()).or_default() += 1;
+        }
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("active", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ]);
+        setup.decklists = mode;
+        setup.closed_graveyard_order = closed_rule;
+        setup.mana_payment = [ManaPayment::Auto; 2];
+        let mut game = Game::new(setup, 161, false);
+        game.keep_opening_hands();
+        while !game.can_cast_sorceries(PlayerId(0)) {
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+        game.scenario_clear_hand(PlayerId(0));
+        game.scenario_clear_hand(PlayerId(1));
+        let definitions = ["Gray Ogre", "Llanowar Elves"].map(|name| {
+            let id = hand_card(&mut game, PlayerId(1), name);
+            let card = game.move_object(id, ZoneType::Graveyard);
+            game.state[card].definition_id
+        });
+        game.publish_action_space(game.priority_action_space(PlayerId(0)));
+        let expected = if ranked { [2, 1] } else { [0, 0] };
+        let public = Observation::public(&game);
+        let depths = ["Gray Ogre", "Llanowar Elves"].map(|name| {
+            public
+                .opponent_cards
+                .iter()
+                .find(|card| card.name == name)
+                .unwrap()
+                .graveyard_rank
+        });
+        assert_eq!(depths, expected);
+        for frames in [false, true] {
+            let input = admitted_input(&game, frames);
+            let ranks = definitions.map(|definition| {
+                input
+                    .nodes
                     .iter()
-                    .find(|card| card.name == name)
+                    .find_map(|node| match &node.data {
+                        NodeData::Object(row)
+                            if node.definition == Some(definition.0)
+                                && row.zone == ZoneType::Graveyard as i32 + 1 =>
+                        {
+                            Some(row.rank)
+                        }
+                        _ => None,
+                    })
                     .unwrap()
-                    .graveyard_rank
             });
-            assert_eq!(depths, expected);
-            for frames in [false, true] {
-                let input = admitted_input(&game, frames);
-                let ranks = definitions.map(|definition| {
-                    input
-                        .nodes
-                        .iter()
-                        .find_map(|node| match &node.data {
-                            NodeData::Object(row)
-                                if node.definition == Some(definition.0)
-                                    && row.zone == ZoneType::Graveyard as i32 + 1 =>
-                            {
-                                Some(row.rank)
-                            }
-                            _ => None,
-                        })
-                        .unwrap()
-                });
-                assert_eq!(ranks, expected);
-            }
+            assert_eq!(ranks, expected);
         }
     }
 }

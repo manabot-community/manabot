@@ -2295,11 +2295,14 @@ the next end step. Without a match, neither spell creates a trigger. Leaving
 the battlefield breaks the trigger's reference even if the card returns
 (CR 400.7).
 
-`HistoryReads::GRAVEYARD_ORDER` depends on the admitted pool in open games
-and the public catalog in closed games to keep hidden rosters private.
-New closed recordings store `closed_graveyard_order: true` on both seats.
-Older closed recordings omit it and retain their original action indices,
-folding and unranked graveyards.
+`HistoryReads::GRAVEYARD_ORDER` scans both admitted rosters in open games.
+In closed games it never inspects private submitted cards; it enables only
+when a public rule (`GameSetup::closed_graveyard_order`) or publicly declared
+eligible cube/pool (such as a Pitfight `CardPool` or `SealedPacks::Cube`)
+contains a graveyard-order card. Enabled closed recordings store
+`closed_graveyard_order: true` on both seats; ordinary and legacy closed
+recordings omit it and retain their original action indices, folding, and
+unranked graveyards.
 
 When order matters, each owner orders simultaneous arrivals top first via
 `Decision::OrderGraveyard` in APNAP order (CR 404.3). Sequential

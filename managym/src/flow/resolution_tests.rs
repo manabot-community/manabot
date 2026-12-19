@@ -13151,13 +13151,16 @@ fn graveyard_order_is_chosen_top_first_by_each_owner_before_resolution_resumes()
     };
     use crate::state::{
         ability::PlayerSelector,
-        player::{DecklistMode, GameSetup},
+        player::{DecklistMode, GameSetup, SealedPacks},
     };
-    for (mode, extra, ordered) in [
-        (DecklistMode::Open, "Plains", false),
-        (DecklistMode::Open, "Corpse Dance", true),
-        (DecklistMode::Closed, "Plains", true),
-        (DecklistMode::Closed, "Shallow Grave", true),
+    for (mode, extra, closed_rule, cube_pool, ordered) in [
+        (DecklistMode::Open, "Plains", false, false, false),
+        (DecklistMode::Open, "Corpse Dance", false, false, true),
+        (DecklistMode::Closed, "Plains", false, false, false),
+        (DecklistMode::Closed, "Shallow Grave", false, false, false),
+        (DecklistMode::Closed, "Plains", true, false, true),
+        (DecklistMode::Closed, "Shallow Grave", true, false, true),
+        (DecklistMode::Closed, "Plains", false, true, true),
     ] {
         let deck = BTreeMap::from([
             ("Plains".into(), 24),
@@ -13171,6 +13174,12 @@ fn graveyard_order_is_chosen_top_first_by_each_owner_before_resolution_resumes()
             PlayerConfig::new("b", hidden),
         ]);
         setup.decklists = mode;
+        setup.closed_graveyard_order = closed_rule;
+        if cube_pool {
+            setup = setup.with_sealed_packs(SealedPacks::Cube {
+                pool: vec!["Corpse Dance".into()],
+            });
+        }
         let mut game = Game::new(setup, 419, false);
         game.keep_opening_hands();
         let seats = [game.active_player(), game.non_active_player()];

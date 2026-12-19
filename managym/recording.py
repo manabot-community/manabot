@@ -86,7 +86,7 @@ class PlayerSetup(BaseModel):
         mana_floats: managym.ManaFloats = "off",
         mana_payment: managym.ManaPayment = "manual",
         *,
-        closed_graveyard_order: bool = True,
+        closed_graveyard_order: bool = False,
     ) -> "PlayerSetup":
         return cls(
             name=player.name,
@@ -349,8 +349,8 @@ class GameInputs(BaseModel):
                 self.players[0].mana_floats,
                 self.players[1].mana_floats,
             ),
-            closed_graveyard_order=decklists == "open"
-            or self.players[0].closed_graveyard_order,
+            closed_graveyard_order=decklists == "closed"
+            and self.players[0].closed_graveyard_order,
         )
 
     def restart(self, seed: int) -> None:

@@ -76,7 +76,9 @@ class GameSetup(Sequence[_managym.PlayerConfig]):
         object.__setattr__(
             self,
             "_closed_graveyard_order",
-            players._closed_graveyard_order if isinstance(players, GameSetup) else True,
+            players._closed_graveyard_order
+            if isinstance(players, GameSetup)
+            else False,
         )
         if minimum_deck_size is None:
             minimum_deck_size = (

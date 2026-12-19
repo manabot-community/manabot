@@ -519,7 +519,7 @@ impl PyVectorEnv {
     fn current_player_configs(&self, py: Python<'_>) -> PyResult<Vec<PyObject>> {
         self.inner
             .current_setups()
-            .map(|setup| super::bindings::python_game_setup(py, setup))
+            .map(|setup| super::bindings::python_game_setup(py, &setup))
             .collect()
     }
 

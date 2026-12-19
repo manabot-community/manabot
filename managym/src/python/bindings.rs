@@ -5832,12 +5832,9 @@ fn seat_modes<T>(
 
 pub(crate) fn python_game_setup(
     py: Python<'_>,
-    setup: Option<&crate::state::player::GameSetup>,
+    setup: &crate::state::player::GameSetup,
 ) -> PyResult<PyObject> {
     let class = py.import_bound("managym")?.getattr("GameSetup")?;
-    let Some(setup) = setup else {
-        return Ok(class.call1((Vec::<PlayerConfig>::new(),))?.unbind());
-    };
     let kwargs = pyo3::types::PyDict::new_bound(py);
     kwargs.set_item("decklists", disclosure_name(setup.decklists.resolve(0)))?;
     kwargs.set_item("mana_floats", setup.mana_floats.map(ManaFloats::name))?;

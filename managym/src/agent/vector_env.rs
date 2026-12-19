@@ -598,10 +598,10 @@ impl VectorEnv {
         Ok(())
     }
 
-    /// Keep resolved seats and game rules together when recapturing a vector root.
+    /// Keep resolved seats and live game rules together when recapturing a vector root.
     #[cfg(feature = "python")]
-    pub fn current_setups(&self) -> impl Iterator<Item = Option<&GameSetup>> {
-        self.envs.iter().map(|env| env.reset_setup.as_deref())
+    pub fn current_setups(&self) -> impl Iterator<Item = GameSetup> + '_ {
+        self.envs.iter().map(Env::current_setup)
     }
 
     /// The setups each game was actually reset with, in seat order.

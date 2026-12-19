@@ -251,8 +251,8 @@ mod seats {
             return Err(D::Error::custom("inconsistent seat graveyard ordering"));
         }
         Ok(Arc::new(GameSetup {
-            closed_graveyard_order: seats[0].disclosure.is_open()
-                || seats[0].closed_graveyard_order,
+            closed_graveyard_order: !seats[0].disclosure.is_open()
+                && seats[0].closed_graveyard_order,
             sealed_packs: None,
             format: None,
             decklists: seats[0].disclosure.into(),
@@ -290,26 +290,26 @@ mod setup_tests {
         use crate::flow::history_reads::HistoryReads;
 
         let mut trace = provenance(40);
-        let mut legacy = serde_json::to_value(&trace).unwrap();
-        for seat in legacy["player_configs"].as_array_mut().unwrap() {
-            assert!(seat.get("closed_graveyard_order").is_none());
-            seat["disclosure"] = serde_json::json!("closed");
-        }
-        let old: GameProvenance = serde_json::from_value(legacy.clone()).unwrap();
-        assert!(!old.setup.closed_graveyard_order);
-        assert_eq!(serde_json::to_value(&old).unwrap(), legacy);
-
         Arc::make_mut(&mut trace.setup).decklists = DecklistDisclosure::Closed.into();
+        let default_closed = serde_json::to_value(&trace).unwrap();
+        for seat in default_closed["player_configs"].as_array().unwrap() {
+            assert!(seat.get("closed_graveyard_order").is_none());
+        }
+        let off: GameProvenance = serde_json::from_value(default_closed.clone()).unwrap();
+        assert!(!off.setup.closed_graveyard_order);
+        assert_eq!(serde_json::to_value(&off).unwrap(), default_closed);
+
+        Arc::make_mut(&mut trace.setup).closed_graveyard_order = true;
         let mut wire = serde_json::to_value(&trace).unwrap();
-        let current: GameProvenance = serde_json::from_value(wire.clone()).unwrap();
-        assert_eq!(current.setup, trace.setup);
+        let enabled: GameProvenance = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(enabled.setup, trace.setup);
         wire["player_configs"][0]
             .as_object_mut()
             .unwrap()
             .remove("closed_graveyard_order");
         assert!(serde_json::from_value::<GameProvenance>(wire).is_err());
 
-        for recording in [old, current] {
+        for recording in [off, enabled] {
             let env = recording.replay_prefix(419, 0, BTreeSet::new()).unwrap();
             let expected = HistoryReads::closed(recording.setup.closed_graveyard_order);
             assert_eq!(env.game.as_ref().unwrap().history_reads(), expected);
