@@ -2615,7 +2615,9 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Strixhaven Stadium",
             "Talisman of Conviction",
             "Talisman of Creativity",
+            "Talisman of Curiosity",
             "Talisman of Dominance",
+            "Talisman of Indulgence",
             "Talisman of Progress",
             "Tarnished Citadel",
             "The Great Henge"
