@@ -1321,9 +1321,9 @@ Printed mana value and colors follow the card.
 
 For each Phyrexian pip or symbol covered by K'rrik, the payer can choose
 “Pay 2 life” and keep funding the remaining cost. The engine records the
-life on `PaymentReceipt.life` when payment completes. Compleated spells also
-record how many printed Phyrexian symbols were paid with life to determine
-starting loyalty (CR 702.150a). A creature of the matching color can also
+life on `PaymentReceipt.life` when payment completes. Spells with Compleated or an
+entry copy choice also record how many printed Phyrexian symbols were paid with life
+to determine starting loyalty (CR 702.150a). A creature of the matching color can also
 convoke a printed Phyrexian pip.
 [Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution) ·
 [Compleated](../docs/engine.md#compleated)

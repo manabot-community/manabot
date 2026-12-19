@@ -175,8 +175,8 @@ struct Paid {
     contributions: Vec<Contribution>,
     #[serde(skip_serializing_if = "crate::is_zero")]
     life: u32,
-    /// Count symbols only on Compleated casts to preserve existing receipts
-    /// and replay digests for other Phyrexian spells (CR 702.150a).
+    /// Symbols paid with life on spells with Compleated or an entry
+    /// copy choice that can supply it (CR 702.150a).
     #[serde(skip_serializing_if = "crate::is_zero")]
     phyrexian_paid_with_life: u8,
     /// The play permission whose keyword cost paid for the cast (mayhem).

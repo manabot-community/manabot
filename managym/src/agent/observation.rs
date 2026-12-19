@@ -2945,10 +2945,7 @@ impl Observation {
                     .map(|player| game.state.players[player.0].id.0 as i32),
                 _ => None,
             },
-            phyrexian_paid_with_life: match stack_object {
-                StackObject::Spell(spell) => spell.spent.phyrexian_paid_with_life(),
-                _ => 0,
-            },
+            phyrexian_paid_with_life: game.stack_compleated_payment(stack_object),
             spliced_cards: match stack_object {
                 StackObject::Spell(spell) => spell
                     .announced_costs

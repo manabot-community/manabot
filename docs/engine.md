@@ -4044,7 +4044,8 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
 #### Compleated
 
 Add `"compleated"` to the planeswalker's `keywords` as in
-[Nissa, Ascended Animist](../managym/cards/data/one.json). On that cast face,
+[Nissa, Ascended Animist](../managym/cards/data/one.json). For spells with Compleated or an
+`EntersAsCopy` replacement,
 `PaymentReceipt.phyrexian_paid_with_life` counts printed Phyrexian symbols
 paid with life (CR 107.4f, 702.150a). Other life costs and substitutions
 through `PayLifeForMana` contribute nothing. Stack copies and planeswalkers
@@ -4063,9 +4064,17 @@ is no order prompt.
 | 1 | 5 | 10 | 12 |
 | 2 | 3 | 6 | 10 |
 
-Zero counts are omitted. Restricting tracking to Compleated casts preserves
-existing receipts and state digests, but misses life paid for a Phyrexian
-clone that enters as a copy of a Compleated permanent.
+Applied Geometry can make a Fractal creature copy of Nissa. Keep the token
+under the legend rule. Phyrexian Metamorph copying that token enters with
+5 loyalty if its `{U/P}` was paid with life or 7 if paid with blue mana.
+Check loyalty at the next legend choice. The six +1/+1 counters stay on
+the token, so the 0/0 Metamorph dies when state-based actions apply.
+
+The copy choice happens after casting. A life-paid Metamorph therefore
+changes the exact state digest wherever its receipt is retained, even if
+it eventually copies something else. Only spells with Compleated on the
+stack show the count publicly. Zero counts stay omitted, preserving the
+receipt and digest for mana-paid copies and unrelated spells like Dismember.
 
 ### Maximum hand size
 

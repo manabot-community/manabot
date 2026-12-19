@@ -5864,6 +5864,7 @@ fn compleated_stack_payment_is_public_in_both_layouts() {
         (NISSA, "3GGG", 1, 1),
         (NISSA, "3GG", 2, 2),
         ("Dismember", "1", 2, 0),
+        ("Phyrexian Metamorph", "3", 1, 0),
     ] {
         let mut game = priority_fixture(&[name, "Doubling Season", "Gray Ogre"]);
         let card = hand_card(&mut game, player, name);

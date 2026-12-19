@@ -2282,6 +2282,23 @@ impl Game {
             .flatten()
     }
 
+    /// Show the count only for a spell that already has Compleated.
+    /// An entry copy choice is still in the future.
+    pub(crate) fn stack_compleated_payment(&self, object: &StackObject) -> u8 {
+        let StackObject::Spell(spell) = object else {
+            return 0;
+        };
+        let paid = spell.spent.phyrexian_paid_with_life();
+        if paid > 0
+            && spell_face(&self.state[spell.object], spell.profile)
+                .is_some_and(|face| face.keywords.has(crate::state::card::Keyword::Compleated))
+        {
+            paid
+        } else {
+            0
+        }
+    }
+
     pub(crate) fn stack_paid_amount(&self, object: &StackObject) -> Option<(EffectValue, i32)> {
         let StackObject::ActivatedAbility(ability) = object else {
             return None;

@@ -74,7 +74,7 @@ pub(super) fn stack_object_programs(
             if let Some(keyword) = spent.cast_keyword() {
                 programs.push(fact(TextTerm::CastWith, program(&keyword)?));
             }
-            let paid = spent.phyrexian_paid_with_life();
+            let paid = game.stack_compleated_payment(item);
             if paid > 0 {
                 programs.push(fact(
                     TextTerm::PhyrexianPaidWithLife,

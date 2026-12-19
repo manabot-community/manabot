@@ -870,6 +870,61 @@ fn cast_nissa(s: &mut crate::support::game::Scenario, mana: &str) {
 }
 
 #[test]
+fn nissa_ascended_animist_compleated_when_metamorph_copies_applied_geometry_token() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, counters_of, permanent_of},
+        play::{cast, pay_rest, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, player::ManaPayment};
+
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        for (pool, life, loyalty) in [("3", 18, 5), ("3U", 20, 7)] {
+            let mut s = five_color_setup(&[NISSA, "Applied Geometry", "Phyrexian Metamorph"]);
+            cast_nissa(&mut s, "3GGGG");
+            settle(&mut s);
+            let original = s.battlefield_permanents_named(0, NISSA)[0];
+            s.set_player_mana_pool(0, "2UG");
+            cast(&mut s, "Applied Geometry");
+            assert!(s.choose_target(Target::Permanent(original)));
+            spend_colorless(&mut s);
+            pay_rest(&mut s);
+            resolve_top(&mut s);
+            let token = s
+                .battlefield_permanents_named(0, NISSA)
+                .into_iter()
+                .find(|&id| id != original)
+                .unwrap();
+            assert_eq!(counters_of(&s, token, CounterKind::PlusOnePlusOne), 6);
+            assert_eq!(counters_of(&s, token, CounterKind::Loyalty), 7);
+            let keep = card_of(&s, token);
+            select_card(&mut s, keep);
+            settle(&mut s);
+
+            s.game_mut().mana_payment = [mode; 2];
+            s.set_player_mana_pool(0, pool);
+            let spell = cast(&mut s, "Phyrexian Metamorph");
+            spend_colorless(&mut s);
+            pay_rest(&mut s);
+            assert_eq!(s.life(0), life);
+            let stack = s.snapshot();
+            s.restore(&stack);
+            assert_eq!(s.snapshot().state_digest(), stack.state_digest());
+            resolve_top(&mut s);
+            assert!(s.choose_target(Target::Permanent(token)));
+            // Inspect at the legend choice. The copy is 0/0 because the
+            // six +1/+1 counters aren't copiable (CR 707.2).
+            let copy = permanent_of(&s, spell).unwrap();
+            assert!(s.game().characteristics(copy).types.is_artifact());
+            assert_eq!(counters_of(&s, copy, CounterKind::Loyalty), loyalty);
+            select_card(&mut s, keep);
+            settle(&mut s);
+            assert!(permanent_of(&s, spell).is_none());
+        }
+    }
+}
+
+#[test]
 fn nissa_ascended_animist_compleated_orders_with_doubling_season() {
     use crate::support::{
         game::five_color_setup,
