@@ -4143,6 +4143,10 @@ pub enum ObjectSelector {
     /// use each object's last known information once it has left; the
     /// selection names only those still in their paying appearance.
     Paid(How),
+    /// The objects that paid toward `Toward` by any means ("each creature
+    /// that convoked this spell", CR 702.51a). Reads last known
+    /// information once an object has left (CR 608.2h).
+    PaidToward(Toward),
     /// The objects `of` names that match [predicate], without a choice
     /// ("put all instant and sorcery cards from among them into your hand").
     Matching {
@@ -4508,6 +4512,7 @@ impl ObjectSelector {
             | Self::DrawnThisTurn
             | Self::LibraryTop(_)
             | Self::Paid(_)
+            | Self::PaidToward(_)
             | Self::Zone(_)
             | Self::NextSpellOfType(_)
             | Self::CounteredAbilitySources
@@ -7169,6 +7174,7 @@ impl ObjectSelector {
             | Self::Unselected
             | Self::DrawnThisTurn
             | Self::Paid(_)
+            | Self::PaidToward(_)
             | Self::OutsideGame
             | Self::DamagedThisWay
             | Self::NextSpellOfType(_)
@@ -7192,7 +7198,7 @@ impl ObjectSelector {
             Self::This => read == ContextRead::SourceObject,
             Self::Remembered | Self::TriggeringDamageRecipient => read == ContextRead::Remembered,
             Self::Selected => read == ContextRead::Selected,
-            Self::Paid(_) => read == ContextRead::PaidCost,
+            Self::Paid(_) | Self::PaidToward(_) => read == ContextRead::PaidCost,
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads(read),
             Self::Union(members) => members.iter().any(|member| member.reads(read)),
             Self::CanEquip { equipment, hosts } => equipment.reads(read) || hosts.reads(read),

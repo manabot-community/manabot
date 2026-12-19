@@ -7749,6 +7749,13 @@ impl Game {
                 .referred_as(*how)
                 .filter_map(|object| self.paid_appearance(object, *how))
                 .collect(),
+            ObjectSelector::PaidToward(toward) => frame
+                .spent
+                .contributions()
+                .iter()
+                .filter(|paid| paid.toward == *toward)
+                .filter_map(|paid| self.paid_appearance(paid.object, paid.how))
+                .collect(),
             ObjectSelector::Remembered | ObjectSelector::TriggeringDamageRecipient => frame
                 .remembered
                 .iter()

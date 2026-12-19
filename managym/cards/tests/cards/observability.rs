@@ -501,6 +501,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::DrawnThisTurn => "ObjectSelector::DrawnThisTurn",
         ObjectSelector::Unselected => "ObjectSelector::Unselected",
         ObjectSelector::Paid(_) => "ObjectSelector::Paid",
+        ObjectSelector::PaidToward(_) => "ObjectSelector::PaidToward",
         ObjectSelector::Matching { .. } => "ObjectSelector::Matching",
         ObjectSelector::Zone(_) => "ObjectSelector::Zone",
         ObjectSelector::OutsideGame => "ObjectSelector::OutsideGame",
@@ -554,6 +555,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::Unselected,
         ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
         ObjectSelector::Paid(How::Sacrificed),
+        ObjectSelector::PaidToward(managym::state::payment::Toward::Convoke),
         ObjectSelector::Matching {
             of: Box::new(ObjectSelector::CardsThisWay),
             predicate: Box::new(CardPredicate::creature()),

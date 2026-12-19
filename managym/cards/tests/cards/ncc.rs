@@ -178,3 +178,68 @@ mod currency_converter {
         assert!(s.battlefield_permanents_named(0, "Rogue Token").is_empty());
     }
 }
+
+/// Lethal Scheme: every creature that convoked it connives when it resolves
+/// (CR 702.51a, 701.50a), including one the spell itself destroyed, which
+/// still draws and discards but gets no counter (CR 608.2h).
+#[test]
+fn lethal_scheme_connives_each_convoker_even_one_it_destroyed() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+        inspect::{counters_of, permanent_of},
+        play::{cast_card, choose, pass_until, pay_rest, resolve_everything},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    // (target is a convoker, expected counters on the surviving convoker)
+    for target_convoker in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Lethal Scheme",
+            "Gray Ogre",
+            "Hill Giant",
+            "Swamp",
+            "Swamp",
+            "Island",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Swamp");
+        s.force_permanent_on_battlefield(0, "Swamp");
+        clear_hand(&mut s, 0);
+        let scheme = force_new_card_in_hand(&mut s, 0, "Lethal Scheme");
+        pin_top(&mut s, &["Hill Giant", "Island"]);
+        let (ogre_card, giant_card) = (
+            crate::support::inspect::card_of(&s, ogre),
+            crate::support::inspect::card_of(&s, giant),
+        );
+        cast_card(&mut s, scheme);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let target = if target_convoker { giant } else { victim };
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(target)));
+        for creature in [ogre, giant] {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
+            );
+        }
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let giant_gone = permanent_of(&s, giant_card).is_none();
+        assert_eq!(giant_gone, target_convoker);
+        // Two connives each drew a card and discarded one: the hand stays empty.
+        assert!(crate::support::inspect::hand(&s, 0).is_empty());
+        // The spell, both discards, and the destroyed convoker if any.
+        s.assert_zone_size(0, ZoneType::Graveyard, 3 + usize::from(target_convoker));
+        let counters = |card| {
+            permanent_of(&s, card).map_or(0, |id| counters_of(&s, id, CounterKind::PlusOnePlusOne))
+        };
+        // Only the nonland discard earns a counter, and only a creature still
+        // on the battlefield can take it.
+        if target_convoker {
+            assert!(counters(ogre_card) <= 1);
+        } else {
+            assert_eq!(counters(ogre_card) + counters(giant_card), 1);
+        }
+    }
+}
