@@ -362,3 +362,4 @@ Review Pass 1 audited commit `bc863a745` (`.lf/scratch/concept-review.html`). No
 
 - Pass 13: item (c) done (c19 efff9c0400af, ncc 4ca02b8655d5 + c0473c72dc84 tested). Left: item (d) item-6 witnesses in ncc/otj/clb/woe/usg/ons, item (e) handoff checks + record tested hash. Deferred: conformance_tests, test_pinned_pilot.py, rulings census, oracle_rulings check.
 - Pass 14: item (d) partial: ncc lethal_scheme 0-convoker witness done. Left in (d): ncc steal/flicker/tighten counters; otj getaway_glamer; clb delayed_blast_fireball; woe beseech; usg exhume APNAP; ons chain_of_smog. Then (e).
+- Pass 15: otj getaway_glamer end-step return + token-skip witness done. Left in (d): ncc steal/flicker/tighten; clb non-foretell exile cast; woe beseech; usg exhume APNAP; ons chain_of_smog. Then (e).
