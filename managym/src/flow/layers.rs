@@ -1017,8 +1017,10 @@ impl ReadSet {
             )
         );
         if changes_on_delve {
-            self.state.graveyard.any |=
-                p.has_mana_symbol.is_some() || p.has_x_in_mana_cost || p.has_adventure;
+            self.state.graveyard.any |= p.mana_cost.is_some()
+                || p.has_mana_symbol.is_some()
+                || p.has_x_in_mana_cost
+                || p.has_adventure;
             self.state.graveyard.fields |= fields;
             if p.token {
                 self.state.graveyard.fields |= OBJECT_KIND;
@@ -5649,7 +5651,7 @@ impl CharacteristicView<'_> {
                 && p.min_colors
                     .is_none_or(|min| self.colors.len() >= usize::from(min))
                 && (!p.has_adventure || self.derived.has_adventure())
-                && p.matches_mana_symbols(|| self.derived.mana_cost())
+                && p.matches_mana_cost(|| self.derived.mana_cost())
                 && p.min_power.is_none_or(|min| self.power >= min)
                 && p.min_toughness
                     .is_none_or(|min| self.toughness >= i32::from(min))
@@ -5875,7 +5877,7 @@ fn prepared_subtype_scope_matches_exact_names_and_keeps_other_restrictions() {
         .map(str::to_owned)
         .collect();
     let predicate = CardPredicate {
-        subtypes_any: names.clone(),
+        subtypes_any: names.clone().into(),
         ..CardPredicate::creature()
     };
     let mut scope = StaticScope::all(predicate.clone());

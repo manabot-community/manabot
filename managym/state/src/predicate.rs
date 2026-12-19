@@ -11,6 +11,104 @@ use super::permanent::{CounterKind, Parity, ValueChoice};
 use super::permission::PlayKeyword;
 use super::zone::ZoneType;
 
+/// CR 202.1. Only printed symbols participate in predicate identity, even
+/// when comparing against a cost with a spending context or adjusted value.
+#[derive(
+    Clone,
+    Debug,
+    serde::Serialize,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    crate::walk::Walk,
+)]
+#[serde(transparent)]
+pub struct PrintedManaCost(Box<ManaCost>);
+
+impl PrintedManaCost {
+    pub fn as_cost(&self) -> &ManaCost {
+        &self.0
+    }
+
+    fn symbols(cost: &ManaCost) -> impl Ord + std::hash::Hash + '_ {
+        let ManaCost {
+            cost: pips,
+            x,
+            phyrexian,
+            hybrid,
+            monocolored_hybrid: _,
+            purpose: _,
+            mana_value: _,
+            any_mana: _,
+            phyrexian_any: _,
+        } = cost;
+        (pips, x, phyrexian, hybrid, cost.monocolored_hybrid())
+    }
+
+    fn matches(&self, cost: &ManaCost) -> bool {
+        Self::symbols(&self.0) == Self::symbols(cost)
+    }
+}
+
+impl PartialEq for PrintedManaCost {
+    fn eq(&self, other: &Self) -> bool {
+        self.matches(&other.0)
+    }
+}
+impl Eq for PrintedManaCost {}
+impl PartialOrd for PrintedManaCost {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for PrintedManaCost {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        Self::symbols(&self.0).cmp(&Self::symbols(&other.0))
+    }
+}
+impl std::hash::Hash for PrintedManaCost {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        Self::symbols(&self.0).hash(state);
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for PrintedManaCost {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(serde::Deserialize, Default)]
+        #[serde(default, deny_unknown_fields)]
+        struct Symbols {
+            cost: [u8; 7],
+            mana_value: u8,
+            x: u8,
+            phyrexian: [u8; 5],
+            hybrid: Vec<[Color; 2]>,
+            monocolored_hybrid: Option<std::sync::Arc<Vec<Color>>>,
+        }
+        let Symbols {
+            cost,
+            mana_value,
+            x,
+            phyrexian,
+            hybrid,
+            monocolored_hybrid,
+        } = Symbols::deserialize(d)?;
+        let mut printed = ManaCost {
+            cost,
+            x,
+            phyrexian,
+            hybrid,
+            monocolored_hybrid,
+            ..Default::default()
+        };
+        printed.update_mana_value();
+        if printed.mana_value != mana_value {
+            return Err(serde::de::Error::custom(
+                "mana value disagrees with printed symbols",
+            ));
+        }
+        Ok(Self(Box::new(printed)))
+    }
+}
+
 /// How the candidate relates to the source of the asking ability.
 #[derive(
     managym_state_derive::Authoring,
@@ -348,8 +446,8 @@ pub struct CardPredicate {
     /// warp's delayed trigger exiled. The game answers from its play grant.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub warped: bool,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub subtypes_any: Vec<String>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub subtypes_any: Box<[String]>,
     /// Has at least one of these colors ("white or blue"), as its
     /// characteristics are now (layer 5).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -358,6 +456,9 @@ pub struct CardPredicate {
     /// characteristics are now (layer 5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_colors: Option<u8>,
+    /// Exact printed symbols. A card with no mana cost cannot match even {0}.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mana_cost: Option<PrintedManaCost>,
     /// Has a mana-cost symbol of this color, including hybrid and Phyrexian.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_mana_symbol: Option<Color>,
@@ -525,6 +626,7 @@ impl CardPredicate {
                 subtypes_any: _,
                 colors_any: _,
                 min_colors: None,
+                mana_cost: None,
                 has_mana_symbol: None,
                 has_x_in_mana_cost: false,
                 has_adventure: false,
@@ -565,15 +667,16 @@ impl CardPredicate {
 
     /// Read the mana cost only when this atom is present.
     #[inline]
-    pub fn matches_mana_symbols<'a>(
-        &self,
-        mana_cost: impl FnOnce() -> Option<&'a ManaCost>,
-    ) -> bool {
-        if !self.has_x_in_mana_cost && self.has_mana_symbol.is_none() {
+    pub fn matches_mana_cost<'a>(&self, mana_cost: impl FnOnce() -> Option<&'a ManaCost>) -> bool {
+        if self.mana_cost.is_none() && !self.has_x_in_mana_cost && self.has_mana_symbol.is_none() {
             return true;
         }
         mana_cost().is_some_and(|cost| {
             (!self.has_x_in_mana_cost || cost.x > 0)
+                && self
+                    .mana_cost
+                    .as_ref()
+                    .is_none_or(|expected| expected.matches(cost))
                 && self
                     .has_mana_symbol
                     .is_none_or(|color| cost.symbols_of(&[color].into()) > 0)
@@ -984,7 +1087,7 @@ impl CardPredicate {
                 && (p.colors_any.is_empty() || p.colors_any.iter().copied().any(has_color))
                 && p.min_colors
                     .is_none_or(|min| color_bits().count_ones() >= u32::from(min))
-                && p.matches_mana_symbols(|| object.mana_cost.as_ref())
+                && p.matches_mana_cost(|| object.mana_cost.as_ref())
                 && p.supertype
                     .as_ref()
                     .is_none_or(|s| object.supertypes.iter().any(|t| t.eq_ignore_ascii_case(s)))
@@ -1055,6 +1158,93 @@ mod tests {
         assert!(matches(Color::Red.bit()));
         assert!(!matches(Color::Blue.bit()));
         assert!(!matches(Color::Green.bit()));
+    }
+
+    fn exact(text: &str) -> CardPredicate {
+        CardPredicate {
+            mana_cost: Some(PrintedManaCost(Box::new(ManaCost::parse(text)))),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn exact_cost_matches_printed_symbols_only() {
+        let costs = [
+            "{0}", "{1}", "{X}", "{U}", "{C}", "{W/P}", "{U/B}", "{2/W}", "{W}", "{2}",
+        ];
+        for text in costs {
+            let predicate = exact(text);
+            let json = serde_json::to_string(&predicate).unwrap();
+            let decoded: CardPredicate = serde_json::from_str(&json).unwrap();
+            assert_eq!(decoded, predicate);
+            assert!(!decoded.only_types_subtypes_and_colors());
+            for candidate in costs.into_iter().map(Some).chain([None]) {
+                let card = PrintedCharacteristics {
+                    mana_cost: candidate.map(ManaCost::parse),
+                    ..Default::default()
+                };
+                assert_eq!(
+                    decoded.matches_printed_spell(&card, ObjectKind::Card, None, 0),
+                    candidate == Some(text),
+                    "{text} vs {candidate:?}"
+                );
+            }
+        }
+        assert!(CardPredicate::default().matches_mana_cost(|| panic!("unexpected cost read")));
+    }
+
+    #[test]
+    fn exact_cost_identity_and_legacy_predicates() {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let hash = |p: &CardPredicate| {
+            let mut h = DefaultHasher::new();
+            p.hash(&mut h);
+            h.finish()
+        };
+        let a = exact("{1}");
+        let b = exact("{1}");
+        assert_eq!(a.cmp(&b), std::cmp::Ordering::Equal);
+        assert_eq!(hash(&a), hash(&b));
+        assert!(exact("{0}") < a);
+        let mut map = std::collections::BTreeMap::new();
+        map.insert(a, 1);
+        assert_eq!(map.insert(b, 2), Some(1));
+        assert_eq!(map.len(), 1);
+
+        let empty = CardPredicate::default();
+        assert_eq!(
+            serde_json::to_string(&empty).unwrap(),
+            r#"{"card_type":null,"card_types_any":[],"subtype":null,"max_power":null,"min_mana_value":null}"#
+        );
+        let legacy: CardPredicate = serde_json::from_str(r#"{"subtype":"Army"}"#).unwrap();
+        let mut predicates = [legacy, empty.clone(), CardPredicate::subtype("Angel")];
+        predicates.sort();
+        assert_eq!(
+            predicates,
+            [
+                empty,
+                CardPredicate::subtype("Angel"),
+                CardPredicate::subtype("Army")
+            ]
+        );
+    }
+
+    #[cfg(feature = "authoring")]
+    #[test]
+    fn exact_cost_search_round_trips() {
+        use crate::authoring::{Authoring, Json};
+        let authored = Json::parse(
+            r#"{"any_of":[{"mana_cost":"{0}"},{"mana_cost":"{1}"}],"card_type":"Artifact"}"#,
+        )
+        .unwrap();
+        let predicate =
+            CardPredicate::from_json(authored.clone(), &mut Default::default()).unwrap();
+        assert_eq!(predicate.to_json(), authored);
+        let json = serde_json::to_string(&predicate).unwrap();
+        assert_eq!(
+            serde_json::from_str::<CardPredicate>(&json).unwrap(),
+            predicate
+        );
     }
 
     #[test]
