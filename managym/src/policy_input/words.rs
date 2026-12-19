@@ -218,4 +218,5 @@ input_words!(TextTerm {
     Exert => variant("Action::Exert"),
     CitysBlessing => field("citys_blessing"),
     Monarch => field("monarch"),
+    PhyrexianPaidWithLife => field("phyrexian_paid_with_life"),
 });

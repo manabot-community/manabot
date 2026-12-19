@@ -4053,6 +4053,41 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
   Two-color hybrid Phyrexian symbols (`{G/W/P}`, etc.) and colored cost
   reductions over Phyrexian pips are not modeled.
 
+#### Compleated
+
+Add `"compleated"` to the planeswalker's `keywords` as in
+[Nissa, Ascended Animist](../managym/cards/data/one.json). For spells with Compleated or an
+`EntersAsCopy` replacement,
+`PaymentReceipt.phyrexian_paid_with_life` counts printed Phyrexian symbols
+paid with life (CR 107.4f, 702.150a). Other life costs and substitutions
+through `PayLifeForMana` contribute nothing. Stack copies and planeswalkers
+that enter without being cast start with full loyalty (CR 707.10).
+
+After base loyalty applies, Compleated makes the planeswalker enter with
+two fewer counters per symbol. The controller orders this `ModifyCounters` replacement
+with Doubling Season through `Decision::OrderReplacement` (CR 306.5b, 614.15,
+616.1e–g). Nissa's mana value stays 7 in every zone. Both payment modes give
+the same starting loyalty. At zero, only Doubling Season applies and there
+is no order prompt.
+
+| `{G/P}` paid with life | No Doubling Season | Compleated first | Doubling Season first |
+| ---: | ---: | ---: | ---: |
+| 0 | 7 | 14 | 14 |
+| 1 | 5 | 10 | 12 |
+| 2 | 3 | 6 | 10 |
+
+Applied Geometry can make a Fractal creature copy of Nissa. Keep the token
+under the legend rule. Phyrexian Metamorph copying that token enters with
+5 loyalty if its `{U/P}` was paid with life or 7 if paid with blue mana.
+Check loyalty at the next legend choice. The six +1/+1 counters stay on
+the token, so the 0/0 Metamorph dies when state-based actions apply.
+
+The copy choice happens after casting. A life-paid Metamorph therefore
+changes the exact state digest wherever its receipt is retained, even if
+it eventually copies something else. Only spells with Compleated on the
+stack show the count publicly. Zero counts stay omitted, preserving the
+receipt and digest for mana-paid copies and unrelated spells like Dismember.
+
 ### Maximum hand size
 
 Use `Modification::MaxHandSize` in `StaticAbility::PlayerHas` (omitting `"who"`
@@ -5424,7 +5459,9 @@ program (main effects followed by each spliced card's effects with independent
 target clauses) in both `card_frames` layouts, hides uncommitted splice picks
 from the opponent until simultaneous reveal, and exposes spliced card names in
 resolution order on `StackObject.spliced_cards` (omitted when empty;
-`description` stays absent on spells). Stack objects carry source power when their instructions
+`description` stays absent on spells). For [Compleated](#compleated) spells, both seats
+see nonzero `phyrexian_paid_with_life` counts in policy facts, text observations
+and Academy. Stack objects carry source power when their instructions
 read it, including last known power after a sacrifice. Activated abilities
 carry the paid amount when their effects read it.
 When the source has left the battlefield, its stacked activation carries any

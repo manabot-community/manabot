@@ -3723,6 +3723,9 @@
           "paid_amount": {
             "kind": "attribute"
           },
+          "phyrexian_paid_with_life": {
+            "kind": "property"
+          },
           "prototype_mana_cost": {
             "kind": "property"
           },

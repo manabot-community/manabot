@@ -1386,6 +1386,26 @@ def _stack_and_continuation(env: managym.Env) -> tuple[str, list[str]]:
     return stack.split("\n", 1)[0], continuation.splitlines()
 
 
+@pytest.mark.parametrize("paid", [0, 1, 2])
+def test_compleated_stack_text_counts_symbols_paid_with_life(paid: int) -> None:
+    env = priority_root(("Nissa, Ascended Animist",), ("Forest",) * 7)
+    _choose(env, "Cast ")
+    for _ in range(paid):
+        _choose(env, "Pay 2 life for {G/P}")
+    if any(
+        "Pay the offered cost" in a.description
+        for a in capture_text_decision(env).actions
+    ):
+        _choose(env, "Pay the offered cost")
+    _choose(env, "Pass priority")
+    stack, _ = _stack_and_continuation(env)
+    assert "Nissa, Ascended Animist" in stack
+    if paid:
+        assert f"; {paid} Phyrexian paid with life" in stack
+    else:
+        assert "Phyrexian paid with life" not in stack
+
+
 def test_esper_origins_text_follows_the_spell_onto_its_saga_face() -> None:
     env = priority_root(("Esper Origins",), ("Forest",) * 6)
     for from_graveyard in (False, True):
@@ -2332,6 +2352,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "granted_keywords": "granted keywords",
         "kicked": "kicked",
         "prototype_mana_cost": "prototyped for <mana>",
+        "phyrexian_paid_with_life": "<count> Phyrexian paid with life",
         "spliced_cards": "spliced <card> then <card>",
         "sneak_defender": "enters attacking",
         "gift_recipient": "gift promised to",
