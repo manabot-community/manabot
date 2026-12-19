@@ -3286,6 +3286,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "The Inner Light",
             "The Last Ronin",
             "The Naked Time",
+            "The Ring",
             "The Wrath of Khan",
             "Thunder of Unity",
             "Thunder of Unity",
@@ -3298,7 +3299,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
 
 /// Frozen v11 policy inputs number a waiting delayed trigger's event. Every
 /// card whose watcher was a dedicated event before they all became trigger
-/// conditions keeps its number; code 8 stays what it was.
+/// conditions keeps its number. New generic watchers, including The Ring, use code 8.
 #[test]
 fn migrated_delayed_triggers_keep_their_v11_codes() {
     struct Watchers(Vec<u8>);
