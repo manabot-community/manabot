@@ -258,19 +258,19 @@ assert ogre.chosen_modes == []
 | Field on `Permanent` | Meaning | Default (omitted in JSON) | Clears when |
 | --- | --- | --- | --- |
 | `phased_out` | Phased-out status (CR 110.5, 702.26); card definitions phase permanents out with `Effect::PhaseOut { what }` | `false` | Phases in or leaves the battlefield |
-| `designations` | Open list of permanent designations: `"harnessed"` (CR 701.64a), `"suspected"` (CR 701.60a), `"prepared"` (CR 723.3); duration-bounded `"saddled"` stays a continuous effect until end of turn (CR 702.171b) | `[]` | Leaves the battlefield (or unprepared on cast/effect) |
+| `designations` | Open list of permanent designations: `"harnessed"` (CR 701.64a), `"suspected"` (CR 701.60a), `"prepared"` (CR 723.3), `"monstrous"` (CR 701.37b); duration-bounded `"saddled"` stays a continuous effect until end of turn (CR 702.171b) | `[]` | Leaves the battlefield (or unprepared on cast/effect) |
 | `class_level` | Class enchantment level (`>= 2`; `0` means level 1 or not a Class, CR 717.2b, 717.2d) | `0` | Leaves the battlefield |
 | `chosen_modes` | Sorted distinct zero-based mode indices already chosen on this permanent for `unchosen` / `unchosen_this_turn` triggered or activated abilities (CR 700.2; tracked per ability internally with no 8-mode cap) | `[]` | Leaves the battlefield (next turn for `unchosen_this_turn`, CR 514.3a) |
 
-None of these values are copiable (a Clone copying a suspected or prepared
-permanent starts at defaults), and all reset on zone change (CR 400.7).
+None of these values are copiable (a Clone copying a suspected, prepared, or
+monstrous permanent starts at defaults), and all reset on zone change (CR 400.7).
 Observation JSON (`Observation.toJSON()`) and Experience/Academy omit each key
 at its default so unaffected states keep byte-identical JSON and hashes; absent
 keys in older captures read as defaults while historical continuous-effect
 records remain readable in text and Academy fallbacks. Semantic text renders
 these fields from the permanent. The graph encodes them as sparse programs on the
 permanent node (`phased_out`, `harnessed`, `suspected`, `prepared`,
-`class_level`, `chosen_mode`).
+`monstrous`, `class_level`, `chosen_mode`).
 
 `Permanent.colors` reports a permanent's effective colors in WUBRG order
 whenever a Layer 5 effect changes them from its visible copiable colors (or
@@ -1787,7 +1787,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     context answers only the reads meaningful there: resolution-only reads
     (`X`, `Target`, `Paid`, etc.) exist during resolution, and
     `ObjectSelector::Affected` reads the modified object inside continuous
-    effects only. An off-battlefield characteristic-defining ability can
+    effects or each damage source in `Effect::DealDamage` when `by` is set. An
+    off-battlefield characteristic-defining ability can
     read the affected printing while counting objects in the game.
     Spell discounts, damage replacement amounts, replacement `ActiveIf`
     conditions, and `TriggerCondition::While` conditions can read their source.
@@ -2110,7 +2111,10 @@ A union includes each recipient once. `Condition::CountersPut` records whether
 Omitting `"by"` on `Effect::DealDamage` lets the resolving source deal the
 damage even if it has left the battlefield (CR 608.2h, 113.7a). Set `"by"` when
 another object deals the damage, such as the creature that triggered an
-Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.rs)
+Equipment's ability. When `"by"` selects multiple objects (such as `"Targets"`),
+each remaining legal source deals damage separately with
+`ObjectSelector::Affected` bound to that source so expressions like each
+creature's own power evaluate per source. [Catalog checks](../managym/cards/tests/cards/definitions.rs)
 
 Player-only verbs select their player(s) directly through a `PlayerSelector`
 rather than `ObjectSelector` or a bare `TargetSpec` — including `ControlPlayer`,
@@ -3379,6 +3383,86 @@ upkeep, the generated trigger removes one fade counter. Removing the last
 counter leaves the permanent in play. Only a failed removal by this trigger
 causes a sacrifice. See [Parallax Wave and Tangle Wire](../managym/cards/data/nem.json)
 for a cost that spends fade counters and a trigger that counts them on resolution.
+
+### Monstrosity
+
+Use `Effect::Monstrosity { what, amount }` for the keyword action and
+`TriggerCondition::BecomesMonstrous { subject }` for abilities that trigger
+when a permanent becomes monstrous ([CR 701.37](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
+For example, Polukranos, World Eater pairs `{X}{X}{G}: Monstrosity X` with a
+`BecomesMonstrous` trigger that divides `X` damage among any number of opposing
+creatures before each remaining target deals damage equal to its power back:
+
+```json
+{
+  "activated_abilities": [
+    {
+      "mana_cost": "{X}{X}{G}",
+      "effects": [{"effect": "Monstrosity", "what": "This", "amount": "X"}]
+    }
+  ],
+  "abilities": [
+    {
+      "Triggered": {
+        "condition": {"when": "BecomesMonstrous", "subject": "This"},
+        "program": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "card_type": "Creature",
+                "whose": {"controlled_by": "Opponent"}
+              },
+              "max": 2147483647,
+              "division": "X"
+            },
+            "effects": [
+              {"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"},
+              {
+                "effect": "DealDamage",
+                "by": "Targets",
+                "what": "This",
+                "amount": {"value": "Property", "of": "Affected", "property": "Power"}
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+When Polukranos resolves with `X = 2`, it puts two `+1/+1` counters on itself,
+gains `"monstrous"` in `Permanent.designations`, and puts its trigger on the
+stack with `X = 2` to divide across up to two target opposing creatures.
+Alpha Deathclaw uses a fixed `"amount": 4` and combines `EntersTheBattlefield`
+with `BecomesMonstrous` in `TriggerCondition::AnyOf`.
+
+- **Once per battlefield appearance (CR 701.37a–b, 400.7).** Resolution filters
+  `what` to battlefield permanents without `"monstrous"`. If a permanent is
+  already monstrous or left the battlefield before resolution, the instruction
+  does nothing: no counter event runs and no `BecomesMonstrous` trigger fires.
+  `"monstrous"` is non-copiable, survives ability loss, and clears when the
+  permanent leaves the battlefield.
+- **Announced value vs. counters placed (CR 701.37c, 122.6).** `amount` is
+  evaluated once at resolution (floored at `0`). Positive counts put `+1/+1`
+  counters through the standard replacement and prevention pipeline; `0` puts
+  no counters without proposing a counter event. Either way, each qualifying
+  permanent still on the battlefield becomes monstrous and `BecomesMonstrous`
+  binds `X` to the announced `amount`, even when replacement effects double,
+  reduce, or prevent the counters to zero.
+- **Divided damage and return damage.** With `division: "X"`, `X = 0` caps
+  targets to zero and resolves without prompting. For `X > 0`, shares are fixed
+  when the trigger is put on the stack; if a target becomes illegal before
+  resolution, remaining targets take only their announced shares and only those
+  remaining legal targets deal return damage to Polukranos.
+- **Visibility and compatibility.** Both viewers see `"monstrous"` in
+  `Permanent.designations`, semantic text (`monstrous`), Academy (`Monstrous`),
+  and the policy graph (`monstrous` sparse program on the permanent node in both
+  `card_frames` layouts). Observation JSON omits `"monstrous"` when unset so
+  unaffected games keep existing snapshots and state digests.
 
 ### Play permissions
 
@@ -5555,7 +5639,8 @@ single attention token):
   packs only these 20 columns; battlefield permanents still carry runtime
   programs for counters, counters put this turn, `entered_this_turn` (when true),
   `power_up_activations` with the activation count (when non-zero), permanent
-  status and designations (`phased_out`, `harnessed`, `suspected`, `prepared`),
+  status and designations (`phased_out`, `harnessed`, `suspected`, `prepared`,
+  `monstrous`),
   `class_level` (when non-zero), `chosen_mode` indices, and effective
   characteristics (so an animated or earthbent land reads as a creature with its
   granted keywords, counters such as `+1/+1` or loyalty are preserved, and
@@ -5708,7 +5793,8 @@ steps. Scheduled
 turns and combats appear in play order per player, with consecutive identical
 entries counted together. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
-phased-out status, designations (`harnessed`, `suspected`, `prepared`), Class
+phased-out status, designations (`harnessed`, `suspected`, `prepared`,
+`monstrous`), Class
 level, chosen ability modes, and `[CastWith, <keyword>]` on non-face-down
 permanents cast via a keyword alternative, a marked printed alternative
 (`AlternativeCost`), or a play permission such as `Flashback`. `EntryController` identifies the original controller after
