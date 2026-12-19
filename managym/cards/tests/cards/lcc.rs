@@ -67,7 +67,7 @@ fn broadside_bombardiers_boast_deals_damage_from_the_sacrificed_value() {
 
 /// Boast sacrifices an artifact too, never Bombardiers itself, and a
 /// transformed double-faced permanent is worth its front face's mana value
-/// (CR 712.8e).
+/// (CR 712.8d).
 #[test]
 fn broadside_bombardiers_sacrifices_artifacts_and_transformed_permanents_but_not_itself() {
     use crate::support::{
