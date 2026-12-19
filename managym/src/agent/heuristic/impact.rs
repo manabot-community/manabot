@@ -1163,6 +1163,7 @@ fn observed_predicate_atoms(
         subtypes_any,
         colors_any,
         min_colors,
+        mana_cost,
         has_mana_symbol,
         has_x_in_mana_cost,
         has_adventure,
@@ -1205,6 +1206,7 @@ fn observed_predicate_atoms(
         || !subtypes_any.is_empty()
         || !colors_any.is_empty()
         || min_colors.is_some()
+        || mana_cost.is_some()
         || has_mana_symbol.is_some()
         || *has_x_in_mana_cost
         || *has_adventure
