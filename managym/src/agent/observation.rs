@@ -1450,6 +1450,7 @@ impl crate::flow::game::PendingChoice {
             | Self::EmergeSacrifice { object, .. }
             | Self::FreeCastChoice { object, .. }
             | Self::CastCostChoice { object, .. }
+            | Self::AnnounceAdditionalCount { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),
             Self::ChooseTargets { targeting, .. } => Some(targeting.object),
             Self::DivideAmount {
