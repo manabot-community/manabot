@@ -586,6 +586,18 @@
     "text_box": "As long as Grist isn't on the battlefield, it's a 1/1 Insect creature in addition to its other types.\n+1: Create a 1/1 black and green Insect creature token, then mill a card. If an Insect card was milled this way, put a loyalty counter on Grist and repeat this process.\n−2: You may sacrifice a creature. When you do, destroy target creature or planeswalker.\n−5: Each opponent loses life equal to the number of creature cards in your graveyard."
   },
   {
+    "key": "mh2.hard_evidence",
+    "scryfall_id": "501599d6-1072-4124-b05d-01f96de153f3",
+    "name": "Hard Evidence",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.crab_0_3_u", "count": 1},
+      {"effect": "Investigate", "token": "token.clue"}
+    ],
+    "text_box": "Create a 0/3 blue Crab creature token.\nInvestigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "mh2.harmonic_prodigy",
     "scryfall_id": "22579ac0-ad3f-4000-a65a-46a17a7f1aa5",
     "name": "Harmonic Prodigy",
@@ -795,6 +807,28 @@
       }
     ],
     "text_box": "Living weapon (When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it.)\nEquipped creature gets +1/+1 for each artifact and/or enchantment you control.\nEquip {2}"
+  },
+  {
+    "key": "mh2.persist",
+    "scryfall_id": "90f390c3-af1c-424f-9721-e26e9321e5a3",
+    "name": "Persist",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "none_of": [{"supertype": "legendary"}],
+          "card_type": "Creature"
+        },
+        "to": "Battlefield",
+        "with_counters": [{"kind": "minus_one_minus_one"}]
+      }
+    ],
+    "text_box": "Return target nonlegendary creature card from your graveyard to the battlefield with a -1/-1 counter on it."
   },
   {
     "key": "mh2.power_depot",

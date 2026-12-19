@@ -2686,3 +2686,31 @@ fn ghost_vacuum_hunter_draws_preserve_spirits_and_update_maro() {
         }
     }
 }
+
+#[allow(unused_imports)]
+mod exorcise_tests {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    #[test]
+    fn exorcise_exiles_artifacts_enchantments_and_big_creatures_only() {
+        let mut s = five_color_setup(&["Exorcise", "Mox Diamond", "Gray Ogre", "Siege Rhino"]);
+        let mox = s.force_permanent_on_battlefield(1, "Mox Diamond");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let rhino = s.force_permanent_on_battlefield(1, "Siege Rhino");
+        let card = force_new_card_in_hand(&mut s, 0, "Exorcise");
+        s.set_player_mana_pool(0, "1W");
+        cast_card(&mut s, card);
+        let targets = offered_targets(&s);
+        assert!(targets.contains(&Target::Permanent(mox)));
+        assert!(targets.contains(&Target::Permanent(rhino)));
+        assert!(!targets.contains(&Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(rhino)));
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Siege Rhino").is_empty());
+    }
+}

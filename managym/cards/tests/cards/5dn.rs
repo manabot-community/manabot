@@ -705,3 +705,25 @@ fn pentad_prism_counter_removal_replays_across_cold_restore_and_fork() {
         .unwrap();
     assert_ne!(idle.state_digest().unwrap(), digest);
 }
+
+#[allow(unused_imports)]
+mod nights_whisper_tests {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    #[test]
+    fn nights_whisper_draws_two_and_loses_two_life() {
+        let mut s = five_color_setup(&["Night's Whisper"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Night's Whisper");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "1B");
+        cast_card(&mut s, card);
+        resolve_everything(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.life(0), 18);
+    }
+}

@@ -5109,3 +5109,41 @@ fn amped_raptor_stack_copy_gains_energy_without_exiling() {
     assert_eq!(energy_of(&s, 0), 4);
     assert_eq!(zone_of(&s, hit), Some(ZoneType::Exile));
 }
+
+#[allow(unused_imports)]
+mod brainsurge_ghostfire_tests {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    use crate::support::play::castable_with_pool;
+
+    #[test]
+    fn brainsurge_draws_four_then_puts_two_back() {
+        let mut s = five_color_setup(&["Brainsurge"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Brainsurge");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let library = s.zone_size(0, ZoneType::Library);
+        s.set_player_mana_pool(0, "2U");
+        cast_card(&mut s, card);
+        resolve_everything(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
+    }
+
+    #[test]
+    fn ghostfire_slice_deals_four_and_is_cheaper_against_a_multicolored_permanent() {
+        let mut s = five_color_unfunded_setup(&["Ghostfire Slice", "Siege Rhino"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Ghostfire Slice");
+        assert!(!castable_with_pool(&mut s, "R", card));
+        s.force_permanent_on_battlefield(1, "Siege Rhino");
+        assert!(castable_with_pool(&mut s, "R", card));
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 16);
+    }
+}

@@ -390,3 +390,29 @@ fn fire_covenant_with_x_zero_takes_no_targets() {
     s.assert_life(0, 20);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+#[allow(unused_imports)]
+mod natures_lore_tests {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    #[test]
+    fn natures_lore_fetches_a_forest_untapped() {
+        let mut s = five_color_setup(&["Nature's Lore", "Forest"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Nature's Lore");
+        let forests = s.battlefield_permanents_named(0, "Forest").len();
+        s.set_player_mana_pool(0, "1G");
+        cast_card(&mut s, card);
+        crate::support::play::resolve_top(&mut s);
+        let forest = crate::support::inspect::library_card(&s, 0, "Forest");
+        crate::support::play::select_card(&mut s, forest);
+        resolve_everything(&mut s);
+        let now = s.battlefield_permanents_named(0, "Forest");
+        assert_eq!(now.len(), forests + 1);
+        assert!(now.iter().any(|f| !crate::support::inspect::tapped(&s, *f)));
+    }
+}

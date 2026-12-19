@@ -291,6 +291,31 @@
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Forest, Island, or Mountain card, put it onto the battlefield tapped, then shuffle.\nCycling {G}{U}{R} ({G}{U}{R}, Discard this card: Draw a card.)"
   },
   {
+    "key": "mh3.brainsurge",
+    "scryfall_id": "ed48f805-b57c-4d7f-a3c2-d16ae71bce2d",
+    "name": "Brainsurge",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 4},
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"}]
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"}]
+      }
+    ],
+    "text_box": "Draw four cards, then put two cards from your hand on top of your library in any order."
+  },
+  {
     "key": "mh3.consign_to_memory",
     "scryfall_id": "bc95af55-d1dd-4fe6-adb0-3ad6db20d986",
     "name": "Consign to Memory",
@@ -802,6 +827,50 @@
       }
     ],
     "text_box": "Choose target creature or planeswalker. You get {E}{E}{E} (three energy counters), then you may pay any amount of {E}. Galvanic Discharge deals that much damage to that permanent."
+  },
+  {
+    "key": "mh3.ghostfire_slice",
+    "scryfall_id": "2adea3ee-138f-455b-a001-586883c44758",
+    "name": "Ghostfire Slice",
+    "mana_cost": "{2}{R}",
+    "color_override": [],
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "min_colors": 2
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "Devoid (This card has no color.)\nThis spell costs {2} less to cast if an opponent controls a multicolored permanent.\nGhostfire Slice deals 4 damage to any target."
   },
   {
     "key": "mh3.guide_of_souls",

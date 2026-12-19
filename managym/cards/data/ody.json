@@ -52,6 +52,35 @@
     "text_box": "Search your library for a card, put that card into your graveyard, then shuffle."
   },
   {
+    "key": "ody.firebolt",
+    "scryfall_id": "d5e45005-dd81-4d80-b043-02f719aca929",
+    "name": "Firebolt",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Firebolt deals 2 damage to any target.\nFlashback {4}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "ody.petrified_field",
     "scryfall_id": "eaeaf9f2-d196-4607-a704-06f2315d8cc5",
     "name": "Petrified Field",
