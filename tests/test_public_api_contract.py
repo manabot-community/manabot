@@ -107,6 +107,12 @@ def test_published_symbols_avoid_scene_transition_prefix() -> None:
     )
 
 
+def test_stub_class_excludes_private_attributes() -> None:
+    node = ast.parse("class Setup:\n    seed: int\n    _internal: bool").body[0]
+    assert isinstance(node, ast.ClassDef)
+    assert set(stub_class(node, {}, set()).members) == {"seed"}
+
+
 def test_stub_comments_mark_only_the_deprecated_declaration() -> None:
     """Marker comments flag only the declaration they annotate."""
     sample = (

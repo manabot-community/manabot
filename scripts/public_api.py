@@ -329,6 +329,8 @@ def stub_class(
                     and ast.unparse(item.annotation.value) == "NotRequired"
                 )
                 member = Symbol(kind="field", required=not optional)
+            elif item.target.id.startswith("_"):
+                continue
             else:
                 member = Symbol(kind="attribute")
             member.deprecated = item.lineno in marked
