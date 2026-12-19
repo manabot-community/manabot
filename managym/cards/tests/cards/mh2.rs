@@ -3790,3 +3790,73 @@ mod hard_evidence_persist_tests {
         assert_eq!(counters_of(&s, back, CounterKind::MinusOneMinusOne), 1);
     }
 }
+
+const CHATTERFANG: &str = "Chatterfang, Squirrel General";
+
+/// CR 614.1a: Chatterfang adds one Squirrel per token created, so a three-token
+/// creation yields three more (XMage `ChatterfangSquirrelGeneral`).
+#[test]
+fn chatterfang_adds_a_squirrel_for_each_token_created() {
+    use crate::support::play::{choose_mode, settle};
+    let mut s = five_color_setup(&[CHATTERFANG, "Aerith Rescue Mission"]);
+    s.force_permanent_on_battlefield(0, CHATTERFANG);
+    crate::support::play::cast(&mut s, "Aerith Rescue Mission");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hero Token").len(), 3);
+    let squirrels = s.battlefield_permanents_named(0, "Squirrel Token");
+    assert_eq!(squirrels.len(), 3);
+    assert_eq!(s.game().characteristics(squirrels[0]).pt(), (1, 1));
+}
+
+/// Chatterfang ruling: the tokens only need to be created under your control,
+/// and only yours; an opponent's creation adds nothing.
+#[test]
+fn chatterfang_ignores_the_opponents_token_creation() {
+    use crate::support::play::{choose_mode, settle};
+    let mut s = five_color_setup(&[CHATTERFANG, "Aerith Rescue Mission"]);
+    s.force_permanent_on_battlefield(0, CHATTERFANG);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+    let spell = force_new_card_in_hand(&mut s, 1, "Aerith Rescue Mission");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hero Token").len(), 3);
+    assert!(s.battlefield_permanents_named(0, "Squirrel Token").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Squirrel Token").is_empty());
+}
+
+/// `{B}, Sacrifice X Squirrels: +X/-X until end of turn`.
+#[test]
+fn chatterfang_sacrifices_other_squirrels_for_plus_x_minus_x() {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{activate, choose_mode, select_card, settle},
+    };
+    let mut s = five_color_setup(&[CHATTERFANG, "Aerith Rescue Mission"]);
+    let fang = s.force_permanent_on_battlefield(0, CHATTERFANG);
+    crate::support::play::cast(&mut s, "Aerith Rescue Mission");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 3);
+    s.set_player_mana_pool(0, "B");
+    activate(&mut s, fang, 0);
+    choose_mode(&mut s, 2);
+    let fang_object = s.game().state.permanents[fang].as_ref().unwrap().object;
+    for _ in 0..2 {
+        let card = offered_cards(&s)
+            .into_iter()
+            .find(|card| *card != fang_object)
+            .unwrap();
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, CHATTERFANG).len(), 1);
+    assert_eq!(s.game().characteristics(fang).pt(), (5, 1));
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 1);
+}

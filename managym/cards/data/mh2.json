@@ -1751,5 +1751,34 @@
       }
     ],
     "text_box": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nWhen this creature enters, search your library for a card, put that card into your graveyard, then shuffle."
+  },
+  {
+    "key": "mh2.chatterfang_squirrel_general",
+    "scryfall_id": "f15b3b76-d38a-48db-bb44-3296183c8641",
+    "name": "Chatterfang, Squirrel General",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "SacrificeX", "predicate": {"subtype": "Squirrel"}}],
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": "X", "toughness": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"}}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AddTokens", "predicate": {"token": true}, "token": "token.squirrel_1_1_g", "count": 1, "per_token": true}
+    ],
+    "text_box": "If one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are created instead.\n{B}, Sacrifice X Squirrels: Chatterfang gets +X/-X until end of turn."
   }
 ]
