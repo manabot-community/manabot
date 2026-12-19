@@ -288,3 +288,26 @@ fn survival_of_the_fittest_trades_a_creature_card_for_another() {
         .size(ZoneType::Hand, managym::state::game_object::PlayerId(0));
     assert_eq!(in_hand, 2, "Sol Ring plus the fetched Gray Ogre");
 }
+
+/// A library search may end without finding a Gray Ogre that is present.
+#[test]
+fn survival_of_the_fittest_may_decline_a_creature_that_is_present() {
+    use crate::support::{
+        game::{force_new_card_in_hand, put_onto_battlefield},
+        play::{activate, search_select, select_cost_cards},
+    };
+    let mut s = crate::support::game::five_color_setup(&["Survival of the Fittest", "Gray Ogre"]);
+    let survival = put_onto_battlefield(&mut s, 0, "Survival of the Fittest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    activate(&mut s, survival, 0);
+    select_cost_cards(&mut s);
+    let offered = search_select(&mut s, |_| false);
+    assert!(!offered.is_empty(), "the library holds a creature to find");
+    let in_hand = s
+        .game()
+        .state
+        .zones
+        .size(managym::state::zone::ZoneType::Hand, managym::state::game_object::PlayerId(0));
+    assert_eq!(in_hand, 0, "nothing was fetched");
+}
