@@ -350,3 +350,7 @@ Review Pass 1 audited commit `bc863a745` (`.lf/scratch/concept-review.html`). No
 - `nph.gitaxian_probe` (`nph.rs`): add a viewer-knowledge assertion verifying Player 0 learns Player 1's hand without revealing it publicly.
 - `leg.force_spike` (`leg.jsonl`): optionally point the ruling row at `cards::leg::force_spike_tests::declining_counters_the_spell` instead of `cards::plc::mana_tithe_counters_unless_one_is_paid`.
 - Host tooling gaps deferred to CI unless installed locally: `.venv` lacks `pytest` (so `test_check_scryfall.py`, `test_card_coverage_audit.py`, `test_text_observation.py`, `test_input_readings.py`, `test_pinned_pilot.py` were not run locally) and `cargo-nextest` is not installed (needed by `scripts/card_tests.py`).
+
+## Implement pass (review targets 1-3 done, commit pending hash below)
+- Done: items 1 (canonical JSON, Getaway Glamer v11 code, CR 725.1a, judge_qa row), 2 (beseech min 1, chain_of_smog Discard{count:2}, dreams Remember+Move), 3 (PaidToward value_of LKI + description). Not yet compiled/tested beyond catalog.
+- Next: compile + run touched card tests (woe/ons/bro/usg), then items 4 (NAP walk.chosen projection), 5 (10 rulings), 6 (witnesses), 7 (handoff).
