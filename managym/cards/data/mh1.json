@@ -628,6 +628,24 @@
     "text_box": "Level up {1} ({1}: Put a level counter on this. Level up only as a sorcery.)\nLEVEL 3-7\n4/4\nProtection from instants\nLEVEL 8+\n6/6\nProtection from everything"
   },
   {
+    "key": "mh1.hogaak_arisen_necropolis",
+    "scryfall_id": "0049e68d-0caf-474f-9523-dad343f1250a",
+    "name": "Hogaak, Arisen Necropolis",
+    "mana_cost": "{5}{B/G}{B/G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Avatar"],
+    "power": 8,
+    "toughness": 8,
+    "keywords": ["trample"],
+    "mana_assists": ["Convoke", "Delve"],
+    "statics": [
+      "CantSpendManaToCast",
+      {"static": "PlayPermission", "from": {"ThisCard": "Graveyard"}, "who": "You"}
+    ],
+    "text_box": "You can't spend mana to cast this spell.\nConvoke, delve (Each creature you tap while casting this spell pays for {1} or one mana of that creature's color. Each card you exile from your graveyard pays for {1}.)\nYou may cast this card from your graveyard.\nTrample"
+  },
+  {
     "key": "mh1.kayas_guile",
     "scryfall_id": "179bd74b-c458-49d6-90ac-6075454e43dd",
     "name": "Kaya's Guile",

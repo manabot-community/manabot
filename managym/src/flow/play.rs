@@ -1571,6 +1571,9 @@ impl Game {
             from: self.casting_zone(object),
             x: cast.x,
             added_colors: self.global_added_colors(),
+            no_mana: card_ref
+                .statics
+                .contains(&StaticAbility::CantSpendManaToCast),
         };
         for component in extra {
             if let CostComponent::Mana { cost: extra, .. } = component {

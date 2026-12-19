@@ -230,6 +230,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::CostModification(modifier) => static_cost_description(modifier),
         StaticAbility::CantBeCountered => "This spell can't be countered".into(),
         StaticAbility::CantBeCopied => "This spell can't be copied".into(),
+        StaticAbility::CantSpendManaToCast => "You can't spend mana to cast this spell".into(),
         StaticAbility::FlashWithCleanupSacrifice => "you may cast this as though it had flash. If you use this permission, sacrifice it at the beginning of the next cleanup step".into(),
         StaticAbility::FlashIf(condition) => format!(
             "If {}, you may cast this spell as though it had flash",
