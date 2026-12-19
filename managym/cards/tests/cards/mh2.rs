@@ -3420,7 +3420,7 @@ mod urzas_saga {
     fn chapter_three_searches_privately_by_printed_cost_and_always_shuffles() {
         const ZERO: &str = "Mishra's Bauble";
         const ONE: &str = "Soul-Guide Lantern";
-        let mut s = five_color_setup(&[
+        let cards = [
             SAGA,
             ZERO,
             ONE,
@@ -3429,7 +3429,8 @@ mod urzas_saga {
             "Treasure Vault",
             "Chromatic Star",
             "Bear Cub",
-        ]);
+        ];
+        let mut s = five_color_setup(&cards);
         let saga = chapter_two(&mut s);
         s.set_player_mana_pool(0, "2");
         activate(&mut s, saga, 1);
@@ -3470,15 +3471,7 @@ mod urzas_saga {
             .opponent_cards
             .iter()
             .all(|card| card.zone != ZoneType::Library));
-        for name in [
-            ZERO,
-            ONE,
-            "Engineered Explosives",
-            "Atomic Microsizer",
-            "Treasure Vault",
-            "Chromatic Star",
-            "Bear Cub",
-        ] {
+        for &name in &cards[1..] {
             library_card(&s, 0, name);
         }
         for name in [ZERO, ONE] {
