@@ -503,15 +503,17 @@ the same gap. Readers accept any line order and reject duplicate keys. Adding
 unrelated cards leaves Academy fixtures, conformance receipts, tactics
 admissions, and `.lf/wave/coverage/review.jsonl` untouched.
 
-Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
+Run the Rust commands in `managym/` (or from the repository root with
+`--manifest-path managym/Cargo.toml`) so Cargo picks up the workspace configuration.
 
 ```bash
-(cd managym && cargo test --test conformance_tests)
+(cd managym && cargo test -p managym --test conformance_tests)
 (cd managym && cargo test -p managym-cards --lib printings::)
 (cd managym && cargo test -p managym-cards --test catalog)
-(cd managym && cargo test --test rules_tests oracle_rulings)
-(cd managym && cargo test --test rules_tests mechanic_rulings -- --nocapture)
-(cd managym && cargo test --test rules_tests cr_citations)
+(cd managym && cargo test -p managym-cards --test observability)
+(cd managym && cargo test -p managym --test rules_tests oracle_rulings)
+(cd managym && cargo test -p managym --test rules_tests mechanic_rulings -- --nocapture)
+(cd managym && cargo test -p managym --test rules_tests cr_citations)
 (cd managym && cargo test -p managym-engine --lib state_edit)
 ```
 
