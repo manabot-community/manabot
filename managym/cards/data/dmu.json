@@ -178,6 +178,74 @@
     "text_box": "Flash\nWhen Ertai Resurrected enters, choose up to one —\n• Counter target spell, activated ability, or triggered ability. Its controller draws a card.\n• Destroy another target creature or planeswalker. Its controller draws a card."
   },
   {
+    "key": "dmu.evolved_sleeper",
+    "scryfall_id": "ebeafbc2-0399-4335-8f63-76a3e085e8c6",
+    "name": "Evolved Sleeper",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetCreatureTypes": ["Human", "Cleric"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 2, "toughness": 2}},
+            "duration": "Indefinite"
+          }
+        ]
+      },
+      {
+        "mana_cost": "{1}{B}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Cleric"},
+            "then": [
+              {"effect": "PutCounters", "on": "This", "kind": "deathtouch", "amount": 1},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetCreatureTypes": ["Phyrexian", "Human", "Cleric"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{1}{B}{B}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Phyrexian"},
+            "then": [
+              {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+              {"effect": "DrawCards", "count": 1},
+              {"effect": "LoseLife", "player": "You", "amount": 1}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{B}: This creature becomes a Human Cleric with base power and toughness 2/2.\n{1}{B}: If this creature is a Cleric, put a deathtouch counter on it and it becomes a Phyrexian Human Cleric with base power and toughness 3/3.\n{1}{B}{B}: If this creature is a Phyrexian, put a +1/+1 counter on it, then you draw a card and you lose 1 life."
+  },
+  {
     "key": "dmu.garna_bloodfist_of_keld",
     "scryfall_id": "294c5f08-08e7-458f-8838-ff321dc5d9f2",
     "notes": [
@@ -456,6 +524,43 @@
       }
     ],
     "text_box": "When this creature enters, you may search your library for an instant or sorcery card with mana value 1, reveal it, put it into your hand, then shuffle."
+  },
+  {
+    "key": "dmu.nishoba_brawler",
+    "scryfall_id": "2ef6cb5f-0ab3-4652-9b39-c2cbf6d693d5",
+    "name": "Nishoba Brawler",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Warrior"],
+    "toughness": 3,
+    "keywords": ["trample"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                },
+                "property": "BasicLandTypes",
+                "aggregate": "Distinct"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\nDomain — Nishoba Brawler's power is equal to the number of basic land types among lands you control."
   },
   {
     "key": "dmu.pilfer",

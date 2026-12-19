@@ -1159,3 +1159,50 @@ fn steamcore_scholar_must_discard_both_draws_without_a_qualifying_card() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
 }
+
+/// Novice Inspector investigates when it enters.
+#[test]
+fn novice_inspector_investigates() {
+    use crate::support::game::enter_battlefield;
+
+    let mut s = five_color_setup(&["Novice Inspector"]);
+    enter_battlefield(&mut s, "Novice Inspector");
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+}
+
+/// Aftermath Analyst mills three on entering, and sacrificing it returns every
+/// land card in its owner's graveyard tapped (never a nonland card or the
+/// opponent's lands).
+#[test]
+fn aftermath_analyst_returns_only_your_land_cards_tapped() {
+    use crate::support::{
+        game::{enter_battlefield, pin_top, plant_in_graveyard},
+        inspect::{tapped, zone_of},
+        play::{activate, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&["Aftermath Analyst", "Lightning Bolt"]);
+    pin_top(&mut s, &["Forest", "Forest", "Mountain"]);
+    let analyst = enter_battlefield(&mut s, "Aftermath Analyst");
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let theirs = plant_in_graveyard(&mut s, 1, "Island");
+    activate(&mut s, analyst, 0);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 1);
+    for land in s
+        .battlefield_permanents_named(0, "Forest")
+        .into_iter()
+        .chain(s.battlefield_permanents_named(0, "Mountain"))
+    {
+        assert!(tapped(&s, land));
+    }
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+    assert!(s
+        .battlefield_permanents_named(0, "Aftermath Analyst")
+        .is_empty());
+}
