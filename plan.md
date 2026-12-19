@@ -295,3 +295,10 @@ All 25 assigned cards were audited against Scryfall's WotC rulings (`94` total r
   - `leg.force_spike` (1 ruling): 1 `tested` (payment is optional).
   - `otj.getaway_glamer` (13 rulings): 11 `tested` (modes resolve in printed order; can't repeat a mode; mode 2 targets any creature and checks greatest power at resolution after mode 1; must choose >=1 mode and pay its cost; modes locked at cast; mode requires legal target and unchosen modes ignored; MV=1 regardless of modes/costs; no priority/triggers between modes; copy keeps modes; partial vs full target fizzle; free cast still pays mode costs), 2 `out-of-scope` (informational card-frame `+` symbol reminder notes).
   - `mh3.ghostfire_slice` (5 rulings): 4 `tested` (devoid is strictly colorless; color-granting effect makes it only that new color; devoid works in all zones; losing devoid in layer 6 still leaves it colorless), 1 `out-of-scope` (Commander color identity rule).
+
+## Pass log (steer-revised scope: 22 cards; Corpse Dance, March, Baleful Mastery moved to code Work and removed from batch.tsv)
+
+- Pass 1 (commit 07a38a9fb): 12 composable cards + `token.crab_0_3_u` added with directed tests (Archmage's Charm, Brainsurge, Exorcise, Firebolt, Force Spike, Ghostfire Slice, Gitaxian Probe, Hard Evidence, Murderous Cut, Nature's Lore, Night's Whisper, Persist). Tests pass in `a_c d_g h_l m n_r` roots.
+- Remaining for pass 2+: Exhume (extend own-zone `walk_selection` hand branch to graveyard), Lethal Scheme (reuse PaymentReceipt contributions + existing connive path), Chain of Smog, Sevinne's Reclamation, Beseech the Mirror, Day's Undoing, Getaway Glamer, Dreams of Steel and Oil, Delayed Blast Fireball, Bloodchief's Thirst — each with directed witnesses. No shared-cost rewrites.
+- Handoff (final pass only): extension rebuild, refresh_printings, refresh_card_fixture, rulings census (all 22 cards), judge_qa check, `coverage.py report --batch` must show 22/22 ready.
+- Witness gaps not yet written for pass-1 cards: Ghostfire devoid color assertion; Persist 1-toughness SBA death; Murderous Cut MV stays 5.
