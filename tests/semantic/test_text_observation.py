@@ -1538,6 +1538,20 @@ def test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast() -> None:
     assert [entry.get("mana_spent", 0) for entry in entries] == [0, 3]
 
 
+@pytest.mark.parametrize("paid", [False, True])
+def test_corpse_dance_shows_buyback_separately_from_kicker(paid: bool) -> None:
+    env = priority_root(("Corpse Dance",), ("Swamp",) * 5)
+    _choose(env, "Cast")
+    _choose(env, "Pay the offered cost" if paid else "Decline")
+    stack, _ = _stack_and_continuation(env)
+    assert ("buyback paid" in stack) == paid
+    assert "kicked" not in stack
+    for viewer in (0, 1):
+        [spell] = decision_surface_view(env, viewer)["stack_objects"]
+        assert spell.get("buyback", False) is paid
+        assert not spell.get("kicked")
+
+
 def test_a_taken_optional_cost_is_named_for_what_the_card_offers() -> None:
     """`kicked` records bargain too; the text says which cost was taken."""
     env = priority_root(("Archon's Glory",), ("Gray Ogre", "Prophetic Prism", "Plains"))
