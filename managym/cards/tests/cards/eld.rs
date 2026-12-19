@@ -3714,6 +3714,27 @@ fn oko_minus_five_exchanges_for_a_small_creature_only() {
     assert_eq!(controller(&s, small), PlayerId(0));
 }
 
+/// CR 608.2b: if the opponent's creature grows past power 3 in response, the
+/// -5 target is illegal on resolution and nothing is exchanged.
+#[test]
+fn oko_minus_five_fizzles_when_the_target_is_pumped_above_three_in_response() {
+    let mut s = five_color_setup(&[OKO, "Gray Ogre", "Hill Giant"]);
+    let walker = oko_for(&mut s, 5);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(small)));
+    crate::support::game::set_counters(&mut s, small, CounterKind::PlusOnePlusOne, 3);
+    assert!(s.game().characteristics(small).power > 3);
+    settle(&mut s);
+    let controller = |s: &Scenario, id: managym::state::game_object::PermanentId| {
+        s.game().state.permanents[id].as_ref().unwrap().controller
+    };
+    assert_eq!(controller(&s, mine), PlayerId(0));
+    assert_eq!(controller(&s, small), PlayerId(1));
+}
+
 /// Oko's +1 lasts indefinitely: it survives Oko leaving and the turn ending
 /// (Oko rulings 2019-10-04).
 #[test]
