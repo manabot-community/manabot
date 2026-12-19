@@ -1544,5 +1544,69 @@
       }
     ],
     "text_box": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nWhen this creature enters, search your library for a card, put that card into your graveyard, then shuffle."
+  },
+  {
+    "key": "mh2.kaldra_compleat",
+    "scryfall_id": "87cc2855-6b14-44dd-a398-7dc2bbae081f",
+    "name": "Kaldra Compleat",
+    "mana_cost": "{7}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.phyrexian_germ_0_0_b", "count": 1},
+            {"effect": "Attach", "attachment": "This", "what": "CreatedThisWay"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{7}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 5, "toughness": 5}},
+          {"AddKeywords": ["first_strike", "trample", "indestructible", "haste"]},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "DealsDamage",
+                  "kind": "Combat",
+                  "source": "This",
+                  "to": {"Permanent": {"Matching": {"predicate": {"card_type": "Creature"}}}}
+                },
+                "program": [{"effect": "Move", "what": "TriggeringDamageRecipient", "to": "Exile"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Living weapon (When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it.)\nIndestructible\nEquipped creature gets +5/+5 and has first strike, trample, indestructible, haste, and \"Whenever this creature deals combat damage to a creature, exile that creature.\"\nEquip {7}"
   }
 ]

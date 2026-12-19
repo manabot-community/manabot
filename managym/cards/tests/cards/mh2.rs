@@ -3151,3 +3151,27 @@ fn archon_of_cruelty_drains_the_targeted_opponent_when_it_enters() {
     assert_eq!(s.zone_size(1, ZoneType::Hand), hand1 - 1);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand0 + 1);
 }
+
+/// Living weapon (CR 702.92): Kaldra Compleat's Germ enters 0/0 and, equipped,
+/// is a 5/5 with first strike, trample, indestructible and haste.
+#[test]
+fn kaldra_compleat_germ_is_a_five_five_with_granted_keywords() {
+    use crate::support::game::five_color_setup;
+    use crate::support::{inspect::observed, play::enter_and_settle};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Kaldra Compleat"]);
+    enter_and_settle(&mut s, "Kaldra Compleat");
+    let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ");
+    };
+    let view = observed(&s, germ);
+    assert_eq!((view.power, view.toughness), (5, 5));
+    for k in [
+        Keyword::FirstStrike,
+        Keyword::Trample,
+        Keyword::Indestructible,
+        Keyword::Haste,
+    ] {
+        assert!(view.keywords.has(k), "{k:?}");
+    }
+}
