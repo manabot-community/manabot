@@ -1925,6 +1925,26 @@ number from a cast trigger, use `ObjectSelector::Triggering` with
 `ObjectProperty::AnnouncedX`. It reads the live spell or, if the spell has
 left the stack, its last known X (CR 608.2h).
 
+`CardPredicate.mana_cost` matches exact printed symbols (CR 202.1). Use the
+same syntax as a card's mana cost and combine alternatives with `any_of`.
+Urza's Saga uses this predicate for chapter III.
+
+```jsonc
+// Urza's Saga: "an artifact card with mana cost {0} or {1}"
+{
+  "any_of": [{"mana_cost": "{0}"}, {"mana_cost": "{1}"}],
+  "card_type": "Artifact"
+}
+```
+
+Mishra's Bauble (`{0}`) and Shadowspear (`{1}`) match. Costs of `{U}`, `{C}`,
+and `{X}` fail even when their mana value is zero or one. Announcing X = 1
+or changing what you pay leaves the printed symbols unchanged.
+
+A missing cost (Treasure Vault, a face-down permanent, or last known
+information without a cost) fails even `{0}` (CR 202.1b). Omit the field
+to leave the printed cost unconstrained.
+
 Use `SourceRelation` to compare a candidate with the asking ability's source.
 
 ```jsonc
@@ -2868,6 +2888,21 @@ Comeuppance proposes its retaliation as a separate damage event (CR 615.5).
 If opposing effects keep generating mandatory retaliation, the event pipeline
 can draw the game before the current spell finishes resolving (CR 104.4b).
 [Anti-Venom](../managym/cards/data/spm.json) · [Nine Lives](../managym/cards/data/m21.json) · [Comeuppance](../managym/cards/data/c14.json)
+
+[Soul-Scar Mage](../managym/cards/data/akh.json) uses
+`{"ReplaceWithCounters": "minus_one_minus_one"}` for noncombat damage your
+sources would deal to opposing creatures. The creature's controller orders
+damage replacements (CR 616.1). With Twinflame Tyrant, applying the Mage
+first turns Lightning Bolt into three counters. Applying the Tyrant first
+doubles the damage, so the Mage puts six counters on the creature.
+
+The replacement's controller puts one counter of the specified kind on the
+recipient per point of remaining damage. Counter modifiers such as Doubling
+Season apply in the same batch before it commits (CR 614.16, 616.1f).
+Even if the recipient can't receive counters, the damage never happens
+(CR 614.6, 614.17c). It leaves no marked or excess damage and has no
+lifelink or deathtouch consequences. The Mage works even when damage can't
+be prevented and never triggers prevention abilities (CR 615.12–13).
 
 ### Skip replacements
 
