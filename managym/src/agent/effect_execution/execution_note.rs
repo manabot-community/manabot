@@ -379,7 +379,6 @@ impl ExecutionNote for CastChoices {
             limited_route,
             flash_cleanup_sacrifice,
             from_prepared,
-            count_announced: _,
             alternative,
             x,
             announced_costs,
@@ -396,7 +395,10 @@ impl ExecutionNote for CastChoices {
             window_keyword,
         } = self;
         let mut facts = Vec::new();
-        if *count_announced {
+        if *count_announced
+            && announced_costs.kicker_count() == 0
+            && announced_costs.squad_count() == 0
+        {
             facts.push(format!(
                 "additional cost count {}",
                 announced_costs.any_number_count()

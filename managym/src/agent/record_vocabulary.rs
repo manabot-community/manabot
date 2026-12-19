@@ -1068,7 +1068,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         out,
         &CastChoices {
             harmonize: HarmonizeTap::Declined,
-            count_announced: true,
             emerge: None,
             leave_stack: LeaveStack::ExileInsteadOfGraveyard,
             profile: SpellProfile::Omen,

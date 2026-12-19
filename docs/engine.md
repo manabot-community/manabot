@@ -3937,20 +3937,21 @@ that entered, while the token copies themselves have no cast-payment receipt
 so their own Squad triggers fail `SquadPaid` (CR 400.7, 702.157a).
 
 1. **Slot-addressed count choice (`PendingChoice::AnnounceAdditionalCount`, CR 601.2b).**
-   `PrintedCharacteristics::counted_additional_cost()` selects `Multikicker`
-   and `Squad` independently of `{X}` (so `{X}` and Multikicker or Squad
+   `PrintedCharacteristics::counted_additional_cost()` selects `Multikicker`,
+   `Squad`, and `AnyNumber` independently of `{X}` (so `{X}` and Multikicker or Squad
    coexist on the same face). The choice opens after free-cast, `AnnounceX`,
    cast-cost, and splice choices and before spell modes, targets, and payment.
    If only one count is payable (such as `0` when the extra cost is
    unaffordable), the engine folds it silently with no prompt. Because
    Multikicker and Squad costs are purely additive, legal counts up to
    `u8::MAX` are found by exponential doubling and binary search over
-   `payable_cast_branch`. `CastChoices.count_announced` tracks the completed
+   `payable_cast_branch`. For `AnyNumber`, eligible hand cards bound the
+   count and the search accounts for the spell's discount. `CastChoices.count_announced` tracks the completed
    prompt and is omitted from serialized state when `false`. Shipped
    `Replicate` remains on `PendingChoice::AnnounceX` (keeping `announces_x == true`,
    its prompt text, and existing 0.4.x wire snapshots and replays unchanged).
 2. **Single-pass pricing, modifiers, and free casts (CR 601.2f, 118.9d).**
-   `AdditionalCost::payment()` returns the `PaymentCost` for both variants, so
+   `AdditionalCost::payment()` returns the `PaymentCost` for all three variants, so
    repeated payments compile through `AnnouncedCosts::printed_payments` and
    `price_spell_cost`. Cost increases and reductions apply once to the total
    cost, and casting a spell without paying its mana cost still allows paying
