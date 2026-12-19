@@ -1382,3 +1382,26 @@ fn migloz_maze_crusher_destroys_an_artifact_for_three_oil_counters() {
     assert_eq!(counters_of(&s, migloz, CounterKind::Oil), 2);
     assert!(s.battlefield_permanents_named(1, "Prophetic Prism").is_empty());
 }
+
+/// Glissa Sunslayer's combat-damage trigger offers a draw-and-lose-life mode.
+#[test]
+fn glissa_sunslayer_combat_damage_draws_and_loses_one_life() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, choose_mode, resolve_everything},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Glissa Sunslayer", "Gray Ogre"]);
+    let glissa = s.force_permanent_on_battlefield(0, "Glissa Sunslayer");
+    clear_summoning_sickness(&mut s, glissa);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    attack_with(&mut s, glissa);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    choose_mode(&mut s, 0);
+    resolve_everything(&mut s);
+    s.assert_life(1, 17);
+    s.assert_life(0, 19);
+    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), hand + 1);
+}
