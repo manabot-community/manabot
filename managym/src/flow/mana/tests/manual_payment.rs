@@ -3453,24 +3453,113 @@ fn modal_activation_discount_applies_to_the_required_pair() {
     );
 }
 
+fn replay(env: &mut Env, action: Action) {
+    use crate::decision::Command;
+    let slot = action_index(env.fixture_game_mut(), action);
+    let frame = env.semantic_decision_frame().unwrap();
+    let command = Command {
+        command_id: format!("pick-{slot}"),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[slot].id.0,
+        object_preconditions: vec![],
+    };
+    let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    env.execute_semantic_command(&command).unwrap();
+    restored.execute_semantic_command(&command).unwrap();
+    assert_eq!(
+        env.state_digest().unwrap(),
+        restored.state_digest().unwrap()
+    );
+}
+
+#[test]
+fn rockets_prism_cast_preserves_source_order_and_replays_the_offered_copy() {
+    let player = PlayerId(0);
+    let mut env = Env::new(351, false, false);
+    env.reset(vec![
+        PlayerConfig::new(
+            "payer",
+            [
+                ("Pentad Prism".into(), 20),
+                ("Cosmic Spider-Man".into(), 10),
+                ("Wizard's Rockets".into(), 10),
+            ]
+            .into(),
+        ),
+        PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
+    ])
+    .unwrap();
+    let game = env.fixture_game_mut();
+    game.keep_opening_hands();
+    game.mana_payment[0] = ManaPayment::Manual;
+    let prisms = [0, 2, 1, 1, 1].map(|count| {
+        let id = game
+            .scenario_force_battlefield(player, "Pentad Prism", true)
+            .unwrap();
+        game.state.change_counters(id, CounterKind::Charge, count);
+        id
+    });
+    game.scenario_force_battlefield(player, "Wizard's Rockets", true)
+        .unwrap();
+    cast_only_card(game, player, "Cosmic Spider-Man");
+    let activate = |permanent| Action::ActivateAbility {
+        player,
+        permanent,
+        ability_index: 0,
+    };
+    let prism_actions = |actions: &[Action]| {
+        actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::ActivateAbility { permanent, .. } if prisms.contains(permanent) => {
+                    Some(*permanent)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    // Only publication folds interchangeable copies into one offer.
+    assert_eq!(
+        prism_actions(&game.mana_ability_actions(player, true)),
+        prisms[1..]
+    );
+    assert_eq!(
+        prism_actions(&game.action_space().unwrap().actions),
+        prisms[1..3]
+    );
+    replay(&mut env, activate(prisms[2]));
+    replay(&mut env, Action::ChooseMode { player, mode: 0 });
+    let game = env.fixture_game_mut();
+    assert_eq!(
+        prisms.map(|id| game.live_permanent(id).counter_count(CounterKind::Charge)),
+        [0, 2, 0, 1, 1]
+    );
+    assert_eq!(game.state.players[0].mana_pool.mana(), &Mana::parse("W"));
+}
+
 #[test]
 fn rockets_bounds_nested_filters_and_replays_large_splits() {
-    use crate::decision::Command;
     let player = PlayerId(0);
-    for (copies, lands, floating) in [
-        (2, 2, false),
-        (1, 0, false),
-        (1, 2, true),
-        (1, 4, false),
-        (1, 8, false),
-        (1, 16, false),
-        (1, 12, false),
+    for (copies, lands, floating, charges) in [
+        (2, 2, false, &[][..]),
+        (1, 0, false, &[][..]),
+        (1, 2, true, &[]),
+        (1, 4, false, &[][..]),
+        (1, 8, false, &[][..]),
+        (1, 16, false, &[][..]),
+        (1, 12, false, &[][..]),
+        (1, 0, false, &[0, 2, 4, 6]),
     ] {
         let mut env = Env::new(351, false, false);
         env.reset(vec![
             PlayerConfig::new(
                 "payer",
-                [("Mountain".into(), 36), ("Wizard's Rockets".into(), 4)].into(),
+                [
+                    ("Mountain".into(), 32),
+                    ("Wizard's Rockets".into(), 4),
+                    ("Pentad Prism".into(), 4),
+                ]
+                .into(),
             ),
             PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
         ])
@@ -3490,16 +3579,25 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
             game.scenario_force_battlefield(player, "Mountain", true)
                 .unwrap();
         }
-        let max_x = if floating {
+        let mut prisms = Vec::new();
+        let mut max_x = lands;
+        for &count in charges {
+            let id = game
+                .scenario_force_battlefield(player, "Pentad Prism", true)
+                .unwrap();
+            game.state.change_counters(id, CounterKind::Charge, count);
+            assert!(game.tap_permanent(id, false));
+            prisms.push(id);
+            max_x += count as usize;
+        }
+        if floating {
             let tapped = game
                 .scenario_force_battlefield(player, "Mountain", true)
                 .unwrap();
             assert!(game.tap_permanent(tapped, false));
             *game.state.mana_pool_mut(player) = Mana::parse("UU").into();
-            lands + 2
-        } else {
-            lands
-        };
+            max_x += 2;
+        }
         game.scenario_refresh_priority().unwrap();
         let models = game.payment_cache.borrow().coupled.source_models;
         let before = game.payment_cache.borrow().coupled.searches;
@@ -3547,31 +3645,35 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
             );
             continue;
         }
-        if lands != 12 {
+        if max_x != 12 {
             continue;
         }
-        let replay = |env: &mut Env, action| {
-            let slot = action_index(env.fixture_game_mut(), action);
-            let frame = env.semantic_decision_frame().unwrap();
-            let command = Command {
-                command_id: format!("pick-{slot}"),
-                expected_revision: frame.revision,
-                offer_id: frame.offers[slot].id.0,
-                object_preconditions: vec![],
-            };
-            let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
-            env.execute_semantic_command(&command).unwrap();
-            restored.execute_semantic_command(&command).unwrap();
+        replay(&mut env, mode(max_x));
+        let game = env.fixture_game_mut();
+        if prisms.is_empty() {
+            step_action(game, Action::PayCost { player }).unwrap();
+        }
+        for (id, &count) in prisms.into_iter().zip(charges) {
+            for _ in 0..count {
+                let activate = Action::ActivateAbility {
+                    player,
+                    permanent: id,
+                    ability_index: 0,
+                };
+                assert_eq!(
+                    game.action_space().unwrap().actions.first(),
+                    Some(&activate)
+                );
+                step_action(game, activate).unwrap();
+                step_action(game, mode(0)).unwrap();
+            }
             assert_eq!(
-                env.state_digest().unwrap(),
-                restored.state_digest().unwrap()
+                game.live_permanent(id).counter_count(CounterKind::Charge),
+                0
             );
-        };
-        replay(&mut env, mode(lands));
-        step_action(env.fixture_game_mut(), Action::PayCost { player }).unwrap();
+        }
         // An ordered witness must skip prefixes that cannot leave six
         // green units. Measure native search states, independent of timing.
-        let game = env.fixture_game_mut();
         let model = game.payment_model(player, None);
         let states = || game.payment_cache.borrow().coupled.states;
         let before = states();
@@ -3584,9 +3686,9 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
         );
         assert!(path.is_some());
         let visited = states() - before;
-        assert!(visited <= 5 * lands + 2, "{visited} states");
+        assert!(visited <= 5 * max_x + 2, "{visited} states");
 
-        for pick in 0..lands {
+        for pick in 0..max_x {
             let game = env.fixture_game_mut();
             assert_eq!(game.action_space().unwrap().actions.len(), 5);
             if pick == 1 {

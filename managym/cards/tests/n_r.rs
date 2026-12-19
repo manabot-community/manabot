@@ -36,6 +36,8 @@ mod pal04;
 mod pc2;
 #[path = "cards/pcy.rs"]
 mod pcy;
+#[path = "cards/phpr.rs"]
+mod phpr;
 #[path = "cards/pip.rs"]
 mod pip;
 #[path = "cards/pjou.rs"]

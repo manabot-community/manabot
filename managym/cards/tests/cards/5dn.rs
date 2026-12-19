@@ -517,3 +517,191 @@ fn krark_clan_ironworks_cannot_sacrifice_the_artifact_being_activated() {
     assert!(offered.contains(&now(&s, kci_card)));
     assert!(!offered.contains(&now(&s, sphere_card)), "{offered:?}");
 }
+
+/// Each charge counter pays one activation, so a two-counter Prism alone funds
+/// X = 2 for Wizard's Rockets (CR 602.2, CR 605.3b).
+#[test]
+fn pentad_prism_counters_fund_every_x_it_can_cover() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::mode_labels, play::activate};
+    use managym::state::{permanent::CounterKind, player::ManaFloats};
+
+    let mut s = five_color_unfunded_setup(&["Wizard's Rockets", "Pentad Prism"]);
+    s.game_mut().mana_floats = [ManaFloats::Usable; 2];
+    let rockets = s.force_permanent_on_battlefield(0, "Wizard's Rockets");
+    let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
+    crate::support::game::set_counters(&mut s, prism, CounterKind::Charge, 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, rockets, 0);
+    assert_eq!(mode_labels(&s), ["X = 0", "X = 1", "X = 2"]);
+}
+
+/// Once Pentad Prism has run out of charge counters, it remains on the
+/// battlefield (ruling 2020-08-07).
+#[test]
+fn pentad_prism_stays_on_the_battlefield_at_zero_counters() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&["Pentad Prism", "Sol Ring"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
+    crate::support::game::set_counters(&mut s, prism, CounterKind::Charge, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ring = move_to_hand(&mut s, "Sol Ring");
+    cast_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+    let counters = s.game().state.permanents[prism]
+        .as_ref()
+        .map(|p| p.counter_count(CounterKind::Charge));
+    assert_eq!(counters, Some(0));
+}
+
+/// A two-counter Pentad Prism pays a two-mana cost by removing both counters
+/// in one payment, in manual and automatic modes (CR 602.2, CR 605.3b).
+#[test]
+fn pentad_prism_removes_both_counters_to_pay_one_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::counters_of,
+        play::{activate, cast_card, choose_mode, settle},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&["Pentad Prism", "Talisman of Dominance"]);
+        s.game_mut().mana_payment[0] = payment;
+        let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
+        crate::support::game::set_counters(&mut s, prism, CounterKind::Charge, 2);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let stone = move_to_hand(&mut s, "Talisman of Dominance");
+        cast_card(&mut s, stone);
+        if payment == ManaPayment::Manual {
+            for _ in 0..2 {
+                activate(&mut s, prism, 0);
+                choose_mode(&mut s, 0);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Talisman of Dominance")
+                .len(),
+            1
+        );
+        assert_eq!(counters_of(&s, prism, CounterKind::Charge), 0);
+    }
+}
+
+/// Sunburst counts distinct colors actually spent (CR 702.44a).
+#[test]
+fn pentad_prism_sunburst_counts_distinct_colors_and_non_cast_entry_has_none() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::counters_of,
+        play::{cast, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    for (pool, expected) in [("WU", 2), ("WW", 1)] {
+        let mut s = five_color_unfunded_setup(&["Pentad Prism"]);
+        s.set_player_mana_pool(0, pool);
+        cast(&mut s, "Pentad Prism");
+        settle(&mut s);
+        let prism = s.battlefield_permanents_named(0, "Pentad Prism")[0];
+        assert_eq!(
+            counters_of(&s, prism, CounterKind::Charge),
+            expected,
+            "{pool}"
+        );
+    }
+
+    let mut s = five_color_unfunded_setup(&["Pentad Prism"]);
+    let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
+    assert_eq!(counters_of(&s, prism, CounterKind::Charge), 0);
+}
+
+/// The Prism's cost has no `{T}`, so a tapped Prism that entered this turn
+/// still removes a counter to pay for a spell (CR 605.1a, CR 602.2).
+#[test]
+fn pentad_prism_pays_while_tapped_and_on_its_entry_turn() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::counters_of,
+        play::{cast, cast_card, settle},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&["Pentad Prism", "Sol Ring"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "WU");
+    cast(&mut s, "Pentad Prism");
+    settle(&mut s);
+    let prism = s.battlefield_permanents_named(0, "Pentad Prism")[0];
+    s.game_mut().state.permanents[prism]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ring = move_to_hand(&mut s, "Sol Ring");
+    cast_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+    assert_eq!(counters_of(&s, prism, CounterKind::Charge), 1);
+}
+
+/// Removing a charge counter for mana is a recorded Command: it replays across
+/// a cold snapshot restore and an in-memory fork to the same state digest, and
+/// differs from passing priority (CR 602.2, CR 605.3b).
+#[test]
+fn pentad_prism_counter_removal_replays_across_cold_restore_and_fork() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::{
+        decision::Command,
+        state::{
+            permanent::CounterKind,
+            player::{ManaFloats, ManaPayment},
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&["Pentad Prism"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    s.game_mut().mana_floats = [ManaFloats::Usable; 2];
+    let prism = s.force_permanent_on_battlefield(0, "Pentad Prism");
+    crate::support::game::set_counters(&mut s, prism, CounterKind::Charge, 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let snapshot = s.snapshot();
+    let mut env = snapshot.restore(Default::default()).unwrap();
+    let mut cold = snapshot.restore(Default::default()).unwrap();
+    let mut fork = env.fork().unwrap();
+    let frame = env.semantic_decision_frame().unwrap();
+    let command_for = |label: &str| {
+        let offer = frame
+            .offers
+            .iter()
+            .find(|o| o.label == label)
+            .unwrap_or_else(|| panic!("missing {label}"));
+        Command {
+            command_id: offer.label.clone(),
+            expected_revision: frame.revision,
+            offer_id: offer.id.0,
+            object_preconditions: vec![],
+        }
+    };
+    let remove = command_for("PriorityActivateAbility");
+    let recorded = serde_json::to_string(&remove).unwrap();
+    env.execute_semantic_command(&remove).unwrap();
+    cold.execute_semantic_command(&serde_json::from_str(&recorded).unwrap())
+        .unwrap();
+    fork.execute_semantic_command(&remove).unwrap();
+    let digest = env.state_digest().unwrap();
+    assert_eq!(cold.state_digest().unwrap(), digest);
+    assert_eq!(fork.state_digest().unwrap(), digest);
+
+    let mut idle = snapshot.restore(Default::default()).unwrap();
+    idle.execute_semantic_command(&command_for("PriorityPassPriority"))
+        .unwrap();
+    assert_ne!(idle.state_digest().unwrap(), digest);
+}

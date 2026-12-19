@@ -191,4 +191,5 @@ pub(super) const SOURCES: &[(&str, &str)] = &[
     ("tor", include_str!("tor.tsv")),
     ("clu", include_str!("clu.tsv")),
     ("pal04", include_str!("pal04.tsv")),
+    ("phpr", include_str!("phpr.tsv")),
 ];

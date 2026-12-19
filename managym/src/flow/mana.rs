@@ -1017,6 +1017,7 @@ impl ManaActivation {
             && self.chosen.is_none()
             && self.source_departure.is_none()
             && !self.limited
+            && self.counter_cost.is_none()
             && self.life_cost == 0
             && self.life_delta == 0
     }
@@ -1259,6 +1260,10 @@ struct PaymentResources {
     /// Per-source bitmasks for limited abilities (`ability < 64`). Empty until
     /// the first limited use, so ordinary transitions allocate nothing.
     used_masks: Vec<u64>,
+    /// Counters removed so far as activation costs (CR 602.2), by source and
+    /// kind, sorted. Empty until the first removal, so counter-free payments
+    /// allocate nothing; abilities of one kind on one source share its pool.
+    removed: Vec<(usize, CounterKind, u32)>,
 }
 
 impl std::hash::Hash for PaymentResources {
@@ -1279,6 +1284,7 @@ impl std::hash::Hash for PaymentResources {
         for &mask in &self.used_masks {
             state.write_u64(mask);
         }
+        self.removed.hash(state);
     }
 }
 
@@ -1296,6 +1302,21 @@ impl PaymentResources {
         })
     }
 
+    /// Counters of `kind` already removed from `source`.
+    fn removed_counters(&self, source: usize, kind: CounterKind) -> u32 {
+        self.removed_from(source)
+            .find(|&(k, _)| k == kind)
+            .map_or(0, |(_, amount)| amount)
+    }
+
+    fn removed_from(&self, source: usize) -> impl Iterator<Item = (CounterKind, u32)> + '_ {
+        let start = self.removed.partition_point(|&(s, ..)| s < source);
+        self.removed[start..]
+            .iter()
+            .take_while(move |&&(s, ..)| s == source)
+            .map(|&(_, kind, amount)| (kind, amount))
+    }
+
     #[inline]
     fn source_state(&self, index: usize) -> (bool, bool, u64) {
         (
@@ -1305,11 +1326,22 @@ impl PaymentResources {
         )
     }
 
-    /// Allocation-free O(1) total order over one source's resource state for
-    /// canonicalizing interchangeable sources.
+    fn remove_counters(&mut self, source: usize, kind: CounterKind, amount: u16) {
+        let at = self
+            .removed
+            .partition_point(|&(s, k, _)| (s, k) < (source, kind));
+        match self.removed.get_mut(at) {
+            Some((s, k, total)) if (*s, *k) == (source, kind) => *total += u32::from(amount),
+            _ => self.removed.insert(at, (source, kind, u32::from(amount))),
+        }
+    }
+
+    /// Order interchangeable sources by all resources left to spend.
     #[inline]
     fn cmp_source(&self, a: usize, b: usize) -> std::cmp::Ordering {
-        self.source_state(a).cmp(&self.source_state(b))
+        self.source_state(a)
+            .cmp(&self.source_state(b))
+            .then_with(|| self.removed_from(a).cmp(self.removed_from(b)))
     }
 
     fn use_ability(&mut self, source: usize, ability: usize) {
@@ -1476,11 +1508,10 @@ impl SearchEquivalence {
         if group_id == u32::MAX {
             return false;
         }
-        let target = resources.source_state(index);
         self.groups[group_id as usize]
             .iter()
             .take_while(|&&prev| prev < index)
-            .any(|&prev| resources.source_state(prev) == target)
+            .any(|&prev| resources.cmp_source(prev, index).is_eq())
     }
 
     /// Sort interchangeable source groups in `resources`. Returns `None` when
@@ -1509,6 +1540,15 @@ impl SearchEquivalence {
                 if has_masks {
                     dst.used_masks[to] = resources.used_masks[from];
                 }
+            }
+            // Move each permuted source's removed counters to its new slot.
+            if !resources.removed.is_empty() {
+                dst.removed.retain(|&(s, ..)| !group.contains(&s));
+                for (&to, &from) in group.iter().zip(self.order_buf.iter()) {
+                    dst.removed
+                        .extend(resources.removed_from(from).map(|(k, n)| (to, k, n)));
+                }
+                dst.removed.sort_unstable_by_key(|&(s, k, _)| (s, k));
             }
         }
         permuted
@@ -2511,6 +2551,7 @@ impl PaymentModel<'_> {
             present: vec![true; self.sources.len()],
             untapped: self.sources.iter().map(|source| source.untapped).collect(),
             used_masks: Vec::new(),
+            removed: Vec::new(),
         }
     }
 
@@ -2543,11 +2584,19 @@ impl PaymentModel<'_> {
             return 0;
         }
         // A tapped, sacrificed or limited source activates at most once.
-        let cap = if ability.tap_source || ability.source_departure.is_some() || ability.limited {
+        let mut cap = if ability.tap_source || ability.source_departure.is_some() || ability.limited
+        {
             1
         } else {
             usize::MAX
         };
+        // CR 602.2: each activation removes `amount` counters, so the counters
+        // on the source bound how many times it activates.
+        if let Some(cost) = &ability.counter_cost {
+            let left = (cost.available.max(0) as usize)
+                .saturating_sub(resources.removed_counters(index, cost.kind) as usize);
+            cap = cap.min(left / usize::from(cost.amount.max(1)));
+        }
         // Only a chosen-object cost reads the board, and only as far as `cap`
         // activations need: a repeatable cost counts every candidate for its
         // optimistic production bound.
@@ -2915,6 +2964,10 @@ impl PaymentModel<'_> {
                         }
                         if ability.limited {
                             next.resources.use_ability(index, ability_index);
+                        }
+                        if let Some(cost) = &ability.counter_cost {
+                            next.resources
+                                .remove_counters(index, cost.kind, cost.amount);
                         }
                         if let Some(mut path) = self.witness(next, policy, visited) {
                             path.insert(0, ability.kind.step(source.permanent));
@@ -5280,7 +5333,7 @@ impl Game {
                     kind: ManaActivationKind::Activated(index),
                     automatic,
                     tap_source,
-                    limited: ability.is_use_limited() || remove_counters.is_some(),
+                    limited: ability.is_use_limited(),
                     source_departure,
                     chosen,
                     counter_cost: remove_counters.map(|(kind, amount)| ManaCounterCost {
@@ -5846,7 +5899,15 @@ impl Game {
             .as_ref()
             .filter(|_| multiple)
             .and_then(|coupled| coupled.graveyard_source_reps(&base.sources, include_simple_taps));
-        let dedup = multiple && (base.coupled.is_none() || rules_reps.is_some());
+        // A coupled probe can change the board. Require interchangeable
+        // transitions, leaving payment-local bindings to their exact probes.
+        let transitions = multiple
+            && base.coupled.as_ref().is_some_and(|payment| {
+                payment.graveyard.is_none()
+                    && payment.reservations.is_empty()
+                    && self.upfront_departures().is_empty()
+            });
+        let dedup = multiple && (base.coupled.is_none() || rules_reps.is_some() || transitions);
         let pool = self.pooled_mana(player);
         let check_ability = |source_index, pos| {
             base.payable(
@@ -5897,7 +5958,12 @@ impl Game {
                     .as_ref()
                     .map(|reps| reps[source_index].unwrap_or(source_index)),
             );
-            let feasible_mask = if let Some(cached) = cache.get(source_index, key) {
+            let cached = if transitions {
+                cache.transition(self, source_index, key)
+            } else {
+                cache.get(source_index, key)
+            };
+            let feasible_mask = if let Some(cached) = cached {
                 #[cfg(debug_assertions)]
                 for (pos, ability) in source.abilities.iter().enumerate() {
                     if !include_simple_taps && ability.automatic {
@@ -8289,7 +8355,8 @@ impl Game {
 
     /// CR 602.2b, 601.2b, 601.2f–h: with no enclosing bill, the split
     /// happens after the fee and cannot help pay it. The model has already
-    /// reserved the producer, so independent taps fund every X from one total.
+    /// reserved the producer, so independent taps and counter costs
+    /// fund a contiguous range.
     fn fixed_mana_x_range(
         &self,
         player: PlayerId,
@@ -8323,10 +8390,6 @@ impl Game {
             || activation.graveyard_exile != 0
             || !activation.suffix.is_empty()
             || self.life_to_mana_permission(player).is_some()
-            || model
-                .sources
-                .iter()
-                .any(|source| !source.abilities.is_empty())
         {
             return None;
         }
@@ -8351,8 +8414,43 @@ impl Game {
         if mana_has_classes(&supply) {
             return None;
         }
+        let mut units = usize::from(supply.total());
+        let mut resources = None;
+        for (index, source) in model.sources.iter().enumerate() {
+            if source.abilities.is_empty() {
+                continue;
+            }
+            // CR 122.6. Only one consumer of this permanent's counters,
+            // with no other costs or effects that can change later uses.
+            let [producer] = source.abilities.as_slice() else {
+                return None;
+            };
+            let ManaActivationKind::Activated(slot) = producer.kind else {
+                return None;
+            };
+            let definition = board.view(source.permanent).activated_abilities.get(slot)?;
+            if producer.counter_cost.is_none()
+                || definition.costs.len() != 1
+                || definition.mana_cost.mana_value != 0
+                || definition.mana_cost.x != 0
+                || !definition.cost_modifications.is_empty()
+                || !definition.restrictions.is_none()
+                || definition.has_dynamic_mana_output()
+                || !matches!(definition.mana_parts(), Some((_, [])))
+                || board.arithmetic.reads().counters
+                || board.arithmetic.counter_or_zone_replacements
+                || producer.outputs.is_empty()
+                || producer
+                    .outputs
+                    .iter()
+                    .any(|m| m.total() != 1 || mana_has_classes(m))
+            {
+                return None;
+            }
+            units += model.uses(resources.get_or_insert_with(|| model.resources()), index, 0);
+        }
         // As in mana_x_cost, the entire fee must fit in a u8.
-        let budget = supply.total().min(u16::from(u8::MAX)) as u8;
+        let budget = units.min(usize::from(u8::MAX)) as u8;
         let max = budget.checked_div(activation.mana_cost.x)?;
         Some(usize::from(ability.x_min)..=usize::from(max))
     }
