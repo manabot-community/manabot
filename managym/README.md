@@ -787,7 +787,7 @@ classification. Use one of the following dispositions.
 | --- | --- |
 | `tested` | A registered Rust `#[test]` named by `test` as `cards::<set>::<fn>` or `rules::<module>::<fn>`. Fix a divergence or file it and mark the reproducer `#[ignore = "<bug task ID>: <reason>"]`. IDs may be six lowercase hex digits or `MTG-<n>`. |
 | `needs` | One or more missing card or mechanic slugs in `needs`. Reuse the lowercase kebab-case slugs from the other rules ledgers. |
-| `out-of-scope` | A specific `reason`, such as Commander, multiplayer, table procedure, or an informational note. |
+| `out-of-scope` | A specific `reason`, such as Commander, multiplayer, table procedure, or an informational note. Check the catalog for another card exercising the same condition before marking a ruling `out-of-scope`. |
 
 Each row has a unique `(card, ruling_hash)`. Append each batch's new rows to
 the shard. The hash is the first 12 lowercase
@@ -796,9 +796,9 @@ collapsing whitespace to single spaces, and trimming. Keep the earliest
 publication date in `YYYY-MM-DD` form. Identical text across cards shares
 its summary. Each card's row records the witness, missing dependencies, or
 scope that applies to its setup. When these differ, the census prefills only
-the summary. When a ruling restates a release-note
-ruling, give both ledgers the same disposition and reuse its witness when it
-covers the full ruling. Write Oracle rulings to `oracle_rulings/<set>.jsonl`,
+the summary. Reuse a witness only when it verifies the ruling's actual
+behavior; when an Oracle ruling restates a release-note ruling, give both
+ledgers the same disposition. Write Oracle rulings to `oracle_rulings/<set>.jsonl`,
 using the set in the card's definition key. For a card with zero rulings, add
 its key at the end of that set's `<set>.none.txt` in the same directory. Local `lf sync`
 union-merges additions to the same set file.
@@ -1342,14 +1342,17 @@ Spell costs on `PrintedCharacteristics` separate the three Comprehensive Rules
 layers:
 
 - **`alternative_costs: Vec<AlternativeCost>` (CR 118.9)** — mutually exclusive
-  replacements for the mana cost (`Pay { cost, condition }`, `Evoke`, `Bestow`,
+  replacements for the mana cost (`Pay { cost, condition, cast_with }`, `Evoke`, `Bestow`,
   `Sneak`, `WebSlinging`, `Cleave`, `Overload`), plus battlefield grants via
   `StaticAbility::SpellsHaveAlternative`. For example, Force of Negation uses
   `AlternativeCost::Pay` with `PaymentCost::ExileFromHand` and
   `Condition::not(Condition::YourTurn)`; Blasphemous Edict uses
   `AlternativeCost::Pay` with `PaymentCost::Mana({B})` and a 13-creature
-  condition; Leonardo, Leader in Blue uses `AlternativeCost::Sneak({3}{W}{W})`
-  and checks `Condition::CastWithKeyword(PlayKeyword::Sneak)`.
+  condition; Baleful Mastery uses `AlternativeCost::Pay` with
+  `PaymentCost::Mana({1}{B})` and checks
+  `Condition::CastWithKeyword(PlayKeyword::AlternativeCost)`; Leonardo, Leader
+  in Blue uses `AlternativeCost::Sneak({3}{W}{W})` and checks
+  `Condition::CastWithKeyword(PlayKeyword::Sneak)`.
 - **`additional_costs: Vec<AdditionalCost>` (CR 118.8)** — mandatory and
   optional additive costs (`Pay`, `Kicker`, `Optional`, `FlashSurcharge`,
   `Replicate`, `Bargain`, `Gift`, `AnyNumber`) that still compose with any
@@ -1420,11 +1423,11 @@ move the card. Plain spells allocate nothing here. Costs without `AnyOf`
 use a single branch.
 Card JSON `Condition::Kicked` and observation `kicked` fields use
 `AnnouncedCosts::has_optional_additional_cost()` for Kicker, Entwine, Optional,
-Bargain and Gift. Keyword alternatives record their `PlayKeyword` on the payment
-receipt's `cast_with` (propagating through stack copies and
-`SpellEntry.cast_keyword` to `Condition::CastWithKeyword`) and project
-`cast_with` across the policy input, `Experience`, and `text_observation` without setting
-`kicked`. Catalog `public["cast_option"]` reads
+Bargain and Gift. Keyword alternatives and marked `Pay` entries record
+`cast_with` on the payment receipt without setting `kicked`. Stack copies and
+`SpellEntry.cast_keyword` preserve that choice for `Condition::CastWithKeyword`.
+Observation, Experience, both policy input layouts, text observations and
+Academy read the same value. Catalog `public["cast_option"]` reads
 `PrintedCharacteristics::kicked_cost` strictly from optional additional costs
 (never alternative costs or flash surcharges). Optional waterbend labels as
 `"optional cost"`.

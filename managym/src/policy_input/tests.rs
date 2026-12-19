@@ -383,6 +383,49 @@ fn cast_from_objects_projects_each_live_zone() {
     }
 }
 
+#[test]
+fn baleful_mastery_exposes_the_chosen_cost_to_both_viewers() {
+    let mut root = priority_fixture(&["Baleful Mastery", "Gray Ogre"]);
+    root.scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    hand_card(&mut root, PlayerId(0), "Baleful Mastery");
+    *root.state.mana_pool_mut(PlayerId(0)) = Mana::parse("3B").into();
+    root.scenario_refresh_priority().unwrap();
+    step_offer(&mut root, |a| matches!(a, Action::CastSpell { .. }));
+    let marker = fact(
+        TextTerm::CastWith,
+        program(&PlayKeyword::AlternativeCost).unwrap(),
+    );
+    for alternative in [false, true] {
+        let mut game = root.clone();
+        step_offer(&mut game, |a| {
+            matches!(
+                (alternative, a),
+                (true, Action::PayCost { .. }) | (false, Action::Decline { .. })
+            )
+        });
+        step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
+        check_views(&game, |input| {
+            let json = Observation::for_player(&game, input.viewer).to_json();
+            let view: serde_json::Value = serde_json::from_str(&json).unwrap();
+            assert_eq!(
+                view["stack_objects"][0].get("cast_with"),
+                alternative.then_some(&serde_json::json!("AlternativeCost"))
+            );
+            let spell = input
+                .nodes
+                .iter()
+                .find(|node| {
+                    matches!(&node.data,
+                        NodeData::Object(data) if data.zone == ZoneType::Stack as i32 + 1
+                    )
+                })
+                .unwrap();
+            assert_eq!(spell.programs.contains(&marker), alternative);
+        });
+    }
+}
+
 fn flashback_fixture(card: &str, mana: &str, iroh: bool) -> (Game, ObjectId) {
     let player = PlayerId(0);
     let mut game = priority_fixture(&[card, "Iroh, Grand Lotus", "Forest"]);

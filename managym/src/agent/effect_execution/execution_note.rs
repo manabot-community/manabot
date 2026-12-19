@@ -244,7 +244,10 @@ impl ExecutionNote for SpellProfile {
 
 impl ExecutionNote for PlayKeyword {
     fn note(&self) -> String {
-        play_keyword_words(*self).into()
+        match self {
+            Self::AlternativeCost => "its alternative cost".into(),
+            _ => play_keyword_words(*self).into(),
+        }
     }
 }
 

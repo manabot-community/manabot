@@ -465,7 +465,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             actor_noun(*who),
             agree(*who, "cast", "casts"),
             match cost.as_ref() {
-                AlternativeCost::Pay { cost, condition } => {
+                AlternativeCost::Pay { cost, condition, .. } => {
                     let condition = condition.as_ref().map_or_else(String::new, |condition| {
                         format!(" if {}", condition_text("spell", condition))
                     });
