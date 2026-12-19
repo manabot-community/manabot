@@ -1,0 +1,6 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/3ad94e-retain-chosen-printed/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/3ad94e-retain-chosen-printed/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/3ad94e-retain-chosen-printed/managym/tests/support)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 36s
+  Executable tests/conformance_tests.rs (managym/target/debug/deps/conformance_tests-1386b61dcf607c56)
+  Executable tests/match_state_hash_tests.rs (managym/target/debug/deps/match_state_hash_tests-6f240e074e7ecf77)

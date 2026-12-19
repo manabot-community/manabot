@@ -1,0 +1,37 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.07s
+     Running tests/conformance_tests.rs (managym/target/debug/deps/conformance_tests-1386b61dcf607c56)
+
+running 6 tests
+test token_text_accepts_only_the_matching_self_reference ... ok
+test whole_printing_keywords_belong_only_to_the_face_that_prints_them ... ok
+test not_real_cards_match_registered_fixtures ... ok
+test prototype_conformance_rejects_wrong_alternative_values ... ok
+test naming_catalog_matches_printed_names_and_fixture_back_faces ... ok
+test every_registered_printed_face_matches_scryfall_text_and_keywords ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/match_state_hash_tests.rs (managym/target/debug/deps/match_state_hash_tests-6f240e074e7ecf77)
+
+running 18 tests
+test canonical_hash_source_has_no_compatibility_or_formatting_dispatch ... ok
+test hashing_does_not_advance_rng ... ok
+test card_names_are_compatibility_data_not_state_identity ... ok
+test keyword_serialization_contains_only_present_kinds_in_enum_order ... ok
+test match_state_hash_distinguishes_graveyard_arrival_origins ... ok
+test entry_history_preserves_appearances_and_controllers_across_forks ... ok
+test exposed_back_face_distinguishes_a_cecil_token_from_a_copy_of_clone ... ok
+test retained_links_are_outside_serialized_copy_effects ... ok
+test pending_turn_and_combat_schedules_are_part_of_match_identity ... ok
+test meaningful_mutable_facts_change_the_hash ... ok
+test sparse_counters_preserve_ordered_serialization_across_spill_and_removal ... ok
+test printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity ... ok
+test stack_identity_is_typed_while_legacy_serialization_is_preserved ... ok
+test trigger_occurrence_preserves_pending_and_stacked_key_order ... ok
+test content_schema_and_referenced_definitions_change_the_hash ... ok
+test clone_and_allocation_addresses_do_not_change_the_hash ... ok
+test exposed_back_face_survives_cold_replay_with_an_incubator ... ok
+test independently_built_seeded_traces_have_the_same_hash ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
