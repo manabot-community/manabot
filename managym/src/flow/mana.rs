@@ -4238,7 +4238,10 @@ fn owed_reservation(payment: &Payment) -> Option<SourceReservation> {
     Some(SourceReservation::owed(
         permanent,
         owes(How::Tapped),
-        owes(How::Sacrificed) || owes(How::Exiled) || owes(How::Returned),
+        payment
+            .owed
+            .iter()
+            .any(|part| matches!(part, CostComponent::Source(how) if how.leaves_battlefield())),
     ))
 }
 
@@ -5535,7 +5538,7 @@ impl Game {
             .contributions()
             .iter()
             .filter_map(|paid| match paid.how {
-                How::Sacrificed | How::Returned | How::Exiled => Some((paid.object, false, true)),
+                how if how.leaves_battlefield() => Some((paid.object, false, true)),
                 How::Tapped if paid.toward.is_counted_tap() => Some((paid.object, true, false)),
                 _ => None,
             });
@@ -5599,7 +5602,7 @@ impl Game {
             return Some((model, [None; 2], payment.life_cost()));
         }
         let Operation::Activation {
-            source, ability, x, ..
+            source, ability, ..
         } = operation
         else {
             return None;
@@ -5630,20 +5633,13 @@ impl Game {
         let mut model =
             self.payment_model_with_help(player, None, help, graveyard, tapped_return, false);
         if let ActivationSource::Permanent(permanent) = source {
-            if let Some((kind, amount)) = ability.remove_counters().filter(|(kind, _)| {
+            for (kind, amount) in ability.remove_source_counters().filter(|(kind, _)| {
                 *kind != CounterKind::Loyalty || ability.loyalty_cost().is_none()
             }) {
                 model.reserve(SourceReservation::Counters {
                     permanent: *permanent,
                     kind,
                     amount: i32::from(amount),
-                });
-            }
-            if let Some(kind) = ability.remove_counters_x().filter(|_| *x > 0) {
-                model.reserve(SourceReservation::Counters {
-                    permanent: *permanent,
-                    kind,
-                    amount: *x,
                 });
             }
         }
@@ -7209,8 +7205,7 @@ impl Game {
                 CostComponent::Sacrifice(..)
                     | CostComponent::ReturnToHand(..)
                     | CostComponent::ExileGrantor(_)
-                    | CostComponent::Source(How::Sacrificed | How::Exiled | How::Returned)
-            )
+            ) || matches!(component, CostComponent::Source(how) if how.leaves_battlefield())
         };
         if mana.mana_value != 0
             || mana.x != 0
@@ -7221,7 +7216,7 @@ impl Game {
                 .receipt
                 .contributions()
                 .iter()
-                .any(|paid| matches!(paid.how, How::Sacrificed | How::Returned))
+                .any(|paid| paid.how.leaves_battlefield())
         {
             return None;
         }

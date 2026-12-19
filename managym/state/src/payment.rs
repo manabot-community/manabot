@@ -74,6 +74,13 @@ pub enum How {
     Unattached,
 }
 
+impl How {
+    /// When paid with a permanent, this consumes its battlefield appearance.
+    pub fn leaves_battlefield(self) -> bool {
+        matches!(self, Self::Sacrificed | Self::Exiled | Self::Returned)
+    }
+}
+
 /// The part of the cost an object paid.
 #[derive(
     managym_state_derive::Authoring,
