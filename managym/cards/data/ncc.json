@@ -8,7 +8,7 @@
     "subtypes": ["Human", "Soldier"],
     "power": 4,
     "toughness": 3,
-    "alternative_costs": [{"Blitz": {"Mana": "{2}{G}"}}],
+    "alternative_costs": [{"Blitz": "{2}{G}"}],
     "abilities": [
       {
         "Triggered": {

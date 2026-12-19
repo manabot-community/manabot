@@ -1054,6 +1054,13 @@ impl Game {
                     let noun = if mode == 1 { "card" } else { "cards" };
                     format!("Exile {mode} {}", predicate_description(predicate, noun))
                 }
+                (AdditionalCost::AnyNumber(PaymentCost::Sacrifice(cost)), _) => {
+                    let noun = if mode == 1 { "permanent" } else { "permanents" };
+                    format!(
+                        "Sacrifice {mode} {}",
+                        predicate_description(&cost.predicate, noun)
+                    )
+                }
                 (AdditionalCost::Multikicker(_), 0) => "Don't kick".into(),
                 (AdditionalCost::Multikicker(cost), 1) => {
                     format!("Kick once ({})", payment_description(cost))

@@ -7338,7 +7338,18 @@ impl Game {
             }
             Effect::Simultaneously { effects } => {
                 let mut merged: Option<super::proposed_event::EventBatch> = None;
+                // A repeated instruction happens that many times within the one event.
+                let mut expanded: Vec<&Effect> = Vec::with_capacity(effects.len());
                 for effect in effects {
+                    match effect {
+                        Effect::Repeat { count, effect } => {
+                            let times = self.effect_value(count, frame).max(0);
+                            expanded.extend((0..times).map(|_| &**effect));
+                        }
+                        effect => expanded.push(effect),
+                    }
+                }
+                for effect in expanded {
                     let decision = self.execute_frame_effect(effect, frame);
                     debug_assert!(decision.is_none(), "a simultaneous instruction decided");
                     let Some(batch) = frame.batch.take() else {

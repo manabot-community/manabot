@@ -1971,17 +1971,29 @@ impl Game {
         choice
     }
 
-    fn hand_exile_limit(
+    /// The most times `cost` can be paid for a counted additional cost: the
+    /// matching cards in hand to exile, or the permanents that may be sacrificed.
+    fn additional_count_limit(
         &self,
         player: PlayerId,
         object: ObjectId,
         cost: &PaymentCost,
     ) -> Option<u8> {
-        let PaymentCost::ExileFromHand(predicate) = cost else {
-            return None;
+        let count = match cost {
+            PaymentCost::ExileFromHand(predicate) => self
+                .hand_exile_objects(player, Some(object), predicate)
+                .len(),
+            PaymentCost::Sacrifice(cost) => self
+                .cost_candidates(
+                    player,
+                    How::Sacrificed,
+                    &cost.predicate,
+                    Asker::Source(object),
+                )
+                .count(),
+            _ => return None,
         };
-        let cards = self.hand_exile_objects(player, Some(object), predicate);
-        Some(u8::try_from(cards.len()).unwrap_or(u8::MAX))
+        Some(u8::try_from(count).unwrap_or(u8::MAX))
     }
 
     pub(super) fn additional_count_options(
@@ -1996,13 +2008,17 @@ impl Game {
         match spell.additional_costs.get(slot) {
             Some(AdditionalCost::Multikicker(_) | AdditionalCost::Squad(_)) => {}
             Some(AdditionalCost::AnyNumber(cost)) => {
-                let Some(max) = self.hand_exile_limit(player, object, cost) else {
+                let Some(max) = self.additional_count_limit(player, object, cost) else {
                     return vec![];
                 };
                 let payable = |&n: &u8| self.can_pay_cast(player, object, &choice(n));
                 // A hand exile only reduces generic mana and consumes no mana sources.
-                // A second cost can compete for cards, breaking monotonicity.
-                if cast.alternative.is_some() || spell.additional_costs.len() > 1 {
+                // A second cost can compete for cards, and a sacrifice can compete
+                // with mana sources, breaking monotonicity.
+                if cast.alternative.is_some()
+                    || spell.additional_costs.len() > 1
+                    || matches!(cost, PaymentCost::Sacrifice(_))
+                {
                     return (0..=max).filter(payable).collect();
                 }
                 let mut counts: Vec<_> = (0..=max).collect();
@@ -2079,8 +2095,11 @@ impl Game {
         if !cast.count_announced {
             let spell = cast.spell(&self.state[object]);
             if let Some((slot, AdditionalCost::AnyNumber(cost))) = spell.counted_additional_cost() {
-                let max = self.hand_exile_limit(player, object, cost)?;
-                let min = if cast.alternative.is_some() || spell.additional_costs.len() > 1 {
+                let max = self.additional_count_limit(player, object, cost)?;
+                let min = if cast.alternative.is_some()
+                    || spell.additional_costs.len() > 1
+                    || matches!(cost, PaymentCost::Sacrifice(_))
+                {
                     0
                 } else {
                     max

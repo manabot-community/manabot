@@ -1046,6 +1046,7 @@ impl Game {
             Some(PendingChoice::CastCostChoice { .. }) => ("additional_cost", cast_option.as_str()),
             Some(PendingChoice::AnnounceAdditionalCount { object, cast, slot, .. }) => ("additional_cost", match cast.spell(&self.state[*object]).additional_costs[*slot] {
                 AdditionalCost::Multikicker(_) => "Choose how many times to kick this spell.",
+                AdditionalCost::AnyNumber(crate::state::ability::PaymentCost::Sacrifice(_)) => "Choose how many permanents to sacrifice to reduce the cost.",
                 AdditionalCost::AnyNumber(_) => "Choose how many cards to exile from your hand to reduce the cost.",
                 AdditionalCost::Squad(_) => "Choose how many times to pay the squad cost.",
                 _ => "Choose how many times to pay the additional cost.",

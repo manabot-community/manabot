@@ -12,7 +12,10 @@ use crate::support::{
     },
 };
 use managym::{
-    agent::{action::Action, observation::Observation},
+    agent::{
+        action::{Action, ActionSpaceKind},
+        observation::Observation,
+    },
     flow::event::GameEvent,
     state::{
         card::ReplacementEffect,
@@ -3529,4 +3532,94 @@ fn scrapshooter_countered_gives_no_gift() {
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(hand(&s, 1).len(), 0);
+}
+
+fn count_options(s: &mut Scenario) -> Vec<usize> {
+    s.action_space()
+        .actions
+        .iter()
+        .map(|action| match action {
+            Action::ChooseMode { mode, .. } => *mode,
+            other => panic!("expected count, got {other:?}"),
+        })
+        .collect()
+}
+
+/// CR 601.2b, 601.2h: the sacrificed nonland permanents reduce the cost by
+/// {1} each; lands are never offered.
+#[test]
+fn rottenmouth_viper_sacrifices_nonland_permanents_to_cost_less() {
+    let mut s = five_color_setup(&["Rottenmouth Viper", "Gray Ogre", "Forest"]);
+    let ogres: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.set_player_mana_pool(0, "3B");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    assert_eq!(
+        count_options(&mut s),
+        vec![1, 2, 3],
+        "the Forest never counts and one sacrifice is needed to pay"
+    );
+    choose_mode(&mut s, 2);
+    for _ in 0..2 {
+        assert!(!s.action_space().actions.is_empty());
+        s.step_action(0);
+    }
+    settle(&mut s);
+    let sacrificed = ogres
+        .iter()
+        .filter(|&&ogre| s.game().state.permanents[ogre].is_none())
+        .count();
+    assert_eq!(sacrificed, 2);
+    assert!(s.game().state.permanents[forest].is_some(), "lands stay");
+}
+
+/// 2024-07-26 rulings: the opponent chooses everything first, then the
+/// discards and life losses happen together; each unpaid counter costs 4.
+#[test]
+fn rottenmouth_viper_trigger_discards_or_loses_four_life() {
+    use crate::support::inspect::{hand, zone_of};
+
+    for discard in [true, false] {
+        let mut s = five_color_setup(&["Rottenmouth Viper", "Lightning Bolt"]);
+        s.game_mut().scenario_clear_hand(PlayerId(1));
+        let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(0, "5B");
+        let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+        cast_card(&mut s, viper);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        if discard {
+            let pick = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. }))
+                .expect("the hand card is offered");
+            s.step_action(pick);
+        } else {
+            let decline = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::Decline { .. }))
+                .expect("the opponent may decline");
+            s.step_action(decline);
+        }
+        settle(&mut s);
+        s.assert_life(1, if discard { 20 } else { 16 });
+        assert_eq!(
+            zone_of(&s, bolt),
+            Some(if discard {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Hand
+            })
+        );
+        let _ = hand(&s, 1);
+    }
 }

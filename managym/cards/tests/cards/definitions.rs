@@ -3458,7 +3458,11 @@ fn any_number_costs_have_one_supported_payment_per_face() {
         for cost in &face.additional_costs {
             if let AdditionalCost::AnyNumber(payment) = cost {
                 assert!(
-                    !seen && matches!(payment, PaymentCost::ExileFromHand(_)),
+                    !seen
+                        && matches!(
+                            payment,
+                            PaymentCost::ExileFromHand(_) | PaymentCost::Sacrifice(_)
+                        ),
                     "unsupported repeated cost on {}",
                     face.name
                 );

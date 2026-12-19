@@ -15,7 +15,6 @@
         "scope": {
           "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
         },
-        "in_zone": "Graveyard",
         "condition": {
           "if": "Compare",
           "left": {
@@ -32,6 +31,7 @@
           "op": "Ge",
           "right": 1
         },
+        "in_zone": "Graveyard",
         "modifications": [{"AddKeywords": ["haste"]}]
       }
     ],
