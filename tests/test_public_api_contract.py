@@ -3,6 +3,7 @@
 import ast
 from importlib import import_module
 import inspect
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -29,8 +30,12 @@ from scripts.public_api import (
 
 
 def test_public_api_matches_snapshot() -> None:
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     subprocess.run(
-        [sys.executable, "scripts/public_api.py", "check"], cwd=ROOT, check=True
+        [sys.executable, "scripts/public_api.py", "check"],
+        cwd=ROOT,
+        env=env,
+        check=True,
     )
 
 

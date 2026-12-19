@@ -422,7 +422,10 @@ life-gain or life-loss trigger, or a counter-placement trigger,
 `EffectValue::TriggeringAmount` reads the amount of the event that fired it:
 the damage dealt, the life gained or lost, or the counters placed — leaving
 `EffectValue::X` strictly for CR 107.3 X and explicit delayed-trigger `x`
-captures. The player ordering
+captures. `ValueNeeds::ANNOUNCED_X` also binds `EffectValue::X` in
+`intervening_if` on `YouCastThis` and self-ETB triggers (such as Ravenous),
+reading the entering spell's announced X while keeping static abilities and
+`While { holds }` unable to read `EffectValue::X` (CR 107.3m, 603.4). The player ordering
 simultaneous triggers sees each amount in its offer, and both players see it
 on the stack. Quilled Greatwurm counts all combat damage each creature dealt
 in that step, including trample damage split across recipients. Drake Hatcher
@@ -1354,8 +1357,10 @@ alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
 announcement order, deduplicated by value (CR 118.9a, 601.2b). Accepting an
 alternative skips the rest. Printed choices follow in `(tail_choice_rank, slot)`
-order, then Casualty and Conspire, and then Splice choices (CR 702.47a) when
-any eligible card in hand can be spliced onto the spell. For indexed choices,
+order, then Casualty and Conspire. If a chosen optional additional cost
+introduces X, offer `AnnounceX` before Splice (CR 702.47a). The branch must admit a payable X
+at or above `PrintedCharacteristics.x_min`. Stack `has_announced_x` follows
+the costs even when the announced value is zero. For indexed choices,
 `Game::cast_cost_prompt` resolves the current index once. Both the policy input
 and casting use `CastCostPrompt::answer` to get the updated choices and next
 step. Splice uses a separate `PendingChoice::Splice` to collect physical cards
