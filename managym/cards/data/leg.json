@@ -60,6 +60,21 @@
     "text_box": "Prevent all combat damage that would be dealt this turn."
   },
   {
+    "key": "leg.force_spike",
+    "scryfall_id": "70e64028-ae96-4950-aa6c-9d347409fad3",
+    "name": "Force Spike",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{1}"}
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {1}."
+  },
+  {
     "key": "leg.karakas",
     "scryfall_id": "31d2422a-bb7d-4cdd-9aac-e5a936a4be3b",
     "name": "Karakas",
