@@ -787,7 +787,7 @@ classification. Use one of the following dispositions.
 | --- | --- |
 | `tested` | A registered Rust `#[test]` named by `test` as `cards::<set>::<fn>` or `rules::<module>::<fn>`. Fix a divergence or file it and mark the reproducer `#[ignore = "<bug task ID>: <reason>"]`. IDs may be six lowercase hex digits or `MTG-<n>`. |
 | `needs` | One or more missing card or mechanic slugs in `needs`. Reuse the lowercase kebab-case slugs from the other rules ledgers. |
-| `out-of-scope` | A specific `reason`, such as Commander, multiplayer, table procedure, or an informational note. |
+| `out-of-scope` | A specific `reason`, such as Commander, multiplayer, table procedure, or an informational note. Check the catalog for another card exercising the same condition before marking a ruling `out-of-scope`. |
 
 Each row has a unique `(card, ruling_hash)`. Append each batch's new rows to
 the shard. The hash is the first 12 lowercase
@@ -796,9 +796,9 @@ collapsing whitespace to single spaces, and trimming. Keep the earliest
 publication date in `YYYY-MM-DD` form. Identical text across cards shares
 its summary. Each card's row records the witness, missing dependencies, or
 scope that applies to its setup. When these differ, the census prefills only
-the summary. When a ruling restates a release-note
-ruling, give both ledgers the same disposition and reuse its witness when it
-covers the full ruling. Write Oracle rulings to `oracle_rulings/<set>.jsonl`,
+the summary. Reuse a witness only when it verifies the ruling's actual
+behavior; when an Oracle ruling restates a release-note ruling, give both
+ledgers the same disposition. Write Oracle rulings to `oracle_rulings/<set>.jsonl`,
 using the set in the card's definition key. For a card with zero rulings, add
 its key at the end of that set's `<set>.none.txt` in the same directory. Local `lf sync`
 union-merges additions to the same set file.
