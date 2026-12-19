@@ -485,6 +485,9 @@ impl Serialize for StackObjectJson<'_> {
         if let Some(recipient) = value.gift_recipient {
             map.serialize_entry("gift_recipient", &recipient)?;
         }
+        if value.additional_cost_count > 0 {
+            map.serialize_entry("additional_cost_count", &value.additional_cost_count)?;
+        }
         if value.phyrexian_paid_with_life > 0 {
             map.serialize_entry("phyrexian_paid_with_life", &value.phyrexian_paid_with_life)?;
         }
@@ -1313,6 +1316,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub cast_with: Option<String>,
     #[serde(default)]
+    pub additional_cost_count: u8,
+    #[serde(default)]
     pub phyrexian_paid_with_life: u8,
     #[serde(default)]
     pub spliced_cards: Vec<String>,
@@ -1612,6 +1617,7 @@ impl From<WireStackObjectData> for StackObjectData {
             x: w.x,
             granted_keywords: w.granted_keywords,
             kicked: w.kicked,
+            additional_cost_count: w.additional_cost_count,
             cast_with: w.cast_with,
             phyrexian_paid_with_life: w.phyrexian_paid_with_life,
             spliced_cards: w.spliced_cards,

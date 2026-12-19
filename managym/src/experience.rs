@@ -928,6 +928,12 @@ pub struct StackEntryView {
     /// The announced value of X, when one was announced above zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<u32>,
+    /// Whether the spell's kicker cost was paid.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kicked: bool,
+    /// Announced payment count for Multikicker or Squad on the spell or its trigger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub additional_cost_count: Option<u32>,
     /// A prepare spell, including copies of a prepare spell.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,

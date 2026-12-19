@@ -1293,6 +1293,9 @@ pub enum Condition {
     /// The spell that became this permanent was cast with its offspring cost
     /// paid (CR 702.175a); never `Kicked`.
     OffspringPaid,
+    /// The spell that became this permanent was cast with its squad cost
+    /// paid at least once (CR 702.157a).
+    SquadPaid,
     /// The gift was promised as the spell or the spell that became this
     /// permanent was cast (CR 702.174a).
     GiftPromised,
@@ -1931,9 +1934,11 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
-            Self::Kicked | Self::OffspringPaid | Self::GiftPromised | Self::Bargained => {
-                read == ContextRead::SourceCastPayment
-            }
+            Self::Kicked
+            | Self::OffspringPaid
+            | Self::SquadPaid
+            | Self::GiftPromised
+            | Self::Bargained => read == ContextRead::SourceCastPayment,
             Self::SpellManaFrom(_) => matches!(
                 read,
                 ContextRead::SourceCastPayment | ContextRead::SpellManaSources
@@ -2023,6 +2028,7 @@ impl Condition {
             Self::RememberedAttackersAtYou(_) => Needs::TRIGGERING,
             Self::Kicked
             | Self::OffspringPaid
+            | Self::SquadPaid
             | Self::GiftPromised
             | Self::Bargained
             | Self::PaidToward(_)
@@ -3410,6 +3416,8 @@ pub enum EffectValue {
     AttackedThisTurn(Box<CardPredicate>),
     /// Number of kicker costs paid for the spell (CR 702.33d, 702.33e).
     TimesKicked,
+    /// Number of times the spell's squad cost was paid (CR 702.157a).
+    TimesSquadPaid,
     /// How many times the resolving `OptionalPayment { repeat }` was paid
     /// (CR 118.12).
     TimesPaid,
@@ -9744,7 +9752,7 @@ impl EffectValue {
                 _ => of.reads(read),
             },
             Self::X => read == ContextRead::AnnouncedX,
-            Self::TimesAdditionalCostPaid | Self::TimesKicked => {
+            Self::TimesAdditionalCostPaid | Self::TimesKicked | Self::TimesSquadPaid => {
                 read == ContextRead::SourceCastPayment
             }
             Self::TimesPaid => false,
@@ -9814,6 +9822,7 @@ impl EffectValue {
             Self::X => Needs::ANNOUNCED_X,
             Self::TimesAdditionalCostPaid => Needs::ANNOUNCED_COSTS,
             Self::TimesKicked
+            | Self::TimesSquadPaid
             | Self::TimesPaid
             | Self::ChosenNumber
             | Self::TargetDivision

@@ -25,5 +25,33 @@
     ],
     "statics": [{"Ward": {"Mana": "{2}"}}],
     "text_box": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nThree Autostubs — Whenever another source you control deals exactly 1 damage to a permanent or player, Ghyrson Starn deals 2 damage to that permanent or player."
+  },
+  {
+    "key": "40k.sicarian_infiltrator",
+    "scryfall_id": "cc0aa0eb-dc26-49d8-bbff-74fb3d597a72",
+    "name": "Sicarian Infiltrator",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "additional_costs": [{"Squad": {"Mana": "{2}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "SquadPaid",
+          "program": [{"effect": "CreateTokenCopy", "count": "TimesSquadPaid", "of": "This"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flash\nSquad {2} (As an additional cost to cast this spell, you may pay {2} any number of times. When this creature enters, create that many tokens that are copies of it.)\nBenediction of the Omnissiah — When this creature enters, draw a card."
   }
 ]

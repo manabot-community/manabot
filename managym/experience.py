@@ -849,6 +849,10 @@ class StackEntryView(ProtocolModel):
         default_factory=list, exclude_if=lambda value: not value
     )
     x: UInt32 | None = Field(default=None, exclude_if=lambda value: value is None)
+    kicked: bool = Field(default=False, exclude_if=lambda value: not value)
+    additional_cost_count: UInt32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     phyrexian_paid_with_life: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

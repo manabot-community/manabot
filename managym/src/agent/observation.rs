@@ -702,6 +702,9 @@ pub struct StackObjectData {
     /// A spell owns identity and characteristics; abilities do not.
     #[serde(default)]
     pub spell: Option<SpellData>,
+    /// Text and Academy read a nonzero count as Multikicker if kicked, Squad otherwise.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_cost_count: u8,
 }
 
 /// The live code of a printed spell profile. Offers and announcement frames
@@ -2961,6 +2964,9 @@ impl Observation {
             cast_with: cast_with.map(|keyword| format!("{keyword:?}")),
             kicked: stack_object.kicked(),
             buyback: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_buyback_paid()),
+            additional_cost_count: game
+                .stack_additional_count(stack_object)
+                .map_or(0, |(_, n)| n),
             gift_recipient: match stack_object {
                 StackObject::Spell(spell) => spell
                     .gift_recipient

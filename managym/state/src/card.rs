@@ -4732,6 +4732,8 @@ impl AdditionalCost {
             | Self::Optional(cost)
             | Self::Offspring(cost)
             | Self::Buyback(cost)
+            | Self::Multikicker(cost)
+            | Self::Squad(cost)
             | Self::FlashSurcharge(cost) => Some(cost),
             Self::Bargain | Self::Gift(_) | Self::Replicate(_) => None,
         }
@@ -4806,6 +4808,16 @@ pub enum AdditionalCost {
     #[serde(serialize_with = "serialize_mana_bare")]
     Buyback(PaymentCost),
     AnyNumber(PaymentCost),
+    /// Multikicker (CR 702.33c): a kicker cost that may be paid any number
+    /// of times, announced with the spell. It is a kicker cost, so the cast
+    /// is kicked and `TimesKicked` counts the payments.
+    #[serde(serialize_with = "serialize_mana_bare")]
+    Multikicker(PaymentCost),
+    /// Squad (CR 702.157a): an optional cost paid any number of times as the
+    /// spell is cast. The card's own enters trigger reads
+    /// `EffectValue::TimesSquadPaid`.
+    #[serde(serialize_with = "serialize_mana_bare")]
+    Squad(PaymentCost),
 }
 
 /// An alternative cost of casting a spell (CR 118.9): paid rather than the
@@ -5925,7 +5937,11 @@ impl AdditionalCost {
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Offspring(_) => Some(9),
             Self::Buyback(_) => Some(10),
-            Self::Pay(_) | Self::AnyNumber(_) | Self::Replicate(_) => None,
+            Self::Pay(_)
+            | Self::AnyNumber(_)
+            | Self::Replicate(_)
+            | Self::Multikicker(_)
+            | Self::Squad(_) => None,
         }
     }
 
@@ -5945,6 +5961,8 @@ impl AdditionalCost {
             | Self::Optional(cost)
             | Self::Offspring(cost)
             | Self::Buyback(cost)
+            | Self::Multikicker(cost)
+            | Self::Squad(cost)
             | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
             Self::Replicate(cost) => spends(cost),
             Self::Bargain | Self::Gift(_) => false,
@@ -5957,6 +5975,7 @@ impl AdditionalCost {
     pub fn marks_kicked(&self) -> bool {
         match self {
             Self::Kicker(_)
+            | Self::Multikicker(_)
             | Self::Entwine(_)
             | Self::Optional(_)
             | Self::Bargain
@@ -5966,7 +5985,8 @@ impl AdditionalCost {
             | Self::Buyback(_)
             | Self::Pay(_)
             | Self::AnyNumber(_)
-            | Self::Replicate(_) => false,
+            | Self::Replicate(_)
+            | Self::Squad(_) => false,
         }
     }
 
@@ -5975,7 +5995,7 @@ impl AdditionalCost {
     /// cost [`marks_kicked`](Self::marks_kicked).
     pub fn kicked_words(&self) -> Option<(&'static str, &'static str)> {
         Some(match self {
-            Self::Kicker(_) => ("kicked", "kicker"),
+            Self::Kicker(_) | Self::Multikicker(_) => ("kicked", "kicker"),
             Self::Entwine(_) => ("entwined", "entwine"),
             Self::Optional(PaymentCost::TapPower {
                 toward: Toward::Teamwork,
@@ -5989,15 +6009,14 @@ impl AdditionalCost {
             | Self::Buyback(_)
             | Self::Pay(_)
             | Self::AnyNumber(_)
-            | Self::Replicate(_) => {
-                return None;
-            }
+            | Self::Replicate(_)
+            | Self::Squad(_) => return None,
         })
     }
 
     /// Whether this is kicker, rather than a plain optional additional cost.
     pub fn is_kicker(&self) -> bool {
-        matches!(self, Self::Kicker(_))
+        matches!(self, Self::Kicker(_) | Self::Multikicker(_))
     }
 }
 
@@ -6153,14 +6172,16 @@ impl PrintedCharacteristics {
             .and_then(PaymentCost::mana)
     }
 
-    pub fn any_number_cost(&self) -> Option<(usize, &PaymentCost)> {
-        self.additional_costs
-            .iter()
-            .enumerate()
-            .find_map(|(slot, cost)| match cost {
-                AdditionalCost::AnyNumber(payment) => Some((slot, payment)),
-                _ => None,
-            })
+    /// Cost with its own count announcement, independent of X (CR 601.2b).
+    pub fn counted_additional_cost(&self) -> Option<(usize, &AdditionalCost)> {
+        self.additional_costs.iter().enumerate().find(|(_, cost)| {
+            matches!(
+                cost,
+                AdditionalCost::AnyNumber(_)
+                    | AdditionalCost::Multikicker(_)
+                    | AdditionalCost::Squad(_)
+            )
+        })
     }
 
     /// The replicate cost, paid once per announced copy.
