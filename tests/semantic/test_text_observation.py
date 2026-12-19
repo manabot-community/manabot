@@ -412,6 +412,32 @@ def test_waiting_mana_trigger_reaches_text() -> None:
     assert "Whenever you tap a Mountain land for mana, Add {R}." in text
 
 
+def test_waiting_any_player_mana_trigger_reaches_text() -> None:
+    """High Tide's "whenever a player taps an Island for mana" waits as delayed
+    event 11, apart from Molten Tide's controller-only event 9."""
+    deck = {"Island": 24, "High Tide": 16}
+    players = [managym.PlayerConfig(name, deck) for name in ("a", "b")]
+    env = managym.Env(seed=100)
+    obs, _ = env.reset(managym.GameSetup(players, mana_payment=("auto", "auto")))
+    rng = random.Random(100)
+    for _ in range(400):
+        frames = json.loads(obs.continuation_json())
+        if any(frame["kind"] == 10 and frame["decision"] == 11 for frame in frames):
+            break
+        actions = obs.action_space.actions
+        casts = [
+            i
+            for i, action in enumerate(actions)
+            if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+        ]
+        obs, *_ = env.step(rng.choice(casts) if casts else rng.randrange(len(actions)))
+    else:
+        pytest.fail("High Tide's trigger never waited")
+    text = capture_text_decision(env).text
+    assert "waits for a player to tap a matching permanent for mana" in text
+    assert "Whenever a player taps an Island land for mana, Add {U}." in text
+
+
 def test_crew_finish_is_visible_next_to_further_taps() -> None:
     env = priority_root((), ("Cultivator's Caravan", "Hill Giant", "Gray Ogre"))
     _choose(env, "Activate ability of")
