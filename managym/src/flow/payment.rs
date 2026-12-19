@@ -2319,7 +2319,12 @@ impl Game {
         let discards = payment
             .owed
             .iter()
-            .filter(|c| matches!(c, CostComponent::Discard | CostComponent::DiscardMatching(_)))
+            .filter(|c| {
+                matches!(
+                    c,
+                    CostComponent::Discard | CostComponent::DiscardMatching(_)
+                )
+            })
             .count();
         for component in payment.owed.get(1..).unwrap_or(&[]) {
             match component {
