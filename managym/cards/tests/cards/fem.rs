@@ -138,3 +138,19 @@ fn two_high_tides_stack_on_each_island_tap() {
     tap_for_mana(&mut s, island);
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UUU"));
 }
+
+/// High Tide watches the Island subtype, not the color: a nonbasic land that
+/// taps for `{U}` without being an Island adds nothing extra.
+#[test]
+fn high_tide_ignores_a_non_island_land_that_taps_for_blue() {
+    use crate::support::play::tap_for_mana;
+    use managym::state::{mana::Mana, player::ManaFloats};
+    let mut s = five_color_unfunded_setup(&["High Tide", "Otawara, Soaring City"]);
+    let tide = force_new_card_in_hand(&mut s, 0, "High Tide");
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    resolve_high_tide(&mut s, tide);
+    let otawara = s.force_permanent_on_battlefield(0, "Otawara, Soaring City");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, otawara);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("U"));
+}
