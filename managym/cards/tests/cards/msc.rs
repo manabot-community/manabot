@@ -343,3 +343,128 @@ fn batroc_the_leaper_flickered_forgets_its_kicks() {
     assert_eq!(counters(&s, permanent_named(&s, BATROC)), 0);
     s.assert_life(1, 16);
 }
+
+
+mod the_fantasticar {
+    use crate::support::{
+        game::{five_color_setup, Scenario},
+        inspect::permanent_named,
+        play::{cast, choose_mode, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    const NAME: &str = "The Fantasticar";
+
+    fn is_creature(s: &Scenario) -> bool {
+        let id = permanent_named(s, NAME);
+        s.game().characteristics(id).types.is_creature()
+    }
+
+    fn cast_ritual(s: &mut Scenario, choices: &[usize]) {
+        s.set_player_mana_pool(0, "B");
+        cast(s, "Dark Ritual");
+        resolve_choices(s, choices);
+    }
+
+    fn resolve_choices(s: &mut Scenario, choices: &[usize]) {
+        for &mode in choices {
+            pass_until(s, ActionSpaceKind::Modal);
+            choose_mode(s, mode);
+        }
+        settle(s);
+    }
+
+    const ACCEPT: usize = 0;
+    const DECLINE: usize = 1;
+
+    #[test]
+    fn the_fantasticar_animates_on_a_noncreature_cast_only_when_accepted() {
+        for mode in [ACCEPT, DECLINE] {
+            let mut s = five_color_setup(&[NAME, "Dark Ritual"]);
+            s.force_permanent_on_battlefield(0, NAME);
+            assert!(!is_creature(&s));
+            cast_ritual(&mut s, &[mode]);
+            assert_eq!(is_creature(&s), mode == ACCEPT);
+        }
+    }
+
+    /// The fourth noncreature spell of the turn may sacrifice the Fantasticar
+    /// for four 4/4 flying haste Constructs; creature spells never count.
+    #[test]
+    fn the_fantasticar_trades_itself_for_four_constructs_on_the_fourth_noncreature_spell() {
+        let mut s = five_color_setup(&[NAME, "Dark Ritual", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, NAME);
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        settle(&mut s);
+        for _ in 0..3 {
+            cast_ritual(&mut s, &[DECLINE]);
+        }
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 1);
+        assert_eq!(constructs(&s), 0);
+        cast_ritual(&mut s, &[ACCEPT, ACCEPT]);
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 0);
+        let constructs = s.battlefield_permanents_named(0, "Construct Token");
+        assert_eq!(constructs.len(), 4);
+        let kw = crate::support::inspect::keywords(&s, constructs[0]);
+        assert!(kw.has(managym::state::card::Keyword::Flying));
+        assert!(kw.has(managym::state::card::Keyword::Haste));
+    }
+
+    fn constructs(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Construct Token").len()
+    }
+
+    #[test]
+    fn declining_the_fourth_spell_sacrifice_keeps_the_car_without_a_fifth_spell_offer() {
+        let mut s = five_color_setup(&[NAME, "Dark Ritual", "Cabal Ritual"]);
+        s.force_permanent_on_battlefield(0, NAME);
+        for _ in 0..3 {
+            cast_ritual(&mut s, &[DECLINE]);
+        }
+        cast_ritual(&mut s, &[DECLINE, DECLINE]);
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 1);
+        assert_eq!(constructs(&s), 0);
+
+        s.set_player_mana_pool(0, "1B");
+        cast(&mut s, "Cabal Ritual");
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            2,
+            "only animation triggers"
+        );
+        resolve_choices(&mut s, &[ACCEPT]);
+        assert!(is_creature(&s));
+        assert_eq!(constructs(&s), 0);
+    }
+
+    #[test]
+    fn losing_the_fantasticar_before_the_trigger_resolves_makes_no_constructs() {
+        let mut s = five_color_setup(&[NAME, "Dark Ritual"]);
+        let car = s.force_permanent_on_battlefield(0, NAME);
+        for _ in 0..3 {
+            cast_ritual(&mut s, &[DECLINE]);
+        }
+        s.set_player_mana_pool(0, "B");
+        cast(&mut s, "Dark Ritual");
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        let card = crate::support::inspect::card_of(&s, car);
+        crate::support::game::move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(constructs(&s), 0);
+    }
+
+    #[test]
+    fn entering_after_three_noncreature_spells_still_counts_the_fourth() {
+        let mut s = five_color_setup(&[NAME, "Dark Ritual"]);
+        for _ in 0..3 {
+            cast(&mut s, "Dark Ritual");
+            settle(&mut s);
+        }
+        s.force_permanent_on_battlefield(0, NAME);
+        cast_ritual(&mut s, &[ACCEPT, ACCEPT]);
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 0);
+        assert_eq!(constructs(&s), 4);
+    }
+}
