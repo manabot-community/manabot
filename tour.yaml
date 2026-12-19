@@ -1,0 +1,17 @@
+at: 1340bcc6829424a00eb5c26eef84b137a6dad7f6
+first:
+  - path: docs/engine.md
+    why: Outcome and rules model for the cost
+  - path: managym/state/src/ability.rs
+    why: New AdditionalCost and value vocabulary
+  - path: managym/state/src/payment.rs
+    why: Hand-exile reservation types
+  - path: managym/src/flow/payment.rs
+    why: Reserve then batch-exile payment logic
+  - path: managym/src/flow/play.rs
+    why: Announcement step and X probing
+  - path: managym/cards/data/neo.json
+    why: The two March card definitions
+hide:
+  - path: managym/tests/fixtures/
+    why: Generated Scryfall and rulings fixtures
