@@ -1209,6 +1209,12 @@ pub enum Condition {
     /// "if you have the city's blessing" (CR 702.131c): the controller has
     /// the designation, which lasts for the rest of the game.
     HasCitysBlessing,
+    /// "if you're the monarch" / "if an opponent is the monarch" (CR 726.1):
+    /// the one monarch, if any, is a player `who` selects relative to the
+    /// controller.
+    Monarch {
+        who: Actor,
+    },
     /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
     /// has maximum speed. Graveyard abilities read the card owner's speed.
     HasMaxSpeed,
@@ -1979,6 +1985,7 @@ impl Condition {
             | Self::HasEnduringStory
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
+            | Self::Monarch { .. }
             | Self::HasMaxSpeed
             | Self::AttackedThisCombat(_)
             | Self::AttackingYou(_)
@@ -2083,6 +2090,7 @@ impl Condition {
             | Self::HasEnduringStory
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
+            | Self::Monarch { .. }
             | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)

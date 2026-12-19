@@ -47,6 +47,7 @@ pub(super) const SOURCES: &[(&str, &str)] = &[
     ("fem", include_str!("fem.tsv")),
     ("fin", include_str!("fin.tsv")),
     ("fra", include_str!("fra.tsv")),
+    ("frc", include_str!("frc.tsv")),
     ("frf", include_str!("frf.tsv")),
     ("fut", include_str!("fut.tsv")),
     ("gpt", include_str!("gpt.tsv")),

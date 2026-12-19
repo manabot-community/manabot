@@ -1,0 +1,81 @@
+//! Tests for cards filed in `data/frc.json`, in card order.
+
+use crate::support::{
+    game::{enters_battlefield_with_triggers, five_color_setup},
+    inspect::keywords,
+    play::{settle, stack_departures},
+};
+use managym::{
+    flow::turn::StepKind,
+    state::{card::Keyword, game_object::PlayerId},
+};
+
+const GINGER: &str = "Ginger, Queen of Sweets";
+const TOKEN: &str = "Gingerbrute Token";
+
+/// CR 726.2: entering makes the controller the monarch; the game started
+/// with none.
+#[test]
+fn ginger_crowns_her_controller_on_entry() {
+    let mut s = five_color_setup(&[GINGER]);
+    assert_eq!(s.game().state.monarch, None);
+    enters_battlefield_with_triggers(&mut s, 0, GINGER);
+    stack_departures(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+}
+
+/// "Each upkeep" is both players' upkeeps, and only while Ginger's
+/// controller holds the crown at trigger time (CR 603.4).
+#[test]
+fn ginger_makes_a_gingerbrute_each_upkeep_only_while_her_controller_is_monarch() {
+    let mut s = five_color_setup(&[GINGER]);
+    s.force_permanent_on_battlefield(0, GINGER);
+    s.game_mut().state.monarch = Some(PlayerId(0));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, TOKEN).len(), 1);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, TOKEN).len(), 2);
+
+    s.game_mut().state.monarch = Some(PlayerId(1));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, TOKEN).len(), 2);
+    s.game_mut().state.monarch = None;
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, TOKEN).len(), 2);
+}
+
+/// CR 603.4: the intervening "if" is checked again on resolution.
+#[test]
+fn ginger_makes_no_token_when_the_crown_moves_while_the_trigger_waits() {
+    let mut s = five_color_setup(&[GINGER]);
+    s.force_permanent_on_battlefield(0, GINGER);
+    s.game_mut().state.monarch = Some(PlayerId(0));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let tokens = s.battlefield_permanents_named(0, TOKEN).len();
+    s.game_mut().state.monarch = Some(PlayerId(1));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, TOKEN).len(), tokens);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// The token is a {1} 1/1 Food Golem artifact creature with haste.
+#[test]
+fn ginger_gingerbrute_token_copies_the_printed_creature() {
+    let mut s = five_color_setup(&[GINGER]);
+    s.force_permanent_on_battlefield(0, GINGER);
+    s.game_mut().state.monarch = Some(PlayerId(0));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, TOKEN)[0];
+    let characteristics = s.game().characteristics(token);
+    assert!(characteristics.is_creature());
+    assert_eq!(characteristics.pt(), (1, 1));
+    assert!(keywords(&s, token).has(Keyword::Haste));
+}

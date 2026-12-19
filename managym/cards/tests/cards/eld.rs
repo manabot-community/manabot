@@ -3885,3 +3885,44 @@ fn oko_exchange_does_nothing_if_a_target_phases_out_in_response() {
     assert_eq!(permanent(&s, mine).controller, PlayerId(0));
     assert_eq!(permanent(&s, theirs).controller, PlayerId(1));
 }
+
+/// `{1}`: can't be blocked this turn except by creatures with haste; once
+/// blocked, the ability does not unblock (ruling 2019-10-04).
+#[test]
+fn gingerbrute_evades_only_non_haste_blockers() {
+    use crate::support::play::{attack_with, pass_until, spend_colorless};
+    use managym::agent::action::{Action, ActionSpaceKind};
+    for (blocker, blockable) in [("Gray Ogre", false), ("Gingerbrute", true)] {
+        let mut s = five_color_setup(&["Gingerbrute", "Gray Ogre"]);
+        let brute = s.force_permanent_on_battlefield(0, "Gingerbrute");
+        let other = s.force_permanent_on_battlefield(1, blocker);
+        crate::support::game::clear_summoning_sickness(&mut s, brute);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        activate(&mut s, brute, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, brute);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        let offered = has_action(
+            &s,
+            |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(a), .. } if *blocker == other && *a == brute),
+        );
+        assert_eq!(offered, blockable, "{blocker}");
+    }
+}
+
+/// `{2}, {T}, Sacrifice`: gain 3 life; Food is an artifact subtype.
+#[test]
+fn gingerbrute_sacrifices_itself_for_three_life() {
+    let mut s = five_color_setup(&["Gingerbrute"]);
+    let brute = s.force_permanent_on_battlefield(0, "Gingerbrute");
+    crate::support::game::clear_summoning_sickness(&mut s, brute);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let life = s.game().state.players[0].life;
+    activate(&mut s, brute, 1);
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, life + 3);
+    assert!(s.battlefield_permanents_named(0, "Gingerbrute").is_empty());
+}

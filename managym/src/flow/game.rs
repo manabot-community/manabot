@@ -1818,6 +1818,7 @@ impl TrackedState {
     pub(super) fn set_monarch(&mut self, player: PlayerId) {
         self.note_write();
         self.state.monarch = Some(player);
+        self.invalidate_all();
     }
 
     /// Speed (CR 702.179) feeds `speed` only.

@@ -1496,6 +1496,13 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::CompletedDungeon => "you've completed a dungeon".into(),
         Condition::HasEnduringStory => "you have an enduring story".into(),
         Condition::HasCitysBlessing => "you have the city's blessing".into(),
+        Condition::Monarch { who: Actor::You } => "you are the monarch".into(),
+        Condition::Monarch {
+            who: Actor::Opponent,
+        } => "an opponent is the monarch".into(),
+        Condition::Monarch {
+            who: Actor::AnyPlayer,
+        } => "a player is the monarch".into(),
         Condition::HasMaxSpeed => "your speed is 4".into(),
         Condition::DayNight(DayNight::Day) => "it's day".into(),
         Condition::DayNight(DayNight::Night) => "it's night".into(),

@@ -46,6 +46,8 @@ mod exo;
 mod fem;
 #[path = "cards/fic.rs"]
 mod fic;
+#[path = "cards/frc.rs"]
+mod frc;
 #[path = "cards/frf.rs"]
 mod frf;
 #[path = "cards/fut.rs"]
