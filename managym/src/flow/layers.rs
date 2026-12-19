@@ -732,6 +732,7 @@ struct LayerPredicate<'a> {
     reads_abilities: bool,
     reads_modified: bool,
     reads_equipped: bool,
+    reads_enchanted: bool,
 }
 
 /// Definition-derived static node owned inline by a [`SourceSeed`].
@@ -958,7 +959,7 @@ impl ReadSet {
             fields |= SUPERTYPES;
         }
         // "Equipped" reads the Equipment subtype of each attachment.
-        if p.equipped || p.modified {
+        if p.equipped || p.enchanted || p.modified {
             fields |= SUBTYPES;
         }
         // "Modified" counts only Auras its controller controls (CR 700.9).
@@ -4246,6 +4247,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             reads_abilities: predicate.reads_abilities(),
             reads_modified: predicate.reads_modified(),
             reads_equipped: predicate.reads_equipped(),
+            reads_enchanted: predicate.reads_enchanted(),
         }
     }
 
@@ -4284,6 +4286,15 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                                 .subtypes
                                 .iter()
                                 .any(|s| s == "Equipment")
+                        }),
+                );
+            }
+            if query.reads_enchanted {
+                let game = self.input.game();
+                view.enchanted = Some(
+                    self.has_attachments
+                        && game.attachments(id).any(|attachment| {
+                            self.view(attachment).subtypes.iter().any(|s| s == "Aura")
                         }),
                 );
             }
@@ -5346,6 +5357,7 @@ fn permanent_predicate_view<'a>(
         keywords: view.keywords,
         statics_present: None,
         equipped: None,
+        enchanted: None,
         modified: None,
         power: view.power,
         toughness: view.toughness,
@@ -5374,6 +5386,8 @@ struct CharacteristicView<'a> {
     statics_present: Option<bool>,
     /// At intermediate layers, attachments' subtypes live beside the view.
     equipped: Option<bool>,
+    /// At intermediate layers, attachments' subtypes live beside the view.
+    enchanted: Option<bool>,
     /// At intermediate layers, counters and attachments live beside the view.
     modified: Option<bool>,
     power: i32,
@@ -5457,6 +5471,13 @@ impl DerivedStatus<'_> {
             Self::Live { game, id, .. } => game.permanent_modified(*id),
             Self::Departed { facts, .. } => facts.modified,
             Self::Entering { .. } => false,
+        }
+    }
+
+    fn enchanted(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.permanent_enchanted(*id),
+            Self::Entering { .. } | Self::Departed { .. } => false,
         }
     }
 
@@ -5572,6 +5593,7 @@ pub(super) fn matches_departure(
         keywords: lki.keywords,
         statics_present: None,
         equipped: None,
+        enchanted: None,
         modified: None,
         power: lki.power,
         toughness: lki.toughness,
@@ -5617,6 +5639,7 @@ impl CharacteristicView<'_> {
                 && (!p.blocking || self.derived.blocking())
                 && (!p.blocked || self.derived.blocked())
                 && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
+                && (!p.enchanted || self.enchanted.unwrap_or_else(|| self.derived.enchanted()))
                 && (!p.modified || self.modified.unwrap_or_else(|| self.derived.modified()))
                 && p.with_counter
                     .is_none_or(|kind| self.counters.get(kind) > 0)

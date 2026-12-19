@@ -142,3 +142,82 @@ fn cosmic_rebirth_declined_small_card_goes_to_hand() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
     s.assert_life(0, 23);
 }
+
+/// Calix at the combat-damage step with an enchantment to copy; `host` is
+/// the creature that will attack, optionally enchanted by `aura_owner`'s Rancor.
+fn calix_attack(
+    aura_owner: Option<usize>,
+    attacker: &str,
+) -> (crate::support::game::Scenario, usize) {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::card_of,
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::game_object::AttachmentTarget};
+    let mut s = five_color_setup(&[
+        "Calix, Guided by Fate",
+        "Terrasymbiosis",
+        "Rancor",
+        "Gray Ogre",
+    ]);
+    let calix = s.force_permanent_on_battlefield(0, "Calix, Guided by Fate");
+    s.force_permanent_on_battlefield(0, "Terrasymbiosis");
+    let host = if attacker == "Calix, Guided by Fate" {
+        calix
+    } else {
+        s.force_permanent_on_battlefield(0, "Gray Ogre")
+    };
+    clear_summoning_sickness(&mut s, host);
+    if let Some(owner) = aura_owner {
+        let rancor = s.force_permanent_on_battlefield(owner, "Rancor");
+        let donor = card_of(&s, host);
+        s.game_mut().state.permanents[rancor]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(donor));
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, host);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    (s, 0)
+}
+
+fn accept_calix_copy(s: &mut crate::support::game::Scenario) {
+    use crate::support::play::{choose, pass_until, settle};
+    use managym::agent::action::{Action, ActionSpaceKind};
+    pass_until(s, ActionSpaceKind::PayOrNot);
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        choose(s, |_| true);
+    }
+    settle(s);
+}
+
+#[test]
+fn calix_copies_an_enchantment_when_a_creature_enchanted_by_your_aura_connects() {
+    let (mut s, _) = calix_attack(Some(0), "Gray Ogre");
+    accept_calix_copy(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 2);
+}
+
+#[test]
+fn calix_counts_an_aura_an_opponent_controls_as_enchanting() {
+    let (mut s, _) = calix_attack(Some(1), "Gray Ogre");
+    accept_calix_copy(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 2);
+}
+
+#[test]
+fn calix_itself_connecting_copies_an_enchantment() {
+    let (mut s, _) = calix_attack(None, "Calix, Guided by Fate");
+    accept_calix_copy(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 2);
+}
+
+#[test]
+fn calix_ignores_an_unenchanted_creature_connecting() {
+    let (mut s, _) = calix_attack(None, "Gray Ogre");
+    crate::support::play::settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 1);
+}

@@ -539,6 +539,10 @@ pub struct CardPredicate {
     /// attached to it. Only battlefield permanents carry attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub equipped: bool,
+    /// "Enchanted" (CR 303.4): a battlefield permanent with an Aura attached
+    /// to it, whoever controls the Aura.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enchanted: bool,
     /// "Modified" (CR 700.9): a battlefield permanent with a counter, an
     /// attached Equipment, or an attached Aura its controller controls.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -650,6 +654,7 @@ impl CardPredicate {
                 counter_put_by_you_this_turn: None,
                 crewed_source_this_turn: false,
                 equipped: false,
+                enchanted: false,
                 modified: false,
                 min_mana_value: None,
                 max_mana_value: None,
@@ -895,6 +900,12 @@ impl CardPredicate {
         self.equipped || self.any_child(Self::reads_equipped)
     }
 
+    /// Whether matching reads the Auras attached to the permanent.
+    #[inline]
+    pub fn reads_enchanted(&self) -> bool {
+        self.enchanted || self.any_child(Self::reads_enchanted)
+    }
+
     /// Whether matching reads counters and attachments (CR 700.9).
     #[inline]
     pub fn reads_modified(&self) -> bool {
@@ -1065,6 +1076,7 @@ impl CardPredicate {
                 && p.counter_put_by_you_this_turn.is_none()
                 && !p.crewed_source_this_turn
                 && !p.equipped
+                && !p.enchanted
                 && !p.modified
                 && p.designation.is_none()
                 && !p.tapped

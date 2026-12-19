@@ -2042,6 +2042,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         counter_put_by_you_this_turn,
         crewed_source_this_turn,
         equipped,
+        enchanted,
         modified,
         min_mana_value,
         max_mana_value,
@@ -2058,6 +2059,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *equipped {
         terms.push("equipped".into());
+    }
+    if *enchanted {
+        terms.push("enchanted".into());
     }
     if *modified {
         terms.push("modified".into());
