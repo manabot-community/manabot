@@ -266,7 +266,7 @@ fn old_one_eye_may_decline_to_discard() {
 fn old_one_eye_returns_to_hand_after_discarding_two_cards() {
     use crate::support::{
         inspect::offered_cards,
-        play::{choose, pass_until},
+        play::pass_until,
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},

@@ -169,3 +169,33 @@ fn headliner_scarlett_stops_present_and_later_creatures_of_the_target_player_blo
         }
     }
 }
+
+/// Ruling: if Headliner Scarlett leaves the battlefield, the exiled card may
+/// still be looked at and played for the rest of the turn.
+#[test]
+fn headliner_scarlett_leaving_play_keeps_the_exiled_card_playable_this_turn() {
+    use crate::support::{
+        game::{five_color_setup_counts, move_card},
+        play::settle,
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup_counts(&[("Headliner Scarlett", 1), ("Gray Ogre", 20)]);
+    let scarlett = s.force_permanent_on_battlefield(0, "Headliner Scarlett");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    settle(&mut s);
+    let card = crate::support::inspect::card_of(&s, scarlett);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    let view = Observation::for_player(s.game(), PlayerId(0));
+    let exiled: Vec<_> = view
+        .agent_cards
+        .iter()
+        .filter(|c| c.zone == ZoneType::Exile)
+        .collect();
+    assert_eq!(exiled.len(), 1);
+    assert!(exiled[0].face_down && !exiled[0].cast_permissions.is_empty());
+}

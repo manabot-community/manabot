@@ -1213,6 +1213,31 @@ mod kiki_jiki_mirror_breaker {
         assert_eq!(copies(&s, "Gray Ogre"), vec![ogre]);
     }
 
+    /// The copy takes the copiable values only: counters on the original do
+    /// not carry over.
+    #[test]
+    fn the_token_copy_does_not_copy_counters() {
+        use crate::support::{game::set_counters, inspect::counters};
+        let mut s = five_color_setup(&[KIKI, "Gray Ogre"]);
+        let kiki = s.force_permanent_on_battlefield(0, KIKI);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(
+            &mut s,
+            ogre,
+            managym::state::permanent::CounterKind::PlusOnePlusOne,
+            2,
+        );
+        activate(&mut s, kiki, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let token = *copies(&s, "Gray Ogre")
+            .iter()
+            .find(|p| **p != ogre)
+            .expect("token copy");
+        assert_eq!(counters(&s, token), 0);
+        assert_eq!(s.game().characteristics(token).pt(), (2, 2));
+    }
+
     /// Doubling Season doubles the token; each one is sacrificed.
     #[test]
     fn every_token_made_with_doubling_season_is_sacrificed() {

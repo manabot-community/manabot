@@ -231,7 +231,10 @@ fn cast_batroc(s: &mut Scenario, kicks: u8) {
     let batroc = move_to_hand(s, BATROC);
     cast_card(s, batroc);
     if kicks > 0 {
-        choose(s, |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == usize::from(kicks)));
+        choose(
+            s,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == usize::from(kicks)),
+        );
     }
     for _ in 0..256 {
         if s.action_space().kind == ActionSpaceKind::ChooseTarget {

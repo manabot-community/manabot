@@ -1218,3 +1218,16 @@ fn archon_of_emeria_taps_only_opposing_nonbasic_lands() {
     let nonbasic = play_land_as(&mut s, 1, "Mishra's Workshop");
     assert!(tapped(&s, nonbasic), "their nonbasic land enters tapped");
 }
+
+/// Ruling: a land that would enter untapped because a condition is met still
+/// enters tapped under Archon of Emeria.
+#[test]
+fn archon_of_emeria_taps_a_conditional_land_even_when_its_condition_is_met() {
+    use crate::support::{inspect::tapped, play::play_land_as};
+    let mut s = five_color_setup(&["Archon of Emeria", "Country Roads", "Smuggler's Copter"]);
+    s.force_permanent_on_battlefield(0, "Archon of Emeria");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.force_permanent_on_battlefield(1, "Smuggler's Copter");
+    let land = play_land_as(&mut s, 1, "Country Roads");
+    assert!(tapped(&s, land));
+}
