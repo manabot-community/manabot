@@ -611,3 +611,59 @@ fn mana_drain_targeting_an_uncounterable_spell_still_adds_mana_later() {
         mana_value as u16
     );
 }
+
+#[allow(unused_imports)]
+mod force_spike_tests {
+    use crate::support::{
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    use crate::support::{
+        game::move_to_hand,
+        inspect::top_spell,
+        play::{pay_rest, settle, spend_colorless},
+    };
+    use managym::agent::action::{ActionSpaceKind, ActionType};
+
+    fn spike(spare: &str) -> crate::support::game::Scenario {
+        let mut s = five_color_unfunded_setup(&["Gray Ogre", "Force Spike"]);
+        s.set_player_mana_pool(0, &format!("2R{spare}"));
+        s.set_player_mana_pool(1, "U");
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        let answer = force_new_card_in_hand(&mut s, 1, "Force Spike");
+        cast_card(&mut s, ogre);
+        pay_rest(&mut s);
+        let target = top_spell(&s).object;
+        s.pass_priority();
+        cast_card(&mut s, answer);
+        assert!(s.choose_target(Target::StackSpell(target)));
+        pay_rest(&mut s);
+        s.set_player_mana_pool(0, spare);
+        s.pass_priority();
+        s.pass_priority();
+        s
+    }
+
+    #[test]
+    fn paying_one_lets_the_spell_resolve() {
+        let mut s = spike("1");
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    #[test]
+    fn declining_counters_the_spell() {
+        let mut s = spike("1");
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+}

@@ -1102,3 +1102,32 @@ mod thieving_skydiver {
         );
     }
 }
+
+/// Bloodchief's Thirst destroys a creature or planeswalker with mana value 2
+/// or less; kicked (CR 702.33a), any creature or planeswalker instead.
+#[test]
+fn bloodchiefs_thirst_widens_its_target_clause_only_when_kicked() {
+    use crate::support::inspect::{card_of, zone_of};
+    use managym::agent::action::ActionType;
+    use managym::state::zone::ZoneType;
+    for kicked in [false, true] {
+        let mut s = five_color_setup(&["Bloodchief's Thirst", "Savannah Lions", "Siege Rhino"]);
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let rhino = s.force_permanent_on_battlefield(1, "Siege Rhino");
+        let (lions_card, rhino_card) = (card_of(&s, lions), card_of(&s, rhino));
+        cast(&mut s, "Bloodchief's Thirst");
+        assert!(s.take_action_by_type(if kicked {
+            ActionType::PayCost
+        } else {
+            ActionType::DeclineChoice
+        }));
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(lions)));
+        assert_eq!(offered.contains(&Target::Permanent(rhino)), kicked);
+        assert!(s.choose_target(Target::Permanent(lions)));
+        settle(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, lions_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, rhino_card), Some(ZoneType::Battlefield));
+    }
+}

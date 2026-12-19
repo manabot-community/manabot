@@ -791,6 +791,13 @@ impl ValueEnv for GameValueEnv<'_> {
                 })
             });
         }
+        let paid_property = |object, how| {
+            // If the paying appearance is gone, read it where it paid (CR 608.2h).
+            let object = game.paid_appearance(object, how).unwrap_or(object);
+            live_or_lki(object)
+                .or_else(|| property_of(object))
+                .or_else(|| game.departed_card_property(object, property))
+        };
         match of {
             ObjectSelector::This => {
                 let value = match self.asker {
@@ -856,14 +863,17 @@ impl ValueEnv for GameValueEnv<'_> {
                     self.frame?
                         .spent
                         .referred_as(*how)
-                        // A card with no appearance left is still read as it
-                        // was where it paid (CR 608.2h).
-                        .map(|object| game.paid_appearance(object, *how).unwrap_or(object))
-                        .filter_map(|object| {
-                            live_or_lki(object)
-                                .or_else(|| property_of(object))
-                                .or_else(|| game.departed_card_property(object, property))
-                        }),
+                        .filter_map(|object| paid_property(object, *how)),
+                ),
+            ),
+            ObjectSelector::PaidToward(toward) => Some(
+                aggregate.properties(
+                    self.frame?
+                        .spent
+                        .contributions()
+                        .iter()
+                        .filter(|paid| paid.toward == *toward)
+                        .filter_map(|paid| paid_property(paid.object, paid.how)),
                 ),
             ),
             // A remembered permanent that has left is read as it last
@@ -7813,6 +7823,13 @@ impl Game {
                 .spent
                 .referred_as(*how)
                 .filter_map(|object| self.paid_appearance(object, *how))
+                .collect(),
+            ObjectSelector::PaidToward(toward) => frame
+                .spent
+                .contributions()
+                .iter()
+                .filter(|paid| paid.toward == *toward)
+                .filter_map(|paid| self.paid_appearance(paid.object, paid.how))
                 .collect(),
             ObjectSelector::Remembered | ObjectSelector::TriggeringDamageRecipient => frame
                 .remembered

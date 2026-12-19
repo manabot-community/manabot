@@ -2949,3 +2949,54 @@ fn torch_the_tower_does_not_follow_a_bounced_target() {
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 0);
     assert_eq!(zone_of(&s, again_card), Some(ZoneType::Graveyard));
 }
+
+/// Beseech the Mirror exiles the searched card face down, then puts it into
+/// the hand unrevealed; only when bargained does it first offer a free cast of
+/// a card with mana value 4 or less (a bigger card still goes to the hand).
+#[test]
+fn beseech_the_mirror_casts_the_found_card_only_when_bargained_and_small() {
+    for (bargain, found, expected) in [
+        (false, "Lightning Bolt", ZoneType::Hand),
+        (true, "Lightning Bolt", ZoneType::Graveyard),
+        (true, "Shivan Dragon", ZoneType::Hand),
+    ] {
+        let mut s =
+            five_color_unfunded_setup(&["Beseech the Mirror", "Lightning Bolt", "Shivan Dragon"]);
+        if bargain {
+            s.game_mut()
+                .create_token("token.treasure", PlayerId(0))
+                .unwrap();
+        }
+        let card = force_new_card_in_hand(&mut s, 0, "Beseech the Mirror");
+        let wanted = crate::support::inspect::library_card(&s, 0, found);
+        s.set_player_mana_pool(0, "1BBB");
+        cast_card(&mut s, card);
+        for _ in 0..40 {
+            let kind = s.action_space().kind;
+            match kind {
+                ActionSpaceKind::PayOrNot if bargain => {
+                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }))
+                }
+                ActionSpaceKind::PayOrNot => {
+                    choose(&mut s, |a| matches!(a, Action::Decline { .. }))
+                }
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Player(PlayerId(1))))
+                }
+                ActionSpaceKind::Modal => {
+                    s.step_action(0);
+                }
+                ActionSpaceKind::LookAndSelect if offered_cards(&s).contains(&wanted) => {
+                    select_card(&mut s, wanted)
+                }
+                ActionSpaceKind::LookAndSelect => {
+                    let first = offered_cards(&s)[0];
+                    select_card(&mut s, first)
+                }
+                _ if s.game().state.stack_objects.is_empty() => break,
+                _ => s.pass_priority(),
+            }
+        }
+        assert_eq!(zone_of(&s, wanted), Some(expected), "{bargain} {found}");
+    }
+}

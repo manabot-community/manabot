@@ -1,5 +1,5 @@
 //! Tests for cards filed in `src/ori.rs`, in card order.
-use crate::support::inspect::card_of;
+use crate::support::inspect::{card_of, zone_of};
 use crate::support::play::settle;
 use managym::flow::turn::StepKind;
 use managym::state::card::Restriction;
@@ -1512,4 +1512,126 @@ fn jace_vryns_prodigy_transformed_by_a_spell_dies_without_loyalty() {
         .battlefield_permanents_named(0, "Jace, Telepath Unbound")
         .is_empty());
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Day's Undoing shuffles every hand and graveyard into its library, deals
+/// both players seven, then ends the caster's turn: the spell leaves the
+/// stack for exile instead of its graveyard (CR 725.1a) and the opponent's
+/// turn begins.
+#[test]
+fn days_undoing_wheels_both_players_then_ends_the_turn() {
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard},
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Day's Undoing", "Gray Ogre", "Shivan Dragon"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Shivan Dragon");
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, undoing);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, undoing), Some(ZoneType::Exile));
+    assert_ne!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
+    assert_eq!(s.active_player(), 1);
+}
+
+/// With an empty hand and graveyard Day's Undoing still shuffles the library
+/// before the draw, so the seven cards dealt are not the seven that were on
+/// top (Oracle ruling 2015-06-22).
+#[test]
+fn days_undoing_shuffles_even_with_empty_hand_and_graveyard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Day's Undoing", "Gray Ogre"]);
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, undoing);
+    assert!(crate::support::inspect::hand(&s, 0).is_empty());
+    let top_seven: Vec<_> = crate::support::inspect::library(&s, 0)
+        .into_iter()
+        .rev()
+        .take(7)
+        .collect();
+    assert_eq!(
+        top_seven.len(),
+        7,
+        "fixture library too small to witness a shuffle"
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let mut drawn = crate::support::inspect::hand(&s, 0);
+    drawn.sort();
+    let mut before = top_seven.clone();
+    before.sort();
+    assert_ne!(
+        drawn, before,
+        "the library was not shuffled before the draw"
+    );
+}
+
+/// Abilities that trigger while Day's Undoing wheels the table cease to
+/// exist when the turn ends: the opponent's Orcish Bowmasters never gets to
+/// put its seven "draws a card" triggers on the stack (Oracle ruling
+/// 2017-04-18).
+#[test]
+fn days_undoing_draw_triggers_cease_when_the_turn_ends() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Day's Undoing", "Orcish Bowmasters"]);
+    s.force_permanent_on_battlefield(1, "Orcish Bowmasters");
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, undoing);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.active_player(), 1);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
+    assert_eq!(
+        s.life(0),
+        20,
+        "a draw trigger resolved after the turn ended"
+    );
+    assert!(s.battlefield_permanents_named(1, "Orc Army").is_empty());
+}
+
+/// Cast on the opponent's turn through High Fae Trickster, Day's Undoing
+/// wheels both players but leaves that turn running (Cranial Insertion
+/// 4328 Q9).
+#[test]
+fn days_undoing_cast_on_an_opponents_turn_does_not_end_it() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Day's Undoing", "High Fae Trickster"]);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    s.advance_until(
+        |s| {
+            s.active_player() == 1
+                && s.current_step() == StepKind::Main
+                && s.action_space().kind == ActionSpaceKind::Priority
+                && s.action_space().player == Some(PlayerId(0))
+        },
+        "player 0 never got priority in the opponent's main phase".into(),
+    );
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, undoing);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, undoing), Some(ZoneType::Graveyard));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
+    assert_eq!(s.active_player(), 1);
+    assert_eq!(s.current_step(), StepKind::Main);
 }

@@ -50,6 +50,23 @@
     "text_box": "Target creature you control deals damage equal to its power to each other creature and each opponent."
   },
   {
+    "key": "ori.days_undoing",
+    "scryfall_id": "1a11287a-8002-4679-9f69-a7360e7f4d3c",
+    "name": "Day's Undoing",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ShuffleIntoLibrary",
+        "player": "EachPlayer",
+        "what": {"Union": [{"Zone": "Hand"}, {"Zone": "Graveyard"}]}
+      },
+      {"effect": "DrawCards", "who": "EachPlayer", "count": 7},
+      {"effect": "If", "condition": "YourTurn", "then": ["EndTheTurn"]}
+    ],
+    "text_box": "Each player shuffles their hand and graveyard into their library, then draws seven cards. If it's your turn, end the turn. (Exile all spells and abilities from the stack, including this card. Discard down to your maximum hand size. Damage wears off, and \"this turn\" and \"until end of turn\" effects end.)"
+  },
+  {
     "key": "ori.demonic_pact",
     "scryfall_id": "82c04014-91f9-4197-b4b4-f62c4739a5c2",
     "name": "Demonic Pact",
