@@ -1,9 +1,15 @@
 //! Tests for cards filed in `src/exo.rs`, in card order.
 
 use crate::support::{
-    game::{five_color_setup, pin_library_top, response_priority_setup, Scenario},
+    game::{
+        five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, pin_library_top,
+        put_onto_battlefield, response_priority_setup, Scenario,
+    },
     inspect::{library_top, offered_targets, zone_of},
-    play::{cast, cast_owned, choose_mode, resolve_top, settle},
+    play::{
+        activate, cast, cast_owned, choose_mode, offers_ability, resolve_top, search_select,
+        select_cost_cards, settle,
+    },
 };
 use managym::{
     agent::action::ActionSpaceKind,
@@ -250,4 +256,82 @@ fn recurring_nightmare_cast_normally_gives_its_controller_priority_to_activate_a
     select_card(&mut s, elves);
     resolve_top(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+}
+
+/// Survival of the Fittest discards a creature card as a cost, then fetches a
+/// creature card to hand; without a creature card in hand it cannot be paid.
+#[test]
+fn survival_of_the_fittest_trades_a_creature_card_for_another() {
+    let mut s = five_color_setup(&["Survival of the Fittest", "Gray Ogre", "Sol Ring"]);
+    let survival = put_onto_battlefield(&mut s, 0, "Survival of the Fittest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    assert!(
+        !offers_ability(&mut s, survival, 0),
+        "a noncreature card cannot pay"
+    );
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    activate(&mut s, survival, 0);
+    select_cost_cards(&mut s);
+    let offered = search_select(&mut s, |_| true);
+    assert!(offered.iter().all(|n| n == "Gray Ogre"), "{offered:?}");
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+}
+
+/// A library search may end without finding a Gray Ogre that is present.
+#[test]
+fn survival_of_the_fittest_may_decline_a_creature_that_is_present() {
+    let mut s = five_color_setup(&["Survival of the Fittest", "Gray Ogre"]);
+    let survival = put_onto_battlefield(&mut s, 0, "Survival of the Fittest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    activate(&mut s, survival, 0);
+    select_cost_cards(&mut s);
+    let offered = search_select(&mut s, |_| false);
+    assert!(!offered.is_empty(), "the library holds a creature to find");
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+}
+
+/// Survival of the Fittest needs {G}; the fetched creature is revealed to the
+/// opponent while unfound library cards stay hidden, and the fetched creature
+/// can pay for the next activation.
+#[test]
+fn survival_of_the_fittest_needs_green_reveals_its_find_and_chains() {
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    let mut s = five_color_unfunded_setup(&["Survival of the Fittest", "Gray Ogre"]);
+    let survival = put_onto_battlefield(&mut s, 0, "Survival of the Fittest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "UUU");
+    assert!(!offers_ability(&mut s, survival, 0), "{{G}} is required");
+    s.set_player_mana_pool(0, "G");
+    let cursor = s.game().state.events.len();
+    activate(&mut s, survival, 0);
+    select_cost_cards(&mut s);
+    search_select(&mut s, |_| true);
+    assert!(s.game().state.events.iter().skip(cursor).any(|e| matches!(
+        e,
+        managym::flow::event::GameEvent::CardRevealed {
+            owner: PlayerId(0),
+            ..
+        }
+    )));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+    let view = Observation::for_player(s.game(), PlayerId(1));
+    assert!(view.opponent.known_library.is_empty());
+    assert!(view
+        .opponent_cards
+        .iter()
+        .all(|c| c.zone != ZoneType::Library));
+    s.set_player_mana_pool(0, "G");
+    assert!(
+        offers_ability(&mut s, survival, 0),
+        "the find pays for the next"
+    );
 }

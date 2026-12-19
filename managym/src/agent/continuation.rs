@@ -11,6 +11,7 @@ use crate::decision_view::{
 
 use crate::flow::decision::DecisionKind;
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
+use crate::state::ability::Actor;
 #[cfg(test)]
 use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
@@ -258,14 +259,15 @@ pub struct UnfundedMana {
     pub any_mana: u8,
 }
 
-pub const MAX_DELAYED_EVENT_CODE: u8 = 10;
+pub const MAX_DELAYED_EVENT_CODE: u8 = 11;
 
 /// A waiting delayed trigger's event as its frame's `decision`: 1 the watched
 /// object dies, 2 it dies or is exiled, 3 any creature dies, 4 the end
 /// step, 5 its controller casts a matching spell, 6 upkeep,
 /// 7 its controller's end step, 8 a `TriggerCondition` watcher, 9 its controller
 /// taps a matching permanent for mana, 10 its controller's end step on their
-/// next turn. Frequency is projected separately.
+/// next turn, 11 any player taps a matching permanent for mana. Frequency is
+/// projected separately.
 pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
     waiting_event_code(WaitingEvent::of(event))
 }
@@ -282,6 +284,7 @@ fn waiting_event_code(event: WaitingEvent) -> u8 {
         WaitingEvent::Condition => 8,
         WaitingEvent::TapForMana => 9,
         WaitingEvent::YourNextEndStep => 10,
+        WaitingEvent::AnyPlayerTapForMana => 11,
     }
 }
 
@@ -814,7 +817,7 @@ impl Game {
                 *body = format!("{event}, {body}");
             }
         }
-        if let Some((_, predicate)) = trigger.is_mana_trigger() {
+        if let Some((who, predicate)) = trigger.is_mana_trigger() {
             let mut predicate_program = crate::cards::tokens::rules_tokens(
                 predicate,
                 crate::cards::content_pack::default_content_pack(),
@@ -826,7 +829,12 @@ impl Game {
                 let permanent = super::ability_description::with_indefinite_article(
                     &super::ability_description::predicate_description(predicate, "permanent"),
                 );
-                *description = format!("Whenever you tap {permanent} for mana, {description}");
+                let who = match who {
+                    Actor::You => "you tap",
+                    Actor::Opponent => "an opponent taps",
+                    Actor::AnyPlayer => "a player taps",
+                };
+                *description = format!("Whenever {who} {permanent} for mana, {description}");
             }
         }
         frame

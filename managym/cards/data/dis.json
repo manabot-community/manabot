@@ -274,5 +274,28 @@
       }
     ],
     "text_box": "Flying\nWhenever this creature deals combat damage to a player, you may destroy target artifact or enchantment that player controls."
+  },
+  {
+    "key": "dis.utopia_sprawl",
+    "scryfall_id": "5047e271-fbf1-402c-9eb9-0806e5988f76",
+    "name": "Utopia Sprawl",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_type": "Land",
+          "subtype": "Forest"
+        }
+      }
+    ],
+    "triggered_mana_abilities": [{"enchanted": true, "output": "ChosenColor"}],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
+    "text_box": "Enchant Forest\nAs this Aura enters, choose a color.\nWhenever enchanted Forest is tapped for mana, its controller adds an additional one mana of the chosen color."
   }
 ]
