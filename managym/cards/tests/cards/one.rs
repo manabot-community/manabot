@@ -852,3 +852,47 @@ fn gleeful_demolition_cannot_destroy_an_indestructible_artifact() {
         3
     );
 }
+
+/// Archfiend of the Dross enters with four oil counters, loses one each of its
+/// controller's upkeeps and loses them the game on the last, and drains
+/// opponents' dying creatures for 2.
+#[test]
+fn archfiend_of_the_dross_counts_down_oil_and_drains_dying_creatures() {
+    use crate::support::{
+        game::{
+            enter_battlefield, five_color_setup, move_card, put_onto_battlefield, set_counters,
+        },
+        inspect::counters_of,
+        play::resolve_everything,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Archfiend of the Dross", "Gray Ogre"]);
+    let archfiend = enter_battlefield(&mut s, "Archfiend of the Dross");
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, archfiend, CounterKind::Oil), 4);
+
+    let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    let ogre_object = s.game().permanent_object(ogre).unwrap();
+    move_card(&mut s, ogre_object, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    s.assert_life(1, 18);
+    s.assert_life(0, 20);
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, archfiend, CounterKind::Oil), 4);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, archfiend, CounterKind::Oil), 3);
+    assert!(!s.game().is_game_over());
+
+    set_counters(&mut s, archfiend, CounterKind::Oil, 1);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert!(s.game().is_game_over());
+}

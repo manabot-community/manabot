@@ -985,3 +985,31 @@ mod pile_on {
         );
     }
 }
+
+/// Rampaging Raptor deals combat damage to the defending player and that
+/// much to a planeswalker they control.
+#[test]
+fn rampaging_raptor_repeats_combat_damage_on_a_planeswalker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, set_counters},
+        inspect::counters_of,
+        play::{attack_with, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+
+    let mut s = combat_priority_setup(&["Rampaging Raptor", "Ajani Resolute"]);
+    let raptor = s.force_permanent_on_battlefield(0, "Rampaging Raptor");
+    clear_summoning_sickness(&mut s, raptor);
+    let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 6);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, raptor);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    let _ = s.choose_target(Target::Permanent(walker));
+    settle(&mut s);
+    s.assert_life(1, 16);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 2);
+}

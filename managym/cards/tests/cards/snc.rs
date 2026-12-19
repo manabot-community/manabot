@@ -837,3 +837,41 @@ fn raffine_ward_costs_one_mana() {
         assert_eq!(permanent(&s, seer).damage, if pay { 3 } else { 0 });
     }
 }
+
+/// Ledger Shredder connives on the second spell each turn, whoever casts it.
+#[test]
+fn ledger_shredder_connives_on_the_second_spell_each_turn() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::counters,
+        play::{
+            cast, pass_until, resolve_everything, select_cost_cards, settle_targeting_opponent,
+            target_opponent,
+        },
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    let mut s = five_color_setup(&["Ledger Shredder", "Lightning Bolt", "Gray Ogre"]);
+    let shredder = s.force_permanent_on_battlefield(0, "Ledger Shredder");
+    cast(&mut s, "Lightning Bolt");
+    settle_targeting_opponent(&mut s);
+    assert_eq!(counters(&s, shredder), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    pin_top(&mut s, &["Gray Ogre"]);
+    cast(&mut s, "Lightning Bolt");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    s.advance_until(
+        |s| {
+            s.action_space()
+                .actions
+                .first()
+                .is_some_and(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "connive discard".to_string(),
+    );
+    select_cost_cards(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+    assert_eq!(counters(&s, shredder), 1);
+}

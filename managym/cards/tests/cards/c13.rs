@@ -369,3 +369,20 @@ fn toxic_deluge_under_life_total_cant_change_allows_only_x_zero() {
         "-0/-0 kills nothing"
     );
 }
+
+/// Ophiomancer makes a deathtouch Snake at the beginning of each upkeep only
+/// while its controller controls no Snake.
+#[test]
+fn ophiomancer_makes_one_snake_at_a_time_on_every_upkeep() {
+    use crate::support::{game::five_color_setup, play::resolve_everything};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Ophiomancer"]);
+    s.force_permanent_on_battlefield(0, "Ophiomancer");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Snake Token").len(), 1);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Snake Token").len(), 1);
+}

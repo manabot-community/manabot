@@ -345,3 +345,44 @@ mod noble_hierarch {
         }
     }
 }
+
+/// Knight of the Reliquary counts land cards in its owner's graveyard, and
+/// sacrifices only a Forest or Plains to fetch any land untapped.
+#[test]
+fn knight_of_the_reliquary_grows_and_sacrifices_only_forest_or_plains() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{library_card, offered_cards, tapped},
+        play::{activate, resolve_everything, select_card},
+    };
+
+    let mut s = five_color_setup(&["Knight of the Reliquary"]);
+    let knight = s.force_permanent_on_battlefield(0, "Knight of the Reliquary");
+    clear_summoning_sickness(&mut s, knight);
+    assert_eq!(s.game().characteristics(knight).pt(), (2, 2));
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    plant_in_graveyard(&mut s, 0, "Forest");
+    plant_in_graveyard(&mut s, 0, "Mountain");
+    plant_in_graveyard(&mut s, 1, "Island");
+    assert_eq!(s.game().characteristics(knight).pt(), (4, 4));
+
+    let forest_object = s.game().permanent_object(forest).unwrap();
+    let mountain_object = s.game().permanent_object(mountain).unwrap();
+    let swamp = library_card(&s, 0, "Swamp");
+    activate(&mut s, knight, 0);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&forest_object));
+    assert!(!offered.contains(&mountain_object));
+    select_card(&mut s, forest_object);
+    s.advance_until(
+        |s| offered_cards(s).contains(&swamp),
+        "land search".to_string(),
+    );
+    select_card(&mut s, swamp);
+    resolve_everything(&mut s);
+    let fetched = s.battlefield_permanents_named(0, "Swamp");
+    assert_eq!(fetched.len(), 1);
+    assert!(!tapped(&s, fetched[0]));
+    assert_eq!(s.game().characteristics(knight).pt(), (5, 5));
+}

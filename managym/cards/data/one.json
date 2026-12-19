@@ -75,6 +75,61 @@
     "text_box": "Exile target creature if it has mana value 3 or less.\nCorrupted — Exile that creature instead if its controller has three or more poison counters."
   },
   {
+    "key": "one.archfiend_of_the_dross",
+    "scryfall_id": "86b0edaf-8cfd-4508-9554-6f0fddc2dfc4",
+    "name": "Archfiend of the Dross",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Demon"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "oil"},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "oil"}},
+                "op": "Eq",
+                "right": 0
+              },
+              "then": ["LoseGame"]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "Opponent"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringController",
+              "effects": [{"effect": "LoseLife", "player": "You", "amount": 2}]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "oil", "count": 4}
+    ],
+    "text_box": "Flying\nThis creature enters with four oil counters on it.\nAt the beginning of your upkeep, remove an oil counter from this creature. Then if it has no oil counters on it, you lose the game.\nWhenever a creature an opponent controls dies, its controller loses 2 life."
+  },
+  {
     "key": "one.atraxa_grand_unifier",
     "scryfall_id": "4a1f905f-1d55-4d02-9d24-e58070793d3f",
     "name": "Atraxa, Grand Unifier",

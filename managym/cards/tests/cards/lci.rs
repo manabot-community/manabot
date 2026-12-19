@@ -1489,3 +1489,24 @@ fn get_lost_fizzles_and_creates_no_maps_when_its_target_is_gone() {
     assert!(s.battlefield_permanents_named(1, "Map Token").is_empty());
     assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
 }
+
+/// Trumpeting Carnosaur's hand ability discards it for 3 damage to a creature.
+#[test]
+fn trumpeting_carnosaur_discards_itself_to_deal_three() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, put_onto_battlefield},
+        inspect::zone_of,
+        play::{activate_card, resolve_everything},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Trumpeting Carnosaur", "Gray Ogre"]);
+    let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    let ogre_object = s.game().permanent_object(ogre).unwrap();
+    let card = force_new_card_in_hand(&mut s, 0, "Trumpeting Carnosaur");
+    activate_card(&mut s, card, 0);
+    s.choose_target_named("Gray Ogre");
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_ne!(zone_of(&s, ogre_object), Some(ZoneType::Battlefield));
+}

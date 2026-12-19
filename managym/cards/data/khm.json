@@ -676,6 +676,28 @@
     "text_box": "Put a +1/+1 counter on target creature you control. It gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)"
   },
   {
+    "key": "khm.usher_of_the_fallen",
+    "scryfall_id": "24e58478-c6a8-4f86-854a-a489c99bd777",
+    "name": "Usher of the Fallen",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit", "Warrior"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{W}",
+        "restrictions": {
+          "condition": {"if": "SourceMatches", "attacked_this_turn": true},
+          "once_each_turn": true,
+          "boast": true
+        },
+        "effects": [{"effect": "CreateToken", "token": "token.human_warrior_1_1_w", "count": 1}]
+      }
+    ],
+    "text_box": "Boast — {1}{W}: Create a 1/1 white Human Warrior creature token. (Activate only if this creature attacked this turn and only once each turn.)"
+  },
+  {
     "key": "khm.varragoth_bloodsky_sire",
     "scryfall_id": "efa8dbf0-4e5a-452b-826f-5813e8cd9d85",
     "name": "Varragoth, Bloodsky Sire",
