@@ -200,6 +200,7 @@ fn validation_rejects_what_the_shape_allows() {
         scope: StaticScope::AttackingEnchantedPlayer,
         condition: None,
         characteristic_defining: true,
+        in_zone: None,
         modifications: Vec::new(),
     })];
     assert!(broken(defining).contains("characteristic-defining"));

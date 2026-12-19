@@ -1,5 +1,43 @@
 [
   {
+    "key": "jud.anger",
+    "scryfall_id": "fa2920af-e6a1-4939-ab59-67af4430e5b8",
+    "name": "Anger",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Incarnation"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "in_zone": "Graveyard",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Mountain"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "modifications": [{"AddKeywords": ["haste"]}]
+      }
+    ],
+    "text_box": "Haste\nAs long as Anger is in your graveyard and you control a Mountain, creatures you control have haste."
+  },
+  {
     "key": "jud.cunning_wish",
     "scryfall_id": "ca097675-5e82-493d-beab-9fc11efd7492",
     "name": "Cunning Wish",

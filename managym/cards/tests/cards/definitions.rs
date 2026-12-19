@@ -2999,6 +2999,7 @@ fn rejects_modification_without_a_layer_and_a_conditional_cda() {
         scope: StaticScope::This,
         condition: Some(Condition::YourTurn),
         characteristic_defining: true,
+        in_zone: None,
         modifications: vec![Modification::CantGainLife],
     })];
     assert_eq!(

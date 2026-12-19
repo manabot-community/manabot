@@ -1052,6 +1052,7 @@ fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
         }),
         condition: None,
         characteristic_defining: false,
+        in_zone: None,
         modifications: vec![Modification::AddSubtypes(vec!["Plains".into()])],
     });
     let unconditional = BoardArithmeticProfile::for_static(&unconditional_land_types).unwrap();
@@ -1072,6 +1073,7 @@ fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
             },
         }),
         characteristic_defining: false,
+        in_zone: None,
         modifications: vec![Modification::AddSubtypes(vec!["Plains".into()])],
     });
     let conditional = BoardArithmeticProfile::for_static(&conditional_land_types).unwrap();

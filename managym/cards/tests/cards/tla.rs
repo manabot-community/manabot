@@ -17131,6 +17131,7 @@ fn ability_loss_over_all_creatures_removes_an_entering_counter_replacement() {
                     }),
                     condition: None,
                     characteristic_defining: false,
+                    in_zone: None,
                     modifications: vec![Modification::LoseAllAbilities],
                 }));
         }

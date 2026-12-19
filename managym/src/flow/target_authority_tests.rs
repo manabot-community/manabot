@@ -1399,6 +1399,7 @@ fn batch_alternatives_deduplicate_and_use_the_same_zone_admission_in_layers() {
             scope: StaticScope::This,
             condition: None,
             characteristic_defining: false,
+            in_zone: None,
             modifications: vec![Modification::ModifyPt {
                 power: selector.count(),
                 toughness: EffectValue::Fixed(0),

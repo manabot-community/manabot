@@ -3035,6 +3035,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             scope: StaticScope::This,
             condition: None,
             characteristic_defining: false,
+            in_zone: None,
             modifications: vec![Modification::ModifyPt {
                 power: EffectValue::Fixed(2),
                 toughness: EffectValue::Fixed(2),

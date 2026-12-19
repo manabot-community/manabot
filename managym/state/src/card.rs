@@ -3633,6 +3633,10 @@ pub struct StaticContinuous {
     pub scope: StaticScope,
     pub condition: Option<Condition>,
     pub characteristic_defining: bool,
+    /// The one zone other than the battlefield where this ability functions
+    /// because its card says so (CR 113.6m); `None` is the default zones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub in_zone: Option<ZoneType>,
     pub modifications: Vec<crate::effect::Modification<EffectValue>>,
 }
 
@@ -4681,6 +4685,7 @@ impl StaticAbility {
             scope,
             condition,
             characteristic_defining: false,
+            in_zone: None,
             modifications,
         })
     }
@@ -4691,6 +4696,7 @@ impl StaticAbility {
             scope: StaticScope::This,
             condition: None,
             characteristic_defining: true,
+            in_zone: None,
             modifications,
         })
     }

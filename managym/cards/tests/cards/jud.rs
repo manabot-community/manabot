@@ -434,3 +434,37 @@ fn sylvan_safekeeper_shroud_stops_all_targeting() {
         "own spells cannot target it either"
     );
 }
+
+fn has_haste(
+    s: &crate::support::game::Scenario,
+    id: managym::state::game_object::PermanentId,
+) -> bool {
+    crate::support::inspect::keywords(s, id).has(managym::state::card::Keyword::Haste)
+}
+
+#[test]
+fn anger_in_the_graveyard_gives_your_creatures_haste_only_with_a_mountain() {
+    let mut s = five_color_unfunded_setup(&["Anger", "Gray Ogre", "Mountain"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Anger");
+    assert!(!has_haste(&s, mine), "no Mountain yet");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    assert!(has_haste(&s, mine));
+    assert!(!has_haste(&s, theirs), "only creatures you control");
+    s.game_mut().state.permanents[mountain]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(1);
+    assert!(!has_haste(&s, mine), "the Mountain must be yours");
+}
+
+#[test]
+fn anger_on_the_battlefield_gives_haste_to_nobody_else() {
+    let mut s = five_color_unfunded_setup(&["Anger", "Gray Ogre", "Mountain"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let anger = s.force_permanent_on_battlefield(0, "Anger");
+    assert!(has_haste(&s, anger));
+    assert!(!has_haste(&s, ogre));
+}

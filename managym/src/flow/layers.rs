@@ -342,6 +342,9 @@ impl StateReads {
 struct NodeSource {
     object: ObjectId,
     permanent: Option<PermanentId>,
+    /// The zone a non-battlefield source's ability functions in; its holder
+    /// is the source's controller (CR 108.4, 113.6m).
+    zone: ZoneType,
 }
 
 impl NodeSource {
@@ -355,14 +358,21 @@ impl NodeSource {
         Self {
             object,
             permanent: Some(id),
+            zone: ZoneType::Battlefield,
         }
     }
 
     #[inline]
     fn command(object: ObjectId) -> Self {
+        Self::in_zone(object, ZoneType::Command)
+    }
+
+    #[inline]
+    fn in_zone(object: ObjectId, zone: ZoneType) -> Self {
         Self {
             object,
             permanent: None,
+            zone,
         }
     }
 }
@@ -2377,6 +2387,47 @@ pub(super) fn evaluate_board<T>(
             }
         }
     }
+    // CR 113.6m: a static ability that works in a graveyard. Its timestamp is
+    // when the card entered the graveyard (CR 613.7d).
+    for seat in [PlayerId(0), PlayerId(1)] {
+        for source in game
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, seat)
+            .iter()
+            .copied()
+        {
+            let object_id = game.state[source].id;
+            for (index, ability) in game.functioning_object_statics_indexed(source) {
+                let StaticAbility::Continuous(effect) = ability else {
+                    continue;
+                };
+                if effect.in_zone != Some(ZoneType::Graveyard) {
+                    continue;
+                }
+                reads.graveyard.any = true;
+                let entry = StaticEntry {
+                    origin: AbilityOrigin::Object(source),
+                    key: NodeKey::from_3(usize::MAX, index, source.slot()),
+                    ability: ability.clone(),
+                };
+                if let Some(node) = build_dynamic_node(
+                    NodeSource::in_zone(source, ZoneType::Graveyard),
+                    &game.state[source],
+                    None,
+                    &entry,
+                    EffectTimestamp::new(
+                        Timestamp::entered_at(object_id),
+                        Timestamp::entered_at(object_id),
+                    ),
+                ) {
+                    reads.merge(node.reads().state);
+                    active_layers |= node.layers();
+                    nodes.push(EvalNode::Dynamic(node));
+                }
+            }
+        }
+    }
     let battlefield: &[PermanentId] = match entry {
         Some((_, EntryMoment::Replacement)) => &live[..live.len() - 1],
         _ => live,
@@ -2684,6 +2735,10 @@ fn build_seed(
         .iter()
         .enumerate()
         .filter_map(|(i, ability)| {
+            // CR 113.6m: an ability that works only in another zone is idle here.
+            if matches!(ability, StaticAbility::Continuous(c) if c.in_zone.is_some()) {
+                return None;
+            }
             Some(StaticEntry {
                 origin: AbilityOrigin::Own,
                 key: NodeKey::from_2(id.0, i),
@@ -3694,7 +3749,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         None => {
                             debug_assert_eq!(
                                 self.input.game().state.zones.zone_of(d.source.object),
-                                Some(ZoneType::Command)
+                                Some(d.source.zone)
                             );
                             true
                         }
@@ -3952,8 +4007,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     .game()
                     .state
                     .zones
-                    .holder_in(source.object, ZoneType::Command)
-                    .expect("live command-zone source")
+                    .holder_in(source.object, source.zone)
+                    .expect("live off-battlefield source")
             },
             |id| self.controller(id),
         )
