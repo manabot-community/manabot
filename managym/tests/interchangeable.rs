@@ -3647,7 +3647,7 @@ fn cant_attack_alone_identical_partners_keep_one_path_per_count_and_target_seque
 
 #[test]
 fn cant_attack_alone_forced_partner_command_survives_cold_restore() {
-    use managym::{agent::env::GameSnapshot, decision::Command, flow::state_edit::GameStateEdit};
+    use managym::{decision::Command, flow::state_edit::GameStateEdit};
     let ajani = "Ajani, Caller of the Pride";
     let mut env = Env::new(487, false, false);
     env.reset(GameSetup::from(vec![
@@ -3722,6 +3722,90 @@ fn cant_attack_alone_forced_partner_command_survives_cold_restore() {
         offer_id: attack_ajani.id.0,
         object_preconditions: vec![address.clone()],
     };
+    assert_cold_combat_command(env, command);
+}
+
+#[test]
+fn cant_block_alone_forced_partner_command_survives_cold_restore() {
+    use managym::{decision::Command, flow::state_edit::GameStateEdit};
+    let mut env = Env::new(487, false, false);
+    env.reset(GameSetup::from(vec![
+        PlayerConfig::new(
+            "attacker",
+            deck(&[("Mountain", 24), ("Gray Ogre", 8), ("Hill Giant", 8)]),
+        ),
+        PlayerConfig::new("defender", deck(&[("Plains", 40)])),
+    ]))
+    .unwrap();
+    env.step(0).unwrap();
+    env.step(0).unwrap();
+    for name in ["Gray Ogre", "Hill Giant"] {
+        env.edit_game_state([GameStateEdit::MoveToBattlefield {
+            player: 0,
+            name: name.into(),
+            zone: None,
+            controller: None,
+            ready: true,
+            tapped: false,
+            attached_to: None,
+        }])
+        .unwrap();
+    }
+    for _ in 0..2 {
+        env.edit_game_state([GameStateEdit::CreateToken {
+            key: "token.beast_4_4_w_cant_attack_or_block_alone".into(),
+            controller: 1,
+            ready: true,
+            tapped: false,
+        }])
+        .unwrap();
+    }
+    // Block prompts don't issue addresses. Bind both possible targets when
+    // they are offered as attackers, then carry them through the declaration.
+    let mut targets = Vec::new();
+    loop {
+        let space = env.decision_observation().unwrap().action_space;
+        match space.action_space_type {
+            ActionSpaceKind::DeclareBlocker => break,
+            ActionSpaceKind::DeclareAttacker => {
+                if targets.is_empty() {
+                    targets = env.semantic_decision_frame().unwrap().object_candidates;
+                    assert_eq!(targets.len(), 2);
+                }
+                env.step(0).unwrap();
+            }
+            _ => {
+                let pass = space
+                    .actions
+                    .iter()
+                    .position(|a| a.action_type == ActionType::PriorityPassPriority)
+                    .unwrap();
+                env.step(pass as i64).unwrap();
+            }
+        }
+    }
+    env.step(0).unwrap();
+    let frame = env.semantic_decision_frame().unwrap();
+    assert_eq!(frame.offers.len(), 2);
+    let space = env.decision_observation().unwrap().action_space;
+    assert_eq!(space.action_space_type, ActionSpaceKind::DeclareBlocker);
+    // Both choices name a blocker and an attacker. Declining has no target.
+    assert!(space
+        .actions
+        .iter()
+        .all(|a| a.declared == Some(true) && a.focus.len() == 2));
+    assert_ne!(space.actions[0].focus[1], space.actions[1].focus[1]);
+    let command = Command {
+        command_id: "second-beast-blocks".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[1].id.0,
+        object_preconditions: targets,
+    };
+    assert_cold_combat_command(env, command);
+}
+
+fn assert_cold_combat_command(mut env: Env, command: managym::decision::Command) {
+    use managym::agent::env::GameSnapshot;
     let recorded = serde_json::to_string(&command).unwrap();
     let replay = env.snapshot().unwrap().to_replay_json().unwrap();
     let mut restored = GameSnapshot::from_replay_json(&replay)
