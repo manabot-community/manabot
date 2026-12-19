@@ -820,6 +820,7 @@ impl Game {
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::BeholdChosenType { count, .. }))) => format!("Choose whether to choose a creature type and behold {count} creatures of that type as you cast this spell."),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Buyback(cost))) => format!("Pay the buyback cost {} to return this spell to its owner's hand as it resolves?", payment_description(cost)),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Offspring(cost))) => format!("Choose whether to pay the offspring cost {}: if you do, a 1/1 token copy of this creature is created when it enters.", payment_description(cost)),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Entwine(_))) => "Choose whether to entwine: pay the entwine cost to choose every mode of this spell.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(cost)))

@@ -655,6 +655,9 @@ impl Game {
                         | AdditionalCost::Optional(_)
                         | AdditionalCost::Pay(_)
                         | AdditionalCost::Replicate(_) => None,
+                        AdditionalCost::Buyback(cost) => {
+                            Some(format!("Buyback {}", payment_description(cost)))
+                        }
                         AdditionalCost::Offspring(cost) => {
                             Some(format!("Offspring {}", payment_description(cost)))
                         }

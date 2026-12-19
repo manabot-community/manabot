@@ -5987,6 +5987,53 @@ fn input_binds_each_graveyard_grant_to_its_own_program() {
 }
 
 #[test]
+fn buyback_is_public_in_both_layouts_only_when_paid() {
+    use crate::{
+        flow::game::CastChoices,
+        state::{ability::PaymentCost, card::AdditionalCost, stack_object::AnnouncedPrintedCost},
+    };
+    let player = PlayerId(0);
+    let buyback = fact(
+        TextTerm::CastWith,
+        program(&AnnouncedPrintedCost::Buyback).unwrap(),
+    );
+    for paid in [false, true] {
+        let mut game = priority_fixture(&["Opt"]);
+        let card = hand_card(&mut game, player, "Opt");
+        let mut cast = CastChoices::default();
+        if paid {
+            cast.announced_costs.record_additional(
+                0,
+                &AdditionalCost::Buyback(PaymentCost::Life(1)),
+                1,
+            );
+        }
+        game.push_spell_to_stack(
+            game.latest_appearance(card).unwrap(),
+            player,
+            Default::default(),
+            &cast,
+        )
+        .unwrap();
+        game.scenario_refresh_priority().unwrap();
+        check_views(&game, |input| {
+            let json = Observation::for_player(&game, input.viewer).to_json();
+            assert_eq!(json.contains("\"buyback\""), paid);
+            let view: Observation = serde_json::from_str(&json).unwrap();
+            assert_eq!(view.stack_objects[0].buyback, paid);
+            assert!(!view.stack_objects[0].kicked);
+            assert_eq!(
+                input
+                    .nodes
+                    .iter()
+                    .any(|node| node.programs.contains(&buyback)),
+                paid
+            );
+        });
+    }
+}
+
+#[test]
 fn compleated_stack_payment_is_public_in_both_layouts() {
     use crate::flow::decision::Decision;
     const NISSA: &str = "Nissa, Ascended Animist";

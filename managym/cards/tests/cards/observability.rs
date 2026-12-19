@@ -2849,6 +2849,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "woe",
             "archons_glory_gains_flying_and_lifelink_only_when_bargained",
         ),
+        AdditionalCost::Buyback(_) => witnessed(
+            "AdditionalCost::Buyback",
+            Seen::Actions("buyback is offered as an additional payment and recorded on the stack"),
+            "Corpse Dance",
+            "tmp",
+            "corpse_dance_buyback_returns_the_resolving_spell",
+        ),
         AdditionalCost::Offspring(_) => witnessed(
             "AdditionalCost::Offspring",
             Seen::Actions("the cast offers the offspring cost as a yes-or-no choice that never marks the spell kicked"),

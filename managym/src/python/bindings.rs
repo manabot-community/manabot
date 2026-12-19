@@ -2927,6 +2927,11 @@ impl PyStackObject {
     fn sneak_defender(&self) -> Option<i32> {
         self.data.sneak_defender
     }
+    #[getter]
+    fn buyback(&self) -> bool {
+        self.data.buyback
+    }
+
     #[getter(from_prepared)]
     fn prepared_origin(&self) -> bool {
         self.data.from_prepared

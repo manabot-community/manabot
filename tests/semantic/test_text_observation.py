@@ -2363,6 +2363,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "spliced_cards": "spliced <card> then <card>",
         "sneak_defender": "enters attacking",
         "gift_recipient": "gift promised to",
+        "buyback": "buyback paid",
         "from_prepared": "prepare spell",
         "flash_cleanup_sacrifice": "sacrifice at the beginning of the next cleanup step",
         "flashback": "cast with flashback",

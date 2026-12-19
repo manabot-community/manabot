@@ -855,6 +855,7 @@ def stack_entries(
             "gift_recipient": by_id.get(entry.gift_recipient)
             if entry.gift_recipient is not None
             else None,
+            "buyback": entry.buyback,
             "from_prepared": entry.from_prepared,
             "flash_cleanup_sacrifice": entry.flash_cleanup_sacrifice,
             "flashback": entry.flashback and entry.cast_with != "BeamMeUp",

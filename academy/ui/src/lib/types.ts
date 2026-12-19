@@ -501,6 +501,7 @@ export interface StackEntryView {
   /** The player or permanent a Sneak spell enters attacking. */
   sneak_defender?: SubjectRef;
   gift_recipient?: SubjectRef;
+  buyback?: boolean;
   /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
   flash_cleanup_sacrifice?: boolean;

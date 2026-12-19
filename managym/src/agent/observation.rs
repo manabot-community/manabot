@@ -680,6 +680,8 @@ pub struct StackObjectData {
     pub gift_recipient: Option<i32>,
     /// A prepare spell, including copies of a prepare spell.
     pub from_prepared: bool,
+    #[serde(default)]
+    pub buyback: bool,
     /// This spell used its own flash permission (CR 603.7a).
     #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
@@ -2926,6 +2928,7 @@ impl Observation {
             },
             cast_with: cast_with.map(|keyword| format!("{keyword:?}")),
             kicked: stack_object.kicked(),
+            buyback: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_buyback_paid()),
             gift_recipient: match stack_object {
                 StackObject::Spell(spell) => spell
                     .gift_recipient

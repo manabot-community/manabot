@@ -467,6 +467,9 @@ impl Serialize for StackObjectJson<'_> {
         if value.flash_cleanup_sacrifice {
             map.serialize_entry("flash_cleanup_sacrifice", &true)?;
         }
+        if value.buyback {
+            map.serialize_entry("buyback", &true)?;
+        }
         if value.from_prepared {
             map.serialize_entry("from_prepared", &true)?;
         }
@@ -1315,6 +1318,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub from_prepared: bool,
     #[serde(default)]
+    pub buyback: bool,
+    #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
     #[serde(default)]
     pub flashback: bool,
@@ -1606,6 +1611,7 @@ impl From<WireStackObjectData> for StackObjectData {
             sneak_defender: w.sneak_defender,
             gift_recipient: w.gift_recipient,
             from_prepared: w.from_prepared,
+            buyback: w.buyback,
             flash_cleanup_sacrifice: w.flash_cleanup_sacrifice,
             flashback: w.flashback,
             chosen_creature_type: w.chosen_creature_type,
