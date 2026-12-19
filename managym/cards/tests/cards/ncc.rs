@@ -237,7 +237,7 @@ fn lethal_scheme_connives_each_convoker_even_one_it_destroyed() {
         // Only the nonland discard earns a counter, and only a creature still
         // on the battlefield can take it.
         if target_convoker {
-            assert!(counters(ogre_card) <= 1);
+            assert_eq!(counters(ogre_card), 1, "ogre counters");
         } else {
             assert_eq!(counters(ogre_card) + counters(giant_card), 1);
         }

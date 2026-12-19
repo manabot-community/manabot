@@ -2028,3 +2028,24 @@ fn getaway_glamer_exile_mode_returns_the_creature_at_end_step_and_skips_tokens()
     let back = crate::support::inspect::permanent_of(&s, ogre_card).expect("returned");
     assert_eq!(s.game().state.permanents[back].as_ref().unwrap().controller, PlayerId(1));
 }
+
+/// Getaway Glamer exiles a creature its owner's opponent stole; at the next
+/// end step it returns under its owner's control, not the thief's (CR 610.3).
+#[test]
+fn getaway_glamer_returns_a_stolen_creature_under_its_owners_control() {
+    let mut s = five_color_unfunded_setup(&["Getaway Glamer", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().controller = PlayerId(0);
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Getaway Glamer");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::permanent_of(&s, ogre_card).is_none());
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    let back = crate::support::inspect::permanent_of(&s, ogre_card).expect("returned");
+    assert_eq!(s.game().state.permanents[back].as_ref().unwrap().controller, PlayerId(1));
+}
