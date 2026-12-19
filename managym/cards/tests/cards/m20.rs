@@ -1990,3 +1990,27 @@ fn golos_free_cast_pays_additional_costs_and_offers_no_alternative_cost() {
     assert_eq!(zone_of(&s, thrill), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, held), Some(ZoneType::Graveyard));
 }
+
+/// Manifold Key: its first ability untaps another target artifact, never the
+/// Key itself.
+#[test]
+fn manifold_key_untaps_another_artifact() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Manifold Key", "Zuran Orb"]);
+    let key = s.force_permanent_on_battlefield(0, "Manifold Key");
+    let orb = s.force_permanent_on_battlefield(0, "Zuran Orb");
+    s.game_mut().state.permanents[orb].as_mut().unwrap().tapped = true;
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, key, 0);
+    assert!(!crate::support::inspect::offered_targets(&s).contains(&Target::Permanent(key)));
+    assert!(s.choose_target(Target::Permanent(orb)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(!s.game().state.permanents[orb].as_ref().unwrap().tapped);
+    assert!(s.game().state.permanents[key].as_ref().unwrap().tapped);
+}

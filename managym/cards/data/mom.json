@@ -1,5 +1,35 @@
 [
   {
+    "key": "mom.chrome_host_seedshark",
+    "scryfall_id": "febaaeae-5c0d-45fa-8169-b27b4996f18e",
+    "name": "Chrome Host Seedshark",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Shark"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "Incubate",
+              "count": {"value": "Property", "of": "Triggering", "property": "ManaValue"},
+              "token": "token.incubator"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever you cast a noncreature spell, incubate X, where X is that spell's mana value. (Create an Incubator token with X +1/+1 counters on it and \"{2}: Transform this token.\" It transforms into a 0/0 Phyrexian artifact creature.)"
+  },
+  {
     "key": "mom.elspeths_smite",
     "scryfall_id": "f03a480f-de67-4611-9db7-c0c3d020f597",
     "name": "Elspeth's Smite",

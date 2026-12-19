@@ -159,54 +159,6 @@
     "text_box": "Whenever you attack, you may sacrifice another creature or an artifact. If you do, create a 4/1 black Skeleton creature token with menace that's tapped and attacking. (It can't be blocked except by two or more creatures.)\nChoose a Background (You can have a Background as a second commander.)"
   },
   {
-    "key": "clb.manifold_key",
-    "scryfall_id": "0f5a15cd-a359-48c9-9280-ce139f1fb061",
-    "name": "Manifold Key",
-    "mana_cost": "{1}",
-    "types": ["Artifact"],
-    "activated_abilities": [
-      {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
-        "mana_cost": "{1}",
-        "effects": [
-          {
-            "effect": "TargetClause",
-            "requirement": {
-              "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
-              "min": 1,
-              "max": 1,
-              "another": true
-            },
-            "effects": [{"effect": "Untap", "what": "Target"}]
-          }
-        ]
-      },
-      {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
-        "mana_cost": "{3}",
-        "effects": [
-          {
-            "effect": "TargetClause",
-            "requirement": {
-              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-              "min": 1,
-              "max": 1
-            },
-            "effects": [
-              {
-                "effect": "ApplyContinuous",
-                "affected": "Target",
-                "modification": {"Restriction": "CantBeBlocked"},
-                "duration": "EndOfTurn"
-              }
-            ]
-          }
-        ]
-      }
-    ],
-    "text_box": "{1}, {T}: Untap another target artifact.\n{3}, {T}: Target creature can't be blocked this turn."
-  },
-  {
     "key": "clb.nobles_purse",
     "scryfall_id": "be533558-3b16-4df0-a0ca-faa1ebf2e641",
     "name": "Noble's Purse",
