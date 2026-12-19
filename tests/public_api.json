@@ -1228,6 +1228,9 @@
           "from_battlefield_this_turn": {
             "kind": "attribute"
           },
+          "graveyard_rank": {
+            "kind": "attribute"
+          },
           "id": {
             "kind": "attribute"
           },
@@ -3656,6 +3659,9 @@
           },
           "announced_x": {
             "kind": "attribute"
+          },
+          "buyback": {
+            "kind": "property"
           },
           "cast_from_graveyard": {
             "kind": "property"

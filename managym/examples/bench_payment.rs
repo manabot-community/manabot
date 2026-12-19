@@ -13,7 +13,6 @@ use managym::agent::action::{ActionSpaceKind, ActionType};
 use managym::agent::env::Env;
 use managym::allocator;
 use managym::benchmark_payments::{reset, snapshot, Metrics};
-use managym::state::player::ManaFloats;
 use managym::state::player::{DecklistMode, GameSetup, PlayerConfig};
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -30,20 +29,17 @@ fn replay(path: &str) {
     let decks: Vec<BTreeMap<String, usize>> =
         serde_json::from_str(literal(&source, "DECKS", "\n]\n")).unwrap();
     let actions: Vec<i64> = serde_json::from_str(literal(&source, "ACTIONS", "]\n")).unwrap();
-    let players = decks
+    let players: Vec<_> = decks
         .into_iter()
         .enumerate()
         .map(|(seat, deck)| PlayerConfig::new(format!("seat {seat}"), deck).submit_to_world())
         .collect();
     let mut env = Env::new(seed, true, false);
     env.reset(GameSetup {
-        sealed_packs: None,
-        format: None,
-        players,
         decklists: DecklistMode::Closed,
-        mana_floats: [ManaFloats::Off; 2],
-        mana_payment: Default::default(),
-        minimum_deck_size: managym::format::constructed::CONSTRUCTED_MIN_CARDS as u16,
+        // Reporter scripts contain only the original indexed action stream.
+        closed_graveyard_order: false,
+        ..GameSetup::from(players)
     })
     .unwrap();
     let mut digest = env.action_count().unwrap() as u64;

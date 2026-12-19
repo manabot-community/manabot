@@ -26,6 +26,7 @@ use crate::{
     flow::{
         event::GameEvent,
         game::{CastChoices, Game},
+        history_reads::HistoryReads,
         identity::LatestAppearance,
         knowledge::Announcement,
         payment::{CostComponent, LifeCost, LifePayment, Payment, PaymentProgress},
@@ -1755,6 +1756,15 @@ pub enum Decision {
         groups: Vec<Vec<ObjectId>>,
         keep: Vec<ObjectId>,
     },
+    /// CR 404.3. Choose top first, then continue with the other owner in APNAP order.
+    OrderGraveyard {
+        player: PlayerId,
+        #[serde(rename = "cards")]
+        object_ids: Vec<ObjectId>,
+        next: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rest: Option<(PlayerId, Vec<ObjectId>)>,
+    },
 }
 
 /// The branch a retained instruction can run on when its choice completes.
@@ -1766,6 +1776,16 @@ pub(crate) enum DecisionBranch {
     Declined,
     Accepted,
     Mode(usize),
+}
+
+// Keep remaining offers stable while extending the chosen prefix.
+fn order_next(cards: &mut [ObjectId], next: &mut usize, object: ObjectId) -> bool {
+    let Some(offset) = cards[*next..].iter().position(|&id| id == object) else {
+        return false;
+    };
+    cards[*next..=*next + offset].rotate_right(1);
+    *next += 1;
+    true
 }
 
 impl Decision {
@@ -1868,6 +1888,7 @@ impl Decision {
             | Decision::ManifestDread { player, .. }
             | Decision::Surveil { player, .. }
             | Decision::OrderLibrary { player, .. }
+            | Decision::OrderGraveyard { player, .. }
             | Decision::OrderSpellCopies { player, .. }
             | Decision::ChooseOption { player, .. }
             | Decision::Learn { player }
@@ -1954,6 +1975,7 @@ impl Decision {
             | Self::DistributeCounters { .. }
             | Self::OpponentSplitsRevealed { .. }
             | Self::OrderMeldedCards { .. }
+            | Self::OrderGraveyard { .. }
             | Self::OrderSpellCopies { .. }
             | Self::AssignCombatDamage { .. }
             | Self::OrderReplacement { .. }
@@ -2727,6 +2749,49 @@ impl Game {
         }
     }
 
+    fn graveyard_order(&self, results: &[EventResult]) -> Option<Decision> {
+        if results.len() < 2 || !self.history_reads().reads(HistoryReads::GRAVEYARD_ORDER) {
+            return None;
+        }
+        let predicates = HistoryReads::graveyard_order_predicates();
+        let mut owners = [self.active_player(), self.non_active_player()]
+            .into_iter()
+            .filter_map(|player| {
+                let mut cards = Vec::new();
+                let mut events = 0;
+                for result in results {
+                    let before = cards.len();
+                    cards.extend(result.arrivals().filter(|&id| {
+                        self.state.zones.zone_of(id) == Some(ZoneType::Graveyard)
+                            && self.state[id].owner == player
+                            && self.state[id].is_card()
+                            && predicates
+                                .iter()
+                                .any(|p| self.object_matches_predicate(id, p, Asker::Rules))
+                    }));
+                    if cards.len() > before {
+                        events += 1;
+                    }
+                }
+                // A single melded permanent already had its two cards ordered.
+                if events < 2 {
+                    return None;
+                }
+                let first = self.state[cards[0]].definition_id;
+                cards
+                    .iter()
+                    .any(|&id| self.state[id].definition_id != first)
+                    .then_some((player, cards))
+            });
+        let (player, object_ids) = owners.next()?;
+        Some(Decision::OrderGraveyard {
+            player,
+            object_ids,
+            next: 0,
+            rest: owners.next(),
+        })
+    }
+
     pub(super) fn next_conniver(
         &self,
         frame: &mut EffectFrame,
@@ -2836,9 +2901,21 @@ impl Game {
                         if self.is_game_over() {
                             return Ok(());
                         }
-                        if let Some(decision) =
-                            self.reorder_library_cards(reordered, &arrivals, end, &frame)
-                        {
+                        let library = self.reorder_library_cards(reordered, &arrivals, end, &frame);
+                        let decision = match (self.graveyard_order(&results), library) {
+                            (Some(graveyard), Some(decision)) => {
+                                // Resume library ordering after both graveyards are ordered.
+                                frame = EffectFrame {
+                                    completion: FrameCompletion::Decision(Box::new(
+                                        SuspendedResolution { frame, decision },
+                                    )),
+                                    ..EffectFrame::new(self.active_player(), Vec::new())
+                                };
+                                Some(graveyard)
+                            }
+                            (graveyard, library) => graveyard.or(library),
+                        };
+                        if let Some(decision) = decision {
                             *self.state.suspended_decision_mut() =
                                 Some(SuspendedResolution { frame, decision });
                             return Ok(());
@@ -4037,6 +4114,12 @@ impl Game {
                 }
             }
             Decision::OrderLibrary {
+                player,
+                object_ids,
+                next,
+                ..
+            }
+            | Decision::OrderGraveyard {
                 player,
                 object_ids,
                 next,
@@ -5533,6 +5616,39 @@ impl Game {
                 Ok(())
             }
             (
+                Decision::OrderGraveyard {
+                    player,
+                    object_ids,
+                    next,
+                    rest,
+                },
+                Action::SelectCard { object, .. },
+            ) => {
+                if !order_next(object_ids, next, *object) {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError(
+                        "card is not in the pending graveyard order".into(),
+                    ));
+                }
+                if *next == object_ids.len() {
+                    for &card in object_ids.iter().rev() {
+                        self.state
+                            .zones
+                            .reposition(ZoneType::Graveyard, *player, card, usize::MAX);
+                    }
+                    if let Some((other, cards)) = rest.take() {
+                        *player = other;
+                        *object_ids = cards;
+                        *next = 0;
+                    } else {
+                        self.run_frame(suspended.frame);
+                        return Ok(());
+                    }
+                }
+                *self.state.suspended_decision_mut() = Some(suspended);
+                Ok(())
+            }
+            (
                 Decision::OrderLibrary {
                     player,
                     object_ids,
@@ -5543,19 +5659,12 @@ impl Game {
                     object: object_id, ..
                 },
             ) => {
-                let Some(offset) = object_ids[*next..]
-                    .iter()
-                    .position(|candidate| candidate == object_id)
-                else {
+                if !order_next(object_ids, next, *object_id) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError(
                         "card is not in the pending library order".into(),
                     ));
                 };
-                // Move the chosen card into the prefix without disturbing the
-                // relative order of the remaining offers.
-                object_ids[*next..=*next + offset].rotate_right(1);
-                *next += 1;
                 if *next == object_ids.len() {
                     // The order is chosen one card at a time. Only the whole
                     // placement can expose a new top or retire an appearance.
@@ -5576,12 +5685,10 @@ impl Game {
                 },
                 Action::SelectCard { object, .. },
             ) => {
-                let Some(offset) = recipients[*next..].iter().position(|id| id == object) else {
+                if !order_next(recipients, next, *object) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("card is not a remaining copy recipient".into()));
                 };
-                recipients[*next..=*next + offset].rotate_right(1);
-                *next += 1;
                 if *next == recipients.len() {
                     let targets: Vec<_> = recipients
                         .iter()

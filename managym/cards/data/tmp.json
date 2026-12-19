@@ -17,6 +17,46 @@
     "text_box": "{T}: Add {C}{C}. This land deals 2 damage to you."
   },
   {
+    "key": "tmp.corpse_dance",
+    "scryfall_id": "76ae81ea-13e3-4ab8-b956-4c7b139a5e9c",
+    "name": "Corpse Dance",
+    "mana_cost": "{2}{B}",
+    "types": ["Instant"],
+    "additional_costs": [{"Buyback": {"Mana": "{2}"}}],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "GraveyardTopMatching",
+          "owner": "You",
+          "predicate": {"card_type": "Creature"}
+        },
+        "to": "Battlefield"
+      },
+      {
+        "effect": "If",
+        "condition": "Moved",
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Buyback {2} (You may pay an additional {2} as you cast this spell. If you do, put this card into your hand as it resolves.)\nReturn the top creature card of your graveyard to the battlefield. That creature gains haste until end of turn. Exile it at the beginning of the next end step."
+  },
+  {
     "key": "tmp.goblin_bombardment",
     "scryfall_id": "179e954f-1d90-4ef4-b800-25845cc338e2",
     "name": "Goblin Bombardment",

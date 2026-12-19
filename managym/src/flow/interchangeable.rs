@@ -2222,6 +2222,16 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(object);
                 }
             }
+            Decision::OrderGraveyard {
+                object_ids, rest, ..
+            } => {
+                for &id in object_ids
+                    .iter()
+                    .chain(rest.iter().flat_map(|(_, ids)| ids))
+                {
+                    self.mark_object(id);
+                }
+            }
             Decision::OrderSpellCopies {
                 spell, recipients, ..
             } => {
@@ -3297,7 +3307,7 @@ impl Game {
         if self.state.disclosure.is_open() {
             self.pool_history_reads.for_pool()
         } else {
-            HistoryReads::ALL
+            self.pool_history_reads
         }
     }
 
@@ -3536,6 +3546,7 @@ impl Game {
             | Decision::ManifestDread { .. }
             | Decision::Surveil { .. }
             | Decision::OrderLibrary { .. }
+            | Decision::OrderGraveyard { .. }
             | Decision::OrderSpellCopies { .. }
             | Decision::PartitionPiles { .. }
             | Decision::ChoosePile { .. }
@@ -3618,6 +3629,10 @@ impl Game {
     fn zone_card_key(&self, object: ObjectId, expected: Option<ZoneType>) -> Option<SubjectKey> {
         let zone = self.state.zones.zone_of(object)?;
         if !matches!(zone, ZoneType::Hand | ZoneType::Graveyard | ZoneType::Exile) {
+            return None;
+        }
+        if zone == ZoneType::Graveyard && self.history_reads().reads(HistoryReads::GRAVEYARD_ORDER)
+        {
             return None;
         }
         if expected.is_some_and(|want| want != zone) {

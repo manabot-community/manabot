@@ -7716,6 +7716,22 @@ impl Game {
                 &CardPredicate::default(),
                 Asker::Rules,
             ),
+            ObjectSelector::GraveyardTopMatching { owner, predicate } => self
+                .selected_player(owner, frame)
+                .and_then(|seat| {
+                    self.state
+                        .zones
+                        .zone_objects(ZoneType::Graveyard, seat)
+                        .iter()
+                        .rev()
+                        .copied()
+                        .find(|&id| {
+                            self.state[id].is_card()
+                                && self.object_matches_predicate(id, predicate, Asker::Frame(frame))
+                        })
+                })
+                .into_iter()
+                .collect(),
             ObjectSelector::LibraryExceptBottom => {
                 let objects = self
                     .state
