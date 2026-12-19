@@ -38,7 +38,22 @@ pub(crate) struct CombatDamageSplit {
 pub(crate) enum AttackObligation {
     Free,
     MustAttack,
+    MustAttackTarget(AttackTarget),
     CantAttack,
+}
+
+impl AttackObligation {
+    pub(crate) fn must_attack(self) -> bool {
+        matches!(self, Self::MustAttack | Self::MustAttackTarget(_))
+    }
+
+    pub(crate) fn allows_target(self, target: AttackTarget) -> bool {
+        match self {
+            Self::Free | Self::MustAttack => true,
+            Self::MustAttackTarget(required) => required == target,
+            Self::CantAttack => false,
+        }
+    }
 }
 
 impl Game {
@@ -285,15 +300,7 @@ impl Game {
 
     // Grouped plans can name either copy. Only a sequential decline rules
     // out every interchangeable copy still in the queue.
-    pub(crate) fn attacker_must_attack_in_declaration(
-        &self,
-        attacker: PermanentId,
-        order: &[PermanentId],
-    ) -> bool {
-        self.declaration_obligation(attacker, Some(order)) == AttackObligation::MustAttack
-    }
-
-    fn declaration_obligation(
+    pub(crate) fn declaration_obligation(
         &self,
         attacker: PermanentId,
         grouped: Option<&[PermanentId]>,
@@ -301,6 +308,7 @@ impl Game {
         if !self.has_permitted_attack(attacker) {
             return AttackObligation::CantAttack;
         }
+        let requirement = self.attack_requirement(attacker);
         if let Some(combat) = self
             .state
             .combat
@@ -323,15 +331,17 @@ impl Game {
                 return AttackObligation::CantAttack;
             }
 
+            if requirement.must_attack() {
+                return requirement;
+            }
             let mut remaining = partners
                 .filter(|&id| grouped.is_some() || !self.interchangeable_permanents(id, attacker));
             match declared {
                 [] => {
                     if remaining.next().is_some_and(|waiting| {
                         needs_partner(waiting)
-                            && self.must_attack(waiting)
                             && remaining.next().is_none()
-                            && self.untaxed_attack_exists()
+                            && self.attack_requirement(waiting).must_attack()
                     }) {
                         return AttackObligation::MustAttack;
                     }
@@ -342,11 +352,7 @@ impl Game {
                 _ => {}
             }
         }
-        if self.must_attack(attacker) && self.untaxed_attack_exists() {
-            AttackObligation::MustAttack
-        } else {
-            AttackObligation::Free
-        }
+        requirement
     }
 
     fn has_permitted_attack(&self, attacker: PermanentId) -> bool {
@@ -420,18 +426,9 @@ impl Game {
     /// Whether no "can't attack you" effect bars `attacker` from `target`
     /// (CR 508.1c). Only the player is barred; a planeswalker or battle that
     /// player controls stays attackable (CR 506.3).
-    fn attack_permitted(&self, attacker: PermanentId, target: AttackTarget) -> bool {
+    pub(super) fn attack_permitted(&self, attacker: PermanentId, target: AttackTarget) -> bool {
         let AttackTarget::Player(defender) = target else {
-            // "Attacks a player other than you if able": a planeswalker
-            // doesn't satisfy it while the player can be attacked without
-            // paying an attack cost (CR 508.1d).
-            let controller = self.live_permanent(attacker).controller;
-            let player = AttackTarget::Player(self.next_player(controller));
-            return !self
-                .attack_requirement_sources(attacker)
-                .any(|source| source == controller)
-                || !self.attack_permitted(attacker, player)
-                || self.attack_tax(player).is_some();
+            return true;
         };
         if !self.may_have_restriction(Restriction::CantAttackYou) {
             return true;
@@ -542,10 +539,9 @@ impl Game {
             let targets = self
                 .declaration_targets(self.active_player())
                 .filter(|&defender| {
-                    obligation != AttackObligation::CantAttack
-                        && self.attack_affordable(next, defender)
+                    obligation.allows_target(defender) && self.attack_affordable(next, defender)
                 });
-            let mut choices = (obligation != AttackObligation::MustAttack)
+            let mut choices = (!obligation.must_attack())
                 .then_some(None)
                 .into_iter()
                 .chain(targets.map(Some));
@@ -598,8 +594,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         let obligation = self.attack_obligation(permanent_id);
         let Some(target) = attack else {
-            if obligation == AttackObligation::MustAttack && self.permanent_can_attack(permanent_id)
-            {
+            if obligation.must_attack() && self.permanent_can_attack(permanent_id) {
                 return Err(AgentError(
                     "creature must attack to obey the attack requirements".to_string(),
                 ));
@@ -615,8 +610,10 @@ impl Game {
         if !self.permanent_can_attack(permanent_id) {
             return Err(AgentError("permanent cannot attack".to_string()));
         }
-        if obligation == AttackObligation::CantAttack {
-            return Err(AgentError("creature can't attack alone".to_string()));
+        if !obligation.allows_target(target) {
+            return Err(AgentError(
+                "creature cannot attack that defender".to_string(),
+            ));
         }
         if !self.attack_affordable(permanent_id, target) {
             return Err(AgentError("can't pay the cost to attack".to_string()));

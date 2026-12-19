@@ -7597,7 +7597,8 @@ fn maximum_carnage_forces_attacks_at_players_until_your_next_turn() {
     set_counters(&mut s, saga, CounterKind::Lore, 0);
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, mine);
-    s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    let ajani = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, ajani, CounterKind::Loyalty, 3);
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::Main);
     resolve_top(&mut s);
@@ -7605,6 +7606,15 @@ fn maximum_carnage_forces_attacks_at_players_until_your_next_turn() {
     // Mine must attack, and only the player is offered, not the planeswalker.
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+    use managym::flow::decision_group::DecisionSpec;
+    assert!(s.game().permanent_object(ajani).is_some());
+    let decision = s.game().decision(Some(PlayerId(0))).unwrap();
+    let DecisionSpec::DeclareAttackers { declarable, .. } = decision.spec else {
+        panic!("expected a grouped attack declaration");
+    };
+    assert_eq!(declarable.len(), 1);
+    assert!(declarable[0].must_attack);
+    assert!(declarable[0].can_attack.is_empty());
     let offers: Vec<_> = s.action_space().actions.clone();
     assert!(!offers
         .iter()
@@ -7725,12 +7735,12 @@ fn maximum_carnage_allows_a_planeswalker_attack_when_the_player_is_taxed() {
     s.advance_to_active_step(0, StepKind::Main);
     resolve_top(&mut s);
     settle(&mut s);
-    let jace = s.force_permanent_on_battlefield(0, walker);
+    let jace = s.force_permanent_on_battlefield(1, walker);
     set_counters(&mut s, jace, CounterKind::Loyalty, 3);
-    let taxed = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let taxed = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, taxed);
-    s.advance_to_active_step(1, StepKind::BeginningOfCombat);
-    let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    let source = s.force_permanent_on_battlefield(1, "Gray Ogre");
     until_end_of_turn(
         &mut s,
         source,
@@ -7739,7 +7749,7 @@ fn maximum_carnage_allows_a_planeswalker_attack_when_the_player_is_taxed() {
             condition: None,
         })),
     );
-    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
     let attacks: Vec<_> = s
         .action_space()
@@ -7757,9 +7767,24 @@ fn maximum_carnage_allows_a_planeswalker_attack_when_the_player_is_taxed() {
         "the planeswalker can be attacked: {attacks:?}"
     );
     assert!(
-        !attacks.contains(&Some(AttackTarget::Player(PlayerId(0)))),
+        !attacks.contains(&Some(AttackTarget::Player(PlayerId(1)))),
         "the taxed player can't be afforded: {attacks:?}"
     );
+    assert!(!attacks.contains(&None));
+    let before = s.snapshot();
+    let (_, attack) = command(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareAttacker {
+                attack: Some(AttackTarget::Permanent(_)),
+                ..
+            }
+        )
+    });
+    let after = s.snapshot();
+    s.restore(&before);
+    s.game_mut().execute_semantic_command(&attack).unwrap();
+    assert_eq!(after.state_digest(), s.snapshot().state_digest());
 }
 
 #[test]
