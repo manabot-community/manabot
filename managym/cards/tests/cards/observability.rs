@@ -1205,6 +1205,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::This,
         },
         Effect::Connive {
+            count: EffectValue::X,
             what: ObjectSelector::This,
         },
         Effect::Endure {

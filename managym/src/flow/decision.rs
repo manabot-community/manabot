@@ -216,6 +216,8 @@ pub enum FrameCompletion {
     Frame(Box<EffectFrame>),
     /// After this connive finishes, choose from the remaining permanents (CR 701.50c).
     Connive {
+        #[serde(skip_serializing_if = "is_one")]
+        count: i32,
         frame: Box<EffectFrame>,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         remaining: Vec<ObjectId>,
@@ -1156,8 +1158,8 @@ pub struct TappedForMana {
     pub multiplier: u8,
 }
 
-fn is_one(value: &u8) -> bool {
-    *value == 1
+fn is_one<T: From<u8> + PartialEq>(value: &T) -> bool {
+    *value == T::from(1)
 }
 
 impl Default for TappedForMana {
@@ -1539,6 +1541,8 @@ pub enum Decision {
     },
     /// Choose which of this seat's permanents connives next.
     ChooseConniver {
+        #[serde(skip_serializing_if = "is_one")]
+        count: i32,
         player: PlayerId,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         candidates: Vec<ObjectId>,
@@ -2664,6 +2668,7 @@ impl Game {
         &self,
         frame: &mut EffectFrame,
         connivers: Vec<ObjectId>,
+        count: i32,
     ) -> Option<Decision> {
         // Re-read controllers after each completed connive. Its replacements
         // can change control or move another permanent (CR 701.50b–c).
@@ -2684,10 +2689,11 @@ impl Game {
         match candidates.as_slice() {
             [] => None,
             &[object] => {
-                self.start_conniver(frame, player, object, others);
+                self.start_conniver(frame, player, object, count, others);
                 None
             }
             _ => Some(Decision::ChooseConniver {
+                count,
                 player,
                 candidates,
                 others,
@@ -2700,12 +2706,14 @@ impl Game {
         frame: &mut EffectFrame,
         controller: PlayerId,
         conniver: ObjectId,
+        count: i32,
         remaining: Vec<ObjectId>,
     ) {
         if !remaining.is_empty() {
             let child = frame.child_scope(Vec::new());
             let parent = std::mem::replace(frame, child);
             frame.completion = FrameCompletion::Connive {
+                count,
                 frame: Box::new(parent),
                 remaining,
             };
@@ -2714,6 +2722,7 @@ impl Game {
             frame,
             EventBinding::Connive,
             Some(ProposedEvent::Connive {
+                count,
                 conniver,
                 controller,
             }),
@@ -2809,11 +2818,12 @@ impl Game {
                         continue;
                     }
                     FrameCompletion::Connive {
+                        count,
                         frame: parent,
                         remaining,
                     } => {
                         frame = *parent;
-                        if let Some(decision) = self.next_conniver(&mut frame, remaining) {
+                        if let Some(decision) = self.next_conniver(&mut frame, remaining, count) {
                             *self.state.suspended_decision_mut() =
                                 Some(SuspendedResolution { frame, decision });
                             return Ok(());
@@ -3163,10 +3173,6 @@ impl Game {
         results: &[EventResult],
     ) {
         let moved = results.iter().flat_map(|result| result.arrivals());
-        let hidden = batch.discards_into_library(results);
-        if !hidden.is_empty() {
-            frame.hidden_this_way = hidden;
-        }
         if matches!(
             batch.binding,
             EventBinding::Moved { .. }
@@ -3330,6 +3336,7 @@ impl Game {
             EventBinding::Moved { .. } => {
                 let is_discard = |event: &super::proposed_event::PendingEvent| matches!(&event.event, super::proposed_event::ProposedEvent::ZoneMove { entry, .. } if entry.discard.is_some());
                 if batch.events.iter().any(is_discard) {
+                    frame.hidden_this_way = batch.discards_into_library(results);
                     frame.this_way = results
                         .iter()
                         .zip(&batch.events)
@@ -3338,7 +3345,10 @@ impl Game {
                         .collect();
                 }
             }
-            EventBinding::ThisWay => frame.this_way = moved.collect(),
+            EventBinding::ThisWay => {
+                frame.hidden_this_way = batch.discards_into_library(results);
+                frame.this_way = moved.collect();
+            }
             EventBinding::Surveil => {
                 frame.this_way = moved
                     .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Graveyard))
@@ -3426,6 +3436,7 @@ impl Game {
                 if let Some(instead) = pending.instead {
                     frame.enter_child(*instead);
                 } else if let ProposedEvent::Connive {
+                    count,
                     conniver,
                     controller,
                 } = pending.event
@@ -3435,20 +3446,31 @@ impl Game {
                     frame.complete_with_event(GameEvent::Connived { player: controller });
                     frame.resolve_for(controller);
                     frame.remember_exact(conniver);
-                    frame.queue = vec![
-                        Effect::draw_cards(1.into()),
-                        Effect::discard(),
+                    // Keep the plain connive continuation stable in replays and policy input.
+                    let put_counters = |amount: crate::state::ability::EffectValue| {
+                        Effect::put_counters(
+                            ObjectSelector::Remembered,
+                            CounterKind::PlusOnePlusOne,
+                            amount,
+                        )
+                    };
+                    let nonland = CardPredicate::nonland();
+                    let counters = if count == 1 {
                         Effect::If {
-                            condition: Box::new(Condition::CardsThisWayMatch(
-                                CardPredicate::nonland(),
-                            )),
-                            then: vec![Effect::put_counters(
-                                ObjectSelector::Remembered,
-                                CounterKind::PlusOnePlusOne,
-                                1,
-                            )],
+                            condition: Box::new(Condition::CardsThisWayMatch(nonland)),
+                            then: vec![put_counters(1.into())],
                             otherwise: Vec::new(),
+                        }
+                    } else {
+                        put_counters(ObjectSelector::CardsThisWay.matching(nonland).count())
+                    };
+                    frame.queue = vec![
+                        Effect::draw_cards(count.into()),
+                        Effect::Discard {
+                            who: PlayerSelector::You,
+                            count: count.into(),
                         },
+                        counters,
                     ]
                     .into();
                 }
@@ -4565,6 +4587,7 @@ impl Game {
             }
             (
                 Decision::ChooseConniver {
+                    count,
                     player,
                     candidates,
                     others,
@@ -4577,6 +4600,7 @@ impl Game {
                     &mut suspended.frame,
                     *player,
                     conniver,
+                    *count,
                     std::mem::take(candidates),
                 );
                 self.run_frame(suspended.frame);
