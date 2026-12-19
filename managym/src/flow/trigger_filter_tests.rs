@@ -735,6 +735,7 @@ fn coarse_filter_admits_trigger_occurrences() {
 
     let beginning = C::beginning_of(TurnStep::Upkeep, any);
     let draws = C::Draws {
+        except_first_in_draw_step: false,
         who,
         nth: None,
         player_condition: None,
@@ -755,6 +756,7 @@ fn coarse_filter_admits_trigger_occurrences() {
     check(
         either,
         E::CardDrawn {
+            first_in_draw_step: false,
             player,
             nth_this_turn: 1,
         },

@@ -4788,9 +4788,7 @@ impl Game {
         player: PlayerId,
     ) -> impl Iterator<Item = ReplacementCandidate> + '_ {
         // "Except the first one you draw in each of your draw steps."
-        let first_in_draw_step = player == self.active_player()
-            && self.state.turn.current_step_kind() == super::turn::StepKind::Draw
-            && !self.state.turn.active_drew_this_step;
+        let first_in_draw_step = self.state.turn.first_draw_in_draw_step(player);
         self.matching_replacements(None, move |_, controller, effect| {
             matches!(effect, ReplacementEffect::DrawInstead {
                 who,

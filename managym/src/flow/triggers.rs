@@ -5182,6 +5182,7 @@ impl Game {
             ) => new < old && who.includes(source_controller, *player),
             (
                 TriggerCondition::Draws {
+                    except_first_in_draw_step,
                     who,
                     nth,
                     player_condition,
@@ -5189,9 +5190,11 @@ impl Game {
                 GameEvent::CardDrawn {
                     player,
                     nth_this_turn,
+                    first_in_draw_step,
                 },
             ) => {
                 who.includes(source_controller, *player)
+                    && !(*except_first_in_draw_step && *first_in_draw_step)
                     && nth.is_none_or(|n| n == *nth_this_turn)
                     && player_condition.as_ref().is_none_or(|condition| {
                         self.check_source_condition(condition, *player, source_object)

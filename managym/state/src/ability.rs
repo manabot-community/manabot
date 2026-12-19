@@ -53,6 +53,7 @@ impl Ability {
     pub fn on_second_draw(effects: Vec<Effect>) -> Self {
         Self::Triggered {
             condition: TriggerCondition::Draws {
+                except_first_in_draw_step: false,
                 who: Actor::You,
                 nth: Some(2),
                 player_condition: None,
@@ -929,6 +930,9 @@ pub enum TriggerCondition {
     /// "that player".
     Draws {
         who: Actor,
+        /// Exclude the first card drawn in each of that player's draw steps.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        except_first_in_draw_step: bool,
         nth: Option<u32>,
         /// Event-time restriction on the player who performed the action (CR 603.2).
         /// "You" within this condition refers to that player.
