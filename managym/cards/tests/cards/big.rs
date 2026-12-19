@@ -555,3 +555,72 @@ fn harvester_of_misery_discards_itself_from_hand_for_minus_two() {
     assert_eq!((row.power, row.toughness), (1, 1));
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+/// Sandstorm Salvager makes a Golem, and its ability pumps and tramples only
+/// creature tokens you control.
+#[test]
+fn sandstorm_salvager_counters_only_your_creature_tokens() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, enter_battlefield, five_color_setup, put_onto_battlefield,
+        },
+        inspect::counters,
+        play::{activate, resolve_everything},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Sandstorm Salvager", "Gray Ogre"]);
+    let salvager = enter_battlefield(&mut s, "Sandstorm Salvager");
+    resolve_everything(&mut s);
+    let golem = s.battlefield_permanents_named(0, "Golem Token")[0];
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, salvager);
+    activate(&mut s, salvager, 0);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, golem), 1);
+    assert_eq!(counters(&s, ogre), 0);
+    assert_eq!(counters(&s, salvager), 0);
+    assert_eq!(s.game().characteristics(golem).pt(), (4, 4));
+    assert!(s
+        .game()
+        .characteristics(golem)
+        .keywords
+        .has(Keyword::Trample));
+    assert!(!s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::Trample));
+}
+
+/// A creature token that can't have counters put on it still gains trample
+/// from Sandstorm Salvager (ruling: it is unaffected only by the counter).
+#[test]
+fn sandstorm_salvager_counterless_token_still_gains_trample() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, enter_battlefield, five_color_setup, force_new_card_in_hand,
+        },
+        inspect::counters,
+        play::{activate, cast_card, resolve_everything},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&["Sandstorm Salvager", "Blossombind"]);
+    let salvager = enter_battlefield(&mut s, "Sandstorm Salvager");
+    resolve_everything(&mut s);
+    let golem = s.battlefield_permanents_named(0, "Golem Token")[0];
+    let aura = force_new_card_in_hand(&mut s, 0, "Blossombind");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(golem)));
+    resolve_everything(&mut s);
+    clear_summoning_sickness(&mut s, salvager);
+    activate(&mut s, salvager, 0);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, golem), 0);
+    assert!(s
+        .game()
+        .characteristics(golem)
+        .keywords
+        .has(Keyword::Trample));
+}

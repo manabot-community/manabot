@@ -473,6 +473,7 @@ fn cr_601_2f_recorded_spell_costs_use_their_controller_condition_and_cast_origin
         CastOrigin::OutsideHand,
         CastOrigin::Graveyard,
         CastOrigin::GraveyardOrExile,
+        CastOrigin::Exile,
     ] {
         for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile] {
             for condition_holds in [false, true] {
@@ -551,6 +552,7 @@ fn cr_601_2f_recorded_spell_costs_use_their_controller_condition_and_cast_origin
                 let applies = condition_holds
                     && match origin {
                         CastOrigin::Any => true,
+                        CastOrigin::Exile => zone == ZoneType::Exile,
                         CastOrigin::OutsideHand => zone != ZoneType::Hand,
                         CastOrigin::Graveyard => zone == ZoneType::Graveyard,
                         CastOrigin::GraveyardOrExile => {

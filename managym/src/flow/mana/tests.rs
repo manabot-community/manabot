@@ -188,7 +188,7 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
         operation,
         receipt: Default::default(),
     };
-    assert_eq!(payment.help().waterbend, 1);
+    assert_eq!(game.payment_help(player, &payment).waterbend, 1);
     assert_eq!(
         payment.owed[1..],
         [CostComponent::Life(2), CostComponent::Source(How::Tapped)]

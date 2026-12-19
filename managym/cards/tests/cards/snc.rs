@@ -837,3 +837,38 @@ fn raffine_ward_costs_one_mana() {
         assert_eq!(permanent(&s, seer).damage, if pay { 3 } else { 0 });
     }
 }
+
+#[test]
+fn ledger_shredder_counts_spells_cast_before_it_entered() {
+    use crate::support::{
+        inspect::counters,
+        play::{settle_targeting_opponent, target_opponent},
+    };
+
+    let first_spell = |s: &mut Scenario| {
+        cast(s, "Lightning Bolt");
+        settle_targeting_opponent(s);
+    };
+    for already_cast in [false, true] {
+        let mut s = five_color_setup(&["Ledger Shredder", "Lightning Bolt", "Gray Ogre"]);
+        if already_cast {
+            first_spell(&mut s);
+        }
+        let shredder = s.force_permanent_on_battlefield(0, "Ledger Shredder");
+        if !already_cast {
+            first_spell(&mut s);
+        }
+        assert_eq!(counters(&s, shredder), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+
+        let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+        cast(&mut s, "Lightning Bolt");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Discard);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+        assert_eq!(counters(&s, shredder), 1);
+    }
+}

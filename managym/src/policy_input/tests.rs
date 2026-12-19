@@ -9487,6 +9487,52 @@ fn intrepid_adversary_offers_only_payable_counts_to_the_chooser() {
 }
 
 #[test]
+fn party_thrasher_projects_convoke_taps_in_both_frame_layouts() {
+    use crate::state::{mana::Color, payment::Toward, permission::PlayTerms};
+
+    let payer = PlayerId(0);
+    let mut game = priority_fixture(&["Party Thrasher", "Gray Ogre", "Mazemind Tome"]);
+    let creatures = ["Party Thrasher", "Gray Ogre"]
+        .map(|name| game.scenario_force_battlefield(payer, name, true).unwrap());
+    let tome = hand_card(&mut game, payer, "Mazemind Tome");
+    let spell = game.move_object(tome, ZoneType::Exile);
+    game.state.cast_permissions.grant(PlayGrant::new(
+        spell,
+        payer,
+        PlayDuration::ThisTurn,
+        PlayTerms::default(),
+    ));
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+
+    let actions = &game.action_space().unwrap().actions;
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        for permanent in creatures {
+            let tap = Action::WaterbendTap {
+                player: payer,
+                permanent,
+            };
+            let edge = offers(&input)
+                .find(|edge| actions[edge.offered.unwrap()] == tap)
+                .expect("each creature can convoke the Tome");
+            let object = game.permanent_object(permanent).unwrap();
+            assert_eq!(
+                input.nodes[edge.target].definition,
+                Some(game.state[object].definition_id.0)
+            );
+            assert_eq!(
+                edge.literal,
+                program(&(Toward::Convoke, Color::Generic)).unwrap()
+            );
+        }
+    }
+}
+
+#[test]
 fn delve_offers_exclude_reserved_cards_in_both_frame_layouts() {
     let payer = PlayerId(0);
     let teval = "Teval, Arbiter of Virtue";

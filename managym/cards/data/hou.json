@@ -175,6 +175,25 @@
     "text_box": "Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent."
   },
   {
+    "key": "hou.ramunap_excavator",
+    "scryfall_id": "90a54d18-8403-441d-a115-ee462fabdabb",
+    "name": "Ramunap Excavator",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Snake", "Cleric"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+      }
+    ],
+    "text_box": "You may play lands from your graveyard."
+  },
+  {
     "key": "hou.scavenger_grounds",
     "scryfall_id": "6cd91eeb-7abf-4538-91dc-47c736dfc237",
     "name": "Scavenger Grounds",

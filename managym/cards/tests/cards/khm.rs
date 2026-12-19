@@ -1519,3 +1519,35 @@ fn dragonkin_berserker_does_not_reduce_other_activated_abilities() {
     s.set_player_mana_pool(0, "2");
     assert!(offers_ability(&mut s, bank, 0));
 }
+
+/// Usher of the Fallen's boast makes a Human Warrior only after it attacked,
+/// and only once each turn.
+#[test]
+fn usher_of_the_fallen_boasts_once_after_attacking() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::can_activate,
+        play::{activate, attack_with, pay_rest, resolve_everything, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = combat_priority_setup(&["Usher of the Fallen"]);
+    let usher = s.force_permanent_on_battlefield(0, "Usher of the Fallen");
+    clear_summoning_sickness(&mut s, usher);
+    assert!(!can_activate(&s, usher));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, usher);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "20WW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, usher));
+    activate(&mut s, usher, 0);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Warrior Token")
+            .len(),
+        1
+    );
+    assert!(!can_activate(&s, usher));
+}

@@ -61,7 +61,7 @@ fn model(game: &Game, tapped_return: Option<TappedReturn>) -> PaymentModel<'_> {
     game.payment_model_with_help(
         PLAYER,
         None,
-        Help::default(),
+        HelpSource::Fixed(Help::default()),
         Some(GraveyardExile::count(
             CardPredicate::default(),
             0,
@@ -109,6 +109,16 @@ fn pooled_mana_only_finishes_the_last_payable_cost() {
             assert_eq!(path.is_some(), payable, "{costs:?}");
         }
     }
+}
+
+fn available_on_fork(
+    payment: &CoupledPayment<'_>,
+    fork: &Game,
+    source: PermanentId,
+) -> Option<i32> {
+    let help = payment.help.live(fork, payment.player);
+    let (model, _) = search(payment).reserved_model(fork, &[], help);
+    available(&model, source)
 }
 
 fn available(model: &PaymentModel<'_>, source: PermanentId) -> Option<i32> {
@@ -218,17 +228,11 @@ fn caller_counters_are_reserved_once_before_and_after_upfront() {
             1,
         );
         assert_eq!(available(&root, source), Some(1));
-        let search = search(coupled);
+
         let mut fork = game.fork_unobserved();
-        assert_eq!(
-            available(&search.reserved_model(&fork, &[]).0, source),
-            Some(1)
-        );
+        assert_eq!(available_on_fork(coupled, &fork, source), Some(1));
         finish_upfront(&mut fork);
-        assert_eq!(
-            available(&search.reserved_model(&fork, &[]).0, source),
-            Some(1)
-        );
+        assert_eq!(available_on_fork(coupled, &fork, source), Some(1));
     }
 }
 
@@ -243,19 +247,13 @@ fn closed_announced_spend_stays_closed_after_fork_pops_it() {
     );
     let root = model(&game, None);
     let coupled = root.coupled.as_deref().unwrap();
-    let search = search(coupled);
+
     let mut fork = game.fork_unobserved();
     assert!(coupled.tapped_return.is_none());
     assert!(coupled.tapped_return_holds(&fork, |_| true));
-    assert_eq!(
-        available(&search.reserved_model(&fork, &[]).0, source),
-        None
-    );
+    assert_eq!(available_on_fork(coupled, &fork, source), None);
     *fork.state.suspended_decision_mut() = None;
-    assert_eq!(
-        available(&search.reserved_model(&fork, &[]).0, source),
-        None
-    );
+    assert_eq!(available_on_fork(coupled, &fork, source), None);
 }
 
 #[test]
@@ -271,18 +269,12 @@ fn upfront_reservations_follow_the_board_through_commit() {
     let coupled = root.coupled.as_deref().unwrap();
     assert!(coupled.reservations.is_empty());
     assert_eq!(available(&root, source), Some(1));
-    let search = search(coupled);
+
     let mut fork = game.fork_unobserved();
-    assert_eq!(
-        available(&search.reserved_model(&fork, &[]).0, source),
-        Some(1)
-    );
+    assert_eq!(available_on_fork(coupled, &fork, source), Some(1));
     finish_upfront(&mut fork);
     assert!(fork.state.permanent_of(sacrifice).is_none());
-    assert_eq!(
-        available(&search.reserved_model(&fork, &[]).0, source),
-        Some(1)
-    );
+    assert_eq!(available_on_fork(coupled, &fork, source), Some(1));
 }
 
 #[test]
@@ -436,9 +428,8 @@ fn root_and_fork_close_mana_abilities_only_for_the_closed_caller_owner() {
             let expected = (!closed).then_some(2);
             assert_eq!(available(&root, source), expected, "{caller}, {player:?}");
             let fork = game.fork_unobserved();
-            let (fork_model, _) = search(coupled).reserved_model(&fork, &[]);
             assert_eq!(
-                available(&fork_model, source),
+                available_on_fork(coupled, &fork, source),
                 expected,
                 "{caller}, {player:?}"
             );
@@ -795,7 +786,14 @@ fn non_delve_coupled_plan_respects_forage_graveyard_reservations() {
         payment: Box::new(payment),
     });
     let need = GraveyardExile::count(CardPredicate::default(), 1, None, None);
-    let root = game.payment_model_with_help(PLAYER, None, Help::default(), Some(need), None, false);
+    let root = game.payment_model_with_help(
+        PLAYER,
+        None,
+        HelpSource::Fixed(Help::default()),
+        Some(need),
+        None,
+        false,
+    );
     let coupled = root.coupled.as_deref().unwrap();
     // Only one card is in the graveyard and it is already reserved for forage,
     // so the printed graveyard-exile cost cannot be met without another arrival.

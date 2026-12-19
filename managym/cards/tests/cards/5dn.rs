@@ -705,3 +705,74 @@ fn pentad_prism_counter_removal_replays_across_cold_restore_and_fork() {
         .unwrap();
     assert_ne!(idle.state_digest().unwrap(), digest);
 }
+
+/// Trinket Mage's search offers an artifact with mana value 1 or less and
+/// withholds one that costs more; the chosen card is revealed to hand.
+#[test]
+fn trinket_mage_finds_only_an_artifact_with_mana_value_one_or_less() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{library_card, offered_cards, zone_of},
+        play::{choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Trinket Mage", "Sol Ring", "Sword of Fire and Ice"]);
+    enter_battlefield(&mut s, "Trinket Mage");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    let ring = library_card(&s, 0, "Sol Ring");
+    let sword = library_card(&s, 0, "Sword of Fire and Ice");
+    assert!(offered_cards(&s).contains(&ring));
+    assert!(!offered_cards(&s).contains(&sword));
+    select_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, sword), Some(ZoneType::Library));
+}
+
+/// Declining the "may" leaves the library alone, and accepting with only an
+/// over-cost artifact present finds nothing: the card stays in the library.
+#[test]
+fn trinket_mage_may_fail_to_find() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{library_card, zone_of},
+        play::{choose_mode, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    for mode in [0, 1] {
+        let mut s = five_color_setup(&["Trinket Mage", "Sword of Fire and Ice"]);
+        enter_battlefield(&mut s, "Trinket Mage");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        let sword = library_card(&s, 0, "Sword of Fire and Ice");
+        assert_eq!(zone_of(&s, sword), Some(ZoneType::Library));
+    }
+}
+
+/// Auriok Salvagers returns only an artifact card with mana value 1 or less
+/// from its controller's graveyard.
+#[test]
+fn auriok_salvagers_returns_a_cheap_artifact_only() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, put_onto_battlefield},
+        inspect::{now, zone_of},
+        play::{activate_named, resolve_everything},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Auriok Salvagers", "Sol Ring", "Sword of Fire and Ice"]);
+    put_onto_battlefield(&mut s, 0, "Auriok Salvagers");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let sword = plant_in_graveyard(&mut s, 0, "Sword of Fire and Ice");
+    activate_named(&mut s, "Auriok Salvagers", 0);
+    assert!(!s.choose_target(Target::GraveyardCard(now(&s, sword))));
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ring))));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, sword), Some(ZoneType::Graveyard));
+}
