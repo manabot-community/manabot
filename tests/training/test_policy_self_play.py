@@ -882,6 +882,29 @@ def test_bf16_policy_gate_checks_regrouping_without_float32_reference(
     assert "fused Adam steps=1 cache=warm regrouped learner_rows=5" in output
 
 
+@contextmanager
+def _smooth_program_activations(encoder: torch.nn.Module) -> Iterator[None]:
+    """Swap ReLU gates for smooth SiLU during independent gradient parity checks.
+
+    A ~1e-7 float32 GEMM rounding difference across a ReLU kink at zero flips
+    its subgradient between 0 and 1 while forward vectors still match. Forward
+    card-order and vector checks stay on the untouched encoder; using SiLU for
+    gradient parity isolates segmented-encoder discrepancies without loosening
+    tolerances.
+    """
+    replaced: list[tuple[torch.nn.Module, str, torch.nn.Module]] = []
+    for parent in encoder.modules():
+        for name, child in list(parent._modules.items()):
+            if isinstance(child, torch.nn.ReLU):
+                replaced.append((parent, name, child))
+                parent._modules[name] = torch.nn.SiLU()
+    try:
+        yield
+    finally:
+        for parent, name, child in replaced:
+            parent._modules[name] = child
+
+
 def check_card_rules_gradients(
     model: Policy,
     definitions: tuple[int, ...],
@@ -897,9 +920,10 @@ def check_card_rules_gradients(
         states = model._encode_program_tokens(table)
         return model._pool_programs(table, states)[rows].sum(dim=0)
 
-    result = model.encode_card_rules(definitions)
-    reversed_vectors = model.encode_card_rules(tuple(reversed(definitions))).flip(0)
-    expected = torch.stack([reference(definition) for definition in definitions])
+    with torch.no_grad():
+        result = model.encode_card_rules(definitions)
+        reversed_vectors = model.encode_card_rules(tuple(reversed(definitions))).flip(0)
+        expected = torch.stack([reference(definition) for definition in definitions])
     encoder = model.gru if model.gru is not None else model.transformer
     parameters = (
         *model.words.parameters(),
@@ -909,11 +933,16 @@ def check_card_rules_gradients(
     weights = torch.linspace(-1, 1, result.numel(), device=result.device).reshape_as(
         result
     )
-    gradients = torch.autograd.grad(result, parameters, weights)
-    reference_gradients = torch.autograd.grad(expected, parameters, weights)
+    with _smooth_program_activations(encoder):
+        grad_result = model.encode_card_rules(definitions)
+        grad_expected = torch.stack(
+            [reference(definition) for definition in definitions]
+        )
+        gradients = torch.autograd.grad(grad_result, parameters, weights)
+        reference_gradients = torch.autograd.grad(grad_expected, parameters, weights)
     comparisons = {
-        "card order": ((result.detach(),), (reversed_vectors.detach(),)),
-        "independent card vectors": ((result.detach(),), (expected.detach(),)),
+        "card order": ((result,), (reversed_vectors,)),
+        "independent card vectors": ((result,), (expected,)),
         "independent card gradients": (gradients, reference_gradients),
     }
     print(
@@ -935,6 +964,58 @@ def check_card_rules_gradients(
             atol=5e-3 if bf16 else 2e-6,
             rtol=1e-2 if bf16 else 1e-4,
         )
+
+
+def test_card_rules_gradient_check_catches_corrupted_reference_and_preserves_relu() -> (
+    None
+):
+    with TorchBackend().runtime.scoped(1, "float32", "cpu"):
+        torch.manual_seed(609)
+        model = Policy(64, 4, depth=2, encoder="transformer").train()
+        _, rows = _parity_rows()
+        definitions = on_device(
+            model.prepare_admitted(rows), "cpu"
+        ).programs.card_definitions
+        check_card_rules_gradients(model, definitions, step=0)
+        assert all(
+            isinstance(block.mlp[1], torch.nn.ReLU) for block in model.transformer
+        )
+
+        # A gradient-only discrepancy leaves forward vectors exact and must
+        # still fail the independent card gradients assertion.
+        encode = model.encode_card_rules
+
+        def skewed_backward(defs: tuple[int, ...]) -> torch.Tensor:
+            out = encode(defs)
+            if out.requires_grad:
+                out.register_hook(lambda grad: grad * 1.001)
+            return out
+
+        with (
+            patch.object(model, "encode_card_rules", side_effect=skewed_backward),
+            pytest.raises(AssertionError, match="independent card gradients"),
+        ):
+            check_card_rules_gradients(model, definitions, step=0)
+        assert all(
+            isinstance(block.mlp[1], torch.nn.ReLU) for block in model.transformer
+        )
+
+        # Corrupted forward pooling in the independent reference must fail too.
+        pool = model._pool_programs
+
+        def shifted_single_card_pool(
+            table: ProgramTable[torch.Tensor], states: torch.Tensor
+        ) -> torch.Tensor:
+            pooled = pool(table, states)
+            if len(table.divisor) < 4:
+                return pooled + 1e-3
+            return pooled
+
+        with (
+            patch.object(model, "_pool_programs", side_effect=shifted_single_card_pool),
+            pytest.raises(AssertionError, match="independent card vectors"),
+        ):
+            check_card_rules_gradients(model, definitions, step=0)
 
 
 @pytest.mark.experiment_data(POOLS)

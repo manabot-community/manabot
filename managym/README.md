@@ -455,8 +455,8 @@ land copying a creature. Exile does not count. The fact resets each turn.
 Delayed abilities compose event matching, frequency, expiry, captured subjects
 and a `Program`. `CreateDelayedTrigger.event` is either `DelayedEvent::Dies`
 (an exact-object death watcher on the captured appearance) or
-`DelayedEvent::Whenever(TriggerCondition)` (reusing `TriggerCondition` for
-step, cast, death, and mana-tap triggers). `DelayedFrequency::Once` consumes its watcher on the first match,
+`DelayedEvent::Whenever(TriggerCondition)` for events such as attacks and
+control changes. `DelayedFrequency::Once` consumes its watcher on the first match,
 even if the occurrence is countered or later does nothing. `EachMatch` keeps
 waiting until `DelayedExpiry::ThisTurn` removes the watcher at cleanup, or
 `Never` supplies no stated expiry. Exact-object death watchers retire when the
@@ -464,7 +464,8 @@ watched appearance leaves, regardless of frequency. Expiry removes waiting
 watchers, never queued or stacked occurrences.
 `CreateDelayedTrigger.remember` resolves an ordinary `ObjectSelector` when the
 ability is created. Its exact appearances travel through placement, stack and
-suspended resolution; `ObjectSelector::Remembered` never follows a departed
+suspended resolution; `TriggerSubject::Remembered` matches only those exact
+captured appearances and `ObjectSelector::Remembered` never follows a departed
 object into a new appearance. Event context (such as the spell just cast) stays
 separate. End-step timing can wait for either player's step or the controller's,
 independently of what was captured. Viewer-safe relations and text expose
@@ -1321,9 +1322,12 @@ Printed mana value and colors follow the card.
 
 For each Phyrexian pip or symbol covered by K'rrik, the payer can choose
 “Pay 2 life” and keep funding the remaining cost. The engine records the
-life on `PaymentReceipt.life` when payment completes. A creature of the
-matching color can also convoke a printed Phyrexian pip.
-[Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution)
+life on `PaymentReceipt.life` when payment completes. Spells with Compleated or an
+entry copy choice also record how many printed Phyrexian symbols were paid with life
+to determine starting loyalty (CR 702.150a). A creature of the matching color can also
+convoke a printed Phyrexian pip.
+[Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution) ·
+[Compleated](../docs/engine.md#compleated)
 
 Spell costs on `PrintedCharacteristics` separate the three Comprehensive Rules
 layers:

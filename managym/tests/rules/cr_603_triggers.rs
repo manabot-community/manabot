@@ -1337,3 +1337,67 @@ fn cr_113_3d_unmet_possession_gate_grants_no_triggered_ability() {
         1
     );
 }
+
+#[test]
+fn remembered_attacker_checks_the_monarch_independently_of_the_watchers_controller() {
+    use crate::support::play::attack_with_group;
+    use managym::{
+        flow::trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
+        state::{
+            ability::{
+                AttackSize, AttackedKind, DelayedExpiry, DelayedFrequency, Effect, ObjectSelector,
+                Per, TriggerSubject,
+            },
+            binding::ObjectBinding,
+            effect::Modification,
+        },
+    };
+
+    for active in [0, 1] {
+        let defender = PlayerId(1 - active);
+        for monarch in [None, Some(PlayerId(active)), Some(defender)] {
+            let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+            let source = s.force_permanent_on_battlefield(defender.0, "Hill Giant");
+            let source = card_of(&s, source);
+            let [chosen, other] = [(); 2].map(|_| {
+                let id = s.force_permanent_on_battlefield(active, "Gray Ogre");
+                clear_summoning_sickness(&mut s, id);
+                id
+            });
+            s.advance_to_active_step(active, StepKind::DeclareAttackers);
+            let object = card_of(&s, chosen);
+            s.game_mut().state.monarch = monarch;
+            s.game_mut().state.delayed_triggers.push(DelayedTrigger {
+                departed: None,
+                event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::Attacks {
+                    subject: TriggerSubject::Remembered,
+                    per: Per::Object,
+                    attackers: AttackSize::Any,
+                    attacked: Actor::You,
+                    attacked_kind: AttackedKind::Monarch,
+                    nth: None,
+                })),
+                controller: defender,
+                source_identity: AbilitySource::new(source, Some(source)),
+                remembered: vec![ObjectBinding {
+                    object,
+                    selection: None,
+                    known_to: [true; 2],
+                }],
+                effects: DelayedEffects::new(vec![Effect::until_end_of_turn(
+                    ObjectSelector::Remembered,
+                    Modification::pump(1, 0),
+                )]),
+                frequency: DelayedFrequency::EachMatch,
+                expiry: DelayedExpiry::ThisTurn,
+                x: 0,
+                source_transforms: None,
+            });
+            attack_with_group(&mut s, &[chosen, other]);
+            settle(&mut s);
+            let bonus = i32::from(monarch == Some(defender));
+            assert_eq!(s.game().characteristics(chosen).pt(), (2 + bonus, 2));
+            assert_eq!(s.game().characteristics(other).pt(), (2, 2));
+        }
+    }
+}

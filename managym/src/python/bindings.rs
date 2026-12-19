@@ -2916,6 +2916,10 @@ impl PyStackObject {
         self.data.gift_recipient
     }
     #[getter]
+    fn phyrexian_paid_with_life(&self) -> u8 {
+        self.data.phyrexian_paid_with_life
+    }
+    #[getter]
     fn spliced_cards(&self) -> Vec<String> {
         self.data.spliced_cards.clone()
     }

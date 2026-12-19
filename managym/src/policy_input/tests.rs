@@ -5855,6 +5855,94 @@ fn input_binds_each_graveyard_grant_to_its_own_program() {
 }
 
 #[test]
+fn compleated_stack_payment_is_public_in_both_layouts() {
+    use crate::flow::decision::Decision;
+    const NISSA: &str = "Nissa, Ascended Animist";
+    let player = PlayerId(0);
+    for (name, mana, paid, visible) in [
+        (NISSA, "3GGGG", 0, 0),
+        (NISSA, "3GGG", 1, 1),
+        (NISSA, "3GG", 2, 2),
+        ("Dismember", "1", 2, 0),
+        ("Phyrexian Metamorph", "3", 1, 0),
+    ] {
+        let mut game = priority_fixture(&[name, "Doubling Season", "Gray Ogre"]);
+        let card = hand_card(&mut game, player, name);
+        game.scenario_force_battlefield(player, "Doubling Season", true)
+            .unwrap();
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        *game.state.mana_pool_mut(player) = Mana::parse(mana).into();
+        game.scenario_refresh_priority().unwrap();
+        check_views(&game, |_| {});
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+        );
+        if name == "Dismember" {
+            step_offer(
+                &mut game,
+                |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre),
+            );
+        }
+        for _ in 0..paid {
+            step_offer(&mut game, |a| matches!(a, Action::ChooseMode { .. }));
+        }
+        if game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+        }
+        assert_eq!(game.state.players[0].life, 20 - 2 * paid);
+        check_views(&game, |input| {
+            let json = Observation::for_player(&game, input.viewer).to_json();
+            assert_eq!(json.contains("phyrexian_paid_with_life"), visible > 0);
+            let view: Observation = serde_json::from_str(&json).unwrap();
+            assert_eq!(view.stack_objects[0].phyrexian_paid_with_life, visible);
+            let term = TextTerm::PhyrexianPaidWithLife;
+            let mut facts = input
+                .nodes
+                .iter()
+                .flat_map(|node| &node.programs)
+                .filter(|p| p.first() == Some(&term.word()));
+            assert_eq!(
+                facts.next(),
+                (visible > 0)
+                    .then(|| fact(term, number(i32::from(visible))))
+                    .as_ref()
+            );
+            assert!(facts.next().is_none());
+        });
+        if visible > 0 {
+            for _ in 0..2 {
+                step_offer(&mut game, pass_priority);
+            }
+            assert!(matches!(
+                game.state.suspended_decision.as_ref().map(|s| &s.decision),
+                Some(Decision::OrderReplacement { .. })
+            ));
+            check_views(&game, |_| {});
+            game.step(0).unwrap();
+            step_offer(&mut game, |a| {
+                matches!(
+                    a,
+                    Action::ActivateAbility {
+                        ability_index: 0,
+                        ..
+                    }
+                )
+            });
+            check_views(&game, |_| {});
+        }
+    }
+}
+
+#[test]
 fn input_projects_stack_spell_origin_keywords_and_mana() {
     use crate::{
         agent::effect_execution::ManaSpent,
@@ -10579,6 +10667,178 @@ fn splice_must_fit_beside_the_announced_kicker() {
             .iter()
             .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == breach));
         assert_eq!(offered, x == 1);
+    }
+}
+
+fn okoye_at_declaration() -> (crate::agent::env::Env, PermanentId) {
+    use crate::{
+        agent::env::Env,
+        flow::state_edit::{CardDestination, GameStateEdit},
+        state::game_object::Target,
+    };
+    const OKOYE: &str = "Okoye, Mighty and Adored";
+    let deck = BTreeMap::from([
+        ("Plains".into(), 30),
+        ("Forest".into(), 10),
+        (OKOYE.into(), 2),
+        ("Gray Ogre".into(), 2),
+    ]);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("monarch", deck.clone()),
+        PlayerConfig::new("challenger", deck),
+    ]);
+    setup.mana_payment = [ManaPayment::Auto; 2];
+    let mut env = Env::new(161, false, false);
+    env.reset(setup).unwrap();
+    env.step(0).unwrap();
+    env.step(0).unwrap();
+    // The first Okoye enters normally to establish the crown. The second
+    // already occupies the battlefield and watches an Ogre on the next turn.
+    let permanent = |player, name: &str| GameStateEdit::MoveToBattlefield {
+        player,
+        name: name.into(),
+        zone: None,
+        controller: None,
+        ready: true,
+        tapped: false,
+        attached_to: None,
+    };
+    env.edit_game_state(vec![
+        GameStateEdit::ClearHand { player: 0 },
+        GameStateEdit::MoveCard {
+            player: 0,
+            name: OKOYE.into(),
+            zone: None,
+            to: CardDestination::Hand,
+        },
+        permanent(0, "Plains"),
+        permanent(0, "Plains"),
+        permanent(0, "Plains"),
+        permanent(0, "Forest"),
+        permanent(1, OKOYE),
+        permanent(1, "Gray Ogre"),
+    ])
+    .unwrap();
+    let game = env.game.as_ref().unwrap();
+    let ogre = game
+        .battlefield_permanents(PlayerId(1))
+        .into_iter()
+        .find(|&id| game.state[game.permanent_object(id).unwrap()].name == "Gray Ogre")
+        .unwrap();
+    for _ in 0..80 {
+        let game = env.game.as_ref().unwrap();
+        if game.active_player() == PlayerId(1) && !game.state.delayed_triggers.is_empty() {
+            break;
+        }
+        let actions = &game.action_space().unwrap().actions;
+        let slot = actions
+            .iter()
+            .position(|a| match a {
+                Action::CastSpell { .. } => game.active_player() == PlayerId(0),
+                Action::ChooseTarget {
+                    target: Target::Permanent(id),
+                    ..
+                } => *id == ogre,
+                Action::DeclareAttacker { attack: None, .. } | Action::ChooseTrigger { .. } => true,
+                _ => pass_priority(a),
+            })
+            .unwrap_or_else(|| panic!("{actions:?}"));
+        env.step(slot as i64).unwrap();
+    }
+    let game = env.game.as_ref().unwrap();
+    assert_eq!(game.state.monarch, Some(PlayerId(0)));
+    assert_eq!(game.state.delayed_triggers[0].controller, PlayerId(1));
+    (env, ogre)
+}
+
+#[test]
+fn okoye_replays_the_remembered_monarch_attack_in_both_layouts() {
+    use crate::agent::env::GameSnapshot;
+
+    let (mut env, ogre) = okoye_at_declaration();
+    let game = env.game.as_ref().unwrap();
+    let watcher = &game.state.delayed_triggers[0];
+    let predicate = program(&watcher.event.as_delayed_event().unwrap()).unwrap();
+    let definition = default_content_pack().definition_id("Gray Ogre").unwrap();
+    check_views(game, |input| {
+        let edge = answers(input, "remembered").next().unwrap();
+        assert_eq!(input.nodes[edge.target].definition, Some(definition.0));
+        assert!(input.nodes[edge.source].programs.contains(&predicate));
+        assert!(!zone_definitions(input, ZoneType::Hand).is_empty());
+        for node in &input.nodes {
+            if let NodeData::Object(card) = &node.data {
+                if card.zone == ZoneType::Hand as i32 + 1 && node.definition.is_some() {
+                    assert_eq!(card.viewer_owns, 1);
+                }
+            }
+        }
+    });
+    let json = env.snapshot().unwrap().to_replay_json().unwrap();
+    let mut restored = GameSnapshot::from_replay_json(&json)
+        .unwrap()
+        .restore(Default::default())
+        .unwrap();
+    let game = env.fixture_game_mut();
+    let replay = restored.fixture_game_mut();
+    for _ in 0..10 {
+        if !game.state.stack_objects.is_empty() {
+            break;
+        }
+        replay_choice(game, replay, |a| match a {
+            Action::DeclareAttacker {
+                permanent, attack, ..
+            } => (*permanent == ogre) == attack.is_some(),
+            _ => pass_priority(a),
+        });
+    }
+    assert_eq!(game.state.stack_objects.len(), 1);
+    check_views(game, |input| {
+        let link = answers(input, "context").next().unwrap();
+        assert!(
+            matches!(&input.nodes[link.source].data, NodeData::Effect(data) if data.stack_depth == 1)
+        );
+        assert_eq!(input.nodes[link.target].definition, Some(definition.0));
+    });
+    for frames in [false, true] {
+        assert_eq!(admitted_input(game, frames), admitted_input(replay, frames));
+    }
+    replay_resolution(game, replay);
+    for keyword in [Keyword::DoubleStrike, Keyword::Trample] {
+        assert!(game.characteristics(ogre).keywords.has(keyword));
+    }
+}
+
+#[test]
+fn okoye_watcher_controlled_by_the_defender_excludes_a_battle() {
+    use crate::state::{card::CardType, game_object::AttackTarget};
+
+    let (mut env, ogre) = okoye_at_declaration();
+    let game = env.fixture_game_mut();
+    let active = game.active_player();
+    let defender = game.next_player(active);
+    let permanent = game
+        .scenario_force_battlefield(active, "Forest", true)
+        .unwrap();
+    let battle = game.permanent_object(permanent).unwrap();
+    // Duel offers don't yet include battles. Supply the declaration directly
+    // with the defending monarch controlling the delayed ability.
+    game.state[battle].types = CardTypes::new([CardType::Battle]);
+    game.state.delayed_triggers_mut()[0].controller = defender;
+    for attacks_battle in [true, false] {
+        let mut line = game.clone();
+        line.emit(GameEvent::AttackersDeclared {
+            player: active,
+            attackers: vec![ogre],
+            permanent_defenders: attacks_battle
+                .then(|| Box::new(vec![(ogre, AttackTarget::Permanent(battle))])),
+            total_power: 3,
+            earlier_max_power: 0,
+        });
+        line.process_game_events();
+        assert_eq!(
+            line.state.pending_triggers.len(),
+            usize::from(!attacks_battle)
+        );
     }
 }
 
