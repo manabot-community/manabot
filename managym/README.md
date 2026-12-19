@@ -1351,8 +1351,8 @@ waiver records `CastAlternative::Free`, still asks kicker (recording a printed
 offers a second alternative such as cleave, web-slinging, or sneak on spells
 that have one (CR 118.9a). `CastChoices` enforces that exclusivity with one
 `alternative: Option<CastAlternative>` field (`Free`, `Permission`, `Warp`,
-`Cost(usize)`, `TextSwap(Cleave | Overload | Bestow)`), written only through
-`CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
+`PayCountersManaValue(CounterKind)`, `Cost(usize)`, `TextSwap(Cleave | Overload | Bestow)`),
+written only through `CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
 alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
 announcement order, deduplicated by value (CR 118.9a, 601.2b). Accepting an
@@ -1378,7 +1378,9 @@ with `revealed: None` (CR 707.10).
 
 `Game::chosen_alternative` resolves indexed costs and text swaps to an
 `AlternativeCost`, which supplies `mana()`, `nonmana()`, `condition()`, and
-`keyword()`. `Game::spell_cost_branches` compiles cost components including
+`keyword()`. `PlayCost::nonmana()` supplies fixed non-mana costs for play
+permissions, and `PlayCost::mana_value_payment()` prices life or counters
+equal to the chosen spell's mana value. `Game::spell_cost_branches` compiles cost components including
 chosen alternative non-mana costs (`PaymentCost::ExileFromHand`,
 `PaymentCost::CollectEvidence`, `web_slinging_return()`, `sneak_return()`),
 permission extras, mandatory `AdditionalCost::Pay`, announced printed
@@ -1534,7 +1536,7 @@ including temporary bonuses.
 
 Resolving optional costs use `Effect::OptionalPayment` and `PaymentProgress`.
 Their [ownership and authoring contract](../docs/engine.md#resolution-contracts)
-covers mana, life and waterbend. Esper Sentinel uses `PaymentCost::GenericMana`
+covers mana, life, player counters and waterbend. Esper Sentinel uses `PaymentCost::GenericMana`
 to read its power as the trigger resolves.
 For [repeatable mana costs and X](#manual-mana-sources),
 the payer chooses an affordable count or declines. A `WhenYouDo` trigger

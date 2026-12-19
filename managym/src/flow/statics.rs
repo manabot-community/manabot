@@ -3285,10 +3285,9 @@ impl Game {
                                 *owner,
                             )
                     }
-                    None => self
-                        .state
-                        .spell_entry(object)
-                        .and_then(|entry| entry.cast_origin())
+                    None => frame
+                        .and_then(|frame| frame.spent.cast_origin())
+                        .or_else(|| self.state.spell_entry(object).and_then(|entry| entry.cast_origin()))
                         .is_some_and(|from| {
                             self.cast_from_matches(object, controller, from, *zone, *owner)
                         }),
@@ -3556,8 +3555,13 @@ impl Game {
         owner: Option<crate::state::ability::Actor>,
     ) -> bool {
         required.is_none_or(|zone| Some(zone) == from)
-            && owner
-                .is_none_or(|who| who.includes(controller, self.state.entry_object(object).owner))
+            && owner.is_none_or(|who| {
+                who.includes(
+                    controller,
+                    self.object_lki(object)
+                        .map_or_else(|| self.state.entry_object(object).owner, |lki| lki.owner),
+                )
+            })
     }
 
     pub(crate) fn permanent_matches_predicate(

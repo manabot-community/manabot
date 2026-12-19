@@ -2042,8 +2042,10 @@ cannot match that restriction.
 ### Player selectors in object slots
 
 Use `ObjectSelector::Players(who)` for non-targeted players in
-`AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, and
-`PutCounters`. Painlands use `{"Players": "You"}` in their mana abilities.
+`AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, `PutCounters`, and
+player-counter `PaymentCost::RemoveCounters` (`from: {"Players": "You"}` with
+an explicit `kind`, CR 107.14). Painlands use `{"Players": "You"}` in their
+mana abilities.
 Lightning, Army of One uses `Players(TriggeringPlayer)` for its damage
 replacement. Fynn, the Fangbearer uses the same selector to put two poison
 counters on the player dealt combat damage by a deathtouch creature. An empty
@@ -3295,9 +3297,16 @@ plays. Cycling and suspend still require a card in hand.
   card types among the linked cards. Use `max_mana_value` for a dynamic
   mana-value cap and `condition` for a condition on the controller.
 - **Alternative costs.** `PlayCost` names what replaces the mana cost.
-  `PayLifeManaValue` (Inside Information) charges life equal to the face's
-  mana value and no mana, so X is zero; additional costs and taxes such as
-  Thalia's still apply. Observations mark such a grant `pay_life`.
+  `PayLifeManaValue` (Inside Information) and `PayCountersManaValue(kind)`
+  (Amped Raptor) share one mana-value pricing rule (`PlayCost::mana_value_payment`):
+  both replace the printed mana cost with `{0}` and charge life or counters on
+  yourself equal to the chosen face's mana value, so `{X}` is zero and a
+  no-mana-cost spell costs zero (CR 118.6a, 118.9, 202.3a); additional costs
+  and taxes such as Thalia's still apply, while cost reductions affect mana
+  only (CR 118.9d). `PayLifeManaValue` applies to play permissions and grants
+  (where observations mark the grant `pay_life`), while
+  `PayCountersManaValue` applies to resolution `CastWindow`s and is rejected on
+  static play permissions and `GrantPlay`.
   Warp uses a separate alternative-cost choice with the ordinary timing rules.
   Timeline Culler adds a life payment to its Warp price and opens that route
   from its graveyard. Tannuk supplies a hand-only choice, which can coexist
@@ -3407,7 +3416,21 @@ plays. Cycling and suspend still require a card in hand.
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Catalog validation limits `CastWindow.cost` to the costs available during
-  resolution (`Normal`, `OwnManaCost`, `WithoutPayingManaCost`, `Mana`, `Miracle`).
+  resolution (`Normal`, `OwnManaCost`, `WithoutPayingManaCost`, `Mana`,
+  `Miracle`, `PayCountersManaValue`).
+
+  [Amped Raptor](../managym/cards/data/mh3.json) gives its controller
+  `{E}{E}` on entry. The trigger remembers where the spell was cast even
+  if Raptor leaves. Only a cast from its controller's hand runs
+  `ExileUntil` and offers the first nonland card via `MayCast` with
+  `"cost": {"PayCountersManaValue": "energy"}`. Lands and uncast cards stay exiled.
+
+  Each affordable spell face gets its own energy price, including adventures,
+  modal back faces, split halves and prototypes (CR 719.3b). A second
+  alternative cost is unavailable (CR 118.9a). Kicker remains optional.
+  Text names the face and price. The policy prompt records the pricing rule
+  and each offer includes any fixed mana tax alongside the counter payment.
+
   Use `CastFrom::Objects` for exact cards in exile or a graveyard. The graph and
   execution text read each card's live zone. For linked exile (CR 607),
   `CastFrom::ExiledWithSource { owner }` filters by owner relative to the
@@ -5782,22 +5805,39 @@ exiles a card from hand points to each eligible payment card for the chooser.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a `PaymentCost` (fixed or resolution-evaluated generic mana, an object's
-mana cost, waterbend taps against a generic obligation, or life) and `if_paid`
+mana cost, waterbend taps against a generic obligation, life, or player counters) and `if_paid`
 / `if_declined` effect lists. Free "you may" instructions are not optional
 payments (`--test catalog` rejects a printed `{0}` mana cost): use `Effect::May`
 for a single optional branch or a two-branch `Effect::ChooseOne` when declining
 runs its own effects. `PaymentProgress` owns the payer, the
 `CostComponent` still owed and a `PaymentReceipt` of what has paid, the same
 two records a cast or activation keeps. `CostComponent::resolving` converts a
-fixed resolution cost into obligations. Waterbend taps and life payments use
-the same steps as announced costs. Completion
+resolution cost into obligations. Waterbend taps, life, and player-counter
+payments use the same steps as announced costs. Completion
 prepends exactly one branch to the effect frame; counter-unless-paid uses the
 same progress with the spell's controller as payer. A mana ability activated
 during payment stays committed if the payment is then declined, and waterbend
 taps are cost payment, never tapping for mana. A life cost ("Ward—Pay 7
 life.") is one action: Pay is offered only to a player whose life total is at
 least the amount (CR 119.4) and loses the life at once, under manual and
-automatic payment alike; no mana ability is offered for it. People and policies see the same
+automatic payment alike; no mana ability is offered for it.
+
+Paying counters from yourself (such as `{E}`, CR 107.14, 118.3, 122.1b) uses
+`PaymentCost::RemoveCounters` with `from: {"Players": "You"}` and an explicit
+`kind` (`--test catalog` rejects any other player selector or `kind: null`).
+[Guide of Souls](../managym/cards/data/mh3.json) offers one payment per
+attack batch with `"kind": "energy", "count": 3`. In either mana payment
+mode, Pay requires all three counters and offers no mana abilities. With
+fewer counters only Decline is legal, so trivial-choice skipping can
+resolve it automatically.
+
+Pay removes the counters before `WhenYouDo` puts the reflexive trigger on
+the stack and asks for an attacking creature. If no legal target remains,
+the trigger leaves the stack without a refund (CR 603.3d). Both graph
+layouts and text show the payer the counter kind and count. The waiting
+seat sees public events and balances without the payment choices.
+
+People and policies see the same
 native offers (pay or not, waterbend, modal colors, discard), with no
 human-only payment flow.
 
@@ -5915,7 +5955,7 @@ hidden cards in hand are not linked on the stack.
 
 <a id="counter-removal-costs"></a>
 
-Counter-removal costs reserve chosen counters on `PaymentReceipt` the same way
+Counter-removal costs on objects reserve chosen counters on `PaymentReceipt` the same way
 until chosen costs commit (`CostStage::ChosenCostsMade`, or when a resolution
 payment finishes). When activating Lieutenant Commander Data with H.M.S.
 Bounty, Unlikely Timeship at eight charge counters, each picked counter is
@@ -5932,6 +5972,15 @@ payment is pending (announced or resolving), the graph links each reserved count
 from the payment subject to its permanent with `counter_removed` carrying the
 `CounterKind` token as the edge literal, and text and observation views report
 each reserved counter with its kind.
+
+Player counter-removal costs (`PaymentCost::RemoveCounters` with
+`from: {"Players": "You"}` and an explicit `kind`) require no object choice:
+they lower to `CostComponent::RemovePlayerCounters`, sum required counts per
+`CounterKind` across composite payments so multiple counter costs cannot
+over-offer, and emit `PlayerCounterChange` in the announced cost batch
+(CR 601.2h) or immediately on resolution payment — sharing the same check and
+removal helpers with variable player-counter payments such as Galvanic
+Discharge (`PlayerCountersToPay`).
 
 <a id="delve-exile-batching"></a>
 

@@ -428,6 +428,10 @@ impl ExecutionNote for CastChoices {
         }
         match alternative {
             None => {}
+            Some(CastAlternative::PayCountersManaValue(kind)) => facts.push(format!(
+                "for {} counters equal to its mana value",
+                counter_description(*kind)
+            )),
             Some(CastAlternative::Free) => facts.push("without paying its mana cost".into()),
             Some(CastAlternative::Permission) => facts.push("for the permission's cost".into()),
             Some(CastAlternative::Warp) => facts.push("for its warp cost".into()),
@@ -710,6 +714,9 @@ impl ExecutionNote for CostComponent {
             Self::Life(life) => format!("pay {life} life"),
             Self::OpponentGainsLife(life) => format!("an opponent gains {life} life"),
             Self::LifeForMana(pip) => format!("pay 2 life for {}", pip_words(*pip)),
+            Self::RemovePlayerCounters(kind, count) => {
+                format!("pay {}", counted_counters(*kind, i64::from(*count)))
+            }
             Self::GetCounters(kind, count) => {
                 format!("get {}", counted_counters(*kind, i64::from(*count)))
             }
