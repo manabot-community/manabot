@@ -543,6 +543,12 @@ pub enum GameEvent {
         player: PlayerId,
         attackers: Vec<(PermanentId, Option<super::combat::AttackTarget>)>,
     },
+    /// A permanent became monstrous (CR 701.37a); `amount` is the monstrosity
+    /// number it became monstrous with (CR 701.37c).
+    BecameMonstrous {
+        permanent: PermanentId,
+        amount: i32,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
@@ -602,6 +608,7 @@ pub enum EventKind {
     PermanentTurnedFaceUp,
     Investigated,
     AttackersUnblocked,
+    BecameMonstrous,
 
     // The explicit discriminant makes Rust reject indexed kinds that reach bit 60.
     CardRevealed = FIRST_RESERVED_TRIGGER_BIT as isize,
@@ -682,6 +689,7 @@ impl GameEvent {
             GameEvent::PlayerCountersPut { .. } => EventKind::PlayerCountersPut,
             GameEvent::LastCounterRemoved { .. } => EventKind::LastCounterRemoved,
             GameEvent::ClassLevelGained { .. } => EventKind::ClassLevelGained,
+            GameEvent::BecameMonstrous { .. } => EventKind::BecameMonstrous,
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
