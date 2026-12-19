@@ -1239,7 +1239,7 @@ fn forensic_gadgeteer_floors_at_one_mana_and_keeps_colored_mana() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 
     // Two Gadgeteers: a Clue's {2} floors at {1}.
-    let mut s = five_color_setup(&["Forensic Gadgeteer", "Skullclamp"]);
+    let mut s = five_color_setup(&["Forensic Gadgeteer", "Skullclamp", "Sol Ring"]);
     s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
     s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
     s.set_player_mana_pool(0, "1");
@@ -1253,6 +1253,13 @@ fn forensic_gadgeteer_floors_at_one_mana_and_keeps_colored_mana() {
     assert!(offers_ability(&mut s, clue, 0));
     s.set_player_mana_pool(0, "0");
     assert!(!offers_ability(&mut s, clue, 0));
+
+    // Pay with Sol Ring alone. Only one of its two mana is needed.
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    activate(&mut s, clue, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token"), [clues[1]]);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 
     // Colored mana is untouched: Eerie Gravestone's {1}{B} costs {B}.
     let mut s = five_color_setup(&["Forensic Gadgeteer", "Eerie Gravestone"]);
