@@ -5033,6 +5033,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::CostModification(_)
         | StaticAbility::CantBeCountered
         | StaticAbility::CantBeCopied
+        | StaticAbility::CantSpendManaToCast
         | StaticAbility::FlashIf(_)
         | StaticAbility::FlashWithCleanupSacrifice
         | StaticAbility::CastOnlyIf(_)

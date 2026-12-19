@@ -603,7 +603,8 @@ impl Game {
             )
         });
         let spending = statics.chain(effects).chain(route_spending).max();
-        let Some(spending) = spending else {
+        // When mana is forbidden, preserve the original pips for convoke.
+        let Some(spending) = spending.filter(|_| cost.purpose.allows_mana()) else {
             return cost;
         };
         let colors = self.life_payment_colors_on(&board, player);

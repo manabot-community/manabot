@@ -1142,6 +1142,65 @@ def _viewer_observation(decision: TextDecision) -> managym.Observation:
     return managym.Observation.from_json(json.dumps(source.observation.viewer_state))
 
 
+@pytest.mark.parametrize("mode", ["auto", "manual"])
+@pytest.mark.parametrize("zone", ["hand", "graveyard"])
+def test_hogaak_replays_unfunded_hybrid_cost(
+    mode: managym.ManaPayment, zone: Literal["hand", "graveyard"]
+) -> None:
+    name = "Hogaak, Arisen Necropolis"
+    creatures = ("Llanowar Elves", "Infernal Vessel")
+    board = (*creatures, "Swamp", "Forest")
+    deck = {card: 12 for card in (name, *board, "Gray Ogre")}
+    env = managym.Env(seed=23, skip_trivial=False)
+    actor = reset_to_first_main(
+        env,
+        managym.GameSetup(
+            [managym.PlayerConfig(seat, deck) for seat in ("a", "b")],
+            mana_payment=(mode, mode),
+            mana_floats=("all", "all"),
+        ),
+    )
+    edit = managym.GameStateEdit
+    env.edit_game_state(
+        [
+            edit.clear_hand(actor),
+            edit.move_card(actor, name, zone),
+            *(edit.move_to_battlefield(actor, card, ready=False) for card in board),
+            *(edit.move_card(actor, "Gray Ogre", "graveyard") for _ in range(5)),
+        ]
+    )
+
+    def play(label: str) -> None:
+        _choose(env, label)
+        cold = managym.GameSnapshot.from_replay_json(env.snapshot().to_replay_json())
+        assert cold.restore().state_digest() == env.state_digest()
+
+    play("Swamp")
+    play(name)
+
+    def check_payment(remaining: str, amount: int) -> None:
+        decision = capture_text_decision(env)
+        assert f"{remaining} left · {{B}} floating" in decision.text
+        for frames in (False, True):
+            assert mana_remaining(_policy_input(env, card_frames=frames)) == amount
+
+    for generic in range(5, 0, -1):
+        check_payment(f"{{{generic}}}{{B/G}}{{B/G}}", generic + 2)
+        play("Gray Ogre")
+    check_payment("{B/G}{B/G}", 2)
+    play("Llanowar Elves")
+    check_payment("{B/G}", 1)
+    play("Infernal Vessel")
+
+    obs = env.observation_for_player(actor)
+    assert len(obs.stack_objects) == 1
+    assert sum(obs.agent.mana) == 1
+    assert {p.characteristics.name for p in obs.agent_permanents if p.tapped} == {
+        *creatures,
+        "Swamp",
+    }
+
+
 def test_phyrexian_cost_reaches_observation_text_and_remaining_payment() -> None:
     name = "K'rrik, Son of Yawgmoth"
     printed = "{4}{B/P}{B/P}{B/P}"
