@@ -216,11 +216,7 @@
         "scope": "This",
         "characteristic_defining": true,
         "modifications": [
-          {
-            "SetBasePt": {
-              "power": {"value": "TurnHistory", "who": "You", "count": "CardsDrawn"}
-            }
-          }
+          {"SetBasePt": {"power": {"value": "TurnHistory", "who": "You", "count": "CardsDrawn"}}}
         ]
       }
     ],
