@@ -107,6 +107,7 @@ def gradient_step(
                     grads.values(), error_if_nonfinite=True
                 )
             except RuntimeError as error:
+                optimizer.zero_grad(set_to_none=True)
                 raise NumericalError(
                     "nonfinite_gradients",
                     {f"gradient/{name}": grad for name, grad in grads.items()},

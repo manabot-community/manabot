@@ -50,6 +50,10 @@ from manabot.training.updates.health import (
     failure_tensors,
 )
 from manabot.training.updates.objective import check_damped_inputs, minibatch_objective
+from manabot.training.updates.search_target import (
+    SearchAuxSampler,
+    accumulate_search_aux_loss,
+)
 from manabot.training.updates.selection import (
     UpdateDiagnostics,
     cast_timing_diagnostics,
@@ -159,12 +163,13 @@ def update_damped_iteration(
     learner_transitions: int | None = None,
     targets: BatchTargets | None = None,
     row_cohorts: np.ndarray | None = None,
+    search_aux: SearchAuxSampler | None = None,
 ) -> UpdateDiagnostics:
     """`learning.epochs` passes (default 1) grouped by native stream count, with frozen targets.
 
     EMA belongs to the calling stage and advances
-    once even on an empty filter. No batch shuffling, advantage normalization,
-    replay or hidden truth. Scalar value is an explicit MSE ablation;
+    once even on an empty filter. Optional ExIt replay contributes a separate
+    gradient at each logical minibatch. Scalar value is an explicit MSE ablation;
     categorical uses equation (5).
 
     Timed phases end where the code already reads device values (the behavior
@@ -360,7 +365,8 @@ def update_damped_iteration(
         for epoch in range(learning.epochs):
             health["skipped_steps"] += skipped_per_epoch
             for logical_rows, spans in zip(batches, batch_spans, strict=True):
-                split = len(spans) > 1
+                aux = search_aux(len(logical_rows)) if search_aux is not None else None
+                accumulate = len(spans) > 1 or aux is not None
                 actor_count = int(actor_rows[logical_rows].sum())
                 track_behavior_ratio = (
                     used_learner_weights and health["optimizer_steps"] == 0
@@ -592,17 +598,23 @@ def update_damped_iteration(
                             row_weight=value_weight,
                         )
                     with failure_tensors(evidence):
-                        if split:
+                        if accumulate:
                             with observer.rejecting():
                                 learner.accumulate(loss, first=chunk == 0)
                         # Clip and Adam stay at the logical boundary, after all contributions.
                         if chunk == len(spans) - 1:
+                            if aux is not None:
+                                with (
+                                    observer.rejecting(),
+                                    track("Search auxiliary loss"),
+                                ):
+                                    accumulate_search_aux_loss(learner, aux)
                             norm = learner.step(
                                 loss,
                                 learning.max_grad_norm,
                                 recorder=observer,
                                 separate_critic_clip=learning.separate_critic_clip,
-                                accumulated=split,
+                                accumulated=accumulate,
                                 validate=partial(readback.finish, health=health),
                                 learning_rate=(
                                     rate
@@ -627,6 +639,11 @@ def update_damped_iteration(
                         metrics,
                     )
                 health["clip_fraction"] = readback.totals.pop("clip_fraction")
+                if aux is not None:
+                    replay = diagnostics.setdefault(
+                        "aux_buffer", {"exposures": 0, "weight": aux.weight}
+                    )
+                    replay["exposures"] += len(aux.targets)
                 diagnostics.update(readback.totals, gradient_norm=float(norm))
                 diagnostics["optimizer_exposures"] += len(logical_rows)
                 diagnostics["actor_exposures"] += actor_count
