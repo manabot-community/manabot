@@ -1176,6 +1176,31 @@
     "text_box": "{T}: Add {C}.\n{T}: Add {U} or {R}. This artifact deals 1 damage to you."
   },
   {
+    "key": "mh1.talisman_of_curiosity",
+    "scryfall_id": "fd52688a-39fd-430f-b950-cb56e0004396",
+    "name": "Talisman of Curiosity",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {G} or {U}. This artifact deals 1 damage to you."
+  },
+  {
     "key": "mh1.unsettled_mariner",
     "scryfall_id": "eaea2e54-ee50-47b9-a2a5-e3353831248c",
     "name": "Unsettled Mariner",

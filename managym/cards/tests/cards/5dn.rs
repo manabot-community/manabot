@@ -776,3 +776,23 @@ fn auriok_salvagers_returns_a_cheap_artifact_only() {
     assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, sword), Some(ZoneType::Graveyard));
 }
+
+/// Crucible of Worlds lets you play lands, and only lands, from your own graveyard.
+#[test]
+fn crucible_of_worlds_plays_your_graveyard_lands_only() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::can_play_land,
+    };
+    let mut s = five_color_setup(&["Crucible of Worlds", "Gray Ogre"]);
+    let mine = plant_in_graveyard(&mut s, 0, "Forest");
+    let theirs = plant_in_graveyard(&mut s, 1, "Forest");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, mine));
+    s.force_permanent_on_battlefield(0, "Crucible of Worlds");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, mine));
+    assert!(!can_play_land(&s, theirs));
+    assert!(!can_play_land(&s, ogre));
+}

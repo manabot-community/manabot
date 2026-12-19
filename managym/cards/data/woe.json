@@ -1643,6 +1643,76 @@
     "text_box": "Destroy target nonland permanent. Its controller creates a 1/1 white Human creature token."
   },
   {
+    "key": "woe.syr_ginger_the_meal_ender",
+    "scryfall_id": "522e43f3-4f9a-4f40-a5f5-d84277172040",
+    "name": "Syr Ginger, the Meal Ender",
+    "mana_cost": "{2}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Food", "Knight"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Artifact"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {"effect": "Scry", "count": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "GainLife",
+            "amount": {"value": "Property", "of": "This", "property": "Power"}
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Planeswalker"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "modifications": [{"AddKeywords": ["haste", "trample", "hexproof"]}]
+      }
+    ],
+    "text_box": "Syr Ginger has trample, hexproof, and haste as long as an opponent controls a planeswalker.\nWhenever another artifact you control is put into a graveyard from the battlefield, put a +1/+1 counter on Syr Ginger and scry 1.\n{2}, {T}, Sacrifice Syr Ginger: You gain life equal to its power."
+  },
+  {
     "key": "woe.the_goose_mother",
     "scryfall_id": "1a55c370-d396-4c73-8ee2-83dc4c124005",
     "name": "The Goose Mother",

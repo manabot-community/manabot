@@ -79,3 +79,21 @@ fn ginger_gingerbrute_token_copies_the_printed_creature() {
     assert_eq!(characteristics.pt(), (1, 1));
     assert!(keywords(&s, token).has(Keyword::Haste));
 }
+
+/// Memnarch makes two Myr on entry and draws a card per artifact (itself and
+/// the Myr) when it attacks.
+#[test]
+fn memnarch_makes_myr_and_draws_per_artifact_on_attack() {
+    use crate::support::{game::clear_summoning_sickness, inspect::hand, play::attack_with};
+    let mut s = five_color_setup(&["Memnarch, the Warden"]);
+    let memnarch = enters_battlefield_with_triggers(&mut s, 0, "Memnarch, the Warden");
+    stack_departures(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Myr Token").len(), 2);
+    clear_summoning_sickness(&mut s, memnarch);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let before = hand(&s, 0).len();
+    attack_with(&mut s, memnarch);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len() - before, 3);
+}

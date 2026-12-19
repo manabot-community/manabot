@@ -2615,3 +2615,11 @@ fn hexdrinker_attachments_fall_off_at_level_eight() {
     assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
     assert_eq!(permanent(&s, sword).attached_object(), None);
 }
+
+#[test]
+fn talisman_of_curiosity_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana(
+        "Talisman of Curiosity",
+        ["G", "U"],
+    );
+}

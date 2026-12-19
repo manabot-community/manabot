@@ -2686,3 +2686,25 @@ fn ghost_vacuum_hunter_draws_preserve_spirits_and_update_maro() {
         }
     }
 }
+
+/// Splitskin Doll draws, then discards unless you control another creature
+/// with power 2 or less; the Doll does not count itself.
+#[test]
+fn splitskin_doll_discards_unless_another_small_creature() {
+    use crate::support::{
+        game::{enters_battlefield_with_triggers, five_color_setup},
+        inspect::hand,
+        play::settle,
+    };
+    for (other, net) in [(None, 0), (Some("Gray Ogre"), 1), (Some("Hill Giant"), 0)] {
+        let mut s = five_color_setup(&["Splitskin Doll", "Gray Ogre", "Hill Giant"]);
+        if let Some(name) = other {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        let before = hand(&s, 0).len() as i32;
+        enters_battlefield_with_triggers(&mut s, 0, "Splitskin Doll");
+        crate::support::play::stack_departures(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len() as i32 - before, net, "{other:?}");
+    }
+}

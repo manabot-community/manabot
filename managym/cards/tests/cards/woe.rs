@@ -2949,3 +2949,42 @@ fn torch_the_tower_does_not_follow_a_bounced_target() {
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 0);
     assert_eq!(zone_of(&s, again_card), Some(ZoneType::Graveyard));
 }
+
+/// Syr Ginger gains trample, hexproof and haste while an opponent controls a
+/// planeswalker, grows when another artifact of yours dies, and sacrificing
+/// it gains life equal to its (last-known) power.
+#[test]
+fn syr_ginger_conditional_keywords_growth_and_lifegain() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::keywords,
+        play::{activate, cast, resolve_top, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[
+        "Syr Ginger, the Meal Ender",
+        "Sol Ring",
+        "Disenchant",
+        "Liliana of the Veil",
+    ]);
+    let ginger = s.force_permanent_on_battlefield(0, "Syr Ginger, the Meal Ender");
+    clear_summoning_sickness(&mut s, ginger);
+    assert!(!keywords(&s, ginger).has(Keyword::Hexproof));
+    let walker = s.force_permanent_on_battlefield(1, "Liliana of the Veil");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for kw in [Keyword::Trample, Keyword::Hexproof, Keyword::Haste] {
+        assert!(keywords(&s, ginger).has(kw));
+    }
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ginger).pt(), (4, 2));
+    let before = s.life(0);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, ginger, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), before + 4);
+}
