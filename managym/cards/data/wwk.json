@@ -231,6 +231,31 @@
     "text_box": "At the beginning of your upkeep, if you control six or more lands, create a 5/5 red Dragon creature token with flying."
   },
   {
+    "key": "wwk.everflowing_chalice",
+    "scryfall_id": "1fdcc0c3-4029-4fc3-a486-5d7f45c910bd",
+    "name": "Everflowing Chalice",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "additional_costs": [{"Multikicker": {"Mana": "{2}"}}],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{C}",
+            "amount": {"value": "Property", "of": "This", "property": {"Counters": "charge"}}
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "charge", "count": "TimesKicked"}
+    ],
+    "text_box": "Multikicker {2} (You may pay an additional {2} any number of times as you cast this spell.)\nThis artifact enters with a charge counter on it for each time it was kicked.\n{T}: Add {C} for each charge counter on this artifact."
+  },
+  {
     "key": "wwk.eye_of_ugin",
     "scryfall_id": "c3b21941-1b7d-4fde-8b1d-7edbd5e5b796",
     "name": "Eye of Ugin",

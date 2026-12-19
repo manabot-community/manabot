@@ -4953,6 +4953,38 @@ fn colored_spells_distinguishes_cast_triggers_from_permanent_abilities() {
 }
 
 #[test]
+fn additional_count_squad_folds_zero_and_rejects_invalid_answers() {
+    use crate::state::{card::AdditionalCost, mana::ManaCost};
+    for lands in [1, 5] {
+        let (mut game, bolt, ..) = fixture();
+        let spell = game.move_object(bolt, ZoneType::Hand);
+        let player = game.state[spell].owner;
+        game.state[spell].additional_costs = vec![AdditionalCost::Squad(PaymentCost::Mana(
+            ManaCost::parse("{2}"),
+        ))];
+        for _ in 0..lands {
+            game.scenario_force_battlefield(player, "Mountain", true)
+                .unwrap();
+        }
+        game.begin_cast(player, spell, Default::default()).unwrap();
+        let count = if lands == 1 { 0 } else { 2 };
+        if count > 0 {
+            assert!(game
+                .announce_additional_count_action(game.next_player(player), 1)
+                .is_err());
+            assert!(game.announce_additional_count_action(player, 3).is_err());
+            game.announce_additional_count_action(player, count)
+                .unwrap();
+        }
+        let (_, cast) = game.pending_spell_cast().unwrap();
+        assert!(cast.count_announced);
+        assert_eq!(usize::from(cast.announced_costs.squad_count()), count);
+        assert_eq!(cast.announced_costs.is_empty(), count == 0);
+        assert!(!cast.announced_costs.was_kicked());
+    }
+}
+
+#[test]
 fn spell_x_menu_skips_unreachable_targets_without_stopping_at_zero() {
     use crate::state::mana::ManaCost;
     for exact in [false, true] {

@@ -277,8 +277,11 @@ NATIVE_CAPACITIES = "tests/verify/test_native_buffer_capacities.py"
 VIEWER_OBSERVATION = "tests/env/test_observation.py"
 OBSERVATION_PYTHON = (VIEWER_OBSERVATION, NATIVE_CAPACITIES)
 BROAD_RUST = (rust_binary("rules_tests"), rust_binary("conformance_tests"), VECTOR)
+EXPERIENCE_PROTOCOL_RUST = rust_binary("experience_protocol_tests")
 MODULE_HYGIENE = "tests/infra/test_module_hygiene.py"
 PUBLIC_API = "tests/test_public_api_contract.py"
+TEXT_OBSERVATION = "tests/semantic/test_text_observation.py"
+EXPERIENCE_PROTOCOL = "tests/academy/test_experience_protocol.py"
 BROAD_PYTHON = (
     VECTOR_SNAPSHOTS,
     VIEWER_OBSERVATION,
@@ -371,8 +374,19 @@ PYTHON_CHECKS = {
         SCRYFALL_CHECK,
         "tests/academy/test_card_faces.py",
     ),
-    "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS),
+    "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS, PUBLIC_API),
     "managym/src/python/policy_input_bindings.rs": OBSERVATION_PYTHON,
+    "manabot/semantic/text_observation.py": (
+        TEXT_OBSERVATION,
+        MODULE_HYGIENE,
+        PUBLIC_API,
+    ),
+    "managym/experience.py": (EXPERIENCE_PROTOCOL, MODULE_HYGIENE, PUBLIC_API),
+    "managym/experience_projection.py": (
+        EXPERIENCE_PROTOCOL,
+        MODULE_HYGIENE,
+        PUBLIC_API,
+    ),
     "manabot/policy/rows.py": (
         *OBSERVATION_PYTHON,
         MODULE_HYGIENE,
@@ -598,6 +612,13 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         }:
             rust.add(REPLAY)
             python.add(GAME_SNAPSHOTS)
+        elif path == "protocol/experience-v1.schema.json":
+            rust.add(EXPERIENCE_PROTOCOL_RUST)
+            python.add(EXPERIENCE_PROTOCOL)
+        elif path == "managym/src/experience.rs":
+            rust.add(EXPERIENCE_PROTOCOL_RUST)
+            python.add(EXPERIENCE_PROTOCOL)
+            unmapped.append(path)
         elif (
             file.parent == AGENT_SOURCE
             and file.suffix == ".rs"
@@ -606,6 +627,8 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             rust.add(OBSERVATION)
             card_binaries.add("observability")
             python.update(OBSERVATION_PYTHON)
+            if file.stem == "observation":
+                python.add(TEXT_OBSERVATION)
             if file.stem in EFFECT_PROJECTION_MODULES:
                 python.update(
                     (

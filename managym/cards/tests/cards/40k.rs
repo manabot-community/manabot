@@ -143,3 +143,31 @@ fn ghyrson_starn_ignores_its_own_one_damage() {
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.assert_life(1, 19);
 }
+
+#[test]
+fn sicarian_infiltrator_draws_for_each_arrival_including_spell_copies() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{hand, top_spell},
+        play::{cast, choose_mode, copy_creature_spell, settle},
+    };
+    use managym::state::player::ManaPayment;
+    const NAME: &str = "Sicarian Infiltrator";
+    for (count, copy) in [(0, false), (2, false), (2, true)] {
+        let mut s = five_color_setup(&[NAME, "Choreographed Sparks", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        // Flash allows casting in response to the Ogre.
+        cast(&mut s, "Gray Ogre");
+        let spell = cast(&mut s, NAME);
+        choose_mode(&mut s, count);
+        if copy {
+            copy_creature_spell(&mut s, spell);
+        }
+        assert_eq!(top_spell(&s).announced_costs.squad_count() as usize, count);
+        let before = hand(&s, 0).len();
+        settle(&mut s);
+        let bodies = (1 + count) * (1 + usize::from(copy));
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), bodies);
+        assert_eq!(hand(&s, 0).len(), before + bodies);
+    }
+}
