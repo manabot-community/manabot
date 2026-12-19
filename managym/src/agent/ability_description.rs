@@ -2006,6 +2006,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         subtypes_any,
         colors_any,
         min_colors,
+        mana_cost,
         has_mana_symbol,
         has_x_in_mana_cost,
         has_adventure,
@@ -2219,6 +2220,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *has_adventure {
         terms.push("that has an Adventure".into());
+    }
+    if let Some(cost) = mana_cost {
+        terms.push(format!(
+            "with mana cost {}",
+            cost_description(cost.as_cost())
+        ));
     }
     if let Some(color) = has_mana_symbol {
         terms.push(format!(
@@ -6764,6 +6771,24 @@ mod tests {
     }
 
     #[test]
+    fn predicate_description_names_exact_costs() {
+        let predicate: CardPredicate = serde_json::from_value(serde_json::json!({
+            "card_type": "Artifact",
+            "any_of": [{"mana_cost": ManaCost::parse("{0}")}, {"mana_cost": ManaCost::parse("{1}")}],
+        })).unwrap();
+        assert_eq!(
+            predicate_description(&predicate.any_of[0], "card"),
+            "card with mana cost {0}"
+        );
+        let description = predicate_description(&predicate, "card");
+        assert!(
+            description.contains("with mana cost {0}")
+                && description.contains("with mana cost {1}"),
+            "{description}"
+        );
+    }
+
+    #[test]
     fn predicate_description_names_the_mana_symbol() {
         let predicate = CardPredicate {
             has_mana_symbol: Some(Color::Blue),
@@ -7348,7 +7373,7 @@ mod tests {
                     who: Actor::You,
                     kind: None,
                     subject: TriggerSubject::you_control(CardPredicate {
-                        subtypes_any: vec!["Goblin".into(), "Orc".into()],
+                        subtypes_any: Box::new(["Goblin".into(), "Orc".into()]),
                         ..Default::default()
                     }),
                     per: managym_state::ability::Per::Object,
