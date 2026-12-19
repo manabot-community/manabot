@@ -338,5 +338,29 @@
       }
     ],
     "text_box": "Lands you control have indestructible."
+  },
+  {
+    "key": "emblem.dack_fayden",
+    "label": "Emblem — Dack Fayden",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "targets": {"Matches": {"quantifier": "Any", "permanent": {"Matching": {}}}}
+          },
+          "program": [
+            {
+              "effect": "GainControl",
+              "player": "You",
+              "what": "TriggeringSpellTargets",
+              "duration": "Indefinite"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell that targets one or more permanents, gain control of those permanents."
   }
 ]

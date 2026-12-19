@@ -238,5 +238,20 @@
       }
     ],
     "text_box": "{T}, Sacrifice this artifact: Look at a card at random in target player's hand. You draw a card at the beginning of the next turn's upkeep."
+  },
+  {
+    "key": "ice.zuran_orb",
+    "scryfall_id": "3a9d1082-a862-45d4-9e5e-392e879fead6",
+    "name": "Zuran Orb",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Land"}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "GainLife", "amount": 2}]
+      }
+    ],
+    "text_box": "Sacrifice a land: You gain 2 life."
   }
 ]

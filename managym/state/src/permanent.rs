@@ -171,6 +171,8 @@ pub enum CounterKind {
     /// CR 122.1: no rules meaning of its own; Archfiend of the Dross counts
     /// and removes it.
     Oil,
+    /// No rules meaning of its own; The One Ring counts it.
+    Burden,
 }
 
 impl CounterKind {
@@ -251,6 +253,7 @@ impl CounterKind {
             CounterKind::Level => "level",
             CounterKind::Fade => "fade",
             CounterKind::Oil => "oil",
+            CounterKind::Burden => "burden",
         }
     }
 
@@ -289,7 +292,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 74] = [
+    pub const ALL: [CounterKind; 75] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -364,6 +367,7 @@ impl CounterKind {
         CounterKind::Level,
         CounterKind::Fade,
         CounterKind::Oil,
+        CounterKind::Burden,
     ];
 }
 

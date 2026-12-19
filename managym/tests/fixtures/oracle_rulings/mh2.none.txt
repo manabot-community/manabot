@@ -1,6 +1,7 @@
-mh2.harmonic_prodigy
-mh2.vile_entomber
 mh2.general_ferrous_rokiric
+mh2.harmonic_prodigy
+mh2.kaldra_compleat
 mh2.mine_collapse
 mh2.hard_evidence
 mh2.persist
+mh2.vile_entomber

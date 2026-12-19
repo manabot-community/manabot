@@ -13,3 +13,4 @@ mrd.aether_spellbomb	4b033a0a-c1ae-44d7-9662-72cbbfda024b	arc ddf fdc j22 jmp mm
 mrd.pyrite_spellbomb	2c10cae2-951a-4f4f-94e4-8713b58d07dd	2xm aa2 ddu mma plst sld	2xm mma mrd
 mrd.talisman_of_dominance	4c0a0448-b9d6-43a0-8549-64066dac63f0	40k aa1 clb drc e01 fic frc m3c mic mkc msc pip scd sld trc wc04 who woc	mrd
 mrd.talisman_of_progress	00e35322-1a9a-41e3-9ce1-359c8eaa3bc7	40k aa1 cmm fic frc ltc m3c mkc msc pip plst scd sld td2 tdc trc wc04 who	mrd
+mrd.lightning_greaves	ca204b66-8d0c-431a-8d34-282f7c2d17da	2xm afc arc c15 c16 c17 c19 c20 clb cm2 cma cmd cmm dde drc dsc f09 fic lcc ltc m3c mb2 mps msc ncc otc pip plst prm psal pz1 scd sld soc td0 tdc trc who	2xm cmm mrd

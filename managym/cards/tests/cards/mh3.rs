@@ -2,16 +2,17 @@
 
 use crate::support::{
     game::{
-        five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, move_card,
-        player_effect, Scenario,
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+        force_new_card_in_hand, move_card, move_from_library, pin_top, player_effect, Scenario,
     },
     inspect::{
-        card_of, hand, library, offer_labels, offered_targets, permanent_named, stack_spell_card,
-        tapped, top_spell, zone_of,
+        card_of, counters_of, hand, keywords, library, offer_labels, offered_targets,
+        permanent_named, stack_spell_card, tapped, top_spell, zone_of,
     },
     play::{
-        activate, bolt, cast, cast_card, cast_profile, choose, choose_mode, enter_and_settle,
-        pay_rest, resolve_top, settle, spend_colorless, target_opponent,
+        activate, activate_first, attack_with_group, bolt, cast, cast_card, cast_profile, choose,
+        choose_mode, enter_and_settle, pay_rest, resolve_top, settle, spend_colorless,
+        target_opponent,
     },
 };
 use managym::{
@@ -24,6 +25,7 @@ use managym::{
         card::{Keyword, SpellProfile, TextSwap},
         effect::{EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
+        permanent::CounterKind,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -4758,12 +4760,94 @@ fn detectives_phoenix_evidence_supplied_by_mana_abilities() {
     }
 }
 
-use crate::support::{
-    game::{clear_summoning_sickness, move_from_library, pin_top},
-    inspect::{counters_of, keywords},
-    play::attack_with_group,
-};
-use managym::state::permanent::CounterKind;
+const SORIN_HOUSE_MARKOV: &str = "Sorin of House Markov";
+
+/// Gains `eaten` Foods' worth of life (3 each) on the active player's turn,
+/// then moves to the postcombat main phase so Sorin's trigger can check.
+fn sorin_after_gaining(s: &mut Scenario, foods: usize) {
+    for _ in 0..foods {
+        let food = s
+            .game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_first(s, food);
+        spend_colorless(s);
+        settle(s);
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(s);
+}
+
+fn is_planeswalker(s: &Scenario, card: ObjectId) -> bool {
+    use managym::state::card::CardType;
+    crate::support::inspect::current_object(s, card)
+        .types
+        .types
+        .contains(&CardType::Planeswalker)
+}
+
+/// Sorin of House Markov transforms only after you gained 3 or more life
+/// this turn (an intervening "if" at the postcombat main phase).
+#[test]
+fn sorin_of_house_markov_transforms_after_gaining_three_life() {
+    for (foods, flips) in [(0, false), (1, true)] {
+        let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV]);
+        let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+        let card = card_of(&s, front);
+        sorin_after_gaining(&mut s, foods);
+        assert_eq!(is_planeswalker(&s, card), flips, "foods={foods}");
+    }
+}
+
+/// Neonate −1 deals damage equal to the life gained this turn; +2 makes a
+/// Food. Extort drains an opponent for {W/B} whenever you cast a spell.
+#[test]
+fn sorin_ravenous_neonate_minus_one_deals_the_life_gained_this_turn() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    let card = card_of(&s, front);
+    sorin_after_gaining(&mut s, 1);
+    assert!(is_planeswalker(&s, card));
+    let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+    activate(&mut s, walker, 1);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// Neonate −6 gains control, adds Vampire, and gives lifelink only with
+/// another white permanent besides the creature and Sorin.
+#[test]
+fn sorin_ravenous_neonate_minus_six_steals_and_grants_lifelink_with_a_white_permanent() {
+    for (white, lifelink) in [(false, 0), (true, 1)] {
+        let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "Gray Ogre", "Savannah Lions"]);
+        let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+        let card = card_of(&s, front);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if white {
+            s.force_permanent_on_battlefield(0, "Savannah Lions");
+        }
+        sorin_after_gaining(&mut s, 1);
+        let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+        crate::support::game::set_counters(&mut s, walker, CounterKind::Loyalty, 6);
+        activate(&mut s, walker, 2);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let owner = s.game().state.permanents[ogre].as_ref().unwrap().controller;
+        assert_eq!(owner, PlayerId(0), "white={white}");
+        assert!(s
+            .game()
+            .characteristics(ogre)
+            .subtypes
+            .contains(&"Vampire".to_string()));
+        assert_eq!(
+            counters_of(&s, ogre, CounterKind::Lifelink),
+            lifelink,
+            "white={white}"
+        );
+    }
+}
 
 /// Replay a recorded command from an exact in-memory scenario snapshot.
 fn energy_choice(s: &mut Scenario, pick: impl Fn(&Action) -> bool) {
@@ -5108,6 +5192,186 @@ fn amped_raptor_stack_copy_gains_energy_without_exiling() {
     settle(&mut s);
     assert_eq!(energy_of(&s, 0), 4);
     assert_eq!(zone_of(&s, hit), Some(ZoneType::Exile));
+}
+
+/// Extort doesn't target: it still drains an opponent who has protection from
+/// everything (Sorin ruling 2024-06-07, The One Ring).
+#[test]
+fn sorin_of_house_markov_extort_drains_a_protected_opponent() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "The One Ring", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, SORIN_HOUSE_MARKOV);
+    cast(&mut s, "The One Ring");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    s.set_player_mana_pool(1, "2RWWB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (19, 21));
+}
+
+/// Sorin ruling 2024-06-07: the life gained this turn counts even when it was
+/// gained before Sorin was cast, so a creature Sorin cast in the first main
+/// phase still transforms at the postcombat main phase, and the walker side
+/// can activate on the turn it entered.
+#[test]
+fn sorin_of_house_markov_cast_after_gaining_life_transforms_and_activates_that_turn() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV]);
+    let food = s
+        .game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_first(&mut s, food);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1B");
+    cast(&mut s, SORIN_HOUSE_MARKOV);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let [sorin] = s.battlefield_permanents_named(0, SORIN_HOUSE_MARKOV)[..] else {
+        panic!("Sorin entered");
+    };
+    let card = card_of(&s, sorin);
+    assert!(!is_planeswalker(&s, card));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert!(is_planeswalker(&s, card));
+    let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+    activate(&mut s, walker, 1);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// Sorin ruling 2024-06-07: −1 counts the life gained this turn without
+/// subtracting life lost, so gaining 3 and losing 3 still deals 3.
+#[test]
+fn sorin_ravenous_neonate_minus_one_ignores_life_lost_this_turn() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "Lightning Bolt"]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    let card = card_of(&s, front);
+    sorin_after_gaining(&mut s, 1);
+    let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt_card);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    s.pass_priority();
+    s.pass_priority();
+    settle(&mut s);
+    s.assert_life(0, 20);
+    let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+    activate(&mut s, walker, 1);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// Sorin ruling 2024-06-07: the −6 control effect is indefinite; it survives
+/// Sorin leaving the battlefield and the turn ending.
+#[test]
+fn sorin_ravenous_neonate_stolen_creature_outlasts_sorin_and_the_turn() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "Gray Ogre"]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    let card = card_of(&s, front);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    sorin_after_gaining(&mut s, 1);
+    let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+    crate::support::game::set_counters(&mut s, walker, CounterKind::Loyalty, 6);
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(
+        s.game().state.permanents[ogre].as_ref().unwrap().controller,
+        PlayerId(0)
+    );
+}
+
+/// Sorin ruling 2024-06-07: extort gains life equal to the life actually lost,
+/// so an opponent whose life total can't change (Teferi's Protection) neither
+/// loses nor gives Sorin's controller any life.
+#[test]
+fn sorin_of_house_markov_extort_gains_nothing_from_a_locked_life_total() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "Teferi's Protection", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, SORIN_HOUSE_MARKOV);
+    cast(&mut s, "Teferi's Protection");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    s.set_player_mana_pool(1, "2RWWB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (20, 20));
+}
+
+/// Neonate +2 creates a Food token.
+#[test]
+fn sorin_ravenous_neonate_plus_two_creates_a_food() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    let card = card_of(&s, front);
+    sorin_after_gaining(&mut s, 1);
+    let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
+
+/// The back face keeps extort: casting a spell and paying {W/B} drains.
+#[test]
+fn sorin_ravenous_neonate_keeps_extort() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "Gray Ogre"]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    let card = card_of(&s, front);
+    sorin_after_gaining(&mut s, 1);
+    assert!(is_planeswalker(&s, card));
+    let (mine, theirs) = (s.life(0), s.life(1));
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2RWWB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (mine + 1, theirs - 1));
+}
+
+/// Neonate -6 on a white creature grants no lifelink counter when no other
+/// white permanent is controlled (neither Sorin nor the creature counts).
+#[test]
+fn sorin_ravenous_neonate_minus_six_on_a_white_creature_needs_another_white_permanent() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "Savannah Lions"]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    let card = card_of(&s, front);
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    sorin_after_gaining(&mut s, 1);
+    let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+    crate::support::game::set_counters(&mut s, walker, CounterKind::Loyalty, 6);
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[lions]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(0)
+    );
+    assert_eq!(counters_of(&s, lions, CounterKind::Lifelink), 0);
 }
 
 use crate::support::{

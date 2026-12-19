@@ -1899,6 +1899,16 @@ impl Game {
                 None
             };
             if cost != ability.mana_cost || output.is_some() {
+                if let Some(details) = self.matching_priced_details(&board, id, &view, &cost) {
+                    #[cfg(debug_assertions)]
+                    {
+                        let mut expected = (*view.details).clone();
+                        expected.activated_abilities[0].mana_cost = cost;
+                        debug_assert_eq!(*details, expected);
+                    }
+                    Arc::make_mut(&mut view).details = details;
+                    return view;
+                }
                 let ability =
                     &mut Arc::make_mut(&mut view).details_mut().activated_abilities[index];
                 ability.mana_cost = cost;
@@ -1909,6 +1919,30 @@ impl Game {
         }
         self.tax_fixed_mana(&board, id, &mut view);
         view
+    }
+
+    /// Tokens created together often occupy consecutive slots. Price each
+    /// independently, then share only the heap fields when the sole change
+    /// is the same price. Counters and other layer results stay per permanent.
+    fn matching_priced_details(
+        &self,
+        board: &LayerBoard,
+        id: PermanentId,
+        view: &Characteristics,
+        cost: &ManaCost,
+    ) -> Option<Arc<CharacteristicDetails>> {
+        let [ability] = view.activated_abilities.as_slice() else {
+            return None;
+        };
+        if !view.mana_abilities.is_empty() || ability.pays_inline() {
+            return None;
+        }
+        let slot = id.0.checked_sub(1)?;
+        let derived = self.derived.borrow();
+        let previous = derived.characteristics.get(slot)?.as_ref()?;
+        (previous.activated_abilities.first()?.mana_cost == *cost
+            && board.get(PermanentId(slot))?.details == view.details)
+            .then(|| Arc::clone(&previous.details))
     }
 
     /// A fixed `{T}: Add` ability an activation price taxes becomes a priced
@@ -4864,6 +4898,42 @@ mod cache_tests {
             fork.layer_board();
         }));
         game.layer_board();
+    }
+
+    #[test]
+    fn identical_artifacts_keep_their_controllers_activation_prices() {
+        use crate::state::mana::ManaCost;
+
+        let players = ["a", "b"].map(|name| {
+            PlayerConfig::new(
+                name,
+                [
+                    ("Forensic Gadgeteer".into(), 4),
+                    ("Eerie Gravestone".into(), 36),
+                ]
+                .into(),
+            )
+        });
+        let mut game = Game::new(Vec::from(players), 418, true);
+        game.keep_opening_hands();
+        game.scenario_force_battlefield(PlayerId(0), "Forensic Gadgeteer", true)
+            .unwrap();
+        let stones = [1, 0, 0].map(|player| {
+            game.scenario_force_battlefield(PlayerId(player), "Eerie Gravestone", true)
+                .unwrap()
+        });
+        assert!(game.change_counters(stones[2], CounterKind::PlusOnePlusOne, 1));
+        let [opponent, first, second] = stones.map(|id| game.characteristics(id));
+        assert_eq!(
+            opponent.activated_abilities[0].mana_cost.cost,
+            ManaCost::parse("1B").cost
+        );
+        assert_eq!(
+            first.activated_abilities[0].mana_cost.cost,
+            ManaCost::parse("B").cost
+        );
+        assert!(Arc::ptr_eq(&first.details, &second.details));
+        assert_eq!(second.power, game.layer_view(stones[2]).power);
     }
 
     #[test]
