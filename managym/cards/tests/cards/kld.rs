@@ -2187,6 +2187,34 @@ fn bomat_courier_exiles_face_down_and_returns_its_cards_on_sacrifice() {
         .is_empty());
 }
 
+/// CR 406.3: Bomat Courier's exiled card is hidden from both seats, owner
+/// included, in every viewer's `Observation`.
+#[test]
+fn bomat_courier_face_down_exile_is_hidden_from_both_viewers() {
+    use crate::support::{game::pin_top, play::attack_with};
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Bomat Courier", "Gray Ogre", "Forest", "Island"]);
+    pin_top(&mut s, &["Gray Ogre"]);
+    let courier = s.force_permanent_on_battlefield(0, "Bomat Courier");
+    crate::support::game::clear_summoning_sickness(&mut s, courier);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, courier);
+    settle(&mut s);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(s.game(), viewer);
+        assert!(
+            view.agent_cards
+                .iter()
+                .chain(&view.opponent_cards)
+                .all(|card| card.zone != ZoneType::Exile),
+            "viewer {viewer:?} sees the face-down card"
+        );
+    }
+}
+
 /// Oracle rulings 2016-09-20 (CR 406.3, 607.2a): each Bomat Courier keeps its
 /// own face-down cache, hidden from both players; "discard your hand" is
 /// payable with no cards in hand.
