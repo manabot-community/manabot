@@ -403,7 +403,12 @@ impl<'a> GameValueEnv<'a> {
     fn matches_object_selector(&self, of: &ObjectSelector, object: ObjectId) -> bool {
         super::value::matches_selection(
             of,
-            &|predicate| self.matches(object, predicate),
+            &|predicate| match (self.frame, super::value::selector_base(of)) {
+                (Some(frame), ObjectSelector::CardsThisWay) => self
+                    .game
+                    .card_this_way_matches(frame, object, predicate, self.asker),
+                _ => self.matches(object, predicate),
+            },
             &|owner| self.owned_by(object, owner),
             &|controller| {
                 self.game
@@ -664,6 +669,11 @@ impl<'a> GameValueEnv<'a> {
                     game.attachments(host)
                         .filter_map(|id| game.permanent_object(id))
                         .for_each(|object| visit(object, None));
+                }
+            }
+            ObjectSelector::CardsThisWay => {
+                for &object in &frame?.this_way {
+                    visit(object, None);
                 }
             }
             ObjectSelector::Zone(zone) => {
@@ -4582,25 +4592,16 @@ impl Game {
                             if cards_only && self.state.card_of(object).is_none() {
                                 return false;
                             }
-                            if *from == ObjectSelector::CardsThisWay
-                                && *predicate != CardPredicate::default()
-                                && frame.hidden_this_way.contains(&object)
-                            {
-                                return false;
-                            }
+                            let matches_predicate = |predicate: &CardPredicate| {
+                                self.matches_selection_predicate(from, frame, object, predicate)
+                            };
                             let matches = if graveyard_types {
                                 let types = &self.state[object].types.types;
                                 predicate.matches_card_types(|ty| types.contains(&ty))
                             } else if slots.is_empty() {
-                                self.object_matches_predicate(
-                                    object,
-                                    &predicate,
-                                    Asker::Frame(frame),
-                                )
+                                matches_predicate(&predicate)
                             } else {
-                                slots.iter().any(|slot| {
-                                    self.object_matches_predicate(object, slot, Asker::Frame(frame))
-                                })
+                                slots.iter().any(matches_predicate)
                             };
                             matches
                                 && total_mv.is_none_or(|limit| {
@@ -6120,7 +6121,13 @@ impl Game {
                 frame.batch = Some(self.draw_instruction(frame, instruction, false));
                 None
             }
-            Effect::Connive { what } => {
+            Effect::Connive { what, count } => {
+                // CR 701.50e skips the event itself, including replacement choices.
+                let count = self.effect_value(count, frame);
+                if count <= 0 {
+                    return None;
+                }
+
                 let mut connivers: Vec<_> = match what {
                     ObjectSelector::This => frame.source_ref().into_iter().collect(),
                     ObjectSelector::Triggering => {
@@ -6138,7 +6145,7 @@ impl Game {
                     let mut seen = std::collections::HashSet::with_capacity(connivers.len());
                     connivers.retain(|&id| seen.insert(id));
                 }
-                self.next_conniver(frame, connivers)
+                self.next_conniver(frame, connivers, count)
             }
             Effect::CreateEmblem { key } => {
                 let emblem = self.create_emblem(key, frame.controller);
@@ -7526,6 +7533,22 @@ impl Game {
         }
     }
 
+    fn matches_selection_predicate(
+        &self,
+        from: &ObjectSelector,
+        frame: &EffectFrame,
+        object: ObjectId,
+        predicate: &CardPredicate,
+    ) -> bool {
+        let asker = Asker::Frame(frame);
+        match super::value::selector_base(from) {
+            ObjectSelector::CardsThisWay => {
+                self.card_this_way_matches(frame, object, predicate, asker)
+            }
+            _ => self.object_matches_predicate(object, predicate, asker),
+        }
+    }
+
     /// The objects a selector names as the instruction resolves. A `Chosen`
     /// selector names the object the resolving player chose for this
     /// instruction (`execute_frame_effect` suspended on the choice first).
@@ -7719,7 +7742,7 @@ impl Game {
                             || self.source_controller(*object).is_some_and(|controller| {
                                 controlled_by.includes(frame.controller, controller)
                             }))
-                        && self.object_matches_predicate(*object, predicate, Asker::Frame(frame))
+                        && self.matches_selection_predicate(of, frame, *object, predicate)
                 })
                 .collect(),
             ObjectSelector::Moved

@@ -2,16 +2,17 @@
 
 use crate::support::{
     game::{
-        five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, move_card,
-        player_effect, Scenario,
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+        force_new_card_in_hand, move_card, move_from_library, pin_top, player_effect, Scenario,
     },
     inspect::{
-        card_of, hand, library, offer_labels, offered_targets, permanent_named, stack_spell_card,
-        tapped, top_spell, zone_of,
+        card_of, counters_of, hand, keywords, library, offer_labels, offered_targets,
+        permanent_named, stack_spell_card, tapped, top_spell, zone_of,
     },
     play::{
-        activate, activate_first, bolt, cast, cast_card, cast_profile, choose, choose_mode,
-        enter_and_settle, pay_rest, resolve_top, settle, spend_colorless, target_opponent,
+        activate, activate_first, attack_with_group, bolt, cast, cast_card, cast_profile, choose,
+        choose_mode, enter_and_settle, pay_rest, resolve_top, settle, spend_colorless,
+        target_opponent,
     },
 };
 use managym::{
@@ -24,6 +25,7 @@ use managym::{
         card::{Keyword, SpellProfile, TextSwap},
         effect::{EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
+        permanent::CounterKind,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -4582,12 +4584,10 @@ fn detectives_phoenix_evidence_supplied_by_mana_abilities() {
 }
 
 const SORIN_HOUSE_MARKOV: &str = "Sorin of House Markov";
-const SORIN_NEONATE: &str = "Sorin, Ravenous Neonate";
 
 /// Gains `eaten` Foods' worth of life (3 each) on the active player's turn,
 /// then moves to the postcombat main phase so Sorin's trigger can check.
 fn sorin_after_gaining(s: &mut Scenario, foods: usize) {
-    use managym::state::game_object::PlayerId;
     for _ in 0..foods {
         let food = s
             .game_mut()
@@ -4627,7 +4627,6 @@ fn sorin_of_house_markov_transforms_after_gaining_three_life() {
 /// Food. Extort drains an opponent for {W/B} whenever you cast a spell.
 #[test]
 fn sorin_ravenous_neonate_minus_one_deals_the_life_gained_this_turn() {
-    use crate::support::play::target_opponent;
     let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV]);
     let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
     let card = card_of(&s, front);
@@ -4644,7 +4643,6 @@ fn sorin_ravenous_neonate_minus_one_deals_the_life_gained_this_turn() {
 /// another white permanent besides the creature and Sorin.
 #[test]
 fn sorin_ravenous_neonate_minus_six_steals_and_grants_lifelink_with_a_white_permanent() {
-    use managym::state::permanent::CounterKind;
     for (white, lifelink) in [(false, 0), (true, 1)] {
         let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "Gray Ogre", "Savannah Lions"]);
         let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
@@ -4667,9 +4665,354 @@ fn sorin_ravenous_neonate_minus_six_steals_and_grants_lifelink_with_a_white_perm
             .subtypes
             .contains(&"Vampire".to_string()));
         assert_eq!(
-            crate::support::inspect::counters_of(&s, ogre, CounterKind::Lifelink),
+            counters_of(&s, ogre, CounterKind::Lifelink),
             lifelink,
             "white={white}"
         );
     }
+}
+
+/// Replay a recorded command from an exact in-memory scenario snapshot.
+fn energy_choice(s: &mut Scenario, pick: impl Fn(&Action) -> bool) {
+    let actor = Observation::for_player(s.game(), PlayerId(0));
+    let waiting = Observation::for_player(s.game(), PlayerId(1));
+    assert!(!actor.action_space.actions.is_empty());
+    assert!(waiting.action_space.actions.is_empty());
+    let context = s.game().decision_context(PlayerId(1)).unwrap();
+    assert!(context.instruction.starts_with("Waiting") && context.paid.is_empty());
+    let snapshot = s.snapshot();
+    let (_, command) = crate::support::play::command(s, pick);
+    let recorded = serde_json::to_string(&command).unwrap();
+    let mut restored = snapshot.restore(Default::default()).unwrap();
+    restored
+        .execute_semantic_command(&serde_json::from_str(&recorded).unwrap())
+        .unwrap();
+    assert_eq!(
+        s.snapshot().state_digest(),
+        restored.state_digest().unwrap()
+    );
+}
+
+fn raptor_entry(hit: &str, energy: i32) -> (Scenario, ObjectId, ObjectId) {
+    let mut s = five_color_unfunded_setup(&[
+        "Amped Raptor",
+        hit,
+        "Archmage of Runes",
+        "Thalia, Guardian of Thraben",
+        "Ephemerate",
+    ]);
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Energy, energy);
+    s.set_player_mana_pool(0, "1R");
+    let top = pin_top(&mut s, &["Forest", hit]);
+    cast(&mut s, "Amped Raptor");
+    resolve_top(&mut s);
+    (s, top[0], top[1])
+}
+
+// MH3 release notes, CR 608.2h. The trigger uses the departed Raptor's cast history.
+#[test]
+fn amped_raptor_casts_after_leaving_and_keeps_the_land_exiled() {
+    let (mut s, land, hit) = raptor_entry("Gray Ogre", 1);
+    let raptor = card_of(&s, permanent_named(&s, "Amped Raptor"));
+    move_card(&mut s, raptor, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    assert_eq!(energy_of(&s, 0), 3);
+    assert_eq!(zone_of(&s, hit), Some(ZoneType::Exile));
+    energy_choice(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    assert_eq!(energy_of(&s, 0), 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, hit), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
+}
+
+#[test]
+fn amped_raptor_decline_or_insufficient_energy_leaves_both_cards_exiled() {
+    for bank in [0, 1] {
+        let (mut s, land, hit) = raptor_entry("Gray Ogre", bank);
+        resolve_top(&mut s);
+        if bank == 1 {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(energy_of(&s, 0), bank + 2);
+        for card in [land, hit] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+}
+
+#[test]
+fn amped_raptor_uncast_entry_only_gains_energy() {
+    let mut s = five_color_setup(&["Amped Raptor", "Gray Ogre"]);
+    let hit = pin_top(&mut s, &["Gray Ogre"])[0];
+    enter_and_settle(&mut s, "Amped Raptor");
+    assert_eq!(energy_of(&s, 0), 2);
+    assert_eq!(zone_of(&s, hit), Some(ZoneType::Library));
+}
+
+// CR 118.6a and 107.3b. A missing mana cost can be replaced, and X must be zero.
+#[test]
+fn amped_raptor_zero_energy_spells() {
+    for name in ["Living End", "Walking Ballista"] {
+        let (mut s, _, hit) = raptor_entry(name, 0);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(zone_of(&s, hit), Some(ZoneType::Stack));
+        assert_eq!(energy_of(&s, 0), 2);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, hit), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn amped_raptor_charges_the_chosen_spell_face() {
+    for (name, profile, price) in [
+        ("Bonecrusher Giant", SpellProfile::Adventure, 2),
+        ("Phyrexian Fleshgorger", SpellProfile::Prototype, 3),
+        ("Peter Parker", SpellProfile::BackFace, 4),
+        ("Life // Death", SpellProfile::SplitLeft, 1),
+    ] {
+        let (mut s, _, hit) = raptor_entry(name, price.max(2) - 2);
+        resolve_top(&mut s);
+        choose(
+            &mut s,
+            |a| matches!(a,Action::CastSpell{profile:p,..} if *p==profile),
+        );
+        if profile == SpellProfile::Adventure {
+            target_opponent(&mut s);
+        }
+        assert_eq!(zone_of(&s, hit), Some(ZoneType::Stack), "{name}");
+        assert_eq!(energy_of(&s, 0), 2.max(price) - price, "{name}");
+    }
+}
+
+fn guide_attack(bank: i32) -> (Scenario, PermanentId, PermanentId) {
+    let mut s = five_color_setup(&["Guide of Souls", "Gray Ogre", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Guide of Souls");
+    let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let b = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    for id in [a, b] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Energy, bank);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[a, b]);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    (s, a, b)
+}
+
+#[test]
+fn guide_of_souls_only_rewards_another_creature_you_control() {
+    let mut s = five_color_setup(&["Guide of Souls", "Gray Ogre"]);
+    let life = s.life(0);
+    enter_and_settle(&mut s, "Guide of Souls");
+    move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Battlefield);
+    assert!(s.game().state.pending_triggers.is_empty());
+    assert_eq!((s.life(0), energy_of(&s, 0)), (life, 0));
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!((s.life(0), energy_of(&s, 0)), (life + 1, 1));
+}
+
+#[test]
+fn guide_of_souls_payment_precedes_reflexive_target_and_angel_persists() {
+    let (mut s, a, b) = guide_attack(4);
+    resolve_top(&mut s);
+    energy_choice(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(energy_of(&s, 0), 1);
+    let targets = offered_targets(&s);
+    assert_eq!(targets.len(), 2);
+    assert!(targets.contains(&Target::Permanent(b)));
+    energy_choice(
+        &mut s,
+        |action| matches!(action,Action::ChooseTarget{target,..} if *target==Target::Permanent(a)),
+    );
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(counters_of(&s, a, CounterKind::Flying), 0);
+    settle(&mut s);
+    let guide = card_of(&s, permanent_named(&s, "Guide of Souls"));
+    move_card(&mut s, guide, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(counters_of(&s, a, CounterKind::Flying), 1);
+    assert!(keywords(&s, a).has(Keyword::Flying));
+    let view = s.game().characteristics(a);
+    assert!(view.has_subtype("Angel") && view.has_subtype("Ogre"));
+    assert!(!s.game().characteristics(b).has_subtype("Angel"));
+}
+
+#[test]
+fn guide_of_souls_unaffordable_or_declined_payment_skips_targeting() {
+    for bank in [2, 3] {
+        let (mut s, _, _) = guide_attack(bank);
+        resolve_top(&mut s);
+        if bank == 2 {
+            assert!(s
+                .action_space()
+                .actions
+                .iter()
+                .all(|a| matches!(a, Action::Decline { .. })));
+        }
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        assert_eq!(energy_of(&s, 0), bank);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+}
+
+#[test]
+fn guide_of_souls_losing_attackers_does_not_refund_energy() {
+    for before_payment in [true, false] {
+        let (mut s, a, b) = guide_attack(3);
+        let attacker = card_of(&s, a);
+        if before_payment {
+            let other = card_of(&s, b);
+            move_card(&mut s, attacker, ZoneType::Graveyard);
+            move_card(&mut s, other, ZoneType::Graveyard);
+        }
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        if !before_payment {
+            assert!(s.choose_target(Target::Permanent(a)));
+            move_card(&mut s, attacker, ZoneType::Graveyard);
+            settle(&mut s);
+            assert_eq!(counters_of(&s, b, CounterKind::Flying), 0);
+        }
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(energy_of(&s, 0), 0);
+    }
+}
+
+// CR 118.9d. Thalia's tax and Deadly Dispute's sacrifice remain payable separately.
+#[test]
+fn amped_raptor_must_cover_additional_costs() {
+    for payable in [false, true] {
+        let (mut s, _, hit) = raptor_entry("Opt", 0);
+        s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+        if payable {
+            s.set_player_mana_pool(0, "R");
+        }
+        resolve_top(&mut s);
+        if payable {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            assert_eq!(zone_of(&s, hit), Some(ZoneType::Stack));
+            assert_eq!(energy_of(&s, 0), 1);
+        } else {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            assert_eq!(zone_of(&s, hit), Some(ZoneType::Exile));
+            assert_eq!(energy_of(&s, 0), 2);
+        }
+
+        let (mut s, _, hit) = raptor_entry("Deadly Dispute", 0);
+        let raptor = card_of(&s, permanent_named(&s, "Amped Raptor"));
+        if !payable {
+            move_card(&mut s, raptor, ZoneType::Graveyard);
+        }
+        resolve_top(&mut s);
+        if payable {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            pay_rest(&mut s);
+            assert_eq!(zone_of(&s, raptor), Some(ZoneType::Graveyard));
+            assert_eq!(energy_of(&s, 0), 0);
+        } else {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            assert_eq!(zone_of(&s, hit), Some(ZoneType::Exile));
+            assert_eq!(energy_of(&s, 0), 2);
+        }
+    }
+}
+
+#[test]
+fn amped_raptor_exhausts_a_land_only_library() {
+    let (mut s, land, _) = raptor_entry("Gray Ogre", 0);
+    for card in library(&s, 0) {
+        if card != land {
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+    }
+    resolve_top(&mut s);
+    assert!(library(&s, 0).is_empty());
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+}
+
+#[test]
+fn amped_raptor_blink_keeps_the_original_cast_separate() {
+    let (mut s, _, hit) = raptor_entry("Gray Ogre", 0);
+    let raptor = permanent_named(&s, "Amped Raptor");
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(raptor)));
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(energy_of(&s, 0), 2);
+    assert_eq!(zone_of(&s, hit), Some(ZoneType::Library));
+    resolve_top(&mut s);
+    assert_eq!(energy_of(&s, 0), 4);
+    assert_eq!(zone_of(&s, hit), Some(ZoneType::Exile));
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    assert_eq!(energy_of(&s, 0), 1);
+}
+
+#[test]
+fn amped_raptor_kicker_is_extra_and_reduction_only_changes_mana() {
+    let (mut s, _, _) = raptor_entry("Burst Lightning", 0);
+    s.force_permanent_on_battlefield(0, "Archmage of Runes");
+    s.set_player_mana_pool(0, "RRR");
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    target_opponent(&mut s);
+    assert!(top_spell(&s).announced_costs.was_kicked());
+    assert_eq!(top_spell(&s).spent.total(), 3);
+    assert_eq!(energy_of(&s, 0), 1);
+}
+
+#[test]
+fn amped_raptor_cannot_play_a_land_back_or_pay_a_second_alternative() {
+    for name in ["Glasspool Mimic", "Fireblast"] {
+        let (mut s, _, _) = raptor_entry(name, 4);
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Mountain");
+        }
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().actions.len(), 2);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        if name == "Fireblast" {
+            target_opponent(&mut s);
+            assert_eq!(energy_of(&s, 0), 0);
+        }
+    }
+}
+
+// CR 707.10. Only the original spell was cast.
+#[test]
+fn amped_raptor_stack_copy_gains_energy_without_exiling() {
+    let mut s = five_color_unfunded_setup(&["Amped Raptor", "Choreographed Sparks", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let hit = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.set_player_mana_pool(0, "1R");
+    let spell = cast(&mut s, "Amped Raptor");
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Choreographed Sparks");
+    choose_mode(&mut s, 1);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::StackSpell(spell)));
+    }
+    resolve_top(&mut s); // Sparks
+    resolve_top(&mut s); // copy
+    resolve_top(&mut s); // copy's entry
+    assert_eq!(energy_of(&s, 0), 2);
+    assert_eq!(zone_of(&s, hit), Some(ZoneType::Library));
+    settle(&mut s);
+    assert_eq!(energy_of(&s, 0), 4);
+    assert_eq!(zone_of(&s, hit), Some(ZoneType::Exile));
 }

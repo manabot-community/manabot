@@ -186,9 +186,9 @@ impl PlayPermission<'_> {
             PlayCost::Normal | PlayCost::OwnManaCost | PlayCost::GrantedBeamMeUp => {
                 spell.mana_cost.clone()
             }
-            PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
-                Some(ManaCost::default())
-            }
+            PlayCost::WithoutPayingManaCost
+            | PlayCost::PayLifeManaValue
+            | PlayCost::PayCountersManaValue(_) => Some(ManaCost::default()),
             PlayCost::Mana(cost)
             | PlayCost::Miracle(cost)
             | PlayCost::Sneak(Some(cost))
@@ -209,15 +209,13 @@ impl PlayPermission<'_> {
         }
     }
 
-    /// Life the permission charges in place of mana: the cast face's mana
-    /// value, its X counting zero (CR 202.3e).
-    pub(super) fn life_cost(
+    pub(super) fn mana_value_payment(
         &self,
         spell: &PrintedCharacteristics,
     ) -> Option<crate::state::ability::PaymentCost> {
-        let life = spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
-        (self.terms().cost == PlayCost::PayLifeManaValue && life > 0)
-            .then(|| crate::state::ability::PaymentCost::Life(u32::from(life)))
+        self.terms()
+            .cost
+            .mana_value_payment(spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
     }
 }
 

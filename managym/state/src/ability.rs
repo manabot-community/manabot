@@ -1734,6 +1734,8 @@ pub enum ContextRead {
     PaidCost,
     /// What was paid to cast the trigger's source, including kicker.
     SourceCastPayment,
+    /// Zone the source spell was cast from (CR 400.7d).
+    SourceCastOrigin,
     /// The value of X supplied when the ability was put on the stack.
     AnnouncedX,
     /// Object or player attached to the ability's source.
@@ -1764,6 +1766,7 @@ impl ContextRead {
             | Self::SpellManaSources
             | Self::TriggeringSpellManaSources
             | Self::PaidCost
+            | Self::SourceCastOrigin
             | Self::SourceCastPayment
             | Self::AnnouncedX
             | Self::Remembered => false,
@@ -1925,7 +1928,11 @@ impl Condition {
                 ContextRead::TriggeringObject | ContextRead::TriggeringSpellManaSources
             ),
             Self::Not(inner) => inner.reads(read),
-            Self::PaidToward(_) | Self::CastWithKeyword(_) | Self::CastFrom { .. } => {
+            Self::CastFrom { .. } => matches!(
+                read,
+                ContextRead::SourceCastOrigin | ContextRead::SourceCastPayment
+            ),
+            Self::PaidToward(_) | Self::CastWithKeyword(_) => {
                 read == ContextRead::SourceCastPayment
             }
             Self::SourceTapped | Self::SourceOnBattlefield | Self::SourceMatches(_) => {
@@ -3445,6 +3452,7 @@ pub enum PaymentCost {
     /// "Return [predicate] you control to its owner's hand" (CR 118.3):
     /// chosen like a sacrifice, moved to hand instead.
     ReturnToHand(crate::card::SacrificeCost),
+    /// With Players(You) and a named kind, pay counters from yourself (CR 107.14).
     RemoveCounters {
         from: ObjectSelector,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -5635,13 +5643,15 @@ pub enum Effect {
         who: PlayerSelector,
         count: EffectValue,
     },
-    /// The selected creature connives (CR 701.50a): its controller draws a
-    /// card, then discards a card, and the creature gets a +1/+1 counter if a
-    /// nonland card was discarded. The creature that connives is the event a
-    /// "would connive" replacement sees (CR 614.1a); one that has left the
+    /// Each creature connives once (CR 701.50): draw count, discard count,
+    /// then put a +1/+1 counter on it per nonland discarded this way.
+    /// Replacements see one event per creature (CR 614.1a). A creature off the
     /// battlefield still connives for its last controller (CR 701.50b).
     Connive {
         what: ObjectSelector,
+        #[author(default = EffectValue::Fixed(1))]
+        #[serde(skip_serializing_if = "is_fixed_one")]
+        count: EffectValue,
     },
     /// The selected players lose `amount` life (not damage, CR 119.3).
     LoseLife {
@@ -7826,6 +7836,7 @@ impl Effect {
             | Self::Scry { count: amount }
             | Self::Surveil { count: amount }
             | Self::RemoveCounters { count: amount, .. }
+            | Self::Connive { count: amount, .. }
             | Self::Repeat { count: amount, .. } => f(amount),
             Self::Train
             | Self::AddAnotherCounter { .. }
@@ -7895,7 +7906,6 @@ impl Effect {
             | Self::If { .. }
             | Self::RepeatWhile { .. }
             | Self::Counter { .. }
-            | Self::Connive { .. }
             | Self::CreateEmblem { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
@@ -8168,7 +8178,7 @@ impl Effect {
             | Effect::AddSpellEntryCounters {
                 spell: selector, ..
             }
-            | Effect::Connive { what: selector }
+            | Effect::Connive { what: selector, .. }
             | Effect::Endure { what: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
@@ -9181,7 +9191,10 @@ impl Effect {
     }
 
     pub fn connive(what: ObjectSelector) -> Self {
-        Self::Connive { what }
+        Self::Connive {
+            what,
+            count: 1.into(),
+        }
     }
 
     /// "Discard a card."
