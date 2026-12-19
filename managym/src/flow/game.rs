@@ -1833,6 +1833,7 @@ impl TrackedState {
 
     pub(super) fn set_monarch(&mut self, player: PlayerId) {
         self.note_write();
+        self.revisions.speed_and_step += 1;
         self.state.monarch = Some(player);
     }
 

@@ -1017,3 +1017,94 @@ fn hullbreacher_competes_with_the_drawing_players_replacement() {
     // The first draw is ordered; the chosen replacement then decides the second.
     assert_ne!(outcomes[0], outcomes[1], "the two orders differ");
 }
+
+mod courts {
+    use super::*;
+    use crate::support::{
+        game::enters_battlefield_with_triggers,
+        play::{pass_until, stack_departures},
+    };
+    use managym::flow::turn::StepKind;
+
+    fn upkeep(names: &[&str], monarch: bool, court: &str) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.force_permanent_on_battlefield(0, court);
+        s.game_mut().state.monarch = monarch.then_some(PlayerId(0));
+        s
+    }
+
+    #[test]
+    fn courts_make_their_controller_the_monarch_when_they_enter() {
+        for court in ["Court of Bounty", "Court of Grace"] {
+            let mut s = five_color_setup(&[court]);
+            assert_eq!(s.game().state.monarch, None);
+            enters_battlefield_with_triggers(&mut s, 0, court);
+            stack_departures(&mut s);
+            settle(&mut s);
+            assert_eq!(s.game().state.monarch, Some(PlayerId(0)), "{court}");
+        }
+    }
+
+    /// CR 726.1: only one player is the monarch; another becoming the monarch
+    /// stops the Court's controller being it.
+    #[test]
+    fn court_of_grace_makes_a_spirit_without_the_crown_and_an_angel_with_it() {
+        for (monarch, token) in [(false, "Spirit Token"), (true, "Angel Token")] {
+            let mut s = upkeep(&["Court of Grace"], monarch, "Court of Grace");
+            s.advance_to_active_step(0, StepKind::Upkeep);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, token).len(), 1, "{token}");
+            let other = if monarch {
+                "Spirit Token"
+            } else {
+                "Angel Token"
+            };
+            assert!(s.battlefield_permanents_named(0, other).is_empty());
+        }
+    }
+
+    #[test]
+    fn court_of_grace_makes_an_opponent_monarch_spirit_only() {
+        let mut s = upkeep(&["Court of Grace"], false, "Court of Grace");
+        s.game_mut().state.monarch = Some(PlayerId(1));
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 1);
+    }
+
+    #[test]
+    fn court_of_bounty_only_offers_lands_unless_monarch() {
+        for (monarch, creature_ok) in [(false, false), (true, true)] {
+            let mut s = upkeep(
+                &["Court of Bounty", "Gray Ogre", "Forest"],
+                monarch,
+                "Court of Bounty",
+            );
+            let ogre = move_to_hand(&mut s, "Gray Ogre");
+            let forest = move_to_hand(&mut s, "Forest");
+            s.advance_to_active_step(0, StepKind::Upkeep);
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let offered = |id: ObjectId| {
+                s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == id))
+            };
+            assert!(offered(forest));
+            assert_eq!(offered(ogre), creature_ok);
+        }
+    }
+
+    /// Putting a land onto the battlefield is not a land play (ruling).
+    #[test]
+    fn court_of_bounty_land_does_not_use_the_land_drop() {
+        let mut s = upkeep(&["Court of Bounty", "Forest"], false, "Court of Bounty");
+        move_to_hand(&mut s, "Forest");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+        assert_eq!(s.game().state.turn.lands_played, 0);
+    }
+}

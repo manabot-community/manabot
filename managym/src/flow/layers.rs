@@ -1322,7 +1322,9 @@ impl ReadSet {
                 self.condition_history(condition);
             }
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
-            Condition::HasMaxSpeed | Condition::CompletedDungeon => self.state.speed = true,
+            Condition::HasMaxSpeed | Condition::CompletedDungeon | Condition::IsMonarch { .. } => {
+                self.state.speed = true
+            }
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
             Condition::ObjectsShareColor { of } | Condition::ObjectsShareCardType { of } => {
                 let field = if matches!(condition, Condition::ObjectsShareColor { .. }) {

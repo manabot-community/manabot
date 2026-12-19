@@ -1215,6 +1215,13 @@ pub enum Condition {
     /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
     /// has maximum speed. Graveyard abilities read the card owner's speed.
     HasMaxSpeed,
+    /// "if you're the monarch" (CR 726.1): `who` is the monarch, so
+    /// `Opponent` reads "if an opponent is the monarch".
+    IsMonarch {
+        #[serde(default, skip_serializing_if = "Actor::is_you")]
+        #[author(default = Actor::You)]
+        who: Actor,
+    },
     /// "if a [quality] attacked this combat": only objects declared as
     /// attackers in the current combat phase count, even once removed from
     /// combat (CR 508.4). Reads last known information once they leave.
@@ -1988,6 +1995,7 @@ impl Condition {
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
             | Self::HasMaxSpeed
+            | Self::IsMonarch { .. }
             | Self::AttackedThisCombat(_)
             | Self::AttackingYou(_)
             | Self::PermanentLeftThisTurn { .. }
@@ -2093,6 +2101,7 @@ impl Condition {
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
             | Self::HasMaxSpeed
+            | Self::IsMonarch { .. }
             | Self::Always
             | Self::DayNight(_)
             | Self::DuringCombat

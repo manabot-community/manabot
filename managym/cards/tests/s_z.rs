@@ -56,6 +56,8 @@ mod voc;
 mod war;
 #[path = "cards/who.rs"]
 mod who;
+#[path = "cards/woc.rs"]
+mod woc;
 #[path = "cards/woe.rs"]
 mod woe;
 #[path = "cards/wth.rs"]

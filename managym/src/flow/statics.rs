@@ -3260,6 +3260,10 @@ impl Game {
             Condition::HasMaxSpeed => {
                 self.state.players[controller.0].speed >= crate::state::player::MAX_SPEED
             }
+            Condition::IsMonarch { who } => self
+                .state
+                .monarch
+                .is_some_and(|monarch| who.includes(controller, monarch)),
             Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]
                 .into_iter()
