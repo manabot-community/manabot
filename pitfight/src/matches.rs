@@ -51,6 +51,15 @@ impl Battle {
             Some(value) if value == "closed" => DecklistDisclosure::Closed,
             _ => return Err(REPLAY),
         };
+        // Closed snapshots predating graveyard ordering omit the flag. The
+        // full comparison below checks both seats against this same rule.
+        let closed_graveyard_order = match disclosure {
+            DecklistDisclosure::Open => true,
+            DecklistDisclosure::Closed => match configs[0].get("closed_graveyard_order") {
+                None => false,
+                Some(value) => value.as_bool().ok_or(REPLAY)?,
+            },
+        };
         // A cube can contain cards neither seat submitted. Its order also
         // determines which cards the recorded random draws select.
         let pool = match replay.get("sealed_packs") {
@@ -64,7 +73,7 @@ impl Battle {
                 CardPool::new(pool).map_err(|_| REPLAY)?
             }
         };
-        let admitted = Submission::replay(
+        let (mut setup, labels) = Submission::replay(
             stage.try_into().map_err(|_| REPLAY)?,
             builds,
             map,
@@ -72,7 +81,8 @@ impl Battle {
             pool,
         )
         .map_err(|_| REPLAY)?;
-        let mut battle = Self::start(seed, admitted).map_err(|_| REPLAY)?;
+        setup.closed_graveyard_order = closed_graveyard_order;
+        let mut battle = Self::start(seed, (setup, labels)).map_err(|_| REPLAY)?;
         // Snapshot v1 splits the start across format and player_configs (including sideboards).
         let initial: Value = serde_json::from_str(&battle.replay_json()?).map_err(|_| REPLAY)?;
         for key in ["format", "player_configs", "sealed_packs"] {
@@ -297,6 +307,39 @@ mod tests {
                 crate::printings::resolve_json(DELVER, &data["printingMap"].to_string()),
                 "null"
             );
+        }
+    }
+
+    #[test]
+    fn restore_preserves_the_recorded_graveyard_rule_after_an_action() {
+        for (visibility, ordered) in [("closed", false), ("closed", true), ("open", true)] {
+            let mut data = submission();
+            data["buildVisibility"] = json!(visibility);
+            let builds = data["builds"].to_string();
+            let (mut setup, labels) = serde_json::from_value::<Submission>(data)
+                .unwrap()
+                .admit()
+                .unwrap();
+            // Generate the legacy digest and action with its actual rules.
+            if !ordered {
+                setup.closed_graveyard_order = false;
+            }
+            let mut game = Battle::start(7, (setup, labels)).unwrap();
+            game.env.step(0).unwrap();
+            let raw = game.replay_json().unwrap();
+            let replay: Value = serde_json::from_str(&raw).unwrap();
+            for seat in replay["player_configs"].as_array().unwrap() {
+                assert_eq!(
+                    seat.get("closed_graveyard_order").cloned(),
+                    (visibility == "closed" && ordered).then_some(json!(true))
+                );
+            }
+            let restored = Battle::restore(&raw, &builds, "{}").unwrap();
+            assert_eq!(
+                restored.state_digest().unwrap(),
+                game.state_digest().unwrap()
+            );
+            assert_eq!(restored.replay_json().unwrap(), raw);
         }
     }
 
