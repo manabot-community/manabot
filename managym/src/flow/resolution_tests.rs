@@ -823,6 +823,36 @@ fn resolution_all_invalid_suppresses_every_effect_but_mixed_slots_remain_fixed()
 }
 
 #[test]
+fn buyback_does_not_return_a_spell_whose_only_target_became_illegal() {
+    use crate::state::card::AdditionalCost;
+
+    let controller = PlayerId(0);
+    let (mut game, victim, _) = fixture(controller);
+    stack(
+        &mut game,
+        Entry::Spell,
+        controller,
+        vec![clause(
+            TargetSpec::creature_opponent_controls(),
+            vec![damage()],
+        )],
+        vec![Target::Permanent(victim)],
+        vec![0],
+    );
+    let StackObject::Spell(spell) = &mut game.state.stack_objects[0] else {
+        unreachable!()
+    };
+    spell
+        .announced_costs
+        .record_additional(0, &AdditionalCost::Buyback(PaymentCost::Life(1)), 1);
+    let object = spell.object;
+    game.state.permanents[victim].as_mut().unwrap().controller = controller;
+    game.resolve_top_of_stack();
+    let arrival = game.state.object_of(game.state.card_id(object).unwrap());
+    assert_eq!(game.state.zones.zone_of(arrival), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn resolution_same_object_can_be_illegal_for_only_one_clause() {
     for controller in [PlayerId(0), PlayerId(1)] {
         for entry in [Entry::Spell, Entry::Triggered] {

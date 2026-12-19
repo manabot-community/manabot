@@ -1066,6 +1066,26 @@ fn corpse_dance_buyback_returns_the_resolving_spell() {
 }
 
 #[test]
+fn corpse_dance_cast_for_free_still_charges_for_buyback() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{top_spell, zone_of},
+        play::{cast, pay_or_decline, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Omniscience", "Corpse Dance"]);
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    s.set_player_mana_pool(0, "2");
+    let dance = cast(&mut s, "Corpse Dance");
+    pay_or_decline(&mut s, true);
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, dance), Some(ZoneType::Hand));
+}
+
+#[test]
 fn corpse_dance_counter_and_fork_only_return_a_resolving_card() {
     use crate::support::{
         game::{five_color_setup, plant_in_graveyard},
