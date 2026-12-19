@@ -1,6 +1,6 @@
 # Plan: Cube staples 14 — casting costs and payment (`5cbec2`)
 
-Manifest: `.lf/scratch/batch.tsv` (8 assigned Oracle IDs from `.lf/wave/coverage/targets/cube-staples.tsv`, none blocked, none present on `origin/main` or open sibling cube branches `82f38b`/`ee01b2` as of `4d1c2a028`).
+Manifest: `.lf/scratch/batch.tsv` (7 assigned (Chthonian Nightmare moved out) Oracle IDs from `.lf/wave/coverage/targets/cube-staples.tsv`, none blocked, none present on `origin/main` or open sibling cube branches `82f38b`/`ee01b2` as of `4d1c2a028`).
 
 ## Host, Build, and Verification Protocol (carry in every pass)
 
@@ -14,37 +14,16 @@ Manifest: `.lf/scratch/batch.tsv` (8 assigned Oracle IDs from `.lf/wave/coverage
 - For Scryfall lookups on `mini-heart`, use the verified snapshot `"/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"` (quoted); fetch live only if a required printing or ruling is absent.
 - Check free disk and memory before heavy steps (checked at planning: 294 GiB free disk, 16 GiB RAM). Bounded fixtures only — no artificial load or full training.
 - Preserve 0.4.x patch compatibility, both `card_frames` settings of the single graph policy input, exact legal offers, hidden information, replay, and unaffected digests.
-- Before each push: run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` from repo root. Because `slice-1` and `slice-2` touch cross-crate Rust enums/structs (`PaymentCost::RemoveCountersX`, `WaitingEvent`), run the CI Clippy command (`cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features`) under the locks before the first push.
+- Before each push: run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` from repo root. Because `slice-2` touches a cross-crate Rust enum (`WaitingEvent`), run the CI Clippy command (`cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets`, no `--all-features`) under the locks before the first push.
 - Before publishing: run `uv run --no-sync python scripts/judge_qa_census.py check` with the rebuilt extension and link directed tests if any Judge Q&A row enters scope (none currently match the 8 card names). Re-check `review.jsonl` only if a rules judgment changes; all 8 rows in `.lf/wave/coverage/review.jsonl` are already accurate.
 
 ---
 
 ## Shared mechanisms
 
-### 1. Variable counter-payment cost (`PaymentCost::RemoveCountersX { from, kind }`) and source double-departure guard
+### 1. (moved) Chthonian Nightmare / `RemoveCountersX { from }`
 
-- **CR rule & noun:** CR 107.1c (choosing a value for X in a non-mana cost, including 0), CR 107.14 (`{E}` energy counter symbol on a player; paying `{E}` removes that many energy counters from that player), CR 118.3 & CR 118.10 (each cost in a composite activation cost must be paid; one permanent cannot pay two mutually exclusive battlefield-departure costs), CR 601.2b/c/h & CR 602.2b (announce X -> choose targets constrained by X -> pay costs).
-- **Engine precedent:**
-  - **Phase:** `crates/engine/src/game/casting.rs` (L31610–31647 `find_non_self_battlefield_removal_cost` distinguishing `SelfRef` bounce from non-self removal; L36875–36910 non-mana X locking at `Announcement`; L37425–37499 issue `#1092` where `Chthonian Nightmare`'s `Composite[PayEnergy{X}, Sacrifice, ReturnToHand]` silently dropped the sacrifice leg after X-announcement when residual handling wasn't unified) and `crates/engine/src/game/payment_transaction.rs` (L2218–2721 energy payment rollback tests).
-  - **Forge:** `forge-game/src/main/java/forge/game/cost/CostPayEnergy.java` (`getMaxAmountX` reads `payer.getCounters(CounterEnumType.ENERGY)`), `forge-gui/res/cardsfolder/c/chthonian_nightmare.txt` (`Cost$ PayEnergy<X> Sac<1/Creature> Return<1/CARDNAME>`, `ValidTgts$ Creature.YouCtrl+cmcEQX`, `SVar:X:Count$xPaid`).
-  - **XMage:** `Mage/src/main/java/mage/abilities/costs/common/PayVariableEnergyCost.java` (`getMaxValue` reads controller energy; `getFixedCostsFromAnnouncedValue(x)` produces `PayEnergyCost(x)`), `Mage.Sets/src/mage/cards/c/ChthonianNightmare.java` (`PayVariableEnergyCost` + `SacrificeTargetCost` + `ReturnToHandFromBattlefieldSourceCost` + `XManaValueTargetAdjuster`).
-- **Single owner & unification:** `PaymentCost::RemoveCountersX` in `managym/state/src/ability.rs` already owns variable counter removal, and `PaymentCost::RemoveCounters { from, kind, count }` already unifies source counters (`from: This`) and player counters (`from: Players(You)`). Rather than adding a second `PayEnergyX` variant (splitting the vocabulary), unify `RemoveCountersX` to match `RemoveCounters`:
-  - Add `from: ObjectSelector` to `PaymentCost::RemoveCountersX { from, kind }` with `#[serde(default = "ObjectSelector::this", skip_serializing_if = "ObjectSelector::is_this")]` (and `Authoring` default `This`) so existing `msh.the_astonishing_ant_man` JSON stays untouched.
-  - Fold `PaymentCost::RemoveCountersX` into `ActivatedAbilityDefinition::has_counted_cost_x()` and `with_announced_x(x)` in `managym/state/src/card.rs`: `x == 0` drops the cost; `x > 0` rewrites it to `PaymentCost::RemoveCounters { from, kind: Some(kind), count: u16::try_from(x).unwrap_or(u16::MAX) }`.
-  - Delete the duplicate `RemoveCountersX` special cases in `managym/src/flow/payment.rs` (`activation_cost_components`) and `managym/src/flow/mana.rs` (`payment_model`), since `with_announced_x` now feeds the single existing `RemoveCounters` -> `RemoveSourceCounters` / `RemovePlayerCounters` path!
-  - In `managym/src/flow/play.rs` (`activation_x_bounds`), read `self.state.players[player.0].counters.get(kind)` when `from.is_you()`, else `source.counter_count(kind)`.
-  - In `managym/src/flow/payment.rs` (`nonmana_parts_payable` and `cost_objects` / `PaymentProgress` candidates), when an activation owes a source departure (`CostComponent::Source(How::Sacrificed | How::Exiled | How::Returned)`), exclude `source` from chosen permanent-departure costs (`CostComponent::Sacrifice` / `CostComponent::ReturnToHand`) so an animated source (e.g. Chthonian Nightmare turned into a creature) cannot satisfy both "Sacrifice a creature" and "Return this enchantment to its owner's hand" with itself (CR 118.10, 601.2h).
-- **Managym choice:** Zero added `GameState` size, fast exact forks, no new `CostComponent` variant. `legal_activation_announcements` bounds `x` in `0..=available_counters`, converts via `with_announced_x(x)`, checks `activation_payable`, and filters by `activation_targets_available` (evaluating `exact_mana_value: EffectValue::X` per candidate `x` so gaps in graveyard mana values are preserved and unpayable/targetless `x` values are never offered).
-- **Consumer projection:**
-  - `PolicyInput`: `PaymentCost::RemoveCountersX { from, kind }` walks via `Walk` into `cards::tokens`; after X is announced, `CostComponent::RemovePlayerCounters(Energy, x)` projects through the existing `policy_input/choices.rs` path (no node-column or schema bump; both `card_frames` settings preserved).
-  - `Observation` / `text_observation` / `Academy`: update `managym/src/agent/ability_description.rs` so `RemoveCountersX { from, kind }` formats player energy as `"Pay X energy counters"` (and keeps `"Remove any number of <kind> counters from this"` for `This`). Pending payment uses the existing `CostComponent::RemovePlayerCounters` label (`"Pay N energy counters"`).
-  - `known_decklist`: graveyard and battlefield are public zones; no hidden-info leakage.
-- **Rust fixture scenarios:**
-  1. Chthonian Nightmare ETB grants 3 `{E}`; activation offers only X values with a legal creature card of mana value X in controller's graveyard and `X <= energy` (including X=0 for a 0-MV or `{X}`-cost creature in graveyard, and gaps like MV 1 & MV 3 without MV 2).
-  2. Insufficient energy (e.g. 2 `{E}` with only a MV 3 creature in graveyard) or empty graveyard offers no activation — cannot activate just to bounce Chthonian Nightmare (ruling #1).
-  3. Targets are chosen BEFORE sacrifice/bounce (CR 601.2c -> 601.2h): cannot target the creature being sacrificed; after paying X `{E}`, sacrificing the creature, and returning Chthonian Nightmare to its owner's hand, the stack ability still resolves and returns the targeted creature.
-  4. Animated Chthonian Nightmare (made into a creature): cannot sacrifice itself to also pay its own return-to-hand cost (rejected when it is the only creature you control; excluded from sacrifice choices when another creature exists).
-  5. Cancellation / rollback during activation target/cost choices restores energy, board, and hand identically; `msh.the_astonishing_ant_man` regression stays green.
+Transferred to code Work 8c718d. Unverified (never compiled) Nightmare-only edits are preserved at `~/Library/Application Support/Manabot/coverage-inputs/5cbec2-chthonian-nightmare-remove-counters-x.patch` (base `4d1c2a028`, sha256 in `.meta` beside it); coverage checkout reversed to clean. Do not author or publish Nightmare here.
 
 ### 2. Any-player delayed triggered mana ability projection (`WaitingEvent::AnyPlayerTapForMana`)
 
@@ -74,27 +53,7 @@ Manifest: `.lf/scratch/batch.tsv` (8 assigned Oracle IDs from `.lf/wave/coverage
 
 ## Slices
 
-### `slice-1` — Variable player-counter X cost unification, source double-departure guard, and `Chthonian Nightmare`
-
-- **Cards (from `.lf/scratch/batch.tsv`):** `slice-1` (1 card: `mh3.chthonian_nightmare`).
-- **Engine & card changes:**
-  - `managym/state/src/ability.rs`: add `from: ObjectSelector` (default `This`, `skip_serializing_if = "ObjectSelector::is_this"`) to `PaymentCost::RemoveCountersX`, update `reads()` to delegate `from.reads(read)`.
-  - `managym/state/src/card.rs`: fold `RemoveCountersX` into `has_counted_cost_x()` and `with_announced_x(x)` (dropping at `x == 0`, converting to `RemoveCounters { from, kind: Some(kind), count: x }` at `x > 0`); update `remove_counters_x()` to return `Option<(&ObjectSelector, CounterKind)>` (used by `play.rs` `activation_x_bounds`).
-  - `managym/src/flow/play.rs`: update `activation_x_bounds` to read player counter balance when `from.is_you()`, else source permanent counter balance.
-  - `managym/src/flow/payment.rs` & `managym/src/flow/mana.rs`: **delete** the duplicate `if let Some(kind) = ability.remove_counters_x()` branches (in `payment.rs:3311` and `mana.rs:5626`) now handled uniformly by `with_announced_x` -> `RemoveCounters`; in `payment.rs` (`nonmana_parts_payable` and `cost_objects`/candidates), exclude `source` from chosen permanent-departure costs (`Sacrifice`, `ReturnToHand`) whenever the activation also owes a source departure (`CostComponent::Source(How::Sacrificed | How::Exiled | How::Returned)`).
-  - `managym/src/agent/ability_description.rs` & `managym/src/agent/record_vocabulary.rs`: describe `RemoveCountersX` with `from.is_you()` cleanly and include `from` in vocabulary fixture.
-  - `managym/cards/data/mh3.json`: author `mh3.chthonian_nightmare`.
-  - `managym/cards/tests/cards/mh3.rs`: add directed tests covering all scenarios above + rulings.
-- **Deleted symbols:** duplicate `RemoveCountersX` handling blocks in `managym/src/flow/payment.rs` (`activation_cost_components`) and `managym/src/flow/mana.rs` (`payment_model`).
-- **Rulings plan (`mh3.chthonian_nightmare`, 11 rulings):**
-  - Must have a target to activate (cannot activate solely to return to hand) -> `tested` (new witness in `cards::mh3`).
-  - `{X}` in graveyard card's mana cost is 0 -> `tested` (new witness in `cards::mh3` with an `{X}`-cost creature in graveyard and X=0).
-  - 5 general informational MH3 energy notes (`{E}` symbol, player counters, paper/dice tracking, counter rules, not mana / persists) -> `out-of-scope` (matching existing `mh3.amped_raptor` / `mh3.guide_of_souls` summaries & reasons in `oracle_rulings/mh3.jsonl`).
-  - 4 general MH3 energy triggered-ability/fizzle rulings ("may pay" once, "When you do" reflexive trigger, illegal target prevents paying energy, illegal target gives no energy) -> `tested` (reuse existing verified `cards::mh3::guide_of_souls_payment_precedes_reflexive_target_and_angel_persists` and `cards::mh3::galvanic_discharge_gains_no_energy_when_its_target_is_gone` witnesses exactly as `mh3.amped_raptor` does).
-- **Test roots & focused filters (under both `lockf`s + `CARGO_BUILD_JOBS=1` + `perl -e 'alarm 290; exec @ARGV' --`):**
-  - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m -- chthonian_nightmare the_astonishing_ant_man`
-  - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test observability --test catalog`
-  - `cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib -- activation_x_offer_requires_enough_removable_counters player_counter_payment`
+### `slice-1` — moved to code Work 8c718d (Chthonian Nightmare). Skip; start at slice-2.
 
 ### `slice-2` — Any-player delayed mana trigger projection, `High Tide`, and `Utopia Sprawl`
 
@@ -150,7 +109,7 @@ Manifest: `.lf/scratch/batch.tsv` (8 assigned Oracle IDs from `.lf/wave/coverage
 1. Format card JSON & Rust:
    - `MANAGYM_CARDS_FORMAT=write cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog` (under locks + alarm 290)
    - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
-   - `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features` (under locks)
+   - `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets` (under locks)
 2. Rebuild extension & refresh printings / Scryfall snapshot (under locks for extension build):
    - `uv run python scripts/build_managym_extension.py`
    - `uv run python scripts/cards/refresh_printings.py "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`

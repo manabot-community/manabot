@@ -1,0 +1,1 @@
+- Chthonian Nightmare transferred to Work 8c718d per steer; patch preserved in coverage-inputs; batch is 7 cards.
