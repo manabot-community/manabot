@@ -746,6 +746,7 @@ plate at the left of each half shows the player, life, any publicly declared
 companion, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
 hands is on), player designations (`Monarch`, `City’s blessing`, `Speed N`,
+`Ring tempted N`,
 and dungeon progress), active player-level effects (flag statuses such as `Next creature
 has flash`, `Can't power up`, or `Can't gain life`; counts for stacked spell-cost
 reductions, damage modifiers, and extra land plays; and described player rules such as `Protection from each opponent`
@@ -754,8 +755,9 @@ Gwenom, Remorseless, all also read in the plate's accessible label), and floatin
 mana as mana symbols, with any restriction or expiry written under them and
 wrapped within
 the plate ("Floating {R}{R} normally expires at step end" shows its pips, not
-braces, and is never cut off); open a graveyard or
-exile count to list its cards. Graveyard rows distinguish same-named copies
+braces, and is never cut off); open a graveyard, command, or exile count to list its cards (inspecting **The
+Ring** in the command zone shows temptation progress and only the abilities the
+emblem has gained so far). Graveyard rows distinguish same-named copies
 with captions such as `Spider-Islanders · discarded this turn`. A player who can be targeted has an
 outlined plate. Identical permanents with the same effective abilities, status
 and choices share a pile, its count after the top copy's name ("Forest ×4"; the
@@ -785,7 +787,7 @@ sick, active restrictions, statuses, and designations (`Can't be blocked`,
 `Can't be blocked except by N or more creatures` — shortened to `N+ blockers` on
 narrow cards — `Can't block`, `Can't attack or block`, `Doesn't untap`,
 `Must attack`, `Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`,
-`Monstrous`, `Powered up` / `Powered up ×N`, `Struck first`, or
+`Monstrous`, `Ring-bearer`, `Powered up` / `Powered up ×N`, `Struck first`, or
 `No abilities` / `Lost base abilities`), counters (`+1/+1`, `Charge ×2`), and
 the effective battlefield abilities it has now (evergreen keywords, `Prowess`,
 `Ward`, active `Firebending N`, and — on a permanent that has lost its base
@@ -865,7 +867,8 @@ explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
 effects with their provenance — deduplicating static and continuous `MinBlockers`
 rules with the same threshold — permanent status and designations such as
-`Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`, and `Monstrous`, changes to
+`Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`, `Monstrous`, and
+`Ring-bearer`, changes to
 effective colours, power-up activations, ability loss, and permanent history
 such as `has dealt damage`, `has dealt damage this turn`, `tapped this turn`,
 and counters put on it this turn by its controller or an opponent). For example,

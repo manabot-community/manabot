@@ -590,7 +590,7 @@ impl Game {
             },
             DieRolled { .. } => return vec![],
             Connived { .. } => return vec![],
-            Investigated { .. } => return vec![],
+            RingTempted { .. } | Investigated { .. } => return vec![],
             Surveilled { player } => Kind::Looked {
                 player: seat(*player),
                 action: LookAction::Surveil,

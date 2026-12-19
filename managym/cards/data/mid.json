@@ -724,6 +724,66 @@
     "text_box": "At the beginning of your end step, if an opponent lost life this turn, put a +1/+1 counter on target Vampire you control."
   },
   {
+    "key": "mid.the_meathook_massacre",
+    "scryfall_id": "08950015-eee5-4327-888c-82dfd13bb9ad",
+    "name": "The Meathook Massacre",
+    "mana_cost": "{X}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              },
+              "modification": {
+                "ModifyPt": {
+                  "power": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"},
+                  "toughness": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"}
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "Opponent"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "When The Meathook Massacre enters, each creature gets -X/-X until end of turn.\nWhenever a creature you control dies, each opponent loses 1 life.\nWhenever a creature an opponent controls dies, you gain 1 life."
+  },
+  {
     "key": "mid.unnatural_growth",
     "scryfall_id": "6748a844-e185-4e3b-ac1d-8a735666d8ae",
     "name": "Unnatural Growth",

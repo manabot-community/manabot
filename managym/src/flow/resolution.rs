@@ -3491,24 +3491,11 @@ impl Game {
                 if candidates.is_empty() {
                     return None;
                 }
-                Some(Decision::SelectObjects {
-                    origin: SelectionOrigin::Other,
-                    player: frame.controller,
-                    from: None,
-                    pool: candidates.clone(),
-                    look: None,
+                Some(Decision::select_one(
+                    frame.controller,
                     candidates,
-                    selected: Vec::new(),
-                    max_total_mana_value: None,
-                    slots: None,
-                    min: 1,
-                    max: 1,
-                    distinct_names: false,
-                    may: false,
-                    walk: None,
-                    effects: effects.clone(),
-                    if_declined: Vec::new(),
-                })
+                    effects.clone(),
+                ))
             }
             Effect::ApplyContinuous {
                 affected,
@@ -4273,6 +4260,58 @@ impl Game {
                 frame.batch = Some(
                     self.event_batch(EventBinding::Monstrosity { permanents, amount }, events),
                 );
+                None
+            }
+            Effect::RingTemptsYou => {
+                let player = frame.controller;
+                if self.state.players[player.0].ring_temptations == 0 {
+                    self.create_emblem("emblem.the_ring", player);
+                }
+                self.state.advance_ring_temptations(player);
+                let board = self.layer_board();
+                let candidates: Vec<_> = self
+                    .iter_battlefield_permanents(player)
+                    .filter(|&id| board.view(id).types.is_creature())
+                    .map(|id| self.live_permanent(id).object)
+                    .collect();
+                if candidates.is_empty() {
+                    self.emit(GameEvent::RingTempted {
+                        player,
+                        bearer: None,
+                    });
+                    return None;
+                }
+                Some(Decision::select_one(
+                    player,
+                    candidates,
+                    vec![Effect::ChooseRingBearer {
+                        what: ObjectSelector::Selected,
+                    }],
+                ))
+            }
+            Effect::ChooseRingBearer { what } => {
+                let player = frame.controller;
+                let chosen = self.selected_permanents(what, frame).into_iter().next()?;
+                let previous = self
+                    .iter_battlefield_including_phased_out(player)
+                    .find(|&id| {
+                        self.live_permanent(id)
+                            .has_designation(Designation::RingBearer)
+                    });
+                if previous != Some(chosen) {
+                    if let Some(id) = previous {
+                        self.state.edit_permanent(id, |p| {
+                            p.set_designation(Designation::RingBearer, false)
+                        });
+                    }
+                    self.state.edit_permanent(chosen, |p| {
+                        p.set_designation(Designation::RingBearer, true)
+                    });
+                }
+                self.emit(GameEvent::RingTempted {
+                    player,
+                    bearer: Some(self.live_permanent(chosen).object),
+                });
                 None
             }
             Effect::Harness { what } => {

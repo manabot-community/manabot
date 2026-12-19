@@ -1037,6 +1037,8 @@ pub struct PyPlayer {
     pub monarch: bool,
     #[pyo3(get, set)]
     pub speed: u8,
+    #[pyo3(get, set)]
+    pub ring_temptations: u32,
     /// (dungeon ordinal, room index) of the venture marker (CR 309.7).
     #[pyo3(get, set)]
     pub venture_marker: Option<(u8, u8)>,
@@ -1326,6 +1328,7 @@ impl From<PlayerData> for PyPlayer {
             monarch: value.monarch,
             citys_blessing: value.citys_blessing,
             speed: value.speed,
+            ring_temptations: value.ring_temptations,
             venture_marker: value.venture_marker,
             completed_dungeons: value.completed_dungeons,
             combat_mana: value.combat_mana,
@@ -1386,6 +1389,7 @@ impl From<PyPlayer> for PlayerData {
             monarch: value.monarch,
             citys_blessing: value.citys_blessing,
             speed: value.speed,
+            ring_temptations: value.ring_temptations,
             venture_marker: value.venture_marker,
             completed_dungeons: value.completed_dungeons,
             combat_mana: value.combat_mana,

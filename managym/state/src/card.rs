@@ -4307,6 +4307,11 @@ pub enum StaticAbility {
     /// "You can't spend mana to cast this spell" (CR 101.2, 601.2h): only
     /// convoke, delve and other non-mana payments may pay its cost.
     CantSpendManaToCast,
+    /// A blocking restriction imposed on other combatants (CR 509.1b).
+    ScopedBlockRestriction {
+        scope: StaticScope,
+        restriction: Box<BlockRestriction>,
+    },
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4516,6 +4521,7 @@ impl StaticAbility {
             | Self::PlayPermission(_)
             | Self::GraveyardCardsHaveScavenge
             | Self::CastSpellsAsThoughFlash { .. }
+            | Self::ScopedBlockRestriction { .. }
             | Self::BlockRestriction(_)
             | Self::CostModification(_)
             | Self::CantBeCountered

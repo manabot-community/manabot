@@ -253,6 +253,7 @@ impl BoardArithmeticProfile {
             | SpellsCantBeCountered(_)
             | PlayPermission(_)
             | CastSpellsAsThoughFlash { .. }
+            | ScopedBlockRestriction { .. }
             | BlockRestriction(_)
             | CantBeCountered
             | CantBeCopied

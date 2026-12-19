@@ -935,6 +935,7 @@ class Player:
     citys_blessing: bool
     monarch: bool
     speed: int
+    ring_temptations: int
     venture_marker: Optional[tuple[int, int]]
     completed_dungeons: int
     # What this player has done this turn.
@@ -1222,7 +1223,7 @@ class Permanent:
     exhausted_abilities: int
     power_up_activations: int
     phased_out: bool
-    # Designations held, by lowercase name (harnessed, suspected, prepared, monstrous).
+    # Designations held, by lowercase name (harnessed, suspected, prepared, monstrous, ring_bearer).
     designations: list[str]
     # Class level; 0 is level 1 or not a Class.
     class_level: int

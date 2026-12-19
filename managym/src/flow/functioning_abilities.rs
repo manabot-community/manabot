@@ -178,6 +178,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CastSpellsAsThoughFlash { .. }
         | StaticAbility::GrantsAnyColorManaAbility(_)
         | StaticAbility::HasActivatedAbilitiesOf { .. }
+        | StaticAbility::ScopedBlockRestriction { .. }
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
         | StaticAbility::Ward(_)

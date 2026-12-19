@@ -196,7 +196,7 @@ export interface PermanentState {
   /** Power-up activations this object has used. */
   power_up_activations?: number;
   phased_out?: boolean;
-  /** Designations held, by lowercase name: harnessed, suspected, prepared, monstrous. */
+  /** Designations held, by lowercase name: harnessed, suspected, prepared, monstrous, ring_bearer. */
   designations?: string[];
   /** Class level; absent is level 1 or not a Class. */
   class_level?: number;
@@ -355,6 +355,7 @@ export interface PlayerState {
   no_maximum_hand_size?: boolean;
   enduring_story?: boolean;
   citys_blessing?: boolean;
+  ring_temptations?: number;
   monarch?: boolean;
   /** Speed (CR 702.179); absent means no speed. */
   speed?: number;

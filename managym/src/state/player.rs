@@ -160,6 +160,8 @@ pub struct Player {
     /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
     #[serde(skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
+    #[serde(skip_serializing_if = "managym_state::is_zero")]
+    pub ring_temptations: u32,
     /// Venture marker and completed dungeons (CR 309, 701.49).
     #[serde(skip_serializing_if = "crate::state::dungeon::PlayerDungeon::is_empty")]
     pub dungeon: crate::state::dungeon::PlayerDungeon,
@@ -185,6 +187,7 @@ impl Player {
             drew_when_empty: false,
             enduring_story: false,
             citys_blessing: false,
+            ring_temptations: 0,
             speed: 0,
             dungeon: Default::default(),
             mana_pool: ManaPool::default(),

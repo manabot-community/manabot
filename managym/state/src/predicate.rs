@@ -154,6 +154,7 @@ pub enum SourceRelation {
     /// Power greater than the asking source's current power (Skulk, CR
     /// 702.118a: "can't be blocked by creatures with greater power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
+    /// For a scoped blocking restriction the attacker is the source.
     PowerGreaterThanSource,
     /// Power less than the asking source's current power ("Creatures with
     /// power less than this creature's power can't block it", CR 509.1b).
@@ -548,6 +549,9 @@ pub struct CardPredicate {
     /// "with mana value N or less".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_mana_value: Option<u8>,
+    /// A designation on the live or last known battlefield appearance.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub designation: Option<crate::permanent::Designation>,
 }
 
 // Every selector, target, trigger and effect frame embeds predicates, so a
@@ -597,6 +601,7 @@ impl CardPredicate {
         matches!(
             self,
             Self {
+                designation: None,
                 source_relation: None,
                 named: None,
                 keyword: None,
@@ -1061,6 +1066,7 @@ impl CardPredicate {
                 && !p.crewed_source_this_turn
                 && !p.equipped
                 && !p.modified
+                && p.designation.is_none()
                 && !p.tapped
                 && !p.untapped
                 && !p.entered_this_turn

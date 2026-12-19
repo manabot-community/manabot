@@ -333,3 +333,50 @@ fn splinter_exiles_a_temporary_artifact_and_searches_by_name_not_type() {
         Some(ZoneType::Battlefield)
     );
 }
+
+/// Treachery chooses lands on resolution, including an opponent's hexproof land.
+#[test]
+fn treachery_steals_the_creature_untaps_up_to_five_lands_and_returns_it_when_it_leaves() {
+    use crate::support::{
+        game::move_card,
+        inspect::{offered_cards, permanent_named, tapped},
+        play::select_card,
+    };
+    use managym::state::game_object::PlayerId;
+
+    for count in [0, 2, 5] {
+        let mut s = five_color_setup(&["Treachery", "Gray Ogre", "Lotus Field"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let mut lands = vec![s.force_permanent_on_battlefield(1, "Lotus Field")];
+        for name in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            lands.push(s.force_permanent_on_battlefield(0, name));
+        }
+        for &land in &lands {
+            s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+        }
+
+        s.set_player_mana_pool(0, "3UU");
+        cast(&mut s, "Treachery");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(permanent(&s, ogre).controller, PlayerId(0));
+        resolve_top(&mut s);
+        assert!(lands.iter().all(|&land| tapped(&s, land)));
+        assert!(!offered_cards(&s).is_empty());
+        for &land in &lands[..count] {
+            let card = card_of(&s, land);
+            select_card(&mut s, card);
+        }
+        if count == 5 {
+            assert!(offered_cards(&s).is_empty(), "cannot select a sixth land");
+        }
+        settle(&mut s);
+        for (i, &land) in lands.iter().enumerate() {
+            assert_eq!(tapped(&s, land), i >= count);
+        }
+
+        let aura = card_of(&s, permanent_named(&s, "Treachery"));
+        move_card(&mut s, aura, ZoneType::Graveyard);
+        assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
+    }
+}

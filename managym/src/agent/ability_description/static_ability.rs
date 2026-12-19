@@ -222,6 +222,11 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             let subject = capitalized(scope_subject(scope).0);
             format!("{subject} has all activated abilities of all {cards} {source}")
         }
+        StaticAbility::ScopedBlockRestriction { scope, restriction } => {
+            let (subject, affected) = scope_subject(scope);
+            modification_sentence(TriggerText::symbolic("permanent"), &capitalized(subject), &affected,
+                &Modification::BlockRestriction(restriction.clone()), EffectDuration::Indefinite)
+        }
         StaticAbility::BlockRestriction(restriction) => modification_sentence(
             TriggerText::symbolic("permanent"),
             "This",
