@@ -1968,3 +1968,38 @@ fn forsaken_miner_cannot_block_and_its_trigger_ignores_the_battlefield() {
         "no payment is offered for a Miner on the battlefield"
     );
 }
+
+/// Getaway Glamer's destroy mode checks the greatest power as it resolves
+/// (ties count), after the exile mode ahead of it has already resolved: with
+/// both chosen, exiling the 5/5 first lets the 2/2 be destroyed; alone, the
+/// 2/2 stays because the 5/5 has greater power.
+#[test]
+fn getaway_glamer_destroy_mode_reads_greatest_power_after_the_exile_mode() {
+    for both in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Getaway Glamer",
+            "Gray Ogre",
+            "Shivan Dragon",
+            "Bear Cub",
+        ]);
+        let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Bear Cub");
+        s.set_player_mana_pool(0, "3W");
+        cast(&mut s, "Getaway Glamer");
+        if both {
+            choose_modes(&mut s, &[0, 1]);
+            target(
+                &mut s,
+                &[Target::Permanent(dragon), Target::Permanent(ogre)],
+            );
+        } else {
+            choose_modes(&mut s, &[1]);
+            target(&mut s, &[Target::Permanent(ogre)]);
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().state.permanents[ogre].is_none(), both);
+        assert_eq!(s.game().state.permanents[dragon].is_none(), both);
+    }
+}
