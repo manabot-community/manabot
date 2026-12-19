@@ -3714,32 +3714,15 @@ its trigger active — including on stack copies.
   (cascade from Quandrix, storm from Prismari).
 - **Mana payment assists (`mana_assists: ManaPaymentAssists`, CR 601.2h).**
   Zero-allocation bitset over `ManaPaymentAssist::{Convoke, Improvise, Delve}`.
-  Battlefield statics grant assists with
-  `StaticAbility::SpellsHaveAssist { predicate, origin, assist }` (Teval
-  granting `Delve`, Ironheart granting `Improvise`), where `origin` is a
-  `CastOrigin` defaulting to `"Any"` (omitted in canonical JSON when `"Any"`).
-  [Party Thrasher](../managym/cards/data/mh3.json) scopes convoke to noncreature
-  spells cast from exile:
+  `StaticAbility::SpellsHaveAssist { predicate, origin, assist }` grants a
+  keyword to matching spells its controller casts. The optional `origin`
+  defaults to `"Any"` and is omitted from canonical JSON in that case.
+  [Party Thrasher](../managym/cards/data/mh3.json) uses `"Exile"` and a
+  noncreature predicate to grant convoke.
 
-  ```json
-  {
-    "static": "SpellsHaveAssist",
-    "predicate": {"none_of": [{"card_type": "Creature"}]},
-    "origin": "Exile",
-    "assist": "Convoke"
-  }
-  ```
-
-  With Party Thrasher on the battlefield, casting a noncreature spell from exile
-  offers convoke taps (each untapped creature pays `{1}` or a pip of its color),
-  while creature spells from exile and noncreature spells from hand or graveyard
-  do not. Assists apply only after the spell's total cost is locked
-  (CR 601.2f → 601.2h, 702.51b), and unlike total-cost modifiers they are read
-  from the live board at CR 601.2h: sacrificing or exiling the sole granting
-  permanent to a mana ability during CR 601.2g (such as Phyrexian Tower or Food
-  Chain) removes its granted assist immediately for both feasibility checks and
-  remaining payment steps, while any independent source of the same assist
-  (printed convoke or another `SpellsHaveAssist` permanent) continues to apply.
+  The total cost locks at CR 601.2f. Check assists at payment (CR 601.2h,
+  702.51b). If Phyrexian Tower sacrifices Party Thrasher for mana during
+  CR 601.2g, only printed convoke or another grant can still supply convoke.
   Convoke and improvise taps commit on selection, while delve reserves chosen
   graveyard cards and exiles them together in one batch when payment completes
   ([delve exile batching](#delve-exile-batching)).
@@ -3939,8 +3922,8 @@ and `{0}` with three or more.
   `"who": "Opponent"` or `"AnyPlayer"` for other actors. `CastOrigin` restricts
   a spell modifier (or `StaticAbility::SpellsHaveAssist`) by casting zone:
   `"Any"`, `"OutsideHand"` (Bilbo, Thief in the Night), `"Graveyard"`,
-  `"GraveyardOrExile"`, or `"Exile"` (Party Thrasher). A spell with no casting
-  zone matches only `"Any"`.
+  `"GraveyardOrExile"`, or `"Exile"` (Party Thrasher). A missing casting zone
+  matches `"Any"` and `"OutsideHand"`.
 - **Duration-limited spell modifiers.** Temporary player effects wrap a
   `CostModification` in `Modification::SpellCost` (all matching spells until
   expiry) or `Modification::NextSpellCost` (one-shot). Armor Wars chapter II

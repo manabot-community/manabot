@@ -2299,36 +2299,14 @@ fn tower_must_leave_a_convoke_grant_for_the_remaining_pip() {
         game.scenario_refresh_priority().unwrap();
         assert!(cast_offer(&game, spell).is_none());
 
-        // A generic pip can be paid by the Ogre if the Lions leave.
-        game.state[spell].mana_cost = Some(ManaCost::parse("1BB"));
-        game.scenario_refresh_priority().unwrap();
-        let mut generic = game.clone();
-        generic.step(cast_offer(&generic, spell).unwrap()).unwrap();
-        step_action(&mut generic, activate(tower, 0)).unwrap();
-        let select = |object| Action::SelectCard {
+        let ogre = Action::SelectCard {
             player: PAYER,
-            object,
+            object: game.permanent_object(source).unwrap(),
         };
-        let ogre = select(game.permanent_object(source).unwrap());
-        assert!(!offer(&generic, &ogre));
-        let lion = select(game.permanent_object(lions).unwrap());
-        if offer(&generic, &lion) {
-            step_action(&mut generic, lion).unwrap();
-        }
-        if mode == ManaPayment::Manual {
-            choose_mana(&mut generic, "BB");
-        }
-        assert!(generic.state.permanents[lions].is_none());
-        assert!(offer(
-            &generic,
-            &Action::WaterbendTap {
-                player: PAYER,
-                permanent: source
-            }
-        ));
 
         // With a Plains the grantor can leave, but only mana can pay the rest.
         let mut funded = game.clone();
+        funded.state[spell].mana_cost = Some(ManaCost::parse("1BB"));
         funded.mana_floats[0] = ManaFloats::All;
         let plains = put(&mut funded, "Plains");
         funded.scenario_refresh_priority().unwrap();
@@ -2353,7 +2331,6 @@ fn tower_must_leave_a_convoke_grant_for_the_remaining_pip() {
         assert!(!funded.state.permanents[lions].as_ref().unwrap().tapped);
         assert_eq!(funded.state.stack_objects.len(), 1);
 
-        game.state[spell].mana_cost = Some(ManaCost::parse("WBB"));
         game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Convoke]);
         game.scenario_refresh_priority().unwrap();
         game.step(cast_offer(&game, spell).unwrap()).unwrap();

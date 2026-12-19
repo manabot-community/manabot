@@ -7466,13 +7466,14 @@ impl Game {
         // CR 602.2b, 601.2g–h. With only the sacrifice left to pay,
         // each eligible permanent leaves exactly the same number of
         // distinct companions. Earlier picks are already filtered out.
+        let help = self.payment_help(player, payment);
         let count_only = how == How::Sacrificed
             && matches!(
                 payment.owed.as_slice(),
                 [CostComponent::Sacrifice(..)]
                     | [CostComponent::Sacrifice(..), CostComponent::Mana { .. }]
             )
-            && self.payment_help(player, payment) == Help::default()
+            && help.is_empty()
             && model
                 .as_ref()
                 .is_some_and(|(model, _)| model.coupled.is_none())
@@ -7480,10 +7481,7 @@ impl Game {
                 .announced_obligations(player, payment, false, 0)
                 .iter()
                 .all(Obligation::owes_nothing);
-        let feeds = self
-            .payment_help(player, payment)
-            .delve
-            .map(|_| self.sacrifice_feeds_graveyard(player));
+        let feeds = help.delve.map(|_| self.sacrifice_feeds_graveyard(player));
         let mut shared = [None; 2];
         (0..candidates.len()).filter_map(move |index| {
             let permanent = candidates[index];
@@ -7929,7 +7927,7 @@ impl Game {
                     return false;
                 };
                 if payer != player
-                    || self.payment_help(player, payment) != Help::default()
+                    || !self.payment_help(player, payment).is_empty()
                     || self.payment_reads_spent_colors(payment)
                 {
                     return false;

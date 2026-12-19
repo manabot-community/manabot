@@ -966,26 +966,6 @@ impl CoupledSearch<'_, '_> {
         self.visit_board(&mut Some(game), obligations, producer)
     }
 
-    // Mana abilities may remove a static grant before costs are paid.
-    // Keep the receipt and stage, and key failed states by current permissions.
-    fn refresh_obligations<'o>(
-        &self,
-        game: &Game,
-        obligations: &'o [Obligation],
-    ) -> Cow<'o, [Obligation]> {
-        let Some(Obligation::Helped(helped)) = obligations.first() else {
-            return Cow::Borrowed(obligations);
-        };
-        let help = self.payment.help.live(game, self.payment.player);
-        let mut result = Cow::Borrowed(obligations);
-        if helped.permissions.help != help {
-            if let Obligation::Helped(current) = &mut result.to_mut()[0] {
-                current.permissions.help = help;
-            }
-        }
-        result
-    }
-
     fn visit_board(
         &mut self,
         input: &mut Option<Game>,
@@ -1002,8 +982,17 @@ impl CoupledSearch<'_, '_> {
         ) {
             *game.state.suspended_decision_mut() = None;
         }
-        let refreshed = self.refresh_obligations(game, obligations);
-        let obligations = refreshed.as_ref();
+        // A mana ability can remove a grant. Key the memo and expand the
+        // board with the same permissions, preserving the receipt and stage.
+        let help = self.payment.help.live(game, self.payment.player);
+        let mut current = Cow::Borrowed(obligations);
+        if matches!(obligations.first(), Some(Obligation::Helped(cost)) if cost.permissions.help != help)
+        {
+            if let Obligation::Helped(cost) = &mut current.to_mut()[0] {
+                cost.permissions.help = help;
+            }
+        }
+        let obligations = current.as_ref();
         let prefix = self.prefix_taps;
         let Some(hash) = self
             .failed
@@ -1024,7 +1013,7 @@ impl CoupledSearch<'_, '_> {
         {
             self.payment.game.payment_cache.borrow_mut().coupled.states += 1;
         }
-        let result = self.expand(input, obligations, producer);
+        let result = self.expand(input, obligations, producer, help);
         if result.is_none() {
             if let Some(game) = input.as_ref() {
                 self.failed
@@ -1081,6 +1070,7 @@ impl CoupledSearch<'_, '_> {
         &self,
         game: &'a Game,
         obligations: &[Obligation],
+        help: Help,
     ) -> (PaymentModel<'a>, BoardArithmeticProfile) {
         #[cfg(test)]
         {
@@ -1099,10 +1089,7 @@ impl CoupledSearch<'_, '_> {
             model.reserve_source(reservation);
         }
         game.reserve_mana_upfronts(|reservation| model.reserve_source(reservation));
-        game.mark_help_taps(
-            &mut model,
-            self.payment.help.live(game, self.payment.player),
-        );
+        game.mark_help_taps(&mut model, help);
         let profile = game.with_layer_board(|board| board.arithmetic);
         if self.payment.mana_abilities_closed
             || matches!(obligations.first(), Some(Obligation::Helped(helped))
@@ -1122,6 +1109,7 @@ impl CoupledSearch<'_, '_> {
         input: &mut Option<Game>,
         obligations: &[Obligation],
         producer: Option<&ManaProducer<'_>>,
+        help: Help,
     ) -> Option<Vec<PaymentStep>> {
         let player = self.payment.player;
         let game = input.as_ref()?;
@@ -1155,7 +1143,7 @@ impl CoupledSearch<'_, '_> {
                     if self.policy == SourcePolicy::FixedOnly {
                         return None;
                     }
-                    match self.split_payable(game, obligations, choices, production) {
+                    match self.split_payable(game, obligations, choices, production, help) {
                         Some(false) => return None,
                         Some(true) if self.mode == SearchMode::Feasibility => {
                             return Some(Vec::new())
@@ -1201,7 +1189,7 @@ impl CoupledSearch<'_, '_> {
                         if self.prefix_taps.is_some() {
                             return None;
                         }
-                        let (model, _) = self.reserved_model(game, obligations);
+                        let (model, _) = self.reserved_model(game, obligations, help);
                         return game.mana_x_range(player, &model).find_map(|mode| {
                             self.after(
                                 fork_for_payment(game),
@@ -1221,7 +1209,7 @@ impl CoupledSearch<'_, '_> {
                         )
                         .next();
                     if let Some(choice) = choice {
-                        let (model, _) = self.reserved_model(game, obligations);
+                        let (model, _) = self.reserved_model(game, obligations, help);
                         return self.choose_object(game, obligations, &model, &choice);
                     }
                     if self.policy.allows_life() && self.prefix_taps.is_none() {
@@ -1274,7 +1262,7 @@ impl CoupledSearch<'_, '_> {
         {
             return Some(Vec::new());
         }
-        let (model, profile) = self.reserved_model(game, obligations);
+        let (model, profile) = self.reserved_model(game, obligations, help);
         if !funding
             && (!self.graveyard_reachable(game, &model)
                 || awaiting_return
@@ -1335,7 +1323,6 @@ impl CoupledSearch<'_, '_> {
             })
             .flat_map(|cost| cost.candidates.iter().copied())
             .collect();
-        let help = self.payment.help.live(game, player);
         let roles: Vec<_> = model
             .sources
             .iter()
@@ -1638,6 +1625,7 @@ impl CoupledSearch<'_, '_> {
         obligations: &[Obligation],
         choices: &[Mana],
         production: &ManaProduction,
+        help: Help,
     ) -> Option<bool> {
         let ManaProduction::Split {
             split,
@@ -1662,15 +1650,11 @@ impl CoupledSearch<'_, '_> {
         {
             return None;
         }
-        let (model, profile) = self.reserved_model(game, obligations);
+        let (model, profile) = self.reserved_model(game, obligations, help);
         if profile.stateful_tap()
             || profile.reads().mana
             || profile.dynamic_writes_non_pt
-            || any_activation_mutates(
-                &model.sources,
-                profile,
-                self.payment.help.live(game, self.payment.player),
-            )
+            || any_activation_mutates(&model.sources, profile, help)
         {
             return None;
         }

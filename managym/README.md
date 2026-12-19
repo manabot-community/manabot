@@ -1305,18 +1305,12 @@ sacrificed for another part of it. `PrintedCharacteristics.mana_assists`
 (`ManaPaymentAssists` over `ManaPaymentAssist::{Convoke, Improvise, Delve}`)
 gives a spell those keywords and
 `StaticAbility::SpellsHaveAssist { predicate, origin, assist }` gives them
-to matching spells — using the same `CastOrigin` and `Game::spell_subject_matches`
-check as `CostSubject::Spells` (for example, Party Thrasher's `CastOrigin::Exile`
-for noncreature spells cast from exile). Per CR 601.2f–h and 702.51b, payment
-assists apply only after the spell's total cost is determined, and `Help` splits
-its two lifetimes through `HelpSource::live` (`Game::payment_help`): announced
-`waterbend` stays fixed from CR 601.2f, while spell `convoke`, `improvise`, and
-`delve` are re-derived from the live board on every payment and `CoupledPayment`
-step (`advance_payment` writes the refreshed `Help` back to the stored `Mana`
-component). Sacrificing or exiling Party Thrasher to a mana ability such as
-Phyrexian Tower during CR 601.2g immediately drops its convoke grant in both
-live payment and feasibility search, while an independent grant (printed convoke
-or a second Thrasher) remains available.
+to matching spells using the same casting zone and predicate checks as
+`CostSubject::Spells`. Waterbend stays fixed at announcement (CR 601.2f).
+`HelpSource::live` derives spell keywords from the current board for both
+payment and feasibility search (CR 601.2g–h). Each coupled search visit
+uses those permissions for its memo key and available taps. `advance_payment`
+records them on the mana component for replay.
 The same witness reserves a creature tapped for a colored pip, including
 while a nested mana ability is being paid. For example, Airship Engine Room
 can supply generic mana while a white creature remains available to convoke
