@@ -370,6 +370,10 @@ impl<'a> CoupledPayment<'a> {
         kinds.nonempty_subsets().any(|set| {
             let count = |mana: &Mana| -> u64 {
                 mana.amounts_by_class()
+                    .filter(|(class, _)| {
+                        cost.purpose
+                            .admits(class.and_then(|c| c.restriction.as_ref()), false)
+                    })
                     .map(|(_, amounts)| set.iter().map(|i| u64::from(amounts[i])).sum::<u64>())
                     .sum()
             };
