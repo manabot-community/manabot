@@ -1471,19 +1471,28 @@ impl Game {
         let Some(face) = self.source_face(source.object, source.definition) else {
             return false;
         };
-        matches!(
-            source.printed_abilities(face),
-            [Ability::Triggered {
-                condition: TriggerCondition::Dies {
+        // The same index serves individual moves and simultaneous departures.
+        // DeathBatch is dispatched separately against the full snapshot.
+        let departures =
+            EventKinds::of(EventKind::CardMoved) | EventKinds::of(EventKind::Simultaneous);
+        let mut has_self = false;
+        for ability in source.printed_abilities(face) {
+            let Ability::Triggered { condition, .. } = ability;
+            match condition {
+                TriggerCondition::Dies {
                     subject: TriggerSubject::This,
-                    per: Per::Object
-                } | TriggerCondition::LeavesTheBattlefield {
+                    per: Per::Object,
+                }
+                | TriggerCondition::LeavesTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: Per::Object,
                     ..
-                },
-                ..
-            }]
-        )
+                } => has_self = true,
+                _ if condition_event_kinds(condition).intersects(departures) => return false,
+                _ => {}
+            }
+        }
+        has_self
     }
 
     fn drain_pending_events(

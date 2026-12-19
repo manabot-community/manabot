@@ -1388,14 +1388,19 @@ impl EffectRecordsInner {
         let index = self.records.len();
         match record.affected {
             Affected::Object(object) => self.by_object.entry(object).or_default().push(index),
-            Affected::Player(player) => {
-                self.by_player[player.0].push(index);
-                self.spell_cost_bits |=
-                    SpellCostRecord::bits(&record.modification) << (4 * player.0);
-            }
+            Affected::Player(player) => self.by_player[player.0].push(index),
             Affected::NextSpell(player) | Affected::NextSpellOfType(player, _) => {
                 self.next_spell[player.0].push(index);
             }
+        }
+        self.summarize(&record);
+        self.records.push(record);
+    }
+
+    /// Fold one record into the summary bits that let common reads skip the table.
+    fn summarize(&mut self, record: &ContinuousEffect) {
+        if let Affected::Player(player) = record.affected {
+            self.spell_cost_bits |= SpellCostRecord::bits(&record.modification) << (4 * player.0);
         }
         match record.modification {
             Modification::TriggersAdditionalTime => self.has_additional_trigger = true,
@@ -1421,9 +1426,50 @@ impl EffectRecordsInner {
             }
             _ => {}
         }
-        self.records.push(record);
+    }
+
+    /// Drop records in place, given `remap[old] = new index` or `DROPPED`.
+    /// Simultaneous departures each end their own effects, so a uniquely owned
+    /// table must not be rebuilt once per departing object.
+    fn retain_remapped(&mut self, remap: &[usize]) {
+        let mut index = 0;
+        self.records.retain(|_| {
+            let kept = remap[index] != DROPPED;
+            index += 1;
+            kept
+        });
+        let reindex = |indices: &mut Vec<usize>| {
+            indices.retain_mut(|index| match remap[*index] {
+                DROPPED => false,
+                new => {
+                    *index = new;
+                    true
+                }
+            });
+        };
+        self.by_object.retain(|_, indices| {
+            reindex(indices);
+            !indices.is_empty()
+        });
+        self.by_player.iter_mut().for_each(reindex);
+        self.next_spell.iter_mut().for_each(reindex);
+        let records = std::mem::take(&mut self.records);
+        self.restriction_bits = 0;
+        self.spell_cost_bits = 0;
+        self.has_additional_trigger = false;
+        self.has_copy = false;
+        self.has_attack_requirement = false;
+        self.has_card_ability = false;
+        self.has_replacement = false;
+        self.has_exact_damage_source = false;
+        for record in &records {
+            self.summarize(record);
+        }
+        self.records = records;
     }
 }
+
+const DROPPED: usize = usize::MAX;
 
 impl EffectRecords {
     fn write(&mut self) -> &mut EffectRecordsInner {
@@ -1626,8 +1672,6 @@ impl EffectRecords {
             .is_some_and(|inner| inner.has_replacement)
     }
 
-    /// Keep the records `keep` accepts, in order, and rebuild the index.
-    /// Leaves a shared table untouched when every record is kept.
     /// CR 400.7a: a prevention effect watching a permanent spell as a source
     /// of damage keeps watching the permanent it becomes.
     pub fn retarget_damage_source(&mut self, spell: ObjectId, permanent: ObjectId) {
@@ -1658,6 +1702,9 @@ impl EffectRecords {
         }
     }
 
+    /// Keep the records `keep` accepts, in order. Edits a uniquely owned table
+    /// in place, rebuilds a shared one, and leaves it untouched when every
+    /// record is kept.
     pub fn retain(&mut self, mut keep: impl FnMut(&ContinuousEffect) -> bool) {
         let Some(shared) = self.inner.as_ref() else {
             return;
@@ -1665,6 +1712,27 @@ impl EffectRecords {
         let Some(first_drop) = shared.records.iter().position(|record| !keep(record)) else {
             return;
         };
+        if let Some(inner) = self.inner.as_mut().and_then(Arc::get_mut) {
+            let mut remap = Vec::with_capacity(inner.records.len());
+            remap.extend(0..first_drop);
+            remap.push(DROPPED);
+            let mut next = first_drop;
+            for record in &inner.records[first_drop + 1..] {
+                if keep(record) {
+                    remap.push(next);
+                    next += 1;
+                } else {
+                    remap.push(DROPPED);
+                }
+            }
+            if next == 0 {
+                self.inner = None;
+            } else {
+                inner.retain_remapped(&remap);
+            }
+            return;
+        }
+        let shared = self.inner.as_ref().expect("checked above");
         let mut rebuilt = EffectRecordsInner::default();
         for record in &shared.records[..first_drop] {
             rebuilt.push(record.clone());
@@ -1728,6 +1796,38 @@ mod effect_records_tests {
             source.inner.as_ref().unwrap(),
             fork.inner.as_ref().unwrap()
         ));
+    }
+
+    #[test]
+    fn departures_one_by_one_edit_an_owned_table_like_a_rebuild() {
+        let creature = |slot| ObjectId::in_slot(slot, 0);
+        let mut owned = EffectRecords::default();
+        for slot in 1..=4 {
+            owned.push(record(
+                Affected::Object(creature(slot)),
+                EffectDuration::WhileSourceOnBattlefield,
+            ));
+        }
+        owned.push(ContinuousEffect {
+            modification: Modification::Restriction(Restriction::CantBlock),
+            ..record(Affected::Object(creature(2)), EffectDuration::EndOfTurn)
+        });
+        owned.push(record(
+            Affected::Player(PlayerId(1)),
+            EffectDuration::EndOfTurn,
+        ));
+        let table = Arc::as_ptr(owned.inner.as_ref().unwrap());
+        for slot in [2, 4] {
+            let mut shared = owned.clone();
+            shared.retain(|effect| !effect.affects_object(creature(slot)));
+            owned.retain(|effect| !effect.affects_object(creature(slot)));
+            assert_eq!(owned, shared);
+            assert!(!owned.has_restriction(Restriction::CantBlock));
+            assert_eq!(owned.on(creature(slot)).count(), 0);
+        }
+        assert_eq!(Arc::as_ptr(owned.inner.as_ref().unwrap()), table);
+        assert_eq!(owned.on(creature(3)).count(), 1);
+        assert_eq!(owned.as_slice().len(), 3);
     }
 
     #[test]

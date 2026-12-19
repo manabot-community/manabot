@@ -29,6 +29,82 @@ fn casts(object: managym::state::game_object::ObjectId) -> impl Fn(&Action) -> b
     move |action| matches!(action, Action::CastSpell { object: c, .. } if *c == object)
 }
 
+/// Collector Ouphe stops every activated ability of artifacts, mana
+/// abilities and Equip included, while triggered abilities and cards in other
+/// zones are untouched (CR 602.5, CR 605.1a).
+#[test]
+fn collector_ouphe_blocks_artifact_activated_and_mana_abilities() {
+    use crate::support::inspect::{can_activate, can_cast};
+    let mut s = five_color_unfunded_setup(&[
+        "Collector Ouphe",
+        "Talisman of Creativity",
+        "Swiftfoot Boots",
+        "Gray Ogre",
+        "Sol Ring",
+    ]);
+    s.force_permanent_on_battlefield(0, "Talisman of Creativity");
+    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, boots));
+    assert!(can_cast(&s, ring), "the Talisman pays for Sol Ring");
+    let ouphe = s.force_permanent_on_battlefield(1, "Collector Ouphe");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, boots));
+    assert!(!can_cast(&s, ring), "no artifact mana while Ouphe is out");
+    let ouphe_card = crate::support::inspect::card_of(&s, ouphe);
+    crate::support::game::move_card(&mut s, ouphe_card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ring));
+}
+
+/// Soul-Guide Lantern still exiles on entry, but cannot sacrifice itself.
+#[test]
+fn collector_ouphe_blocks_artifact_ability_that_would_sacrifice_it() {
+    use crate::support::{game::plant_in_graveyard, inspect::can_activate};
+    let mut s = five_color_unfunded_setup(&["Collector Ouphe", "Soul-Guide Lantern", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Collector Ouphe");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let lantern = crate::support::play::enter_until_target(&mut s, "Soul-Guide Lantern");
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    settle(&mut s);
+    // The enters trigger ran: it exiled the Ogre from the graveyard.
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    let lantern = crate::support::inspect::permanent_of(&s, lantern).unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, lantern));
+}
+
+/// Ruling `538000d30633`: with Collector Ouphe as the only creature, Witch's
+/// Oven cannot be activated by sacrificing the Ouphe to its own cost.
+#[test]
+fn collector_ouphe_blocks_oven_even_when_sacrificing_ouphe_would_pay() {
+    use crate::support::inspect::can_activate;
+    let mut s = five_color_unfunded_setup(&["Collector Ouphe", "Witch's Oven", "Gray Ogre"]);
+    let oven = s.force_permanent_on_battlefield(0, "Witch's Oven");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, oven), "baseline: Ogre can be sacrificed");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    crate::support::game::move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    s.force_permanent_on_battlefield(0, "Collector Ouphe");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, oven));
+}
+
+/// Ruling `e06a5f90db0d`: only artifacts on the battlefield are stopped, so
+/// an artifact card in hand still cycles.
+#[test]
+fn collector_ouphe_allows_off_battlefield_artifact_cycling() {
+    use crate::support::inspect::can_activate_card;
+    let mut s = five_color_setup(&["Collector Ouphe", "Kree Sentinel"]);
+    let sentinel = force_new_card_in_hand(&mut s, 0, "Kree Sentinel");
+    s.force_permanent_on_battlefield(1, "Collector Ouphe");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, sentinel));
+}
+
 /// Outside its caster's turn and without mana, Force of Negation is cast by
 /// exiling another blue card; the countered noncreature spell is exiled.
 /// A creature spell is never a legal target.

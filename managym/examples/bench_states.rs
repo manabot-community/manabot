@@ -3760,6 +3760,38 @@ mod tests {
     }
 
     #[test]
+    fn meathook_visits_only_the_departing_hero_for_each_move() {
+        for size in [4, 16] {
+            let recipe = recipe("meathook-deaths", size);
+            let (_, mut env) = checkpoints(&build(&recipe), &recipe)
+                .into_iter()
+                .find(|(label, _)| label == "resolution-entry")
+                .unwrap();
+            let resolve = first_action(&mut env, "resolve").unwrap();
+            benchmark_layers::reset();
+            env.step(resolve as i64).unwrap();
+            let counts = benchmark_layers::snapshot();
+            assert_eq!(counts.triggers_found, 2 * size as u64);
+            // Three visits per move, the full death batch and one batch observer.
+            assert_eq!(counts.trigger_sources, 4 * size as u64 + 2);
+            for (player, count) in [(PlayerId(0), size + size / 2), (PlayerId(1), size / 2)] {
+                let offered = actions(&mut env);
+                assert_eq!(offered.len(), count);
+                for chosen in 0..count - 1 {
+                    assert_eq!(
+                        env.action_space_kind(),
+                        Some(ActionSpaceKind::OrderTriggers)
+                    );
+                    let space = env.fixture_game_mut().action_space().unwrap();
+                    assert_eq!(space.player, Some(player));
+                    assert_eq!(space.actions, offered[chosen..]);
+                    env.step(0).unwrap();
+                }
+            }
+        }
+    }
+
+    #[test]
     fn station_visits_only_the_chosen_contributors_tap_trigger() {
         let recipe = recipe("eoe-loot", 4);
         let (_, mut root) = checkpoints(&build(&recipe), &recipe)
