@@ -56,6 +56,13 @@ fn polukranos_zero_becomes_monstrous_without_targets_and_cannot_repeat() {
             .as_ref()
             .unwrap()
             .has_designation(Designation::Monstrous));
+        let events = &s.game().state.events;
+        assert!(events.iter().any(|event| matches!(event,
+            GameEvent::BecameMonstrous { permanent, amount: 0 } if *permanent == hydra
+        )));
+        assert!(!events.iter().any(|event| matches!(event,
+            GameEvent::CountersPut { permanent, .. } if *permanent == hydra
+        )));
         announce(&mut s, hydra, 2);
         settle(&mut s);
         assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 0);

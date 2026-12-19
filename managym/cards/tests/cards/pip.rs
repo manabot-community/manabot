@@ -86,10 +86,7 @@ fn alpha_deathclaw_monstrosity_only_happens_once() {
     assert_eq!(counters_of(&s, claw, CounterKind::PlusOnePlusOne), 4);
     assert!(monstrous(&s, claw));
     assert!(s.game().state.permanents[ogre].is_none());
-    assert!(observed(&s, claw)
-        .designations
-        .iter()
-        .any(|d| d == "monstrous"));
+    assert_eq!(observed(&s, claw).designations, ["monstrous"]);
     // A later activation also does nothing.
     s.set_player_mana_pool(0, "5BG");
     activate(&mut s, claw, 0);
@@ -168,8 +165,7 @@ fn alpha_deathclaw_losing_abilities_before_resolution_does_not_trigger() {
 
 #[test]
 fn alpha_deathclaw_becomes_monstrous_even_when_counter_count_changes() {
-    use managym::state::ability::{Effect, ObjectSelector};
-    for (amount, bound, expected) in [(4, false, 8), (4, true, 0), (0, false, 0)] {
+    for (bound, expected) in [(false, 8), (true, 0)] {
         let mut s = five_color_setup(&[
             "Alpha Deathclaw",
             "Gray Ogre",
@@ -186,14 +182,6 @@ fn alpha_deathclaw_becomes_monstrous_even_when_counter_count_changes() {
             settle(&mut s);
             assert!(tapped(&s, claw));
         }
-        if amount == 0 {
-            let card = card_of(&s, claw);
-            s.game_mut().state[card].activated_abilities[0].effects = vec![Effect::Monstrosity {
-                what: ObjectSelector::This,
-                amount: 0.into(),
-            }]
-            .into();
-        }
         s.set_player_mana_pool(0, "5BG");
         activate(&mut s, claw, 0);
         settle_destroying_ogre(&mut s);
@@ -201,7 +189,7 @@ fn alpha_deathclaw_becomes_monstrous_even_when_counter_count_changes() {
         assert_eq!(counters_of(&s, claw, CounterKind::PlusOnePlusOne), expected);
         let events = &s.game().state.events;
         assert!(events.iter().any(|event| matches!(event,
-            GameEvent::BecameMonstrous { permanent, amount: n } if *permanent == claw && *n == amount
+            GameEvent::BecameMonstrous { permanent, amount: 4 } if *permanent == claw
         )));
         if expected == 0 {
             assert!(!events.iter().any(|event| matches!(event,

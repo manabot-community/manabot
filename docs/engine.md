@@ -3386,83 +3386,20 @@ for a cost that spends fade counters and a trigger that counts them on resolutio
 
 ### Monstrosity
 
-Use `Effect::Monstrosity { what, amount }` for the keyword action and
-`TriggerCondition::BecomesMonstrous { subject }` for abilities that trigger
-when a permanent becomes monstrous ([CR 701.37](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
-For example, Polukranos, World Eater pairs `{X}{X}{G}: Monstrosity X` with a
-`BecomesMonstrous` trigger that divides `X` damage among any number of opposing
-creatures before each remaining target deals damage equal to its power back:
+Each permanent selected by `Effect::Monstrosity { what, amount }` can become
+monstrous once per battlefield appearance (CR 701.37). Resolve the +1/+1
+counters through normal replacements, then mark the permanent monstrous
+even if the amount was zero or all counters were prevented. Losing abilities
+preserves the designation. A permanent that already left or became monstrous
+gets no counters and triggers nothing.
 
-```json
-{
-  "activated_abilities": [
-    {
-      "mana_cost": "{X}{X}{G}",
-      "effects": [{"effect": "Monstrosity", "what": "This", "amount": "X"}]
-    }
-  ],
-  "abilities": [
-    {
-      "Triggered": {
-        "condition": {"when": "BecomesMonstrous", "subject": "This"},
-        "program": [
-          {
-            "effect": "TargetClause",
-            "requirement": {
-              "spec": {
-                "zones": ["Battlefield"],
-                "card_type": "Creature",
-                "whose": {"controlled_by": "Opponent"}
-              },
-              "max": 2147483647,
-              "division": "X"
-            },
-            "effects": [
-              {"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"},
-              {
-                "effect": "DealDamage",
-                "by": "Targets",
-                "what": "This",
-                "amount": {"value": "Property", "of": "Affected", "property": "Power"}
-              }
-            ]
-          }
-        ]
-      }
-    }
-  ]
-}
-```
-
-When Polukranos resolves with `X = 2`, it puts two `+1/+1` counters on itself,
-gains `"monstrous"` in `Permanent.designations`, and puts its trigger on the
-stack with `X = 2` to divide across up to two target opposing creatures.
-Alpha Deathclaw uses a fixed `"amount": 4` and combines `EntersTheBattlefield`
-with `BecomesMonstrous` in `TriggerCondition::AnyOf`.
-
-- **Once per battlefield appearance (CR 701.37a–b, 400.7).** Resolution filters
-  `what` to battlefield permanents without `"monstrous"`. If a permanent is
-  already monstrous or left the battlefield before resolution, the instruction
-  does nothing: no counter event runs and no `BecomesMonstrous` trigger fires.
-  `"monstrous"` is non-copiable, survives ability loss, and clears when the
-  permanent leaves the battlefield.
-- **Announced value vs. counters placed (CR 701.37c, 122.6).** `amount` is
-  evaluated once at resolution (floored at `0`). Positive counts put `+1/+1`
-  counters through the standard replacement and prevention pipeline; `0` puts
-  no counters without proposing a counter event. Either way, each qualifying
-  permanent still on the battlefield becomes monstrous and `BecomesMonstrous`
-  binds `X` to the announced `amount`, even when replacement effects double,
-  reduce, or prevent the counters to zero.
-- **Divided damage and return damage.** With `division: "X"`, `X = 0` caps
-  targets to zero and resolves without prompting. For `X > 0`, shares are fixed
-  when the trigger is put on the stack; if a target becomes illegal before
-  resolution, remaining targets take only their announced shares and only those
-  remaining legal targets deal return damage to Polukranos.
-- **Visibility and compatibility.** Both viewers see `"monstrous"` in
-  `Permanent.designations`, semantic text (`monstrous`), Academy (`Monstrous`),
-  and the policy graph (`monstrous` sparse program on the permanent node in both
-  `card_frames` layouts). Observation JSON omits `"monstrous"` when unset so
-  unaffected games keep existing snapshots and state digests.
+- [Alpha Deathclaw](../managym/cards/data/pip.json) uses a fixed amount of
+  four and shares one destroy effect across entry and `BecomesMonstrous`
+  through `AnyOf`.
+- [Polukranos, World Eater](../managym/cards/data/ddl.json) divides the
+  announced `X` from `BecomesMonstrous`, regardless of counters placed.
+  At zero there are no targets. Each legal target takes its original share
+  and deals damage equal to its own power back to Polukranos.
 
 ### Play permissions
 

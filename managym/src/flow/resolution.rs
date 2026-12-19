@@ -55,7 +55,7 @@ use crate::{
         },
         mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
         payment::{How, PaymentReceipt, Toward},
-        permanent::{CounterKind, Counters},
+        permanent::{CounterKind, Counters, Designation},
         predicate::{CardPredicate, SourceRelation},
         stack_object::{
             ActivatedAbilityOnStack, CopiableSpell, Departed, SpellOnStack, StackObject,
@@ -4211,40 +4211,32 @@ impl Game {
                 None
             }
             Effect::Monstrosity { what, amount } => {
-                let objects: Vec<ObjectId> = self
-                    .select(what, frame)
-                    .into_iter()
-                    .filter(|&object| {
-                        self.lookup_current_permanent(object).is_ok_and(|id| {
-                            !self
-                                .live_permanent(id)
-                                .has_designation(crate::state::permanent::Designation::Monstrous)
-                        })
+                let mut permanents = self.select(what, frame);
+                permanents.retain(|&object| {
+                    self.lookup_current_permanent(object).is_ok_and(|id| {
+                        !self
+                            .live_permanent(id)
+                            .has_designation(Designation::Monstrous)
                     })
-                    .collect();
-                if objects.is_empty() {
+                });
+                if permanents.is_empty() {
                     return None;
                 }
-                let count = self.effect_value(amount, frame).max(0);
-                let events: Vec<_> = objects
+                let amount = self.effect_value(amount, frame).max(0);
+                let events: Vec<_> = permanents
                     .iter()
                     .filter_map(|&object| {
                         ProposedEvent::put_counters(
                             Affected::Object(object),
                             CounterKind::PlusOnePlusOne,
-                            count,
+                            amount,
                             frame.controller,
                         )
                     })
                     .collect();
-                let batch = self.event_batch(
-                    EventBinding::Monstrosity {
-                        permanents: objects,
-                        amount: count,
-                    },
-                    events,
+                frame.batch = Some(
+                    self.event_batch(EventBinding::Monstrosity { permanents, amount }, events),
                 );
-                frame.batch = Some(batch);
                 None
             }
             Effect::Harness { what } => {
