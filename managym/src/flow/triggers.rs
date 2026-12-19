@@ -309,6 +309,26 @@ impl AdditionalTriggerCounts {
     }
 }
 
+fn for_each_attack_match(
+    per: Per,
+    matching: impl Iterator<Item = PermanentId>,
+    mut emit: impl FnMut(TriggerMember),
+) {
+    match per {
+        Per::Object => {
+            for id in matching {
+                emit(TriggerMember::Combatant(id));
+            }
+        }
+        Per::Batch => {
+            let matching: Vec<_> = matching.collect();
+            if !matching.is_empty() {
+                emit(TriggerMember::AttackBatch(matching));
+            }
+        }
+    }
+}
+
 /// Whether `event` declares creatures as attackers (CR 508.1m). A creature
 /// put onto the battlefield attacking never "attacks" (CR 508.4). A batch
 /// holding the declaration also holds its taps, which attacking does not
@@ -515,6 +535,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::ControlChanged { .. } => EventKinds::of(EventKind::ControlChanged),
         TriggerCondition::YouCycleThis => EventKinds::of(EventKind::CardCycled),
         TriggerCondition::Attacks { .. } => EventKinds::of(EventKind::AttackersDeclared),
+        TriggerCondition::AttacksUnblocked { .. } => EventKinds::of(EventKind::AttackersUnblocked),
         TriggerCondition::CrewsOrSaddles { .. } => EventKinds::of(EventKind::CrewsOrSaddles),
         TriggerCondition::Blocks { .. } | TriggerCondition::BecomesBlocked { .. } => {
             EventKinds::of(EventKind::BlocksAssigned)
@@ -1288,6 +1309,20 @@ impl Game {
         };
         if targets.iter().any(|target| against_opponent(self, target)) {
             self.emit_trigger_event(GameEvent::CrimeCommitted { player: controller });
+        }
+    }
+
+    pub(super) fn emit_attackers_unblocked(&mut self) {
+        let kind = EventKind::AttackersUnblocked;
+        if !self.watches(EventKinds::of(kind)) && !self.delayed_watches(kind) {
+            return;
+        }
+        let attackers: Vec<_> = self.unblocked_attackers().collect();
+        if !attackers.is_empty() {
+            self.emit_trigger_event(GameEvent::AttackersUnblocked {
+                player: self.active_player(),
+                attackers,
+            });
         }
     }
 
@@ -2089,6 +2124,27 @@ impl Game {
             entry_filter,
             ..
         } = owner;
+        let matches_defender = |attacked: Actor, kind: AttackedKind, defender, target| {
+            // CR 506.4c: the attacker may have lost its planeswalker defender.
+            let Some(target) = target else {
+                return attacked.is_any() && kind.is_any();
+            };
+            attacked.includes(source_controller, defender)
+                && match (kind, target) {
+                    (AttackedKind::Any, _) => true,
+                    (AttackedKind::Monarch, AttackTarget::Player(player)) => {
+                        self.state.monarch == Some(player)
+                    }
+                    (
+                        AttackedKind::Player | AttackedKind::PlayerOrPlaneswalker,
+                        AttackTarget::Player(_),
+                    ) => true,
+                    (AttackedKind::PlayerOrPlaneswalker, AttackTarget::Permanent(object)) => self
+                        .lookup_current_permanent(object)
+                        .is_ok_and(|id| self.characteristics(id).types.is_planeswalker()),
+                    _ => false,
+                }
+        };
         let matches_subject =
             |subject: &TriggerSubject, id| self.subject_matches_permanent(subject, owner, id);
         let matches_predicate = |id, predicate: &crate::state::predicate::CardPredicate| {
@@ -2137,6 +2193,23 @@ impl Game {
                         break;
                     }
                 }
+            }
+            (
+                TriggerCondition::AttacksUnblocked {
+                    subject,
+                    per,
+                    attacked,
+                    attacked_kind,
+                },
+                GameEvent::AttackersUnblocked { player, attackers },
+            ) => {
+                let defender = self.next_player(*player);
+                let matching = attackers.iter().filter_map(|&(id, target)| {
+                    (matches_subject(subject, id)
+                        && matches_defender(*attacked, *attacked_kind, defender, target))
+                    .then_some(id)
+                });
+                for_each_attack_match(*per, matching, |member| emit(condition, member, None));
             }
             (
                 TriggerCondition::Attacks {
@@ -2231,22 +2304,7 @@ impl Game {
                             .is_some_and(|object| self.state.turn.attack_count(object) == ordinal),
                     };
                     size_matches
-                        && attacked.includes(source_controller, defender)
-                        && match (*attacked_kind, target) {
-                            (AttackedKind::Any, _) => true,
-                            (AttackedKind::Monarch, AttackTarget::Player(player)) => {
-                                self.state.monarch == Some(player)
-                            }
-                            (AttackedKind::Player, AttackTarget::Player(_)) => true,
-                            (AttackedKind::PlayerOrPlaneswalker, AttackTarget::Player(_)) => true,
-                            (
-                                AttackedKind::PlayerOrPlaneswalker,
-                                AttackTarget::Permanent(object),
-                            ) => self
-                                .lookup_current_permanent(object)
-                                .is_ok_and(|id| self.characteristics(id).types.is_planeswalker()),
-                            _ => false,
-                        }
+                        && matches_defender(*attacked, *attacked_kind, defender, Some(target))
                         && nth.is_none_or(ordinal_matches)
                         && matches_subject(subject, id)
                 });
@@ -2257,17 +2315,9 @@ impl Game {
                             emit(condition, TriggerMember::AttackerWith(id, others), None);
                         }
                     }
-                    Per::Object => {
-                        for id in matching {
-                            emit(condition, TriggerMember::Combatant(id), None);
-                        }
-                    }
-                    Per::Batch => {
-                        let matching: Vec<_> = matching.collect();
-                        if !matching.is_empty() {
-                            emit(condition, TriggerMember::AttackBatch(matching), None);
-                        }
-                    }
+                    _ => for_each_attack_match(*per, matching, |member| {
+                        emit(condition, member, None)
+                    }),
                 }
             }
             (
@@ -2853,6 +2903,7 @@ impl Game {
             GameEvent::PermanentTurnedFaceUp { permanent } => self.state.permanents[*permanent]
                 .as_ref()
                 .map(|p| p.controller),
+            GameEvent::AttackersUnblocked { player, .. } => Some(*player),
             GameEvent::BlocksAssigned(_) => match member {
                 TriggerMember::Combatant(id) => {
                     self.state.permanents[*id].as_ref().map(|p| p.controller)
