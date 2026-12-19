@@ -1,5 +1,5 @@
 //! Tests for cards filed in `src/ori.rs`, in card order.
-use crate::support::inspect::card_of;
+use crate::support::inspect::{card_of, zone_of};
 use crate::support::play::settle;
 use managym::flow::turn::StepKind;
 use managym::state::card::Restriction;
@@ -1512,4 +1512,28 @@ fn jace_vryns_prodigy_transformed_by_a_spell_dies_without_loyalty() {
         .battlefield_permanents_named(0, "Jace, Telepath Unbound")
         .is_empty());
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Day's Undoing shuffles every hand and graveyard into its library, deals
+/// both players seven, then ends the caster's turn: the spell leaves the
+/// stack for exile instead of its graveyard (CR 723.1a) and the opponent's
+/// turn begins.
+#[test]
+fn days_undoing_wheels_both_players_then_ends_the_turn() {
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard},
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Day's Undoing", "Gray Ogre", "Shivan Dragon"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Shivan Dragon");
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, undoing);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, undoing), Some(ZoneType::Exile));
+    assert_ne!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
+    assert_eq!(s.active_player(), 1);
 }
