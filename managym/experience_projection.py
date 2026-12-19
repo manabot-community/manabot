@@ -637,6 +637,7 @@ def _serialize_player(
         **({"citys_blessing": True} if player.citys_blessing else {}),
         **({"monarch": True} if player.monarch else {}),
         **({"speed": player.speed} if player.speed else {}),
+        **({"ring_temptations": player.ring_temptations} if player.ring_temptations else {}),
         **(
             {"venture_marker": tuple(player.venture_marker)}
             if player.venture_marker is not None

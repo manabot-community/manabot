@@ -1317,6 +1317,20 @@ def _redigest(payload: dict[str, object]) -> str:
     return json.dumps(payload)
 
 
+def test_ring_progress_and_bearer_are_public() -> None:
+    decision = capture_text_decision(priority_root((), ("Gray Ogre",)))
+    payload = json.loads(decision.capture_json)
+    state = payload["observation"]["viewer_state"]
+    state["agent"]["ring_temptations"] = 5
+    state["agent_permanents"][0]["designations"] = ["ring_bearer"]
+    rendered = render_decision(_redigest(payload))
+    assert rendered.text.count("Ring temptations 5.") == 1
+    assert "; ring-bearer" in rendered.text
+    projection = serialize_observation(_viewer_observation(rendered))
+    assert projection["agent"]["ring_temptations"] == 5
+    assert "ring_temptations" not in projection["opponent"]
+
+
 def test_monarch_is_shown_only_in_the_holders_section() -> None:
     decision = capture_text_decision(priority_root((), ("Swamp", "Gray Ogre")))
     assert "Is the monarch." not in decision.text
@@ -2359,7 +2373,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "exhausted_abilities": "exhaust abilities used",
         "power_up_activations": "power-up abilities activated",
         "phased_out": "phased out",
-        "designations": "harnessed, suspected, prepared, monstrous",
+        "designations": "harnessed, suspected, prepared, monstrous, ring-bearer",
         "class_level": "class level",
         "chosen_modes": "modes already chosen",
         "once_each_turn_used": "once-each-turn abilities used this turn",
@@ -2547,6 +2561,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "enduring_story": "Has an enduring story",
         "monarch": "Is the monarch.",
         "citys_blessing": "Has the city's blessing",
+        "ring_temptations": "Ring temptations N.",
         "speed": "Has speed N",
         "turn_history": "This turn:",
         "noncombat_damage_taken_last_turn": "Took N noncombat damage last turn.",

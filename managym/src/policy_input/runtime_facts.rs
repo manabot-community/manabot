@@ -145,6 +145,12 @@ pub(super) fn player_programs(
         game.state.monarch == Some(seat),
         TextTerm::Monarch,
     );
+    if player.ring_temptations > 0 {
+        programs.push(fact(
+            TextTerm::RingTemptations,
+            number(player.ring_temptations as i32),
+        ));
+    }
     if player.speed > 0 {
         programs.push(fact(TextTerm::Speed, number(i32::from(player.speed))));
     }

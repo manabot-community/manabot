@@ -152,6 +152,8 @@ pub struct PlayerData {
     /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
     #[serde(default, skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
+    #[serde(default, skip_serializing_if = "managym_state::is_zero")]
+    pub ring_temptations: u32,
     /// CR 309.7 / 701.49: the dungeon this player's venture marker is in and
     /// its room index (`DungeonId` ordinal, room index in that dungeon).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2085,6 +2087,7 @@ impl Observation {
             monarch: game.state.monarch == Some(player),
             citys_blessing: game.state.players[player.0].citys_blessing,
             speed: game.state.players[player.0].speed,
+            ring_temptations: game.state.players[player.0].ring_temptations,
             venture_marker: game.state.players[player.0]
                 .dungeon
                 .current
@@ -2722,7 +2725,19 @@ impl Observation {
         (characteristics.power, characteristics.toughness) = card.power_toughness;
         if game.state[id].kind() == crate::state::game_object::ObjectKind::Emblem {
             characteristics.name = game.unnamed_label(id).into();
-            characteristics.text_box = Arc::clone(&game.state[id].retained_base().1.text_box);
+            let (definition, face) = game.state[id].retained_base();
+            characteristics.text_box = Arc::clone(&face.text_box);
+            if default_content_pack().stable_key(definition) == Some("emblem.the_ring") {
+                // CR 701.54c. Each printed line is one successive ability.
+                let count = game.state.players[game.state[id].owner.0].ring_temptations;
+                if let Some((end, _)) = face
+                    .text_box
+                    .match_indices('\n')
+                    .nth(count.saturating_sub(1) as usize)
+                {
+                    characteristics.text_box = face.text_box[..end].into();
+                }
+            }
         }
         CardData {
             characteristics,
