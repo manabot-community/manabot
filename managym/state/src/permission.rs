@@ -325,10 +325,12 @@ pub enum PlayKeyword {
     /// as an additional cost.
     Retrace,
     Madness,
+    /// Cast for the spell's own unkeyworded alternative cost (CR 118.9).
+    AlternativeCost,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -351,6 +353,7 @@ impl PlayKeyword {
         Self::Surge,
         Self::Retrace,
         Self::Madness,
+        Self::AlternativeCost,
     ];
 }
 

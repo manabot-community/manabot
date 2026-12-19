@@ -1817,6 +1817,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::PaidToward(toward) => {
             format!("it paid a {} cost", toward_words(*toward))
         }
+        Condition::CastWithKeyword(PlayKeyword::AlternativeCost) => {
+            "its alternative cost was paid".into()
+        }
         Condition::CastWithKeyword(keyword) => {
             format!("its {} cost was paid", play_keyword_words(*keyword))
         }
@@ -6249,6 +6252,7 @@ pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
         PlayKeyword::Surge => "surge",
         PlayKeyword::Retrace => "retrace",
         PlayKeyword::Madness => "madness",
+        PlayKeyword::AlternativeCost => "its alternative cost",
         PlayKeyword::Aftermath => "aftermath",
         PlayKeyword::Plot => "plot",
         PlayKeyword::Harmonize => "harmonize",

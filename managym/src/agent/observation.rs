@@ -666,7 +666,7 @@ pub struct StackObjectData {
     pub granted_keywords: Option<KeywordData>,
     /// Whether a spell's kicker cost was paid (CR 702.33).
     pub kicked: bool,
-    /// The keyword whose alternative cost paid for the cast, such as `Sneak`.
+    /// The cast keyword or `AlternativeCost` for a marked printed alternative.
     pub cast_with: Option<String>,
     /// Printed Phyrexian symbols paid with life for Compleated (CR 702.150a).
     pub phyrexian_paid_with_life: u8,
