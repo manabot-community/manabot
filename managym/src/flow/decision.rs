@@ -5131,6 +5131,10 @@ impl Game {
                         return self.pay_resolution_discard(player, hand, Box::new(suspended));
                     }
                     Some(&CostComponent::RemovePlayerCounters(kind, count)) => {
+                        if !self.can_pay_player_counters(payment.player, kind, count.into()) {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError("cannot pay player counters".into()));
+                        }
                         self.pay_player_counters(payment.player, kind, count.into());
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()

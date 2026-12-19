@@ -3263,11 +3263,9 @@ impl Game {
                                 *owner,
                             )
                     }
-                    None => self
-                        .state
-                        .spell_entry(object)
-                        .and_then(|entry| entry.cast_origin())
-                        .or_else(|| frame.and_then(|frame| frame.spent.cast_origin()))
+                    None => frame
+                        .and_then(|frame| frame.spent.cast_origin())
+                        .or_else(|| self.state.spell_entry(object).and_then(|entry| entry.cast_origin()))
                         .is_some_and(|from| {
                             self.cast_from_matches(object, controller, from, *zone, *owner)
                         }),

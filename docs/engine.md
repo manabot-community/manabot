@@ -3390,37 +3390,17 @@ plays. Cycling and suspend still require a card in hand.
   resolution (`Normal`, `OwnManaCost`, `WithoutPayingManaCost`, `Mana`,
   `Miracle`, `PayCountersManaValue`).
 
-  [Amped Raptor](../managym/cards/data/mh3.json) gives its controller `{E}{E}`
-  on entry. If they cast it from their hand, they also exile cards from the
-  top of their library until they exile a nonland card. The trigger records
-  the cast origin so `Condition::CastFrom` still works if Raptor leaves before
-  resolution. The following program opens the cast window for that card.
+  [Amped Raptor](../managym/cards/data/mh3.json) gives its controller
+  `{E}{E}` on entry. The trigger remembers where the spell was cast even
+  if Raptor leaves. Only a cast from its controller's hand runs
+  `ExileUntil` and offers the first nonland card via `MayCast` with
+  `"cost": {"PayCountersManaValue": "energy"}`. Lands and uncast cards stay exiled.
 
-  ```jsonc
-  {
-    "effect": "ExileUntil",
-    "player": "You",
-    "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
-    "effects": [
-      {
-        "effect": "MayCast",
-        "from": {"Objects": "Selected"},
-        "cost": {"PayCountersManaValue": "energy"}
-      }
-    ]
-  }
-  ```
-
-  Any exiled lands and any declined or unpayable nonland card remain in exile.
-  The cast window offers each castable face whose mana value the caster has
-  enough counters to pay — including adventures, spell back faces of modal
-  DFCs, split halves, prototype profiles (CR 719.3b), and no-mana-cost spells
-  at `0` counters — while blocking land faces and second alternative costs
-  (CR 118.9a) and fixing `{X}` at `0` (CR 107.3b). Mandatory additional costs
-  and mana taxes still apply. The caster can also choose optional costs such
-  as kicker. The text offer names the face and its energy price. The policy
-  graph records `PayCountersManaValue` in the prompt and includes any nonzero
-  fixed mana tax alongside the counter payment in the offer.
+  Each affordable spell face gets its own energy price, including adventures,
+  modal back faces, split halves and prototypes (CR 719.3b). A second
+  alternative cost is unavailable (CR 118.9a). Kicker remains optional.
+  Text names the face and price. The policy prompt records the pricing rule
+  and each offer includes any fixed mana tax alongside the counter payment.
 
   Use `CastFrom::Objects` for exact cards in exile or a graveyard. The graph and
   execution text read each card's live zone. For linked exile (CR 607),
@@ -5773,8 +5753,7 @@ exiles a card from hand points to each eligible payment card for the chooser.
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a `PaymentCost` (mana, waterbend taps against a generic
 obligation, life, or player counters) and `if_paid` / `if_declined` effect
-lists. Free "you
-may" instructions are not optional payments (`--test catalog` rejects a `{0}`
+lists. Free "you may" instructions are not optional payments (`--test catalog` rejects a `{0}`
 mana cost): use `Effect::May` for a single optional branch or a two-branch
 `Effect::ChooseOne` when declining runs its own effects. `PaymentProgress` owns the payer, the
 `CostComponent` still owed and a `PaymentReceipt` of what has paid, the same
@@ -5792,57 +5771,19 @@ automatic payment alike; no mana ability is offered for it.
 Paying counters from yourself (such as `{E}`, CR 107.14, 118.3, 122.1b) uses
 `PaymentCost::RemoveCounters` with `from: {"Players": "You"}` and an explicit
 `kind` (`--test catalog` rejects any other player selector or `kind: null`).
-For example, [Guide of Souls](../managym/cards/data/mh3.json) triggers once per
-attack batch and offers one optional `{E}{E}{E}` payment feeding a reflexive
-`WhenYouDo` trigger:
+[Guide of Souls](../managym/cards/data/mh3.json) offers one payment per
+attack batch with `"kind": "energy", "count": 3`. In either mana payment
+mode, Pay requires all three counters and offers no mana abilities. With
+fewer counters only Decline is legal, so trivial-choice skipping can
+resolve it automatically.
 
-```jsonc
-{
-  "effect": "OptionalPayment",
-  "cost": {"cost": "RemoveCounters", "from": {"Players": "You"}, "kind": "energy", "count": 3},
-  "if_paid": [
-    {
-      "effect": "WhenYouDo",
-      "program": [
-        {
-          "effect": "TargetClause",
-          "requirement": {
-            "spec": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
-            "min": 1,
-            "max": 1
-          },
-          "effects": [
-            {
-              "effect": "Simultaneously",
-              "effects": [
-                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 2},
-                {"effect": "PutCounters", "on": "Target", "kind": "flying", "amount": 1}
-              ]
-            },
-            {
-              "effect": "ApplyContinuous",
-              "affected": "Target",
-              "modification": {"AddSubtypes": ["Angel"]},
-              "duration": "Indefinite"
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
+Pay removes the counters before `WhenYouDo` puts the reflexive trigger on
+the stack and asks for an attacking creature. If no legal target remains,
+the trigger leaves the stack without a refund (CR 603.3d). Both graph
+layouts and text show the payer the counter kind and count. The waiting
+seat sees public events and balances without the payment choices.
 
-Like life, a player-counter cost is a single Pay action with no mana abilities
-offered under either manual or automatic payment: Pay is offered only when the
-payer has at least the required counters of that kind, and an unpayable
-optional payment trivial-skips without prompting or stacking the reflexive
-trigger. Paying removes the counters first and then stacks the reflexive
-trigger, which chooses its attacking-creature target afterward (leaving the
-stack if no legal target remains, CR 603.3d). Both `card_frames` layouts and
-text observations encode the counter kind and count with the existing
-`RemoveCounters` cost tokens, while the non-acting seat sees only public board,
-stack, and player-counter state. People and policies see the same
+People and policies see the same
 native offers (pay or not, waterbend, modal colors, discard), with no
 human-only payment flow.
 

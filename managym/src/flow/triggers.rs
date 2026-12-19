@@ -2014,62 +2014,31 @@ impl Game {
                     .as_ref()
                     .and_then(|combat| combat.defender(id))
             });
-            // CR 400.7d, 702.190: a permanent's other triggers also remember
-            // whether its spell was cast with an alternative or additional cost.
+            // CR 702.29: cycling {X}'s trigger knows the X it was paid with.
+            if let GameEvent::CardCycled { x, .. } = event {
+                trigger.x = i32::from(*x);
+            }
             if let Some(spell) = self.state.spell_entry(source_object) {
                 trigger.announced_costs = spell.announced_costs.clone();
+                let events = match event {
+                    GameEvent::Simultaneous { events } => events.as_slice(),
+                    event => std::slice::from_ref(event),
+                };
+                // CR 107.3m, 400.7d: only the source's own entry inherits X and payment.
+                if events.iter().any(|member| {
+                    matches!(member,
+                        GameEvent::CardMoved { object_id, to: ZoneType::Battlefield, .. }
+                        if *object_id == source_object
+                    )
+                }) {
+                    trigger.x = i32::from(spell.x);
+                    trigger.spent = spell.payment.clone().unwrap_or_default();
+                }
+                // CR 707.10: even a copy retains the cast choice.
                 if let Some(keyword) = spell.cast_keyword {
                     trigger.spent.cast_with(keyword);
                 }
-            }
-            match event {
-                // CR 702.29: cycling {X}'s trigger knows the X it was paid with.
-                GameEvent::CardCycled { x, .. } => trigger.x = i32::from(*x),
-                // CR 107.3m, 400.7d: an entering permanent's own trigger
-                // remembers the choices and payment from its spell.
-                GameEvent::CardMoved {
-                    object_id,
-                    to: ZoneType::Battlefield,
-                    ..
-                } if *object_id == source_object => {
-                    if let Some(spell) = self.state.spell_entry(source_object) {
-                        trigger.x = i32::from(spell.x);
-                        trigger.spent = spell.payment.clone().unwrap_or_default();
-                        // CR 707.10: a copy was never cast but copies the cast choice.
-                        if let (None, Some(keyword)) = (&spell.payment, spell.cast_keyword) {
-                            trigger.spent.cast_with(keyword);
-                        }
-                    }
-                }
-                GameEvent::Simultaneous { events }
-                    if events.iter().any(|inner| {
-                        matches!(
-                            inner,
-                            GameEvent::CardMoved {
-                                object_id,
-                                to: ZoneType::Battlefield,
-                                ..
-                            } if *object_id == source_object
-                        )
-                    }) =>
-                {
-                    if let Some(spell) = self.state.spell_entry(source_object) {
-                        trigger.x = i32::from(spell.x);
-                        trigger.spent = spell.payment.clone().unwrap_or_default();
-                        // CR 707.10: a copy was never cast but copies the cast choice.
-                        if let (None, Some(keyword)) = (&spell.payment, spell.cast_keyword) {
-                            trigger.spent.cast_with(keyword);
-                        }
-                    }
-                }
-                _ => {}
-            }
-            if reads_cast_origin {
-                if let Some(from) = self
-                    .state
-                    .spell_entry(source_object)
-                    .and_then(|entry| entry.cast_origin())
-                {
+                if let (true, Some(from)) = (reads_cast_origin, spell.cast_origin()) {
                     trigger.spent.record_cast_origin(from);
                 }
             }
