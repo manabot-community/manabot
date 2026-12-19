@@ -937,7 +937,8 @@ The rail flows from the past into the present:
   any cast-provenance badge when a spell was cast via a keyword alternative or
   special permission (such as `flashback`, `foretold`, `escape`, `warp`,
   `evoke`, `harmonize`, `beam me up`, `disturb`, `adventure`, `mayhem`,
-  `madness`, `dash`, `suspend`, `sneak`, or `prepare spell`), any spliced card names in
+  `madness`, `dash`, `suspend`, `sneak`, or `prepare spell`), `buyback paid`
+  when a spell's buyback cost was paid, any spliced card names in
   resolution order (for example, `spliced Through the Breach → Goryo's Vengeance`),
   and, for a Compleated spell with printed Phyrexian symbols paid with life, the
   life-paid count (for example, `1 Phyrexian paid with life` or `2 Phyrexian paid with life`).
@@ -1199,7 +1200,7 @@ items in the group.
 | Multi-card subset picks (SelectCards max > 1, Discard 2+, OpponentSplitsRevealed, KeepCreatures) | subset within engine limits | selection finishes | Planned follow-up |
 | Amount distributions (DistributeCounters, DivideAmount, AssignCombatDamage) | amount per recipient | amounts exhausted | Planned follow-up |
 | OrderTriggers | trigger order | only while no trigger asks a mode or target between picks | Planned follow-up |
-| Retarget, ManaUpfront, ManaSpend, OrderEntryChoices, OrderReplacement | — | — | Stays sequential (later options depend on earlier picks) |
+| Retarget, ManaUpfront, ManaSpend, OrderEntryChoices, OrderReplacement, OrderGraveyard | — | — | Stays sequential (later options depend on earlier picks, or raw single-step card order) |
 | ManifestDread, ChooseToExile, DiscardFromRevealedHand, OrderMeldedCards, ExileLinked, LegendRule, ChoosePile | — | — | Single step |
 
 ### Swapping sides mid-game

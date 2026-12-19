@@ -2280,6 +2280,83 @@ The owner orders two or more cards privately (CR 401.4). This also covers
 [Stillness in Motion](../managym/cards/data/tdm.json), where every card
 comes from the graveyard.
 
+### Graveyard order and top-matching selectors
+
+Use `ObjectSelector::GraveyardTopMatching { owner, predicate }` for effects
+that depend on the order of cards in a graveyard (CR 404.2). For example,
+[Corpse Dance](../managym/cards/data/tmp.json) and
+[Shallow Grave](../managym/cards/data/mir.json) return the top creature card of
+your graveyard to the battlefield with haste until end of turn and exile it at
+the beginning of the next end step:
+
+```jsonc
+// Shallow Grave / Corpse Dance (top matching graveyard card, CR 404.2)
+{
+  "spell_effects": [
+    {
+      "effect": "Move",
+      "what": {
+        "select": "GraveyardTopMatching",
+        "owner": "You",
+        "predicate": {"card_type": "Creature"}
+      },
+      "to": "Battlefield"
+    },
+    {
+      "effect": "If",
+      "condition": "Moved",
+      "then": [
+        {
+          "effect": "ApplyContinuous",
+          "affected": "Moved",
+          "modification": {"AddKeywords": ["haste"]},
+          "duration": "EndOfTurn"
+        },
+        {
+          "effect": "CreateDelayedTrigger",
+          "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+          "frequency": "Once",
+          "expiry": "Never",
+          "remember": "Moved",
+          "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+        }
+      ]
+    }
+  ]
+}
+```
+
+If your graveyard holds a Gray Ogre beneath a Llanowar Elves beneath a
+Lightning Bolt (top), resolving Shallow Grave skips Lightning Bolt without
+targeting, puts Llanowar Elves onto the battlefield with haste until end of
+turn, and schedules a one-shot delayed trigger to exile that battlefield object
+at the beginning of the next end step (leaving the battlefield earlier breaks
+the delayed trigger's reference, CR 400.7). If your graveyard contains no
+creature card, nothing moves and no delayed trigger is created.
+
+Simultaneous graveyard arrivals follow CR 404.3 through
+`Decision::OrderGraveyard`, gated on `HistoryReads::GRAVEYARD_ORDER`:
+
+- **Open vs. closed decklists.** In an open-decklist match, graveyard ordering
+  is active only when a card in the match pool uses `GraveyardTopMatching`, so
+  ordinary open matches never prompt and keep unchanged state digests, folding,
+  and policy inputs. Closed-decklist matches enable `HistoryReads::ALL` so the
+  presence of a graveyard-order card in a hidden list cannot leak via prompts.
+- **When a prompt opens.** When a single event batch — including combat or
+  lethal-damage state-based deaths, board wipes, mill, or multi-card discard —
+  puts two or more cards matching a catalog graveyard-order predicate with
+  distinct definitions into the same owner's graveyard at once, that owner
+  orders those arrivals in APNAP order via sequential `SelectCard` picks
+  (sharing `OrderLibrary`'s prefix protocol). Identical-definition copies and a
+  single already-ordered melded pair skip the prompt.
+- **Observations and policy inputs.** Graveyard card lists in `Observation`
+  preserve zone order (bottom-to-top, last card on top). When
+  `GRAVEYARD_ORDER` is read, the policy graph writes each graveyard card's
+  1-based depth from the top into `ObjectNode.rank` (`1` = top, matching
+  remembered library ranks) in both `card_frames` layouts with no new columns,
+  and duplicate graveyard cards at different depths stop folding
+  ([history gating](#runtime-facts-history-gating-and-coverage)).
+
 ### Conditions
 
 The optional `player_condition` on `Draws` and `GainsLife` is checked
@@ -3686,12 +3763,14 @@ its trigger active — including on stack copies.
   alternative (CR 118.9d): mandatory `Pay(PaymentCost)`, optional
   `Kicker(PaymentCost)`, `Entwine(PaymentCost)`, `Optional(PaymentCost)`
   (teamwork, optional waterbend), `Bargain`, `Gift(GiftKind)`,
+  `Offspring(PaymentCost)`, `Buyback(PaymentCost)`,
   `FlashSurcharge(PaymentCost)`, and `Replicate(ManaCost)`. `AnnouncedCosts` records which printed slots the caster
   chose and how many times. `PaymentReceipt` records what they spent. For
   example, a Gift promise costs nothing (CR 702.174b), and paying Bargain
   alone never promises a Gift. Replicate counts are independent of X
   (CR 702.56a). Card JSON `Condition::Kicked` and wire `kicked` fields group
-  Kicker, Entwine, Optional, Bargain and Gift together. Paying Entwine
+  Kicker, Entwine, Optional, Bargain and Gift together (not Offspring or
+  Buyback). Paying Entwine
   selects every mode in printed order (CR 702.42a). Separate printed kicker
   costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
   those payments from the spell's announcement, including when a copy of that
@@ -3816,6 +3895,45 @@ your graveyard, and `{5}{W}{B}{R}{R}` available.
    Vengeance (`bok.goryos_vengeance`) both guard haste and their exact-object
    delayed sacrifice/exile triggers with `If(Moved)` so declining Breach or
    preventing the move leaves no phantom trigger.
+
+#### Buyback
+
+Add `{"Buyback": <PaymentCost>}` to a spell's `additional_costs` (CR 702.27a).
+[Corpse Dance](../managym/cards/data/tmp.json) (`{2}{B}`, Instant) uses
+`{"Buyback": {"Mana": "{2}"}}`:
+
+```jsonc
+// Corpse Dance (Buyback {2}, CR 702.27a)
+{
+  "mana_cost": "{2}{B}",
+  "additional_costs": [{"Buyback": {"Mana": "{2}"}}]
+}
+```
+
+Casting Corpse Dance with `{4}{B}` available offers both the base cast and the
+optional buyback cost (in both automatic and manual mana modes). Paying buyback
+returns Corpse Dance to its owner's hand as it resolves instead of putting it
+into the graveyard; declining buyback — or having a bought-back spell countered
+or fizzle — puts it into the graveyard as normal.
+
+- **Cost composition (CR 118.9d, 702.27a).** `AdditionalCost::Buyback` takes
+  any `PaymentCost` (mana or non-mana) and composes with alternative costs,
+  including free casts.
+- **Copies (CR 707.10, 704.5e).** Copying a spell whose buyback cost was paid
+  preserves the buyback choice; when the copy resolves, it moves to its owner's
+  hand and immediately ceases to exist as a state-based action without entering
+  hand knowledge.
+- **Competing replacements (CR 616.1, 702.34a).** When another replacement also
+  applies to the resolving spell moving from the stack to the graveyard (such
+  as Rest in Peace or Yawgmoth's Will), the affected player chooses the order
+  via `Decision::OrderReplacement`. A spell cast with Flashback still exiles
+  even if Buyback redirects it to hand first, because Flashback replaces
+  leaving the stack for any destination.
+- **Observations and projections.** On the stack, a spell whose buyback cost
+  was paid sets `StackObject.buyback = true` (omitted when `false` in
+  Observation JSON and Experience) while keeping `kicked = false`. Semantic
+  text and Academy show `buyback paid`, and the policy graph emits
+  `[CastWith, Buyback]` on the stack spell.
 
 ### Cost modifications
 
@@ -5592,6 +5710,11 @@ permanent's effective abilities.
   from the battlefield also carries `FromBattlefieldThisTurn`. With
   Spider-Islanders in the roster, `DiscardedThisTurn` distinguishes the copy
   eligible for Mayhem.
+- With a graveyard-order reader such as Corpse Dance or Shallow Grave in the
+  match pool (or under closed decklists), graveyard cards carry their 1-based
+  depth from the top in `ObjectNode.rank` (`1` = top, matching remembered
+  library ranks) in both `card_frames` layouts, and duplicate graveyard cards
+  at different depths stop folding.
 - A visible `DrawnThisTurn` fact keeps a drawn card distinct from a held copy.
   In a revealed opponent hand, copies whose only difference is private draw
   history fold together.
@@ -5634,8 +5757,9 @@ its identity and `face_down` bit. Other viewers see the concealed exile count.
 **Stack objects.** `EffectiveCharacteristics` records keywords that differ
 from the printing in either column layout. A spell cast from a zone other than
 the hand carries `[CastFrom, <zone>]`, and a spell cast with a keyword
-alternative or permission carries `[CastWith, <keyword>]` (leaving `kicked`
-strictly for optional additional costs). A spliced spell encodes its composed
+alternative, permission, or paid buyback carries `[CastWith, <keyword>]`
+(leaving `kicked` strictly for kicker-family optional additional costs; paid
+buyback sets `StackObject.buyback`, omitted when false). A spliced spell encodes its composed
 program (main effects followed by each spliced card's effects with independent
 target clauses) in both `card_frames` layouts, hides uncommitted splice picks
 from the opponent until simultaneous reveal, and exposes spliced card names in
