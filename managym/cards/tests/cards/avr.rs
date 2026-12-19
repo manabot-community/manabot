@@ -580,3 +580,23 @@ fn griselbrand_ability_is_not_offered_at_six_life() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!offers_ability(&mut s, g, 0));
 }
+
+/// Griselbrand at 7 life: the payment is legal, the draw resolves, and the
+/// controller loses to the 0-life state-based action (CR 119.4, 704.5a).
+#[test]
+fn griselbrand_activated_at_seven_life_loses_to_the_zero_life_state_based_action() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Griselbrand"]);
+    let g = s.force_permanent_on_battlefield(0, "Griselbrand");
+    s.game_mut().scenario_set_life(PlayerId(0), 7);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, g, 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), 0);
+    assert!(s.game().is_game_over());
+}

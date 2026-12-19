@@ -357,3 +357,22 @@ fn candelabra_of_tawnos_may_target_an_untapped_land_through_the_stack() {
     assert!(!tapped(&s, untapped));
     assert!(!tapped(&s, spent));
 }
+
+/// Candelabra of Tawnos with X = 0 chooses no targets, still taps itself as a
+/// cost, and leaves every tapped land tapped.
+#[test]
+fn candelabra_of_tawnos_with_x_zero_has_no_targets_and_untaps_nothing() {
+    use crate::support::{game::five_color_setup, inspect::tapped};
+
+    let mut s = five_color_setup(&["Candelabra of Tawnos", "Forest"]);
+    let candelabra = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let land = s.force_permanent_on_battlefield(0, "Forest");
+    s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, candelabra, 0);
+    crate::support::play::choose_mode(&mut s, 0);
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, candelabra));
+    assert!(tapped(&s, land));
+}
