@@ -2673,11 +2673,29 @@ fn goblin_engineer_returns_only_cheap_artifacts_from_the_graveyard() {
     move_card(&mut s, archive, EngineerZone::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, engineer, 0);
-    crate::support::play::select_cost_cards(&mut s);
     let offered = crate::support::inspect::offered_targets(&s);
     assert_eq!(
         offered.len(),
         1,
         "Hedron Archive (mana value 4) is not a target"
+    );
+    let map = permanent_named(&s, "Expedition Map");
+    assert!(
+        s.choose_target(offered[0]),
+        "Dolmen Gate (mana value 2) is offered"
+    );
+    crate::support::play::select_cost_cards(&mut s);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[map].is_none(),
+        "Expedition Map was sacrificed"
+    );
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, stone),
+        Some(EngineerZone::Battlefield)
+    );
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, archive),
+        Some(EngineerZone::Graveyard)
     );
 }
