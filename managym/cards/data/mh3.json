@@ -316,6 +316,51 @@
     "text_box": "Draw four cards, then put two cards from your hand on top of your library in any order."
   },
   {
+    "key": "mh3.chthonian_nightmare",
+    "scryfall_id": "ce5dd2c1-b6e0-4914-b5c9-7dd451c29e22",
+    "name": "Chthonian Nightmare",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 3}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "RemoveCountersX", "from": {"Players": "You"}, "kind": "energy"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}},
+          {"cost": "Object", "what": "This", "how": "Returned"}
+        ],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "exact_mana_value": "X"
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this enchantment enters, you get {E}{E}{E} (three energy counters).\nPay X {E}, Sacrifice a creature, Return this enchantment to its owner's hand: Return target creature card with mana value X from your graveyard to the battlefield. Activate only as a sorcery."
+  },
+  {
     "key": "mh3.consign_to_memory",
     "scryfall_id": "bc95af55-d1dd-4fe6-adb0-3ad6db20d986",
     "name": "Consign to Memory",
