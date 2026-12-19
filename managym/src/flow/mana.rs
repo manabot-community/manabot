@@ -1979,6 +1979,7 @@ struct CoupledSearchCounts {
     states: usize,
     memo_hits: usize,
     source_models: usize,
+    replacement_models: usize,
 }
 
 #[cfg(feature = "benchmark")]
@@ -5701,6 +5702,31 @@ impl Game {
         self.payment_obligations_up_to(player, true, false)
     }
 
+    // Mirror payment_obligations_up_to(native_only = false) without enumerating
+    // mana sources for ordinary replacement choices.
+    fn has_payment_obligations(&self, player: PlayerId) -> bool {
+        matches!(self.paying(), Some((payer, _, CostComponent::Mana { .. })) if payer == player)
+            || self
+                .state
+                .suspended_decision
+                .iter()
+                .flat_map(|s| s.decisions())
+                .any(|decision| {
+                    decision.player() == player
+                        && match decision {
+                            Decision::ManaSpend { .. } | Decision::ManaUpfront { .. } => true,
+                            Decision::Payment(progress) => {
+                                !progress.can_decline()
+                                    && matches!(
+                                        progress.owed.first(),
+                                        Some(CostComponent::Mana { .. })
+                                    )
+                            }
+                            _ => false,
+                        }
+                })
+    }
+
     fn payment_obligations_up_to(
         &self,
         player: PlayerId,
@@ -7714,23 +7740,36 @@ impl Game {
 
     /// An already-open replacement order needs a native transition even if
     /// the activation that opened it has spent its source.
-    pub(super) fn replacement_order_payable(&self, player: PlayerId, mode: usize) -> bool {
-        let model = self.payment_model(player, None);
-        let obligations = self.payment_obligations_for(player, &model);
-        if obligations.is_empty() {
-            return true;
+    pub(super) fn replacement_order_payable(
+        &self,
+        player: PlayerId,
+    ) -> impl Fn(&usize) -> bool + '_ {
+        let payment = self.has_payment_obligations(player).then(|| {
+            #[cfg(test)]
+            {
+                self.payment_cache.borrow_mut().coupled.replacement_models += 1;
+            }
+            let model = self.payment_model(player, None);
+            let obligations = self.payment_obligations_for(player, &model);
+            (model, obligations)
+        });
+        move |&mode| {
+            let Some((model, obligations)) = &payment else {
+                return true;
+            };
+            obligations.is_empty()
+                || model
+                    .coupled
+                    .as_ref()
+                    .expect("replacement order payment requires a native transition")
+                    .plan(
+                        self.pooled_mana(player),
+                        obligations.clone(),
+                        SourcePolicy::All,
+                        Some(PaymentCandidate::Mode(mode)),
+                    )
+                    .is_some()
         }
-        model
-            .coupled
-            .as_ref()
-            .expect("replacement order payment requires a native transition")
-            .plan(
-                self.pooled_mana(player),
-                obligations,
-                SourcePolicy::All,
-                Some(PaymentCandidate::Mode(mode)),
-            )
-            .is_some()
     }
 
     fn mana_choice_payable(

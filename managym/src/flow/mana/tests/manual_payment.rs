@@ -2168,6 +2168,7 @@ fn mana_counter_cost_can_require_replacement_order() {
             Decision::OrderReplacement { player: chooser, candidates }
                 if *chooser == player && candidates.len() == 2
         ));
+        assert_eq!(game.payment_cache.borrow().coupled.replacement_models, 0);
         assert_eq!(
             game.action_space().unwrap().actions,
             [
