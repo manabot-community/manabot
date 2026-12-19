@@ -2315,10 +2315,14 @@ impl Game {
             return false;
         }
         let source = payment.entry.or_else(|| resolving.source_ref());
-        let mut discards = 0usize;
+        // CR 118.3: the front discard draws on the same hand as the tail's.
+        let discards = payment
+            .owed
+            .iter()
+            .filter(|c| matches!(c, CostComponent::Discard | CostComponent::DiscardMatching(_)))
+            .count();
         for component in payment.owed.get(1..).unwrap_or(&[]) {
             match component {
-                CostComponent::Discard | CostComponent::DiscardMatching(_) => discards += 1,
                 CostComponent::Mana { cost, .. } => {
                     if !self.can_pay_mana_cost(payment.player, cost) {
                         return false;
