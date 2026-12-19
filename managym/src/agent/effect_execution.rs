@@ -729,6 +729,12 @@ impl<'a> Projection<'a> {
         self.reference(name, self.visible.target(target).reference);
     }
 
+    fn connive_count(&mut self, count: i32) {
+        if count != 1 {
+            self.field(field::CONNIVE_COUNT, &count);
+        }
+    }
+
     fn objects(&mut self, name: ExecutionField, objects: &[ObjectId]) {
         if objects.is_empty() {
             return;
@@ -862,9 +868,7 @@ impl<'a> Projection<'a> {
             FrameCompletion::Connive {
                 remaining, count, ..
             } => {
-                if *count != 1 {
-                    self.field(field::CONNIVE_COUNT, count);
-                }
+                self.connive_count(*count);
                 self.objects(field::STILL_TO_CONNIVE, remaining);
             }
             FrameCompletion::Frame(_)
@@ -1549,9 +1553,7 @@ impl<'a> Projection<'a> {
                 } => {
                     self.object(field::CONNIVING_CREATURE, *conniver);
                     self.field(field::CONNIVE, &controller);
-                    if *count != 1 {
-                        self.field(field::CONNIVE_COUNT, count);
-                    }
+                    self.connive_count(*count);
                     let visible = self.visible;
                     self.summary(|| {
                         format!(
@@ -2690,9 +2692,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             count,
             ..
         } => {
-            if *count != 1 {
-                out.field(field::CONNIVE_COUNT, count);
-            }
+            out.connive_count(*count);
             out.objects(field::CHOOSE_THE_NEXT_CONNIVER, candidates);
             out.objects(field::STILL_TO_CONNIVE, others);
         }

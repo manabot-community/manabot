@@ -3447,26 +3447,22 @@ impl Game {
                     frame.resolve_for(controller);
                     frame.remember_exact(conniver);
                     // Keep the plain connive continuation stable in replays and policy input.
+                    let put_counters = |amount: crate::state::ability::EffectValue| {
+                        Effect::put_counters(
+                            ObjectSelector::Remembered,
+                            CounterKind::PlusOnePlusOne,
+                            amount,
+                        )
+                    };
+                    let nonland = CardPredicate::nonland();
                     let counters = if count == 1 {
                         Effect::If {
-                            condition: Box::new(Condition::CardsThisWayMatch(
-                                CardPredicate::nonland(),
-                            )),
-                            then: vec![Effect::put_counters(
-                                ObjectSelector::Remembered,
-                                CounterKind::PlusOnePlusOne,
-                                1,
-                            )],
+                            condition: Box::new(Condition::CardsThisWayMatch(nonland)),
+                            then: vec![put_counters(1.into())],
                             otherwise: Vec::new(),
                         }
                     } else {
-                        Effect::PutCounters {
-                            on: ObjectSelector::Remembered,
-                            kind: CounterKind::PlusOnePlusOne,
-                            amount: ObjectSelector::CardsThisWay
-                                .matching(CardPredicate::nonland())
-                                .count(),
-                        }
+                        put_counters(ObjectSelector::CardsThisWay.matching(nonland).count())
                     };
                     frame.queue = vec![
                         Effect::draw_cards(count.into()),

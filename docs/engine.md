@@ -1863,29 +1863,10 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   // not for Forecasting Fortune Teller or Academy Manufactor replacing a Food.
   {"when": "Performs", "who": "You", "any_of": ["Investigate"]}
   ```
-- Use `Effect::Connive` for “connive” and “connive N” ([CR 701.50a, 701.50d–f](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
-  Omit `"count"` for plain connive (`1`); supply an `EffectValue` for connive N:
-
-  ```jsonc
-  // Plain connive (count defaults to 1 and is omitted on serialization).
-  {"effect": "Connive", "what": "This"}
-
-  // Raffine, Scheming Seer: with three attacking creatures on resolution, the
-  // target attacking creature's controller draws three cards, discards three
-  // cards simultaneously, and puts one batch of +1/+1 counters on that creature
-  // for the nonland cards discarded this way.
-  {
-    "effect": "Connive",
-    "what": "Target",
-    "count": {
-      "value": "Objects",
-      "of": {
-        "select": "Each",
-        "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"}
-      }
-    }
-  }
-  ```
+- Write plain connive as `{"effect": "Connive", "what": "This"}`. The default
+  count of one is omitted on serialization. For connive N, supply an
+  `EffectValue` as `count`. [Raffine, Scheming Seer](../managym/cards/data/snc.json)
+  counts attacking creatures when the trigger resolves.
 - The engine registers each card, back face and token as one
   `ObjectDefinition`, the row a `CardDefId` names: its identity, its
   `PrintedCharacteristics` and whether it is a token. Token status is not a
@@ -5598,27 +5579,19 @@ before a damage doubler applies. Lifelink uses the damage actually dealt by
 each source. Angels of Vitality replace that source's gain before the damage
 batch commits.
 
-`Effect::Connive { what, count }` covers both connive and connive N
-([CR 701.50a–f](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)),
-evaluating `count` once as the instruction begins resolving (CR 608.2h). For
-example, when [Raffine, Scheming Seer](../managym/cards/data/snc.json) resolves
-its attack trigger with three attacking creatures, the target attacker's
-controller draws three cards, selects three cards to discard simultaneously (or
-every remaining card if fewer than three are in hand), and puts one batch of
-`+1/+1` counters on that creature equal to the nonland cards discarded this way
-(CR 701.50d). Cards redirected to a public zone such as exile still count; cards
-put into a hidden zone unrevealed have undefined characteristics and contribute
-no counter (CR 701.9c). When `count` is zero or less, no connive event occurs:
-no `ProposedEvent::Connive` is submitted, connive replacements do not apply, no
-draw, discard or counter placement runs, and connive triggers do not fire
-(CR 701.50e). For `count >= 1`, the permanent still connives once after the
-process completes even if a replacement prevents some or all of the draws or
-discards (CR 701.50f). If Eruth replaces every draw, the controller still
-discards up to the full count from their existing hand. An empty hand yields
-no counters and one connive event.
+`Effect::Connive { what, count }` evaluates N once as the instruction resolves
+(CR 608.2h). For N ≤ 0, there is no event to replace or trigger on
+([CR 701.50e](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
+Otherwise the creature’s controller draws N cards, discards N cards together
+(or their entire hand if smaller), then puts one batch of +1/+1 counters on
+the creature, one per nonland discarded this way (CR 701.50a, d). Public
+discards to exile count. Unrevealed discards to hidden zones have undefined
+characteristics (CR 701.9c). Even if Eruth replaces every draw, the controller
+still discards from their existing hand. The creature connives once even if
+nothing was drawn or discarded (CR 701.50f).
 
-Permanents instructed to connive together finish one at a time (CR 701.50c),
-carrying the evaluated `count` through each choice and proposal.
+Permanents instructed to connive together use the same N and finish one at a
+time (CR 701.50c).
 The first player in turn order, starting with the active player, who controls
 a remaining permanent chooses which one connives next. If it has left the
 battlefield, use its last controller and never put its counters on a new
@@ -5630,10 +5603,9 @@ receives priority in between.
 or last controller, and the card predicate. Its effects run under the
 replacement source's controller with the conniver remembered.
 [Leader, Super-Genius](../managym/cards/data/msh.json) runs its authored draw
-and connive-1 effects when it replaces a connive event. The same replacement
+and plain connive effects when it replaces a connive event. The same replacement
 can apply only once to that event (CR 614.5). In the policy graph, connive
-replacement and multi-conniver selection prompts carry `count` when `count != 1`
-and omit it when `count == 1`.
+replacement and multi-conniver selection prompts omit `count` only for N = 1.
 
 At a damage or counter replacement choice, the graph points the prompt at the
 recipient. It shows the proposed amount and the source the chooser can see.
