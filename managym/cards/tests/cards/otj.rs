@@ -2003,3 +2003,28 @@ fn getaway_glamer_destroy_mode_reads_greatest_power_after_the_exile_mode() {
         assert_eq!(s.game().state.permanents[dragon].is_none(), both);
     }
 }
+
+/// Getaway Glamer's exile mode returns the creature at the beginning of the
+/// next end step under its owner's control (CR 610.3 / 603.7), and never
+/// offers a token as the target.
+#[test]
+fn getaway_glamer_exile_mode_returns_the_creature_at_end_step_and_skips_tokens() {
+    let mut s = five_color_unfunded_setup(&["Getaway Glamer", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let token = s.game_mut().create_token("token.boo", PlayerId(1)).unwrap();
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Getaway Glamer");
+    choose_modes(&mut s, &[0]);
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(ogre)));
+    assert!(!offered.contains(&Target::Permanent(token)));
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::permanent_of(&s, ogre_card).is_none());
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    let back = crate::support::inspect::permanent_of(&s, ogre_card).expect("returned");
+    assert_eq!(s.game().state.permanents[back].as_ref().unwrap().controller, PlayerId(1));
+}
