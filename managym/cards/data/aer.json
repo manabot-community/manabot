@@ -122,6 +122,42 @@
     "text_box": "Permanents you control gain hexproof and indestructible until end of turn."
   },
   {
+    "key": "aer.kari_zev_skyship_raider",
+    "scryfall_id": "72495879-39ce-449d-ad2f-ef32ea46f3aa",
+    "name": "Kari Zev, Skyship Raider",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["first_strike", "menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.ragavan",
+              "count": 1,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "EndOfCombat"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "First strike, menace\nWhenever Kari Zev attacks, create Ragavan, a legendary 2/1 red Monkey creature token. Ragavan enters tapped and attacking. Exile that token at end of combat."
+  },
+  {
     "key": "aer.mechanized_production",
     "scryfall_id": "235dd8f1-215a-4b0a-9e94-0d0d5a3c730b",
     "name": "Mechanized Production",

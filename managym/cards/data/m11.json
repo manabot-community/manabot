@@ -84,6 +84,31 @@
     "text_box": "Target creature has base power and toughness 1/1 until end of turn."
   },
   {
+    "key": "m11.grave_titan",
+    "scryfall_id": "5fa6d385-6b8e-45ad-83dc-b477799c05a5",
+    "name": "Grave Titan",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Giant"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever this creature enters or attacks, create two 2/2 black Zombie creature tokens."
+  },
+  {
     "key": "m11.hoarding_dragon",
     "scryfall_id": "1f8b6932-e62d-4d38-bd0e-9ab8d4a56762",
     "name": "Hoarding Dragon",

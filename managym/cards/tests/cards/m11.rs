@@ -1205,3 +1205,27 @@ fn phylactery_lich_ignores_an_artifact_entering_with_it() {
     assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 0);
     assert!(permanent_of(&s, now(&s, entering[0])).is_none());
 }
+
+/// Grave Titan: deathtouch, and two 2/2 Zombies when it enters and again
+/// each time it attacks.
+#[test]
+fn grave_titan_makes_two_zombies_on_enter_and_on_attack() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::keywords,
+        play::{attack_with, cast, settle},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Grave Titan"]);
+    cast(&mut s, "Grave Titan");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 2);
+    let titan = s.battlefield_permanents_named(0, "Grave Titan")[0];
+    assert!(keywords(&s, titan).has(Keyword::Deathtouch));
+    clear_summoning_sickness(&mut s, titan);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, titan);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 4);
+}

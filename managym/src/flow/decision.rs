@@ -3552,7 +3552,7 @@ impl Game {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
                 actions: (0..candidates.len())
-                    .filter(|&mode| self.replacement_order_payable(*player, mode))
+                    .filter(self.replacement_order_payable(*player))
                     .map(|mode| Action::ChooseMode {
                         player: *player,
                         mode,
@@ -4432,7 +4432,8 @@ impl Game {
             if candidates.get(*mode).is_none() {
                 return Err(AgentError("illegal replacement".into()));
             }
-            if !self.replacement_order_payable(*player, *mode) {
+            let payable = self.replacement_order_payable(*player);
+            if !payable(mode) {
                 return Err(AgentError(
                     "replacement order cannot complete the payment".into(),
                 ));

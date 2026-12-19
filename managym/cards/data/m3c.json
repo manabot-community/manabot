@@ -67,6 +67,39 @@
     "text_box": "Deathtouch, lifelink\nBarrowgoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.\nWhenever this creature deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand."
   },
   {
+    "key": "m3c.bloodbraid_challenger",
+    "scryfall_id": "4b39d43d-2a02-4edb-915a-6a7c002c945f",
+    "name": "Bloodbraid Challenger",
+    "mana_cost": "{3}{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Berserker"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [{"effect": "MayCast", "from": "Cascade", "cost": "WithoutPayingManaCost"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{3}{R}{G}"},
+          "additional_costs": [{"cost": "ExileFromGraveyard", "count": 3}]
+        }
+      }
+    ],
+    "text_box": "Cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)\nHaste\nEscape—{3}{R}{G}, Exile three other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
+  },
+  {
     "key": "m3c.disa_the_restless",
     "scryfall_id": "c976edeb-0fa1-4647-a16c-870d8a3c30c6",
     "name": "Disa the Restless",

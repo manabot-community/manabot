@@ -23,6 +23,68 @@
     "text_box": "Enchant artifact\nEnchanted artifact is a creature with base power and toughness 5/5 in addition to its other types."
   },
   {
+    "key": "m15.goblin_rabblemaster",
+    "scryfall_id": "ee9c697e-d2c0-413b-9142-ecf5d7cf5322",
+    "name": "Goblin Rabblemaster",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [{"effect": "CreateToken", "token": "token.goblin_1_1_r_haste", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "attacking": true,
+                        "card_type": "Creature",
+                        "subtype": "Goblin"
+                      },
+                      "except": "This"
+                    }
+                  },
+                  "toughness": 0
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "subtype": "Goblin"},
+            "another": true
+          }
+        },
+        "kind": "AttacksEachCombat"
+      }
+    ],
+    "text_box": "Other Goblin creatures you control attack each combat if able.\nAt the beginning of combat on your turn, create a 1/1 red Goblin creature token with haste.\nWhenever this creature attacks, it gets +1/+0 until end of turn for each other attacking Goblin."
+  },
+  {
     "key": "m15.hushwing_gryff",
     "scryfall_id": "7b44eb0d-5a3a-4624-aee4-11d6978fb4b0",
     "name": "Hushwing Gryff",
