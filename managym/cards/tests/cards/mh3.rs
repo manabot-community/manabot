@@ -4223,6 +4223,46 @@ fn sowing_mycospawn_searches_when_cast_and_exiles_a_land_only_when_kicked() {
     }
 }
 
+/// Rulings 2024-06-07: a cast trigger still resolves when its spell is
+/// countered first (CR 603.3, 608.2b).
+#[test]
+fn sowing_mycospawn_search_resolves_even_if_the_spell_is_countered() {
+    use crate::support::{inspect::offered_cards, play::select_card};
+    let mut s = five_color_unfunded_setup(&["Sowing Mycospawn", "Counterspell"]);
+    s.set_player_mana_pool(0, "3G");
+    s.set_player_mana_pool(1, "UU");
+    let spell = cast(&mut s, "Sowing Mycospawn");
+    pay_rest(&mut s);
+    s.force_card_in_hand(1, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    crate::support::play::cast_only(&mut s);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                break;
+            }
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => {
+                let land = *offered_cards(&s).first().expect("a land to fetch");
+                select_card(&mut s, land);
+            }
+        }
+    }
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    let lands = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+        .iter()
+        .map(|name| s.battlefield_permanents_named(0, name).len())
+        .sum::<usize>();
+    assert_eq!(lands, 1, "the search resolved after Counterspell");
+}
+
 const PHOENIX: &str = "Detective's Phoenix";
 
 fn phoenix_setup() -> Scenario {
