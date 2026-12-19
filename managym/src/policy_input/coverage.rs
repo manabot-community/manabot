@@ -429,6 +429,7 @@ coverage!(CARD, CardData {
     face_down => Column("face_down"),
     cast_permissions => Program,
     x => Omitted("legacy stack-spell JSON field; live non-stack cards have no announced X"),
+    graveyard_rank => Column("rank"),
     from_battlefield_this_turn => Term(TextTerm::FromBattlefieldThisTurn),
     put_into_graveyard_this_turn => Term(TextTerm::PutIntoGraveyardThisTurn),
     discarded_this_turn => Term(TextTerm::DiscardedThisTurn),

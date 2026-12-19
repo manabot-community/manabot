@@ -243,6 +243,9 @@ impl Serialize for CardJson<'_> {
         if value.from_battlefield_this_turn {
             map.serialize_entry("from_battlefield_this_turn", &true)?;
         }
+        if value.graveyard_rank != 0 {
+            map.serialize_entry("graveyard_rank", &value.graveyard_rank)?;
+        }
         map.serialize_entry("id", &value.id)?;
         map.serialize_entry("is_ally", &value.is_ally)?;
         map.serialize_entry("is_legendary", &value.is_legendary)?;
@@ -1051,6 +1054,8 @@ pub(super) struct WireCardData {
     /// (`TurnState::graveyard_arrivals`).
     #[serde(default)]
     pub from_battlefield_this_turn: bool,
+    #[serde(default)]
+    pub graveyard_rank: i32,
     /// A graveyard card that was put there from any zone this turn
     /// (`TurnState::graveyard_arrivals`).
     #[serde(default)]
@@ -1352,6 +1357,7 @@ impl From<WireCardData> for CardData {
                 .chain(w.cast_permissions)
                 .collect(),
             x: w.x,
+            graveyard_rank: w.graveyard_rank,
             from_battlefield_this_turn: w.from_battlefield_this_turn,
             put_into_graveyard_this_turn: w.put_into_graveyard_this_turn,
             discarded_this_turn: w.discarded_this_turn,
@@ -1485,6 +1491,7 @@ impl PermanentData {
             face_down: false,
             cast_permissions: vec![],
             x: None,
+            graveyard_rank: 0,
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,
@@ -1657,6 +1664,7 @@ impl SpellData {
             face_down: false,
             cast_permissions: vec![],
             x: self.has_announced_x.then_some(x),
+            graveyard_rank: 0,
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,

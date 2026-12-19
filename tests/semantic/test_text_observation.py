@@ -1639,6 +1639,34 @@ def test_drawn_this_turn_reaches_python_json_and_semantic_text() -> None:
     assert held.drawn_this_turn
 
 
+@pytest.mark.parametrize("reader", [False, True])
+def test_graveyard_rank_in_text_and_both_academy_views(reader: bool) -> None:
+    names = ("Gray Ogre", "Llanowar Elves")
+    env = priority_root(("Shallow Grave" if reader else "Forest",), names)
+    owner = env.current_agent_index()
+    ids = {
+        p.characteristics.name: p.id
+        for p in env.decision_observation().agent_permanents
+    }
+    env.edit_game_state([managym.GameStateEdit.move_permanent(ids[n]) for n in names])
+    decision = capture_text_decision(env)
+    assert ('"graveyard_rank"' in decision.capture_json) == reader
+    for name, label in zip(
+        names, ("graveyard position 2 from top", "top of graveyard"), strict=True
+    ):
+        assert (
+            any(name in line and label in line for line in decision.text.splitlines())
+            == reader
+        )
+    for viewer in (owner, 1 - owner):
+        board = serialize_observation(env.observation_for_player(viewer))
+        cards = board["agent" if viewer == owner else "opponent"]["graveyard"]
+        assert {c["name"]: c.get("graveyard_rank") for c in cards} == {
+            "Gray Ogre": 2 if reader else None,
+            "Llanowar Elves": 1 if reader else None,
+        }
+
+
 def test_put_into_graveyard_this_turn_text_distinguishes_arrival_origin() -> None:
     env = priority_root(("Gray Ogre",), ())
     decision = capture_text_decision(env)
@@ -2336,6 +2364,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "face_down": "face down",
         "cast_permissions": "all visible play permissions",
         "x": "announced X",
+        "graveyard_rank": "top of graveyard or position from top",
         "from_battlefield_this_turn": "put into the graveyard from the battlefield this turn",
         "put_into_graveyard_this_turn": "put into the graveyard this turn",
         "discarded_this_turn": "discarded this turn",

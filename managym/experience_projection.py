@@ -166,6 +166,8 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
             details["drawn_this_turn"] = True
         if card.put_into_graveyard_this_turn:
             details["put_into_graveyard_this_turn"] = True
+        if card.graveyard_rank:
+            details["graveyard_rank"] = card.graveyard_rank
         if card.from_battlefield_this_turn:
             details["from_battlefield_this_turn"] = True
         if card.discarded_this_turn:

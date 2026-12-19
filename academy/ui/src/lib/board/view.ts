@@ -227,7 +227,10 @@ export type ListedZone = 'Graveyard' | 'Command' | 'Exile';
 /** The cards a player's listed zone shows this viewer. */
 export function zoneCards(player: PlayerState, zone: ListedZone): CardState[] {
   switch (zone) {
-    case 'Graveyard': return player.graveyard;
+    case 'Graveyard':
+      return player.graveyard.some(card => card.graveyard_rank)
+        ? [...player.graveyard].sort((a, b) => (a.graveyard_rank ?? Infinity) - (b.graveyard_rank ?? Infinity))
+        : player.graveyard;
     case 'Command': return player.command ?? [];
     case 'Exile': return player.exile;
   }

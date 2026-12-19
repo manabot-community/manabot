@@ -233,6 +233,8 @@ pub struct LegacyCardView {
     /// This card entered the graveyard this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub put_into_graveyard_this_turn: bool,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub graveyard_rank: u32,
     /// This card entered the graveyard from the battlefield this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_battlefield_this_turn: bool,

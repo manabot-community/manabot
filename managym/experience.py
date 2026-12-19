@@ -360,6 +360,7 @@ class LegacyCardView(ProtocolModel):
     put_into_graveyard_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    graveyard_rank: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     from_battlefield_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )

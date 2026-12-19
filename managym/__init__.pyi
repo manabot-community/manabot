@@ -1110,6 +1110,8 @@ class Card:
     face_down: bool
     cast_permissions: list[CastPermission]
     x: Optional[int]
+    # One-based depth from the top, or zero when order is irrelevant.
+    graveyard_rank: int
     # A graveyard card put there from the battlefield this turn (input v10).
     from_battlefield_this_turn: bool
     # A graveyard card put there from any zone this turn.

@@ -2350,10 +2350,11 @@ Simultaneous graveyard arrivals follow CR 404.3 through
   orders those arrivals in APNAP order via sequential `SelectCard` picks
   (sharing `OrderLibrary`'s prefix protocol). Identical-definition copies and a
   single already-ordered melded pair skip the prompt.
-- **Observations and policy inputs.** Graveyard card lists in `Observation`
-  preserve zone order (bottom-to-top, last card on top). When
-  `GRAVEYARD_ORDER` is read, the policy graph writes each graveyard card's
-  1-based depth from the top into `ObjectNode.rank` (`1` = top, matching
+- **Observations and policy inputs.** A pending decision can list a card
+  before its usual place in the graveyard. When `GRAVEYARD_ORDER` is read,
+  `CardData.graveyard_rank` gives the depth from the top. Text names the
+  top card and Academy lists it first. The policy graph carries the same
+  depth in `ObjectNode.rank` (`1` = top, matching
   remembered library ranks) in both `card_frames` layouts with no new columns,
   and duplicate graveyard cards at different depths stop folding
   ([history gating](#runtime-facts-history-gating-and-coverage)).

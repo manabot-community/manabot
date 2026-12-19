@@ -1775,6 +1775,14 @@ impl PyCard {
         self.data.x = value;
     }
     #[getter]
+    fn graveyard_rank(&self) -> i32 {
+        self.data.graveyard_rank
+    }
+    #[setter]
+    fn set_graveyard_rank(&mut self, value: i32) {
+        self.data.graveyard_rank = value;
+    }
+    #[getter]
     #[allow(clippy::wrong_self_convention)]
     fn from_battlefield_this_turn(&self) -> bool {
         self.data.from_battlefield_this_turn

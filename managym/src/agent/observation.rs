@@ -494,6 +494,8 @@ pub struct CardData {
     /// The value of X announced for this spell on the stack (CR 107.3),
     /// when its mana cost has X.
     pub x: Option<i32>,
+    /// One-based depth from the top, or zero when order is irrelevant.
+    pub graveyard_rank: i32,
     /// A graveyard card that was put there from the battlefield this turn
     /// (`TurnState::graveyard_arrivals`); policy input v10.
     pub from_battlefield_this_turn: bool,
@@ -1718,6 +1720,7 @@ impl Observation {
             observation.agent_permanents,
             observation.opponent_permanents,
         ] = Self::project_permanents(game, first, None);
+        observation.rank_graveyards(game);
         observation.populate_stack_objects(game, None);
         observation
     }
@@ -1798,6 +1801,7 @@ impl Observation {
         [obs.agent_permanents, obs.opponent_permanents] =
             Self::project_permanents(game, agent_player, Some(agent_player));
         [obs.agent_cards, obs.opponent_cards] = obs.project_cards(&visible);
+        obs.rank_graveyards(game);
         obs.agent_sideboard = visible_sideboard(game, agent_player)
             .map(|card| {
                 let face = game
@@ -2134,6 +2138,31 @@ impl Observation {
                 0
             },
             effects: ContinuousEffectData::for_player(game, player),
+        }
+    }
+
+    fn rank_graveyards(&mut self, game: &Game) {
+        if !game
+            .history_reads()
+            .reads(crate::flow::history_reads::HistoryReads::GRAVEYARD_ORDER)
+        {
+            return;
+        }
+        // A decision can expose a card before its normal turn in the zone walk.
+        for (player, cards) in [
+            (&self.agent, &mut self.agent_cards),
+            (&self.opponent, &mut self.opponent_cards),
+        ] {
+            let ranks: FastHashMap<_, _> = game
+                .graveyard_ranks(PlayerId(player.player_index as usize))
+                .map(|(object, rank)| (game.state[object].id.0 as i32, rank))
+                .collect();
+            for card in cards
+                .iter_mut()
+                .filter(|card| card.zone == ZoneType::Graveyard)
+            {
+                card.graveyard_rank = ranks[&card.id];
+            }
         }
     }
 
@@ -2705,6 +2734,7 @@ impl Observation {
                 || (zone == ZoneType::Command && game.state[id].is_face_down()),
             cast_permissions: card.cast_permissions,
             x: None,
+            graveyard_rank: 0,
             from_battlefield_this_turn: card.arrival == Some(GraveyardArrival::Battlefield),
             put_into_graveyard_this_turn: card.arrival.is_some(),
             discarded_this_turn: card.arrival == Some(GraveyardArrival::Discarded),

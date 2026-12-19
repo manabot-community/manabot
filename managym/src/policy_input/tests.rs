@@ -11380,6 +11380,17 @@ fn graveyard_order_ranks_are_public_only_when_order_can_matter() {
             });
             game.publish_action_space(game.priority_action_space(PlayerId(0)));
             let ranked = mode == DecklistMode::Closed || extra == "Shallow Grave";
+            let expected = if ranked { [2, 1] } else { [0, 0] };
+            let public = Observation::public(&game);
+            let depths = ["Gray Ogre", "Llanowar Elves"].map(|name| {
+                public
+                    .opponent_cards
+                    .iter()
+                    .find(|card| card.name == name)
+                    .unwrap()
+                    .graveyard_rank
+            });
+            assert_eq!(depths, expected);
             for frames in [false, true] {
                 let input = admitted_input(&game, frames);
                 let ranks = definitions.map(|definition| {
@@ -11397,7 +11408,7 @@ fn graveyard_order_ranks_are_public_only_when_order_can_matter() {
                         })
                         .unwrap()
                 });
-                assert_eq!(ranks, if ranked { [2, 1] } else { [0, 0] });
+                assert_eq!(ranks, expected);
             }
         }
     }

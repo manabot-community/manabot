@@ -128,17 +128,10 @@ impl Projection<'_> {
 
         for (seat, [mut hand, exile, command]) in seats.into_iter().zip(concealed) {
             if self.reads.reads(super::HistoryReads::GRAVEYARD_ORDER) {
-                for (position, &object) in game
-                    .state
-                    .zones
-                    .zone_objects(ZoneType::Graveyard, seat)
-                    .iter()
-                    .rev()
-                    .enumerate()
-                {
+                for (object, rank) in game.graveyard_ranks(seat) {
                     let node = self.card(object)?;
                     if let NodeData::Object(data) = &mut self.nodes[node].data {
-                        data.rank = position as i32 + 1;
+                        data.rank = rank;
                     }
                 }
             }
