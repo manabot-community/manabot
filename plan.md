@@ -309,3 +309,44 @@ All 25 assigned cards were audited against Scryfall's WotC rulings (`94` total r
 - Pass 7: Delayed Blast Fireball (clb, a_c), Dreams of Steel and Oil (bro, a_c), Getaway Glamer (otj, n_r) done as plain data + directed tests. Remaining: Beseech the Mirror (bargain + exile face-down + MayCast), Day's Undoing (needs EndTheTurn effect check) + owed witnesses (Lethal Scheme steal/flicker, Ghostfire colorless, Persist SBA, Murderous Cut MV5, Thirst copy/MV1) + handoff.
 - Pass 7b: Day's Undoing (ori, n_r) + Beseech the Mirror (woe, s_z) done; all 22 cards now in data. Remaining: owed witnesses (Lethal Scheme steal/flicker, Ghostfire colorless, Persist SBA, Murderous Cut MV5, Thirst copy/MV1) + handoff (extension rebuild, printings/fixture refresh, rulings census, judge_qa_census, coverage report 22/22, clippy, fmt).
 - Pass 8: owed witnesses (Ghostfire, Persist, Murderous Cut, Day's Undoing opp turn, Probe, Sevinne illegal target, Nature's Lore, Brainsurge) + handoff done: printings/fixture refreshed (Lethal Scheme printing id fixed), judge_qa check ok, rulings census clean (new ncc.jsonl; needs rows: simultaneous-connive-order, convoke-cap-at-total-cost, end-the-turn-cleanup, sevinnes-reclamation-trigger-order), coverage 22/22, clippy 0 errors, fmt ok. Not written: Lethal Scheme steal/flicker witnesses.
+
+## Review targets
+
+Review Pass 1 audited commit `bc863a745` (`.lf/scratch/concept-review.html`). Note that the next pass syncs `origin/main` first (`ef746e0c5` has Party Thrasher + S12, with ~10 append conflicts across `5dn`, `mh3`, `nph` printings/tests/Scryfall + `mh3.jsonl`, and S11 may add more set append conflicts — retain both sets of real witnesses and exact Oracle IDs).
+
+1. **Fix the 4 failing Rust handoff checks:**
+   - Canonicalize the 9 unformatted JSON files (`bro`, `c19`, `clb`, `ncc`, `ori`, `otj`, `usg`, `woe`, `znr`) via `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`.
+   - Register `"Getaway Glamer"` under code `4` in `V11_DELAYED_CODES` (`managym/cards/tests/cards/definitions.rs`) so `definitions::migrated_delayed_triggers_keep_their_v11_codes` passes.
+   - Fix `CR 723.1a` → `CR 725.1a` in `managym/cards/tests/cards/ori.rs:1519` so `rules::cr_citations::cr_citations_are_valid` passes.
+   - Fix `managym/tests/fixtures/judge_qa.jsonl` line 58 (`4328#q9`): update rule `"723.1"` → `"725.1"` and move the row into sorted rule order (between `712.14` and `800.4a`) so `rules::judge_qa_ledger::judge_qa_ledger_is_valid` passes.
+2. **Fix CR & canonical-verb bugs on 3 card definitions:**
+   - `woe.beseech_the_mirror` (`managym/cards/data/woe.json`): add `"min": 1` to the unrestricted `Library` `SelectCards` (CR 701.19b forbids failing to find for "a card" on a non-empty library; match `lea.demonic_tutor`).
+   - `ons.chain_of_smog` (`managym/cards/data/ons.json`): replace `SelectCards(Hand, 2) -> DiscardCards` inside `ForPlayer` with `{"effect": "Discard", "count": 2}` so it emits canonical `Decision::Discard` and honors `Modification::OpponentEffectsCantCauseDiscard` (`resolution.rs:4810`).
+   - `bro.dreams_of_steel_and_oil` (`managym/cards/data/bro.json`): flatten nested `SelectCards` + duplicated `if_declined` into two `SelectCards` appending `{"effect": "Remember", "what": "Selected"}` followed by one simultaneous `{"effect": "Move", "what": "Remembered", "to": "Exile"}` (CR 608.2c).
+3. **Finish `ObjectSelector::PaidToward` across property LKI and description text:**
+   - Handle `ObjectSelector::PaidToward(toward)` alongside `ObjectSelector::Paid(how)` in `managym/src/flow/resolution.rs:850` (`value_of`) so departed convokers/payers read LKI / `departed_card_property` (CR 608.2h).
+   - Replace `format!("each object that paid toward {toward:?}")` with `toward_words(*toward)` in `managym/src/agent/ability_description.rs:2790` (matching `Condition::PaidToward` at line 1817).
+4. **Project public-zone `walk.chosen` to NAP in `EachPlayerChooses` (CR 101.4):**
+   - When `Decision::SelectObjects` has `walk: Some(walk)` and `origin != SelectionOrigin::Hand` (public zones like Graveyard/Battlefield — keeping hidden hand choices like `Show and Tell` and simultaneous discard secret), expose `walk.chosen` to the waiting chooser in `PolicyInput` (`managym/src/policy_input/choices.rs:1722`) and `DecisionContext` (`managym/src/decision_context.rs:1488`).
+   - Add a directed test on `usg.exhume` verifying NAP's observation / `PolicyInput` distinguishes which graveyard creature AP picked before NAP chooses, and confirm `conformance_tests` and `test_pinned_pilot.py` stay clean.
+5. **Replace 10 misclassified `needs` / false `out-of-scope` Oracle rulings with real witnesses:**
+   - `c19.sevinnes_reclamation` (`c19.jsonl`, `c19.rs`): replace false `out-of-scope` `95ffc3a6607d` (return an `{X}` permanent card from graveyard, MV=0 <= 3) and bogus `needs: ["sevinnes-reclamation-trigger-order"]` `efff9c0400af` (ETB trigger of returned permanent resolves before the copy, after copy target is chosen).
+   - `ncc.lethal_scheme` (`ncc.jsonl`, `ncc.rs`): replace bogus `needs: ["simultaneous-connive-order"]` `4ca02b8655d5` (assert `Decision::ChooseConniver` deterministic ordering) and bogus `needs: ["convoke-cap-at-total-cost"]` `c0473c72dc84` (assert convoke cannot tap a 5th creature for `{2}{B}{B}`).
+   - `ori.days_undoing` (`ori.jsonl`, `ori.rs`): flip all 5 bogus `needs: ["end-the-turn-cleanup"]` rows (`0391b99a5f46`, `7b36ff2365e9`, `a3badb1a53eb`, `c2cd2f427ef1`, `6489dd4be6d1`) to `tested` using existing `chk::time_stop_*` / `m12::sundial_*` / `rules::cr_725_end_turn::*` plus a direct Day's Undoing draw-trigger discard witness; replace false `out-of-scope` empty-hand/graveyard shuffle row with a direct witness checking `LibraryShuffled` / cleared known library top.
+6. **Close missing external-engine (XMage / Forge) and ruling witnesses:**
+   - `ncc.lethal_scheme` (`ncc.rs`): add 0-convoker case (0 connives), opponent steals a convoker before resolution (opponent connives, XMage `LethalSchemeTest`), flickered convoker (old incarnation connives via LKI without putting a counter on the new incarnation, CR 400.7), and tighten `assert!(counters(ogre_card) <= 1)` using deterministic `ChooseConniver` order.
+   - `otj.getaway_glamer` (`otj.rs`): advance to the next end step to verify Mode 1 returns the exiled creature under its owner's control (including a stolen creature), and verify Mode 1 rejects token creatures.
+   - `clb.delayed_blast_fireball` (`clb.rs`): add a non-foretell cast-from-exile witness (XMage `testCopyCardAndCastFromExile` / impulse draw) so the test actually witnesses the ruling it cites.
+   - `woe.beseech_the_mirror` (`woe.rs`): assert no decline is offered on a non-empty library, declining to cast a bargained MV<=4 card puts it into hand unrevealed, and viewer privacy (Player 1 sees neither the face-down exiled card nor the unrevealed hand card).
+   - `usg.exhume` (`usg.rs`): test both players choosing in APNAP order (2+ creatures each), simultaneous ETB triggers seeing both creatures, and 0-creature graveyard on one side.
+   - `ons.chain_of_smog` (`ons.rs`): assert `Decision::Discard`, copy controller (`PlayerId(1)` controls the copy it creates, CR 707.10c), and `OpponentEffectsCantCauseDiscard` interaction.
+7. **Re-run all card-batch handoff checks on the final commit** (rebuild extension, `catalog`, `observability`, `printings::`, `conformance_tests`, `rules_tests -- oracle_rulings cr_citations judge_qa_ledger`, `state_edit`, touched card roots, `coverage.py report --batch .lf/scratch/batch.tsv`, `rulings_census.py`, `judge_qa_census.py check`, `clippy`, `fmt`) and record the tested commit hash in `plan.md`.
+
+## Deferred findings
+
+- `mh1.archmages_charm` (`mh1.rs`): add a mode-1 counter-spell witness alongside existing mode-2 and mode-3 tests.
+- `dsk.exorcise` (`dsk.rs`): add an enchantment target and a 3-power creature rejection alongside artifact / 4-power creature.
+- `mh2.persist` (`mh2.rs:3569`): drop the redundant `|| !targets.is_empty()` fallback on the `ogre` target assertion.
+- `nph.gitaxian_probe` (`nph.rs`): add a viewer-knowledge assertion verifying Player 0 learns Player 1's hand without revealing it publicly.
+- `leg.force_spike` (`leg.jsonl`): optionally point the ruling row at `cards::leg::force_spike_tests::declining_counters_the_spell` instead of `cards::plc::mana_tithe_counters_unless_one_is_paid`.
+- Host tooling gaps deferred to CI unless installed locally: `.venv` lacks `pytest` (so `test_check_scryfall.py`, `test_card_coverage_audit.py`, `test_text_observation.py`, `test_input_readings.py`, `test_pinned_pilot.py` were not run locally) and `cargo-nextest` is not installed (needed by `scripts/card_tests.py`).

@@ -1,0 +1,177 @@
+<h1>Card &amp; Concept Review — Cube Staples 13 (22 Instants &amp; Sorceries)</h1>
+
+<p><strong>Area &amp; setup:</strong> Managym rules engine (<code>managym-state</code>, <code>managym-engine</code>), card catalog (22 paper Oracle IDs across 20 set shards + <code>token.crab_0_3_u</code>), and cross-consumer projections (<code>Observation</code>, <code>PolicyInput</code>, <code>DecisionContext</code>, <code>text_observation</code>, Academy) running locally on <code>mini-heart</code> with the shared native build slot and offline Scryfall/rulings/Judge Q&amp;A ledgers.</p>
+
+<p><strong>Decision:</strong> <code>iterate</code> (Pass 1). All 22 assigned Oracle IDs are admitted and ready in <code>scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code> (22/22), <code>scripts/public_api.py check</code> passes, and <code>conformance_tests</code>, <code>observability</code>, <code>printings::</code>, and <code>state_edit</code> pass. However, four Rust handoff tests fail right now (<code>data_format::data_files_are_canonical</code>, <code>definitions::migrated_delayed_triggers_keep_their_v11_codes</code>, <code>rules::cr_citations::cr_citations_are_valid</code>, and <code>rules::judge_qa_ledger::judge_qa_ledger_is_valid</code>), three card definitions violate Comprehensive Rules or engine contracts (<code>woe.beseech_the_mirror</code>, <code>ons.chain_of_smog</code>, <code>bro.dreams_of_steel_and_oil</code>), the two engine additions have unfinished edges (<code>ObjectSelector::PaidToward</code> LKI property reads &amp; Debug text; CR 101.4 public-zone APNAP visibility in <code>walk_selection</code>), and 10 Oracle rulings across <code>c19</code>, <code>ncc</code>, and <code>ori</code> were misclassified as <code>needs</code> or false <code>out-of-scope</code> even though the engine already implements them.</p>
+
+<h2>Review targets (Pass 1 — newly established)</h2>
+<p><code>.lf/scratch/plan.md</code> had no prior <code>## Review targets</code> section; Pass 1 records the concrete targets below into <code>plan.md</code> for the next <code>sync → implement</code> pass.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Check / Area</th>
+      <th>Status</th>
+      <th>Evidence</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Assigned manifest (22 Oracle IDs)</td>
+      <td><strong>Met</strong></td>
+      <td><code>scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code>: 22/22 Ready (slice-3: 1, slice-4: 9, slice-5: 12), <code>Problems: None</code>.</td>
+    </tr>
+    <tr>
+      <td><code>--test catalog</code></td>
+      <td><strong>Unmet (2 failures)</strong></td>
+      <td><code>data_format::data_files_are_canonical</code> failed on 9 JSON files (<code>bro, c19, clb, ncc, ori, otj, usg, woe, znr</code>); <code>definitions::migrated_delayed_triggers_keep_their_v11_codes</code> failed because <code>"Getaway Glamer"</code> is missing from <code>V11_DELAYED_CODES</code> code 4.</td>
+    </tr>
+    <tr>
+      <td><code>--test rules_tests</code> (CR citations &amp; Judge Q&amp;A)</td>
+      <td><strong>Unmet (2 failures)</strong></td>
+      <td><code>cr_citations_are_valid</code> failed on <code>managym/cards/tests/cards/ori.rs:1519: CR 723.1a</code> (moved to <code>CR 725.1a</code>); <code>judge_qa_ledger_is_valid</code> failed at line 59 (<code>4328#q9</code> inserted with rule <code>723.1</code> between <code>704.5g</code> and <code>707.2</code>, out of order and stale rule number).</td>
+    </tr>
+    <tr>
+      <td><code>--test observability</code>, <code>conformance_tests</code>, <code>printings::</code>, <code>state_edit</code>, <code>public_api.py</code></td>
+      <td><strong>Met</strong></td>
+      <td>All pass on <code>bc863a745</code> (<code>every_effect_variant_reaches_the_learning_tokens</code>, 6/6 conformance, 4/4 printings, 29/29 state_edit, public API matches).</td>
+    </tr>
+    <tr>
+      <td>Python pytest handoff checks &amp; <code>card_tests.py</code></td>
+      <td><strong>Deferred to next pass / CI</strong></td>
+      <td><code>.venv</code> lacks <code>pytest</code> and host lacks <code>cargo-nextest</code>; <code>rulings_census.py</code> (0 missing / 0 stale) and <code>judge_qa_census.py check</code> (0 missing / 0 stale) pass.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Domain vs. code concepts</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Domain concept (CR)</th>
+      <th>Current code</th>
+      <th>Alignment</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>CR 701.19b unrestricted library search (<code>Beseech the Mirror</code>)</td>
+      <td><code>SelectCards { from: Library, predicate: {}, max: 1 }</code> (default <code>min: 0</code>)</td>
+      <td><strong>Mismatch:</strong> omits <code>min: 1</code>, illegally offering fail-to-find on a non-empty library (contrast <code>lea.demonic_tutor</code>).</td>
+    </tr>
+    <tr>
+      <td>CR 701.9a / opponent-effect discard prevention (<code>Chain of Smog</code>)</td>
+      <td><code>ForPlayer { SelectCards(Hand, 2) -&gt; DiscardCards }</code></td>
+      <td><strong>Mismatch:</strong> emits <code>SelectObjects</code> (<code>LookAndSelect</code>) instead of <code>Decision::Discard</code> and bypasses <code>Modification::OpponentEffectsCantCauseDiscard</code> in <code>Effect::Discard</code>.</td>
+    </tr>
+    <tr>
+      <td>CR 608.2c simultaneous exile (<code>Dreams of Steel and Oil</code>)</td>
+      <td>Nested <code>SelectCards(Hand) -&gt; [SelectCards(Graveyard) -&gt; Move, Move]</code> + duplicated <code>if_declined</code></td>
+      <td><strong>Mismatch:</strong> exiles graveyard card first, then hand card in a second <code>Move</code> batch instead of one simultaneous <code>Move(Remembered -&gt; Exile)</code>.</td>
+    </tr>
+    <tr>
+      <td>CR 702.51a + 608.2h paid-toward LKI &amp; text (<code>ObjectSelector::PaidToward</code>)</td>
+      <td><code>select()</code> uses <code>paid_appearance</code>; <code>value_of()</code> omits <code>PaidToward</code>; <code>ability_description</code> uses <code>{toward:?}</code></td>
+      <td><strong>Mismatch:</strong> property reads on departed <code>PaidToward</code> objects miss LKI, and ability text leaks Rust Debug formatting instead of <code>toward_words(*toward)</code>.</td>
+    </tr>
+    <tr>
+      <td>CR 101.4 public-zone APNAP choice visibility (<code>Exhume</code> / <code>walk_selection</code>)</td>
+      <td><code>walk.chosen</code> accumulates AP's graveyard pick; neither <code>PolicyInput</code> nor <code>DecisionContext</code> projects it to NAP</td>
+      <td><strong>Mismatch:</strong> NAP chooses from their graveyard without seeing which graveyard creature AP already picked (a public fact between Decision 1 and Decision 2).</td>
+    </tr>
+    <tr>
+      <td>Oracle rulings closure (<code>c19</code>, <code>ncc</code>, <code>ori</code>)</td>
+      <td>8 new <code>needs</code> rows (4 invented slugs) + 2 false <code>out-of-scope</code> rows</td>
+      <td><strong>Mismatch:</strong> all 10 behaviors are already implemented in the engine (most already have catalog witnesses); marking them <code>needs</code>/<code>out-of-scope</code> hides real coverage.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Biggest mismatch &amp; recommendation</h2>
+
+<p><strong>Card definitions bypassing canonical rules verbs &amp; CR constraints:</strong> three spells in <code>slice-4</code> hand-rolled workarounds or dropped a bound instead of using the engine's canonical verbs (<code>Effect::Discard</code>, <code>Effect::Remember</code> + batch <code>Move</code>, mandatory <code>min: 1</code> search), while <code>ObjectSelector::PaidToward</code> stopped halfway across the engine's property/description seams.</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <h4>Current: <code>ons.chain_of_smog</code>, <code>woe.beseech_the_mirror</code>, <code>bro.dreams_of_steel_and_oil</code></h4>
+    <lf-diff path="managym/cards/data/ons.json" lines="80-107">
+      <lf-note line="91">Uses <code>SelectCards</code> + <code>DiscardCards</code> instead of <code>Effect::Discard</code>, emitting <code>LookAndSelect</code> and bypassing <code>OpponentEffectsCantCauseDiscard</code>.</lf-note>
+    </lf-diff>
+    <lf-diff path="managym/cards/data/woe.json" lines="2030-2066">
+      <lf-note line="2039">Omits <code>"min": 1</code> on an unrestricted library search, illegally offering fail-to-find (CR 701.19b).</lf-note>
+    </lf-diff>
+    <lf-diff path="managym/cards/data/bro.json" lines="575-601">
+      <lf-note line="596">Nested <code>SelectCards</code> exiles graveyard card before hand card in two separate batches and duplicates the graveyard selection in <code>if_declined</code>.</lf-note>
+    </lf-diff>
+  </div>
+  <div slot="after">
+    <h4>Recommended (proposed)</h4>
+    <pre><code>// ons.chain_of_smog — inside ForPlayer
+{"effect": "Discard", "count": 2},
+{"effect": "May", "effects": [{"effect": "CopySpell", "what": "This", "targets": "MayChooseNew"}]}
+
+// woe.beseech_the_mirror — mandatory search (CR 701.19b)
+{"effect": "SelectCards", "from": {"Zone": "Library"}, "min": 1, "max": 1, "effects": [...], "if_declined": ["ShuffleLibrary"]}
+
+// bro.dreams_of_steel_and_oil — flat Remember + single simultaneous Move (CR 608.2c)
+{"effect": "SelectCards", "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+ "predicate": {"card_types_any": ["Artifact", "Creature"]}, "min": 1, "max": 1,
+ "effects": [{"effect": "Remember", "what": "Selected"}]},
+{"effect": "SelectCards", "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Graveyard"},
+ "predicate": {"card_types_any": ["Artifact", "Creature"]}, "min": 1, "max": 1,
+ "effects": [{"effect": "Remember", "what": "Selected"}]},
+{"effect": "Move", "what": "Remembered", "to": "Exile"}</code></pre>
+  </div>
+</lf-component>
+
+<h3>Engine seam excerpts</h3>
+<lf-diff path="managym/src/agent/ability_description.rs" lines="2786-2793">
+  <lf-note line="2790">Leaks Debug format <code>{toward:?}</code> instead of calling existing <code>toward_words(*toward)</code> (see <code>Condition::PaidToward</code> at line 1817).</lf-note>
+</lf-diff>
+<lf-file path="managym/src/flow/resolution.rs" lines="849-867"></lf-file>
+<p><code>value_of</code> handles <code>ObjectSelector::Paid(how)</code> with LKI / <code>departed_card_property</code> fallback, but <code>ObjectSelector::PaidToward(toward)</code> was omitted and falls through to <code>property_of</code>, dropping departed battlefield LKI.</p>
+<lf-diff path="managym/src/flow/decision.rs" lines="2325-2353">
+  <lf-note line="2330">Generalizing <code>walk_selection</code> to <code>ZoneType::Graveyard</code> puts AP's public graveyard pick into <code>walk.chosen</code>, which neither <code>PolicyInput</code> (<code>choices.rs:1722</code>) nor <code>DecisionContext</code> (<code>decision_context.rs:1488</code>) shows to NAP.</lf-note>
+</lf-diff>
+
+<h2>Findings &amp; open questions</h2>
+
+<lf-component name="decision" id="f1" title="This work: Fix 4 failing Rust handoff gates (catalog, v11 delayed codes, CR citations, Judge Q&amp;A order)" recommendation="Fix here">
+  <p>Run <code>MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog</code> (9 unformatted JSON files), add <code>"Getaway Glamer"</code> under code <code>4</code> in <code>V11_DELAYED_CODES</code> (<code>managym/cards/tests/cards/definitions.rs</code>), update <code>CR 723.1a</code> → <code>CR 725.1a</code> in <code>managym/cards/tests/cards/ori.rs:1519</code>, and move <code>4328#q9</code> in <code>managym/tests/fixtures/judge_qa.jsonl</code> to rule <code>"725.1"</code> in sorted order between <code>712.14</code> and <code>800.4a</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="This work: Fix CR &amp; verb bugs on Beseech the Mirror, Chain of Smog, and Dreams of Steel and Oil" recommendation="Fix here">
+  <p>Add <code>"min": 1</code> to <code>woe.beseech_the_mirror</code>'s unrestricted library search (CR 701.19b); switch <code>ons.chain_of_smog</code> from <code>SelectCards</code>+<code>DiscardCards</code> to <code>Effect::Discard { count: 2 }</code> so it uses <code>Decision::Discard</code> and honors <code>OpponentEffectsCantCauseDiscard</code>; flatten <code>bro.dreams_of_steel_and_oil</code> to two <code>Remember</code> selections plus one simultaneous <code>Move(Remembered -&gt; Exile)</code> (CR 608.2c).</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="This work: Finish ObjectSelector::PaidToward across value_of LKI and ability_description" recommendation="Fix here">
+  <p>Add <code>ObjectSelector::PaidToward(toward)</code> alongside <code>ObjectSelector::Paid(how)</code> in <code>managym/src/flow/resolution.rs:850</code> so departed convokers/payers read LKI properties (CR 608.2h), and replace <code>{toward:?}</code> with <code>toward_words(*toward)</code> in <code>managym/src/agent/ability_description.rs:2790</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="This work: Project public-zone walk.chosen to NAP (CR 101.4) in PolicyInput &amp; DecisionContext" recommendation="Fix here">
+  <p>Proof across two decisions on <code>usg.exhume</code>: after AP chooses a graveyard creature, <code>walk.chosen</code> holds AP's choice while both graveyards are unchanged and no event was emitted. When NAP is prompted next, neither <code>PolicyInput</code> (<code>managym/src/policy_input/choices.rs:1722</code>) nor <code>DecisionContext</code> (<code>managym/src/decision_context.rs:1488</code>) exposes <code>walk.chosen</code>. Project <code>walk.chosen</code> strictly when <code>origin != SelectionOrigin::Hand</code> (keeping hidden hand walks like <code>Show and Tell</code> and simultaneous discard secret) and verify <code>conformance_tests</code> and <code>test_pinned_pilot.py</code> stay clean.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="This work: Replace 10 misclassified needs / false out-of-scope Oracle rulings with real witnesses" recommendation="Fix here">
+  <p>All 10 rulings below are already implemented by the engine:</p>
+  <ul>
+    <li><code>c19.sevinnes_reclamation</code>: <code data-no-check>95ffc3a6607d</code> (false <code>out-of-scope</code> claiming Reclamation never reads mana value/X — test returning an <code>{X}</code> permanent card from graveyard) and <code data-no-check>efff9c0400af</code> (bogus <code>needs: ["sevinnes-reclamation-trigger-order"]</code> — test ETB trigger of returned permanent resolving before the copy after copy target is chosen).</li>
+    <li><code>ncc.lethal_scheme</code>: <code data-no-check>4ca02b8655d5</code> (bogus <code>needs: ["simultaneous-connive-order"]</code> — assert <code>Decision::ChooseConniver</code> deterministic ordering in <code>ncc.rs</code>) and <code data-no-check>c0473c72dc84</code> (bogus <code>needs: ["convoke-cap-at-total-cost"]</code> — assert convoke cannot tap a 5th creature for <code>{2}{B}{B}</code>).</li>
+    <li><code>ori.days_undoing</code>: all 5 bogus <code>needs: ["end-the-turn-cleanup"]</code> rows (<code data-no-check>0391b99a5f46</code>, <code data-no-check>7b36ff2365e9</code>, <code data-no-check>a3badb1a53eb</code>, <code data-no-check>c2cd2f427ef1</code>, <code data-no-check>6489dd4be6d1</code> — wire to existing <code>chk::time_stop_*</code>, <code>m12::sundial_*</code>, <code>rules::cr_725_end_turn::*</code> + direct Day's Undoing draw-trigger discard witness) and the false <code>out-of-scope</code> empty-hand/graveyard shuffle row (<code>EventBinding::Shuffle</code> emits <code>LibraryShuffled</code> and randomizes known top — witness directly in <code>ori.rs</code>).</li>
+  </ul>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="This work: Close missing XMage / Forge / ruling behavior witnesses" recommendation="Fix here">
+  <ul>
+    <li><code>ncc.lethal_scheme</code> (<code>ncc.rs</code>): add XMage <code>LethalSchemeTest</code> scenarios — 0 convokers (0 connives), opponent steals a convoker in response (opponent connives), flickered convoker (old incarnation connives via LKI, new incarnation gets no counter), and tighten <code>assert!(counters(ogre_card) &lt;= 1)</code> with explicit <code>ChooseConniver</code> order.</li>
+    <li><code>otj.getaway_glamer</code> (<code>otj.rs</code>): advance to the next end step to verify Mode 1 returns the exiled creature under its owner's control (including stolen creature) and verify Mode 1 rejects token creatures.</li>
+    <li><code>clb.delayed_blast_fireball</code> (<code>clb.rs</code>): add a non-foretell cast-from-exile witness (e.g., impulse draw) so the test actually proves the ruling it cites (deals 5 from exile regardless of Foretell).</li>
+    <li><code>woe.beseech_the_mirror</code> (<code>woe.rs</code>): assert no decline on non-empty library, declining to cast a bargained MV&lt;=4 card returns it to hand unrevealed, and viewer privacy (Player 1 sees neither face-down exiled nor unrevealed-to-hand identity).</li>
+    <li><code>usg.exhume</code> (<code>usg.rs</code>): test both players choosing in APNAP order (2+ creatures each), NAP observing AP's graveyard choice, simultaneous ETB triggers seeing both creatures, and 0-creature graveyard on one side.</li>
+  </ul>
+</lf-component>
+
+<lf-component name="decision" id="f7" title="Note / deferred: Minor witness hygiene and sync conflicts on main ef746e0c5" recommendation="Drop">
+  <p>Deferred to <code>ship-review</code> / opportunistic cleanup: <code>mh1.archmages_charm</code> mode-1 counter witness, <code>dsk.exorcise</code> enchantment &amp; 3-power creature witness, removing <code>|| !targets.is_empty()</code> in <code>mh2.rs:3569</code>, <code>nph.gitaxian_probe</code> viewer-knowledge witness, and pointing <code>leg.jsonl</code> at <code>force_spike_tests</code>. When syncing <code>origin/main</code> (<code data-no-check>ef746e0c5</code> — Party Thrasher + S12) at the start of the next iteration, resolve the ~10 expected append conflicts across <code>5dn</code>, <code>mh3</code>, <code>nph</code> printings/tests/Scryfall and <code>mh3.jsonl</code> keeping both sets of real witnesses and exact Oracle IDs (and re-check current <code>main</code> in case S11 landed).</p>
+</lf-component>
