@@ -1,1 +1,3 @@
 - Chthonian Nightmare transferred to Work 8c718d per steer; patch preserved in coverage-inputs; batch is 7 cards.
+- High Tide: opponent-taps-Island actuation not exercised in tests (no seat-1 priority harness at hand); Manual-mode funding deferred. Rulings ledger rows need a Scryfall rulings file (not in coverage-inputs); do in the handoff pass.
+- slice-2 verified: d_g high_tide x2, utopia_sprawl, observability every_delayed all pass. Remaining: clippy, ext rebuild + python test, rulings.
