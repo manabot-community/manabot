@@ -1845,6 +1845,46 @@ fn experimental_synthesizer_impulses_on_entering_and_leaving() {
     assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
 }
 
+/// The sacrifice ability is sorcery-speed, an exiled land is playable only
+/// this turn, and the permission is gone on the next turn.
+#[test]
+fn experimental_synthesizer_sacrifice_is_sorcery_speed_and_exile_permission_expires() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, permanent_of, zone_of},
+        play::{enter_and_settle, offers_ability},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Experimental Synthesizer", "Forest", "Island"]);
+    let top = pin_top(&mut s, &["Island", "Forest"]);
+    let entered = enter_and_settle(&mut s, "Experimental Synthesizer");
+    let synth = permanent_of(&s, now(&s, entered)).expect("entered");
+    let land_offer = |s: &mut Scenario| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let land = now(s, top[0]);
+        s.action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PlayLand { object, .. } if *object == land))
+    };
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RRR");
+    assert!(
+        land_offer(&mut s).is_some(),
+        "the exiled land is playable this turn"
+    );
+    assert!(offers_ability(&mut s, synth, 0));
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "RRR");
+    assert!(!offers_ability(&mut s, synth, 0), "sorcery timing only");
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert!(
+        land_offer(&mut s).is_none(),
+        "the permission ended with the turn"
+    );
+}
+
 fn march_modes(s: &mut Scenario) -> Vec<usize> {
     s.action_space()
         .actions
