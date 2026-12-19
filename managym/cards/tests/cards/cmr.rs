@@ -948,3 +948,72 @@ fn two_hullbreachers_make_one_treasure_per_replaced_draw() {
     assert_eq!(hand(&s, 1).len(), theirs, "the draw is replaced");
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+/// Hullbreacher has flash, so it can enter in response to an opponent's draw
+/// spell and replace both of that spell's draws (CR 614.1a).
+#[test]
+fn hullbreacher_cast_in_response_to_a_draw_spell_replaces_its_draws() {
+    use crate::support::{game::force_new_card_in_hand, inspect::hand};
+    use managym::{flow::turn::StepKind, state::player::ManaPayment};
+
+    let mut s = five_color_setup(&["Hullbreacher", "Divination"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Island");
+        s.force_permanent_on_battlefield(1, "Island");
+    }
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let hull = force_new_card_in_hand(&mut s, 0, "Hullbreacher");
+    s.advance_to_active_step(1, StepKind::Main);
+    let divination = force_new_card_in_hand(&mut s, 1, "Divination");
+    cast_card(&mut s, divination);
+    let theirs = hand(&s, 1).len();
+    s.pass_priority();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, hull);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), theirs, "both draws were replaced");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+}
+
+/// An opponent's own draw replacement competes with Hullbreacher's; the
+/// affected player orders them (CR 616.1) and only the chosen one applies.
+#[test]
+fn hullbreacher_competes_with_the_drawing_players_replacement() {
+    use crate::support::{game::force_new_card_in_hand, inspect::hand, play::pass_until};
+    use managym::{flow::turn::StepKind, state::player::ManaPayment};
+
+    let mut s = five_color_setup(&["Hullbreacher", "Eruth, Tormented Prophet", "Divination"]);
+    s.force_permanent_on_battlefield(0, "Hullbreacher");
+    s.force_permanent_on_battlefield(1, "Eruth, Tormented Prophet");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(1, "Island");
+    }
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.advance_to_active_step(1, StepKind::Main);
+    let divination = force_new_card_in_hand(&mut s, 1, "Divination");
+    cast_card(&mut s, divination);
+    let theirs = hand(&s, 1).len();
+    let exiled = s.zone_size(1, ZoneType::Exile);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    let mut outcomes = Vec::new();
+    for mode in 0..2 {
+        let mut branch = s.clone();
+        choose(
+            &mut branch,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
+        settle(&mut branch);
+        assert_eq!(hand(&branch, 1).len(), theirs, "no card is drawn");
+        outcomes.push((
+            branch.zone_size(1, ZoneType::Exile) - exiled,
+            branch
+                .battlefield_permanents_named(0, "Treasure Token")
+                .len(),
+        ));
+    }
+    outcomes.sort();
+    // The first draw is ordered; the chosen replacement then decides the second.
+    assert_ne!(outcomes[0], outcomes[1], "the two orders differ");
+}

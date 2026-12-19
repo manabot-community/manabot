@@ -4262,6 +4262,65 @@ fn sowing_mycospawn_search_resolves_even_if_the_spell_is_countered() {
         .sum::<usize>();
     assert_eq!(lands, 1, "the search resolved after Counterspell");
 }
+
+/// Sowing Mycospawn's kicker is {1}{C}: colored mana cannot pay the {C}
+/// (CR 107.4c), so only a pool with colorless mana yields a kicked spell.
+#[test]
+fn sowing_mycospawn_kicker_needs_colorless_mana() {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{pay_rest, select_card},
+    };
+    for (g, gs, c, cs, kicked) in [("G", 6, "C", 0, false), ("G", 4, "C", 2, true)] {
+        let mut s = five_color_unfunded_setup(&["Sowing Mycospawn"]);
+        let mana = managym::state::mana::Mana::parse;
+        for _ in 0..gs {
+            s.game_mut().state.players[0].mana_pool.add(&mana(g), None);
+        }
+        for _ in 0..cs {
+            s.game_mut().state.players[0].mana_pool.add(&mana(c), None);
+        }
+        let victim = s.force_permanent_on_battlefield(1, "Forest");
+        let spell = force_new_card_in_hand(&mut s, 0, "Sowing Mycospawn");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, spell);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }));
+        assert_eq!(offered, kicked, "{gs} {g} + {cs} {c}: kicker offer");
+        if offered {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        pay_rest(&mut s);
+        for _ in 0..60 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Permanent(victim)));
+                }
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break;
+                }
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => {
+                    let land = *offered_cards(&s).first().expect("a land to fetch");
+                    select_card(&mut s, land);
+                }
+            }
+        }
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Forest").len(),
+            usize::from(!kicked),
+            "{gs} {g} + {cs} {c}"
+        );
+    }
+}
+
 /// CR 603.1, 608.2b: Witch Enchanter destroys target artifact or enchantment
 /// an opponent controls, and cannot target its controller's own.
 #[test]

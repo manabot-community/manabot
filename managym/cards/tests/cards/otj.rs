@@ -1800,6 +1800,11 @@ fn forsaken_miner_returns_from_the_graveyard_for_b_when_you_commit_a_crime() {
     settle(&mut declined);
     assert_eq!(zone_of(&declined, miner), Some(ZoneType::Graveyard));
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(
+        zone_of(&s, miner),
+        Some(ZoneType::Battlefield),
+        "payment and return happen inside resolution, before anyone can respond"
+    );
     settle(&mut s);
     assert_eq!(zone_of(&s, miner), Some(ZoneType::Battlefield));
 }
