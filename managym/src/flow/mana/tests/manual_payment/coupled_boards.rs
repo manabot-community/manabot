@@ -350,6 +350,16 @@ fn coupled_payer_replacement_requires_the_completing_order() {
                     mode: caradora
                 }]
             );
+            let models = || game.payment_cache.borrow().coupled.replacement_models;
+            let before = models();
+            assert_eq!(
+                game.suspended_decision_action_space()
+                    .unwrap()
+                    .actions
+                    .len(),
+                1
+            );
+            assert_eq!(models() - before, 1);
             let pending = game.state.deterministic_hash();
             let err = game
                 .execute_decision_action(&Action::ChooseMode {
@@ -358,6 +368,10 @@ fn coupled_payer_replacement_requires_the_completing_order() {
                 })
                 .unwrap_err();
             assert!(err.0.contains("cannot complete the payment"));
+            assert_eq!(
+                game.payment_cache.borrow().coupled.replacement_models - before,
+                2
+            );
             assert_eq!(game.state.deterministic_hash(), pending);
             step_action(
                 game,

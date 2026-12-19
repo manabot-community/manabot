@@ -174,6 +174,55 @@
     "text_box": "Spells you cast from your graveyard or from exile cost {2} less to cast.\nPlotting cards from your hand costs {2} less."
   },
   {
+    "key": "otj.duelist_of_the_mind",
+    "scryfall_id": "2b58e47b-c165-4a58-aa2a-033a35645adc",
+    "name": "Duelist of the Mind",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Advisor"],
+    "toughness": 3,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "CommitsCrime", "who": "You"}
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "DrawCards", "count": 1},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": "CardsDrawnThisWay",
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [{"effect": "Discard"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {"SetBasePt": {"power": {"value": "TurnHistory", "who": "You", "count": "CardsDrawn"}}}
+        ]
+      }
+    ],
+    "text_box": "Flying, vigilance\nDuelist of the Mind's power is equal to the number of cards you've drawn this turn.\nWhenever you commit a crime, you may draw a card. If you do, discard a card. This ability triggers only once each turn."
+  },
+  {
     "key": "otj.final_showdown",
     "scryfall_id": "358968f9-45bd-4022-b6bc-f1f7e0adf0e7",
     "name": "Final Showdown",
@@ -224,6 +273,32 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — All creatures lose all abilities until end of turn.\n+ {1} — Choose a creature you control. It gains indestructible until end of turn.\n+ {3}{W}{W} — Destroy all creatures."
+  },
+  {
+    "key": "otj.forsaken_miner",
+    "scryfall_id": "1679f74d-00f8-436c-9f8c-aa3f843a546c",
+    "name": "Forsaken Miner",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Skeleton", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "InGraveyard", "condition": {"when": "CommitsCrime", "who": "You"}},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{B}"},
+              "if_paid": [{"effect": "Move", "what": "This", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "This creature can't block.\nWhenever you commit a crime, you may pay {B}. If you do, return this card from your graveyard to the battlefield. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
   },
   {
     "key": "otj.gold_rush",
