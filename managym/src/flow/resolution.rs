@@ -7083,7 +7083,7 @@ impl Game {
                 let index = self.stack_index_of(target)?;
                 let spell_controller = self.state.stack_objects[index].controller();
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
-                let x = u8::try_from(x.max(0)).unwrap_or(u8::MAX);
+                let x = super::cost_modification::generic_amount(x);
                 let cost = self.bind_resolution_cost(cost, frame);
                 let mut payment = PaymentProgress::new(
                     spell_controller,
@@ -8184,6 +8184,9 @@ impl Game {
     /// Bind costs that read the resolving effect's context before offering payment.
     fn bind_resolution_cost(&self, cost: &PaymentCost, frame: &EffectFrame) -> PaymentCost {
         match cost {
+            PaymentCost::GenericMana(value) => PaymentCost::Mana(ManaCost::default().with_generic(
+                super::cost_modification::generic_amount(self.effect_value(value, frame)),
+            )),
             PaymentCost::LifeValue(value) => {
                 PaymentCost::Life(self.effect_value(value, frame).max(0) as u32)
             }

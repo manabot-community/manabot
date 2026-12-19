@@ -1535,7 +1535,9 @@ including temporary bonuses.
 
 Resolving optional costs use `Effect::OptionalPayment` and `PaymentProgress`.
 Their [ownership and authoring contract](../docs/engine.md#resolution-contracts)
-covers mana, life and waterbend. For [repeatable mana costs and X](#manual-mana-sources),
+covers mana, life and waterbend. Esper Sentinel uses `PaymentCost::GenericMana`
+to read its power as the trigger resolves.
+For [repeatable mana costs and X](#manual-mana-sources),
 the payer chooses an affordable count or declines. A `WhenYouDo` trigger
 retains `TimesPaid` or X. `TargetRequirement.total_mana_value_at_most` bounds
 the whole chosen clause, including retargeting. Named searches retain native
@@ -2696,8 +2698,9 @@ choice-of-output mana abilities (CR 605.3b) use
 announced CR 700.2 modes on `Program::Modes`, while keeping the wire action
 `Action::ChooseMode` / `ActionSpaceKind::Modal`), emitting stage
 `"optional_effect"` for binary take-or-decline choices and `"resolution_mode"`
-for multi-branch choices. `Effect::OptionalPayment` is reserved for nonzero
-costs (`{0}` mana costs are rejected by `--test catalog`).
+for multi-branch choices. `--test catalog` rejects a printed `{0}` cost for
+`Effect::OptionalPayment`. A dynamic cost that resolves to `{0}` still offers
+both payment and decline.
 
 Proliferate offers each permanent and player with counters and a finish action.
 Finishing puts one counter of each existing kind on every chosen recipient as
