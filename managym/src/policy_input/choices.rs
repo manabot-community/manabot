@@ -21,7 +21,7 @@ use crate::{
         combat::AttackTarget,
         decision::{
             payment_x_cost, pile_members, CastOffer, Decision, Leftover, ManaProduction,
-            ManaUpfrontActivation, OfferedCards, SelectionDomain, SpendCompletion,
+            ManaUpfrontActivation, OfferedCards, SelectionDomain, SelectionOrigin, SpendCompletion,
             SuspendedResolution,
         },
         game::{
@@ -1655,6 +1655,7 @@ impl<'game> Projection<'game> {
                     max_total_mana_value,
                     slots,
                     walk,
+                    origin,
                     ..
                 } => {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
@@ -1726,6 +1727,14 @@ impl<'game> Projection<'game> {
                     for &object in selected {
                         let card = self.card(object)?;
                         self.context.push((answer(AnswerLabel::Selected), card));
+                    }
+                    // CR 101.4: earlier choosers' picks from public zones are
+                    // known to the players still choosing; hand picks stay secret.
+                    if *origin != SelectionOrigin::Hand {
+                        for &object in walk.iter().flat_map(|walk| &walk.chosen) {
+                            let card = self.card(object)?;
+                            self.context.push((answer(AnswerLabel::Chosen), card));
+                        }
                     }
                     let take = effect_program(effects)?;
                     let finish = if selected.is_empty() && !distinct_names {

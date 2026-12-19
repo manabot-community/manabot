@@ -94,6 +94,18 @@
     "text_box": "Sacrifice an artifact: Add {C}{C}."
   },
   {
+    "key": "5dn.nights_whisper",
+    "scryfall_id": "61f0c6f6-b90d-4eb1-a5db-86e0a3997501",
+    "name": "Night's Whisper",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "LoseLife", "player": "You", "amount": 2}
+    ],
+    "text_box": "You draw two cards and lose 2 life."
+  },
+  {
     "key": "5dn.pentad_prism",
     "scryfall_id": "672b9b16-daef-44e6-9a3a-cfd9f3c78bc7",
     "name": "Pentad Prism",

@@ -210,6 +210,29 @@
     "text_box": "Target opponent reveals their hand. You choose a noncreature, nonland card from it. That player discards that card."
   },
   {
+    "key": "usg.exhume",
+    "scryfall_id": "a88b23ce-ce19-47da-b9f2-055a4d6bdc79",
+    "name": "Exhume",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerChooses",
+        "from": {
+          "select": "Matching",
+          "of": {"Zone": "Graveyard"},
+          "predicate": {"card_type": "Creature"}
+        },
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield", "under": "Owner"}]
+      }
+    ],
+    "text_box": "Each player puts a creature card from their graveyard onto the battlefield."
+  },
+  {
     "key": "usg.exploration",
     "scryfall_id": "2f09e451-0246-45a2-8bfd-07d3c65ddfe6",
     "name": "Exploration",

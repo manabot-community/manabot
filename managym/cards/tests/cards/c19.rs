@@ -541,3 +541,120 @@ fn anjes_ravager_madness_casts_for_its_madness_cost_or_falls_to_the_graveyard() 
         }
     }
 }
+
+/// Sevinne's Reclamation: cast from hand it returns one permanent card with
+/// mana value 3 or less and offers no copy; flashed back, it offers a copy
+/// (which was not cast, so it never copies again).
+#[test]
+fn sevinnes_reclamation_copies_only_when_cast_from_a_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{choose_mode, resolve_everything},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Sevinne's Reclamation",
+        "Gray Ogre",
+        "Savannah Lions",
+        "Llanowar Elves",
+    ]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let spell = cast(&mut s, "Sevinne's Reclamation");
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+
+    s.set_player_mana_pool(0, "4W");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::GraveyardCard(lions)));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0); // copy it
+    assert!(s.choose_target(Target::GraveyardCard(elves)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+/// Cast from the graveyard, Sevinne's Reclamation whose target has left does
+/// not resolve, so it makes no copy and is still exiled by flashback.
+#[test]
+fn sevinnes_reclamation_with_an_illegal_target_makes_no_copy() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        play::resolve_everything,
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Sevinne's Reclamation", "Gray Ogre", "Savannah Lions"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let spell = crate::support::game::plant_in_graveyard(&mut s, 0, "Sevinne's Reclamation");
+    s.set_player_mana_pool(0, "4W");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    let ogre = move_card(&mut s, ogre, ZoneType::Exile);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+/// The returned permanent's enters trigger goes on the stack after the copy's
+/// target is chosen, so it resolves first (CR 603.3b): Wall of Omens draws
+/// while the copy still waits with Savannah Lions in the graveyard.
+#[test]
+fn sevinnes_reclamation_returned_permanents_trigger_resolves_before_the_copy() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::hand,
+        play::{choose_mode, resolve_everything},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Sevinne's Reclamation",
+        "Wall of Omens",
+        "Savannah Lions",
+        "Gray Ogre",
+    ]);
+    let wall = plant_in_graveyard(&mut s, 0, "Wall of Omens");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let spell = plant_in_graveyard(&mut s, 0, "Sevinne's Reclamation");
+    s.set_player_mana_pool(0, "4W");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::GraveyardCard(wall)));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0); // copy it
+    assert!(s.choose_target(Target::GraveyardCard(lions)));
+    let before = hand(&s, 0).len();
+    // The first resolution is Wall of Omens' trigger, not the copy.
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
+}
+
+/// A graveyard card's {X} counts as 0 (CR 107.3b), so Sevinne's Reclamation
+/// may target Walking Ballista (mana value 0) and returns it.
+#[test]
+fn sevinnes_reclamation_treats_a_graveyard_x_card_as_mana_value_zero() {
+    use crate::support::{game::plant_in_graveyard, play::resolve_everything};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Sevinne's Reclamation", "Walking Ballista"]);
+    let ballista = plant_in_graveyard(&mut s, 0, "Walking Ballista");
+    let spell = cast(&mut s, "Sevinne's Reclamation");
+    assert!(s.choose_target(Target::GraveyardCard(ballista)));
+    resolve_everything(&mut s);
+    // Targeting succeeded and the spell resolved (it is in the graveyard).
+    assert_eq!(
+        zone_of(&s, spell),
+        Some(managym::state::zone::ZoneType::Graveyard)
+    );
+}

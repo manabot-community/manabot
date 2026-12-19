@@ -2618,6 +2618,73 @@ fn hexdrinker_attachments_fall_off_at_level_eight() {
     assert_eq!(permanent(&s, sword).attached_object(), None);
 }
 
+#[allow(unused_imports)]
+mod archmages_charm_tests {
+    use crate::support::{
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    use crate::support::{
+        inspect::top_spell,
+        play::{choose_mode, settle},
+    };
+
+    #[test]
+    fn archmages_charm_counters_a_spell() {
+        let mut s = five_color_setup(&["Archmage's Charm", "Gray Ogre"]);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let charm = force_new_card_in_hand(&mut s, 1, "Archmage's Charm");
+        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(1, "UUU");
+        cast_card(&mut s, ogre);
+        let spell = top_spell(&s).object;
+        s.pass_priority();
+        cast_card(&mut s, charm);
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn archmages_charm_draws_two() {
+        let mut s = five_color_setup(&["Archmage's Charm"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Archmage's Charm");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "UUU");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+        resolve_everything(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    #[test]
+    fn archmages_charm_steals_only_nonland_permanents_with_mana_value_one_or_less() {
+        let mut s = five_color_setup(&["Archmage's Charm", "Mox Diamond", "Gray Ogre"]);
+        let mox = s.force_permanent_on_battlefield(1, "Mox Diamond");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        let card = force_new_card_in_hand(&mut s, 0, "Archmage's Charm");
+        s.set_player_mana_pool(0, "UUU");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 2);
+        let targets = offered_targets(&s);
+        assert!(targets.contains(&Target::Permanent(mox)));
+        assert!(!targets.contains(&Target::Permanent(ogre)));
+        assert!(!targets.contains(&Target::Permanent(forest)));
+        assert!(s.choose_target(Target::Permanent(mox)));
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Mox Diamond").len(), 1);
+    }
+}
+
 #[test]
 fn talisman_of_curiosity_pings_only_for_colored_mana() {
     crate::support::cards::talisman_pings_only_for_colored_mana(
