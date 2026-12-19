@@ -280,7 +280,12 @@ impl Game {
             }
             reads
         } else {
-            HistoryReads::ALL
+            let closed_order = player_configs.closed_graveyard_order
+                || player_configs
+                    .sealed_packs
+                    .as_deref()
+                    .is_some_and(HistoryReads::sealed_cube_reads_graveyard_order);
+            HistoryReads::closed(closed_order)
         };
 
         let pool_morph_or_suspend = !disclosure.is_open()

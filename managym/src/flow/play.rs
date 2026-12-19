@@ -6086,7 +6086,21 @@ mod alternative_cost_tests {
             AdditionalCost::FlashSurcharge(PaymentCost::Mana(mana())),
             AdditionalCost::Replicate(mana()),
             AdditionalCost::Entwine(PaymentCost::Mana(mana())),
+            AdditionalCost::Buyback(PaymentCost::Mana(mana())),
         ]
+    }
+
+    #[test]
+    fn buyback_is_an_optional_payment_copied_without_marking_kicked() {
+        use crate::state::ability::PaymentCost;
+        let cost = AdditionalCost::Buyback(PaymentCost::Mana(ManaCost::default().with_generic(2)));
+        assert!(cost.is_cast_choice() && cost.may_spend_mana());
+        let cast = CastChoices::default();
+        assert!(!cast.announced_costs.was_buyback_paid());
+        let paid = cast.with_additional((0, &cost)).announced_costs;
+        assert!(paid.was_buyback_paid());
+        assert!(!paid.has_optional_additional_cost());
+        assert!(paid.for_copy().was_buyback_paid());
     }
 
     #[test]

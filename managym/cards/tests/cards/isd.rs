@@ -1074,6 +1074,29 @@ fn snapcaster_flashback_retains_timing_and_needs_a_payable_cost() {
 }
 
 #[test]
+fn snapcaster_flashback_exiles_corpse_dance_in_either_buyback_order() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{top_spell, zone_of},
+        play::{choose_replacement, pay_or_decline, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Snapcaster Mage", "Corpse Dance"]);
+    let dance = plant_in_graveyard(&mut s, 0, "Corpse Dance");
+    grant_snapcaster_flashback(&mut s, dance);
+    cast_card(&mut s, dance);
+    pay_or_decline(&mut s, true);
+    spend_colorless(&mut s);
+    assert!(top_spell(&s).announced_costs.was_buyback_paid());
+    for pick in [0, 1] {
+        let mut branch = s.clone();
+        choose_replacement(&mut branch, pick);
+        settle(&mut branch);
+        assert_eq!(zone_of(&branch, dance), Some(ZoneType::Exile));
+    }
+}
+
+#[test]
 fn snapcaster_flashback_keeps_x_and_applies_cost_increases() {
     use crate::support::game::plant_in_graveyard;
     use crate::support::inspect::{top_spell, zone_of};

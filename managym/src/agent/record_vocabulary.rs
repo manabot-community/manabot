@@ -730,6 +730,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard);
     register_rules(out, &CandidateEffect::AdventureExile);
     register_rules(out, &CandidateEffect::ReboundExile);
+    register_rules(out, &CandidateEffect::BuybackHand);
     register_rules(out, &CandidateEffect::MadnessExile);
     witnesses!(out, ManaSpending; AnyColor, AnyType);
     witnesses!(out, CreatureTypes;
@@ -1094,7 +1095,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Gift(crate::state::card::GiftKind::Card),
                     Gift(crate::state::card::GiftKind::TappedFish),
                     Offspring,
+<<<<<<< HEAD
                     AnyNumber,
+=======
+                    Buyback,
+>>>>>>> 37327046e6ce947d14a8a1fa61d48e8d5c1db5d6
                 ]
                 .into_iter()
                 .enumerate()
@@ -1201,6 +1206,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &Condition::DuringEndStep);
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &ObjectSelector::NextSpellOfType(CardType::Creature));
+    register_rules(
+        out,
+        &ObjectSelector::GraveyardTopMatching {
+            owner: crate::state::ability::PlayerSelector::You,
+            predicate: Box::new(creature()),
+        },
+    );
     register_rules(out, &ObjectSelector::CounteredAbilitySources);
     register_rules(out, &Condition::SourceSuspended);
     register_rules(out, &ObjectSelector::TriggeringSpellTargets);

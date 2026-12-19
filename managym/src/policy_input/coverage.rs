@@ -429,6 +429,7 @@ coverage!(CARD, CardData {
     face_down => Column("face_down"),
     cast_permissions => Program,
     x => Omitted("legacy stack-spell JSON field; live non-stack cards have no announced X"),
+    graveyard_rank => Column("rank"),
     from_battlefield_this_turn => Term(TextTerm::FromBattlefieldThisTurn),
     put_into_graveyard_this_turn => Term(TextTerm::PutIntoGraveyardThisTurn),
     discarded_this_turn => Term(TextTerm::DiscardedThisTurn),
@@ -463,6 +464,7 @@ coverage!(STACK_OBJECT, StackObjectData {
     spliced_cards => Program,
     sneak_defender => Edge(EdgeKind::Attacks),
     gift_recipient => Edge(EdgeKind::Affects),
+    buyback => Term(TextTerm::CastWith),
     from_prepared => Column("from_prepared"),
     flash_cleanup_sacrifice => Term(TextTerm::CastWith),
     flashback => Program,
@@ -585,6 +587,7 @@ fn every_object_history_bit_maps_to_a_input_fact() {
             HistoryReads::SOURCE_DAMAGE => vec![HasDealtDamage.word()],
             HistoryReads::DISCARDED => vec![DiscardedThisTurn.word()],
             HistoryReads::DRAWN => vec![DrawnThisTurn.word()],
+            HistoryReads::GRAVEYARD_ORDER => vec![AnswerLabel::Order.word()],
             HistoryReads::MANA_SOURCES => vec![AnswerLabel::Context.word()],
             HistoryReads::MANA_SPENT => program(&ManaSpent {
                 amounts: [1, 0, 0, 0, 0, 0],

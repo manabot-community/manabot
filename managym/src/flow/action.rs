@@ -651,7 +651,14 @@ impl Game {
                         | AdditionalCost::Entwine(_)
                         | AdditionalCost::Optional(_)
                         | AdditionalCost::Pay(_)
+<<<<<<< HEAD
                         | AdditionalCost::AnyNumber(_) | AdditionalCost::Replicate(_) => None,
+=======
+                        | AdditionalCost::Replicate(_) => None,
+                        AdditionalCost::Buyback(cost) => {
+                            Some(format!("Buyback {}", payment_description(cost)))
+                        }
+>>>>>>> 37327046e6ce947d14a8a1fa61d48e8d5c1db5d6
                         AdditionalCost::Offspring(cost) => {
                             Some(format!("Offspring {}", payment_description(cost)))
                         }
@@ -878,6 +885,7 @@ impl Game {
                                 OrderedEnd::Bottom => "bottom",
                             }
                         )),
+                        Decision::OrderGraveyard {..} => Some(format!("Put {name} next in your graveyard (top first)")),
                         Decision::OrderSpellCopies { .. } => {
                             let recipient = self.observed_object_name(*object_id);
                             Some(format!("Resolve the copy targeting {recipient} next"))

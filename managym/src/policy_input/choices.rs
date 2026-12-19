@@ -2211,6 +2211,17 @@ impl<'game> Projection<'game> {
                         Ok((Vec::new(), Some(node)))
                     });
                 }
+                Decision::OrderGraveyard {
+                    object_ids, next, ..
+                } => {
+                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.ask_term = Some(AskTerm::Order);
+                    for (rank, &id) in object_ids[..*next].iter().enumerate() {
+                        let card = self.card(id)?;
+                        self.edge(node, card, answer(AnswerLabel::Order)).slot = rank;
+                    }
+                    return self.select_cards(actions, Program::new(), None);
+                }
                 Decision::OrderSpellCopies {
                     spell,
                     recipients,

@@ -874,13 +874,16 @@ pub(crate) enum CandidateEffect {
     /// CR 702.88a: the resolving rebound spell is exiled, then recast at its owner's next upkeep.
     ReboundExile,
     MadnessExile,
+    BuybackHand,
 }
 
 impl CandidateEffect {
     pub(crate) fn declared(&self) -> Option<&ReplacementEffect> {
         match self {
             Self::Declared(effect) => Some(effect),
-            Self::AdventureExile | Self::ReboundExile | Self::MadnessExile => None,
+            Self::AdventureExile | Self::ReboundExile | Self::MadnessExile | Self::BuybackHand => {
+                None
+            }
         }
     }
 }
@@ -895,6 +898,9 @@ impl serde::Serialize for CandidateEffect {
             }
             Self::MadnessExile => {
                 serializer.serialize_unit_variant("ReplacementEffect", 0, "MadnessExile")
+            }
+            Self::BuybackHand => {
+                serializer.serialize_unit_variant("ReplacementEffect", 0, "BuybackHand")
             }
             Self::ReboundExile => {
                 serializer.serialize_unit_variant("ReplacementEffect", 0, "ReboundExile")
@@ -1055,6 +1061,7 @@ impl ReplacementCandidate {
             CandidateEffect::Declared(effect) => effect,
             CandidateEffect::AdventureExile => return "Exile on Adventure".into(),
             CandidateEffect::MadnessExile => return "Exile with madness".into(),
+            CandidateEffect::BuybackHand => return "Return to hand with buyback".into(),
             CandidateEffect::ReboundExile => return "Exile with rebound".into(),
         };
         match effect {
@@ -4634,6 +4641,18 @@ impl Game {
                     &face.replacement_effects,
                 ));
             }
+            // CR 702.27a applies only to the graveyard move as the spell resolves.
+            if graveyard
+                && entry.resolved_spell
+                && spell.is_some_and(|s| s.announced_costs.was_buyback_paid())
+            {
+                out.push(ReplacementCandidate::declared(
+                    object,
+                    face.replacement_effects.len() + 4,
+                    CandidateEffect::BuybackHand,
+                    false,
+                ));
+            }
             if graveyard && entry.rebound == Some(Rebound::Resolving) {
                 out.push(ReplacementCandidate::rebound_exile(
                     object,
@@ -5747,6 +5766,13 @@ impl Game {
                 }
                 return;
             }
+            CandidateEffect::BuybackHand => {
+                if let ProposedEvent::ZoneMove { to, entry, .. } = &mut pending.event {
+                    *to = ZoneType::Hand;
+                    *entry = entry.for_zone(*to);
+                }
+                return;
+            }
             CandidateEffect::ReboundExile => {
                 if let ProposedEvent::ZoneMove { to, entry, .. } = &mut pending.event {
                     *to = ZoneType::Exile;
@@ -6556,6 +6582,64 @@ mod tests {
         DamageTransform, Decision, EventBatch, EventBinding, EventCause, ProposedDamageTarget,
         ProposedEvent, ReplacementCandidate, ReplacementEffect, ZoneEntry,
     };
+
+    #[test]
+    fn buyback_returns_only_a_resolving_paid_spell_to_its_owner() {
+        use crate::{
+            flow::game::CastChoices,
+            state::{ability::PaymentCost, card::AdditionalCost},
+        };
+        let owner = PlayerId(0);
+        let caster = PlayerId(1);
+        for (paid, resolved_spell, destination) in [
+            (true, true, ZoneType::Hand),
+            (false, true, ZoneType::Graveyard),
+            (true, false, ZoneType::Graveyard),
+        ] {
+            let mut game = Game::new(
+                vec![
+                    PlayerConfig::new("owner", [("Lightning Bolt".into(), 40)].into()),
+                    PlayerConfig::new("caster", [("Mountain".into(), 40)].into()),
+                ],
+                614_927,
+                false,
+            );
+            let card = game.library_from_top(owner).next().unwrap();
+            let mut cast = CastChoices::default();
+            if paid {
+                cast.announced_costs.record_additional(
+                    0,
+                    &AdditionalCost::Buyback(PaymentCost::Life(1)),
+                    1,
+                );
+            }
+            let spell = game
+                .push_spell_to_stack(
+                    game.latest_appearance(card).unwrap(),
+                    caster,
+                    Default::default(),
+                    &cast,
+                )
+                .unwrap();
+            let arrival = game
+                .move_object_with_entry(
+                    spell,
+                    ZoneType::Graveyard,
+                    ZoneEntry {
+                        resolved_spell,
+                        ..Default::default()
+                    },
+                )
+                .unwrap()
+                .arrival
+                .id();
+            assert!(game
+                .state
+                .zones
+                .zone_objects(destination, owner)
+                .contains(arrival));
+        }
+    }
 
     fn game_with_ogre() -> (Game, crate::state::game_object::PermanentId) {
         let deck = BTreeMap::from([("Gray Ogre".to_string(), 16), ("Mountain".to_string(), 24)]);
