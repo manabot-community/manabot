@@ -722,10 +722,14 @@ impl<'game> Projection<'game> {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
             Action::ChooseMode { .. } => Ok((life_payment(cost, action)?, None)),
-            Action::SelectCard { object, .. } if payment.help().delve.is_some() => Ok((
-                program(&(Toward::Delve, Color::Generic))?,
-                Some(view.card(*object)?),
-            )),
+            Action::SelectCard { object, .. }
+                if view.game.payment_help(player, payment).delve.is_some() =>
+            {
+                Ok((
+                    program(&(Toward::Delve, Color::Generic))?,
+                    Some(view.card(*object)?),
+                ))
+            }
             Action::WaterbendTap { permanent, .. } => {
                 let options = payments
                     .get(*permanent)

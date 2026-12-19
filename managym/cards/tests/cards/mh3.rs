@@ -5109,3 +5109,303 @@ fn amped_raptor_stack_copy_gains_energy_without_exiling() {
     assert_eq!(energy_of(&s, 0), 4);
     assert_eq!(zone_of(&s, hit), Some(ZoneType::Exile));
 }
+
+use crate::support::{
+    game::{clear_hand, shorten_library},
+    inspect::{can_cast, can_play_land, has_action, now},
+    play::{castable, select_card},
+};
+use managym::{
+    flow::cast_permission::PlayGrant,
+    state::{
+        mana::ManaCost,
+        permission::{PlayCost, PlayDuration, PlayTerms},
+        player::ManaPayment,
+    },
+};
+
+const THRASHER: &str = "Party Thrasher";
+
+fn permitted_spell(s: &mut Scenario, name: &str, zone: ZoneType, cost: PlayCost) -> ObjectId {
+    let object = move_from_library(s, 0, name, zone);
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        object,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms {
+            cost,
+            ..Default::default()
+        },
+    ));
+    object
+}
+
+#[test]
+fn party_thrasher_only_convokes_your_noncreature_spells_from_exile() {
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s =
+            five_color_unfunded_setup(&[THRASHER, "Mazemind Tome", "Gray Ogre", "Savannah Lions"]);
+        s.game_mut().mana_payment[0] = mode;
+        s.force_permanent_on_battlefield(1, THRASHER);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let tome = permitted_spell(&mut s, "Mazemind Tome", ZoneType::Exile, PlayCost::Normal);
+        assert!(!castable(&mut s, tome));
+        s.force_permanent_on_battlefield(0, THRASHER);
+        let hand = force_new_card_in_hand(&mut s, 0, "Mazemind Tome");
+        let grave = permitted_spell(
+            &mut s,
+            "Mazemind Tome",
+            ZoneType::Graveyard,
+            PlayCost::Normal,
+        );
+        let creature = permitted_spell(&mut s, "Gray Ogre", ZoneType::Exile, PlayCost::Normal);
+        assert!(castable(&mut s, tome));
+        for other in [hand, grave, creature] {
+            assert!(!can_cast(&s, other));
+        }
+        cast_card(&mut s, tome);
+        assert!(s.choose_waterbend_tap(ogre));
+        assert!(s.choose_waterbend_tap(lions));
+        assert_eq!(top_spell(&s).spent.total(), 0);
+    }
+}
+
+#[test]
+fn party_thrasher_convokes_after_choosing_x() {
+    let mut s = five_color_unfunded_setup(&[THRASHER, "Subterranean Tremors", "Savannah Lions"]);
+    let red = s.force_permanent_on_battlefield(0, THRASHER);
+    let white = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let spell = permitted_spell(
+        &mut s,
+        "Subterranean Tremors",
+        ZoneType::Exile,
+        PlayCost::Normal,
+    );
+    s.set_player_mana_pool(0, "2");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_waterbend_tap(white));
+    assert!(s.choose_waterbend_tap(red));
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).x, 3);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+}
+
+#[test]
+fn party_thrasher_convokes_the_modified_alternative_cost_once() {
+    let mut s = five_color_unfunded_setup(&[
+        THRASHER,
+        "Mazemind Tome",
+        "Thalia, Guardian of Thraben",
+        "Bilbo, Thief in the Night",
+    ]);
+    let first = s.force_permanent_on_battlefield(0, THRASHER);
+    let second = s.force_permanent_on_battlefield(0, THRASHER);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let tome = permitted_spell(
+        &mut s,
+        "Mazemind Tome",
+        ZoneType::Exile,
+        PlayCost::Mana(ManaCost::parse("3")),
+    );
+    // Two Thrashers and one mana cannot cover the taxed cost of four.
+    s.set_player_mana_pool(0, "1");
+    assert!(!castable(&mut s, tome));
+    s.force_permanent_on_battlefield(0, "Bilbo, Thief in the Night");
+    cast_card(&mut s, tome);
+    assert!(s.choose_waterbend_tap(first));
+    assert!(s.choose_waterbend_tap(second));
+    pay_rest(&mut s);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 1);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 2);
+}
+
+#[test]
+fn party_thrasher_tower_sacrifice_requires_an_independent_grant() {
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        for independent in [false, true] {
+            let mut s = five_color_unfunded_setup(&[
+                THRASHER,
+                "Phyrexian Tower",
+                "Mazemind Tome",
+                "Savannah Lions",
+            ]);
+            s.game_mut().mana_payment[0] = mode;
+            let tower = s.force_permanent_on_battlefield(0, "Phyrexian Tower");
+            let first = s.force_permanent_on_battlefield(0, THRASHER);
+            let sacrifice = card_of(&s, first);
+            let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+            let victim = if independent {
+                sacrifice
+            } else {
+                card_of(&s, lions)
+            };
+            if independent {
+                s.force_permanent_on_battlefield(0, THRASHER);
+            }
+            let spell = permitted_spell(
+                &mut s,
+                "Mazemind Tome",
+                ZoneType::Exile,
+                PlayCost::Mana(ManaCost::parse("1BB")),
+            );
+            cast_card(&mut s, spell);
+            activate(&mut s, tower, 0);
+            assert_eq!(
+                has_action(
+                    &s,
+                    |a| matches!(a, Action::SelectCard{object,..} if *object == sacrifice)
+                ),
+                independent
+            );
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                select_card(&mut s, victim);
+            }
+            if mode == ManaPayment::Manual {
+                choose_mode(&mut s, 0);
+            }
+            assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+            assert!(s.choose_waterbend_tap(if independent { lions } else { first }));
+            pay_rest(&mut s);
+            assert_eq!(top_spell(&s).spent.total(), 2);
+        }
+    }
+}
+
+fn thrasher_before_main() -> Scenario {
+    let mut s = five_color_unfunded_setup(&[THRASHER, "Mazemind Tome"]);
+    s.allow_priority_floats();
+    s.force_permanent_on_battlefield(0, THRASHER);
+    s.advance_to_active_step(0, StepKind::Draw);
+    clear_hand(&mut s, 0);
+    s
+}
+
+#[test]
+fn party_thrasher_exiles_only_after_discarding() {
+    for size in [None, Some(0), Some(1), Some(2)] {
+        let mut s = thrasher_before_main();
+        let discard = size.map(|_| force_new_card_in_hand(&mut s, 0, "Island"));
+        shorten_library(&mut s, 0, size.unwrap_or(2));
+        let before = library(&s, 0);
+        s.advance_to_active_step(0, StepKind::Main);
+        resolve_top(&mut s);
+        match (size, discard) {
+            (Some(2), _) => choose(&mut s, |a| matches!(a, Action::Decline { .. })),
+            (_, Some(card)) => {
+                select_card(&mut s, card);
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+                assert!(library(&s, 0).is_empty());
+                for object in before {
+                    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+                }
+                continue;
+            }
+            _ => {}
+        }
+        assert_eq!(library(&s, 0), before);
+    }
+}
+
+#[test]
+fn party_thrasher_plays_only_the_chosen_card_this_turn_under_normal_rules() {
+    for pick in 0..=2 {
+        let mut s = thrasher_before_main();
+        let discard = force_new_card_in_hand(&mut s, 0, "Island");
+        let cards = pin_top(&mut s, &["Mountain", "Mazemind Tome"]);
+        s.advance_to_active_step(0, StepKind::Main);
+        resolve_top(&mut s);
+        select_card(&mut s, discard);
+        let land = now(&s, cards[0]);
+        let spell = now(&s, cards[1]);
+        for object in [land, spell] {
+            assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+            assert!(has_action(
+                &s,
+                |a| matches!(a, Action::SelectCard{object:id,..} if *id == object)
+            ));
+        }
+        select_card(&mut s, if pick == 0 { land } else { spell });
+        assert_eq!(can_play_land(&s, land), pick == 0);
+        assert!(!can_cast(&s, spell));
+        s.set_player_mana_pool(0, "2");
+        assert_eq!(castable(&mut s, spell), pick != 0);
+        match pick {
+            0 => {
+                choose(
+                    &mut s,
+                    |a| matches!(a, Action::PlayLand { object,.. } if *object == land),
+                );
+                assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+            }
+            1 => {
+                cast_card(&mut s, spell);
+                pay_rest(&mut s);
+                assert_eq!(top_spell(&s).spent.total(), 2);
+            }
+            _ => {
+                s.advance_to_active_step(0, StepKind::End);
+                s.set_player_mana_pool(0, "2");
+                assert!(!castable(&mut s, spell));
+                s.advance_to_active_step(0, StepKind::Main);
+                resolve_top(&mut s);
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+                s.set_player_mana_pool(0, "2");
+                assert!(!castable(&mut s, spell));
+            }
+        }
+    }
+}
+
+#[test]
+fn party_thrasher_cannot_reuse_mana_creatures_or_sacrifice_after_convoking() {
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&[
+            THRASHER,
+            "Mazemind Tome",
+            "Bolg's Company",
+            "Raging Goblin",
+            "Phyrexian Tower",
+            "Savannah Lions",
+        ]);
+        s.game_mut().mana_payment[0] = mode;
+        let thrasher = s.force_permanent_on_battlefield(0, THRASHER);
+        let company = s.force_permanent_on_battlefield(0, "Bolg's Company");
+        clear_summoning_sickness(&mut s, company);
+        let goblin = s.force_permanent_on_battlefield(0, "Raging Goblin");
+        let victim = card_of(&s, goblin);
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let tower = s.force_permanent_on_battlefield(0, "Phyrexian Tower");
+        let tome = permitted_spell(
+            &mut s,
+            "Mazemind Tome",
+            ZoneType::Exile,
+            // Company pays BR. After the Lions pay one generic, only the
+            // Thrasher can cover the remaining red, even in Auto.
+            PlayCost::Mana(ManaCost::parse("2RR")),
+        );
+        cast_card(&mut s, tome);
+        activate(&mut s, company, 0);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, victim);
+        }
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(&mut s, 0);
+        }
+        assert!(tapped(&s, company));
+        assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+        assert!(!has_action(
+            &s,
+            |a| matches!(a, Action::WaterbendTap { permanent,.. } if [company, goblin].contains(permanent))
+        ));
+        let sacrifice = |a: &Action| matches!(a, Action::ActivateAbility { permanent,.. } if *permanent == tower);
+        assert!(has_action(&s, sacrifice));
+        assert!(s.choose_waterbend_tap(lions));
+        assert!(!has_action(&s, sacrifice));
+        assert!(s.choose_waterbend_tap(thrasher));
+        pay_rest(&mut s);
+        assert_eq!(top_spell(&s).spent.total(), 2);
+    }
+}

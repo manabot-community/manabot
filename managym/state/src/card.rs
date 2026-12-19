@@ -4236,6 +4236,9 @@ pub enum StaticAbility {
     /// spell is paid as though it printed `assist`.
     SpellsHaveAssist {
         predicate: crate::predicate::CardPredicate,
+        #[author(default = crate::cost_modification::CastOrigin::Any)]
+        #[serde(skip_serializing_if = "crate::cost_modification::CastOrigin::is_any")]
+        origin: crate::cost_modification::CastOrigin,
         assist: ManaPaymentAssist,
     },
     /// "Each [predicate] card in your hand has miracle {cost}" (CR 702.94a):

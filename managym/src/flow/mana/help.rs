@@ -87,7 +87,7 @@ impl Game {
         arrivals: usize,
     ) -> Vec<Obligation> {
         let (cost, _) = payment.mana();
-        let permissions = payment.mana_permissions();
+        let permissions = self.payment_mana_permissions(player, payment);
         let cost = permissions.help.cost_after_arrivals(cost, arrivals);
         self.cost_obligations(player, &cost, permissions, payment.life_cost(), coupled)
     }
@@ -239,6 +239,7 @@ impl Game {
             player,
             pool,
             cost,
+            HelpSource::Fixed(permissions.help),
             permissions,
             self.payment_life_owed(player),
             None,
@@ -255,6 +256,7 @@ impl Game {
         player: PlayerId,
         pool: &Mana,
         cost: &ManaCost,
+        source: HelpSource<'_>,
         permissions: CostPermissionContext,
         life: LifeCost,
         sacrifice: Option<(&[PermanentId], usize)>,
@@ -277,7 +279,7 @@ impl Game {
         let model = self.payment_model_with_help(
             player,
             None,
-            help,
+            source.for_remaining_cost(cost),
             graveyard,
             tapped_return,
             sacrifice.is_some(),
@@ -323,8 +325,8 @@ impl Game {
         selected: Option<ObjectId>,
     ) -> Vec<ObjectId> {
         let cost = payment.mana().0;
-        let Some(spell) = payment
-            .help()
+        let Some(spell) = self
+            .payment_help(player, payment)
             .delve
             .filter(|_| cost.generic_requirement() > 0)
         else {
@@ -351,7 +353,7 @@ impl Game {
                     self.cost_obligations(
                         player,
                         &cost.plus(&ManaCost::parse("1")),
-                        payment.mana_permissions(),
+                        self.payment_mana_permissions(player, payment),
                         self.payment_life_owed(player),
                         true,
                     )
@@ -397,7 +399,9 @@ impl Game {
             } else if payment.stage.mana_abilities_open() {
                 // Uncoupled, the graveyard's cards pay alike: ask once.
                 self.close_mana_abilities(&mut model, player, Some(payment));
-                let permissions = payment.mana_permissions().after_cost_paid();
+                let permissions = self
+                    .payment_mana_permissions(player, payment)
+                    .after_cost_paid();
                 let obligations = self.cost_obligations(
                     player,
                     cost,
@@ -438,11 +442,13 @@ impl Game {
             .paid_as(How::Sacrificed)
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
-        let permissions = payment.mana_permissions().after_cost_paid();
+        let permissions = self
+            .payment_mana_permissions(player, payment)
+            .after_cost_paid();
         // `cost_obligations` counts the picked card with the others, so
         // the cost as it stands is the rest once that card pays {1}.
         let rest = cost.clone();
-        let help = permissions.help.for_remaining_cost(&rest);
+        let help = payment.help_source().for_remaining_cost(&rest);
         let tapped_return = self.announced_tapped_return(payment);
         let mut model =
             self.payment_model_with_help(player, None, help, None, tapped_return, false);
@@ -536,11 +542,13 @@ impl Game {
         permissions: CostPermissionContext,
         candidates: &[PermanentId],
     ) -> Vec<(PermanentId, Vec<TapPayment>)> {
-        let help = permissions.help.for_remaining_cost(cost);
         let payment = self
             .paying()
             .filter(|(payer, _, _)| *payer == player)
             .map(|(_, payment, _)| payment);
+        let help = payment
+            .map_or(HelpSource::Fixed(permissions.help), Payment::help_source)
+            .for_remaining_cost(cost);
         let tapped_return = payment.and_then(|payment| self.announced_tapped_return(payment));
         let mut model =
             self.payment_model_with_help(player, None, help, None, tapped_return, false);
