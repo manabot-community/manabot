@@ -521,6 +521,7 @@ impl Game {
                     ([attacker], _) | (_, [attacker]) => {
                         format!("{label} must block {}.", self.permanent_label(*attacker))
                     }
+                    (_, []) => format!("{label} must block."),
                     _ => format!("{label} must block an attacker that requires it."),
                 }
             }
