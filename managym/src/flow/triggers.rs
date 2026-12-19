@@ -309,7 +309,7 @@ impl AdditionalTriggerCounts {
     }
 }
 
-fn emit_attackers(
+fn for_each_attack_match(
     per: Per,
     matching: impl Iterator<Item = PermanentId>,
     mut emit: impl FnMut(TriggerMember),
@@ -2131,9 +2131,7 @@ impl Game {
             };
             attacked.includes(source_controller, defender)
                 && match (kind, target) {
-                    (AttackedKind::Any, _) => true,
-                    (AttackedKind::Player, AttackTarget::Player(_)) => true,
-                    (AttackedKind::PlayerOrPlaneswalker, AttackTarget::Player(_)) => true,
+                    (AttackedKind::Any, _) | (_, AttackTarget::Player(_)) => true,
                     (AttackedKind::PlayerOrPlaneswalker, AttackTarget::Permanent(object)) => self
                         .lookup_current_permanent(object)
                         .is_ok_and(|id| self.characteristics(id).types.is_planeswalker()),
@@ -2205,7 +2203,7 @@ impl Game {
                         && matches_defender(*attacked, *attacked_kind, defender, target))
                     .then_some(id)
                 });
-                emit_attackers(*per, matching, |member| emit(condition, member, None));
+                for_each_attack_match(*per, matching, |member| emit(condition, member, None));
             }
             (
                 TriggerCondition::Attacks {
@@ -2311,7 +2309,9 @@ impl Game {
                             emit(condition, TriggerMember::AttackerWith(id, others), None);
                         }
                     }
-                    _ => emit_attackers(*per, matching, |member| emit(condition, member, None)),
+                    _ => for_each_attack_match(*per, matching, |member| {
+                        emit(condition, member, None)
+                    }),
                 }
             }
             (
