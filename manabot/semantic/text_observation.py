@@ -661,6 +661,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantBeAttacked": "can't be attacked",
         "CantAttack": "can't attack",
         "CantAttackAlone": "can't attack alone",
+        "CantBlockAlone": "can't block alone",
         "AttacksEachCombat": "attacks each combat if able",
         "BlocksEachCombat": "blocks each combat if able",
         "CantBeCountered": "can't be countered",

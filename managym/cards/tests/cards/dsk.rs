@@ -1,14 +1,29 @@
-//! Manifest Dread's private library choice and viewer-specific battlefield projection.
+//! Duskmourn card behavior and viewer-specific projections.
 use crate::support::{
-    game::{five_color_setup, five_color_unfunded_setup, move_to_hand, pin_top},
-    inspect::{counters_of, permanent_of},
-    play::{cast_card, castable, choose, pay_rest, resolve_top, settle},
+    game::{
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand,
+        pin_top, set_counters, until_end_of_turn, Scenario,
+    },
+    inspect::{counters_of, keywords, permanent, permanent_named, permanent_of},
+    play::{
+        attack_with_group, cast_card, castable, choose, pass_until, pay_rest, resolve_top, settle,
+    },
 };
 use managym::{
-    agent::{action::Action, observation::Observation},
+    agent::{
+        action::{Action, ActionSpaceKind},
+        observation::Observation,
+    },
+    experience::PermanentRestriction,
     flow::turn::StepKind,
     state::{
-        game_object::PlayerId, permanent::CounterKind, player::DecklistDisclosure, zone::ZoneType,
+        card::{Keyword, Restriction, StaticAbility, StaticRestriction, StaticScope},
+        effect::Modification,
+        game_object::{AttackTarget, PermanentId, PlayerId},
+        mana::Color,
+        permanent::CounterKind,
+        player::{DecklistDisclosure, ManaPayment},
+        zone::ZoneType,
     },
 };
 
@@ -2766,4 +2781,177 @@ fn splitskin_doll_discard_follows_the_draw_without_priority() {
     assert_eq!(hand(&s, 0).len(), before + 1, "the draw has happened");
     assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
     assert!(!s.game().state.stack_objects.is_empty());
+}
+
+const TOBY: &str = "Toby, Beastie Befriender";
+const BEAST: &str = "token.beast_4_4_w_cant_attack_or_block_alone";
+
+fn remove_partner(s: &mut Scenario, id: PermanentId) {
+    let object = s.game().permanent_object(id).unwrap();
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+}
+
+#[test]
+fn toby_creates_a_restricted_beast_and_grants_flying_at_four_creature_tokens() {
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_setup(&[TOBY, "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = payment;
+        let card = move_to_hand(&mut s, TOBY);
+        cast_card(&mut s, card);
+        if payment == ManaPayment::Manual {
+            pay_rest(&mut s);
+        }
+        resolve_top(&mut s);
+        settle(&mut s);
+        let toby = permanent_of(&s, card).unwrap();
+        crate::assert_creature_tokens(&s, "Beast", 1, (4, 4), &[Color::White], &[]);
+        let beast = permanent_named(&s, "Beast Token");
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let details = s.game().permanent_details(viewer);
+            let rules = &details[&permanent(&s, beast).id.0].restrictions;
+            for kind in [
+                PermanentRestriction::CantAttackAlone,
+                PermanentRestriction::CantBlockAlone,
+            ] {
+                assert!(rules.iter().any(|rule| rule.kind == kind));
+            }
+        }
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.game_mut().create_token(BEAST, PlayerId(1)).unwrap();
+        s.game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        let [a, b] = [(); 2].map(|_| {
+            s.game_mut()
+                .create_token("token.saproling", PlayerId(0))
+                .unwrap()
+        });
+        assert!(!keywords(&s, beast).has(Keyword::Flying));
+        let fourth = s.game_mut().create_token(BEAST, PlayerId(0)).unwrap();
+        for id in [beast, a, b, fourth] {
+            assert!(keywords(&s, id).has(Keyword::Flying));
+        }
+        for id in [ogre, toby, theirs] {
+            assert!(!keywords(&s, id).has(Keyword::Flying));
+        }
+        remove_partner(&mut s, fourth);
+        assert!(!keywords(&s, beast).has(Keyword::Flying));
+    }
+}
+
+fn ready_beast(s: &mut Scenario, player: usize) -> PermanentId {
+    let id = s.game_mut().create_token(BEAST, PlayerId(player)).unwrap();
+    clear_summoning_sickness(s, id);
+    id
+}
+
+#[test]
+fn toby_beasts_attack_and_block_in_pairs_even_after_a_partner_leaves() {
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    let attackers = [(); 2].map(|_| ready_beast(&mut s, 0));
+    let blockers = [(); 2].map(|_| ready_beast(&mut s, 1));
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &attackers);
+    remove_partner(&mut s, attackers[1]);
+    assert!(permanent(&s, attackers[0]).attacking);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.declare_block();
+    assert_eq!(
+        s.game().state.combat.as_ref().unwrap().attacker_to_blockers[&attackers[0]].len(),
+        2
+    );
+    remove_partner(&mut s, blockers[1]);
+    // The surviving 4/4s still deal lethal damage to each other.
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    for player in [0, 1] {
+        assert!(s
+            .battlefield_permanents_named(player, "Beast Token")
+            .is_empty());
+    }
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn toby_beasts_can_attack_different_defenders_and_block_different_attackers() {
+    let ajani = "Ajani, Caller of the Pride";
+    let mut s = five_color_setup(&[ajani]);
+    let walker = s.force_permanent_on_battlefield(1, ajani);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 5);
+    let walker = AttackTarget::Permanent(s.game().permanent_object(walker).unwrap());
+    let attackers = [(); 2].map(|_| ready_beast(&mut s, 0));
+    let _blockers = [(); 2].map(|_| ready_beast(&mut s, 1));
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    for target in [AttackTarget::Player(PlayerId(1)), walker] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { attack: Some(t), .. } if *t == target),
+        );
+    }
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    for attacker in attackers {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareBlocker { attacker: Some(t), .. } if *t == attacker),
+        );
+    }
+    for attacker in attackers {
+        assert_eq!(
+            s.game().state.combat.as_ref().unwrap().attacker_to_blockers[&attacker].len(),
+            1
+        );
+    }
+}
+
+#[test]
+fn toby_required_beast_needs_and_forces_company() {
+    use crate::support::cards::{walk_attack_declaration, walk_block_declaration};
+    for partner in [false, true] {
+        for defending in [false, true] {
+            let mut s = five_color_setup(&["Gray Ogre"]);
+            let player = usize::from(defending);
+            let beast = ready_beast(&mut s, player);
+            let mut team = vec![beast];
+            if partner {
+                let ogre = s.force_permanent_on_battlefield(player, "Gray Ogre");
+                clear_summoning_sickness(&mut s, ogre);
+                team.push(ogre);
+            }
+            until_end_of_turn(
+                &mut s,
+                beast,
+                Modification::GrantStatic(Box::new(StaticAbility::Restriction(
+                    StaticRestriction {
+                        any_zone: false,
+                        scope: StaticScope::This,
+                        unless: None,
+                        kind: if defending {
+                            Restriction::BlocksEachCombat
+                        } else {
+                            Restriction::AttacksEachCombat
+                        },
+                    },
+                ))),
+            );
+            if defending {
+                let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                clear_summoning_sickness(&mut s, attacker);
+                pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+                attack_with_group(&mut s, &[attacker]);
+                walk_block_declaration(&mut s);
+                let blocks =
+                    &s.game().state.combat.as_ref().unwrap().attacker_to_blockers[&attacker];
+                for id in team {
+                    assert_eq!(blocks.contains(&id), partner);
+                }
+            } else {
+                s.advance_to_active_step(0, StepKind::DeclareAttackers);
+                walk_attack_declaration(&mut s, &[]);
+                for id in team {
+                    assert_eq!(permanent(&s, id).attacking, partner);
+                }
+            }
+        }
+    }
 }
