@@ -2601,7 +2601,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         power: Some(2),
         ..Default::default()
     };
-    let pending = game.face_targeting_source(opponent, &face);
+    let pending = game.spell_targeting_source(opponent, &face);
     assert!(!game.target_fits_pending_spell_clause(target, &requirement, &pending, &face, 0));
     let bumped = TargetRequirement {
         max_mana_value: Some(Box::new(power.plus(1))),
@@ -4807,4 +4807,80 @@ fn splice_picks_stay_private_until_finish_and_charge_each_physical_card() {
             .unwrap();
     }
     assert_eq!(game.state.players[player.0].mana_pool, Mana::default());
+}
+
+#[test]
+fn graveyard_arrival_matches_only_the_exact_source() {
+    use crate::state::predicate::SourceRelation;
+    let (mut game, _, _, Target::Permanent(ogre), _) = fixture() else {
+        unreachable!()
+    };
+    let library = game
+        .state
+        .latest_objects()
+        .find(|(id, o)| {
+            o.name == "Gray Ogre" && game.state.zones.zone_of(*id) == Some(ZoneType::Library)
+        })
+        .unwrap()
+        .0;
+    let owner = game.state[library].owner;
+    let milled = game.move_object(library, ZoneType::Graveyard);
+    let dead = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Graveyard);
+    for (relation, expected) in [
+        (SourceRelation::This, [true, true, false]),
+        (SourceRelation::Other, [false, false, true]),
+    ] {
+        let predicate = CardPredicate {
+            source_relation: Some(relation),
+            ..Default::default()
+        };
+        let matches = |source, candidate| {
+            game.object_matches_predicate(candidate, &predicate, Asker::Source(source))
+        };
+        assert_eq!(
+            [
+                matches(milled, milled),
+                matches(dead, dead),
+                matches(milled, dead)
+            ],
+            expected
+        );
+    }
+    game.move_object(milled, ZoneType::Exile);
+    assert_eq!(game.object_owner(milled), Some(owner));
+}
+
+#[test]
+fn colored_spells_distinguishes_cast_triggers_from_permanent_abilities() {
+    use crate::state::card::SourceQuality;
+    let (mut game, bolt, _, Target::Permanent(ogre), _) = fixture() else {
+        unreachable!()
+    };
+    let quality = SourceQuality::ColoredSpells;
+    assert_eq!(
+        SourceQuality::from_wire_name("colored spells"),
+        Some(quality)
+    );
+    let controller = PlayerId(1);
+    let cast_trigger = game.targeting_source(controller, bolt);
+    assert!(cast_trigger.from_ability && cast_trigger.matches(quality));
+    assert!(game
+        .spell_targeting_source(controller, &game.state[bolt])
+        .matches(quality));
+    assert!(!game
+        .face_targeting_source(controller, &game.state[bolt])
+        .matches(quality));
+    let permanent = game.permanent_object(ogre).unwrap();
+    assert!(!game
+        .targeting_source(PlayerId(0), permanent)
+        .matches(quality));
+    game.move_object(permanent, ZoneType::Graveyard);
+    assert!(!game
+        .targeting_source(PlayerId(0), permanent)
+        .matches(quality));
+    let graveyard = game.move_object(bolt, ZoneType::Graveyard);
+    assert!(game.targeting_source(controller, bolt).matches(quality));
+    assert!(!game
+        .targeting_source(controller, graveyard)
+        .matches(quality));
 }
