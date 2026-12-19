@@ -3440,14 +3440,14 @@ plays. Cycling and suspend still require a card in hand.
   printed `Miracle` instances in printed order, then matching functioning
   `CardsInHandHaveMiracle` grants. Each prompt (`stage: "miracle"`) asks only
   the drawing player whether to reveal that exact card for that miracle cost.
-  While the prompt is open—or if declined—nothing is revealed to opponents and
-  no trigger is created. Accepting reveals that exact hand appearance to all
+  Opening or declining a prompt creates no trigger and reveals nothing new.
+  Accepting reveals that exact hand appearance to all
   viewers (keeping other copies in hand private) and queues the linked
   triggered ability; the hand reveal persists while the trigger is queued,
   awaiting placement, or on the stack, and clears as soon as that copy leaves
-  hand or the trigger leaves the stack (CR 702.94b). Multiple miracle
-  instances on the same draw can each be accepted or declined independently,
-  stacking separate triggers when more than one is accepted.
+  hand or the last linked trigger leaves the stack (CR 702.94b). A player
+  can reveal an already revealed card again (CR 701.20c). Each accepted
+  miracle creates its own trigger, ordered normally.
 
   On resolution, `Effect::MayCast` offers that exact hand appearance for its
   miracle alternative cost (`PlayCost::Miracle`), ignoring sorcery timing

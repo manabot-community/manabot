@@ -1,11 +1,29 @@
 use crate::support::{
-    game::{five_color_unfunded_setup, force_new_card_in_hand},
-    inspect::{now, top_spell, zone_of},
-    play::{cast_card, castable, choose, settle},
+    game::{
+        five_color_unfunded_setup, force_new_card_in_hand, move_card, pin_top, plant_in_graveyard,
+        Scenario,
+    },
+    inspect::{
+        card_of, counters_of, hand, keywords, library_card, now, offered_cards_with_aliases,
+        offered_targets, permanent_of, top_spell, zone_of,
+    },
+    play::{
+        attack_with_group, cast_card, cast_owned, castable, choose, choose_entry_value,
+        pay_or_decline, resolve_top, select_card, settle,
+    },
 };
-use managym::state::{
-    game_object::{PlayerId, Target},
-    zone::ZoneType,
+use managym::{
+    agent::{
+        action::{ActionSpaceKind, ActionType},
+        observation::Observation,
+    },
+    flow::turn::StepKind,
+    state::{
+        card::Keyword,
+        game_object::{ObjectId, PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    },
 };
 
 #[test]
@@ -53,7 +71,7 @@ fn ancient_cellarspawn_counts_announced_x() {
     );
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     assert_eq!(top_spell(&s).x, 1);
-    crate::support::play::resolve_top(&mut s);
+    resolve_top(&mut s);
     assert_eq!(s.life(1), 19);
 }
 
@@ -70,7 +88,7 @@ fn ancient_cellarspawn_discounts_a_changeling_once() {
 
 #[test]
 fn ancient_cellarspawn_reduces_its_controllers_kindred_spell_and_respects_tax_and_floor() {
-    use crate::support::play::{castable_with_pool, resolve_top};
+    use crate::support::play::castable_with_pool;
 
     for taxed in [false, true] {
         let mut s = five_color_unfunded_setup(&[
@@ -117,10 +135,7 @@ fn ancient_cellarspawn_reduces_its_controllers_kindred_spell_and_respects_tax_an
 
 #[test]
 fn ancient_cellarspawn_reads_the_cast_face_and_locks_the_discount_before_payment() {
-    use crate::support::{
-        inspect::card_of,
-        play::{activate, castable_with_pool, choose_mode, pay_rest, select_card},
-    };
+    use crate::support::play::{activate, castable_with_pool, choose_mode, pay_rest};
     use managym::{
         agent::action::Action,
         state::{card::SpellProfile, mana::Color},
@@ -179,10 +194,7 @@ fn ancient_cellarspawn_reads_the_cast_face_and_locks_the_discount_before_payment
 
 #[test]
 fn ancient_cellarspawn_retains_the_first_cast_receipt_after_the_card_is_recast() {
-    use crate::support::{
-        game::move_card,
-        play::{choose_mode, resolve_top},
-    };
+    use crate::support::play::choose_mode;
 
     let mut s = five_color_unfunded_setup(&[
         "Ancient Cellarspawn",
@@ -227,41 +239,209 @@ fn ancient_cellarspawn_retains_the_first_cast_receipt_after_the_card_is_recast()
     s.assert_life(1, 19);
 }
 
+const FANATIC: &str = "Metamorphosis Fanatic";
+
+fn draw_fanatic(s: &mut Scenario) -> ObjectId {
+    let top = pin_top(s, &[FANATIC, FANATIC]);
+    s.set_player_mana_pool(0, "UCC");
+    cast_owned(s, "Divination");
+    resolve_top(s);
+    assert_eq!(zone_of(s, top[1]), Some(ZoneType::Library));
+    let prompt = s.game().decision_context(PlayerId(0)).unwrap();
+    assert_eq!(prompt.stage, "miracle");
+    assert!(prompt.instruction.contains("{1}{B}"));
+    now(s, top[0])
+}
+
 #[test]
 fn metamorphosis_fanatic_miracle_casts_for_one_black_and_reanimates_with_lifelink() {
-    use crate::support::{
-        game::{pin_top, plant_in_graveyard},
-        inspect::{counters_of, keywords, offered_targets, permanent_of},
-        play::{cast_owned, resolve_top, select_card},
-    };
-    use managym::{
-        agent::action::ActionType,
-        state::{card::Keyword, permanent::CounterKind},
-    };
-
-    let fanatic = "Metamorphosis Fanatic";
-    let mut s = five_color_unfunded_setup(&[fanatic, "Divination", "Gray Ogre"]);
+    let mut s = five_color_unfunded_setup(&[FANATIC, "Divination", "Gray Ogre"]);
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     plant_in_graveyard(&mut s, 1, "Gray Ogre");
-    let top = pin_top(&mut s, &[fanatic, fanatic]);
-    s.set_player_mana_pool(0, "UCC");
-    cast_owned(&mut s, "Divination");
-    resolve_top(&mut s);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    let fanatic = draw_fanatic(&mut s);
+    pay_or_decline(&mut s, true);
+    assert_eq!(hand(&s, 0).len(), 2);
     s.set_player_mana_pool(0, "BC");
     resolve_top(&mut s);
-    select_card(&mut s, top[0]);
-    assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Hand));
-    assert_eq!(
-        s.game().state.players[0].mana_pool.mana.iter().sum::<u8>(),
-        0
-    );
+    assert_eq!(offered_cards_with_aliases(&s), [fanatic]);
+    select_card(&mut s, fanatic);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    assert_eq!(s.game().state[now(&s, fanatic)].mana_value_with_x(0), 6);
     resolve_top(&mut s);
     assert_eq!(offered_targets(&s), [Target::GraveyardCard(ogre)]);
     assert!(s.choose_target(Target::GraveyardCard(ogre)));
     settle(&mut s);
     let returned = permanent_of(&s, ogre).unwrap();
+    let cleric = permanent_of(&s, fanatic).unwrap();
     assert_eq!(counters_of(&s, returned, CounterKind::Lifelink), 1);
     assert!(keywords(&s, returned).has(Keyword::Lifelink));
-    assert!(keywords(&s, permanent_of(&s, top[0]).unwrap()).has(Keyword::Lifelink));
+    assert!(keywords(&s, cleric).has(Keyword::Lifelink));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[cleric, returned]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(0, 26);
+    s.assert_life(1, 14);
+}
+
+#[test]
+fn metamorphosis_fanatic_first_draw_on_opponents_turn() {
+    let mut s = five_color_unfunded_setup(&[FANATIC, "Think Twice"]);
+    let instant = force_new_card_in_hand(&mut s, 0, "Think Twice");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    let card = pin_top(&mut s, &[FANATIC])[0];
+    s.set_player_mana_pool(0, "UC");
+    cast_card(&mut s, instant);
+    resolve_top(&mut s);
+    pay_or_decline(&mut s, true);
+    s.set_player_mana_pool(0, "BC");
+    resolve_top(&mut s);
+    select_card(&mut s, card);
+    settle(&mut s);
+    assert_eq!(s.active_player(), 1);
+    assert!(permanent_of(&s, card).is_some());
+}
+
+#[test]
+fn metamorphosis_fanatic_replaced_draw_does_not_use_first_draw() {
+    let mut s = five_color_unfunded_setup(&[
+        FANATIC,
+        "Eruth, Tormented Prophet",
+        "Think Twice",
+        "Divination",
+    ]);
+    let eruth = s.force_permanent_on_battlefield(0, "Eruth, Tormented Prophet");
+    let first = pin_top(&mut s, &[FANATIC, "Island"])[0];
+    s.set_player_mana_pool(0, "UC");
+    cast_owned(&mut s, "Think Twice");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
+    let prophet = card_of(&s, eruth);
+    move_card(&mut s, prophet, ZoneType::Graveyard);
+    draw_fanatic(&mut s);
+}
+
+#[test]
+fn metamorphosis_fanatic_turn_draw_is_private_until_revealed() {
+    let mut s = five_color_unfunded_setup(&[FANATIC, "Gray Ogre"]);
+    pin_top(&mut s, &[FANATIC]);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::PayOrNot,
+        "missing turn draw miracle".into(),
+    );
+    assert_eq!(s.current_step(), StepKind::Draw);
+    assert!(s
+        .game()
+        .decision_context(PlayerId(0))
+        .unwrap()
+        .instruction
+        .contains(FANATIC));
+    assert!(!format!("{:?}", s.game().decision_context(PlayerId(1))).contains(FANATIC));
+    pay_or_decline(&mut s, false);
+    assert!(Observation::for_player(s.game(), PlayerId(1))
+        .opponent
+        .known_hand
+        .is_empty());
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn metamorphosis_fanatic_declining_either_choice_leaves_only_normal_cast() {
+    for reveal in [false, true] {
+        let mut s = five_color_unfunded_setup(&[FANATIC, "Divination", "Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let card = draw_fanatic(&mut s);
+        pay_or_decline(&mut s, reveal);
+        s.set_player_mana_pool(0, "BC");
+        if reveal {
+            resolve_top(&mut s);
+            assert_eq!(offered_cards_with_aliases(&s), [card]);
+            assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        }
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+        assert!(!castable(&mut s, card));
+        s.set_player_mana_pool(0, "BBCCCC");
+        cast_card(&mut s, card);
+        assert_eq!(top_spell(&s).spent.total(), 6);
+        resolve_top(&mut s);
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn metamorphosis_fanatic_miracle_tracks_only_the_revealed_hand_appearance() {
+    for remove_revealed in [false, true] {
+        let mut s = five_color_unfunded_setup(&[FANATIC, "Divination"]);
+        let other = force_new_card_in_hand(&mut s, 0, FANATIC);
+        let card = draw_fanatic(&mut s);
+        pay_or_decline(&mut s, true);
+        assert_eq!(
+            Observation::for_player(s.game(), PlayerId(1))
+                .opponent
+                .known_hand
+                .values()
+                .sum::<u32>(),
+            1
+        );
+        let removed = if remove_revealed { card } else { other };
+        let departed = move_card(&mut s, removed, ZoneType::Graveyard);
+        move_card(&mut s, departed, ZoneType::Hand);
+        s.set_player_mana_pool(0, "BC");
+        resolve_top(&mut s);
+        if remove_revealed {
+            assert!(s.game().state.stack_objects.is_empty());
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        } else {
+            assert_eq!(offered_cards_with_aliases(&s), [card]);
+        }
+    }
+}
+
+#[test]
+fn metamorphosis_fanatic_adjusts_miracle_cost_without_combining_alternatives() {
+    for (modifier, mana, spent) in [
+        ("Disruptor Flute", "BCCCC", 5),
+        ("Heartless Summoning", "B", 1),
+        ("Omniscience", "BC", 2),
+        ("Omniscience", "CC", 0),
+    ] {
+        let mut s = five_color_unfunded_setup(&[FANATIC, "Divination", modifier]);
+        let card = draw_fanatic(&mut s);
+        pay_or_decline(&mut s, true);
+        if modifier == "Disruptor Flute" {
+            s.set_player_mana_pool(0, "CC");
+            cast_owned(&mut s, modifier);
+            resolve_top(&mut s);
+            choose_entry_value(&mut s, FANATIC);
+        } else {
+            s.force_permanent_on_battlefield(0, modifier);
+        }
+        s.set_player_mana_pool(0, mana);
+        resolve_top(&mut s);
+        if spent == 0 {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+        } else {
+            select_card(&mut s, card);
+            assert_eq!(top_spell(&s).spent.total(), spent);
+        }
+    }
+}
+
+#[test]
+fn metamorphosis_fanatic_tutoring_is_not_a_draw() {
+    let mut s = five_color_unfunded_setup(&[FANATIC, "Demonic Tutor", "Divination"]);
+    s.set_player_mana_pool(0, "BC");
+    cast_owned(&mut s, "Demonic Tutor");
+    resolve_top(&mut s);
+    let card = library_card(&s, 0, FANATIC);
+    select_card(&mut s, card);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    draw_fanatic(&mut s);
 }
