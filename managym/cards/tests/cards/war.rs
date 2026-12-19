@@ -2358,3 +2358,37 @@ fn jace_wielder_of_mysteries_draw_under_platinum_angel_neither_wins_nor_loses() 
     assert!(!s.game().is_game_over());
     assert_eq!(s.game().winner_index(), None);
 }
+
+/// Ruling 2019-05-03: if the +1's player target is illegal on resolution,
+/// the ability does nothing — no mill and no draw.
+#[test]
+fn jace_wielder_of_mysteries_plus_one_does_nothing_if_the_target_gains_protection() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{hand, library},
+        play::{activate, choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&[JACE, "Teferi's Protection"]);
+    let walker = jace_for(&mut s, 4);
+    let protection = move_from_library(&mut s, 1, "Teferi's Protection", ZoneType::Hand);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.set_player_mana_pool(1, "2W");
+    let (lib1, hand0) = (library(&s, 1).len(), hand(&s, 0).len());
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == protection),
+    );
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), lib1, "nothing milled");
+    assert_eq!(hand(&s, 0).len(), hand0, "nothing drawn");
+}

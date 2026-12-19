@@ -3807,3 +3807,36 @@ fn oko_elk_base_size_overwrites_earlier_and_yields_to_later_setters() {
     diminish(&mut s);
     assert_eq!(size(&s), (1, 1), "a later setter wins");
 }
+
+/// Ruling 2019-10-04: the exchange does nothing if either target is illegal
+/// on resolution.
+#[test]
+fn oko_exchange_does_nothing_if_a_target_phases_out_in_response() {
+    use crate::support::{
+        game::move_from_library,
+        play::{choose, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_setup(&[OKO, "Gray Ogre", "Hill Giant", "Teferi's Protection"]);
+    let walker = oko_for(&mut s, 5);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let protection = move_from_library(&mut s, 1, "Teferi's Protection", ZoneType::Hand);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.set_player_mana_pool(1, "2W");
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    s.pass_priority();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == protection),
+    );
+    settle(&mut s);
+    assert!(s.game().is_phased_out(theirs));
+    let controller = |s: &Scenario, id: managym::state::game_object::PermanentId| {
+        s.game().state.permanents[id].as_ref().unwrap().controller
+    };
+    assert_eq!(controller(&s, mine), PlayerId(0));
+    assert_eq!(controller(&s, theirs), PlayerId(1));
+}

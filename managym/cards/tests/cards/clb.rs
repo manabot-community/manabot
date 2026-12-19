@@ -655,3 +655,43 @@ fn minsc_and_boo_minus_two_deals_power_and_draws_only_for_a_hamster() {
         assert_eq!(hand(&s, 0).len(), before + draws, "boo={sacrifice_boo}");
     }
 }
+
+/// Ruling 2022-06-10: if the reflexive trigger's target is illegal on
+/// resolution, no damage is dealt and no cards are drawn.
+#[test]
+fn minsc_and_boo_reflexive_trigger_with_an_illegal_target_deals_nothing_and_draws_nothing() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library, set_counters},
+        inspect::hand,
+        play::{activate, choose, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&[MINSC_BOO, "Teferi's Protection"]);
+    let walker = minsc_boo_for(&mut s, 3);
+    let boo = s.game_mut().create_token("token.boo", PlayerId(0)).unwrap();
+    set_counters(&mut s, boo, CounterKind::PlusOnePlusOne, 3);
+    let protection = move_from_library(&mut s, 1, "Teferi's Protection", ZoneType::Hand);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.set_player_mana_pool(1, "2W");
+    let before = hand(&s, 0).len();
+    activate(&mut s, walker, 1);
+    resolve_top(&mut s);
+    let object = s.game().state.permanents[boo].as_ref().unwrap().object;
+    select_card(&mut s, object);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == protection),
+    );
+    settle_choosing(&mut s);
+    s.assert_life(1, 20);
+    assert_eq!(hand(&s, 0).len(), before, "no cards drawn");
+}
