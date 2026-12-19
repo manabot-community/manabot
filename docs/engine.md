@@ -5610,8 +5610,9 @@ no `ProposedEvent::Connive` is submitted, connive replacements do not apply, no
 draw, discard or counter placement runs, and connive triggers do not fire
 (CR 701.50e). For `count >= 1`, the permanent still connives once after the
 process completes even if a replacement prevents some or all of the draws or
-discards (for instance, Eruth replacing every draw leaves zero discards and zero
-counters, yet emits one connive event; CR 701.50f).
+discards (CR 701.50f). If Eruth replaces every draw, the controller still
+discards up to the full count from their existing hand. An empty hand yields
+no counters and one connive event.
 
 Permanents instructed to connive together finish one at a time (CR 701.50c),
 carrying the evaluated `count` through each choice and proposal.

@@ -2719,7 +2719,7 @@ fn connive_count_survives_order_choice_and_each_completion() {
     let (mut game, first, second) = fixture(PlayerId(0));
     let player = PlayerId(1);
     let mut frame = EffectFrame::new(
-        player,
+        PlayerId(0),
         vec![Effect::Connive {
             what: ObjectSelector::Selected,
             count: ObjectSelector::Selected.count(),
@@ -2735,6 +2735,14 @@ fn connive_count_survives_order_choice_and_each_completion() {
     for _ in 0..4 {
         let space = game.action_space().unwrap();
         assert_eq!(space.kind, crate::agent::action::ActionSpaceKind::Discard);
+        for card_frames in [false, true] {
+            let input =
+                crate::policy_input::project_with_offer_limit(&game, usize::MAX, card_frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+            assert_eq!(input.viewer, player);
+        }
         let discard = space.actions[0].clone();
         checked_command(&mut game, discard);
     }

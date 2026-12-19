@@ -624,3 +624,215 @@ fn disciplined_duelist_shield_absorbs_one_bolt_then_dies_to_the_next() {
         .battlefield_permanents_named(0, "Disciplined Duelist")
         .is_empty());
 }
+
+use crate::support::{
+    game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+    inspect::{counters_of, hand, now, offered_cards, zone_of},
+    play::{attack_with_group, pass_until, select_card, selection_command},
+};
+use managym::{
+    agent::action::ActionSpaceKind,
+    flow::{event::GameEvent, turn::StepKind},
+    state::{game_object::PermanentId, permanent::CounterKind::PlusOnePlusOne},
+};
+
+const RAFFINE: &str = "Raffine, Scheming Seer";
+
+fn raffine_attack(count: usize, extra: &[&str]) -> (Scenario, Vec<PermanentId>) {
+    let mut names = vec![RAFFINE, "Gray Ogre", "Lightning Bolt", "Hill Giant"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_unfunded_setup(&names);
+    let seer = s.force_permanent_on_battlefield(0, RAFFINE);
+    assert!(keywords(&s, seer).has(Keyword::Flying));
+    let attackers: Vec<_> = (0..count)
+        .map(|_| {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            ogre
+        })
+        .collect();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    assert!(!s.choose_target(Target::Permanent(seer)));
+    assert!(s.choose_target(Target::Permanent(attackers[0])));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    (s, attackers)
+}
+
+fn connivers(s: &Scenario) -> Vec<PlayerId> {
+    s.game()
+        .state
+        .events
+        .iter()
+        .filter_map(|e| match e {
+            GameEvent::Connived { player } => Some(*player),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn raffine_draws_all_then_discards_together_and_adds_one_counter_batch() {
+    let (mut s, attackers) = raffine_attack(3, &["Ozolith, the Shattered Spire"]);
+    s.force_permanent_on_battlefield(0, "Ozolith, the Shattered Spire");
+    let keep = force_new_card_in_hand(&mut s, 0, "Forest");
+    let drawn = pin_top(&mut s, &["Lightning Bolt", "Island", "Hill Giant"]);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(offered_cards(&s).len(), 4);
+    select_card(&mut s, drawn[0]);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert_eq!(offered_cards(&s).len(), 3);
+    assert!(connivers(&s).is_empty());
+    let owner = Observation::for_player(s.game(), PlayerId(0));
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    for &card in &drawn {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+        let id = s.game().state[now(&s, card)].id.0 as i32;
+        assert!(owner.agent_cards.iter().any(|c| c.id == id));
+        assert!(opponent.opponent_cards.iter().all(|c| c.id != id));
+    }
+    let start = s.snapshot();
+    let mut alternative = s.clone();
+    let mut commands = vec![];
+    for &card in &drawn[1..] {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+        assert_eq!(hand(&s, 0).len(), 4);
+        assert_eq!(counters_of(&s, attackers[0], PlusOnePlusOne), 0);
+        let cmd = selection_command(&s, now(&s, card));
+        s.game_mut().execute_semantic_command(&cmd).unwrap();
+        commands.push(cmd);
+    }
+    assert_eq!(connivers(&s), [PlayerId(0)]);
+    assert_eq!(hand(&s, 0), [keep]);
+    assert!(drawn
+        .iter()
+        .all(|&c| zone_of(&s, c) == Some(ZoneType::Graveyard)));
+    // Ozolith adds one to the batch of two, only once.
+    assert_eq!(counters_of(&s, attackers[0], PlusOnePlusOne), 3);
+    let end = s.snapshot();
+    s.restore(&start);
+    for cmd in commands {
+        s.game_mut().execute_semantic_command(&cmd).unwrap();
+    }
+    assert_eq!(s.snapshot().state_digest(), end.state_digest());
+    select_card(&mut alternative, drawn[1]);
+    select_card(&mut alternative, keep);
+    assert_eq!(counters_of(&alternative, attackers[0], PlusOnePlusOne), 2);
+    assert_ne!(alternative.snapshot().state_digest(), end.state_digest());
+}
+
+#[test]
+fn raffine_rechecks_target_and_attacker_count_on_resolution() {
+    for removed in [0, 1] {
+        let (mut s, attackers) = raffine_attack(2, &[]);
+        let card = card_of(&s, attackers[removed]);
+        move_card(&mut s, card, ZoneType::Exile);
+        let top = pin_top(&mut s, &["Lightning Bolt", "Hill Giant"]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+        if removed == 0 {
+            assert!(connivers(&s).is_empty());
+            assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+        } else {
+            assert_eq!(connivers(&s), [PlayerId(0)]);
+            assert_eq!(counters_of(&s, attackers[0], PlusOnePlusOne), 1);
+        }
+    }
+}
+
+#[test]
+fn raffine_connives_even_when_eruth_replaces_every_draw() {
+    for partial in [false, true] {
+        let (mut s, attackers) = raffine_attack(2, &["Eruth, Tormented Prophet"]);
+        s.force_permanent_on_battlefield(0, "Eruth, Tormented Prophet");
+        if partial {
+            force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        }
+        let before = s.zone_size(0, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), before + 4);
+        assert!(hand(&s, 0).is_empty());
+        assert_eq!(connivers(&s), [PlayerId(0)]);
+        assert_eq!(
+            counters_of(&s, attackers[0], PlusOnePlusOne),
+            i32::from(partial)
+        );
+    }
+}
+
+/// Assume Leader's unqualified replacement connive has its ordinary count of one.
+#[test]
+fn raffine_replaced_by_leader_draws_one_then_connives_one() {
+    let (mut s, attackers) = raffine_attack(3, &["Leader, Super-Genius"]);
+    s.force_permanent_on_battlefield(0, "Leader, Super-Genius");
+    let top = pin_top(&mut s, &["Island", "Hill Giant", "Forest"]);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(hand(&s, 0).len(), 2);
+    select_card(&mut s, top[1]);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert_eq!(connivers(&s), [PlayerId(0)]);
+    assert_eq!(counters_of(&s, attackers[0], PlusOnePlusOne), 1);
+}
+
+#[test]
+fn raffine_counts_public_but_not_hidden_redirected_discards() {
+    use managym::state::{ability::Actor, card::ReplacementEffect};
+    let (mut s, attackers) = raffine_attack(2, &[]);
+    let top = pin_top(&mut s, &["Lightning Bolt", "Hill Giant"]);
+    for (&card, to) in top.iter().zip([ZoneType::Exile, ZoneType::Library]) {
+        s.game_mut().state[card]
+            .replacement_effects
+            .push(ReplacementEffect::DiscardedInstead {
+                by: Actor::AnyPlayer,
+                to,
+                yours: false,
+                optional: false,
+            });
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+    assert_eq!(counters_of(&s, attackers[0], PlusOnePlusOne), 1);
+}
+
+#[test]
+fn raffine_counts_tokens_that_enter_attacking_after_targeting() {
+    use managym::flow::combat::AttackTarget;
+    let (mut s, attackers) = raffine_attack(2, &[]);
+    s.game_mut()
+        .create_token_attacking(
+            "token.soldier",
+            PlayerId(0),
+            AttackTarget::Player(PlayerId(1)),
+        )
+        .unwrap();
+    pin_top(&mut s, &["Hill Giant", "Hill Giant", "Lightning Bolt"]);
+    settle(&mut s);
+    assert_eq!(connivers(&s), [PlayerId(0)]);
+    assert_eq!(counters_of(&s, attackers[0], PlusOnePlusOne), 3);
+}
+
+#[test]
+fn raffine_ward_costs_one_mana() {
+    use crate::support::{game::force_lands, inspect::permanent, play::cast_only};
+    use managym::agent::action::ActionType;
+    for pay in [false, true] {
+        let mut s = five_color_unfunded_setup(&[RAFFINE, "Lightning Strike"]);
+        let seer = s.force_permanent_on_battlefield(0, RAFFINE);
+        force_lands(&mut s, 1, "Mountain", 3);
+        s.force_card_in_hand(1, "Lightning Strike");
+        s.advance_to_active_step(1, StepKind::Main);
+        cast_only(&mut s);
+        assert!(s.choose_target(Target::Permanent(seer)));
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert!(s.take_action_by_type(if pay {
+            ActionType::PayCost
+        } else {
+            ActionType::DeclineChoice
+        }));
+        settle(&mut s);
+        assert_eq!(permanent(&s, seer).damage, if pay { 3 } else { 0 });
+    }
+}
