@@ -416,7 +416,6 @@ fn fyndhorn_elves_tap_for_green_after_summoning_sickness() {
     );
 }
 
-
 /// Zuran Orb: sacrificing a land as the cost gains exactly 2 life per
 /// activation (CR 602.2b); a land is gone from the battlefield each time.
 #[test]
