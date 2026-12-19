@@ -132,8 +132,7 @@ impl Units {
     }
 
     fn pays(&self, pip: &Pip<'_>) -> bool {
-        (!self.ordinary.intersection(pip.colors).is_empty()
-            && pip.purpose.admits(None, pip.generic))
+        (!self.ordinary.intersection(pip.colors).is_empty() && pip.purpose.allows_mana())
             || self
                 .restricted
                 .iter()

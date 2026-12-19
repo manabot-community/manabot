@@ -603,8 +603,8 @@ impl Game {
             )
         });
         let spending = statics.chain(effects).chain(route_spending).max();
-        // Spending permissions cannot relax the colors required for convoke.
-        let Some(spending) = spending.filter(|_| cost.purpose.admits(None, false)) else {
+        // When mana is forbidden, preserve the original pips for convoke.
+        let Some(spending) = spending.filter(|_| cost.purpose.allows_mana()) else {
             return cost;
         };
         let colors = self.life_payment_colors_on(&board, player);

@@ -4223,57 +4223,26 @@ the ability produces mana that cannot be spent.
 
 #### No-mana casting restrictions
 
-Add `"CantSpendManaToCast"` (`StaticAbility::CantSpendManaToCast`, CR 101.2,
-113.6b, 601.2h) to a spell's `statics` when mana cannot be spent to cast it.
-[Hogaak, Arisen Necropolis](../managym/cards/data/mh1.json) pairs it with
-convoke, delve, and a graveyard play permission:
+Add `"CantSpendManaToCast"` to a spell's `statics` to forbid spending mana
+from any source or pool when casting it from any zone (CR 113.6b, 601.2h).
+The restriction applies to the total after alternative costs, increases and
+reductions (CR 601.2f). It leaves mana value unchanged.
 
-```json
-{
-  "mana_cost": "{5}{B/G}{B/G}",
-  "mana_assists": ["Convoke", "Delve"],
-  "statics": [
-    "CantSpendManaToCast",
-    {"static": "PlayPermission", "from": {"ThisCard": "Graveyard"}, "who": "You"}
-  ]
-}
-```
+[Hogaak, Arisen Necropolis](../managym/cards/data/mh1.json) combines this
+static with `Convoke`, `Delve` and graveyard `PlayPermission`. From hand or
+graveyard, tap two black or green creatures you control for `{B/G}{B/G}`
+and exile five other cards from your graveyard for `{5}`. With only four
+other cards, another untapped creature of any color can pay the last `{1}`.
+Floating mana cannot.
 
-With Hogaak in hand or graveyard, an untapped black creature, an untapped green
-creature, five other cards in the graveyard, and three untapped Swamps (or
-floating mana), its controller can cast Hogaak by tapping both creatures for
-`{B/G}{B/G}` and exiling the five other graveyard cards for `{5}`; the lands
-and floating mana stay unspent. With only four other graveyard cards and
-abundant floating, restricted, or land mana, Hogaak is not castable—neither
-ordinary mana, restricted mana, nor mana abilities such as Channel can cover
-the missing `{1}`.
-
-- **Casting zones and mana value.** `CantSpendManaToCast` functions while
-  casting the spell from any zone (hand, graveyard, exile, library, stack, or
-  command zone) and is inert on the battlefield. It does not change the spell's
-  mana value (Hogaak's mana value remains 7, CR 202.3).
-- **Assists and non-mana payments.** Any untapped creature can convoke `{1}`
-  and a black or green creature can convoke `{B/G}` (CR 702.51a); delve exiles
-  other graveyard cards only for generic `{1}` (never the spell itself and
-  never `{B/G}`). Paying 2 life through `Modification::PayLifeForMana`
-  (K'rrik, Son of Yawgmoth) is a life payment rather than spending mana, so 2
-  life can pay a `{B/G}` pip while pooled mana still pays nothing.
-- **Cost modifications, alternatives, and free casts.** Apply the prohibition
-  to the total cost after increases, reductions, and alternative costs
-  (CR 601.2f). Heartless Summoning leaves Hogaak at `{3}{B/G}{B/G}`.
-  Omniscience lets you cast it for free from hand (CR 101.2).
-- **Spending permissions.** CR 609.4b mana-spending permissions
-  (`SpendAnyColorToCast`, `SpendAnyManaToCast`) only change how mana is spent,
-  so they have no effect on a no-mana spell and leave hybrid `{B/G}` symbols
-  intact for convoke.
-- **Mana abilities and previews.** The restriction forbids *spending* mana
-  (CR 601.2h), not activating mana abilities (CR 601.2g). On a coupled board,
-  sacrificing a creature to a mana ability such as Phyrexian Tower can put a
-  card into the graveyard for delve while its produced mana remains unspent in
-  the pool. On uncoupled boards, payment previews report
-  `PaymentPreviewState::NeedsChoice` with no suggested mana taps and automatic
-  payment never offers `Action::PayCost` until non-mana steps reduce the
-  remaining cost to `{0}`.
+- Heartless Summoning reduces the generic cost to `{3}`. Omniscience lets
+  you cast Hogaak for free from hand. Its mana value stays 7 (CR 202.3).
+- Spending permissions (CR 609.4b) leave the hybrid symbols intact for
+  convoke. K'rrik can still let you pay 2 life for a `{B/G}` symbol.
+- Mana abilities remain legal during casting (CR 601.2g). Phyrexian Tower
+  can sacrifice a creature to supply a card for delve. The mana stays in
+  the pool. Previews suggest no mana taps and automatic payment waits
+  until the remaining cost reaches zero.
 
 ### Priority-only mana abilities
 

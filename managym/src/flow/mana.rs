@@ -880,7 +880,7 @@ impl ManaSource {
         let output = self
             .fixed
             .as_ref()
-            .filter(|_| self.untapped && cost.purpose.admits(None, false));
+            .filter(|_| self.untapped && cost.purpose.allows_mana());
         DirectTap {
             permanent: self.permanent,
             output,
@@ -1046,7 +1046,7 @@ fn max_output(choices: &[Mana]) -> u64 {
 /// each allowed class *before* combining classes so two modes with different
 /// classes both contribute to the bound.
 fn optimistic_supply(outputs: &[Mana], supply: &mut PurposeSupply) -> ([u8; 6], u64) {
-    if !supply.purpose.admits(None, false) {
+    if !supply.purpose.allows_mana() {
         return ([0; 6], 0);
     }
     let mut upper = [0_u8; 6];
@@ -1398,7 +1398,7 @@ struct PurposeSupply {
 impl PurposeSupply {
     fn allows(&mut self, class: &ManaClass) -> bool {
         let Some(restriction) = &class.restriction else {
-            return self.purpose.admits(None, false);
+            return self.purpose.allows_mana();
         };
         if let Some(&allowed) = self.allows.get(restriction) {
             return allowed;
@@ -1409,15 +1409,12 @@ impl PurposeSupply {
     }
 
     fn allows_cached(&self, class: &ManaClass) -> bool {
-        class.restriction.as_ref().map_or_else(
-            || self.purpose.admits(None, false),
-            |restriction| {
-                self.allows
-                    .get(restriction)
-                    .copied()
-                    .unwrap_or_else(|| self.purpose.admits(Some(restriction), false))
-            },
-        )
+        class
+            .restriction
+            .as_ref()
+            .and_then(|r| self.allows.get(r))
+            .copied()
+            .unwrap_or_else(|| class.allows(&self.purpose))
     }
 
     fn abilities_of(&self, source: usize) -> &[OutputSupply] {
@@ -1864,7 +1861,7 @@ impl PaymentSearch {
     fn needs_mana(&self, indices: &[usize]) -> bool {
         indices
             .iter()
-            .any(|&i| self.purposes[i].purpose.admits(None, false))
+            .any(|&i| self.purposes[i].purpose.allows_mana())
     }
 
     /// Mana by kind that any pending cost in `purpose_indices` could spend,

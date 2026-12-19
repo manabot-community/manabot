@@ -1031,10 +1031,13 @@ pub enum SpendingContext {
 }
 
 impl SpendingContext {
+    pub fn allows_mana(&self) -> bool {
+        !matches!(self, Self::Cast { no_mana: true, .. })
+    }
+
     /// Whether a mana unit can pay this pip, including unrestricted units.
     pub fn admits(&self, restriction: Option<&ManaRestriction>, generic: bool) -> bool {
-        !matches!(self, Self::Cast { no_mana: true, .. })
-            && restriction.is_none_or(|r| r.allows_pip(self, generic))
+        self.allows_mana() && restriction.is_none_or(|r| r.allows_pip(self, generic))
     }
 
     /// Casting a spell with these subtypes and card types from hand.
@@ -2006,7 +2009,7 @@ impl Mana {
 
     /// Pooled mana by W/U/B/R/G/C from ordinary mana and classes allowed for `purpose`.
     pub fn usable_colors(&self, purpose: &SpendingContext) -> [u8; 6] {
-        let mut available = if purpose.admits(None, false) {
+        let mut available = if purpose.allows_mana() {
             self.mana
         } else {
             [0; 6]
@@ -2072,7 +2075,7 @@ impl Mana {
             best.max(hybrids(ordinary, restricted, rest, generic, relaxed))
         }
 
-        let mut ordinary = if cost.purpose.admits(None, false) {
+        let mut ordinary = if cost.purpose.allows_mana() {
             self.mana
         } else {
             [0; 6]
