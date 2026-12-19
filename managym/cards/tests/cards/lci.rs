@@ -1590,6 +1590,37 @@ fn trumpeting_carnosaur_discards_itself_to_deal_three() {
     assert_ne!(zone_of(&s, ogre_object), Some(ZoneType::Battlefield));
 }
 
+/// Ruling 26724d890eeb (CR 701.57a): a discovered card that cannot be cast
+/// (Disenchant with no artifact or enchantment to target) is put into its owner's hand.
+#[test]
+fn trumpeting_carnosaur_discover_puts_an_uncastable_hit_into_hand() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{now, zone_of},
+        play::{cast, choose, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Trumpeting Carnosaur", "Disenchant"]);
+    let top = pin_library_top(&mut s, 0, &["Disenchant"]);
+    cast(&mut s, "Trumpeting Carnosaur");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    for _ in 0..100 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        } else if s.game().state.stack_objects.is_empty() {
+            break;
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+}
+
 /// Trumpeting Carnosaur's cast trigger discovers 5: lands are exiled past to
 /// the bottom, and the hit is cast or put into hand at its controller's option.
 #[test]
