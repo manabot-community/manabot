@@ -8,11 +8,11 @@
 - Before working under `managym/`, read `managym/AGENTS.md`.
 - Before working under `managym/cards/`, read `managym/cards/AGENTS.md`.
 
-Also read `academy/AGENTS.md` before working under `managym/academy/`. Read every guide covering your path (including parent dirs); package READMEs explain how subsystems work, while `AGENTS.md` states current constraints without decision history. Before grepping large `docs/` or `experiments/reports/`, run `uv run --no-sync python scripts/repo_index.py search "<topic>"` (or `list`) for `use_when` triggers and canonical files.
+Also read `academy/AGENTS.md` under `managym/academy/`. Read every guide covering your path (incl. parent dirs); READMEs explain subsystems, `AGENTS.md` states current constraints. Before grepping `docs/` or `experiments/reports/`, run `uv run --no-sync python scripts/repo_index.py search "<topic>"` (or `list`).
 
 ## Defaults and enforcement
 
-- **Promote verified findings into the default.** When work proves a better default (hardware, hyperparameters, precision, recipe, or workflow), update the single-source-of-truth default, recipe, or template — not just a report.
+- **Promote verified findings into the default.** When work proves a better default (hardware, hyperparameters, precision, recipe, workflow), update the single-source-of-truth default or template, not just a report.
 - **Enforcement hierarchy:** prefer (1) defaults/types/templates, (2) CI tests/lints, and (3) `AGENTS.md` prose only when neither suffices.
 - Never add "Co-Authored by:" tags in commits.
 
@@ -38,6 +38,6 @@ Also read `academy/AGENTS.md` before working under `managym/academy/`. Read ever
 
 ## Testing and host safety
 
-- **NEVER intentionally induce load** (CPU burners, busy loops, stress tools) on local, CI, or remote hosts — use controlled fixtures (`TESTING.md`).
-- **Do the RAM math before any neural run so we don't OOM.** Run recipe-size neural training and training-throughput benchmarks on rented GPUs via hosted Etude Server (`https://server.etude.gg`, `ETUDE_SERVER_URL`/`ETUDE_SERVER_KEY`), and keep heavy neural evals off smaller hosts (`mini-heart`, `mini-r2`: no `etude.eval.worker` there). High-RAM Macs (e.g., 128 GB M4 Max) may run `etude eval` after checking RAM: `ETUDE_EVAL_WORKERS=1`, one process at a time, no concurrent heavy builds/evals, no retry loops, and verify peak RSS (counting MLX/MPS unified memory) leaves ≥1/8 host RAM free. **Never rent GPUs for card coverage or pure-CPU Rust/heuristic/Forge runs** (`bench_steps`, `bench_search`, `bench_states`, heuristic sweeps, CPU Forge checks; ~200–300 MiB RSS): run locally sequentially (`CARGO_BUILD_JOBS=2`, bounded threads, `/usr/bin/time -l` retired instructions) plus CI `Engine Budget`. After any kill/hang/reset, check `/Library/Logs/DiagnosticReports/JetsamEvent-*.ips` and move off-host.
-- Run targeted tests via `uv run python -m pytest` from repo root (shadows installed `managym` wheels); treat direct test-function calls (e.g., stubbed `pytest`) as diagnostics only, never a gate — run real pytest or let CI supply it. See `docs/development.md#validation-by-change-area`.
+- **NEVER intentionally induce load** (CPU burners, busy loops, stress tools) on local, CI, or remote hosts — use controlled fixtures (`TESTING.md`). Never use `pkill -f` on shared hosts (it can kill another live Work); inspect exact PID and working directory before stopping an abandoned command.
+- **Do the RAM math before any neural run so we don't OOM.** Run recipe-size neural training and training-throughput benchmarks on rented GPUs via hosted Etude Server (`https://server.etude.gg`, `ETUDE_SERVER_URL`/`ETUDE_SERVER_KEY`), and keep heavy neural evals off smaller hosts (`mini-heart`, `mini-r2`: no `etude.eval.worker`). High-RAM Macs (e.g., 128 GB M4 Max) may run `etude eval` after checking RAM: `ETUDE_EVAL_WORKERS=1`, one process at a time, no concurrent heavy builds/evals, no retry loops, peak RSS (incl. MLX/MPS) leaving ≥1/8 RAM free. **Never rent GPUs for card coverage or CPU Rust/heuristic/Forge runs** (`bench_steps`, `bench_search`, `bench_states`, heuristic sweeps, CPU Forge checks; ~200–300 MiB RSS): run locally sequentially (`CARGO_BUILD_JOBS=2`, bounded threads, `/usr/bin/time -l` retired instructions) plus CI `Engine Budget`. After any kill/hang/reset, check `/Library/Logs/DiagnosticReports/JetsamEvent-*.ips` and move off-host.
+- Run targeted tests via `uv run python -m pytest` from repo root (shadows installed `managym` wheels); direct test-function calls (e.g., stubbed `pytest`) are diagnostics only, never a gate — run real pytest or let CI supply it (`docs/development.md#validation-by-change-area`).
