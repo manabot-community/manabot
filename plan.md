@@ -156,6 +156,41 @@ Boards from this cohort that can grow copies, triggers, or choices (for `card-pe
    - **Step:** Resolution `SelectCards` candidate enumeration + viewer knowledge/reveal projection (`known_decklist`, `Observation`).
    - **Growth axis:** Library size `L` × matching cards `M` (verifies search offers and opponent reveal updates stay linear without redundant deck scans).
 
+## Review targets
+
+Concrete, checkable behaviors required before advancing (pass 1 review):
+
+1. **Close all 4 shelved Oracle rulings & fix 2 copy-paste summaries** (`managym/tests/fixtures/oracle_rulings/{afr,mh1,exo}.jsonl` + directed Rust tests):
+   - `afr.oswald_fiddlebender` `1c012231f701` (`status: "tested"`): witness sacrificing a copied artifact (`Copy Artifact` or `Phyrexian Metamorph` copying a 4-MV artifact such as `Hedron Archive`) so Oswald reads copied MV 4 and searches for MV 5 (`cards::afr`).
+   - `afr.oswald_fiddlebender` `3fb7006dcba0` (`status: "tested"`): witness sacrificing an artifact token (e.g., Clue from `Thraben Inspector` or Treasure from `Strike It Rich`, MV 0) so Oswald searches for MV 1 (`cards::afr`).
+   - `afr.oswald_fiddlebender` `5f089f1fc494`: also witness sacrificing an `{X}`-cost artifact (`Walking Ballista` or `Engineered Explosives`, X=0 on battlefield) searching for MV 1 (`cards::afr`).
+   - `mh1.goblin_engineer` `5ab426b8f484` (`status: "tested"`): fix summary (remove `"Midnight Scavengers'"`) and witness returning an `{X}`-cost artifact (`Walking Ballista` or `Engineered Explosives`, MV 0 <= 3) from the graveyard (`cards::mh1`).
+   - `mh1.goblin_engineer` `9d2bf88313ce` (`status: "tested"`, not `out-of-scope`): witness CR 602.2b / 601.2c ordering — cannot activate Goblin Engineer's second ability with an empty graveyard even while controlling an artifact, and cannot target the artifact sacrificed to pay its cost (`cards::mh1`).
+   - `exo.survival_of_the_fittest` `f7b88c8075da`: fix copy-pasted summary (`"a Forest"` -> `"a creature card"`).
+2. **Complete `Goblin Engineer` tests** (`managym/cards/tests/cards/mh1.rs`):
+   - Fix `goblin_engineer_returns_only_cheap_artifacts_from_the_graveyard`: remove the misleading no-op `select_cost_cards` before `offered_targets`, pick `Dolmen Gate` as target, then sacrifice `Expedition Map`, settle, and assert `Expedition Map` moved to graveyard and `Dolmen Gate` returned to the battlefield.
+   - Assert the ETB search puts the chosen artifact into the graveyard (not just library count), declining `May` mills nothing, and summoning sickness / insufficient `{R}` / no artifact to sacrifice prevent activation.
+3. **Cover `High Tide` defining rules, Phase `#11910` funding & two-viewer observability** (`managym/cards/tests/cards/fem.rs`, `managym/cards/tests/cards/observability.rs`):
+   - Opponent tapping an Island (e.g., seat 0 resolves High Tide during seat 1's main phase or passes priority to seat 1 with `mana_floats[1] = ManaFloats::All`) adds `{U}{U}` to **seat 1's** mana pool and nothing to seat 0's (Forge/XMage core scenario).
+   - Two resolved High Tides stack to `{U}{U}{U}` per Island tap; a non-Island land producing `{U}` (e.g., `Otawara, Soaring City` or `Mana Confluence`) does not trigger High Tide.
+   - High Tide bonus funds a spell and a costed mana ability (e.g., `Prophetic Prism` — Phase `#11910`) in both `Auto` and `Manual` payment modes.
+   - Live resolved High Tide projects `ContinuationFrame` (`kind == 10`, `decision == 11`, `"Whenever a player taps an Island land for mana, Add {U}."`) and `PolicyInput` for **both** viewers (caster and opponent) until cleanup (`observability.rs`).
+4. **Cover `Utopia Sprawl` opponent Forest, CR 704.5m SBA & Auto payment** (`managym/cards/tests/cards/dis.rs`):
+   - Enchanting an **opponent's** Forest credits the Forest's controller (opponent) with the additional chosen-color mana, not Utopia Sprawl's controller (Forge/XMage).
+   - Enchanting a nonbasic Forest (`Breeding Pool`) works and funds a cast in `Auto` mode; removing its `Forest` subtype (e.g., `Harbinger of the Seas`) sends Utopia Sprawl to its owner's graveyard via CR 704.5m SBA (Forge/XMage).
+5. **Cover remaining card edge cases & viewer privacy** (`managym/cards/tests/cards/{afr,exo,lea}.rs`):
+   - `afr.oswald_fiddlebender`: assert sorcery timing (blocked on opponent's turn or with a spell on the stack), summoning sickness, insufficient `{W}`, and controlling no artifacts prevent activation.
+   - `exo.survival_of_the_fittest`: assert the searched creature card is revealed to the opponent in `Observation` / viewer knowledge while unfound library cards stay hidden; assert insufficient `{G}` blocks activation and chained activation works.
+   - `lea.basalt_monolith`: witness ruling `afa27f50c040` by untapping Basalt Monolith multiple times in one turn (self-funding `{T}: Add {C}{C}{C}` -> `{3}: Untap` cycle and/or net-positive mana with `Nyxbloom Ancient`), verify `{3}: Untap` is legal while already untapped, and verify `Auto` payment taps Basalt Monolith for `{C}{C}{C}`.
+6. **Re-run handoff checks after edits** (under `mini-heart` locks + `alarm 290`): `cargo fmt --check`, targeted `a_c`/`d_g`/`h_l`/`m`/`observability`/`catalog` + `rules_tests -- oracle_rulings cr_citations`, `rulings_census.py --set afr --set dis --set exo --set fem --set ice --set lea --set mh1`, and `coverage.py report --batch .lf/scratch/batch.tsv`, and record the verified commit in `## Pass log`.
+
+## Deferred findings
+
+- `ice.fyndhorn_elves`: adding an explicit `Auto`-mode cast payment check is optional (standard 1-line mana dork matching `m14.elvish_mystic`).
+- `WaitingEvent::watching`: `Actor::Opponent` delayed mana triggers map to `WaitingEvent::Condition` (code 8) and `delayed_trigger_frame` omits `who` from `frame.program`; no catalog card has an opponent-only delayed mana trigger yet, so defer until one exists.
+- `plan.md` housekeeping: remove stale "8 cards" / `--set mh3` / Chthonian Nightmare references from `Final card-batch handoff checks` and `Stress shapes` when updating the plan.
+- `scripts/card_tests.py`: requires `cargo-nextest` (not installed locally); defer to CI.
+
 ## Pass log
 - slice-2 (High Tide, Utopia Sprawl): committed 0fff02bee.
 - slice-3 (5 cards + search_select driver): e731d8f22; catalog/observability green after code-11 table fix.

@@ -1,0 +1,100 @@
+<header>
+  <h1>Concept &amp; Card Review — Cube Staples 14 (<code>5cbec2</code>)</h1>
+  <p><strong>Area &amp; setup:</strong> Casting-cost, mana-trigger, and tutor cards (7 assigned Cube staples: <code>High Tide</code>, <code>Utopia Sprawl</code>, <code>Oswald Fiddlebender</code>, <code>Goblin Engineer</code>, <code>Survival of the Fittest</code>, <code>Basalt Monolith</code>, <code>Fyndhorn Elves</code>) plus any-player delayed mana-trigger projection (<code>WaitingEvent::AnyPlayerTapForMana</code>) in <code>managym</code> and <code>manabot</code>, serving self-play RL training, LLM text observation, and human play on <code>mini-heart</code>.</p>
+</header>
+
+<section>
+  <h2>Domain vs. Code Concepts</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Concept</th>
+        <th>CR / Domain Rule</th>
+        <th>Code Representation</th>
+        <th>Alignment</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Any-player delayed mana trigger</td>
+        <td>CR 605.1b, 605.4a, 603.7, 106.12a: each player tapping a matching permanent adds mana to that tapping player, distinct from controller-only triggers (<code>Pyre Rhymer</code>).</td>
+        <td>Rules execution in <code>managym/src/flow/mana.rs</code> already routes via <code>Actor::AnyPlayer</code>; branch appends <code>WaitingEvent::AnyPlayerTapForMana</code> (code <code>11</code>, <code>MAX_DELAYED_EVENT_CODE = 11</code>) in <code>decision_view.rs</code>, formats <code>who</code> in <code>continuation.rs</code>, and appends <code>_DELAYED_EVENTS[11]</code> in <code>text_observation.py</code>. <code>PolicyInput</code> already projects the printed <code>DelayedEvent</code>.</td>
+        <td><strong>Aligned</strong> — single CR meaning, 0.4.x patch-clean (code 9 preserved for <code>Pyre Rhymer</code>), public API / pinned pilot / input readings intact.</td>
+      </tr>
+      <tr>
+        <td>Seven card definitions</td>
+        <td>Oracle text of all 7 assigned Cube staples (zero card-specific dispatch or new AST variants).</td>
+        <td>Pure composition in <code>managym/cards/data/{afr,dis,exo,fem,ice,lea,mh1}.json</code> reusing <code>CreateDelayedTrigger</code>, <code>TriggeredManaAbility</code> (<code>enchanted: true</code>, <code>ChosenColor</code>, default <code>Actor::AnyPlayer</code>), <code>SelectCards</code> with <code>Paid(Sacrificed)</code>, <code>TargetClause</code>, <code>DiscardMatching</code>, <code>DoesntUntap</code>, and inline mana abilities.</td>
+        <td><strong>Aligned</strong> — orthogonal shared primitives, zero duplicated rules state, zero Clippy warnings in touched files.</td>
+      </tr>
+      <tr>
+        <td>Oracle rulings ledger &amp; directed card tests</td>
+        <td>Every testable card ruling is verified by a directed Rust witness against the CR and other engines' (Phase, Forge, XMage) real edge cases; <code>needs</code> is reserved for missing engine mechanics or missing catalog cards.</td>
+        <td>3 rulings shelved as <code>status: "needs"</code> with invented slugs despite required cards already existing in the catalog; 1 Goblin Engineer ruling marked <code>out-of-scope</code>; 2 summaries copy-pasted from other cards; Goblin Engineer's second-ability test stops before targeting/sacrificing/resolving; core multi-player and payment-mode behaviors for High Tide, Utopia Sprawl, Survival of the Fittest, Oswald Fiddlebender, and Basalt Monolith are untested.</td>
+        <td><strong>Mismatch (blocks advance)</strong> — tests and ledger do not prove the domain rules the definitions implement.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Review Targets</h2>
+  <p>Pass 1 (no prior <code>## Review targets</code> in <code>.lf/scratch/plan.md</code>). Assigned batch (<code>.lf/scratch/batch.tsv</code>) matches the 7 assigned Oracle IDs (7/7 Printed, Eligible, Ready, 0 Blocked in <code>coverage.py report --batch</code>). Mechanical handoff checks pass (<code>conformance_tests</code>, <code>printings::</code>, <code>catalog</code>, <code>observability</code>, <code>oracle_rulings_ledger</code>, <code>cr_citations</code>, <code>state_edit</code>, <code>rulings_census.py</code>, <code>judge_qa_census.py</code>, <code>public_api.py</code>, <code>test_input_readings.py</code>, <code>test_pinned_pilot.py</code>, <code>test_text_observation.py</code>, <code>cargo fmt</code>, <code>cargo clippy</code> clean on touched files). Concrete verification targets have been written to <code>## Review targets</code> in <code>.lf/scratch/plan.md</code>.</p>
+</section>
+
+<section>
+  <h2>Biggest Mismatch &amp; Recommendation</h2>
+  <p>The rules engine and card JSONs compose cleanly, but the rulings ledger and card tests short-circuit the exact rules interactions this batch exists to prove — most visibly in <code>Goblin Engineer</code> (where the test calls <code>select_cost_cards</code> before <code>offered_targets</code> and exits before resolving the ability) and in three invented <code>needs</code> slugs whose witness cards are already in the catalog.</p>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Current: partial test &amp; invented <code>needs</code> / wrong summaries</h4>
+      <lf-diff path="managym/cards/tests/cards/mh1.rs" lines="2650-2683">
+        <lf-note line="2675">No-op: CR 602.2b offers ChooseTarget before SelectCard, and the test never chooses a target, pays the sacrifice, or resolves the return.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/tests/fixtures/oracle_rulings/mh1.jsonl" lines="85-88">
+        <lf-note line="87">Copy-pasted "Midnight Scavengers'" summary and invented slug — Walking Ballista / Engineered Explosives are already in the catalog.</lf-note>
+        <lf-note line="88">Testable Goblin Engineer ruling (cannot target the sacrificed artifact) marked out-of-scope.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/tests/fixtures/oracle_rulings/afr.jsonl" lines="34-37">
+        <lf-note line="35">Copy Artifact / Phyrexian Metamorph are already in the catalog.</lf-note>
+        <lf-note line="36">Thraben Inspector / Strike It Rich already produce artifact tokens.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/tests/fixtures/oracle_rulings/exo.jsonl" lines="6-8">
+        <lf-note line="8">Copy-paste error: summary says "a Forest" instead of "a creature card".</lf-note>
+      </lf-diff>
+    </div>
+    <div slot="after">
+      <h4>Recommended (for next <code>implement</code> pass)</h4>
+      <ul>
+        <li><strong>Close all 4 shelved rulings as <code>tested</code></strong> using existing catalog cards: <code>Copy Artifact</code> / <code>Phyrexian Metamorph</code> and <code>Thraben Inspector</code> / <code>Strike It Rich</code> for Oswald Fiddlebender (<code>afr.jsonl</code>); <code>Walking Ballista</code> / <code>Engineered Explosives</code> and target-before-sacrifice for Goblin Engineer (<code>mh1.jsonl</code>); fix the two copy-pasted summaries in <code>mh1.jsonl</code> and <code>exo.jsonl</code>.</li>
+        <li><strong>Complete Goblin Engineer's second-ability test</strong> in <code>mh1.rs</code>: assert empty-graveyard activation is illegal, choose <code>Dolmen Gate</code> as target first, then sacrifice <code>Expedition Map</code>, settle, and assert <code>Expedition Map</code> is in the graveyard while <code>Dolmen Gate</code> is on the battlefield.</li>
+        <li><strong>Test the defining cross-player &amp; payment-mode edge cases</strong> from Phase/Forge/XMage: opponent tapping an Island under <code>High Tide</code>, stacked <code>High Tide</code>s + <code>Prophetic Prism</code> / <code>Manual</code> funding + non-Island blue land + live two-viewer <code>Observation</code>/<code>PolicyInput</code>; opponent's Forest + <code>Harbinger of the Seas</code> CR 704.5m SBA + nonbasic Forest <code>Auto</code> payment for <code>Utopia Sprawl</code>; opponent reveal privacy + insufficient <code>{G}</code> + chaining for <code>Survival of the Fittest</code>; sorcery timing &amp; cost gates + <code>{X}</code>-cost artifact for <code>Oswald Fiddlebender</code>; repeated untaps in one turn + <code>Auto</code> payment for <code>Basalt Monolith</code>.</li>
+      </ul>
+    </div>
+  </lf-component>
+</section>
+
+<section>
+  <h2>Engine Projection Check (Clean)</h2>
+  <p>The shared projection change cleanly separates controller-only (<code>9</code>) and any-player (<code>11</code>) delayed mana triggers without disturbing frozen v11 codes or <code>PolicyInput</code>:</p>
+  <lf-diff path="managym/src/decision_view.rs" lines="395-430">
+    <lf-note line="424">Matches BeginningOf(End, whose) split; keeps Actor::You on code 9 for 0.4.x patch compatibility.</lf-note>
+  </lf-diff>
+  <lf-diff path="managym/src/agent/continuation.rs" lines="815-840">
+    <lf-note line="831">Program description now reflects the exact TriggerCondition actor.</lf-note>
+  </lf-diff>
+</section>
+
+<section>
+  <h2>Findings &amp; Open Questions</h2>
+  <ul>
+    <li><strong>[This work] Close 4 shelved Oracle rulings &amp; fix 2 copy-paste summaries:</strong> Replace <code>needs</code> on <code>afr.oswald_fiddlebender</code> (<code data-no-check>1c012231f701</code>, <code data-no-check>3fb7006dcba0</code>) and <code>mh1.goblin_engineer</code> (<code data-no-check>5ab426b8f484</code>), promote <code>mh1.goblin_engineer</code> (<code data-no-check>9d2bf88313ce</code>) from <code>out-of-scope</code> to <code>tested</code>, expand <code data-no-check>5f089f1fc494</code> to include an <code>{X}</code>-cost artifact, and fix summaries in <code>mh1.jsonl</code> (<code>"Midnight Scavengers'"</code>) and <code>exo.jsonl</code> (<code>"a Forest"</code>).</li>
+    <li><strong>[This work] Fix Goblin Engineer second-ability test &amp; ETB assertions (<code>mh1.rs</code>):</strong> Remove the misleading no-op <code>select_cost_cards</code> before <code>offered_targets</code>, complete target -&gt; sacrifice -&gt; resolution, assert empty graveyard blocks activation and ETB lands in graveyard / declining <code>May</code> mills nothing, plus summoning sickness / <code>{R}</code> / no-artifact gates.</li>
+    <li><strong>[This work] Cover High Tide defining rules &amp; two-viewer observability (<code>fem.rs</code>, <code>observability.rs</code>):</strong> Opponent tapping an Island credits seat 1 (not seat 0); two High Tides stack to <code>{U}{U}{U}</code>; non-Island <code>{U}</code> land (<code>Otawara, Soaring City</code> or <code>Mana Confluence</code>) does not trigger; Phase <code>#11910</code> costed mana ability (<code>Prophetic Prism</code>) + <code>Manual</code> payment mode; live resolved High Tide projects code <code>11</code> and <code>PolicyInput</code> to both viewers until cleanup.</li>
+    <li><strong>[This work] Cover Utopia Sprawl opponent Forest, CR 704.5m SBA &amp; Auto payment (<code>dis.rs</code>):</strong> Enchanting opponent's Forest credits opponent; <code>Harbinger of the Seas</code> removing <code>Forest</code> subtype from <code>Breeding Pool</code> triggers CR 704.5m SBA moving Utopia Sprawl to graveyard; nonbasic Forest + <code>Auto</code> cast payment.</li>
+    <li><strong>[This work] Cover Survival of the Fittest reveal privacy, Oswald gates, and Basalt Monolith repeated untaps (<code>exo.rs</code>, <code>afr.rs</code>, <code>lea.rs</code>):</strong> Opponent observation sees the revealed tutored creature while unfound library stays hidden + insufficient <code>{G}</code> + chaining (<code>exo.rs</code>); sorcery timing / summoning sickness / <code>{W}</code> / no-artifact gates (<code>afr.rs</code>); repeated tap/untap cycles in one turn per ruling <code data-no-check>afa27f50c040</code> + legal untap while untapped + <code>Auto</code> payment (<code>lea.rs</code>).</li>
+    <li><strong>[Separate outcome / note, low cost]</strong> <code>Actor::Opponent</code> delayed mana trigger still maps to <code>WaitingEvent::Condition</code> (code 8) and omits <code>who</code> from <code>frame.program</code>; no card in the catalog uses an opponent-only delayed mana trigger yet, so leaving code 8 untouched is right until one arrives.</li>
+    <li><strong>[Note — CI deferred]</strong> <code>scripts/card_tests.py</code> requires <code>cargo-nextest</code> (not installed locally on <code>mini-heart</code>); targeted card roots ran via <code>cargo test</code> and full nextest ownership remains covered by CI.</li>
+  </ul>
+</section>
