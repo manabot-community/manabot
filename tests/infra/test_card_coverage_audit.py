@@ -5,6 +5,7 @@ from itertools import combinations
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 from types import SimpleNamespace
 from uuid import UUID
@@ -1199,3 +1200,22 @@ def test_refresh_printings_resolve_bulk_downloads_caches_and_reuses(
         refresh_printings.resolve_bulk(None, refresh_cache=True, cache=cache) == cache
     )
     assert len(downloads) == 2
+
+
+def test_coverage_cli_imports_checkout_extension_without_pythonpath(tmp_path):
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(coverage.ROOT / "scripts/cards/coverage.py"),
+            "report",
+            "--set",
+            "blc",
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "## blc — Authored set" in result.stdout
