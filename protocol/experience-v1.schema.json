@@ -1877,6 +1877,11 @@
             "$ref": "#/$defs/LegacyRestrictedManaView"
           }
         },
+        "ring_temptations": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "sideboard": {
           "type": "array",
           "items": {

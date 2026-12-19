@@ -417,6 +417,7 @@ impl Game {
             }
         }
         Some(PermanentLki {
+            designations: permanent.designations,
             copiable,
             transforms: permanent.transforms,
             inherited_from: self.inherited_definition_id(permanent_id),

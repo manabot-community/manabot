@@ -549,6 +549,10 @@ pub enum GameEvent {
         permanent: PermanentId,
         amount: i32,
     },
+    RingTempted {
+        player: PlayerId,
+        bearer: Option<ObjectId>,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
@@ -627,6 +631,7 @@ pub enum EventKind {
     MonarchChanged,
     LandPlayedOutsideHand,
     Voted,
+    RingTempted,
 }
 
 impl GameEvent {
@@ -694,6 +699,7 @@ impl GameEvent {
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
             GameEvent::Connived { .. } => EventKind::Connived,
+            GameEvent::RingTempted { .. } => EventKind::RingTempted,
             GameEvent::Investigated { .. } => EventKind::Investigated,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,

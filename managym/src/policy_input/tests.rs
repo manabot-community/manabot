@@ -11932,3 +11932,122 @@ fn additional_count_squad_is_public_on_spell_and_trigger() {
         });
     }
 }
+
+#[test]
+fn ring_choice_replays_for_both_viewers_and_layouts() {
+    use crate::{
+        agent::env::{Env, GameSnapshot},
+        flow::state_edit::{CardDestination, GameStateEdit},
+    };
+    const SAM: &str = "Samwise the Stouthearted";
+    let deck = BTreeMap::from([
+        ("Plains".into(), 36),
+        (SAM.into(), 2),
+        ("Gray Ogre".into(), 2),
+    ]);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("caster", deck.clone()),
+        PlayerConfig::new("opponent", deck),
+    ]);
+    setup.mana_payment = [ManaPayment::Auto; 2];
+    let mut env = Env::new(161, false, false);
+    env.reset(setup).unwrap();
+    env.step(0).unwrap();
+    env.step(0).unwrap();
+    let mut edits = vec![
+        GameStateEdit::ClearHand { player: 0 },
+        GameStateEdit::MoveCard {
+            player: 0,
+            name: SAM.into(),
+            zone: None,
+            to: CardDestination::Hand,
+        },
+    ];
+    edits.extend(
+        ["Plains", "Plains", "Gray Ogre"].map(|name| GameStateEdit::MoveToBattlefield {
+            player: 0,
+            name: name.into(),
+            zone: None,
+            controller: None,
+            ready: true,
+            tapped: false,
+            attached_to: None,
+        }),
+    );
+    env.edit_game_state(edits).unwrap();
+    for _ in 0..20 {
+        let game = env.game.as_ref().unwrap();
+        let actions = &game.action_space().unwrap().actions;
+        if actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            break;
+        }
+        let slot = actions
+            .iter()
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::CastSpell { .. }
+                        | Action::ChooseTrigger { .. }
+                        | Action::Decline { .. }
+                ) || pass_priority(a)
+            })
+            .unwrap_or_else(|| panic!("{actions:?}"));
+        env.step(slot as i64).unwrap();
+    }
+    let game = env.game.as_ref().unwrap();
+    let slot = game.action_space().unwrap().actions.iter().position(|a| matches!(a, Action::SelectCard {object, ..} if game.state[*object].name == "Gray Ogre")).unwrap();
+    let ring = default_content_pack().emblem_id("emblem.the_ring").unwrap();
+    let ogre = default_content_pack().definition_id("Gray Ogre").unwrap();
+    for chosen in [false, true] {
+        let json = env.snapshot().unwrap().to_replay_json().unwrap();
+        let mut restored = GameSnapshot::from_replay_json(&json)
+            .unwrap()
+            .restore(Default::default())
+            .unwrap();
+        assert_eq!(
+            env.state_digest().unwrap(),
+            restored.state_digest().unwrap()
+        );
+        let game = restored.game.as_ref().unwrap();
+        check_views(game, |input| {
+            assert_eq!(zone_definitions(input, ZoneType::Command), vec![ring.0]);
+            for node in &input.nodes {
+                if let NodeData::Player(player) = &node.data {
+                    assert_eq!(
+                        node.programs
+                            .contains(&fact(TextTerm::RingTemptations, number(1))),
+                        (player.is_viewer == 1) == (input.viewer == PlayerId(0))
+                    );
+                }
+            }
+            let bearer = input
+                .nodes
+                .iter()
+                .filter(|node| node.programs.contains(&vec![TextTerm::RingBearer.word()]))
+                .map(|node| node.definition)
+                .collect::<Vec<_>>();
+            assert_eq!(bearer, if chosen { vec![Some(ogre.0)] } else { vec![] });
+            let view = Observation::for_player(game, input.viewer);
+            let (player, cards) = if input.viewer == PlayerId(0) {
+                (&view.agent, &view.agent_cards)
+            } else {
+                (&view.opponent, &view.opponent_cards)
+            };
+            assert_eq!(player.ring_temptations, 1);
+            let emblem = cards.iter().find(|c| c.zone == ZoneType::Command).unwrap();
+            assert!(emblem.text_box.contains("legendary"));
+            assert_eq!(emblem.text_box.lines().count(), 1);
+        });
+        if !chosen {
+            env.step(slot as i64).unwrap();
+            restored.step(slot as i64).unwrap();
+            assert_eq!(
+                env.state_digest().unwrap(),
+                restored.state_digest().unwrap()
+            );
+        }
+    }
+}

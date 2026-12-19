@@ -3184,6 +3184,7 @@ pub enum PlayerQuantity {
     /// many roles as it can (CR 700.8b). "Full party" is a count of four
     /// (CR 700.8c).
     PartySize,
+    RingTemptations,
 }
 
 /// Bindings an expression can ask for. A bound role can have no subject,
@@ -6173,6 +6174,11 @@ pub enum Effect {
     },
     /// Open and reveal a sealed booster, then choose one card for hand.
     OpenSealedPack,
+    /// CR 701.54. Advance the emblem, then choose a bearer if possible.
+    RingTemptsYou,
+    ChooseRingBearer {
+        what: ObjectSelector,
+    },
 }
 
 /// When "exile cards from the top of your library until ..." stops (CR 701.13a).
@@ -7737,6 +7743,7 @@ impl Effect {
             | Self::Prepare { .. }
             | Self::Unprepare { .. }
             | Self::Unattach { .. }
+            | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
@@ -7789,6 +7796,7 @@ impl Effect {
             | Self::Connive { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
+            | Self::RingTemptsYou
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -7924,6 +7932,7 @@ impl Effect {
             | Self::Unprepare { .. }
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
+            | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
@@ -7982,6 +7991,7 @@ impl Effect {
             | Self::If { .. }
             | Self::RepeatWhile { .. }
             | Self::Counter { .. }
+            | Self::RingTemptsYou
             | Self::CreateEmblem { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
@@ -8113,6 +8123,7 @@ impl Effect {
             | Self::Unprepare { .. }
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
+            | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
@@ -8170,6 +8181,7 @@ impl Effect {
             | Self::Connive { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
+            | Self::RingTemptsYou
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -8281,6 +8293,7 @@ impl Effect {
             | Effect::GrantPlay { what: selector, .. }
             | Effect::Prepare { what: selector }
             | Effect::Unprepare { what: selector }
+            | Effect::ChooseRingBearer { what: selector }
             | Effect::Harness { what: selector }
             | Effect::Suspect { what: selector }
             | Effect::Monstrosity { what: selector, .. }
@@ -8359,6 +8372,7 @@ impl Effect {
             | Self::DrawCards { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
+            | Self::RingTemptsYou
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -8471,6 +8485,7 @@ impl Effect {
             | Self::Unprepare { .. }
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
+            | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
@@ -8527,6 +8542,7 @@ impl Effect {
             | Self::DealDamage { .. }
             | Self::Counter { .. }
             | Self::Connive { .. }
+            | Self::RingTemptsYou
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -8774,6 +8790,7 @@ impl Effect {
             | Self::Unprepare { .. }
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
+            | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
@@ -8835,6 +8852,7 @@ impl Effect {
             | Self::Counter { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
+            | Self::RingTemptsYou
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }

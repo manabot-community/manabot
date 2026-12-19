@@ -87,8 +87,8 @@ describe('effective battlefield state', () => {
   });
 
   it('shows status and designations projected from the permanent', () => {
-    const p = creature({ phased_out: true, class_level: 2, designations: ['harnessed', 'prepared'] });
-    expect(board(p).map(b => b.label)).toEqual(['Phased out', 'Level 2', 'Harnessed', 'Prepared']);
+    const p = creature({ phased_out: true, class_level: 2, designations: ['harnessed', 'prepared', 'ring_bearer'] });
+    expect(board(p).map(b => b.label)).toEqual(['Phased out', 'Level 2', 'Harnessed', 'Prepared', 'Ring-bearer']);
   });
 
   it('packs effective colors before counters and keeps the full reading', () => {

@@ -723,6 +723,8 @@ pub struct LegacyPlayerView {
     /// Speed (CR 702.179); `0` is no speed.
     #[serde(default, skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
+    #[serde(default, skip_serializing_if = "managym_state::is_zero")]
+    pub ring_temptations: u32,
     /// CR 309.7: (dungeon ordinal, room index) of the venture marker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub venture_marker: Option<(u8, u8)>,

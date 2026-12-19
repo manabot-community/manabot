@@ -719,6 +719,7 @@ class LegacyPlayerView(ProtocolModel):
     citys_blessing: bool = Field(default=False, exclude_if=lambda value: not value)
     monarch: bool = Field(default=False, exclude_if=lambda value: not value)
     speed: UInt8 = Field(default=0, exclude_if=lambda value: not value)
+    ring_temptations: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     venture_marker: tuple[UInt8, UInt8] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
