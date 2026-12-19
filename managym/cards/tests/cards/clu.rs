@@ -106,8 +106,8 @@ fn headliner_scarlett_look_and_play_permission_end_with_the_turn() {
     for viewer in 0..2 {
         let after = exiled(&s, viewer);
         assert!(
-            after.iter().all(|c| !c.0 && !c.1),
-            "after cleanup nobody looks at or plays it (viewer {viewer})"
+            after.is_empty(),
+            "after cleanup nobody sees or plays the exiled card (viewer {viewer}): {after:?}"
         );
     }
 }
@@ -201,4 +201,32 @@ fn headliner_scarlett_leaving_play_keeps_the_exiled_card_playable_this_turn() {
         .collect();
     assert_eq!(exiled.len(), 1);
     assert!(exiled[0].face_down && !exiled[0].cast_permissions.is_empty());
+}
+
+/// The restriction Scarlett's enters trigger puts on the targeted player
+/// ends at cleanup (CR 514.2).
+#[test]
+fn headliner_scarlett_block_restriction_expires_at_end_of_turn() {
+    use crate::support::play::{enter_until_target, settle};
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, target::Target},
+    };
+
+    let mut s = five_color_setup_counts(&[("Headliner Scarlett", 1), ("Gray Ogre", 20)]);
+    enter_until_target(&mut s, "Headliner Scarlett");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    let restrictions = |s: &managym_test_support::game::Scenario| {
+        Observation::for_player(s.game(), PlayerId(1))
+            .agent
+            .effects
+            .iter()
+            .filter(|effect| effect.modification == "CantBlock")
+            .map(|effect| effect.duration.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(restrictions(&s), ["EndOfTurn"]);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    assert!(restrictions(&s).is_empty(), "expires at cleanup");
 }

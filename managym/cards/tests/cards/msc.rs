@@ -344,7 +344,6 @@ fn batroc_the_leaper_flickered_forgets_its_kicks() {
     s.assert_life(1, 16);
 }
 
-
 mod the_fantasticar {
     use crate::support::{
         game::{five_color_setup, Scenario},

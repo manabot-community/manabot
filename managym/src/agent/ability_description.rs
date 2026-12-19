@@ -5768,7 +5768,21 @@ fn modification_sentence(
                     format!("Creatures you control can't block{until}")
                 }
                 ObjectSelector::Players(_) => {
-                    format!("Creatures {subject} controls can't block{until}")
+                    let player = selector_description(triggering, affected);
+                    format!("Creatures {player} controls can't block{until}")
+                }
+                ObjectSelector::Target(declared)
+                    if declared
+                        .as_deref()
+                        .or(triggering.active_target)
+                        .is_some_and(|spec| {
+                            spec.players.is_some()
+                                && spec.objects.is_empty()
+                                && spec.abilities.is_none()
+                        }) =>
+                {
+                    let player = selector_description(triggering, affected);
+                    format!("Creatures {player} controls can't block{until}")
                 }
                 _ => format!("{subject} can't block{until}"),
             },
@@ -6366,6 +6380,29 @@ mod tests {
         assert_eq!(
             grant(StaticAbility::LookAtLibraryTop),
             "You may look at the top card of your library any time until end of turn"
+        );
+    }
+
+    #[test]
+    fn player_scoped_cant_block_reads_as_the_creatures_that_player_controls() {
+        let restrict = |affected: ObjectSelector| {
+            continuous_description(
+                &affected,
+                &Modification::Restriction(Restriction::CantBlock),
+                EffectDuration::EndOfTurn,
+            )
+        };
+        assert_eq!(
+            restrict(ObjectSelector::Target(Some(Box::new(TargetSpec::player())))),
+            "Creatures target player controls can't block until end of turn"
+        );
+        assert_eq!(
+            restrict(ObjectSelector::Players(PlayerSelector::EachOpponent)),
+            "Creatures each opponent controls can't block until end of turn"
+        );
+        assert_eq!(
+            restrict(ObjectSelector::you()),
+            "Creatures you control can't block until end of turn"
         );
     }
 

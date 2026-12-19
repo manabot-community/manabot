@@ -709,7 +709,7 @@ impl<'a> ReferenceCensus<'a> {
             object,
             viewer,
             condition: _,
-            until: _,
+            ends_this_turn: _,
         } in face_down
         {
             self.mark_object(*object);
