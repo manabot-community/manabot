@@ -1274,6 +1274,10 @@ a strict JSON serialization of `managym-state`'s types:
   - Use `PaymentCost::Mana` for fixed costs. Only `OptionalPayment`,
     `CounterUnlessPays`, and `Ward` accept `GenericMana`, including inside
     `All` and `AnyOf`.
+  - `PaymentCost::RemoveCountersX { from, kind }` accepts `from: "This"`
+    (omitted in canonical JSON, as on The Astonishing Ant-Man) or
+    `from: {"Players": "You"}` (as on Chthonian Nightmare) with an explicit
+    `CounterKind`; other `from` selectors are rejected by `--test catalog`.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -2073,9 +2077,9 @@ cannot match that restriction.
 
 Use `ObjectSelector::Players(who)` for non-targeted players in
 `AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, `PutCounters`, and
-player-counter `PaymentCost::RemoveCounters` (`from: {"Players": "You"}` with
-an explicit `kind`, CR 107.14). Painlands use `{"Players": "You"}` in their
-mana abilities.
+player-counter `PaymentCost::RemoveCounters` / `PaymentCost::RemoveCountersX`
+(`from: {"Players": "You"}` with an explicit `kind`, CR 107.14). Painlands use
+`{"Players": "You"}` in their mana abilities.
 Lightning, Army of One uses `Players(TriggeringPlayer)` for its damage
 replacement. Fynn, the Fangbearer uses the same selector to put two poison
 counters on the player dealt combat damage by a deathtouch creature. An empty
@@ -6184,11 +6188,23 @@ before the caster chooses a target. If the caster chooses the sacrifice cost,
 the payment prompt points to each eligible artifact or creature. The chosen
 permanent stays reserved on the battlefield until the casting cost is paid.
 Return-to-hand costs reserve chosen permanents on the battlefield the same way.
-When a sacrifice or return-to-hand cost requires more than one permanent. The graph
-and text payment views report how many remain (`sacrifices remaining` /
+When a sacrifice or return-to-hand cost requires more than one permanent, the
+graph and text payment views report how many remain (`sacrifices remaining` /
 `returns remaining`) and link each reserved permanent to the announced spell or
 ability (`sacrificed` / `returned`) until the payment completes; once returned,
 hidden cards in hand are not linked on the stack.
+
+One battlefield permanent can pay at most one cost that removes it from the
+battlefield (`Sacrificed`, `Exiled`, or `Returned`) within a single payment
+(CR 118.10, 601.2h, 701.21a). For example, if Chthonian Nightmare is animated
+into a creature and is the only creature you control, its activation is not
+offered because it cannot both be sacrificed and returned to its owner's hand;
+with a second creature on the battlefield, only that second creature is offered
+to sacrifice while Chthonian Nightmare returns to its owner's hand (even under
+another controller, CR 400.3). The same exclusion applies across any mix of
+chosen and fixed source or grantor battlefield departures (`Sacrifice` +
+`ReturnToHand`, or `Sacrifice` + source return, sacrifice, or exile), and a
+direct choice naming an already-claimed permanent returns `Err`.
 
 <a id="counter-removal-costs"></a>
 
@@ -6218,6 +6234,57 @@ over-offer, and emit `PlayerCounterChange` in the announced cost batch
 (CR 601.2h) or immediately on resolution payment — sharing the same check and
 removal helpers with variable player-counter payments such as Galvanic
 Discharge (`PlayerCountersToPay`).
+
+Variable counter-removal activation costs use
+`PaymentCost::RemoveCountersX { from, kind }` (CR 107.1c, 602.2b), where `from`
+defaults to `"This"` (omitted in canonical JSON, as on The Astonishing Ant-Man)
+or takes `{"Players": "You"}` for player counters. For example,
+[Chthonian Nightmare](../managym/cards/data/mh3.json) pairs a variable energy
+cost with a creature sacrifice and returning itself to its owner's hand:
+
+```json
+{
+  "costs": [
+    {"cost": "RemoveCountersX", "from": {"Players": "You"}, "kind": "energy"},
+    {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}},
+    {"cost": "Object", "what": "This", "how": "Returned"}
+  ],
+  "mana_cost": "{0}",
+  "restrictions": {"sorcery_timing": true},
+  "effects": [
+    {
+      "effect": "TargetClause",
+      "requirement": {
+        "spec": {
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "min": 1,
+        "max": 1,
+        "exact_mana_value": "X"
+      },
+      "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+    }
+  ]
+}
+```
+
+With 4 `{E}`, a creature to sacrifice, and creature cards of mana value 1 and 3
+in your graveyard, activating Chthonian Nightmare offers only `X = 1` and
+`X = 3` in ascending order — skipping gaps (`2`, `4`) and ignoring opponents'
+graveyards. With a 0-mana-value creature or a creature with printed `{X}` in
+its mana cost (CR 202.3e) in your graveyard, `X = 0` is offered and leaves
+existing `{E}` intact. Announcing `X` lowers `RemoveCountersX` into the fixed
+`RemoveCounters` payment path (`X = 0` omits the variable counter cost; `X > 0`
+lowers to `RemoveCounters { from, kind: Some(kind), count: x }`, bounded by
+available counters on the source or player up to `u16::MAX` after any fixed
+counter-removal cost of the same kind on that ability). Combined fixed and
+variable counter costs on one ability sum their deductions and source-counter
+reservations cleanly. Targets are chosen after `X` is announced and before any
+costs are paid (CR 601.2b–c, 602.2b), so the sacrificed creature cannot be
+targeted; cancelling or rolling back leaves counters, creatures, and the source
+unchanged.
 
 <a id="delve-exile-batching"></a>
 
