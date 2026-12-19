@@ -161,6 +161,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         }
         StaticAbility::FlashIf(_)
         | StaticAbility::FlashWithCleanupSacrifice
+        | StaticAbility::CantSpendManaToCast
         | StaticAbility::CastOnlyIf(_) => FunctionZones::Casting,
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)

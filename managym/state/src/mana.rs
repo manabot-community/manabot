@@ -805,16 +805,12 @@ impl From<ManaExpiry> for ManaClass {
 impl ManaClass {
     /// Whether mana of this class may pay a cost spent in `context`.
     pub fn allows(&self, context: &SpendingContext) -> bool {
-        self.restriction
-            .as_ref()
-            .is_none_or(|restriction| restriction.allows(context))
+        context.admits(self.restriction.as_ref(), false)
     }
 
     /// Whether this class can pay the current symbol in `context`.
     pub fn allows_pip(&self, context: &SpendingContext, generic: bool) -> bool {
-        self.restriction
-            .as_ref()
-            .is_none_or(|restriction| restriction.allows_pip(context, generic))
+        context.admits(self.restriction.as_ref(), generic)
     }
 
     /// This class's place in the automatic payer's order for a cost spent
@@ -1021,6 +1017,9 @@ pub enum SpendingContext {
         /// Servant, CR 613.1e).
         #[serde(skip)]
         added_colors: u8,
+        /// The announced spell forbids spending mana (CR 601.2h).
+        #[serde(skip)]
+        no_mana: bool,
     },
     Activate {
         zone: ZoneType,
@@ -1032,6 +1031,15 @@ pub enum SpendingContext {
 }
 
 impl SpendingContext {
+    pub fn allows_mana(&self) -> bool {
+        !matches!(self, Self::Cast { no_mana: true, .. })
+    }
+
+    /// Whether a mana unit can pay this pip, including unrestricted units.
+    pub fn admits(&self, restriction: Option<&ManaRestriction>, generic: bool) -> bool {
+        self.allows_mana() && restriction.is_none_or(|r| r.allows_pip(self, generic))
+    }
+
     /// Casting a spell with these subtypes and card types from hand.
     pub fn cast<'a>(
         subtypes: impl IntoIterator<Item = &'a str>,
@@ -1046,6 +1054,7 @@ impl SpendingContext {
             from: Some(ZoneType::Hand),
             x: 0,
             added_colors: 0,
+            no_mana: false,
         }
     }
 
@@ -1987,26 +1996,24 @@ impl Mana {
 
     /// Upper bound on mana for one cost, independent of any color assignment.
     pub fn usable_total(&self, cost: &ManaCost) -> u16 {
-        self.mana
-            .iter()
-            .chain(
-                self.classes()
-                    .iter()
-                    .filter(|(class, _)| {
-                        class.allows_pip(
-                            &cost.purpose,
-                            cost.mana_value == cost.generic_requirement(),
-                        )
-                    })
-                    .flat_map(|(_, amounts)| amounts),
-            )
+        let generic = cost.mana_value == cost.generic_requirement();
+        self.amounts_by_class()
+            .filter(|(class, _)| {
+                cost.purpose
+                    .admits(class.and_then(|c| c.restriction.as_ref()), generic)
+            })
+            .flat_map(|(_, amounts)| amounts)
             .map(|amount| u16::from(*amount))
             .sum()
     }
 
     /// Pooled mana by W/U/B/R/G/C from ordinary mana and classes allowed for `purpose`.
     pub fn usable_colors(&self, purpose: &SpendingContext) -> [u8; 6] {
-        let mut available = self.mana;
+        let mut available = if purpose.allows_mana() {
+            self.mana
+        } else {
+            [0; 6]
+        };
         for (class, amounts) in self.classes() {
             if class.allows(purpose) {
                 for (total, amount) in available.iter_mut().zip(amounts) {
@@ -2068,7 +2075,11 @@ impl Mana {
             best.max(hybrids(ordinary, restricted, rest, generic, relaxed))
         }
 
-        let mut ordinary = self.mana;
+        let mut ordinary = if cost.purpose.allows_mana() {
+            self.mana
+        } else {
+            [0; 6]
+        };
         let mut restricted = [0u8; 6];
         for (class, amounts) in self.classes() {
             if !class.allows(&cost.purpose) {
@@ -2121,6 +2132,11 @@ impl Mana {
                 + u16::from(cost.phyrexian_any);
             return self.spendable_units(cost) == owed;
         }
+        Self::covers(self.usable_colors(&cost.purpose), cost)
+    }
+
+    /// Pip coverage after filtering mana and adding any non-mana contributions.
+    pub fn covers(mut available: [u8; 6], cost: &ManaCost) -> bool {
         fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u16) -> bool {
             let Some((pip, rest)) = pips.split_first() else {
                 return available.iter().map(|n| u16::from(*n)).sum::<u16>() >= generic;
@@ -2136,7 +2152,6 @@ impl Mana {
             }
             false
         }
-        let mut available = self.usable_colors(&cost.purpose);
         for (amount, required) in available.iter_mut().zip(cost.cost) {
             let Some(left) = amount.checked_sub(required) else {
                 return false;
@@ -2168,9 +2183,10 @@ impl Mana {
         };
         let mut result = Vec::new();
         for (class, amounts) in self.amounts_by_class() {
-            if class.is_some_and(|class| {
-                !class.allows_pip(&cost.purpose, cost.spent_generic(&remaining))
-            }) {
+            if !cost.purpose.admits(
+                class.and_then(|c| c.restriction.as_ref()),
+                cost.spent_generic(&remaining),
+            ) {
                 continue;
             }
             for color in allowed.iter() {
@@ -2719,6 +2735,34 @@ mod tests {
     use super::{Mana, ManaCost, ManaRestriction, SpendPredicate, SpendingContext, SpendingObject};
     use crate::card::CardType;
     use crate::predicate::CardPredicate;
+
+    #[test]
+    fn cant_spend_mana_excludes_every_class_but_allows_zero() {
+        let mut pool = Mana::parse("B");
+        pool.add(&Mana::parse("G").with_expiry(super::ManaExpiry::EndOfTurn));
+        pool.add(&Mana::restricted_to(
+            ManaRestriction::only(["Avatar"], []),
+            [0, 0, 1, 0, 0, 0],
+        ));
+        pool.add(&Mana::restricted_to(
+            ManaRestriction::CannotPayGeneric,
+            [0, 0, 0, 0, 1, 0],
+        ));
+        for text in ["1", "B", "{B/G}", "2{B/G}{B/G}", "0"] {
+            let mut cost = ManaCost::parse(text);
+            cost.purpose = SpendingContext::cast(["Avatar"], [CardType::Creature]);
+            assert!(pool.can_pay(&cost));
+            let SpendingContext::Cast { no_mana, .. } = &mut cost.purpose else {
+                unreachable!()
+            };
+            *no_mana = true;
+            assert_eq!(pool.usable_total(&cost), 0);
+            assert_eq!(pool.usable_colors(&cost.purpose), [0; 6]);
+            assert_eq!(pool.spendable_units(&cost), 0);
+            assert!(pool.spending_choices(&cost).is_empty());
+            assert_eq!(pool.can_pay(&cost), text == "0");
+        }
+    }
 
     #[test]
     fn nongeneric_mana_obeys_the_symbol_after_announcements_and_permissions() {
