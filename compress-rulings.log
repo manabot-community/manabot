@@ -1,0 +1,6 @@
+rulings snapshot: 2026-12-19T10:00:32.287+00:00
+scope: stx (37 cards: 28 with 113 rulings, 9 with none)
+ledger rows: 75 tested, 0 ignored, 5 needs, 33 out-of-scope
+missing rulings: 0
+missing zero-ruling cards: 0
+stale rows: 0

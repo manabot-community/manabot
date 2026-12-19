@@ -1,76 +1,77 @@
 <h1>Concept review — retaining a chosen printed alternative cost</h1>
-<p><strong>Area:</strong> how a spell remembers which alternative cost it was cast for (CR 118.9, 601.2b, 707.10), from announcement through the stack, copies, resolution and the five observation surfaces. <strong>Setup:</strong> one cube card (Baleful Mastery, <code>stx#64</code>) authored on <code>mini-heart</code> against a two-player engine. <strong>Stage:</strong> plan review; no code exists on this branch yet.</p>
+<p><strong>Area:</strong> how a spell remembers which alternative cost it was cast for (CR 118.9, 601.2b, 707.10), from the offer through the receipt, copies, resolution and the public projections. <strong>Setup:</strong> one cube card (Baleful Mastery, <code>stx#64</code>) in a two-player engine, built on <code>mini-heart</code>. <strong>Stage:</strong> built review of <code>907a39ac4..f7a5b8e32</code>, decision pass 1.</p>
 
-<p><strong>Verdict:</strong> the first-draft plan added a new place to remember this fact. The engine already has one, and it already does everything the Task asks. The plan is rewritten to extend it: one appended enum variant and one arm in one function, instead of two variants, four slot guards, a new condition and a new field on five surfaces.</p>
+<p><strong>Verdict: advance.</strong> The branch records the choice in the one place the engine already remembers how a spell was cast, and adds no stack field, no condition and no new observation key. All four review targets are met by tests on the branch. I read the code and tests; I did not rerun the native suites in this step, so the pass results are the implement passes' own records. Four findings sit below the bar and go to <code>ship-review</code>; one of them is a serialized shape that becomes fixed at the first release.</p>
 
 <h2>Domain vs code concepts</h2>
 <table>
-  <thead><tr><th>Domain concept</th><th>Code today</th><th>Match?</th></tr></thead>
+  <thead><tr><th>Domain concept</th><th>Code on this branch</th><th>Match?</th></tr></thead>
   <tbody>
-    <tr><td>The alternative cost chosen while announcing (CR 601.2b, one at most per CR 118.9a)</td><td><code>CastChoices.alternative: Option&lt;CastAlternative&gt;</code>, single writer <code>choose_alternative</code></td><td>Matches.</td></tr>
-    <tr><td>Which alternative cost a spell on the stack was cast for; copies keep it (CR 707.10)</td><td><code>SpellOnStack.spent.cast_with: Option&lt;PlayKeyword&gt;</code>, written once at CR 601.2i from <code>Game::cast_keyword</code>, kept by <code>PaymentReceipt::without_mana</code></td><td>Matches for every keyworded alternative. <strong>Unkeyworded <code>AlternativeCost::Pay</code> records nothing</strong> — the one real gap.</td></tr>
-    <tr><td>"If its [X] cost was paid" at resolution</td><td><code>Condition::CastWithKeyword(PlayKeyword)</code></td><td>Matches; nothing to ask for <code>Pay</code>.</td></tr>
-    <tr><td>Optional <em>additional</em> costs chosen (CR 118.8: kicker, bargain, gift…)</td><td><code>AnnouncedCosts</code> / <code>AnnouncedPrintedCost</code>, <code>slot</code> indexes <code>additional_costs</code></td><td>Matches. The first draft would have put an alternative cost (CR 118.9) in here.</td></tr>
-    <tr><td>Public "how was this cast" fact</td><td><code>cast_with</code> on <code>Observation</code>, <code>Experience</code>, <code>TextTerm::CastWith</code> in <code>PolicyInput</code>, text, Academy badge</td><td>Matches.</td></tr>
+    <tr><td>The alternative cost chosen while announcing (CR 601.2b; at most one, CR 118.9a)</td><td><code>CastChoices.alternative</code>, resolved by <code>Game::chosen_alternative</code></td><td>Matches. Untouched.</td></tr>
+    <tr><td>Which alternative a spell on the stack was cast for; copies keep it (CR 707.10), a fresh cast forgets it (CR 400.7)</td><td><code>spent.cast_with: Option&lt;PlayKeyword&gt;</code>, written by <code>Game::cast_keyword</code> from <code>AlternativeCost::keyword()</code></td><td>Matches. <code>Pay</code> now answers <code>keyword()</code> from its own data instead of always <code>None</code>.</td></tr>
+    <tr><td>"If the {1}{B} cost was paid"</td><td><code>Condition::CastWithKeyword(PlayKeyword::AlternativeCost)</code></td><td>Matches. No new condition.</td></tr>
+    <tr><td>Two different alternatives that happen to cost the same (the card's own and a granted one)</td><td>Derived equality on <code>AlternativeCost::Pay</code> now includes <code>cast_with</code>, so <code>Game::alternative_costs</code> keeps both offers</td><td>Matches for the marked card. Two <em>unmarked</em> equal routes still merge, as on <code>main</code>.</td></tr>
+    <tr><td>A printed unkeyworded alternative cost (CR 118.9) — one rules concept</td><td>18 cards use <code>Pay</code>; 1 records its choice, 17 do not</td><td><strong>Split by a per-card marker, not by a rule.</strong> Chosen on purpose to keep the 17 cards' receipts and digests unchanged. See the first finding.</td></tr>
+    <tr><td>What the marker says</td><td><code>Pay.cast_with: Option&lt;PlayKeyword&gt;</code></td><td><strong>Wider than the concept.</strong> One value is meaningful; 22 others parse.</td></tr>
+  </tbody>
+</table>
+
+<h2>Review targets</h2>
+<table>
+  <thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr><td>An equally priced untagged grant leaves the receipt unmarked while the tagged choice draws; old Force of Will receipt and legacy serialization are exact</td><td>Met</td><td><code>granted_alternative_stays_distinct_even_at_the_same_price</code> in <code>managym/cards/tests/cards/stx.rs</code> covers a <code>{0}</code> grant and a <code>{1}{B}</code> grant taken and declined. <code>force_of_will_pays_life_and_exiles_a_blue_card_instead_of_mana</code> in <code>all.rs</code> now asserts the whole receipt. <code>cast_with</code> is skipped when unset, so untagged definitions serialize as before.</td></tr>
+    <tr><td>Both policy layouts, snapshot compatibility and public projections; no frozen artifact changes</td><td>Met</td><td><code>baleful_mastery_exposes_the_chosen_cost_to_both_viewers</code> in <code>managym/src/policy_input/tests.rs</code> checks <code>Observation</code> JSON and the <code>[CastWith, AlternativeCost]</code> program through <code>check_views</code>. <code>test_baleful_mastery_replays_the_printed_alternative_cost</code> restores a replay and compares digests. The diff touches no fixture except the new card's.</td></tr>
+    <tr><td>Wording for <code>cast_with</code>; wire shape kept; Academy badge; text observation</td><td>Met</td><td>Descriptions changed in <code>protocol/experience-v1.schema.json</code>, <code>managym/experience.py</code> and the Rust views with no type change. <code>view.test.ts</code> has the <code>'alternative cost'</code> row. <code>_play_keyword_phrase</code> returns "its alternative cost".</td></tr>
+    <tr><td><code>EachOpponent</code> stands for "an opponent"</td><td>Met</td><td>Exact with two players. The fifth Oracle ruling (choosing among opponents) is marked out of scope in the rulings fixture.</td></tr>
   </tbody>
 </table>
 
 <h2>Biggest mismatch &amp; recommendation</h2>
-<p>The whole gap is one line. <code>Pay</code> has no keyword, so the existing recorder returns <code>None</code>:</p>
-<lf-file path="managym/state/src/card.rs" lines="5021-5033"></lf-file>
-<p>Everything downstream of that line is already built and generic over the keyword. Written once, whatever mana was actually spent and however the alternative was chosen:</p>
-<lf-file path="managym/src/flow/play.rs" lines="3437-3453"></lf-file>
-<p>Kept on copies, absent on fresh casts:</p>
-<lf-file path="managym/state/src/payment.rs" lines="294-315"></lf-file>
-<p>Projected to the policy input in both card-frame layouts:</p>
-<lf-file path="managym/src/policy_input/runtime_facts.rs" lines="70-76"></lf-file>
+<p>The marker is typed as "any cast keyword" but means "remember this route". The whole behavior is these two hunks:</p>
+<lf-diff path="managym/state/src/card.rs" lines="4808-4818">
+  <lf-note line="4817">Nothing checks the value. <code>"cast_with": "Flashback"</code> on a <code>Pay</code> parses and would record a flashback cast for a spell that has no flashback.</lf-note>
+</lf-diff>
+<lf-diff path="managym/state/src/card.rs" lines="5027-5039"></lf-diff>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>First-draft plan (proposed, not built)</h4>
+    <h4>On the branch</h4>
     <ul>
-      <li>Append <code>AnnouncedPrintedCost::Alternative</code>; its <code>slot</code> indexes <code>alternative_costs</code> while every sibling's indexes <code>additional_costs</code>.</li>
-      <li>Four guards so the two slot namespaces never collide (<code>printed_payments</code>, <code>has_printed_slot</code>, <code>record</code>, <code>unpriced_spell_cost_with</code>).</li>
-      <li>A second copy of <code>cast.alternative</code> in <code>cast.announced_costs</code>, kept in step at two choosing sites through new helpers.</li>
-      <li>Append <code>Condition::AlternativeCostPaid</code> with arms in statics, layers, descriptions, vocabulary.</li>
-      <li>New <code>alternative_cost_paid: bool</code> on <code>StackObjectData</code>, wire JSON, Python bindings, <code>.pyi</code>, <code>Experience</code>, protocol schema, <code>public_api.json</code>, text, Academy.</li>
-      <li><code>PolicyInput</code> emits it as <code>TextTerm::CastWith</code> — the plan's own admission that it is the <code>cast_with</code> concept.</li>
+      <li><code>{"Pay": {"cost": {"Mana": "{1}{B}"}, "cast_with": "AlternativeCost"}}</code></li>
+      <li>The field has the receipt's type, so <code>keyword()</code> is one line and <code>Pay</code> reads like every other variant: "this is what the route records".</li>
+      <li>23 values parse; 1 is correct for an unkeyworded cost.</li>
+      <li>The card states <code>AlternativeCost</code> twice: once on the cost, once in the condition.</li>
     </ul>
   </div>
   <div slot="after">
-    <h4>Rewritten plan (proposed)</h4>
+    <h4>Tighter alternative (not built)</h4>
     <ul>
-      <li>Append <code>PlayKeyword::AlternativeCost</code>.</li>
-      <li>One arm in <code>Game::cast_keyword</code>: chosen entry is <code>Pay</code> and is among the spell's own printed <code>alternative_costs</code>.</li>
-      <li>Card reads <code>{"CastWithKeyword": "AlternativeCost"}</code>.</li>
-      <li>Description arms the compiler asks for; one phrase in <code>text_observation</code>.</li>
-      <li>No edit to <code>stack_object.rs</code>, <code>Condition</code>, any observation struct, schema, bindings or public API.</li>
-      <li>Copy retention, fresh-cast reset, both payment modes and both policy layouts are tested, not written.</li>
+      <li>A unit-valued marker that can only mean <code>PlayKeyword::AlternativeCost</code>, omitted when unset.</li>
+      <li>Same receipts, same offers, same equality split from an equally priced grant.</li>
+      <li>Costs one rebuild and a re-run of the ten focused tests, plus a second JSON spelling to settle before release.</li>
     </ul>
   </div>
 </lf-component>
 
-<p>The tension is real and stays open: <code>PlayKeyword</code> gains a member that is not a keyword. It already holds <code>Prepared</code>, <code>Foretold</code> and <code>Plot</code>, and its documented role is "what the cast is recorded with", so the role fits and the type's name lags. A rename is a <code>0.5.0</code> break and not this Task.</p>
-
-<h2>Review targets</h2>
-<p>None existed before this pass. Five are now in <code>plan.md</code> for the built review: no edit to <code>stack_object.rs</code> and no <code>alternative_cost_paid</code>; one producer of the new variant; a granted <code>{0}</code> alternative does not record; a copy records with an otherwise empty receipt; a before/after scan of other shipped <code>Pay</code> cards.</p>
+<p>My recommendation is to ship the branch as built and let a person choose the marker's shape before the first <code>0.4.x</code> that contains it. No card can reach the bad values today, the wide type is the honest reading of "what this route records", and the steer asked for "an explicit optional marker" without naming its type. After release the JSON key is a shipped catalog shape and narrowing it waits for <code>0.5.0</code>.</p>
 
 <h2>Findings &amp; open questions</h2>
-<lf-component name="decision" id="f1" title="Record the unkeyworded alternative in cast_with, not AnnouncedCosts" recommendation="Fix here">
-  <p><em>This work.</em> Applied to <code>plan.md</code>. Closes a would-be fourth retention channel beside <code>cast_with</code>, <code>SpellProfile::Swapped</code> and <code>Toward::Alternative</code>. Net smaller: roughly 6 files of engine and wording instead of about 25.</p>
+<lf-component name="decision" id="f1" title="One rule, two classes of printed Pay cards" recommendation="Drop">
+  <p><em>Note; challenged constraint, already decided.</em> CR 118.9 does not separate alternatives an effect asks about from ones it doesn't. The engine now does, per card, so that Force of Will and 16 others keep byte-identical receipts and digests on the <code>0.4.x</code> line. That is steer <code data-no-check>bea67396</code>, and it holds. The split can close at <code>0.5.0</code> by recording every own printed <code>Pay</code> and deleting the marker. Until then, each new card whose text asks "if the alternative cost was paid" needs the marker written by hand, and nothing fails if it is forgotten except that card's own test.</p>
 </lf-component>
-<lf-component name="decision" id="f2" title="1. The serialized name AlternativeCost" recommendation="Fix here">
-  <p><em>This work; irreversible after first release.</em> <code>"AlternativeCost"</code> becomes a catalog key, a learning token and the <code>cast_with</code> string. Appending is patch-clean; removing waits for <code>0.5.0</code>. Chosen headless and recorded as <code>questions.md</code> #1. Say so before merge if a parallel flag is preferred.</p>
+<lf-component name="decision" id="f2" title="Marker type admits 22 meaningless values" recommendation="Drop">
+  <p><em>This work if wanted; irreversible after first release.</em> See the comparison above. Deferred to <code>ship-review</code> with the release deadline stated. Recorded in <code>questions.md</code> #6.</p>
 </lf-component>
-<lf-component name="decision" id="f3" title="2. Other shipped Pay cards start showing cast_with" recommendation="Fix here">
-  <p><em>This work.</em> Every card with a printed <code>AlternativeCost::Pay</code> (Force of Will–style exiles, Blasphemous Edict) now reports <code>cast_with: "AlternativeCost"</code> on the stack and on the permanent it becomes. That is public information the stack entry dropped; the first draft had the same reach. Digests move only for games that take such a cast, and the plan requires re-running the fixture scan. A mana-free alternative now allocates one receipt.</p>
+<lf-component name="decision" id="f3" title="Doubled words when a predicate or permission names AlternativeCost" recommendation="Drop">
+  <p><em>This work, small; unreachable today.</em> <code>play_keyword_words</code> returns "its alternative cost". The condition arm is special-cased, but two other callers are not: the <code>cast_with</code> predicate in <code>managym/src/agent/ability_description.rs</code> would read "that was cast for its its alternative cost cost", and a keyworded play permission in <code>static_ability.rs</code> would be headed "Its alternative cost:". No card has either shape. Returning "alternative" from <code>play_keyword_words</code> would make the generic arms correct and delete the special arm, at the price of rechecking the execution note text.</p>
 </lf-component>
-<lf-component name="decision" id="f4" title="Granted alternatives must not record" recommendation="Fix here">
-  <p><em>This work.</em> <code>Game::alternative_costs</code> merges printed and <code>SpellsHaveAlternative</code> entries by value, so the printed test is membership in the spell's own list, done in <code>cast_keyword</code> where the cast is known. <code>AlternativeCost::keyword()</code> stays <code>None</code> for <code>Pay</code> because it cannot see the source.</p>
+<lf-component name="decision" id="f4" title="A second way to ask “was an alternative cost paid”" recommendation="File Task">
+  <p><em>Separate outcome, small; untouched mechanism.</em> <code>{"PaidToward": "Alternative"}</code> (two Spider-Man cards) asks through non-mana receipt components, which copies drop. <code>{"CastWithKeyword": "AlternativeCost"}</code> asks through the marker. Web-Slinging, Cleave and Overload still return <code>None</code> from <code>keyword()</code>. Each has a working reader; unify when a card needs to ask across them.</p>
 </lf-component>
-<lf-component name="decision" id="f5" title="Web-Slinging, Cleave and Overload still use other channels" recommendation="Drop">
-  <p><em>Separate outcome, small.</em> Each has a working reader. Unify when a card needs to ask; listed under Deferred findings.</p>
+<lf-component name="decision" id="f5" title="Offer label differs only for the marked card" recommendation="Drop">
+  <p><em>Note.</em> The marked route is offered as "Pay the printed alternative cost {1}{B}"; the other 17 read "Pay {1}{B} instead of the mana cost". The difference is what lets a player tell the card's own route from an equal grant, which is the case that needs it. It closes with f1.</p>
 </lf-component>
-<lf-component name="decision" id="f6" title="Note: “an opponent draws” in multiplayer" recommendation="Drop">
-  <p><em>Note.</em> <code>EachOpponent</code> is exact for two players only; the engine is two-player.</p>
+<lf-component name="decision" id="f6" title="Checks not run in this step" recommendation="Drop">
+  <p><em>Note.</em> Seeded QA in both payment modes, cost measurement, <code>match_state_hash_tests</code>, admission, the printing suite and all-target clippy remain for QA, pre-push and CI, as the plan already records.</p>
 </lf-component>

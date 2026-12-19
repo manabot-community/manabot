@@ -1078,142 +1078,111 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <h1>Concept review — retaining a chosen printed alternative cost</h1>
-<p><strong>Area:</strong> how a spell remembers which alternative cost it was cast for (CR 118.9, 601.2b, 707.10), from announcement through the stack, copies, resolution and the five observation surfaces. <strong>Setup:</strong> one cube card (Baleful Mastery, <code>stx#64</code>) authored on <code>mini-heart</code> against a two-player engine. <strong>Stage:</strong> plan review; no code exists on this branch yet.</p>
+<p><strong>Area:</strong> how a spell remembers which alternative cost it was cast for (CR 118.9, 601.2b, 707.10), from the offer through the receipt, copies, resolution and the public projections. <strong>Setup:</strong> one cube card (Baleful Mastery, <code>stx#64</code>) in a two-player engine, built on <code>mini-heart</code>. <strong>Stage:</strong> built review of <code>907a39ac4..f7a5b8e32</code>, decision pass 1.</p>
 
-<p><strong>Verdict:</strong> the first-draft plan added a new place to remember this fact. The engine already has one, and it already does everything the Task asks. The plan is rewritten to extend it: one appended enum variant and one arm in one function, instead of two variants, four slot guards, a new condition and a new field on five surfaces.</p>
+<p><strong>Verdict: advance.</strong> The branch records the choice in the one place the engine already remembers how a spell was cast, and adds no stack field, no condition and no new observation key. All four review targets are met by tests on the branch. I read the code and tests; I did not rerun the native suites in this step, so the pass results are the implement passes' own records. Four findings sit below the bar and go to <code>ship-review</code>; one of them is a serialized shape that becomes fixed at the first release.</p>
 
 <h2>Domain vs code concepts</h2>
 <table>
-  <thead><tr><th>Domain concept</th><th>Code today</th><th>Match?</th></tr></thead>
+  <thead><tr><th>Domain concept</th><th>Code on this branch</th><th>Match?</th></tr></thead>
   <tbody>
-    <tr><td>The alternative cost chosen while announcing (CR 601.2b, one at most per CR 118.9a)</td><td><code>CastChoices.alternative: Option&lt;CastAlternative&gt;</code>, single writer <code>choose_alternative</code></td><td>Matches.</td></tr>
-    <tr><td>Which alternative cost a spell on the stack was cast for; copies keep it (CR 707.10)</td><td><code>SpellOnStack.spent.cast_with: Option&lt;PlayKeyword&gt;</code>, written once at CR 601.2i from <code>Game::cast_keyword</code>, kept by <code>PaymentReceipt::without_mana</code></td><td>Matches for every keyworded alternative. <strong>Unkeyworded <code>AlternativeCost::Pay</code> records nothing</strong> — the one real gap.</td></tr>
-    <tr><td>"If its [X] cost was paid" at resolution</td><td><code>Condition::CastWithKeyword(PlayKeyword)</code></td><td>Matches; nothing to ask for <code>Pay</code>.</td></tr>
-    <tr><td>Optional <em>additional</em> costs chosen (CR 118.8: kicker, bargain, gift…)</td><td><code>AnnouncedCosts</code> / <code>AnnouncedPrintedCost</code>, <code>slot</code> indexes <code>additional_costs</code></td><td>Matches. The first draft would have put an alternative cost (CR 118.9) in here.</td></tr>
-    <tr><td>Public "how was this cast" fact</td><td><code>cast_with</code> on <code>Observation</code>, <code>Experience</code>, <code>TextTerm::CastWith</code> in <code>PolicyInput</code>, text, Academy badge</td><td>Matches.</td></tr>
+    <tr><td>The alternative cost chosen while announcing (CR 601.2b; at most one, CR 118.9a)</td><td><code>CastChoices.alternative</code>, resolved by <code>Game::chosen_alternative</code></td><td>Matches. Untouched.</td></tr>
+    <tr><td>Which alternative a spell on the stack was cast for; copies keep it (CR 707.10), a fresh cast forgets it (CR 400.7)</td><td><code>spent.cast_with: Option&lt;PlayKeyword&gt;</code>, written by <code>Game::cast_keyword</code> from <code>AlternativeCost::keyword()</code></td><td>Matches. <code>Pay</code> now answers <code>keyword()</code> from its own data instead of always <code>None</code>.</td></tr>
+    <tr><td>"If the {1}{B} cost was paid"</td><td><code>Condition::CastWithKeyword(PlayKeyword::AlternativeCost)</code></td><td>Matches. No new condition.</td></tr>
+    <tr><td>Two different alternatives that happen to cost the same (the card's own and a granted one)</td><td>Derived equality on <code>AlternativeCost::Pay</code> now includes <code>cast_with</code>, so <code>Game::alternative_costs</code> keeps both offers</td><td>Matches for the marked card. Two <em>unmarked</em> equal routes still merge, as on <code>main</code>.</td></tr>
+    <tr><td>A printed unkeyworded alternative cost (CR 118.9) — one rules concept</td><td>18 cards use <code>Pay</code>; 1 records its choice, 17 do not</td><td><strong>Split by a per-card marker, not by a rule.</strong> Chosen on purpose to keep the 17 cards' receipts and digests unchanged. See the first finding.</td></tr>
+    <tr><td>What the marker says</td><td><code>Pay.cast_with: Option&lt;PlayKeyword&gt;</code></td><td><strong>Wider than the concept.</strong> One value is meaningful; 22 others parse.</td></tr>
+  </tbody>
+</table>
+
+<h2>Review targets</h2>
+<table>
+  <thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr><td>An equally priced untagged grant leaves the receipt unmarked while the tagged choice draws; old Force of Will receipt and legacy serialization are exact</td><td>Met</td><td><code>granted_alternative_stays_distinct_even_at_the_same_price</code> in <code>managym/cards/tests/cards/stx.rs</code> covers a <code>{0}</code> grant and a <code>{1}{B}</code> grant taken and declined. <code>force_of_will_pays_life_and_exiles_a_blue_card_instead_of_mana</code> in <code>all.rs</code> now asserts the whole receipt. <code>cast_with</code> is skipped when unset, so untagged definitions serialize as before.</td></tr>
+    <tr><td>Both policy layouts, snapshot compatibility and public projections; no frozen artifact changes</td><td>Met</td><td><code>baleful_mastery_exposes_the_chosen_cost_to_both_viewers</code> in <code>managym/src/policy_input/tests.rs</code> checks <code>Observation</code> JSON and the <code>[CastWith, AlternativeCost]</code> program through <code>check_views</code>. <code>test_baleful_mastery_replays_the_printed_alternative_cost</code> restores a replay and compares digests. The diff touches no fixture except the new card's.</td></tr>
+    <tr><td>Wording for <code>cast_with</code>; wire shape kept; Academy badge; text observation</td><td>Met</td><td>Descriptions changed in <code>protocol/experience-v1.schema.json</code>, <code>managym/experience.py</code> and the Rust views with no type change. <code>view.test.ts</code> has the <code>'alternative cost'</code> row. <code>_play_keyword_phrase</code> returns "its alternative cost".</td></tr>
+    <tr><td><code>EachOpponent</code> stands for "an opponent"</td><td>Met</td><td>Exact with two players. The fifth Oracle ruling (choosing among opponents) is marked out of scope in the rulings fixture.</td></tr>
   </tbody>
 </table>
 
 <h2>Biggest mismatch &amp; recommendation</h2>
-<p>The whole gap is one line. <code>Pay</code> has no keyword, so the existing recorder returns <code>None</code>:</p>
-<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/card.rs</span><span class="lf-codeblock-range">:5021-5033</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5021"><td class="lf-ln lf-ln-single">5021</td><td>    /// The keyword a spell cast this way records as `cast_with`.</td></tr>
-<tr class="lf-code-row" data-line="5022"><td class="lf-ln lf-ln-single">5022</td><td>    pub fn keyword(&amp;self) -&gt; Option&lt;PlayKeyword&gt; {</td></tr>
-<tr class="lf-code-row" data-line="5023"><td class="lf-ln lf-ln-single">5023</td><td>        match self {</td></tr>
-<tr class="lf-code-row" data-line="5024"><td class="lf-ln lf-ln-single">5024</td><td>            Self::Sneak(_) =&gt; Some(PlayKeyword::Sneak),</td></tr>
-<tr class="lf-code-row" data-line="5025"><td class="lf-ln lf-ln-single">5025</td><td>            Self::Evoke(_) =&gt; Some(PlayKeyword::Evoke),</td></tr>
-<tr class="lf-code-row" data-line="5026"><td class="lf-ln lf-ln-single">5026</td><td>            Self::Dash(_) =&gt; Some(PlayKeyword::Dash),</td></tr>
-<tr class="lf-code-row" data-line="5027"><td class="lf-ln lf-ln-single">5027</td><td>            Self::Surge(_) =&gt; Some(PlayKeyword::Surge),</td></tr>
-<tr class="lf-code-row" data-line="5028"><td class="lf-ln lf-ln-single">5028</td><td>            Self::Bestow(_) =&gt; Some(PlayKeyword::Bestow),</td></tr>
-<tr class="lf-code-row" data-line="5029"><td class="lf-ln lf-ln-single">5029</td><td>            Self::Impending(_) =&gt; Some(PlayKeyword::Impending),</td></tr>
-<tr class="lf-code-row" data-line="5030"><td class="lf-ln lf-ln-single">5030</td><td>            Self::Emerge { .. } =&gt; Some(PlayKeyword::Emerge),</td></tr>
-<tr class="lf-code-row" data-line="5031"><td class="lf-ln lf-ln-single">5031</td><td>            Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) =&gt; None,</td></tr>
-<tr class="lf-code-row" data-line="5032"><td class="lf-ln lf-ln-single">5032</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="5033"><td class="lf-ln lf-ln-single">5033</td><td>    }</td></tr>
+<p>The marker is typed as "any cast keyword" but means "remember this route". The whole behavior is these two hunks:</p>
+<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/card.rs</span><span class="lf-codeblock-range">:4808-4818</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -4808,9 +4808,13 @@ pub enum AlternativeCost {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4808" data-line="4808"><td class="lf-ln lf-ln-old">4808</td><td class="lf-ln lf-ln-new">4808</td><td class="lf-sign"> </td><td>    /// cost (Force of Negation&#39;s exile of a blue card from hand, offered</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4809" data-line="4809"><td class="lf-ln lf-ln-old">4809</td><td class="lf-ln lf-ln-new">4809</td><td class="lf-sign"> </td><td>    /// only when it is not your turn).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4810" data-line="4810"><td class="lf-ln lf-ln-old">4810</td><td class="lf-ln lf-ln-new">4810</td><td class="lf-sign"> </td><td>    Pay {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4811"><td class="lf-ln lf-ln-old">4811</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        cost: PaymentCost,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4811"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4811</td><td class="lf-sign">+</td><td>        cost: Arc&lt;PaymentCost&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4812" data-line="4812"><td class="lf-ln lf-ln-old">4812</td><td class="lf-ln lf-ln-new">4812</td><td class="lf-sign"> </td><td>        #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4813" data-line="4813"><td class="lf-ln lf-ln-old">4813</td><td class="lf-ln lf-ln-new">4813</td><td class="lf-sign"> </td><td>        condition: Option&lt;Box&lt;Condition&gt;&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4814"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4814</td><td class="lf-sign">+</td><td>        /// Record this route when an effect checks which cost was chosen.</td></tr>
+<tr class="lf-add lf-code-row" data-line="4815"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4815</td><td class="lf-sign">+</td><td>        /// It also distinguishes the offer from an equally priced grant.</td></tr>
+<tr class="lf-add lf-code-row" data-line="4816"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4816</td><td class="lf-sign">+</td><td>        #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="4817"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4817</td><td class="lf-sign">+</td><td>        cast_with: Option&lt;PlayKeyword&gt;,</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Nothing checks the value. <code>"cast_with": "Flashback"</code> on a <code>Pay</code> parses and would record a flashback cast for a spell that has no flashback.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4814" data-line="4818"><td class="lf-ln lf-ln-old">4814</td><td class="lf-ln lf-ln-new">4818</td><td class="lf-sign"> </td><td>    },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4815" data-line="4819"><td class="lf-ln lf-ln-old">4815</td><td class="lf-ln lf-ln-new">4819</td><td class="lf-sign"> </td><td>    /// Evoke (CR 702.74a). The sacrifice is `Ability::evoke()`.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4816" data-line="4820"><td class="lf-ln lf-ln-old">4816</td><td class="lf-ln lf-ln-new">4820</td><td class="lf-sign"> </td><td>    #[serde(serialize_with = &quot;serialize_mana_bare&quot;)]</td></tr>
 </tbody></table></div></div>
-<p>Everything downstream of that line is already built and generic over the keyword. Written once, whatever mana was actually spent and however the alternative was chosen:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/play.rs</span><span class="lf-codeblock-range">:3437-3453</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3437"><td class="lf-ln lf-ln-single">3437</td><td>    /// The keyword a cast is recorded with (`cast_with`): its alternative</td></tr>
-<tr class="lf-code-row" data-line="3438"><td class="lf-ln lf-ln-single">3438</td><td>    /// cost&#39;s keyword, Warp, or the play permission&#39;s keyword.</td></tr>
-<tr class="lf-code-row" data-line="3439"><td class="lf-ln lf-ln-single">3439</td><td>    pub(crate) fn cast_keyword(&amp;self, object: ObjectId, cast: &amp;CastChoices) -&gt; Option&lt;PlayKeyword&gt; {</td></tr>
-<tr class="lf-code-row" data-line="3440"><td class="lf-ln lf-ln-single">3440</td><td>        if cast.window_keyword.is_some() {</td></tr>
-<tr class="lf-code-row" data-line="3441"><td class="lf-ln lf-ln-single">3441</td><td>            return cast.window_keyword;</td></tr>
-<tr class="lf-code-row" data-line="3442"><td class="lf-ln lf-ln-single">3442</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="3443"><td class="lf-ln lf-ln-single">3443</td><td>        match cast.alternative {</td></tr>
-<tr class="lf-code-row" data-line="3444"><td class="lf-ln lf-ln-single">3444</td><td>            Some(CastAlternative::Cost(_) | CastAlternative::TextSwap(_)) =&gt; self</td></tr>
-<tr class="lf-code-row" data-line="3445"><td class="lf-ln lf-ln-single">3445</td><td>                .chosen_alternative(object, cast)</td></tr>
-<tr class="lf-code-row" data-line="3446"><td class="lf-ln lf-ln-single">3446</td><td>                .and_then(|cost| cost.keyword()),</td></tr>
-<tr class="lf-code-row" data-line="3447"><td class="lf-ln lf-ln-single">3447</td><td>            Some(CastAlternative::Warp) =&gt; Some(PlayKeyword::Warp),</td></tr>
-<tr class="lf-code-row" data-line="3448"><td class="lf-ln lf-ln-single">3448</td><td>            _ =&gt; self</td></tr>
-<tr class="lf-code-row" data-line="3449"><td class="lf-ln lf-ln-single">3449</td><td>                .cast_play_permission(object, cast)</td></tr>
-<tr class="lf-code-row" data-line="3450"><td class="lf-ln lf-ln-single">3450</td><td>                .as_ref()</td></tr>
-<tr class="lf-code-row" data-line="3451"><td class="lf-ln lf-ln-single">3451</td><td>                .and_then(PlayPermission::keyword),</td></tr>
-<tr class="lf-code-row" data-line="3452"><td class="lf-ln lf-ln-single">3452</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="3453"><td class="lf-ln lf-ln-single">3453</td><td>    }</td></tr>
-</tbody></table></div></div>
-<p>Kept on copies, absent on fresh casts:</p>
-<div class="lf-codeblock" data-path="managym/state/src/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/payment.rs</span><span class="lf-codeblock-range">:294-315</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="294"><td class="lf-ln lf-ln-single">294</td><td>    /// CR 707.10: a spell copy carries the original&#39;s contributing objects</td></tr>
-<tr class="lf-code-row" data-line="295"><td class="lf-ln lf-ln-single">295</td><td>    /// and whether its mayhem cost was paid, but was never cast, so it keeps</td></tr>
-<tr class="lf-code-row" data-line="296"><td class="lf-ln lf-ln-single">296</td><td>    /// neither the original&#39;s mana nor its web-slinging payment.</td></tr>
-<tr class="lf-code-row" data-line="297"><td class="lf-ln lf-ln-single">297</td><td>    pub fn without_mana(&amp;self) -&gt; Self {</td></tr>
-<tr class="lf-code-row" data-line="298"><td class="lf-ln lf-ln-single">298</td><td>        let mut receipt = Self::default();</td></tr>
-<tr class="lf-code-row" data-line="299"><td class="lf-ln lf-ln-single">299</td><td>        for paid in self.contributions().iter().filter(|paid| {</td></tr>
-<tr class="lf-code-row" data-line="300"><td class="lf-ln lf-ln-single">300</td><td>            !matches!(</td></tr>
-<tr class="lf-code-row" data-line="301"><td class="lf-ln lf-ln-single">301</td><td>                paid.toward,</td></tr>
-<tr class="lf-code-row" data-line="302"><td class="lf-ln lf-ln-single">302</td><td>                Toward::Alternative | Toward::BeamMeUp | Toward::LinkedExile</td></tr>
-<tr class="lf-code-row" data-line="303"><td class="lf-ln lf-ln-single">303</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="304"><td class="lf-ln lf-ln-single">304</td><td>        }) {</td></tr>
-<tr class="lf-code-row" data-line="305"><td class="lf-ln lf-ln-single">305</td><td>            receipt.contribute(paid.object, paid.how, paid.toward);</td></tr>
-<tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="307"><td class="lf-ln lf-ln-single">307</td><td>        receipt.pay_life(self.life());</td></tr>
-<tr class="lf-code-row" data-line="308"><td class="lf-ln lf-ln-single">308</td><td>        if let Some(keyword) = self.paid().cast_with {</td></tr>
-<tr class="lf-code-row" data-line="309"><td class="lf-ln lf-ln-single">309</td><td>            receipt.cast_with(keyword);</td></tr>
-<tr class="lf-code-row" data-line="310"><td class="lf-ln lf-ln-single">310</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="311"><td class="lf-ln lf-ln-single">311</td><td>        if let Some(name) = self.creature_type() {</td></tr>
-<tr class="lf-code-row" data-line="312"><td class="lf-ln lf-ln-single">312</td><td>            receipt.choose_creature_type(name);</td></tr>
-<tr class="lf-code-row" data-line="313"><td class="lf-ln lf-ln-single">313</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="314"><td class="lf-ln lf-ln-single">314</td><td>        receipt</td></tr>
-<tr class="lf-code-row" data-line="315"><td class="lf-ln lf-ln-single">315</td><td>    }</td></tr>
-</tbody></table></div></div>
-<p>Projected to the policy input in both card-frame layouts:</p>
-<div class="lf-codeblock" data-path="managym/src/policy_input/runtime_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/policy_input/runtime_facts.rs</span><span class="lf-codeblock-range">:70-76</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>            if let Some(zone) = spell.cast_from.filter(|&amp;zone| zone != ZoneType::Hand) {</td></tr>
-<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>                programs.push(fact(TextTerm::CastFrom, program(&amp;zone)?));</td></tr>
-<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>            let spent = &amp;spell.spent;</td></tr>
-<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>            if let Some(keyword) = spent.cast_keyword() {</td></tr>
-<tr class="lf-code-row" data-line="75"><td class="lf-ln lf-ln-single">75</td><td>                programs.push(fact(TextTerm::CastWith, program(&amp;keyword)?));</td></tr>
-<tr class="lf-code-row" data-line="76"><td class="lf-ln lf-ln-single">76</td><td>            }</td></tr>
+<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/card.rs</span><span class="lf-codeblock-range">:5027-5039</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -5028,7 +5034,8 @@ impl AlternativeCost {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5028" data-line="5034"><td class="lf-ln lf-ln-old">5028</td><td class="lf-ln lf-ln-new">5034</td><td class="lf-sign"> </td><td>            Self::Bestow(_) =&gt; Some(PlayKeyword::Bestow),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5029" data-line="5035"><td class="lf-ln lf-ln-old">5029</td><td class="lf-ln lf-ln-new">5035</td><td class="lf-sign"> </td><td>            Self::Impending(_) =&gt; Some(PlayKeyword::Impending),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5030" data-line="5036"><td class="lf-ln lf-ln-old">5030</td><td class="lf-ln lf-ln-new">5036</td><td class="lf-sign"> </td><td>            Self::Emerge { .. } =&gt; Some(PlayKeyword::Emerge),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="5031"><td class="lf-ln lf-ln-old">5031</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) =&gt; None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5037"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5037</td><td class="lf-sign">+</td><td>            Self::Pay { cast_with, .. } =&gt; *cast_with,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5038"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5038</td><td class="lf-sign">+</td><td>            Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) =&gt; None,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5032" data-line="5039"><td class="lf-ln lf-ln-old">5032</td><td class="lf-ln lf-ln-new">5039</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5033" data-line="5040"><td class="lf-ln lf-ln-old">5033</td><td class="lf-ln lf-ln-new">5040</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5034" data-line="5041"><td class="lf-ln lf-ln-old">5034</td><td class="lf-ln lf-ln-new">5041</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -5036,9 +5043,8 @@ impl AlternativeCost {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5036" data-line="5043"><td class="lf-ln lf-ln-old">5036</td><td class="lf-ln lf-ln-new">5043</td><td class="lf-sign"> </td><td>    pub fn may_spend_mana(&amp;self) -&gt; bool {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5037" data-line="5044"><td class="lf-ln lf-ln-old">5037</td><td class="lf-ln lf-ln-new">5044</td><td class="lf-sign"> </td><td>        let spends = |cost: &amp;ManaCost| cost.mana_value &gt; 0 || cost.x &gt; 0;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5038" data-line="5045"><td class="lf-ln lf-ln-old">5038</td><td class="lf-ln lf-ln-new">5045</td><td class="lf-sign"> </td><td>        match self {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="5039"><td class="lf-ln lf-ln-old">5039</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            Self::Pay { cost, .. } | Self::Evoke(cost) | Self::Bestow(cost) =&gt; {</td></tr>
 </tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>First-draft plan (proposed, not built)</h4>
+    <h4>On the branch</h4>
     <ul>
-      <li>Append <code>AnnouncedPrintedCost::Alternative</code>; its <code>slot</code> indexes <code>alternative_costs</code> while every sibling's indexes <code>additional_costs</code>.</li>
-      <li>Four guards so the two slot namespaces never collide (<code>printed_payments</code>, <code>has_printed_slot</code>, <code>record</code>, <code>unpriced_spell_cost_with</code>).</li>
-      <li>A second copy of <code>cast.alternative</code> in <code>cast.announced_costs</code>, kept in step at two choosing sites through new helpers.</li>
-      <li>Append <code>Condition::AlternativeCostPaid</code> with arms in statics, layers, descriptions, vocabulary.</li>
-      <li>New <code>alternative_cost_paid: bool</code> on <code>StackObjectData</code>, wire JSON, Python bindings, <code>.pyi</code>, <code>Experience</code>, protocol schema, <code>public_api.json</code>, text, Academy.</li>
-      <li><code>PolicyInput</code> emits it as <code>TextTerm::CastWith</code> — the plan's own admission that it is the <code>cast_with</code> concept.</li>
+      <li><code>{"Pay": {"cost": {"Mana": "{1}{B}"}, "cast_with": "AlternativeCost"}}</code></li>
+      <li>The field has the receipt's type, so <code>keyword()</code> is one line and <code>Pay</code> reads like every other variant: "this is what the route records".</li>
+      <li>23 values parse; 1 is correct for an unkeyworded cost.</li>
+      <li>The card states <code>AlternativeCost</code> twice: once on the cost, once in the condition.</li>
     </ul>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Rewritten plan (proposed)</h4>
+    <h4>Tighter alternative (not built)</h4>
     <ul>
-      <li>Append <code>PlayKeyword::AlternativeCost</code>.</li>
-      <li>One arm in <code>Game::cast_keyword</code>: chosen entry is <code>Pay</code> and is among the spell's own printed <code>alternative_costs</code>.</li>
-      <li>Card reads <code>{"CastWithKeyword": "AlternativeCost"}</code>.</li>
-      <li>Description arms the compiler asks for; one phrase in <code>text_observation</code>.</li>
-      <li>No edit to <code>stack_object.rs</code>, <code>Condition</code>, any observation struct, schema, bindings or public API.</li>
-      <li>Copy retention, fresh-cast reset, both payment modes and both policy layouts are tested, not written.</li>
+      <li>A unit-valued marker that can only mean <code>PlayKeyword::AlternativeCost</code>, omitted when unset.</li>
+      <li>Same receipts, same offers, same equality split from an equally priced grant.</li>
+      <li>Costs one rebuild and a re-run of the ten focused tests, plus a second JSON spelling to settle before release.</li>
     </ul>
   
   </div>
 </div>
 
 
-<p>The tension is real and stays open: <code>PlayKeyword</code> gains a member that is not a keyword. It already holds <code>Prepared</code>, <code>Foretold</code> and <code>Plot</code>, and its documented role is "what the cast is recorded with", so the role fits and the type's name lags. A rename is a <code>0.5.0</code> break and not this Task.</p>
-
-<h2>Review targets</h2>
-<p>None existed before this pass. Five are now in <code>plan.md</code> for the built review: no edit to <code>stack_object.rs</code> and no <code>alternative_cost_paid</code>; one producer of the new variant; a granted <code>{0}</code> alternative does not record; a copy records with an otherwise empty receipt; a before/after scan of other shipped <code>Pay</code> cards.</p>
+<p>My recommendation is to ship the branch as built and let a person choose the marker's shape before the first <code>0.4.x</code> that contains it. No card can reach the bad values today, the wide type is the honest reading of "what this route records", and the steer asked for "an explicit optional marker" without naming its type. After release the JSON key is a shipped catalog shape and narrowing it waits for <code>0.5.0</code>.</p>
 
 <h2>Findings &amp; open questions</h2>
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Record the unkeyworded alternative in cast_with, not AnnouncedCosts</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">One rule, two classes of printed Pay cards</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>This work.</em> Applied to <code>plan.md</code>. Closes a would-be fourth retention channel beside <code>cast_with</code>, <code>SpellProfile::Swapped</code> and <code>Toward::Alternative</code>. Net smaller: roughly 6 files of engine and wording instead of about 25.</p>
+  <p><em>Note; challenged constraint, already decided.</em> CR 118.9 does not separate alternatives an effect asks about from ones it doesn't. The engine now does, per card, so that Force of Will and 16 others keep byte-identical receipts and digests on the <code>0.4.x</code> line. That is steer <code data-no-check>bea67396</code>, and it holds. The split can close at <code>0.5.0</code> by recording every own printed <code>Pay</code> and deleting the marker. Until then, each new card whose text asks "if the alternative cost was paid" needs the marker written by hand, and nothing fails if it is forgotten except that card's own test.</p>
 </div>
-  <div data-choice="f1" data-label="Record the unkeyworded alternative in cast_with, not AnnouncedCosts">
+  <div data-choice="f1" data-label="One rule, two classes of printed Pay cards">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1222,13 +1191,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. The serialized name AlternativeCost</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">Marker type admits 22 meaningless values</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>This work; irreversible after first release.</em> <code>"AlternativeCost"</code> becomes a catalog key, a learning token and the <code>cast_with</code> string. Appending is patch-clean; removing waits for <code>0.5.0</code>. Chosen headless and recorded as <code>questions.md</code> #1. Say so before merge if a parallel flag is preferred.</p>
+  <p><em>This work if wanted; irreversible after first release.</em> See the comparison above. Deferred to <code>ship-review</code> with the release deadline stated. Recorded in <code>questions.md</code> #6.</p>
 </div>
-  <div data-choice="f2" data-label="1. The serialized name AlternativeCost">
+  <div data-choice="f2" data-label="Marker type admits 22 meaningless values">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1237,13 +1206,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Other shipped Pay cards start showing cast_with</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">Doubled words when a predicate or permission names AlternativeCost</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>This work.</em> Every card with a printed <code>AlternativeCost::Pay</code> (Force of Will–style exiles, Blasphemous Edict) now reports <code>cast_with: "AlternativeCost"</code> on the stack and on the permanent it becomes. That is public information the stack entry dropped; the first draft had the same reach. Digests move only for games that take such a cast, and the plan requires re-running the fixture scan. A mana-free alternative now allocates one receipt.</p>
+  <p><em>This work, small; unreachable today.</em> <code>play_keyword_words</code> returns "its alternative cost". The condition arm is special-cased, but two other callers are not: the <code>cast_with</code> predicate in <code>managym/src/agent/ability_description.rs</code> would read "that was cast for its its alternative cost cost", and a keyworded play permission in <code>static_ability.rs</code> would be headed "Its alternative cost:". No card has either shape. Returning "alternative" from <code>play_keyword_words</code> would make the generic arms correct and delete the special arm, at the price of rechecking the execution note text.</p>
 </div>
-  <div data-choice="f3" data-label="2. Other shipped Pay cards start showing cast_with">
+  <div data-choice="f3" data-label="Doubled words when a predicate or permission names AlternativeCost">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1252,13 +1221,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Granted alternatives must not record</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">A second way to ask “was an alternative cost paid”</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>This work.</em> <code>Game::alternative_costs</code> merges printed and <code>SpellsHaveAlternative</code> entries by value, so the printed test is membership in the spell's own list, done in <code>cast_keyword</code> where the cast is known. <code>AlternativeCost::keyword()</code> stays <code>None</code> for <code>Pay</code> because it cannot see the source.</p>
+  <p><em>Separate outcome, small; untouched mechanism.</em> <code>{"PaidToward": "Alternative"}</code> (two Spider-Man cards) asks through non-mana receipt components, which copies drop. <code>{"CastWithKeyword": "AlternativeCost"}</code> asks through the marker. Web-Slinging, Cleave and Overload still return <code>None</code> from <code>keyword()</code>. Each has a working reader; unify when a card needs to ask across them.</p>
 </div>
-  <div data-choice="f4" data-label="Granted alternatives must not record">
+  <div data-choice="f4" data-label="A second way to ask “was an alternative cost paid”">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1267,13 +1236,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Web-Slinging, Cleave and Overload still use other channels</span>
+    <span class="lf-decision-title">Offer label differs only for the marked card</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>Separate outcome, small.</em> Each has a working reader. Unify when a card needs to ask; listed under Deferred findings.</p>
+  <p><em>Note.</em> The marked route is offered as "Pay the printed alternative cost {1}{B}"; the other 17 read "Pay {1}{B} instead of the mana cost". The difference is what lets a player tell the card's own route from an equal grant, which is the case that needs it. It closes with f1.</p>
 </div>
-  <div data-choice="f5" data-label="Web-Slinging, Cleave and Overload still use other channels">
+  <div data-choice="f5" data-label="Offer label differs only for the marked card">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1282,20 +1251,20 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f6">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Note: “an opponent draws” in multiplayer</span>
+    <span class="lf-decision-title">Checks not run in this step</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>Note.</em> <code>EachOpponent</code> is exact for two players only; the engine is two-player.</p>
+  <p><em>Note.</em> Seeded QA in both payment modes, cost measurement, <code>match_state_hash_tests</code>, admission, the printing suite and all-target clippy remain for QA, pre-push and CI, as the plan already records.</p>
 </div>
-  <div data-choice="f6" data-label="Note: “an opponent draws” in multiplayer">
+  <div data-choice="f6" data-label="Checks not run in this step">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/3ad94e-retain-chosen-printed","work":{"kind":"task","issue":"3ad94e"},"steer":{"kind":"work","work_id":"3ad94e82-1613-876e-a895-37116c667700"},"operations":[],"base":"08baaed1c5a3690f8e5426477c1358ee012ec316","head":"08baaed1c","path":".lf/scratch/concept-review.html","build_id":"ca524c0fd6610f2a","controls":[{"kind":"choice","id":"f1","label":"Record the unkeyworded alternative in cast_with, not AnnouncedCosts","reference":"`.lf/scratch/concept-review.html` § Record the unkeyworded alternative in cast_with, not AnnouncedCosts: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"1. The serialized name AlternativeCost","reference":"`.lf/scratch/concept-review.html` § 1. The serialized name AlternativeCost: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"2. Other shipped Pay cards start showing cast_with","reference":"`.lf/scratch/concept-review.html` § 2. Other shipped Pay cards start showing cast_with: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Granted alternatives must not record","reference":"`.lf/scratch/concept-review.html` § Granted alternatives must not record: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"Web-Slinging, Cleave and Overload still use other channels","reference":"`.lf/scratch/concept-review.html` § Web-Slinging, Cleave and Overload still use other channels: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f6","label":"Note: “an opponent draws” in multiplayer","reference":"`.lf/scratch/concept-review.html` § Note: “an opponent draws” in multiplayer: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":36,"min_revision":36}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/3ad94e-retain-chosen-printed","work":{"kind":"task","issue":"3ad94e"},"steer":{"kind":"work","work_id":"3ad94e82-1613-876e-a895-37116c667700"},"operations":[],"base":"08baaed1c5a3690f8e5426477c1358ee012ec316","head":"f7a5b8e32","path":".lf/scratch/concept-review.html","build_id":"632fe4cebd43d863","controls":[{"kind":"choice","id":"f1","label":"One rule, two classes of printed Pay cards","reference":"`.lf/scratch/concept-review.html` § One rule, two classes of printed Pay cards: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Marker type admits 22 meaningless values","reference":"`.lf/scratch/concept-review.html` § Marker type admits 22 meaningless values: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Doubled words when a predicate or permission names AlternativeCost","reference":"`.lf/scratch/concept-review.html` § Doubled words when a predicate or permission names AlternativeCost: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"A second way to ask “was an alternative cost paid”","reference":"`.lf/scratch/concept-review.html` § A second way to ask “was an alternative cost paid”: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"Offer label differs only for the marked card","reference":"`.lf/scratch/concept-review.html` § Offer label differs only for the marked card: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f6","label":"Checks not run in this step","reference":"`.lf/scratch/concept-review.html` § Checks not run in this step: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":36,"min_revision":36}}</script>
 <script>
 (function () {
   "use strict";

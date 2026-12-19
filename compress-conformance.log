@@ -1,0 +1,13 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.07s
+     Running tests/conformance_tests.rs (managym/target/debug/deps/conformance_tests-e631195ed64764c1)
+
+running 6 tests
+test naming_catalog_matches_printed_names_and_fixture_back_faces ... ok
+test not_real_cards_match_registered_fixtures ... ok
+test prototype_conformance_rejects_wrong_alternative_values ... ok
+test token_text_accepts_only_the_matching_self_reference ... ok
+test whole_printing_keywords_belong_only_to_the_face_that_prints_them ... ok
+test every_registered_printed_face_matches_scryfall_text_and_keywords ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+

@@ -1,0 +1,4 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/3ad94e-retain-chosen-printed/managym)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/3ad94e-retain-chosen-printed/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1.63s
+  Executable unittests src/lib.rs (managym/target/debug/deps/managym_cards-3e7a719cb0a7f5f0)

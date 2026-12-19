@@ -1,0 +1,3 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/3ad94e-retain-chosen-printed/managym)
+    Finished `test` profile [optimized + debuginfo] target(s) in 12.11s
+  Executable tests/rules_tests.rs (managym/target/debug/deps/rules_tests-ee4965ec4323038d)

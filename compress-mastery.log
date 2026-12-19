@@ -1,0 +1,12 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+     Running tests/s_z.rs (managym/target/debug/deps/s_z-52034d00cc0de529)
+
+running 5 tests
+test stx::baleful_mastery::draw_depends_on_choice_even_at_equal_prices ... ok
+test stx::baleful_mastery::free_and_flashback_casts_do_not_draw ... ok
+test stx::baleful_mastery::granted_alternative_stays_distinct_even_at_the_same_price ... ok
+test stx::baleful_mastery::illegal_target_stops_the_draw_and_recasting_starts_fresh ... ok
+test stx::baleful_mastery::copies_keep_the_choice_without_spending_mana ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1946 filtered out; finished in 0.18s
+

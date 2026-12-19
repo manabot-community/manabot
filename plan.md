@@ -46,3 +46,20 @@ Pass 3 — cc49c904b and f7a5b8e32. Schema wording, canonical card, paper printi
 - Adding cast_with beside an inline PaymentCost failed the 272-byte AlternativeCost assertion in flow/game.rs. Pay now shares its immutable cost by Arc and keeps the same JSON with cast_with omitted when unset.
 - If the shared build queue has an inverted lock holder, use lockf -t 45 on the inner lock. Keep both locks and one Cargo job.
 Plan correction — scripts/judge_qa_census.py in_scope restricts ordinary columns to fdn/tla/fra/hob. 3528 is neither a quiz nor Foundations. The proposed 3528#q10 ledger row was rejected as stale and removed. Its multiplayer choice cannot be exercised in two-player play.
+
+## Concept review (built, decision pass 1) — advance
+
+All four review targets above are met by tests on the branch (stx.rs `baleful_mastery` module, all.rs Force of Will receipt, policy_input/tests.rs both viewers, test_text_observation.py replay). Read, not rerun, in the review step.
+
+## Deferred findings
+
+- Marker type: `AlternativeCost::Pay.cast_with: Option<PlayKeyword>` parses 23 values; only `AlternativeCost` is meaningful and nothing validates it. A unit-valued marker would be exact. Choose before the first 0.4.x release that ships the key; afterwards narrowing waits for 0.5.0. See questions.md #6.
+- Wording: `play_keyword_words(AlternativeCost)` returns "its alternative cost", so the `cast_with` predicate arm (ability_description.rs ~2212) would read "cast for its its alternative cost cost" and the play-permission header (static_ability.rs ~770) "Its alternative cost:". Unreachable today. Returning "alternative" fixes both and removes the special condition arm; recheck execution note text.
+- 17 unmarked printed Pay cards do not record their choice (steer bea67396, digest stability). Close at 0.5.0 by recording every own printed Pay and deleting the marker and the special offer label.
+- `{"PaidToward": "Alternative"}` (spm) and `{"CastWithKeyword": "AlternativeCost"}` both ask whether an alternative cost was paid; Web-Slinging, Cleave and Overload record no keyword. Separate small outcome when a card needs to ask across them.
+
+## Compress handoff — 11b631af1
+
+Reused pay_or_decline in three witnesses and linked the card definition from the engine guide. Only docs and test code changed. Reused the checkout extension from catalog verification. Both locks, one job, separate builds, alarms after acquisition. Logs in .lf/scratch/compress-*.log.
+
+Passed on 11b631af1: s_z baleful_mastery 5, conformance_tests 6, printings:: 4, catalog 62, observability 116, rules_tests 6 (oracle_rulings 1, mechanic_rulings 2, cr_citations 3), engine state_edit 29. Python Scryfall and coverage audit 87, labels/every_observed_field 20, input readings 5. Coverage report no problems (no batch.tsv, assigned identity verified in Pass 3). Judge census zero missing/stale. STX snapshot 2026-12-19T10:00:32.287+00:00, 75 tested, 0 ignored, 5 existing needs on other cards, 33 out-of-scope, zero missing/stale. Baleful Mastery 4 tested and multiplayer out of scope. No Python edit API changes. git diff --check passed.
