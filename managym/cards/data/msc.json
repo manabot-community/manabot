@@ -1,5 +1,66 @@
 [
   {
+    "key": "msc.doctor_doom_unrivaled",
+    "scryfall_id": "2973e855-fe93-41a1-a62e-4699ef2c3d1d",
+    "name": "Doctor Doom, Unrivaled",
+    "mana_cost": "{2}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scientist", "Villain"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["lifelink"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "LoseLife", "player": "You", "amount": 1},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+              "op": "Eq",
+              "right": 0
+            },
+            "then": ["WinGame"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Lifelink\n{T}: You draw a card and lose 1 life. Then if your library has no cards in it, you win the game. (You win even if you have 0 life or didn't draw a card.)"
+  },
+  {
+    "key": "msc.council_of_reeds",
+    "scryfall_id": "2aa10540-b082-43d1-94d2-c78ebe6e4805",
+    "name": "Council of Reeds",
+    "mana_cost": "{2}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scientist", "Hero"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "intervening_if": {"if": "CastThisTurn", "none_of": [{"card_type": "Creature"}]},
+          "program": [{"effect": "CreateTokenCopy", "of": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}},
+        "modifications": [{"StateBasedActionDoesntApply": "LegendRule"}]
+      }
+    ],
+    "text_box": "The \"legend rule\" doesn't apply to creatures you control.\nAt the beginning of combat on your turn, if you've cast a noncreature spell this turn, create a token that's a copy of Council of Reeds."
+  },
+  {
     "key": "msc.okoye_mighty_and_adored",
     "scryfall_id": "18ee486e-dc25-4de7-a71f-f11fdf100176",
     "name": "Okoye, Mighty and Adored",

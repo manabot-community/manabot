@@ -88,5 +88,53 @@
     ],
     "statics": [{"Ward": {"Mana": "{1}"}}],
     "text_box": "Menace, ward {1}\nWhenever Nashi attacks, exile up to one target legendary or Rat card from your graveyard and copy it. You may cast the copy. (You still pay its costs. A copy of a permanent spell becomes a token.)"
+  },
+  {
+    "key": "mat.nissa_resurgent_animist",
+    "scryfall_id": "0ad606af-3ab5-4755-9690-540026c2edaa",
+    "name": "Nissa, Resurgent Animist",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Scout"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [{"effect": "AddMana", "mana": "{W}"}],
+                [{"effect": "AddMana", "mana": "{U}"}],
+                [{"effect": "AddMana", "mana": "{B}"}],
+                [{"effect": "AddMana", "mana": "{R}"}],
+                [{"effect": "AddMana", "mana": "{G}"}]
+              ]
+            },
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 2,
+              "then": {
+                "effect": "RevealUntil",
+                "predicate": {"any_of": [{"subtype": "Elf"}, {"subtype": "Elemental"}]},
+                "effects": [
+                  {"effect": "Move", "what": "Selected", "to": "Hand"},
+                  {"effect": "Move", "what": "Unselected", "to": "Library", "library_end": "BottomRandom"}
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Landfall \u2014 Whenever a land you control enters, add one mana of any color. Then if this is the second time this ability has resolved this turn, reveal cards from the top of your library until you reveal an Elf or Elemental card. Put that card into your hand and the rest on the bottom of your library in a random order."
   }
 ]

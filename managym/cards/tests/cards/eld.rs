@@ -3906,3 +3906,15 @@ fn korvold_sacrifices_another_permanent_to_grow_and_draw() {
     assert_eq!(counters_of(&s, korvold, CounterKind::PlusOnePlusOne), 1);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Emry mills four cards when it enters.
+#[test]
+fn emry_lurker_of_the_loch_mills_four_on_entering() {
+    use crate::support::play::{enter_and_settle, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Emry, Lurker of the Loch"]);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    enter_and_settle(&mut s, "Emry, Lurker of the Loch");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 4);
+}

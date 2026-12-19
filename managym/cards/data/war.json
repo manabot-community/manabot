@@ -822,5 +822,53 @@
     ],
     "statics": [{"static": "PlayerHas", "who": "Opponent", "modification": "CastOnlyAsSorcery"}],
     "text_box": "Each opponent can cast spells only any time they could cast a sorcery.\n+1: Until your next turn, you may cast sorcery spells as though they had flash.\n−3: Return up to one target artifact, creature, or enchantment to its owner's hand. Draw a card."
+  },
+  {
+    "key": "war.tolsimir_friend_to_wolves",
+    "scryfall_id": "f7fce047-49f1-40ae-8410-6501cb0f8201",
+    "name": "Tolsimir, Friend to Wolves",
+    "mana_cost": "{2}{W}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Scout"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.voja_friend_to_elves", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature", "subtype": "Wolf"}
+              }
+            }
+          },
+          "program": [
+            {"effect": "GainLife", "amount": 3},
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Fight", "first": "Triggering", "second": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Tolsimir enters, create Voja, Friend to Elves, a legendary 3/3 green and white Wolf creature token.\nWhenever a Wolf you control enters, you gain 3 life and that creature fights up to one target creature you don't control."
   }
 ]

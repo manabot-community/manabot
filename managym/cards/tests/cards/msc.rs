@@ -220,3 +220,30 @@ fn okoye_watches_again_in_an_extra_combat_after_trampling_twice() {
     assert_eq!(s.game().state.stack_objects.len(), 1);
     assert_eq!(counters(&s, ogre), 1);
 }
+
+/// Council of Reeds exempts creatures you control from the legend rule, so a second copy stays.
+#[test]
+fn council_of_reeds_lets_legendary_creatures_coexist() {
+    use crate::support::play::{enter_and_settle, settle};
+    let mut s = five_color_setup(&["Council of Reeds"]);
+    s.force_permanent_on_battlefield(0, "Council of Reeds");
+    enter_and_settle(&mut s, "Council of Reeds");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Council of Reeds").len(), 2);
+}
+
+/// Doctor Doom's tap ability draws a card and costs 1 life.
+#[test]
+fn doctor_doom_unrivaled_draws_and_loses_life_when_tapped() {
+    use crate::support::play::{activate_first, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Doctor Doom, Unrivaled"]);
+    let doom = s.force_permanent_on_battlefield(0, "Doctor Doom, Unrivaled");
+    clear_summoning_sickness(&mut s, doom);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let life = s.game().state.players[0].life;
+    activate_first(&mut s, doom);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(s.game().state.players[0].life, life - 1);
+}

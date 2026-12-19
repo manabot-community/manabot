@@ -1,5 +1,43 @@
 [
   {
+    "key": "fic.gau_feral_youth",
+    "scryfall_id": "89175ce1-0746-4ba1-970e-617d134b0527",
+    "name": "Gau, Feral Youth",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Berserker"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "CardsLeftGraveyard"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "This", "property": "Power"},
+              "what": {"Players": "EachOpponent"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Rage \u2014 Whenever Gau attacks, put a +1/+1 counter on it.\nAt the beginning of each end step, if a card left your graveyard this turn, Gau deals damage equal to its power to each opponent."
+  },
+  {
     "key": "fic.the_destined_white_mage",
     "scryfall_id": "8b52f14c-e6b9-4ad0-8515-6644b201e2ea",
     "name": "The Destined White Mage",

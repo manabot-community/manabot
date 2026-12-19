@@ -2382,3 +2382,16 @@ fn jace_wielder_of_mysteries_plus_one_does_nothing_if_the_target_gains_protectio
     assert_eq!(library(&s, 1).len(), lib1, "nothing milled");
     assert_eq!(hand(&s, 0).len(), hand0, "nothing drawn");
 }
+
+/// Tolsimir creates Voja on entering; Voja is a Wolf, so Tolsimir's second ability gains 3 life
+/// even with no creature to fight.
+#[test]
+fn tolsimir_friend_to_wolves_creates_voja_and_gains_life() {
+    use crate::support::play::{enter_and_settle, settle};
+    let mut s = five_color_setup(&["Tolsimir, Friend to Wolves"]);
+    let life = s.game().state.players[0].life;
+    enter_and_settle(&mut s, "Tolsimir, Friend to Wolves");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Voja, Friend to Elves").len(), 1);
+    assert_eq!(s.game().state.players[0].life, life + 3);
+}
