@@ -817,6 +817,10 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
         }
         PlayCost::WaterbendManaValue => text.push_str(" by waterbending its mana value"),
         PlayCost::Foretell => text.push_str(" for its foretell cost"),
+        PlayCost::PayCountersManaValue(kind) => text.push_str(&format!(
+            " by paying {} counters equal to its mana value",
+            super::counter_description(*kind)
+        )),
         PlayCost::PayLifeManaValue => {
             text.push_str(" by paying life equal to its mana value rather than its mana cost");
         }

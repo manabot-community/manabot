@@ -747,6 +747,7 @@ pub enum CastAlternative {
     /// alternatives in printed order, then each functioning grant in
     /// announcement order (CR 118.9a, 601.2b).
     Cost(usize),
+    PayCountersManaValue(CounterKind),
     /// The cost of the keyword that changes the spell's text (CR 702.96a,
     /// 702.148a); the spell profile selects that text.
     #[serde(untagged)]
