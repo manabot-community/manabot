@@ -135,21 +135,13 @@ Pass 1c complete in a0ae45efa — AnyNumber announcement/pricing, projections, b
 
 Pass 1d complete in f4ac4a19d and 2a3e25ae9 — canonical March definitions, 5 March card tests, 3 catalog checks, 2 March policy tests and Force privacy passed under both locks. Both modes, floor/tax/free cast, 20 identical cards, prevention vs blink, cold replay, illegal atomic choices and both layouts covered.
 
-Carry into Pass 2: check hand-exile replacement support and cancellation, remaining target boundaries (MV 0, planeswalker, Light blink) and waiting DecisionContext in managym/cards/tests/cards/neo.rs and managym/src/policy_input/tests.rs. Observability, existing pitch regressions, fmt and broader gates deferred. Bare uv run --no-sync python scripts/repo_index.py lacked yaml in this checkout.
+Pass 2 complete in 59733e40b — exact NEO printings, five rulings, X=0 blink, Progenitus and planeswalker overpayment, waiting context and event privacy. All 16 focused Rust checks, fmt, both censuses and both exact printing comparisons passed. No shared cancellation action or hand-to-exile redirect exists. Atomic rejection and graveyard replacement exclusion are covered. Debug extension used for refresh.
 
-### Pass 2 — Catalog printings, Scryfall fixture, Oracle rulings, Judge Q&A & full verification gates
-1. Rebuild checkout extension under both locks: `uv run python scripts/build_managym_extension.py`.
-2. Refresh printings and Scryfall card fixture from the local snapshot:
-   - `uv run --no-sync python scripts/cards/refresh_printings.py "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
-   - `uv run --no-sync python scripts/refresh_card_fixture.py --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
-3. Author all 5 Oracle rulings in `managym/tests/fixtures/oracle_rulings/neo.jsonl` linked to the Pass 1 directed tests; verify `uv run --no-project python scripts/rulings_census.py` (0 missing, 0 stale) and `uv run --no-sync python scripts/judge_qa_census.py check`.
-4. Run bounded verification gates (under both locks + `CARGO_BUILD_JOBS=1` + `alarm 290`):
-   - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
+### Deferred to pre-PR verification and CI
+Run remaining bounded verification gates (under both locks + `CARGO_BUILD_JOBS=1` + `alarm 290`):
    - `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features`
    - `(cd managym && cargo test --test conformance_tests)` (verify pre-existing digests untouched)
-   - `(cd managym && cargo test -p managym-cards --lib printings::)`
    - `(cd managym && cargo test -p managym-cards --test catalog)`
-   - `(cd managym && cargo test -p managym-cards --test observability -- every_effect_variant_reaches_the_learning_tokens)`
    - `(cd managym && cargo test --test rules_tests -- oracle_rulings mechanic_rulings cr_citations)`
    - `uv run --no-sync python -m pytest tests/infra/test_check_scryfall.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q`
    - Bounded seeded QA check (a few seeds per payment mode — automatic and manual — exercising both March spells in real games under both locks with `alarm 290`).
