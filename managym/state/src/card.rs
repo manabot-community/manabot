@@ -4298,6 +4298,9 @@ pub enum StaticAbility {
     Madness(ManaCost),
     /// CR 702.94a. Reveal on the first draw to trigger a cast at this cost.
     Miracle(ManaCost),
+    /// "You can't spend mana to cast this spell" (CR 101.2, 601.2h): only
+    /// convoke, delve and other non-mana payments may pay its cost.
+    CantSpendManaToCast,
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4511,6 +4514,7 @@ impl StaticAbility {
             | Self::CostModification(_)
             | Self::CantBeCountered
             | Self::CantBeCopied
+            | Self::CantSpendManaToCast
             | Self::FlashIf(_)
             | Self::CastOnlyIf(_)
             | Self::Foretell(_)

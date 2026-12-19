@@ -603,7 +603,8 @@ impl Game {
             )
         });
         let spending = statics.chain(effects).chain(route_spending).max();
-        let Some(spending) = spending else {
+        // Spending permissions cannot relax the colors required for convoke.
+        let Some(spending) = spending.filter(|_| cost.purpose.admits(None, false)) else {
             return cost;
         };
         let colors = self.life_payment_colors_on(&board, player);

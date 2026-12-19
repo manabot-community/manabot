@@ -59,8 +59,7 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
         let mut flow = Flow::new(&pips, |_| 1, 0);
         for (color, restriction, count) in pooled_units(pool) {
             flow.supply(u32::from(count), false, |(colors, generic, _)| {
-                colors.contains(color)
-                    && restriction.is_none_or(|r| r.allows_pip(&cost.purpose, *generic))
+                colors.contains(color) && cost.purpose.admits(restriction, *generic)
             });
         }
         flow.unpaid(pips.len() as u32);
@@ -72,7 +71,7 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
     }
     let mut available = [0_u32; 6];
     for (color, restriction, count) in pooled_units(pool) {
-        if restriction.is_none_or(|r| r.allows(&cost.purpose)) {
+        if cost.purpose.admits(restriction, false) {
             available[color] += u32::from(count);
         }
     }
@@ -133,7 +132,8 @@ impl Units {
     }
 
     fn pays(&self, pip: &Pip<'_>) -> bool {
-        !self.ordinary.intersection(pip.colors).is_empty()
+        (!self.ordinary.intersection(pip.colors).is_empty()
+            && pip.purpose.admits(None, pip.generic))
             || self
                 .restricted
                 .iter()
@@ -1035,8 +1035,7 @@ struct Pip<'a> {
 
 impl Pip<'_> {
     fn accepts(&self, color: usize, restriction: Option<&ManaRestriction>) -> bool {
-        self.colors.contains(color)
-            && restriction.is_none_or(|r| r.allows_pip(self.purpose, self.generic))
+        self.colors.contains(color) && self.purpose.admits(restriction, self.generic)
     }
 }
 
@@ -1158,7 +1157,11 @@ impl<'a> Demand<'a> {
             for &pair in &cost.hybrid {
                 push(
                     ManaTypeSet::hybrid(pair),
-                    Taps::None,
+                    if taps == Taps::Convoke {
+                        taps
+                    } else {
+                        Taps::None
+                    },
                     1,
                     life_allowed && life_colors & (pair[0].bit() | pair[1].bit()) != 0,
                     false,

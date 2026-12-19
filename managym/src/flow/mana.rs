@@ -130,7 +130,7 @@ impl PurposeMask {
         if purposes.len() <= 64 {
             let mut bits = 0_u64;
             for (index, purpose) in purposes.iter().enumerate() {
-                if restriction.allows(purpose) {
+                if purpose.admits(Some(restriction), false) {
                     bits |= 1_u64 << index;
                 }
             }
@@ -138,7 +138,7 @@ impl PurposeMask {
         } else {
             let mut words = vec![0_u64; purposes.len().div_ceil(64)];
             for (index, purpose) in purposes.iter().enumerate() {
-                if restriction.allows(purpose) {
+                if purpose.admits(Some(restriction), false) {
                     words[index / 64] |= 1_u64 << (index % 64);
                 }
             }
@@ -822,6 +822,9 @@ impl Taps {
     fn convoke_pips(self, cost: &ManaCost) -> ManaTypeSet {
         let mut colors = ManaTypeSet::EMPTY;
         if self == Self::Convoke {
+            for &pair in &cost.hybrid {
+                colors.insert(ManaTypeSet::hybrid(pair));
+            }
             for (color, &pips) in cost.cost[..Color::Colorless as usize].iter().enumerate() {
                 if pips > 0 || cost.phyrexian[color] > 0 {
                     colors.insert(ManaTypeSet::bit(color));
@@ -874,7 +877,10 @@ impl ManaSource {
     }
 
     fn direct_tap(&self, cost: &ManaCost, taps: Taps) -> DirectTap<'_> {
-        let output = self.fixed.as_ref().filter(|_| self.untapped);
+        let output = self
+            .fixed
+            .as_ref()
+            .filter(|_| self.untapped && cost.purpose.admits(None, false));
         DirectTap {
             permanent: self.permanent,
             output,
@@ -1039,10 +1045,10 @@ fn max_output(choices: &[Mana]) -> u64 {
 /// `outputs`, projected onto one spending purpose. Maxima are taken within
 /// each allowed class *before* combining classes so two modes with different
 /// classes both contribute to the bound.
-fn optimistic_supply(
-    outputs: &[Mana],
-    mut allows: impl FnMut(&ManaClass) -> bool,
-) -> ([u8; 6], u64) {
+fn optimistic_supply(outputs: &[Mana], supply: &mut PurposeSupply) -> ([u8; 6], u64) {
+    if !supply.purpose.admits(None, false) {
+        return ([0; 6], 0);
+    }
     let mut upper = [0_u8; 6];
     let mut max_usable = 0_u64;
     let mut has_classes = false;
@@ -1055,7 +1061,7 @@ fn optimistic_supply(
         }
         for (class, amounts) in output.classes() {
             has_classes = true;
-            if allows(class) {
+            if supply.allows(class) {
                 for (amount, &more) in upper.iter_mut().zip(amounts) {
                     mode_usable += u64::from(more);
                     if single {
@@ -1071,7 +1077,7 @@ fn optimistic_supply(
     }
     for (index, output) in outputs.iter().enumerate() {
         for (class, _) in output.classes() {
-            if !allows(class)
+            if !supply.allows(class)
                 || outputs[..index]
                     .iter()
                     .any(|previous| previous.classes().iter().any(|(seen, _)| seen == class))
@@ -1392,23 +1398,26 @@ struct PurposeSupply {
 impl PurposeSupply {
     fn allows(&mut self, class: &ManaClass) -> bool {
         let Some(restriction) = &class.restriction else {
-            return true;
+            return self.purpose.admits(None, false);
         };
         if let Some(&allowed) = self.allows.get(restriction) {
             return allowed;
         }
-        let allowed = restriction.allows(&self.purpose);
+        let allowed = self.purpose.admits(Some(restriction), false);
         self.allows.insert(restriction.clone(), allowed);
         allowed
     }
 
     fn allows_cached(&self, class: &ManaClass) -> bool {
-        class.restriction.as_ref().is_none_or(|restriction| {
-            self.allows
-                .get(restriction)
-                .copied()
-                .unwrap_or_else(|| restriction.allows(&self.purpose))
-        })
+        class.restriction.as_ref().map_or_else(
+            || self.purpose.admits(None, false),
+            |restriction| {
+                self.allows
+                    .get(restriction)
+                    .copied()
+                    .unwrap_or_else(|| self.purpose.admits(Some(restriction), false))
+            },
+        )
     }
 
     fn abilities_of(&self, source: usize) -> &[OutputSupply] {
@@ -1416,7 +1425,7 @@ impl PurposeSupply {
     }
 
     fn output_supply(&mut self, outputs: &[Mana], max_net: u64) -> OutputSupply {
-        let (upper, max_usable) = optimistic_supply(outputs, |class| self.allows(class));
+        let (upper, max_usable) = optimistic_supply(outputs, self);
         OutputSupply {
             upper,
             max_usable,
@@ -1852,9 +1861,18 @@ impl PaymentSearch {
         }
     }
 
+    fn needs_mana(&self, indices: &[usize]) -> bool {
+        indices
+            .iter()
+            .any(|&i| self.purposes[i].purpose.admits(None, false))
+    }
+
     /// Mana by kind that any pending cost in `purpose_indices` could spend,
     /// reading cached restriction allowances.
     fn usable_for(&mut self, purpose_indices: &[usize], mana: &Mana) -> [u64; 6] {
+        if !self.needs_mana(purpose_indices) {
+            return [0; 6];
+        }
         let mut usable = mana.mana.map(u64::from);
         for (class, amounts) in mana.classes() {
             if purpose_indices
@@ -1874,6 +1892,9 @@ impl PaymentSearch {
     }
 
     fn usable_total_cached(&self, purpose_indices: &[usize], mana: &Mana) -> u64 {
+        if !self.needs_mana(purpose_indices) {
+            return 0;
+        }
         let mut total: u64 = mana.mana.iter().map(|&n| u64::from(n)).sum();
         for (class, amounts) in mana.classes() {
             if purpose_indices
@@ -2888,13 +2909,14 @@ impl PaymentModel<'_> {
                     return None;
                 }
                 let convoke_pips = taps.convoke_pips(cost);
+                let needs_mana = visited.needs_mana(&demand.purposes);
                 for (index, source) in self.sources.iter().enumerate() {
                     if !state.resources.present[index]
                         || visited.has_tried_sibling(&state.resources, index)
                     {
                         continue;
                     }
-                    if state.resources.untapped[index] {
+                    if needs_mana && state.resources.untapped[index] {
                         if let Some(output) = &source.fixed {
                             let mut next = (*state).clone();
                             next.resources.untapped[index] = false;
@@ -2914,6 +2936,9 @@ impl PaymentModel<'_> {
                         continue;
                     }
                     for (ability_index, ability) in source.abilities.iter().enumerate() {
+                        if !needs_mana {
+                            break;
+                        }
                         if self.uses(&state.resources, index, ability_index) == 0
                             || ability.graveyard_exile > state.life.graveyard
                             || ability.cost.mana_value == 0
@@ -2994,6 +3019,15 @@ impl PaymentModel<'_> {
                                 .into_iter()
                                 .flatten()
                             })
+                            .chain(cost.hybrid.iter().enumerate().filter_map(|(i, &pair)| {
+                                (*taps == Taps::Convoke
+                                    && !source
+                                        .convoke_colors
+                                        .intersection(ManaTypeSet::hybrid(pair))
+                                        .is_empty()
+                                    && !cost.hybrid[..i].contains(&pair))
+                                .then_some(CostPip::Hybrid { hybrid: pair })
+                            }))
                             .chain(generic.map(|color| CostPip::Fixed { color }));
                         for pip in pips {
                             let mut next = (*state).clone();
@@ -3083,10 +3117,7 @@ impl PaymentModel<'_> {
         taps: Taps,
         supply: &mut PurposeSupply,
     ) -> bool {
-        let (mut upper, mut usable) =
-            optimistic_supply(std::slice::from_ref(&state.pool), |class| {
-                supply.allows(class)
-            });
+        let (mut upper, mut usable) = optimistic_supply(std::slice::from_ref(&state.pool), supply);
         let mut exiles = GraveyardSupply::new();
         let convoke_pips = taps.convoke_pips(cost);
         // Witnesses reserve early sources first. Count from the other end
@@ -3130,11 +3161,7 @@ impl PaymentModel<'_> {
                 usable += uses as u64 * ab.max_usable;
             }
             // Later sources can only increase both bounds.
-            let optimistic = Mana {
-                mana: upper,
-                classes: None,
-            };
-            if usable >= u64::from(cost.mana_value) && optimistic.can_pay(cost) {
+            if usable >= u64::from(cost.mana_value) && Mana::covers(upper, cost) {
                 return true;
             }
         }
