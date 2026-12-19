@@ -53,6 +53,13 @@ pub(super) enum ActivationLock {
 }
 
 impl ActivationLock {
+    pub(super) fn prohibits(
+        self,
+        ability: &crate::state::card::ActivatedAbilityDefinition,
+    ) -> bool {
+        self == Self::All || (self == Self::Nonmana && !ability.is_mana_ability())
+    }
+
     fn from_rule(rule: &Modification) -> Self {
         match rule {
             Modification::CantCastOrActivate => Self::All,
@@ -63,6 +70,19 @@ impl ActivationLock {
 }
 
 impl Game {
+    pub(super) fn priority_activation_lock(
+        &self,
+        player: PlayerId,
+        board: Option<&super::statics::LayerBoard>,
+    ) -> ActivationLock {
+        let lock = self.activation_lock(player, board);
+        if self.split_second_on_stack() {
+            lock.max(ActivationLock::Nonmana)
+        } else {
+            lock
+        }
+    }
+
     /// Record a continuous effect with a new timestamp. Every object in a set
     /// fixed at resolution (CR 611.2c) shares that timestamp.
     pub fn apply_continuous(

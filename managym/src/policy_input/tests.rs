@@ -11059,3 +11059,78 @@ fn raffine_connive_replays_between_discard_choices() {
         }
     }
 }
+
+#[test]
+fn phyrexian_revoker_publishes_the_nonland_choice_in_both_layouts() {
+    use crate::{cards::names::NameOption, flow::decision::Decision, state::card::NameFilter};
+    let me = PlayerId(0);
+    let name = "Phyrexian Revoker";
+    let pack = default_content_pack();
+    let id = pack.definition_id(name).unwrap();
+    let printed = definition_tokens_unchecked(pack.definition(id).unwrap(), pack).unwrap();
+    assert!(printed.contains(&field("any_zone")));
+    assert!(printed.contains(&variant("Restriction::CantActivateAbilities")));
+
+    let mut game = priority_fixture(&[name]);
+    let card = hand_card(&mut game, me, name);
+    *game.state.mana_pool_mut(me) = Mana::parse("2").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell {object,..} if *object == card),
+    );
+    for _ in 0..2 {
+        step_offer(&mut game, pass_priority);
+    }
+
+    let chosen = loop {
+        let Decision::NameCard { names, scope, .. } =
+            &game.state.suspended_decision.as_ref().unwrap().decision
+        else {
+            panic!("expected entry choice")
+        };
+        assert_eq!(scope.filter, NameFilter::Nonland);
+        if *scope == names.scope(NameFilter::Nonland) {
+            let mut pending = vec![*scope];
+            while let Some(group) = pending.pop() {
+                for index in 0..group.option_count() {
+                    match names.option(group, index).unwrap() {
+                        NameOption::Group(child) => pending.push(child),
+                        NameOption::Name(row) => assert!(!matches!(
+                            names.get(row).unwrap().name.as_str(),
+                            "Island" | "Plains" | "Forest" | "Ballistic Boulder"
+                        )),
+                    }
+                }
+            }
+        }
+        for frames in [false, true] {
+            let input = admitted_input(&game, frames);
+            assert_eq!(offers(&input).count(), scope.option_count());
+        }
+        let choice = match names.option(*scope, 0).unwrap() {
+            NameOption::Group(_) => None,
+            NameOption::Name(row) => Some(replacements::name_word(
+                &names.get(row).unwrap().name,
+                names,
+            )),
+        };
+        game.step(0).unwrap();
+        if let Some(word) = choice {
+            break word;
+        }
+    };
+    for viewer in [me, PlayerId(1)] {
+        for frames in [false, true] {
+            let input = project_for_player(&game, viewer, 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert!(input.nodes.iter().any(|node| node.definition == Some(id.0)
+                && node
+                    .programs
+                    .iter()
+                    .any(|program| program.contains(&chosen))));
+        }
+    }
+}

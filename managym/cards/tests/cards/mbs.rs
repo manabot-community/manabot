@@ -642,3 +642,58 @@ fn hero_of_bladehold_tokens_choose_between_player_and_planeswalker() {
         .count();
     assert_eq!(at_walker, 1);
 }
+
+#[test]
+fn phyrexian_revoker_stops_only_the_named_battlefield_or_graveyard_source() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::has_action,
+        play::{choose_entry_value, offers_ability, resolve_top, spend_colorless},
+    };
+    use managym::agent::action::Action;
+    let name = "Merchant of Many Hats";
+    let mana = "Lion's Eye Diamond";
+    for chosen in [name, mana] {
+        let mut s = five_color_setup(&["Phyrexian Revoker", name, mana]);
+        let merchant = move_from_library(&mut s, 0, name, ZoneType::Graveyard);
+        let diamond = s.force_permanent_on_battlefield(0, mana);
+        let is_recovery = |a: &Action| matches!(a, Action::ActivateCardAbility { object, .. } if *object == merchant);
+        assert!(offers_ability(&mut s, diamond, 0));
+        assert!(has_action(&s, is_recovery));
+        cast(&mut s, "Phyrexian Revoker");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, chosen);
+        assert_eq!(offers_ability(&mut s, diamond, 0), chosen != mana);
+        assert_eq!(has_action(&s, is_recovery), chosen != name);
+    }
+}
+
+#[test]
+fn phyrexian_revoker_stops_cycling_and_a_copy_until_it_leaves() {
+    use crate::support::{
+        game::{move_card, move_to_hand},
+        inspect::{card_of, has_action, permanent_named, permanent_of},
+        play::{cast_clone_as, choose_entry_value, offers_ability, resolve_top, spend_colorless},
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Phyrexian Revoker", "Giant Koi", "Clone"]);
+    let original = s.force_permanent_on_battlefield(1, "Giant Koi");
+    let clone = cast_clone_as(&mut s, original);
+    let copy = permanent_of(&s, clone).unwrap();
+    let hand = move_to_hand(&mut s, "Giant Koi");
+    let cycling =
+        |a: &Action| matches!(a, Action::ActivateCardAbility { object, .. } if *object == hand);
+    assert!(offers_ability(&mut s, copy, 1));
+    assert!(has_action(&s, cycling));
+    cast(&mut s, "Phyrexian Revoker");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Giant Koi");
+    assert!(!offers_ability(&mut s, copy, 1));
+    assert!(!has_action(&s, cycling));
+    let revoker = card_of(&s, permanent_named(&s, "Phyrexian Revoker"));
+    move_card(&mut s, revoker, ZoneType::Exile);
+    assert!(offers_ability(&mut s, copy, 1));
+    assert!(has_action(&s, cycling));
+}

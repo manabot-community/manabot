@@ -2593,7 +2593,10 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 ### Static and entry scopes
 
 A static ability's `StaticScope::Matching` selects battlefield permanents
-by `CardPredicate` and `Whose`. The `another` flag excludes the source.
+by `CardPredicate` and `Whose` (CR 109.2); activation restrictions can opt
+into matching sources in every zone with `StaticRestriction.any_zone: true`
+([Continuous restrictions](#continuous-restrictions-replacements-and-player-statics)).
+The `another` flag excludes the source.
 For “other Elves you control”, write
 `{"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Elf"}, "another": true}}`.
 To include creatures you own even when an opponent controls them, write
@@ -2992,7 +2995,7 @@ the player affected by the damage-doubling or skip record.
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
-| Permanent restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
+| Permanent or source restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ..., "any_zone": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
 | Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (`StaticAbility::BlockRestriction`) | `Modification::BlockRestriction(restriction)` |
 | Creature rule (defender, damage stat, crew/saddle/station) | `{"static": "CreatureRule", "scope": ..., "rule": ..., "condition": ...}` (`StaticAbility::CreatureRule`) | `Modification::CreatureRule(rule)` on a player |
 | Replacement or prevention | Damage, graveyard, tokens, skips, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, departure exile (`ExileInstead`), tokens, skips, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
@@ -3008,6 +3011,23 @@ For “as long as,” negate the condition. Gutter Skulker's exception is
 `"unless": {"Not": "SourceAttackingAlone"}`. A spell's own `CastOnlyIf`
 takes a positive condition. Proft counts seven graveyard cards, excluding
 itself with `Except::This` when cast from the graveyard. [Gutter Skulker](../managym/cards/data/vow.json) · [Tiger-Dillo](../managym/cards/data/tla.json) · [Proft](../managym/cards/data/fra.json)
+
+Activation restrictions match battlefield permanents by default (CR 109.2).
+For sources in every zone, set `any_zone` to `true` on a `Matching` scope
+with `Whose::ANY` and `another: false` (CR 113.6). The restriction kind
+determines whether mana abilities are exempt (CR 605.1a).
+
+| Card | Kind | `any_zone` | Affected sources |
+| --- | --- | --- | --- |
+| [Phyrexian Revoker](../managym/cards/data/mbs.json) | `CantActivateAbilities` | true | Sources with the chosen name |
+| [Sorcerous Spyglass](../managym/cards/data/xln.json) | `CantActivateNonmanaAbilities` | true | Sources with the chosen name |
+| [Clarion Conqueror](../managym/cards/data/tdm.json) | `CantActivateAbilities` | false | Artifacts, creatures and planeswalkers on the battlefield |
+
+`ChosenName` checks the current layered name on the battlefield and the
+object's current name elsewhere. A copy can match. A face-down permanent
+or an unset choice never matches. The restriction applies to activation
+offers, execution and mana payments. Casting, triggered abilities and
+non-activation costs such as convoke remain legal (CR 602.5).
 
 Evaluate `PlayerHas.condition` from the source controller's perspective.
 The `who` field selects the affected players. Yuriko uses `DuringCombat` with `AnyPlayer`.

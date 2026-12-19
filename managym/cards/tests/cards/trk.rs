@@ -2521,6 +2521,7 @@ fn pet_sehlat_may_split_from_its_partner_and_drags_one_when_it_must_attack() {
             &mut s,
             sehlat,
             Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+                any_zone: false,
                 kind: Restriction::AttacksEachCombat,
                 scope: StaticScope::This,
                 unless: None,
