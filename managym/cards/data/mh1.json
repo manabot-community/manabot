@@ -1,5 +1,6 @@
 [
   {
+<<<<<<< HEAD
     "key": "mh1.collector_ouphe",
     "scryfall_id": "085107a2-c1ec-473c-81d8-23e5a7197776",
     "name": "Collector Ouphe",
@@ -16,6 +17,62 @@
       }
     ],
     "text_box": "Activated abilities of artifacts can't be activated."
+=======
+    "key": "mh1.archmages_charm",
+    "scryfall_id": "57b852b6-4388-4a41-a5c0-bba37a5c1451",
+    "name": "Archmage's Charm",
+    "mana_cost": "{U}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [{"effect": "DrawCards", "count": 2}]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"card_type": "Land"}],
+                  "max_mana_value": 1
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "Indefinite"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Counter target spell.\n• Target player draws two cards.\n• Gain control of target nonland permanent with mana value 1 or less."
+>>>>>>> c15a3aa4b50076ce2054d22d7c5bdbc5b51cc76e
   },
   {
     "key": "mh1.deep_forest_hermit",
@@ -378,6 +435,67 @@
       }
     ],
     "text_box": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. If that creature is a Goat, it also gets +3/+0 until end of turn."
+  },
+  {
+    "key": "mh1.goblin_engineer",
+    "scryfall_id": "a55c4d47-5252-40af-961d-c08bc688028a",
+    "name": "Goblin Engineer",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Artificer"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Artifact"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}
+        ],
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Artifact",
+                "max_mana_value": 3
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for an artifact card, put it into your graveyard, then shuffle.\n{R}, {T}, Sacrifice an artifact: Return target artifact card with mana value 3 or less from your graveyard to the battlefield."
   },
   {
     "key": "mh1.goblin_oriflamme",

@@ -614,6 +614,7 @@ impl Projection<'_> {
             None => match game.pending_choice.as_ref() {
                 Some(
                     PendingChoice::Pay { player, .. }
+                    | PendingChoice::AnnounceAdditionalCount { player, .. }
                     | PendingChoice::FreeCastChoice { player, .. }
                     | PendingChoice::CastCostChoice { player, .. }
                     | PendingChoice::Splice { player, .. }

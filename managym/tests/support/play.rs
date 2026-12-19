@@ -1679,3 +1679,20 @@ pub fn copy_creature_spell(s: &mut Scenario, spell: ObjectId) {
     spend_colorless(s);
     resolve_top(s);
 }
+
+/// Choose at most one card from a library search and return the ordered offers.
+pub fn search_select(s: &mut Scenario, pick: impl Fn(&str) -> bool) -> Vec<String> {
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+    let cards = offered_cards(s);
+    let names: Vec<_> = cards
+        .iter()
+        .map(|c| s.game().state[*c].name.clone())
+        .collect();
+    if let Some(i) = names.iter().position(|name| pick(name)) {
+        select_card(s, cards[i]);
+    } else {
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(s);
+    names
+}

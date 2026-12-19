@@ -21,7 +21,7 @@ use crate::{
         combat::AttackTarget,
         decision::{
             payment_x_cost, pile_members, CastOffer, Decision, Leftover, ManaProduction,
-            ManaUpfrontActivation, OfferedCards, SelectionDomain, SpendCompletion,
+            ManaUpfrontActivation, OfferedCards, SelectionDomain, SelectionOrigin, SpendCompletion,
             SuspendedResolution,
         },
         game::{
@@ -144,7 +144,7 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             power: (*power).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
         }),
         CostComponent::Exile { what } => Ok(PaymentCost::Exile { what: what.clone() }),
-        CostComponent::ExileFromHand(predicate) => {
+        CostComponent::ExileFromHand { predicate, .. } => {
             Ok(PaymentCost::ExileFromHand(predicate.clone()))
         }
         CostComponent::Unattach(predicate) => Ok(PaymentCost::Unattach(predicate.clone())),
@@ -798,7 +798,8 @@ impl<'game> Projection<'game> {
                 types: Default::default(),
             })?;
             self.remaining = Some(i32::from(min_types.saturating_sub(types.len() as u8)));
-        } else if matches!(component, CostComponent::ExileFromHand(_)) {
+        } else if let CostComponent::ExileFromHand { remaining, .. } = component {
+            self.remaining = (*remaining > 1).then_some(i32::from(*remaining));
             self.ask_term = Some(AskTerm::ExileFromHand);
         } else if matches!(component, CostComponent::Unattach(_)) {
             self.ask_term = Some(AskTerm::Unattach);
@@ -1654,6 +1655,7 @@ impl<'game> Projection<'game> {
                     max_total_mana_value,
                     slots,
                     walk,
+                    origin,
                     ..
                 } => {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
@@ -1725,6 +1727,14 @@ impl<'game> Projection<'game> {
                     for &object in selected {
                         let card = self.card(object)?;
                         self.context.push((answer(AnswerLabel::Selected), card));
+                    }
+                    // CR 101.4: earlier choosers' picks from public zones are
+                    // known to the players still choosing; hand picks stay secret.
+                    if *origin != SelectionOrigin::Hand {
+                        for &object in walk.iter().flat_map(|walk| &walk.chosen) {
+                            let card = self.card(object)?;
+                            self.context.push((answer(AnswerLabel::Chosen), card));
+                        }
                     }
                     let take = effect_program(effects)?;
                     let finish = if selected.is_empty() && !distinct_names {
@@ -2242,6 +2252,32 @@ impl<'game> Projection<'game> {
             game.pending_choice.as_ref(),
             game.state.trigger_placement.as_deref(),
         ) {
+            (
+                Some(PendingChoice::AnnounceAdditionalCount {
+                    player,
+                    object,
+                    cast,
+                    slot,
+                }),
+                _,
+            ) => {
+                self.announce(*object)?;
+                self.ask_term = Some(AskTerm::AdditionalCosts);
+                self.ask_text =
+                    program(&[&cast.spell(&game.state[*object]).additional_costs[*slot]])?;
+                self.offers(actions, |_, action| {
+                    let Action::ChooseMode { mode, .. } = action else {
+                        return Err(unsupported(action));
+                    };
+                    let choice = game.with_additional_count(*object, cast, *slot, *mode as u8);
+                    let price = game
+                        .effective_spell_cost(*player, *object, &choice, None)
+                        .ok_or_else(|| unsupported(action))?;
+                    let mut text = program(mode)?;
+                    text.extend(pips(&price)?);
+                    Ok((text, None))
+                })
+            }
             (Some(PendingChoice::AnnounceX { object, .. }), _) => {
                 self.announce(*object)?;
                 self.announce_x(actions)
@@ -2588,7 +2624,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::Choose(_)
                     | CostComponent::Exile { .. }
                     | CostComponent::Reveal(_)
-                    | CostComponent::ExileFromHand(_)
+                    | CostComponent::ExileFromHand { .. }
                     | CostComponent::Forage { .. }
                     | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }

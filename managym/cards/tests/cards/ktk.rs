@@ -1217,3 +1217,33 @@ fn treasure_cruise_delves_seven_cards_and_draws_three() {
     assert_eq!(hand(&s, 0).len(), 3);
     s.assert_zone_size(0, ZoneType::Exile, 7);
 }
+
+#[allow(unused_imports)]
+mod murderous_cut_tests {
+    use crate::support::{
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    #[test]
+    fn murderous_cut_delves_the_graveyard_to_destroy_a_creature() {
+        let mut s = five_color_unfunded_setup(&["Murderous Cut", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = force_new_card_in_hand(&mut s, 0, "Murderous Cut");
+        // Delve (CR 702.66) pays costs, it never lowers the mana value.
+        assert_eq!(s.game().state[card].mana_value_with_x(0), 5);
+        for _ in 0..3 {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        s.set_player_mana_pool(0, "1B");
+        cast_card(&mut s, card);
+        let _ = ogre;
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+}

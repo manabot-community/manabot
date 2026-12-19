@@ -1276,7 +1276,11 @@ finish, the payer can delve a card that a chosen sacrifice or discard puts
 into their graveyard. Printed graveyard exiles are chosen after spending
 mana, so they can include a card sacrificed for mana. All reserved graveyard
 exiles (delve, forage, collect evidence and printed costs) commit in [one batch](../docs/engine.md#delve-exile-batching)
-when payment completes. The receipt records each paying object, its contribution,
+when payment completes. Hand-exile costs (`PaymentCost::ExileFromHand`)
+similarly reserve each distinct chosen card on the receipt — keeping cards in
+hand and hidden from the opponent through multi-card selection and CR 601.2g
+mana abilities — and exile all reserved hand cards together in the announced
+cost batch at CR 601.2h (running replacement effects on the hand-to-exile move). The receipt records each paying object, its contribution,
 mana spent with its origin and rider, and life paid. The spell, its resolution
 and the entering permanent's triggers share that receipt. An activated
 ability keeps its own as `paid`.
@@ -1351,8 +1355,8 @@ layers:
   `Condition::CastWithKeyword(PlayKeyword::Sneak)`.
 - **`additional_costs: Vec<AdditionalCost>` (CR 118.8)** — mandatory and
   optional additive costs (`Pay`, `Kicker`, `Optional`, `FlashSurcharge`,
-  `Replicate`, `Bargain`, `Gift`) that still compose with any chosen
-  alternative (CR 118.9d).
+  `Replicate`, `Bargain`, `Gift`, `AnyNumber`) that still compose with any
+  chosen alternative (CR 118.9d).
 - **`mana_assists: ManaPaymentAssists` (CR 601.2h)** — 1-byte bitset
   (`Convoke`, `Improvise`, `Delve`), plus `StaticAbility::SpellsHaveAssist`
   (scoped by predicate and optional `CastOrigin`, evaluated live at CR 601.2h).
@@ -1377,10 +1381,21 @@ the costs even when the announced value is zero. For indexed choices,
 `Game::cast_cost_prompt` resolves the current index once. Both the policy input
 and casting use `CastCostPrompt::answer` to get the updated choices and next
 step. Splice uses a separate `PendingChoice::Splice` to collect physical cards
-in resolution order before revealing them together.
+in resolution order before revealing them together. For an `AnyNumber`
+additional cost, `PendingChoice::AnnounceAdditionalCount` (slot-addressed,
+independent of `AnnounceX`) settles the count immediately after splice and
+before modes, targets, and payment, folding single-option counts directly;
+`CastChoices.count_announced` (omitted from serialization when `false`)
+separates optimistic pre-announcement pricing from an announced zero count.
+When a spell's target clause reads `X` (`max_mana_value` or
+`exact_mana_value`), `castable_mana_value` probes nonzero `X` and
+`legal_x_values` filters out values with no legal target.
 
 `AnnouncedCosts` records printed slots, kinds, counts, and spliced cards
-(`AnnouncedCost::Splice { card, revealed }`) separately from `PaymentReceipt`.
+(`AnnouncedCost::Splice { card, revealed }`) separately from `PaymentReceipt`
+(using `AnnouncedPrintedCost::AnyNumber` for nonzero `AnyNumber` counts, read
+by `EffectValue::TimesAdditionalCostPaid` during pricing and resolution without
+setting `kicked`).
 A Gift promise costs nothing. The empty list allocates nothing. During casting,
 Casualty and Conspire also record the granting object and static ability so the
 engine can verify each grant at `SpellCast`, and committed splices record the
@@ -1398,7 +1413,9 @@ chosen alternative non-mana costs (`PaymentCost::ExileFromHand`,
 `PaymentCost::CollectEvidence`, `web_slinging_return()`, `sneak_return()`),
 permission extras, mandatory `AdditionalCost::Pay`, announced printed
 additional costs iterated from
-`AnnouncedCosts::printed()`, matched `CostGrant` entries for casualty and
+`AnnouncedCosts::printed()` (with repeated `AnyNumber` hand-exile payments
+coalescing into one `CostComponent::ExileFromHand { predicate, remaining, toward }`
+requiring `remaining` distinct hand cards), matched `CostGrant` entries for casualty and
 conspire, and splice costs. For each entry in `AnnouncedCosts::spliced()`,
 the engine reads the first functioning splice ability on that hand object
 and applies `CostComponent::for_cast` to its `PaymentCost` before payment can

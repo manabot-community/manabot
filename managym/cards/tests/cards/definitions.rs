@@ -248,7 +248,7 @@ fn walk_values(
                             subject == "This" || subject.get("Spells").is_some()
                         }) =>
                     {
-                        Needs::SOURCE.union(Needs::CAST_SPELL)
+                        Needs::SPELL_PRICING
                     }
                     (_, "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove") => {
                         Needs::RESOLUTION
@@ -3101,7 +3101,7 @@ fn life_and_counter_triggers_read_no_x() {
     assert!(reading_x.is_empty(), "{reading_x:?}");
 }
 
-const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
+const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
     (3, &["Massacre Girl", "Ruinous Waterbending"]),
     (
         4,
@@ -3131,6 +3131,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Fire Navy Trebuchet",
             "Fleeting Spirit",
             "Flickerwisp",
+            "Getaway Glamer",
             "Ghost of Illyria",
             "Goryo's Vengeance",
             "Gray and Adira, Forever Joined",
@@ -3282,6 +3283,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
         ],
     ),
     (9, &["Pyre Rhymer"]),
+    (11, &["High Tide"]),
 ];
 
 /// Frozen v11 policy inputs number a waiting delayed trigger's event. Every
@@ -3442,6 +3444,24 @@ fn any_zone_restrictions_target_activations_of_matching_sources() {
     let mut check = Check(&supported);
     for definition in authored_definitions() {
         definition.walk(&mut check);
+    }
+}
+
+#[test]
+fn any_number_costs_have_one_supported_payment_per_face() {
+    use managym::state::card::AdditionalCost;
+    for face in authored_definitions() {
+        let mut seen = false;
+        for cost in &face.additional_costs {
+            if let AdditionalCost::AnyNumber(payment) = cost {
+                assert!(
+                    !seen && matches!(payment, PaymentCost::ExileFromHand(_)),
+                    "unsupported repeated cost on {}",
+                    face.name
+                );
+                seen = true;
+            }
+        }
     }
 }
 

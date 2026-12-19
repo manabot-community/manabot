@@ -333,6 +333,7 @@ pub(super) struct GameValueEnv<'a> {
     affected_printing: Option<&'a PrintedCharacteristics>,
     affected_object: Option<ObjectId>,
     cast_spell: Option<&'a PrintedCharacteristics>,
+    announced_costs: Option<&'a crate::state::stack_object::AnnouncedCosts>,
 }
 
 impl<'a> GameValueEnv<'a> {
@@ -353,6 +354,7 @@ impl<'a> GameValueEnv<'a> {
             affected_printing: None,
             affected_object: None,
             cast_spell: None,
+            announced_costs: None,
         }
     }
 
@@ -371,6 +373,7 @@ impl<'a> GameValueEnv<'a> {
             affected_printing: None,
             affected_object: None,
             cast_spell: None,
+            announced_costs: None,
         }
     }
 
@@ -718,6 +721,7 @@ impl ValueEnv for GameValueEnv<'_> {
             triggering: self.triggering.is_some(),
             affected: self.affected_printing.is_some() || self.affected_object.is_some(),
             cast_spell: self.cast_spell.is_some(),
+            announced_costs: self.announced_costs.is_some(),
             frame: false,
             announced_x: self
                 .triggering
@@ -787,6 +791,13 @@ impl ValueEnv for GameValueEnv<'_> {
                 })
             });
         }
+        let paid_property = |object, how| {
+            // If the paying appearance is gone, read it where it paid (CR 608.2h).
+            let object = game.paid_appearance(object, how).unwrap_or(object);
+            live_or_lki(object)
+                .or_else(|| property_of(object))
+                .or_else(|| game.departed_card_property(object, property))
+        };
         match of {
             ObjectSelector::This => {
                 let value = match self.asker {
@@ -852,14 +863,17 @@ impl ValueEnv for GameValueEnv<'_> {
                     self.frame?
                         .spent
                         .referred_as(*how)
-                        // A card with no appearance left is still read as it
-                        // was where it paid (CR 608.2h).
-                        .map(|object| game.paid_appearance(object, *how).unwrap_or(object))
-                        .filter_map(|object| {
-                            live_or_lki(object)
-                                .or_else(|| property_of(object))
-                                .or_else(|| game.departed_card_property(object, property))
-                        }),
+                        .filter_map(|object| paid_property(object, *how)),
+                ),
+            ),
+            ObjectSelector::PaidToward(toward) => Some(
+                aggregate.properties(
+                    self.frame?
+                        .spent
+                        .contributions()
+                        .iter()
+                        .filter(|paid| paid.toward == *toward)
+                        .filter_map(|paid| paid_property(paid.object, paid.how)),
                 ),
             ),
             // A remembered permanent that has left is read as it last
@@ -1013,6 +1027,12 @@ impl ValueEnv for GameValueEnv<'_> {
         }
         if matches!(value, EffectValue::X) {
             return self.triggering?.announced_x;
+        }
+        if matches!(value, EffectValue::TimesAdditionalCostPaid) {
+            let costs = self
+                .announced_costs
+                .or_else(|| self.frame.map(|frame| &frame.announced_costs))?;
+            return Some(i32::from(costs.any_number_count()));
         }
         let frame = self.frame?;
         Some(match value {
@@ -1749,10 +1769,12 @@ impl Game {
         controller: PlayerId,
         source: Option<ObjectId>,
         spell: &PrintedCharacteristics,
+        announced_costs: &crate::state::stack_object::AnnouncedCosts,
     ) -> i32 {
         evaluate_value(
             &GameValueEnv {
                 cast_spell: Some(spell),
+                announced_costs: Some(announced_costs),
                 ..GameValueEnv::bound(self, controller, source, None)
             },
             value,
@@ -7801,6 +7823,13 @@ impl Game {
                 .spent
                 .referred_as(*how)
                 .filter_map(|object| self.paid_appearance(object, *how))
+                .collect(),
+            ObjectSelector::PaidToward(toward) => frame
+                .spent
+                .contributions()
+                .iter()
+                .filter(|paid| paid.toward == *toward)
+                .filter_map(|paid| self.paid_appearance(paid.object, paid.how))
                 .collect(),
             ObjectSelector::Remembered | ObjectSelector::TriggeringDamageRecipient => frame
                 .remembered

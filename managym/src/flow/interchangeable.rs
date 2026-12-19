@@ -760,6 +760,7 @@ impl<'a> ReferenceCensus<'a> {
             spending: _,
             resolving: _,
             origin: _,
+            count_announced: _,
             window_keyword: _,
         } = cast;
         if let Some(route) = route {
@@ -1319,7 +1320,8 @@ impl<'a> ReferenceCensus<'a> {
             PendingChoice::Pay { player: _, payment } => self.walk_payment(payment),
             PendingChoice::ActivationMode(targeting)
             | PendingChoice::ActivatedTarget(targeting) => self.walk_activated_targeting(targeting),
-            PendingChoice::AnnounceX {
+            PendingChoice::AnnounceAdditionalCount { object, cast, .. }
+            | PendingChoice::AnnounceX {
                 player: _,
                 object,
                 cast,
@@ -1469,7 +1471,7 @@ impl<'a> ReferenceCensus<'a> {
             CostComponent::Tap(..)
             | CostComponent::Discard
             | CostComponent::DiscardMatching(_)
-            | CostComponent::ExileFromHand(_)
+            | CostComponent::ExileFromHand { .. }
             | CostComponent::Sacrifice(..)
             | CostComponent::SacrificePower { .. }
             | CostComponent::ReturnToHand(..)
@@ -3496,6 +3498,7 @@ impl Game {
                 | PendingChoice::EmergeSacrifice { .. } => true,
                 PendingChoice::Splice { .. }
                 | PendingChoice::ActivatedTarget { .. }
+                | PendingChoice::AnnounceAdditionalCount { .. }
                 | PendingChoice::AnnounceX { .. }
                 | PendingChoice::AnnounceHybrid { .. }
                 | PendingChoice::FreeCastChoice { .. }

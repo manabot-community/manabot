@@ -423,17 +423,36 @@ def test_a_departed_creature_keeps_its_granted_triggers_as_text() -> None:
     assert not _RUST_DEBUG.search(text)
 
 
-def test_waiting_mana_trigger_reaches_text() -> None:
-    """Molten Tide's "whenever you tap a Mountain for mana" waits as delayed
-    event 9; capture admission must accept it and the text names it."""
-    deck = {"Mountain": 24, "Pyre Rhymer": 16}
+@pytest.mark.parametrize(
+    ("land", "card", "event", "actor", "trigger"),
+    [
+        (
+            "Mountain",
+            "Pyre Rhymer",
+            9,
+            "its controller",
+            "Whenever you tap a Mountain land for mana, Add {R}.",
+        ),
+        (
+            "Island",
+            "High Tide",
+            11,
+            "a player",
+            "Whenever a player taps an Island land for mana, Add {U}.",
+        ),
+    ],
+)
+def test_waiting_mana_trigger_reaches_text(
+    land: str, card: str, event: int, actor: str, trigger: str
+) -> None:
+    deck = {land: 24, card: 16}
     players = [managym.PlayerConfig(name, deck) for name in ("a", "b")]
     env = managym.Env(seed=100)
     obs, _ = env.reset(managym.GameSetup(players, mana_payment=("auto", "auto")))
     rng = random.Random(100)
     for _ in range(400):
         frames = json.loads(obs.continuation_json())
-        if any(frame["kind"] == 10 and frame["decision"] == 9 for frame in frames):
+        if any(frame["kind"] == 10 and frame["decision"] == event for frame in frames):
             break
         actions = obs.action_space.actions
         casts = [
@@ -443,10 +462,10 @@ def test_waiting_mana_trigger_reaches_text() -> None:
         ]
         obs, *_ = env.step(rng.choice(casts) if casts else rng.randrange(len(actions)))
     else:
-        pytest.fail("Molten Tide's trigger never waited")
+        pytest.fail(f"No waiting mana trigger for {card}")
     text = capture_text_decision(env).text
-    assert "waits for its controller to tap a matching permanent for mana" in text
-    assert "Whenever you tap a Mountain land for mana, Add {R}." in text
+    assert f"waits for {actor} to tap a matching permanent for mana" in text
+    assert trigger in text
 
 
 def test_crew_finish_is_visible_next_to_further_taps() -> None:
@@ -3479,7 +3498,7 @@ def test_a_wait_for_your_next_turn_survives_a_saved_decision() -> None:
     payload["frames"].append(frame)
     managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
     assert "on their next turn" in render_decision(_redigest(payload)).text
-    frame["decision"] = 11
+    frame["decision"] = 0
     with pytest.raises(ValueError, match="invalid continuation frame relationship"):
         managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
 

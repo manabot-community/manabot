@@ -2,9 +2,14 @@
 
 use crate::support::inspect::zone_of;
 use crate::support::{
-    game::{five_color_setup, five_color_unfunded_setup, plant_in_graveyard, Scenario},
-    inspect::{can_cast, find_owned_card, offered_targets, permanent, permanent_named},
-    play::{activate_card, attack_with, cast, pass_until, spend_colorless},
+    game::{
+        five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        Scenario,
+    },
+    inspect::{
+        can_cast, find_owned_card, offered_cards, offered_targets, permanent, permanent_named,
+    },
+    play::{activate_card, attack_with, cast, cast_card, pass_until, select_card, spend_colorless},
 };
 use managym::{
     agent::action::ActionSpaceKind,
@@ -830,7 +835,7 @@ fn brotherhoods_end_damage_mode_hits_every_creature_but_spares_the_big_one() {
 }
 
 use crate::support::{
-    game::{force_new_card_in_hand, pin_library_top},
+    game::pin_library_top,
     play::{activate, choose_mode, resolve_top, target_opponent},
 };
 
@@ -1498,6 +1503,48 @@ fn scrapwork_mutt_loots_on_entering_and_unearths_with_haste() {
     s.advance_to_step(StepKind::End);
     settle(&mut s);
     assert_eq!(zone_of(&s, mutt), Some(ZoneType::Exile));
+}
+
+/// Dreams of Steel and Oil exiles one artifact-or-creature card from the
+/// revealed hand and one from the graveyard; a side with no such card still
+/// lets the other half happen, and other card types are never offered.
+#[test]
+fn dreams_of_steel_and_oil_exiles_one_card_from_each_zone_when_it_can() {
+    for (hand_has, yard_has) in [(true, true), (true, false), (false, true)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Dreams of Steel and Oil",
+            "Gray Ogre",
+            "Shivan Dragon",
+            "Lightning Bolt",
+        ]);
+        let ogre = hand_has.then(|| force_new_card_in_hand(&mut s, 1, "Gray Ogre"));
+        let dragon = yard_has.then(|| plant_in_graveyard(&mut s, 1, "Shivan Dragon"));
+        let bolt_yard = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        let dreams = force_new_card_in_hand(&mut s, 0, "Dreams of Steel and Oil");
+        s.set_player_mana_pool(0, "B");
+        cast_card(&mut s, dreams);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        for _ in 0..30 {
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                let offered = offered_cards(&s);
+                assert!(!offered.contains(&bolt) && !offered.contains(&bolt_yard));
+                select_card(&mut s, offered[0]);
+            } else if s.game().state.stack_objects.is_empty() {
+                break;
+            } else {
+                s.pass_priority();
+            }
+        }
+        if let Some(ogre) = ogre {
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        }
+        if let Some(dragon) = dragon {
+            assert_eq!(zone_of(&s, dragon), Some(ZoneType::Exile));
+        }
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, bolt_yard), Some(ZoneType::Graveyard));
+    }
 }
 
 /// The Mightstone and Weakstone: its {C}{C} restriction covers only spells, so

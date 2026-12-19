@@ -43,6 +43,7 @@ cohorts! {
     crucible_setup => "crucible_setup.rs",
     crucible_selection => "crucible_selection.rs",
     cube_lands => "cube_lands.rs",
+    cube_mana => "cube_mana.rs",
     crucible_layers => "crucible_layers.rs",
     elemental => "elemental.rs",
     elemental_permanents => "elemental_permanents.rs",
@@ -59,4 +60,5 @@ cohorts! {
     cube_combat => "cube_combat.rs",
     cube_artifacts => "cube_artifacts.rs",
     cube_abilities => "cube_abilities.rs",
+    cube_interaction => "cube_interaction.rs",
 }

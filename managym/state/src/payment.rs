@@ -138,6 +138,8 @@ pub enum Toward {
     Ninjutsu,
     /// The permanent sacrificed to emerge (CR 702.119a).
     Emerge,
+    /// Printed hand exile awaiting the announced cost batch (CR 601.2h).
+    HandExile,
 }
 
 impl Toward {
@@ -389,6 +391,33 @@ impl PaymentReceipt {
             .map(|paid| paid.object)
     }
 
+    /// Hand-exile receipts name the arrival. Permanent exile costs keep
+    /// their departed identity for last known information.
+    pub fn finish_hand_exiles(&mut self, successor: impl Fn(ObjectId) -> Option<ObjectId>) {
+        if self.reserved_hand_exiles().next().is_none() {
+            return;
+        }
+        if let Some(data) = &mut self.0 {
+            for paid in &mut Arc::make_mut(data).contributions {
+                if paid.is_hand_exile() {
+                    if let Some(arrival) = successor(paid.object) {
+                        paid.object = arrival;
+                    }
+                    if paid.toward == Toward::HandExile {
+                        paid.toward = Toward::Printed;
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn reserved_hand_exiles(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        self.contributions()
+            .iter()
+            .filter(|paid| paid.is_hand_exile())
+            .map(|paid| paid.object)
+    }
+
     /// Whether any object paid toward `toward`.
     pub fn paid_toward(&self, toward: Toward) -> bool {
         self.contributions()
@@ -567,5 +596,11 @@ impl crate::walk::Walk for PaymentReceipt {
     fn walk(&self, v: &mut dyn crate::walk::Visitor) {
         v.node(self);
         self.paid().walk(v);
+    }
+}
+
+impl Contribution {
+    fn is_hand_exile(&self) -> bool {
+        self.how == How::Exiled && matches!(self.toward, Toward::HandExile | Toward::Alternative)
     }
 }

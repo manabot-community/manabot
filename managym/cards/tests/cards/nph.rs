@@ -733,3 +733,68 @@ fn blade_splicer_gives_golems_first_strike() {
         .keywords
         .has(Keyword::FirstStrike));
 }
+
+#[allow(unused_imports)]
+mod gitaxian_probe_tests {
+    use crate::support::{
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    #[test]
+    fn gitaxian_probe_is_blue_with_mana_value_one_and_needs_two_life_to_skip_the_mana() {
+        use crate::support::play::castable_with_pool;
+        use managym::state::mana::Color;
+        let mut s = five_color_unfunded_setup(&["Gitaxian Probe"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Gitaxian Probe");
+        let probe = &s.game().state[card];
+        assert_eq!(probe.mana_value_with_x(0), 1);
+        assert_eq!(probe.colors(), [Color::Blue].into());
+        assert!(castable_with_pool(&mut s, "", card));
+        s.game_mut().state.players[0].life = 1;
+        assert!(!castable_with_pool(&mut s, "", card));
+        assert!(castable_with_pool(&mut s, "U", card));
+    }
+
+    #[test]
+    fn gitaxian_probe_pays_life_looks_and_draws() {
+        let mut s = five_color_unfunded_setup(&["Gitaxian Probe"]);
+        // The target may have no cards in hand; the caster still draws.
+        crate::support::game::clear_hand(&mut s, 1);
+        let card = force_new_card_in_hand(&mut s, 0, "Gitaxian Probe");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        crate::support::play::pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(0), 18);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    #[test]
+    fn gitaxian_probe_learns_the_targets_hand_without_revealing_it() {
+        use managym::{
+            agent::observation::Observation, flow::event::GameEvent, state::game_object::PlayerId,
+        };
+        let mut s = five_color_unfunded_setup(&["Gitaxian Probe", "Lightning Bolt"]);
+        crate::support::game::clear_hand(&mut s, 1);
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        let bolt_def = s.game().state[bolt].definition_id.catalog_id().unwrap().0;
+        let card = force_new_card_in_hand(&mut s, 0, "Gitaxian Probe");
+        s.drain_events();
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        crate::support::play::pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let obs = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(obs.opponent.known_hand.get(&bolt_def).copied(), Some(1));
+        assert!(!s
+            .drain_events()
+            .iter()
+            .any(|event| matches!(event, GameEvent::CardRevealed { .. })));
+    }
+}

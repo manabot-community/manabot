@@ -3731,3 +3731,62 @@ mod urzas_saga {
         assert_ne!(library(&s, 0), before);
     }
 }
+
+#[allow(unused_imports)]
+mod hard_evidence_persist_tests {
+    use crate::support::{
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    #[test]
+    fn hard_evidence_makes_a_crab_and_a_clue() {
+        let mut s = five_color_setup(&["Hard Evidence"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Hard Evidence");
+        s.set_player_mana_pool(0, "U");
+        cast_card(&mut s, card);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Crab Token").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    #[test]
+    fn persist_returns_a_one_toughness_creature_only_to_die_to_state_based_actions() {
+        let mut s = five_color_setup(&["Persist", "Savannah Lions"]);
+        let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+        let card = force_new_card_in_hand(&mut s, 0, "Persist");
+        s.set_player_mana_pool(0, "1B");
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::GraveyardCard(lions)));
+        resolve_everything(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Savannah Lions")
+            .is_empty());
+        assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn persist_returns_a_nonlegendary_creature_with_a_minus_counter() {
+        let mut s = five_color_setup(&["Persist", "Gray Ogre", "Thalia, Guardian of Thraben"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let thalia = plant_in_graveyard(&mut s, 0, "Thalia, Guardian of Thraben");
+        let card = force_new_card_in_hand(&mut s, 0, "Persist");
+        s.set_player_mana_pool(0, "1B");
+        cast_card(&mut s, card);
+        let targets = offered_targets(&s);
+        assert!(targets
+            .iter()
+            .any(|t| matches!(t, Target::GraveyardCard(o) if *o == ogre)));
+        assert!(!targets
+            .iter()
+            .any(|t| matches!(t, Target::GraveyardCard(o) if *o == thalia)));
+        assert!(s.choose_target(targets[0].clone()));
+        resolve_everything(&mut s);
+        let back = permanent_named(&s, "Gray Ogre");
+        assert_eq!(counters_of(&s, back, CounterKind::MinusOneMinusOne), 1);
+    }
+}

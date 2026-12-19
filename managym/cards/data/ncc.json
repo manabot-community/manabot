@@ -113,5 +113,25 @@
       }
     ],
     "text_box": "At the beginning of your upkeep, create a token that's a copy of another target nonland permanent you control."
+  },
+  {
+    "key": "ncc.lethal_scheme",
+    "scryfall_id": "65864680-9520-4eb3-9774-fa478e54a290",
+    "name": "Lethal Scheme",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Instant"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      },
+      {"effect": "Connive", "what": {"PaidToward": "Convoke"}}
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDestroy target creature or planeswalker. Each creature that convoked this spell connives. (To have a creature connive, draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)"
   }
 ]

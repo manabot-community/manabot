@@ -507,6 +507,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::DrawnThisTurn => "ObjectSelector::DrawnThisTurn",
         ObjectSelector::Unselected => "ObjectSelector::Unselected",
         ObjectSelector::Paid(_) => "ObjectSelector::Paid",
+        ObjectSelector::PaidToward(_) => "ObjectSelector::PaidToward",
         ObjectSelector::Matching { .. } => "ObjectSelector::Matching",
         ObjectSelector::Zone(_) => "ObjectSelector::Zone",
         ObjectSelector::OutsideGame => "ObjectSelector::OutsideGame",
@@ -564,6 +565,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::Unselected,
         ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
         ObjectSelector::Paid(How::Sacrificed),
+        ObjectSelector::PaidToward(managym::state::payment::Toward::Convoke),
         ObjectSelector::Matching {
             of: Box::new(ObjectSelector::CardsThisWay),
             predicate: Box::new(CardPredicate::creature()),
@@ -2833,6 +2835,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "ecl",
             "cinder_strike_blights_a_chosen_creature_to_deal_four",
         ),
+        AdditionalCost::AnyNumber(_) => witnessed(
+            "AdditionalCost::AnyNumber",
+            Seen::Actions("the caster announces a count independently of X before selecting cards"),
+            "March of Otherworldly Light",
+            "neo",
+            "march_of_otherworldly_light_announces_exiles_before_targeting",
+        ),
         AdditionalCost::Replicate(_) => witnessed(
             "AdditionalCost::Replicate",
             Seen::Actions("the announcement offers each payable replicate count; the stack spell's announced X shows it"),
@@ -3177,6 +3186,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Optional(PaymentCost::waterbend(6)),
         AdditionalCost::Optional(PaymentCost::Blight(1)),
         AdditionalCost::Pay(PaymentCost::Waterbend { generic: 0, x: 1 }),
+        AdditionalCost::AnyNumber(PaymentCost::ExileFromHand(Default::default())),
         AdditionalCost::Replicate(ManaCost::parse("{R}")),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Life(5),
@@ -5424,6 +5434,9 @@ fn every_delayed_trigger_event_has_its_own_viewer_code() {
             DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::TappedForMana {
                 subject: TriggerSubject::you_control(CardPredicate::subtype("Mountain")),
             })),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::TappedForMana {
+                subject: TriggerSubject::any(CardPredicate::subtype("Island")),
+            })),
             DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::Attacks {
                 subject: TriggerSubject::any(CardPredicate::creature()),
                 per: Per::Batch,
@@ -5440,7 +5453,10 @@ fn every_delayed_trigger_event_has_its_own_viewer_code() {
         ];
     // Frozen viewer event codes, in the order the events are listed.
     let codes: Vec<u8> = events.iter().map(delayed_event_code).collect();
-    assert_eq!(codes, [1, 2, 3, 4, 7, 5, 6, 9, 8, MAX_DELAYED_EVENT_CODE]);
+    assert_eq!(
+        codes,
+        [1, 2, 3, 4, 7, 5, 6, 9, MAX_DELAYED_EVENT_CODE, 8, 10]
+    );
 }
 
 /// Fatal Fissure's waiting trigger is a public continuation frame for both
@@ -5488,6 +5504,34 @@ fn a_waiting_delayed_trigger_is_observed_until_it_fires_or_expires() {
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert_eq!(waiting(&s, 0), None, "fired");
+}
+
+/// High Tide's waiting "whenever a player taps an Island" trigger is public to
+/// both viewers, projects its definition, and ends at cleanup.
+#[test]
+fn a_waiting_high_tide_is_observed_by_both_viewers_until_cleanup() {
+    let waiting = |s: &Scenario, viewer: usize| {
+        observe(s, viewer)
+            .continuation
+            .into_iter()
+            .find(|frame| frame.kind == 10)
+    };
+    let mut s = five_color_unfunded_setup(&["High Tide"]);
+    let tide = force_new_card_in_hand(&mut s, 0, "High Tide");
+    assert_eq!(waiting(&s, 0), None);
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, tide);
+    settle(&mut s);
+    for viewer in [0, 1] {
+        let frame = waiting(&s, viewer).expect("visible");
+        assert_eq!((frame.controller, frame.decision), (0, 11));
+        assert!(frame.this_turn);
+        assert!(definitions_seen(&s, viewer).contains(&current_object(&s, tide).definition_id.0));
+    }
+    s.advance_to_active_step(1, StepKind::Main);
+    for viewer in [0, 1] {
+        assert_eq!(waiting(&s, viewer), None, "ended at cleanup");
+    }
 }
 
 #[test]
