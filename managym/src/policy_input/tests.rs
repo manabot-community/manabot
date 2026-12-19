@@ -11945,11 +11945,23 @@ fn bomat_courier_face_down_exile_is_hidden_from_both_viewers_and_returns_to_its_
     let known = [owner, thief].map(|viewer| game.known_decklist(viewer).unwrap().known_main);
     game.scenario_refresh_priority().unwrap();
     for _ in 0..40 {
-        if !game.state.zones.zone_objects(ZoneType::Exile, owner).is_empty() {
+        if !game
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, owner)
+            .is_empty()
+        {
             break;
         }
         step_offer(&mut game, |a| {
-            pass_priority(a) || matches!(a, Action::DeclareAttacker { attack: Some(_), .. })
+            pass_priority(a)
+                || matches!(
+                    a,
+                    Action::DeclareAttacker {
+                        attack: Some(_),
+                        ..
+                    }
+                )
         });
     }
     let exiled = game.state.zones.zone_objects(ZoneType::Exile, owner)[0];
@@ -11985,7 +11997,11 @@ fn bomat_courier_face_down_exile_is_hidden_from_both_viewers_and_returns_to_its_
     };
     assert_hidden(&mut game);
 
-    let source = game.state.object_of(game.state.card_id(game.state.permanents[courier].as_ref().unwrap().object).unwrap());
+    let source = game.state.object_of(
+        game.state
+            .card_id(game.state.permanents[courier].as_ref().unwrap().object)
+            .unwrap(),
+    );
     gain_control_until_end_of_turn(&mut game, thief, source);
     assert_eq!(
         game.state.permanents[courier].as_ref().unwrap().controller,
@@ -11998,9 +12014,10 @@ fn bomat_courier_face_down_exile_is_hidden_from_both_viewers_and_returns_to_its_
     if holder != thief {
         step_offer(&mut game, |a| pass_priority(a));
     }
-    step_offer(&mut game, |a| {
-        matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == courier)
-    });
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == courier),
+    );
     for _ in 0..20 {
         if game.state.stack_objects.is_empty() && game.state.suspended_decision.is_none() {
             break;
@@ -12017,4 +12034,54 @@ fn bomat_courier_face_down_exile_is_hidden_from_both_viewers_and_returns_to_its_
         .zone_objects(ZoneType::Hand, thief)
         .iter()
         .all(|&object| game.state.card_id(object) != Some(card)));
+}
+
+/// CR 604.3, 607.2a: Unlicensed Hearse's "exiled with it" power/toughness
+/// reads zero in hand, on the stack, in the graveyard and in exile, so every
+/// consumer projects it without a source.
+#[test]
+fn unlicensed_hearse_projects_zero_power_off_the_battlefield_in_every_consumer() {
+    let [owner, other] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Unlicensed Hearse"]);
+    let hearse = hand_card(&mut game, owner, "Unlicensed Hearse");
+    game.state.mana_pool_mut(owner).add(&Mana::parse("2"), None);
+    let check = |game: &mut Game, object: ObjectId, zone: ZoneType| {
+        assert_eq!(game.object_pt(object), (0, 0), "{zone:?}");
+        for viewer in [owner, other] {
+            game.refresh_priority_actions(viewer);
+            let view = Observation::for_player(game, viewer);
+            for card in view
+                .agent_cards
+                .iter()
+                .chain(&view.opponent_cards)
+                .filter(|card| card.name == "Unlicensed Hearse")
+            {
+                assert_eq!(card.zone, zone);
+                assert_eq!(card.power, 0, "{zone:?} {viewer:?}");
+            }
+            for card_frames in [false, true] {
+                project_for_player(game, viewer, usize::MAX, card_frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+            }
+        }
+    };
+    check(&mut game, hearse, ZoneType::Hand);
+    game.refresh_priority_actions(owner);
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == hearse),
+    );
+    let Some(StackObject::Spell(spell)) = game.state.stack_objects.last() else {
+        panic!("Hearse is on the stack");
+    };
+    let stacked = spell.object;
+    check(&mut game, stacked, ZoneType::Stack);
+    for zone in [ZoneType::Graveyard, ZoneType::Exile] {
+        let physical = game.state.card_id(hearse).unwrap();
+        let current = game.state.object_of(physical);
+        let moved = game.move_object(current, zone);
+        check(&mut game, moved, zone);
+    }
 }

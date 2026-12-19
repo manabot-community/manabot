@@ -12672,6 +12672,34 @@ fn monarch_condition_reads_the_crown_relative_to_the_controller() {
     );
 }
 
+/// CR 613 / 726.2: a layer-4 static gated on the crown follows
+/// `become_monarch`, for whoever holds it.
+#[test]
+fn monarch_condition_gates_a_static_layer_effect_as_the_crown_moves() {
+    use crate::state::{
+        ability::Condition,
+        card::{StaticAbility, StaticScope},
+    };
+    let (me, them) = (PlayerId(0), PlayerId(1));
+    let (mut game, _, _) = fixture(me);
+    let source = game
+        .scenario_force_battlefield(me, "Mountain", true)
+        .unwrap();
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].statics = vec![StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::Monarch { who: Actor::You }),
+        vec![Modification::AddTypes(vec![CardType::Artifact])],
+    )];
+    assert!(!game.characteristics(source).types.is_artifact());
+    game.become_monarch(me);
+    assert!(game.characteristics(source).types.is_artifact());
+    game.become_monarch(them);
+    assert!(!game.characteristics(source).types.is_artifact());
+    game.become_monarch(me);
+    assert!(game.characteristics(source).types.is_artifact());
+}
+
 #[test]
 fn monarch_draw_captures_the_active_monarch_and_survives_a_fork() {
     let (active, other) = (PlayerId(0), PlayerId(1));
