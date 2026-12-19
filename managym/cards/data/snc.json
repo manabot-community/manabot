@@ -363,6 +363,61 @@
     "text_box": "({T}: Add {G}, {W}, or {U}.)\nThis land enters tapped.\nCycling {3} ({3}, Discard this card: Draw a card.)"
   },
   {
+    "key": "snc.unlicensed_hearse",
+    "scryfall_id": "93ee60f7-31dd-4bc6-b71f-57a1a0d19d20",
+    "name": "Unlicensed Hearse",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "together": "SameGraveyard",
+              "spec": {"zones": ["Graveyard"]},
+              "max": 2
+            },
+            "effects": [
+              {"effect": "Move", "what": "Targets", "to": "Exile", "linked": "WithSource"}
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "TapPower", "power": 2, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {"value": "Objects", "of": "ExiledWithSource"},
+              "toughness": {"value": "Objects", "of": "ExiledWithSource"}
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Exile up to two target cards from a single graveyard.\nUnlicensed Hearse's power and toughness are each equal to the number of cards exiled with it.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
     "key": "snc.venom_connoisseur",
     "scryfall_id": "04897d8c-ee05-45eb-80f7-76487dbcc449",
     "name": "Venom Connoisseur",

@@ -2762,6 +2762,14 @@ mod archmages_charm_tests {
 }
 
 #[test]
+fn talisman_of_curiosity_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana(
+        "Talisman of Curiosity",
+        ["G", "U"],
+    );
+}
+
+#[test]
 fn goblin_engineer_enter_trigger_puts_a_chosen_artifact_in_the_graveyard_or_skips_search() {
     let mut s = five_color_setup(&["Goblin Engineer", "Sol Ring", "Dolmen Gate"]);
     put_onto_battlefield(&mut s, 0, "Goblin Engineer");

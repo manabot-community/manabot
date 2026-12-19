@@ -29,3 +29,35 @@ fn foundations_5f_ball_lightning() {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
 }
+
+/// Tormod's Crypt exiles the targeted player's whole graveyard and only theirs.
+#[test]
+fn tormods_crypt_exiles_the_targeted_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Tormod's Crypt", "Gray Ogre"]);
+    let crypt = s.force_permanent_on_battlefield(0, "Tormod's Crypt");
+    let theirs = [
+        plant_in_graveyard(&mut s, 1, "Gray Ogre"),
+        plant_in_graveyard(&mut s, 1, "Gray Ogre"),
+    ];
+    let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    activate(&mut s, crypt, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    for card in theirs {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+    assert!(s
+        .battlefield_permanents_named(0, "Tormod's Crypt")
+        .is_empty());
+}

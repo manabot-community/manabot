@@ -1834,6 +1834,7 @@ impl TrackedState {
     pub(super) fn set_monarch(&mut self, player: PlayerId) {
         self.note_write();
         self.state.monarch = Some(player);
+        self.invalidate_all();
     }
 
     pub(crate) fn advance_ring_temptations(&mut self, player: PlayerId) {

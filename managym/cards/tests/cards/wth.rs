@@ -204,3 +204,22 @@ fn fervor_lets_a_new_creature_attack_at_once() {
     s.advance_to_step(StepKind::EndOfCombat);
     s.assert_life(1, 18);
 }
+
+/// Mind Stone taps for {C} and sacrifices itself with {1} to draw a card.
+#[test]
+fn mind_stone_sacrifices_to_draw() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{activate, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&["Mind Stone"]);
+    let stone = s.force_permanent_on_battlefield(0, "Mind Stone");
+    let before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, stone, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert!(s.battlefield_permanents_named(0, "Mind Stone").is_empty());
+}

@@ -587,3 +587,66 @@ fn soul_manipulation_can_do_both_modes() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, angel), Some(ZoneType::Hand));
 }
+
+/// Thopter Foundry sacrifices a nontoken artifact for a Thopter and 1 life;
+/// the Thopter token itself is not a legal sacrifice.
+#[test]
+fn thopter_foundry_sacrifices_nontoken_artifacts_for_thopters() {
+    use crate::support::{
+        inspect::card_of,
+        play::{activate, resolve_top, select_cost_cards},
+    };
+    let mut s = five_color_setup(&["Thopter Foundry", "Sol Ring"]);
+    let foundry = s.force_permanent_on_battlefield(0, "Thopter Foundry");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ring_card = card_of(&s, ring);
+    let foundry_card = card_of(&s, foundry);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, foundry, 0);
+    select_cost_cards(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), 21);
+    assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+    let sacrificed = [ring_card, foundry_card]
+        .iter()
+        .filter(|c| zone_of(&s, **c) == Some(ZoneType::Graveyard))
+        .count();
+    assert_eq!(sacrificed, 1);
+}
+
+/// Thopter Foundry may sacrifice itself to pay its own cost (ruling
+/// 2020-08-07), and the Thopter token it makes is never a legal sacrifice
+/// (the cost reads "nontoken").
+#[test]
+fn thopter_foundry_may_sacrifice_itself_and_never_a_token() {
+    use crate::support::{
+        inspect::{card_of, offered_cards},
+        play::{activate, resolve_top, select_card},
+    };
+    let mut s = five_color_setup(&["Thopter Foundry", "Sol Ring"]);
+    let foundry = s.force_permanent_on_battlefield(0, "Thopter Foundry");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let foundry_card = card_of(&s, foundry);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, foundry, 0);
+    assert!(offered_cards(&s).contains(&foundry_card));
+    select_card(&mut s, foundry_card);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, foundry_card), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(0), 21);
+    let thopters = s.battlefield_permanents_named(0, "Thopter Token");
+    assert_eq!(thopters.len(), 1);
+
+    // The new Thopter is an artifact token: with the Foundry gone it is not offered.
+    let ring = card_of(&s, s.battlefield_permanents_named(0, "Sol Ring")[0]);
+    let again = s.force_permanent_on_battlefield(0, "Thopter Foundry");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, again, 0);
+    let token_card = card_of(&s, thopters[0]);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&ring));
+    assert!(!offered.contains(&token_card));
+}
