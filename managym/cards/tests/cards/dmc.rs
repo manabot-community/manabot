@@ -246,14 +246,7 @@ fn torsten_reveals_all_seven_offers_only_creatures_and_lands_and_allows_partial_
         }
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + picks);
-        assert_eq!(
-            zone_of(&s, top[0]),
-            Some(if picks == 0 {
-                ZoneType::Library
-            } else {
-                ZoneType::Library
-            })
-        );
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
         if picks == 1 {
             assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
         }

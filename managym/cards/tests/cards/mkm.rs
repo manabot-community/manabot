@@ -7,7 +7,9 @@ use crate::support::inspect::{permanent_of, zone_of};
 use crate::support::{
     game::{put_onto_battlefield, ur_lessons_setup},
     inspect::{card_of, counters, visible_permanent},
-    play::{activate, cast_owned, choose, pass_until, resolve_top, select_card, settle},
+    play::{
+        activate, cast_owned, choose, offers_ability, pass_until, resolve_top, select_card, settle,
+    },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -17,7 +19,7 @@ use managym::{
             Ability, Effect, Modes, ObjectSelector, Program, TriggerCondition, TriggerSubject,
         },
         effect::Modification,
-        game_object::{ObjectId, PermanentId, PlayerId, Target},
+        game_object::{ObjectId, PlayerId, Target},
         permanent::CounterKind,
         player::ManaPayment,
         zone::ZoneType,
@@ -1178,13 +1180,12 @@ fn forensic_gadgeteer_investigates_and_discounts_artifact_abilities() {
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     // Manifold Key's {3} ability now costs {2}.
     let key = s.force_permanent_on_battlefield(0, "Manifold Key");
-    let mut s2 = s;
-    s2.set_player_mana_pool(0, "11");
-    activate(&mut s2, key, 1);
-    assert!(s2.choose_target(managym::state::game_object::Target::Permanent(gadgeteer)));
-    spend_colorless(&mut s2);
-    settle(&mut s2);
-    assert_eq!(s2.game().state.players[0].mana_pool.total(), 9);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, key, 1);
+    assert!(s.choose_target(Target::Permanent(gadgeteer)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 }
 
 /// Forensic Gadgeteer ruling 2024-02-02: only abilities of artifacts on the
@@ -1218,14 +1219,6 @@ fn forensic_gadgeteer_does_not_discount_cycling_from_hand() {
     assert_eq!(zone_of(&s, ferry), Some(ZoneType::Graveyard));
 }
 
-fn can_activate(s: &mut Scenario, source: PermanentId, index: usize) -> bool {
-    s.game_mut().scenario_refresh_priority().unwrap();
-    s.action_space().actions.iter().any(|a| {
-        matches!(a, Action::ActivateAbility { permanent, ability_index, .. }
-            if *permanent == source && *ability_index == index)
-    })
-}
-
 /// Forensic Gadgeteer: the discount never drops an ability below one mana, and
 /// it only removes generic mana: {1} stays {1}, {2} with two Gadgeteers floors
 /// at {1}, and {1}{B} becomes {B}.
@@ -1238,7 +1231,7 @@ fn forensic_gadgeteer_floors_at_one_mana_and_keeps_colored_mana() {
     let key = s.force_permanent_on_battlefield(0, "Manifold Key");
     let target = s.force_permanent_on_battlefield(0, "Skullclamp");
     s.set_player_mana_pool(0, "1");
-    assert!(can_activate(&mut s, key, 0));
+    assert!(offers_ability(&mut s, key, 0));
     activate(&mut s, key, 0);
     assert!(s.choose_target(Target::Permanent(target)));
     spend_colorless(&mut s);
@@ -1257,18 +1250,18 @@ fn forensic_gadgeteer_floors_at_one_mana_and_keeps_colored_mana() {
     assert_eq!(clues.len(), 2, "each Gadgeteer investigates");
     let clue = clues[0];
     s.set_player_mana_pool(0, "1");
-    assert!(can_activate(&mut s, clue, 0));
+    assert!(offers_ability(&mut s, clue, 0));
     s.set_player_mana_pool(0, "0");
-    assert!(!can_activate(&mut s, clue, 0));
+    assert!(!offers_ability(&mut s, clue, 0));
 
     // Colored mana is untouched: Eerie Gravestone's {1}{B} costs {B}.
     let mut s = five_color_setup(&["Forensic Gadgeteer", "Eerie Gravestone"]);
     s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
     let stone = s.force_permanent_on_battlefield(0, "Eerie Gravestone");
     s.set_player_mana_pool(0, "1");
-    assert!(!can_activate(&mut s, stone, 0));
+    assert!(!offers_ability(&mut s, stone, 0));
     s.set_player_mana_pool(0, "B");
-    assert!(can_activate(&mut s, stone, 0));
+    assert!(offers_ability(&mut s, stone, 0));
 }
 
 /// Forensic Gadgeteer only affects artifacts its controller controls: an
@@ -1279,7 +1272,7 @@ fn forensic_gadgeteer_does_not_discount_opponents_artifacts() {
     s.force_permanent_on_battlefield(1, "Forensic Gadgeteer");
     let key = s.force_permanent_on_battlefield(0, "Manifold Key");
     s.set_player_mana_pool(0, "2");
-    assert!(!can_activate(&mut s, key, 1));
+    assert!(!offers_ability(&mut s, key, 1));
     s.set_player_mana_pool(0, "3");
-    assert!(can_activate(&mut s, key, 1));
+    assert!(offers_ability(&mut s, key, 1));
 }

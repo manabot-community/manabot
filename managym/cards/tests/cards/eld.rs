@@ -1,5 +1,7 @@
 //! Tests for cards filed in `src/eld.rs`, in card order.
 
+use crate::support::game::planeswalker_with_loyalty;
+use crate::support::inspect::permanent;
 use crate::support::inspect::permanent_of;
 use crate::support::{
     game::{
@@ -3595,17 +3597,11 @@ fn robber_of_the_rich_any_color_mana_does_not_change_the_colors_sunburst_counts(
 
 const OKO: &str = "Oko, Thief of Crowns";
 
-fn oko_for(s: &mut Scenario, loyalty: i32) -> managym::state::game_object::PermanentId {
-    let walker = s.force_permanent_on_battlefield(0, OKO);
-    crate::support::game::set_counters(s, walker, CounterKind::Loyalty, loyalty);
-    walker
-}
-
 /// +2: create a Food token.
 #[test]
 fn oko_plus_two_creates_a_food() {
     let mut s = five_color_setup(&[OKO]);
-    let walker = oko_for(&mut s, 4);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
     activate(&mut s, walker, 0);
     settle(&mut s);
     let food = permanent_named(&s, "Food Token");
@@ -3618,7 +3614,7 @@ fn oko_plus_two_creates_a_food() {
 #[test]
 fn oko_plus_one_makes_a_food_a_vanilla_green_elk() {
     let mut s = five_color_setup(&[OKO]);
-    let walker = oko_for(&mut s, 4);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
     let food = s
         .game_mut()
         .create_token("token.food", PlayerId(0))
@@ -3638,7 +3634,7 @@ fn oko_plus_one_makes_a_food_a_vanilla_green_elk() {
 #[test]
 fn oko_plus_one_strips_a_creatures_abilities_and_types() {
     let mut s = five_color_setup(&[OKO, "Serra Angel"]);
-    let walker = oko_for(&mut s, 4);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
     let flyer = s.force_permanent_on_battlefield(1, "Serra Angel");
     activate(&mut s, walker, 1);
     assert!(s.choose_target(Target::Permanent(flyer)));
@@ -3655,7 +3651,7 @@ fn oko_plus_one_strips_a_creatures_abilities_and_types() {
 fn oko_plus_one_makes_a_legendary_creature_green_and_keeps_legendary() {
     use managym::state::mana::{Color, Colors};
     let mut s = five_color_setup(&[OKO, "Griselbrand"]);
-    let walker = oko_for(&mut s, 4);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
     let demon = s.force_permanent_on_battlefield(1, "Griselbrand");
     assert!(s.game().characteristics(demon).is_legendary);
     activate(&mut s, walker, 1);
@@ -3673,7 +3669,7 @@ fn oko_plus_one_makes_a_legendary_creature_green_and_keeps_legendary() {
 #[test]
 fn oko_minus_five_exchange_persists_past_cleanup_and_a_pump_above_three() {
     let mut s = five_color_setup(&[OKO, "Gray Ogre", "Hill Giant"]);
-    let walker = oko_for(&mut s, 5);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
     let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
     let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
     activate(&mut s, walker, 2);
@@ -3683,11 +3679,8 @@ fn oko_minus_five_exchange_persists_past_cleanup_and_a_pump_above_three() {
     crate::support::game::set_counters(&mut s, small, CounterKind::PlusOnePlusOne, 3);
     s.advance_to_active_step(1, StepKind::Main);
     assert!(s.game().characteristics(small).power > 3);
-    let controller = |s: &Scenario, id: managym::state::game_object::PermanentId| {
-        s.game().state.permanents[id].as_ref().unwrap().controller
-    };
-    assert_eq!(controller(&s, mine), PlayerId(1));
-    assert_eq!(controller(&s, small), PlayerId(0));
+    assert_eq!(permanent(&s, mine).controller, PlayerId(1));
+    assert_eq!(permanent(&s, small).controller, PlayerId(0));
 }
 
 /// −5 exchanges an artifact or creature you control with an opponent's
@@ -3695,11 +3688,10 @@ fn oko_minus_five_exchange_persists_past_cleanup_and_a_pump_above_three() {
 #[test]
 fn oko_minus_five_exchanges_for_a_small_creature_only() {
     let mut s = five_color_setup(&[OKO, "Gray Ogre", "Serra Angel", "Hill Giant"]);
-    let walker = oko_for(&mut s, 5);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
     let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
     let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let big = s.force_permanent_on_battlefield(1, "Serra Angel");
-    let _ = big;
     activate(&mut s, walker, 2);
     assert!(s.choose_target(Target::Permanent(mine)));
     let offered = crate::support::inspect::offered_targets(&s);
@@ -3707,11 +3699,8 @@ fn oko_minus_five_exchanges_for_a_small_creature_only() {
     assert!(!offered.contains(&Target::Permanent(big)));
     assert!(s.choose_target(Target::Permanent(small)));
     settle(&mut s);
-    let controller = |s: &Scenario, id: managym::state::game_object::PermanentId| {
-        s.game().state.permanents[id].as_ref().unwrap().controller
-    };
-    assert_eq!(controller(&s, mine), PlayerId(1));
-    assert_eq!(controller(&s, small), PlayerId(0));
+    assert_eq!(permanent(&s, mine).controller, PlayerId(1));
+    assert_eq!(permanent(&s, small).controller, PlayerId(0));
 }
 
 /// CR 608.2b: if the opponent's creature grows past power 3 in response, the
@@ -3719,7 +3708,7 @@ fn oko_minus_five_exchanges_for_a_small_creature_only() {
 #[test]
 fn oko_minus_five_fizzles_when_the_target_is_pumped_above_three_in_response() {
     let mut s = five_color_setup(&[OKO, "Gray Ogre", "Hill Giant"]);
-    let walker = oko_for(&mut s, 5);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
     let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
     let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
     activate(&mut s, walker, 2);
@@ -3728,11 +3717,8 @@ fn oko_minus_five_fizzles_when_the_target_is_pumped_above_three_in_response() {
     crate::support::game::set_counters(&mut s, small, CounterKind::PlusOnePlusOne, 3);
     assert!(s.game().characteristics(small).power > 3);
     settle(&mut s);
-    let controller = |s: &Scenario, id: managym::state::game_object::PermanentId| {
-        s.game().state.permanents[id].as_ref().unwrap().controller
-    };
-    assert_eq!(controller(&s, mine), PlayerId(0));
-    assert_eq!(controller(&s, small), PlayerId(1));
+    assert_eq!(permanent(&s, mine).controller, PlayerId(0));
+    assert_eq!(permanent(&s, small).controller, PlayerId(1));
 }
 
 /// Oko's +1 lasts indefinitely: it survives Oko leaving and the turn ending
@@ -3740,7 +3726,7 @@ fn oko_minus_five_fizzles_when_the_target_is_pumped_above_three_in_response() {
 #[test]
 fn oko_effect_outlasts_oko_and_the_turn() {
     let mut s = five_color_setup(&[OKO, "Serra Angel"]);
-    let walker = oko_for(&mut s, 5);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
     let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
     activate(&mut s, walker, 1);
     assert!(s.choose_target(Target::Permanent(angel)));
@@ -3758,7 +3744,7 @@ fn oko_effect_outlasts_oko_and_the_turn() {
 #[test]
 fn oko_toughness_change_makes_marked_damage_lethal() {
     let mut s = five_color_setup(&[OKO, "Serra Angel"]);
-    let walker = oko_for(&mut s, 4);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
     let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
     s.game_mut().state.permanents[angel]
         .as_mut()
@@ -3776,7 +3762,7 @@ fn oko_toughness_change_makes_marked_damage_lethal() {
 fn oko_makes_a_temporarily_animated_land_a_permanent_elk() {
     use crate::support::{game::clear_summoning_sickness, play::animate_land};
     let mut s = five_color_setup(&[OKO, "Mishra's Factory"]);
-    let walker = oko_for(&mut s, 4);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
     let factory = s.force_permanent_on_battlefield(0, "Mishra's Factory");
     clear_summoning_sickness(&mut s, factory);
     animate_land(&mut s, factory, 0, "1");
@@ -3796,7 +3782,7 @@ fn oko_makes_a_temporarily_animated_land_a_permanent_elk() {
 fn oko_elk_keeps_later_abilities_and_counters_across_turns() {
     use managym::state::card::Keyword;
     let mut s = five_color_setup(&[OKO, "Serra Angel", "Lightning Greaves"]);
-    let walker = oko_for(&mut s, 4);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 4);
     let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
     activate(&mut s, walker, 1);
     assert!(s.choose_target(Target::Permanent(angel)));
@@ -3818,7 +3804,7 @@ fn oko_elk_keeps_later_abilities_and_counters_across_turns() {
 #[test]
 fn oko_exchange_does_not_take_equipment_attached_to_the_creature() {
     let mut s = five_color_setup(&[OKO, "Gray Ogre", "Hill Giant", "Skullclamp"]);
-    let walker = oko_for(&mut s, 5);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
     let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
     let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let greaves = s.force_permanent_on_battlefield(1, "Skullclamp");
@@ -3846,7 +3832,7 @@ fn oko_exchange_does_not_take_equipment_attached_to_the_creature() {
 fn oko_elk_base_size_overwrites_earlier_and_yields_to_later_setters() {
     use crate::support::{game::force_new_card_in_hand, play::cast_card};
     let mut s = five_color_setup(&[OKO, "Serra Angel", "Diminish"]);
-    let walker = oko_for(&mut s, 5);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
     let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
     let size = |s: &Scenario| {
         let c = s.game().characteristics(angel);
@@ -3880,7 +3866,7 @@ fn oko_exchange_does_nothing_if_a_target_phases_out_in_response() {
     };
     use managym::{agent::action::Action, state::zone::ZoneType};
     let mut s = five_color_setup(&[OKO, "Gray Ogre", "Hill Giant", "Teferi's Protection"]);
-    let walker = oko_for(&mut s, 5);
+    let walker = planeswalker_with_loyalty(&mut s, OKO, 5);
     let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let protection = move_from_library(&mut s, 1, "Teferi's Protection", ZoneType::Hand);
@@ -3896,9 +3882,6 @@ fn oko_exchange_does_nothing_if_a_target_phases_out_in_response() {
     );
     settle(&mut s);
     assert!(s.game().is_phased_out(theirs));
-    let controller = |s: &Scenario, id: managym::state::game_object::PermanentId| {
-        s.game().state.permanents[id].as_ref().unwrap().controller
-    };
-    assert_eq!(controller(&s, mine), PlayerId(0));
-    assert_eq!(controller(&s, theirs), PlayerId(1));
+    assert_eq!(permanent(&s, mine).controller, PlayerId(0));
+    assert_eq!(permanent(&s, theirs).controller, PlayerId(1));
 }
