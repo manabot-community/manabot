@@ -208,6 +208,7 @@ _STAGES = frozenset(
         "surveil",
         "order_library_bottom",
         "order_library_top",
+        "order_graveyard",
         "order_spell_copies",
         "choose_conniver",
         "choose_damage_source",
@@ -317,6 +318,7 @@ _OBLIGATIONS = (
     "behold",
     "choose next conniver",
     "vote",
+    "order graveyard",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (
@@ -1433,6 +1435,10 @@ class _Renderer:
                 optional += f"; announced X {card.x}"
             if any(permission.plotted for permission in card.cast_permissions):
                 optional += "; plotted, cast only as a sorcery on a later turn"
+            if card.graveyard_rank == 1:
+                optional += "; top of graveyard"
+            elif card.graveyard_rank:
+                optional += f"; graveyard position {card.graveyard_rank} from top"
             if card.from_battlefield_this_turn:
                 optional += "; put into the graveyard from the battlefield this turn"
             elif card.put_into_graveyard_this_turn:
@@ -1978,6 +1984,8 @@ class _Renderer:
                 details.append("cast from graveyard")
             if item.mana_spent:
                 details.append(f"spent {item.mana_spent} mana to cast")
+            if item.buyback:
+                details.append("buyback paid")
             if item.kicked:
                 details.append(self.taken_cost(item.source_card_registry_key).taken)
             beamed = item.cast_with == "BeamMeUp"

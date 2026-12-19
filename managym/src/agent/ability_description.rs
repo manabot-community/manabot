@@ -2743,6 +2743,11 @@ fn describe_selector(
         ),
         ObjectSelector::CreatedThisWay => "that token".into(),
         ObjectSelector::Amassed => "the amassed Army".into(),
+        ObjectSelector::GraveyardTopMatching { owner, predicate } => format!(
+            "the top {} of {} graveyard",
+            predicate_description(predicate, "card"),
+            possessive(&player_description(triggering, owner))
+        ),
         ObjectSelector::LibraryExceptBottom => "all but the bottom card of your library".into(),
         ObjectSelector::ExiledWithSource => "the cards exiled with this permanent".into(),
         ObjectSelector::Remembered => "the remembered objects".into(),

@@ -494,6 +494,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Amassed => "ObjectSelector::Amassed",
         ObjectSelector::LibraryTop(_) => "ObjectSelector::LibraryTop",
         ObjectSelector::LibraryTopOf { .. } => "ObjectSelector::LibraryTopOf",
+        ObjectSelector::GraveyardTopMatching { .. } => "ObjectSelector::GraveyardTopMatching",
         ObjectSelector::LibraryExceptBottom => "ObjectSelector::LibraryExceptBottom",
         ObjectSelector::ExiledWithSource => "ObjectSelector::ExiledWithSource",
         ObjectSelector::Remembered => "ObjectSelector::Remembered",
@@ -547,6 +548,10 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::CreatedThisWay,
         ObjectSelector::Amassed,
         ObjectSelector::Remembered,
+        ObjectSelector::GraveyardTopMatching {
+            owner: PlayerSelector::You,
+            predicate: Box::new(CardPredicate::creature()),
+        },
         ObjectSelector::LibraryExceptBottom,
         ObjectSelector::ExiledWithSource,
         ObjectSelector::Grantor,
@@ -2851,6 +2856,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "woe",
             "archons_glory_gains_flying_and_lifelink_only_when_bargained",
         ),
+        AdditionalCost::Buyback(_) => witnessed(
+            "AdditionalCost::Buyback",
+            Seen::Actions("buyback is offered as an additional payment and recorded on the stack"),
+            "Corpse Dance",
+            "tmp",
+            "corpse_dance_buyback_returns_the_resolving_spell",
+        ),
         AdditionalCost::Offspring(_) => witnessed(
             "AdditionalCost::Offspring",
             Seen::Actions("the cast offers the offspring cost as a yes-or-no choice that never marks the spell kicked"),
@@ -3176,6 +3188,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Gift(GiftKind::Card),
         AdditionalCost::Gift(GiftKind::TappedFish),
+        AdditionalCost::Buyback(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Offspring(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),

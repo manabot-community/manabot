@@ -7,7 +7,7 @@ shared decision/protocol adapters live beside this module.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import sys
 from typing import Literal, overload
 
@@ -15,8 +15,7 @@ from managym.disclosure import DecklistSampling
 
 from . import _managym
 from ._managym import *  # noqa: F403 — expose the native API described by the stub.
-from ._managym import __version__ as __version__
-from ._managym import format
+from ._managym import __version__ as __version__, format
 
 # PyO3 submodules are attributes, not importable modules; registering the
 # native ``format`` lets ``import managym.format`` and ``from managym.format
@@ -63,6 +62,7 @@ class GameSetup(Sequence[_managym.PlayerConfig]):
     mana_floats: tuple[ManaFloats, ManaFloats]
     mana_payment: tuple[ManaPayment, ManaPayment]
     minimum_deck_size: int
+    _closed_graveyard_order: bool = field(init=False, repr=False)
 
     def __init__(
         self,
@@ -73,6 +73,13 @@ class GameSetup(Sequence[_managym.PlayerConfig]):
         mana_payment: tuple[ManaPayment, ManaPayment] | None = None,
         minimum_deck_size: int | None = None,
     ) -> None:
+        object.__setattr__(
+            self,
+            "_closed_graveyard_order",
+            players._closed_graveyard_order
+            if isinstance(players, GameSetup)
+            else False,
+        )
         if minimum_deck_size is None:
             minimum_deck_size = (
                 players.minimum_deck_size if isinstance(players, GameSetup) else 60
@@ -97,6 +104,27 @@ class GameSetup(Sequence[_managym.PlayerConfig]):
         object.__setattr__(self, "players", tuple(players))
         object.__setattr__(self, "decklists", decklists)
 
+    @classmethod
+    def _from_recording(
+        cls,
+        players: Sequence[_managym.PlayerConfig],
+        *,
+        decklists: DecklistSampling,
+        mana_floats: tuple[ManaFloats, ManaFloats],
+        mana_payment: tuple[ManaPayment, ManaPayment],
+        closed_graveyard_order: bool,
+        minimum_deck_size: int = 60,
+    ) -> GameSetup:
+        setup = cls(
+            players,
+            decklists=decklists,
+            mana_floats=mana_floats,
+            mana_payment=mana_payment,
+            minimum_deck_size=minimum_deck_size,
+        )
+        object.__setattr__(setup, "_closed_graveyard_order", closed_graveyard_order)
+        return setup
+
     def __len__(self) -> int:
         return len(self.players)
 
@@ -110,11 +138,12 @@ class GameSetup(Sequence[_managym.PlayerConfig]):
         if isinstance(index, slice):
             payments = self.mana_payment[: len(self.players)][index]
             seats = self.mana_floats[: len(self.players)][index]
-            return GameSetup(
+            return GameSetup._from_recording(
                 self.players[index],
                 decklists=self.decklists,
                 mana_payment=(payments + ("manual", "manual"))[:2],
                 mana_floats=(seats + ("off", "off"))[:2],
                 minimum_deck_size=self.minimum_deck_size,
+                closed_graveyard_order=self._closed_graveyard_order,
             )
         return self.players[index]

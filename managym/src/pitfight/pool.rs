@@ -130,6 +130,11 @@ impl CardPool {
     pub fn is_face_name(&self, name: &str) -> bool {
         self.0.faces.contains(name)
     }
+    pub fn reads_graveyard_order(&self) -> bool {
+        self.cards().iter().any(|card| {
+            crate::flow::history_reads::HistoryReads::card_name_reads_graveyard_order(card.name)
+        })
+    }
 }
 
 pub fn catalog_card(entry: &str) -> Option<PoolCard> {

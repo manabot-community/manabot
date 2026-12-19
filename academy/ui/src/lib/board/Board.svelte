@@ -2260,6 +2260,7 @@
         <li><button type="button" onmouseenter={event => previewCard(card, event.currentTarget)} onmouseleave={() => previewCard(null, null)}
           onfocus={event => previewCard(card, event.currentTarget)} onblur={() => previewCard(null, null)}>
             {card.name}
+            {#if card.graveyard_rank === 1}<small class="type-caption text-ink-3"> · top</small>{/if}
             {#if card.chosen}<small class="type-caption text-ink-3"> · chosen {card.chosen}</small>{/if}
             {#if card.zone === 'GRAVEYARD'}{#each cardTurnTerms(card) as term (term)}
               <small class="type-caption text-ink-3"> · {term.toLowerCase()}</small>
