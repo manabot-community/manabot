@@ -160,6 +160,24 @@
     "text_box": "Cumulative upkeep {1} (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)\nWhenever an opponent casts a noncreature spell, you may draw a card unless that player pays {4}."
   },
   {
+    "key": "ice.natures_lore",
+    "scryfall_id": "668d2969-b6b7-4507-bdd4-20bbaa68035a",
+    "name": "Nature's Lore",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"subtypes_any": ["Forest"]},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a Forest card, put that card onto the battlefield, then shuffle."
+  },
+  {
     "key": "ice.orcish_lumberjack",
     "scryfall_id": "21ef13e3-658c-43a3-a290-4c5dde8e8b55",
     "name": "Orcish Lumberjack",

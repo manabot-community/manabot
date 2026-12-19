@@ -2792,6 +2792,9 @@ fn describe_selector(
             };
             format!("the permanent {action} to pay")
         }
+        ObjectSelector::PaidToward(toward) => {
+            format!("each object that paid a {} cost", toward_words(*toward))
+        }
         ObjectSelector::OutsideGame => "cards you own outside the game".into(),
         ObjectSelector::Matching {
             of,

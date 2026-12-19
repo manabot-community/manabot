@@ -62,6 +62,59 @@
     "text_box": "{T}: Add {R}. If that mana is spent on a Dragon creature spell, it gains haste until end of turn."
   },
   {
+    "key": "clb.delayed_blast_fireball",
+    "scryfall_id": "e59903e3-a344-4218-9d41-8b19a9bc8311",
+    "name": "Delayed Blast Fireball",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {"if": "CastFrom", "zone": "Exile"},
+        "then": [
+          {
+            "effect": "DealDamage",
+            "amount": 5,
+            "what": {
+              "Union": [
+                {"Players": "EachOpponent"},
+                {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_type": "Creature"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "Union": [
+                {"Players": "EachOpponent"},
+                {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_type": "Creature"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [{"Foretell": "{4}{R}{R}"}],
+    "text_box": "Delayed Blast Fireball deals 2 damage to each opponent and each creature they control. If this spell was cast from exile, it deals 5 damage to each opponent and each creature they control instead.\nForetell {4}{R}{R} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)"
+  },
+  {
     "key": "clb.displacer_kitten",
     "scryfall_id": "9a53e8fc-bfd2-4866-a61c-f3204b0a98bf",
     "name": "Displacer Kitten",

@@ -1178,3 +1178,70 @@ mod yawgmoths_will {
         assert!(can_play_land(&s, land));
     }
 }
+
+#[allow(unused_imports)]
+mod exhume_tests {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{offered_cards, zone_of},
+        play::{cast_card, resolve_everything, resolve_top, select_card},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn exhume_returns_one_creature_per_player_to_their_owners_battlefield() {
+        let mut s = five_color_setup(&[
+            "Exhume",
+            "Savannah Lions",
+            "Llanowar Elves",
+            "Siege Rhino",
+            "Lightning Bolt",
+        ]);
+        let card = force_new_card_in_hand(&mut s, 0, "Exhume");
+        let bears = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+        let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        let rhino = plant_in_graveyard(&mut s, 1, "Siege Rhino");
+        s.set_player_mana_pool(0, "1B");
+        cast_card(&mut s, card);
+        resolve_top(&mut s);
+        // Only the chooser's own creature cards are offered, never the spell or other players'.
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&bears) && offered.contains(&elves));
+        assert!(!offered.contains(&bolt) && !offered.contains(&rhino));
+        select_card(&mut s, elves);
+        // The opponent has exactly one creature card, so it returns without a prompt.
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, elves), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, rhino), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, bears), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn exhume_shows_the_next_chooser_which_graveyard_creature_was_chosen() {
+        let mut s =
+            five_color_setup(&["Exhume", "Savannah Lions", "Llanowar Elves", "Siege Rhino"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Exhume");
+        let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+        plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        plant_in_graveyard(&mut s, 1, "Siege Rhino");
+        plant_in_graveyard(&mut s, 1, "Llanowar Elves");
+        s.set_player_mana_pool(0, "1B");
+        cast_card(&mut s, card);
+        resolve_top(&mut s);
+        select_card(&mut s, lions);
+        // CR 101.4: the graveyard is public, so the second chooser sees the first pick.
+        let context = s
+            .game()
+            .decision_context(managym::state::game_object::PlayerId(1))
+            .unwrap();
+        assert!(
+            context
+                .instruction
+                .contains("Already chosen: Savannah Lions"),
+            "{}",
+            context.instruction
+        );
+    }
+}

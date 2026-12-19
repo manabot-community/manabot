@@ -3,16 +3,18 @@
 use crate::support::game::planeswalker_with_loyalty;
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand},
-    inspect::{card_of, offer_labels, permanent_named, tapped, top_spell},
+    inspect::{card_of, offer_labels, permanent_named, tapped, top_spell, zone_of},
     play::{cast_card, choose, settle, tap_for_mana},
 };
 use managym::{
     agent::action::Action,
+    flow::turn::StepKind,
     state::{
         card::Keyword,
         game_object::PlayerId,
         mana::{Color, SpendEffect},
         player::ManaPayment,
+        zone::ZoneType,
     },
 };
 
@@ -555,6 +557,68 @@ mod displacer_kitten {
             old_object
         );
     }
+}
+
+/// Delayed Blast Fireball deals 2 damage from hand and 5 instead when cast
+/// from exile (here after foretelling it on an earlier turn); the damage hits
+/// each opponent and each creature they control, never the caster's own.
+#[test]
+fn delayed_blast_fireball_deals_five_only_when_cast_from_exile() {
+    let mut s =
+        five_color_unfunded_setup(&["Delayed Blast Fireball", "Gray Ogre", "Shivan Dragon"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let fireball = force_new_card_in_hand(&mut s, 0, "Delayed Blast Fireball");
+
+    s.set_player_mana_pool(0, "1RR");
+    cast_card(&mut s, fireball);
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
+    assert_eq!(s.life(0), 20);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert!(s.game().state.permanents[dragon].is_some());
+    assert!(s.game().state.permanents[mine].is_some());
+
+    let foretold = force_new_card_in_hand(&mut s, 0, "Delayed Blast Fireball");
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::Foretell { object, .. } if *object == foretold),
+    );
+    assert_eq!(zone_of(&s, foretold), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "4RR");
+    cast_card(&mut s, foretold);
+    settle(&mut s);
+    assert_eq!(s.life(1), 13);
+    assert_eq!(s.life(0), 20);
+    assert!(s.game().state.permanents[dragon].is_none());
+    assert!(s.game().state.permanents[mine].is_some());
+}
+
+/// "Cast from exile" is not "foretold": Delayed Blast Fireball impulse-exiled by
+/// Light Up the Stage and cast for its ordinary mana cost still deals 5.
+#[test]
+fn delayed_blast_fireball_deals_five_when_cast_from_exile_without_foretell() {
+    use crate::support::game::pin_library_top;
+    let mut s =
+        five_color_unfunded_setup(&["Light Up the Stage", "Delayed Blast Fireball", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let light = force_new_card_in_hand(&mut s, 0, "Light Up the Stage");
+    let top = pin_library_top(&mut s, 0, &["Delayed Blast Fireball", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, light);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "1RR");
+    cast_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(s.life(1), 15);
+    assert_eq!(s.life(0), 20);
+    assert!(s.game().state.permanents[ogre].is_none());
 }
 
 const MINSC_BOO: &str = "Minsc & Boo, Timeless Heroes";
