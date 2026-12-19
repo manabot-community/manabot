@@ -406,7 +406,6 @@ fn zuran_orb_sacrifices_a_land_to_gain_two_life() {
     let life = s.life(0);
     activate_first(&mut s, orb);
     crate::support::play::choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
-    println!("{:?}", s.action_space());
     s.pass_priority();
     s.pass_priority();
     settle(&mut s);
