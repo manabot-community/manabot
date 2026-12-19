@@ -2546,6 +2546,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "dtk",
             "rending_volley_targets_white_or_blue_creatures_and_cannot_be_countered",
         ),
+        StaticAbility::CantSpendManaToCast => witnessed(
+            "StaticAbility::CantSpendManaToCast",
+            Seen::Actions("mana cannot cover a missing generic or hybrid pip"),
+            "Hogaak, Arisen Necropolis",
+            "mh1",
+            "hogaak_rejects_mana_for_each_missing_pip",
+        ),
         StaticAbility::CantBeCopied => witnessed(
             "StaticAbility::CantBeCopied",
             Seen::Via("the spell's learning tokens; a copy effect adds nothing to the stack"),
@@ -3077,6 +3084,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::CantBeCountered,
         StaticAbility::CantBeCopied,
+        StaticAbility::CantSpendManaToCast,
         StaticAbility::FlashIf(Condition::YourTurn),
         StaticAbility::FlashWithCleanupSacrifice,
         StaticAbility::Foretell(ManaCost::parse("{2}")),

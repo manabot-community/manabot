@@ -2805,3 +2805,369 @@ fn goblin_engineer_activation_gates() {
     s.set_player_mana_pool(0, "WWUUBBGG");
     assert!(!offers_ability(&mut s, engineer, 0), "{{R}} is required");
 }
+
+use crate::support::{
+    game::plant_in_graveyard,
+    inspect::{keywords, offer_labels, permanent_named, top_spell},
+    play::castable,
+};
+use managym::state::{
+    card::Keyword,
+    game_object::ObjectId,
+    mana::ManaRestriction,
+    payment::{How, Toward},
+    player::ManaPayment,
+};
+
+const HOGAAK: &str = "Hogaak, Arisen Necropolis";
+
+fn hogaak_graveyard(s: &mut Scenario, count: usize) -> Vec<ObjectId> {
+    ["Plains", "Island", "Swamp", "Mountain", "Forest"][..count]
+        .iter()
+        .map(|name| plant_in_graveyard(s, 0, name))
+        .collect()
+}
+
+fn convoke(s: &mut Scenario, creature: PermanentId) {
+    choose(
+        s,
+        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
+    );
+}
+
+fn assert_hogaak_preview(s: &mut Scenario, card: ObjectId, expected: &str) {
+    assert!(castable(s, card));
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(casts(now(s, card)))
+        .unwrap();
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let preview = s
+        .game()
+        .payment_preview(PlayerId(0), frame.revision, &frame.fingerprint, index)
+        .unwrap();
+    assert!(preview.sources.is_empty());
+    assert_eq!(serde_json::to_value(preview.state).unwrap(), expected);
+}
+
+#[test]
+fn hogaak_from_hand_and_graveyard_leaves_mana_unspent() {
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        for from_graveyard in [false, true] {
+            let mut s = five_color_unfunded_setup(&[HOGAAK, "Llanowar Elves", "Infernal Vessel"]);
+            s.game_mut().mana_payment[0] = mode;
+            let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+            clear_summoning_sickness(&mut s, elves);
+            let vessel = s.force_permanent_on_battlefield(0, "Infernal Vessel");
+            let land = s.force_permanent_on_battlefield(0, "Swamp");
+            let fuel = hogaak_graveyard(&mut s, 5);
+            let card = if from_graveyard {
+                plant_in_graveyard(&mut s, 0, HOGAAK)
+            } else {
+                force_new_card_in_hand(&mut s, 0, HOGAAK)
+            };
+            s.set_player_mana_pool(0, "5BG");
+            assert_hogaak_preview(&mut s, card, "needs_choice");
+            cast_card(&mut s, card);
+            let context = s.game().decision_context(PlayerId(0)).unwrap();
+            assert_eq!(context.mana_progress.unwrap().remaining, "{5}{B/G}{B/G}");
+            let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+            assert!(view.continuation.iter().any(|frame| frame
+                .mana_remaining
+                .as_ref()
+                .is_some_and(|cost| cost.cost[6] == 5 && cost.hybrid.len() == 2)));
+            assert!(!has_action(&s, |a| matches!(
+                a,
+                Action::PayCost { .. } | Action::TapForMana { .. }
+            )));
+            for &id in &fuel {
+                select_card(&mut s, id);
+            }
+            for id in [elves, vessel] {
+                convoke(&mut s, id);
+                assert!(tapped(&s, id));
+            }
+            let spell = top_spell(&s);
+            assert!(spell.spent.mana().is_empty());
+            assert_eq!(
+                spell
+                    .spent
+                    .contributed(How::Tapped, Toward::Convoke)
+                    .count(),
+                2
+            );
+            assert_eq!(
+                spell.spent.contributed(How::Exiled, Toward::Delve).count(),
+                5
+            );
+            assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 7);
+            assert_eq!(
+                s.game().state.players[0].mana_pool.mana(),
+                &Mana::parse("5BG")
+            );
+            assert!(!tapped(&s, land));
+            for id in fuel {
+                assert_eq!(zone_of(&s, id), Some(ZoneType::Exile));
+            }
+            settle(&mut s);
+            let id = permanent_named(&s, HOGAAK);
+            assert_eq!(s.game().characteristics(id).pt(), (8, 8));
+            assert!(keywords(&s, id).has(Keyword::Trample));
+        }
+    }
+}
+
+#[test]
+fn hogaak_rejects_mana_for_each_missing_pip() {
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&[
+            "Hogaak, Arisen Necropolis",
+            "Channel",
+            "Llanowar Elves",
+            "Gray Ogre",
+            "Infernal Vessel",
+        ]);
+        s.game_mut().mana_payment[0] = mode;
+        s.set_player_mana_pool(0, "GG");
+        cast(&mut s, "Channel");
+        settle(&mut s);
+        let card = plant_in_graveyard(&mut s, 0, HOGAAK);
+        // Channel itself is the fourth card available for delve.
+        hogaak_graveyard(&mut s, 3);
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elves);
+        s.force_permanent_on_battlefield(0, "Infernal Vessel");
+        s.force_permanent_on_battlefield(0, "Forest");
+        s.set_player_mana_pool(0, "5BG");
+        s.game_mut().state.players[0].mana_pool.add(
+            &Mana::restricted_to(ManaRestriction::spell(["Avatar"]), [0, 0, 2, 0, 0, 0]),
+            None,
+        );
+        assert!(!castable(&mut s, card), "cannot delve Hogaak itself");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert!(castable(&mut s, card), "red can convoke generic");
+        let mut paid = s.clone();
+        cast_card(&mut paid, card);
+        convoke(&mut paid, ogre);
+        assert!(tapped(&paid, ogre));
+        s.allow_priority_floats();
+        crate::support::play::tap_for_mana(&mut s, elves);
+        assert!(tapped(&s, elves));
+        plant_in_graveyard(&mut s, 0, "Mountain");
+        plant_in_graveyard(&mut s, 0, "Forest");
+        assert!(
+            !castable(&mut s, card),
+            "red, delve and mana cannot pay the second hybrid"
+        );
+    }
+}
+
+#[test]
+fn hogaak_pays_the_modified_total_and_keeps_mana_value_seven() {
+    use managym::state::{
+        card::StaticAbility,
+        cost_modification::{CostModification, CostSubject},
+    };
+    for generic in [3, 6] {
+        let mut s = five_color_unfunded_setup(&[
+            HOGAAK,
+            "Runeclaw Bear",
+            "Hill Giant",
+            "Heartless Summoning",
+        ]);
+        let card = force_new_card_in_hand(&mut s, 0, HOGAAK);
+        if generic == 3 {
+            s.force_permanent_on_battlefield(0, "Heartless Summoning");
+        } else {
+            s.game_mut().state[card]
+                .statics
+                .push(StaticAbility::CostModification(
+                    CostModification::increase(CostSubject::This, 1).into(),
+                ));
+        }
+        let bears = [0, 1].map(|_| s.force_permanent_on_battlefield(0, "Runeclaw Bear"));
+        s.set_player_mana_pool(0, "6BG");
+        let mut fuel = hogaak_graveyard(&mut s, generic - 1);
+        assert!(!castable(&mut s, card));
+        fuel.push(plant_in_graveyard(&mut s, 0, "Hill Giant"));
+        cast_card(&mut s, card);
+        assert_eq!(
+            s.game()
+                .decision_context(PlayerId(0))
+                .unwrap()
+                .mana_progress
+                .unwrap()
+                .remaining,
+            format!("{{{generic}}}{{B/G}}{{B/G}}")
+        );
+        for id in fuel {
+            select_card(&mut s, id);
+        }
+        for bear in bears {
+            convoke(&mut s, bear);
+        }
+        let spell = top_spell(&s);
+        assert!(spell.spent.mana().is_empty());
+        assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 7);
+    }
+
+    let mut s = five_color_unfunded_setup(&[HOGAAK, "Omniscience"]);
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    let card = force_new_card_in_hand(&mut s, 0, HOGAAK);
+    assert_hogaak_preview(&mut s, card, "exact");
+    cast_card(&mut s, card);
+    let spell = top_spell(&s);
+    assert!(spell.spent.mana().is_empty());
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 7);
+}
+
+#[test]
+fn hogaak_alternative_mana_cost_still_requires_convoke() {
+    use managym::state::{ability::PaymentCost, card::AlternativeCost, mana::ManaCost};
+    let creatures = [
+        "Savannah Lions",
+        "Wind Drake",
+        "Infernal Vessel",
+        "Gray Ogre",
+        "Runeclaw Bear",
+    ];
+    let mut deck = creatures.to_vec();
+    deck.push(HOGAAK);
+    let mut s = five_color_unfunded_setup(&deck);
+    let card = force_new_card_in_hand(&mut s, 0, HOGAAK);
+    s.game_mut().state[card]
+        .alternative_costs
+        .push(AlternativeCost::Pay {
+            cost: PaymentCost::Mana(ManaCost::parse("{W}{U}{B}{R}{G}")).into(),
+            condition: None,
+            cast_with: None,
+        });
+    s.set_player_mana_pool(0, "WUBRG");
+    let mut taps = Vec::new();
+    for name in creatures {
+        assert!(!castable(&mut s, card));
+        taps.push(s.force_permanent_on_battlefield(0, name));
+    }
+    cast_card(&mut s, card);
+    for id in taps {
+        convoke(&mut s, id);
+    }
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("WUBRG")
+    );
+    assert!(top_spell(&s).spent.mana().is_empty());
+}
+
+#[test]
+fn hogaak_spending_permission_preserves_hybrid_and_life_options() {
+    let krrik = "K'rrik, Son of Yawgmoth";
+    let vizier = "Vizier of the Menagerie";
+    let mut s = five_color_unfunded_setup(&[HOGAAK, krrik, vizier]);
+    let green = s.force_permanent_on_battlefield(0, vizier);
+    let fuel = hogaak_graveyard(&mut s, 5);
+    let card = force_new_card_in_hand(&mut s, 0, HOGAAK);
+    s.set_player_mana_pool(0, "5UU");
+    assert!(!castable(&mut s, card));
+    s.force_permanent_on_battlefield(0, krrik);
+    cast_card(&mut s, card);
+    for id in fuel {
+        select_card(&mut s, id);
+    }
+    convoke(&mut s, green);
+    let labels = offer_labels(&s);
+    let index = labels
+        .iter()
+        .position(|label| label.contains("Pay 2 life for {B/G}"))
+        .unwrap_or_else(|| panic!("{labels:?}"));
+    s.step_action(index);
+    assert_eq!(s.life(0), 18);
+    assert_eq!(top_spell(&s).spent.life(), 2);
+    assert!(top_spell(&s).spent.mana().is_empty());
+}
+
+#[test]
+fn hogaak_tower_sacrifice_feeds_delve_without_spending_the_mana() {
+    use crate::support::inspect::card_of;
+    let mut s =
+        five_color_unfunded_setup(&[HOGAAK, "Phyrexian Tower", "Gray Ogre", "Runeclaw Bear"]);
+    let tower = s.force_permanent_on_battlefield(0, "Phyrexian Tower");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let sacrifice = card_of(&s, ogre);
+    let bears = [0, 1].map(|_| s.force_permanent_on_battlefield(0, "Runeclaw Bear"));
+    let fuel = hogaak_graveyard(&mut s, 4);
+    cast(&mut s, HOGAAK);
+    activate(&mut s, tower, 0);
+    if zone_of(&s, sacrifice) == Some(ZoneType::Battlefield) {
+        select_card(&mut s, sacrifice);
+    }
+    choose_mode(&mut s, 0);
+    for id in fuel.into_iter().chain([sacrifice]) {
+        select_card(&mut s, id);
+    }
+    for bear in bears {
+        convoke(&mut s, bear);
+    }
+    assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Exile));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("BB")
+    );
+    assert!(top_spell(&s).spent.mana().is_empty());
+}
+
+#[test]
+fn hogaak_does_not_change_other_casts_or_their_payment_order() {
+    use crate::support::play::pay_rest;
+    for (name, pool, mana) in [("Siege Wurm", "5GG", 7), ("Treasure Cruise", "7U", 8)] {
+        let mut s = five_color_unfunded_setup(&[HOGAAK, name, "Runeclaw Bear"]);
+        s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        plant_in_graveyard(&mut s, 0, "Island");
+        s.set_player_mana_pool(0, pool);
+        let spell = force_new_card_in_hand(&mut s, 0, name);
+        let mut other = s.clone();
+        force_new_card_in_hand(&mut other, 0, HOGAAK);
+        for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+            let mut s = s.clone();
+            let mut other = other.clone();
+            for game in [&mut s, &mut other] {
+                game.game_mut().mana_payment[0] = mode;
+                game.game_mut().scenario_refresh_priority().unwrap();
+            }
+            assert_eq!(s.action_space().actions, other.action_space().actions);
+            assert_eq!(offer_labels(&s), offer_labels(&other));
+            cast_card(&mut s, spell);
+            cast_card(&mut other, spell);
+            assert_eq!(s.action_space().actions, other.action_space().actions);
+            assert_eq!(offer_labels(&s), offer_labels(&other));
+            pay_rest(&mut other);
+            assert_eq!(top_spell(&other).spent.mana().len(), mana);
+        }
+    }
+}
+
+#[test]
+fn granted_convoke_hybrid_pips_mix_with_mana() {
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&[
+            "Eirdu, Carrier of Dawn",
+            "Eclipsed Elf",
+            "Runeclaw Bear",
+            "Infernal Vessel",
+        ]);
+        s.game_mut().mana_payment[0] = mode;
+        s.force_permanent_on_battlefield(0, "Eirdu, Carrier of Dawn");
+        let green = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let black = s.force_permanent_on_battlefield(0, "Infernal Vessel");
+        s.set_player_mana_pool(0, "G");
+        cast(&mut s, "Eclipsed Elf");
+        convoke(&mut s, green);
+        convoke(&mut s, black);
+        let spent = &top_spell(&s).spent;
+        assert_eq!(spent.mana().len(), 1);
+        assert_eq!(spent.contributed(How::Tapped, Toward::Convoke).count(), 2);
+    }
+}
