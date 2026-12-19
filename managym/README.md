@@ -2771,6 +2771,20 @@ stops Wind Drake, a lone Gray Ogre gets `must_attack=True`. With two identical
 Ogres, a grouped plan can name either one. Sequential offers rule out both
 copies on a decline, so the first Ogre must attack.
 
+A creature that can't block alone (`Restriction::CantBlockAlone`, such as Toby,
+Beastie Befriender's 4/4 Beast token) needs at least one other declared blocker
+on the same defending side, blocking the same or a different attacker
+(CR 506.5, 509.1b–c). With no other eligible blocker, only declining is offered
+and a grouped lone block returns a `DecisionRefusal` without changing state.
+Two `CantBlockAlone` creatures can block together; three identical ones fold to
+declarations of 0, 2, or 3 blockers. If a `CantBlockAlone` creature has
+`BlocksEachCombat` (or an attacker has `MustBeBlocked`) and only one partner
+can block, that partner gets `must_block=True` (and a grouped decline is
+refused with `"{label} must block."` when multiple plain attackers are
+present). With two identical partners, a grouped plan can name either one while
+sequential offers require the first partner. Removing the partner after
+declaration leaves the restricted blocker blocking.
+
 When a creature must attack a specific player (such as Ursine Monstrosity's
 `AttackRequirement` or Maximum Carnage's `EachCreatureAttacksAndAvoidsController`),
 its `AttackerItem` reports `must_attack=True` and restricts `can_attack` to
