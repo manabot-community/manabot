@@ -26,6 +26,33 @@
     "text_box": "{1}{G}: This creature gets +2/+2 until end of turn. Activate only once each turn.\nMadness {0} (If you discard this card, discard it into exile. When you do, cast it for its madness cost or put it into your graveyard.)"
   },
   {
+    "key": "tor.cabal_ritual",
+    "scryfall_id": "5403b49d-03a7-4cc3-af3c-df098c1c9c2e",
+    "name": "Cabal Ritual",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            }
+          },
+          "op": "Ge",
+          "right": 7
+        },
+        "then": [{"effect": "AddMana", "mana": "{B}{B}{B}{B}{B}"}],
+        "otherwise": [{"effect": "AddMana", "mana": "{B}{B}{B}"}]
+      }
+    ],
+    "text_box": "Add {B}{B}{B}.\nThreshold — Add {B}{B}{B}{B}{B} instead if there are seven or more cards in your graveyard."
+  },
+  {
     "key": "tor.fiery_temper",
     "scryfall_id": "918e46b7-cbca-4acf-8e83-94b5fcadcc49",
     "name": "Fiery Temper",
