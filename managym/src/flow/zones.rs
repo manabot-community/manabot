@@ -1907,7 +1907,14 @@ impl Game {
         let object_id = transition.arrival.id();
         // Showing the front face is a no-op; a mutable object borrow would
         // invalidate every battlefield characteristic.
-        if !entry.profile.is_front() && entry.shows_profile_in(to_zone) {
+        // CR 709.5: a Room permanent keeps its combined card and shows the
+        // face its unlocked doors give, not the half it was cast as.
+        let is_room = to_zone == ZoneType::Battlefield
+            && self.state[object_id]
+                .subtypes
+                .iter()
+                .any(|subtype| subtype == "Room");
+        if !is_room && !entry.profile.is_front() && entry.shows_profile_in(to_zone) {
             entry.show_profile(&mut self.state[object_id]);
         }
         if let Some(player) = entry.adventure_player {
@@ -2012,6 +2019,7 @@ impl Game {
         let discard = entry.discard;
         let visible = !entry_face_down && !matches!(to_zone, ZoneType::Hand | ZoneType::Library)
             || entry.shuffle_library == Some(true);
+        let door = entry.profile.door();
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
             if flash_cleanup_sacrifice {
                 self.schedule_cleanup_sacrifice(object_id, holder);
@@ -2089,6 +2097,16 @@ impl Game {
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
+            if is_room {
+                // CR 709.5a: cast as a half enters with that door unlocked;
+                // entering any other way, both doors are locked.
+                match door {
+                    Some(door) => {
+                        self.unlock_door(permanent_id, door);
+                    }
+                    None => self.show_room_doors(permanent_id),
+                }
+            }
             // CR 607.2a, 400.7d: cards exiled to pay the spell's cost stay
             // linked to the permanent it becomes.
             for exiled_object in linked_exiles {

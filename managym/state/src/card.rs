@@ -1,3 +1,4 @@
+use crate::permanent::Designation;
 use crate::ability::{Modes, ObjectClause, Program};
 use crate::cost_modification::{ActivatedKind, CostModification};
 use crate::payment::Toward;
@@ -5182,6 +5183,15 @@ pub enum SpellProfile {
 impl SpellProfile {
     pub fn is_front(&self) -> bool {
         *self == Self::Front
+    }
+
+    /// CR 709.5a: the door a Room spell cast as this half unlocks on entering.
+    pub fn door(&self) -> Option<Designation> {
+        match self {
+            Self::SplitLeft => Some(Designation::LeftDoorUnlocked),
+            Self::SplitRight => Some(Designation::RightDoorUnlocked),
+            _ => None,
+        }
     }
 }
 
