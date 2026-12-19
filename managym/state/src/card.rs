@@ -3659,6 +3659,8 @@ pub enum SourceQuality {
     /// `Opponents` when a resolving effect grants the ability (Vines of Vastwood).
     #[author(runtime)]
     OpponentsOf(PlayerId),
+    /// Spells that are one or more colors (CR 702.16a).
+    ColoredSpells,
 }
 
 impl SourceQuality {
@@ -3685,6 +3687,7 @@ impl SourceQuality {
         Self::NotColor(Color::Black),
         Self::NotColor(Color::Red),
         Self::NotColor(Color::Green),
+        Self::ColoredSpells,
     ];
 
     /// Plain domain name exposed on wire, Python, and Academy surfaces.
@@ -3697,6 +3700,7 @@ impl SourceQuality {
             Self::OpponentsOf(_) => "your opponents",
             Self::Opponents => "your opponents",
             Self::Monocolored => "monocolored",
+            Self::ColoredSpells => "colored spells",
             Self::NotColor(Color::White) => "nonwhite",
             Self::NotColor(Color::Blue) => "nonblue",
             Self::NotColor(Color::Black) => "nonblack",
@@ -3769,6 +3773,7 @@ impl SourceQuality {
             Self::Everything => QualityLeaf::Variant("SourceQuality::Everything".into()),
             Self::ChosenColor => QualityLeaf::Variant("SourceQuality::ChosenColor".into()),
             Self::Opponents => QualityLeaf::Variant("SourceQuality::Opponents".into()),
+            Self::ColoredSpells => QualityLeaf::Variant("SourceQuality::ColoredSpells".into()),
             Self::Monocolored => QualityLeaf::Variant("SourceQuality::Monocolored".into()),
             Self::NotColor(color) => QualityLeaf::Variant(format!("NotColor::{color:?}")),
             Self::ChosenPlayer => QualityLeaf::Variant("SourceQuality::ChosenPlayer".into()),

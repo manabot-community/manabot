@@ -615,7 +615,7 @@ impl Game {
             return Vec::new();
         }
         let requirements = self.stack_target_requirements(&stacked, Some(&face));
-        let targeting = self.face_targeting_source(controller, &face);
+        let targeting = self.spell_targeting_source(controller, &face);
         candidates
             .into_iter()
             .filter(|&target| {

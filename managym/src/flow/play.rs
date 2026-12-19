@@ -5776,7 +5776,7 @@ impl Game {
             requirement,
             Some(AbilitySource::new(object, None)),
             None,
-            self.face_targeting_source(player, face),
+            self.spell_targeting_source(player, face),
             0,
             PaymentReceipt::none(),
             false,

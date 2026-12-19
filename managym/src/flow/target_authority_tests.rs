@@ -2601,7 +2601,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         power: Some(2),
         ..Default::default()
     };
-    let pending = game.face_targeting_source(opponent, &face);
+    let pending = game.spell_targeting_source(opponent, &face);
     assert!(!game.target_fits_pending_spell_clause(target, &requirement, &pending, &face, 0));
     let bumped = TargetRequirement {
         max_mana_value: Some(Box::new(power.plus(1))),
@@ -4848,4 +4848,39 @@ fn graveyard_arrival_matches_only_the_exact_source() {
     }
     game.move_object(milled, ZoneType::Exile);
     assert_eq!(game.object_owner(milled), Some(owner));
+}
+
+#[test]
+fn colored_spells_distinguishes_cast_triggers_from_permanent_abilities() {
+    use crate::state::card::SourceQuality;
+    let (mut game, bolt, _, Target::Permanent(ogre), _) = fixture() else {
+        unreachable!()
+    };
+    let quality = SourceQuality::ColoredSpells;
+    assert_eq!(
+        SourceQuality::from_wire_name("colored spells"),
+        Some(quality)
+    );
+    let controller = PlayerId(1);
+    let cast_trigger = game.targeting_source(controller, bolt);
+    assert!(cast_trigger.from_ability && cast_trigger.matches(quality));
+    assert!(game
+        .spell_targeting_source(controller, &game.state[bolt])
+        .matches(quality));
+    assert!(!game
+        .face_targeting_source(controller, &game.state[bolt])
+        .matches(quality));
+    let permanent = game.permanent_object(ogre).unwrap();
+    assert!(!game
+        .targeting_source(PlayerId(0), permanent)
+        .matches(quality));
+    game.move_object(permanent, ZoneType::Graveyard);
+    assert!(!game
+        .targeting_source(PlayerId(0), permanent)
+        .matches(quality));
+    let graveyard = game.move_object(bolt, ZoneType::Graveyard);
+    assert!(game.targeting_source(controller, bolt).matches(quality));
+    assert!(!game
+        .targeting_source(controller, graveyard)
+        .matches(quality));
 }
