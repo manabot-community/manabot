@@ -3075,6 +3075,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::SpellsHaveAssist {
             predicate: CardPredicate::default(),
+            origin: managym::state::cost_modification::CastOrigin::Any,
             assist: ManaPaymentAssist::Delve,
         },
         StaticAbility::SpellsHaveAlternative {

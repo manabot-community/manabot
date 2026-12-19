@@ -111,8 +111,12 @@ impl<A> Operation<A> {
 
     /// The spell being cast, if this is a cast.
     pub fn spell(&self) -> Option<ObjectId> {
+        self.spell_cast().map(|(object, _)| object)
+    }
+
+    fn spell_cast(&self) -> Option<(ObjectId, &CastChoices)> {
         match self {
-            Self::Spell { object, .. } => Some(*object),
+            Self::Spell { object, cast, .. } => Some((*object, cast)),
             Self::Activation { .. } => None,
         }
     }
@@ -632,7 +636,7 @@ pub(crate) fn pay_pip_with(
 }
 
 /// The ways a payer may pay part of a mana cost with something other than
-/// mana, fixed as the cost is announced.
+/// mana. Waterbend is announced, while spell keywords apply at CR 601.2h.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct Help {
     /// Generic mana that taps of untapped artifacts and creatures may pay,
@@ -653,6 +657,71 @@ pub struct Help {
         serialize_with = "crate::state::game_object::exact"
     )]
     pub delve: Option<ObjectId>,
+}
+
+/// A spell keeps its announced waterbend amount but derives keywords on
+/// the board where it pays, after mana abilities have resolved (CR 601.2g-h).
+#[derive(Clone, Copy)]
+pub(crate) enum HelpSource<'a> {
+    Fixed(Help),
+    Spell {
+        object: ObjectId,
+        cast: &'a CastChoices,
+        waterbend: u8,
+        generic: bool,
+    },
+}
+
+impl<'a> HelpSource<'a> {
+    pub(super) fn spell(object: ObjectId, cast: &'a CastChoices, waterbend: u8) -> Self {
+        Self::Spell {
+            object,
+            cast,
+            waterbend,
+            generic: true,
+        }
+    }
+
+    pub(super) fn for_remaining_cost(mut self, cost: &ManaCost) -> Self {
+        match &mut self {
+            Self::Fixed(help) => *help = help.for_remaining_cost(cost),
+            Self::Spell { generic, .. } => *generic = cost.generic_requirement() > 0,
+        }
+        self
+    }
+
+    pub(super) fn live(self, game: &Game, player: PlayerId) -> Help {
+        match self {
+            Self::Fixed(help) => help,
+            Self::Spell {
+                object,
+                cast,
+                waterbend,
+                generic,
+            } => game.spell_help(player, object, cast, waterbend, generic),
+        }
+    }
+}
+
+impl Game {
+    pub(crate) fn payment_help<A>(&self, player: PlayerId, payment: &Payment<A>) -> Help {
+        payment.help_source().live(self, player)
+    }
+
+    pub(super) fn payment_mana_permissions<A>(
+        &self,
+        player: PlayerId,
+        payment: &Payment<A>,
+    ) -> CostPermissionContext {
+        CostPermissionContext {
+            stage: payment.stage,
+            ..CostPermissionContext::for_receipt(
+                self.payment_help(player, payment),
+                payment.mana().0,
+                &payment.receipt,
+            )
+        }
+    }
 }
 
 impl Help {
@@ -1063,21 +1132,16 @@ static NO_MANA: ManaCost = ManaCost {
 impl<A> Payment<A> {
     /// The mana still owed and how it may be paid; nothing, with no help,
     /// once the mana is spent.
-    fn mana_component(&self) -> (&ManaCost, Help) {
-        self.owed
-            .iter()
-            .find_map(|component| match component {
-                CostComponent::Mana { cost, help } => Some((cost, *help)),
-                _ => None,
-            })
-            .unwrap_or((&NO_MANA, Help::default()))
+    fn mana_component(&self) -> Option<(&ManaCost, Help)> {
+        self.owed.iter().find_map(|component| match component {
+            CostComponent::Mana { cost, help } => Some((cost, *help)),
+            _ => None,
+        })
     }
 
     /// Whether the mana is still to be spent.
     pub(super) fn owes_mana(&self) -> bool {
-        self.owed
-            .iter()
-            .any(|component| matches!(component, CostComponent::Mana { .. }))
+        self.mana_component().is_some()
     }
 
     /// Whether every choice before the mana is made: the step is the mana.
@@ -1115,41 +1179,38 @@ impl<A> Payment<A> {
     /// The mana still owed and the generic part of it that waterbend taps
     /// may still pay.
     pub fn mana(&self) -> (&ManaCost, u8) {
-        let (cost, help) = self.mana_component();
+        let (cost, help) = self.mana_component().unwrap_or((&NO_MANA, Help::default()));
         (cost, help.waterbend_left(cost, &self.receipt))
     }
 
-    /// How the mana owed may be paid without mana, as announced.
-    pub fn help(&self) -> Help {
-        self.mana_component().1
-    }
-
-    /// The copyable help/waterbend permission bundle for the mana still owed.
-    pub(crate) fn mana_permissions(&self) -> CostPermissionContext {
-        let (cost, help) = self.mana_component();
-        CostPermissionContext {
-            stage: self.stage,
-            ..CostPermissionContext::for_receipt(help, cost, &self.receipt)
+    pub(super) fn help_source(&self) -> HelpSource<'_> {
+        let Some((_, help)) = self.mana_component() else {
+            return HelpSource::Fixed(Help::default());
+        };
+        match self.operation.spell_cast() {
+            Some((object, cast)) => HelpSource::spell(object, cast, help.waterbend),
+            _ => HelpSource::Fixed(help),
         }
     }
 
     /// Whether the cost being paid is a waterbend cost, however it is paid.
     pub fn waterbends(&self) -> bool {
-        self.help().waterbend > 0
+        self.mana_component()
+            .is_some_and(|(_, help)| help.waterbend > 0)
     }
 
-    /// The mana owed, its help and the receipt, for a step that pays part
+    /// The mana owed and the receipt, for a step that pays part
     /// of the mana.
-    pub(crate) fn mana_step(&mut self) -> (&mut ManaCost, Help, &mut PaymentReceipt) {
-        let (cost, help) = self
+    pub(crate) fn mana_step(&mut self) -> (&mut ManaCost, &mut PaymentReceipt) {
+        let cost = self
             .owed
             .iter_mut()
             .find_map(|component| match component {
-                CostComponent::Mana { cost, help } => Some((cost, *help)),
+                CostComponent::Mana { cost, .. } => Some(cost),
                 _ => None,
             })
             .expect("a payment has its mana component");
-        (cost, help, &mut self.receipt)
+        (cost, &mut self.receipt)
     }
 
     /// The current multi-permanent sacrifice or return cost and how many
@@ -1173,7 +1234,7 @@ impl<A> Payment<A> {
     /// or {1} for `Color::Generic`.
     pub(crate) fn help_paid(&mut self, object: ObjectId, how: How, toward: Toward, color: Color) {
         self.begin_costs();
-        let (cost, _, receipt) = self.mana_step();
+        let (cost, receipt) = self.mana_step();
         pay_pip_with(cost, receipt, object, how, toward, color);
     }
 
@@ -1195,7 +1256,7 @@ impl<A> Payment<A> {
 
     fn help_tap_paid(&mut self, object: ObjectId, paid: TapPayment) {
         self.begin_costs();
-        let (cost, _, receipt) = self.mana_step();
+        let (cost, receipt) = self.mana_step();
         *cost = paid.remaining(cost);
         receipt.contribute(object, How::Tapped, paid.toward);
     }
@@ -3198,7 +3259,9 @@ impl Game {
         let cost = self
             .effective_spell_cost(player, object, cast, Some(targets))
             .unwrap_or_default();
-        let help = self.spell_help(player, object, cast, &cost);
+        let help = self
+            .spell_help_source(object, cast, &cost)
+            .live(self, player);
         owed.push(CostComponent::Mana { cost, help });
         after_mana.sort_by_key(|part| !part.chosen_after_mana());
         owed.extend(after_mana);
@@ -3462,6 +3525,16 @@ impl Game {
                 self.finish_tap_power(&mut payment);
             }
         }
+        // Publish a snapshot for observations and replay. Payment decisions
+        // always consult the current board, even inside a mana ability.
+        let live = self.payment_help(player, &payment);
+        if let Some(CostComponent::Mana { help, .. }) = payment
+            .owed
+            .iter_mut()
+            .find(|c| matches!(c, CostComponent::Mana { .. }))
+        {
+            *help = live;
+        }
         let paying = payment.paying_mana();
         let awaiting = paying && self.awaiting_return_needs_tap(player, &payment);
         let paid = paying && payment.mana().0.mana_value == 0 && !awaiting;
@@ -3470,7 +3543,7 @@ impl Game {
             && !awaiting
             && payment.waterbends()
             && !self.offers_life_for_mana(player, payment.mana().0)
-            && !payment.help().keyworded()
+            && !live.keyworded()
             && payment.mana().1 == 0
             && !self.offers_extra_payment_taps(player)
             && self.can_pay_mana_cost(player, payment.mana().0);
@@ -4964,8 +5037,8 @@ impl Game {
             return Vec::new();
         }
         let (cost, _) = payment.mana();
-        let permissions = payment
-            .mana_permissions()
+        let permissions = self
+            .payment_mana_permissions(player, payment)
             .with_reserved_tap(payment.tapped_source());
         self.help_taps(player, cost, permissions, candidates)
     }
@@ -4978,7 +5051,7 @@ impl Game {
         payment: &Payment,
         retained: Option<&RetainedHelpTaps>,
     ) -> Vec<Action> {
-        let help = payment.help();
+        let help = self.payment_help(player, payment);
         if help == Help::default() {
             return Vec::new();
         }

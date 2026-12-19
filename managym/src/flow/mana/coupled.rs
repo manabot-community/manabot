@@ -15,7 +15,7 @@ pub(super) struct CoupledPayment<'a> {
     ordered_taps: bool,
     mana_abilities_closed: bool,
     pub(super) reservations: Vec<SourceReservation>,
-    help: Help,
+    help: HelpSource<'a>,
     /// Graveyard cards the cost exiles after its mana that the mana
     /// abilities must put there first (CR 601.2g-h).
     pub(super) graveyard: Option<GraveyardExile>,
@@ -173,12 +173,13 @@ impl<'a> CoupledPayment<'a> {
         game: &'a Game,
         player: PlayerId,
         profile: BoardArithmeticProfile,
-        help: Help,
+        source: HelpSource<'a>,
         scan: &ScannedSources,
         graveyard: Option<GraveyardExile>,
         tapped_return: Option<TappedReturn>,
         mana_abilities_closed: bool,
     ) -> Option<Box<Self>> {
+        let help = source.live(game, player);
         // The resource filters can remove sources after this check. Keeping a
         // coupled classification is safe even when a reservation does so.
         let ordered_taps = profile.stateful_tap()
@@ -208,7 +209,7 @@ impl<'a> CoupledPayment<'a> {
             ordered_taps,
             mana_abilities_closed,
             reservations: Vec::new(),
-            help,
+            help: source,
             graveyard,
             tapped_return,
         }))
@@ -239,7 +240,7 @@ impl<'a> CoupledPayment<'a> {
         self.ordered_taps
             || self.graveyard.is_some()
             || self.game.life_to_mana_permission(self.player).is_some()
-            || any_activation_mutates(sources, profile, self.help)
+            || any_activation_mutates(sources, profile, self.help.live(self.game, self.player))
     }
 
     fn leaves(&self, game: &Game) -> impl Fn(PermanentId) -> bool + '_ {
@@ -965,6 +966,26 @@ impl CoupledSearch<'_, '_> {
         self.visit_board(&mut Some(game), obligations, producer)
     }
 
+    // Mana abilities may remove a static grant before costs are paid.
+    // Keep the receipt and stage, and key failed states by current permissions.
+    fn refresh_obligations<'o>(
+        &self,
+        game: &Game,
+        obligations: &'o [Obligation],
+    ) -> Cow<'o, [Obligation]> {
+        let Some(Obligation::Helped(helped)) = obligations.first() else {
+            return Cow::Borrowed(obligations);
+        };
+        let help = self.payment.help.live(game, self.payment.player);
+        let mut result = Cow::Borrowed(obligations);
+        if helped.permissions.help != help {
+            if let Obligation::Helped(current) = &mut result.to_mut()[0] {
+                current.permissions.help = help;
+            }
+        }
+        result
+    }
+
     fn visit_board(
         &mut self,
         input: &mut Option<Game>,
@@ -981,6 +1002,8 @@ impl CoupledSearch<'_, '_> {
         ) {
             *game.state.suspended_decision_mut() = None;
         }
+        let refreshed = self.refresh_obligations(game, obligations);
+        let obligations = refreshed.as_ref();
         let prefix = self.prefix_taps;
         let Some(hash) = self
             .failed
@@ -1076,7 +1099,10 @@ impl CoupledSearch<'_, '_> {
             model.reserve_source(reservation);
         }
         game.reserve_mana_upfronts(|reservation| model.reserve_source(reservation));
-        game.mark_help_taps(&mut model, self.payment.help);
+        game.mark_help_taps(
+            &mut model,
+            self.payment.help.live(game, self.payment.player),
+        );
         let profile = game.with_layer_board(|board| board.arithmetic);
         if self.payment.mana_abilities_closed
             || matches!(obligations.first(), Some(Obligation::Helped(helped))
@@ -1309,6 +1335,7 @@ impl CoupledSearch<'_, '_> {
             })
             .flat_map(|cost| cost.candidates.iter().copied())
             .collect();
+        let help = self.payment.help.live(game, player);
         let roles: Vec<_> = model
             .sources
             .iter()
@@ -1334,7 +1361,7 @@ impl CoupledSearch<'_, '_> {
                         }
                         let role = coupling(
                             profile,
-                            self.payment.help,
+                            help,
                             loses_rules,
                             self.payment.graveyard.is_some(),
                             a,
@@ -1413,7 +1440,7 @@ impl CoupledSearch<'_, '_> {
             && profile.inert_for_unused_mana()
             && self.payment.graveyard.is_none()
             && self.payment.tapped_return.is_none()
-            && self.payment.help.delve.is_none();
+            && help.delve.is_none();
         let useful_output = |ability: &ManaActivation| {
             if !inert_board
                 || ability.facts.rule_source
@@ -1639,7 +1666,11 @@ impl CoupledSearch<'_, '_> {
         if profile.stateful_tap()
             || profile.reads().mana
             || profile.dynamic_writes_non_pt
-            || any_activation_mutates(&model.sources, profile, self.payment.help)
+            || any_activation_mutates(
+                &model.sources,
+                profile,
+                self.payment.help.live(game, self.payment.player),
+            )
         {
             return None;
         }

@@ -54,7 +54,7 @@ use crate::{
         knowledge::Announcement,
         payment::{
             CostComponent, CostPermissionContext, CostPip, CostStage, GraveyardExile, Help,
-            LifeCost, LifePayment, Operation, Payment, RetainedHelpTaps, TappedReturn,
+            HelpSource, LifeCost, LifePayment, Operation, Payment, RetainedHelpTaps, TappedReturn,
         },
         proposed_event::{
             CounterProvenance, DiscardCause, EventBinding, EventCause, ProposedEvent,
@@ -4570,20 +4570,27 @@ impl Game {
 
     fn payment_model(&self, player: PlayerId, sacrifice: Option<PermanentId>) -> PaymentModel<'_> {
         if let Some((_, payment, _)) = self.paying() {
-            let help = payment.help().for_remaining_cost(payment.mana().0);
+            let help = payment.help_source().for_remaining_cost(payment.mana().0);
             self.pending_payment_model(player, sacrifice, payment, help)
         } else {
-            self.payment_model_with_help(player, sacrifice, Help::default(), None, None, false)
+            self.payment_model_with_help(
+                player,
+                sacrifice,
+                HelpSource::Fixed(Help::default()),
+                None,
+                None,
+                false,
+            )
         }
     }
 
-    fn pending_payment_model(
-        &self,
+    fn pending_payment_model<'a>(
+        &'a self,
         player: PlayerId,
         sacrifice: Option<PermanentId>,
         payment: &Payment,
-        help: Help,
-    ) -> PaymentModel<'_> {
+        help: HelpSource<'a>,
+    ) -> PaymentModel<'a> {
         let graveyard = if payment.paying_mana() {
             let arrivals = self.graveyard_arrivals(player, payment);
             self.graveyard_shortfall(player, &payment.operation, Some(&payment.owed), &arrivals)
@@ -4611,15 +4618,15 @@ impl Game {
         )
     }
 
-    pub(super) fn payment_model_with_help(
-        &self,
+    pub(super) fn payment_model_with_help<'a>(
+        &'a self,
         player: PlayerId,
         sacrifice: Option<PermanentId>,
-        help: Help,
+        help: HelpSource<'a>,
         graveyard: Option<GraveyardExile>,
         tapped_return: Option<TappedReturn>,
         choosing_sacrifice: bool,
-    ) -> PaymentModel<'_> {
+    ) -> PaymentModel<'a> {
         let mut model = self.pure_payment_model(player);
         let profile = self.with_layer_board(|board| board.arithmetic);
         // Reservations and closure use the same retained caller chain.
@@ -4647,6 +4654,7 @@ impl Game {
         // Delve and graveyard-exile costs read the cards a mana ability would
         // exile, and the coupled search does not simulate that exile: neither
         // shares the graveyard with one.
+        let help = help.live(self, player);
         if model.coupled.is_some() || help.delve.is_some() {
             model.life.graveyard = 0;
         }
@@ -4853,7 +4861,7 @@ impl Game {
         if candidates.is_empty() {
             return;
         }
-        let help = payment.help().for_remaining_cost(payment.mana().0);
+        let help = payment.help_source().for_remaining_cost(payment.mana().0);
         let model = self.pending_payment_model(player, None, payment, help);
         let pool = self.pooled_mana(player);
         let obligations = self.announced_obligations(player, payment, false, 0);
@@ -4895,7 +4903,7 @@ impl Game {
             };
             let payable = self.any_teamwork_taps(
                 &model,
-                help.waterbend > 0,
+                payment.waterbends(),
                 player,
                 owed - power,
                 &taps,
@@ -4959,19 +4967,27 @@ impl Game {
     ) -> Vec<TapUse> {
         // An assisting tap, another chosen cost, or a board that reads taps
         // can tell apart creatures that make the same mana.
-        let mana_only = self
-            .unpriced_spell_cost(object, cast)
-            .is_some_and(|cost| self.spell_help(player, object, cast, &cost) == Help::default())
-            && self
-                .spell_cost_branches(object, cast)
-                .iter()
-                .flatten()
-                .all(|part| matches!(part, CostComponent::Mana { .. }))
+        let mana_only = self.unpriced_spell_cost(object, cast).is_some_and(|cost| {
+            self.spell_help_source(object, cast, &cost)
+                .live(self, player)
+                .is_empty()
+        }) && self
+            .spell_cost_branches(object, cast)
+            .iter()
+            .flatten()
+            .all(|part| matches!(part, CostComponent::Mana { .. }))
             && !self
                 .with_layer_board(|board| board.arithmetic)
                 .stateful_tap();
         let model = mana_only.then(|| {
-            self.payment_model_with_help(player, None, Help::default(), None, None, false)
+            self.payment_model_with_help(
+                player,
+                None,
+                HelpSource::Fixed(Help::default()),
+                None,
+                None,
+                false,
+            )
         });
         let Some(model) = model.filter(|model| model.coupled.is_none()) else {
             let reps =
@@ -5572,12 +5588,12 @@ impl Game {
     /// The pending payment is reserved by every model. Hold a prospective
     /// activation's own costs separately so matching can reuse the scan
     /// index without taking a private copy of the source list.
-    fn announced_model(
-        &self,
+    fn announced_model<'a>(
+        &'a self,
         player: PlayerId,
         operation: &Operation<impl Borrow<EffectiveActivation>>,
-        help: Help,
-    ) -> Option<(PaymentModel<'_>, [Option<SourceReservation>; 2], LifeCost)> {
+        help: HelpSource<'a>,
+    ) -> Option<(PaymentModel<'a>, [Option<SourceReservation>; 2], LifeCost)> {
         if let Some((_, payment, _)) = self.paying() {
             let model = self.pending_payment_model(player, None, payment, help);
             return Some((model, [None; 2], payment.life_cost()));
@@ -6202,7 +6218,9 @@ impl Game {
                     .cloned());
             }
             None => match self.paying() {
-                Some((_, _, CostComponent::Mana { help, .. })) => help.keyworded(),
+                Some((payer, payment, CostComponent::Mana { .. })) => {
+                    self.payment_help(payer, payment).keyworded()
+                }
                 _ => return Ok(None),
             },
             _ => return Ok(None),
@@ -6436,7 +6454,7 @@ impl Game {
                 &pool,
                 player,
                 cost,
-                payment.help(),
+                self.payment_help(player, payment),
                 TapOptions {
                     fixed_payable,
                     explicit,
@@ -6994,11 +7012,11 @@ impl Game {
             return self.advance_mana_upfront();
         }
         match self.paying() {
-            Some((payer, payment, CostComponent::Mana { cost, help })) if payer == player => {
+            Some((payer, payment, CostComponent::Mana { cost, .. })) if payer == player => {
                 // Preserve exact payment for ordinary mana production. A
                 // chosen sacrifice can change which triggers and targets are
                 // available when the enclosing announcement finishes.
-                if *help == Help::default()
+                if self.payment_help(player, payment).is_empty()
                     && !self.offers_life_for_mana(player, cost)
                     && !self.offers_extra_payment_taps(player)
                     && !self.awaiting_return_needs_tap(player, payment)
@@ -7242,7 +7260,7 @@ impl Game {
         payment: &Payment<impl Borrow<EffectiveActivation> + Clone>,
         selected_tap: Option<PermanentId>,
     ) -> bool {
-        let help = payment.help().for_remaining_cost(payment.mana().0);
+        let help = payment.help_source().for_remaining_cost(payment.mana().0);
         let Some((mut model, reservations, _)) =
             self.announced_model(player, &payment.operation, help)
         else {
@@ -7274,8 +7292,7 @@ impl Game {
             &model,
             &candidates,
             cost.count,
-            payment
-                .help()
+            self.payment_help(player, payment)
                 .delve
                 .map(|_| self.sacrifice_feeds_graveyard(player))
                 .as_ref(),
@@ -7332,7 +7349,7 @@ impl Game {
             );
             return choices;
         }
-        let help = payment.help().for_remaining_cost(payment.mana().0);
+        let help = payment.help_source().for_remaining_cost(payment.mana().0);
         let Some((model, reservations, _)) = self.announced_model(player, &payment.operation, help)
         else {
             return Vec::new();
@@ -7426,7 +7443,7 @@ impl Game {
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         let model = self
-            .announced_model(player, &payment.operation, payment.help())
+            .announced_model(player, &payment.operation, payment.help_source())
             .map(|(mut model, reservations, _)| {
                 for reservation in reservations.into_iter().flatten() {
                     model.reserve(reservation);
@@ -7455,7 +7472,7 @@ impl Game {
                 [CostComponent::Sacrifice(..)]
                     | [CostComponent::Sacrifice(..), CostComponent::Mana { .. }]
             )
-            && payment.help() == Help::default()
+            && self.payment_help(player, payment) == Help::default()
             && model
                 .as_ref()
                 .is_some_and(|(model, _)| model.coupled.is_none())
@@ -7463,8 +7480,8 @@ impl Game {
                 .announced_obligations(player, payment, false, 0)
                 .iter()
                 .all(Obligation::owes_nothing);
-        let feeds = payment
-            .help()
+        let feeds = self
+            .payment_help(player, payment)
             .delve
             .map(|_| self.sacrifice_feeds_graveyard(player));
         let mut shared = [None; 2];
@@ -7737,7 +7754,7 @@ impl Game {
             }
         }
         let Some((model, reservations, life)) =
-            self.announced_model(player, operation, Help::default())
+            self.announced_model(player, operation, HelpSource::Fixed(Help::default()))
         else {
             return false;
         };
@@ -7912,7 +7929,7 @@ impl Game {
                     return false;
                 };
                 if payer != player
-                    || payment.help() != Help::default()
+                    || self.payment_help(player, payment) != Help::default()
                     || self.payment_reads_spent_colors(payment)
                 {
                     return false;

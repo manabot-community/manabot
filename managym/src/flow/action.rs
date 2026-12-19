@@ -728,7 +728,7 @@ impl Game {
                         format!("{verb} {name}{suffix}")
                     }
                 };
-                let paying = self.paying().and_then(|(_, _, component)| match component {
+                let paying = self.paying().and_then(|(payer, payment, component)| match component {
                     CostComponent::ExileFromHand(_) | CostComponent::Exile { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
@@ -776,8 +776,8 @@ impl Game {
                             format!("Exile {name} (forage)")
                         })
                     }
-                    CostComponent::Mana { help, .. }
-                        if help.delve.is_some() && self.state.suspended_decision.is_none() =>
+                    CostComponent::Mana { .. }
+                        if self.payment_help(payer, payment).delve.is_some() && self.state.suspended_decision.is_none() =>
                     {
                         Some(format!("Exile {name} to pay {{1}} (delve)"))
                     }

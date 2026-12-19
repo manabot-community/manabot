@@ -29,7 +29,7 @@ use crate::{
     flow::{
         decision::{Decision, DecisionKind},
         game::{Game, PendingChoice},
-        payment::{CostComponent, Help},
+        payment::CostComponent,
         retarget::Retargeted,
     },
     state::{
@@ -840,9 +840,9 @@ impl Game {
         let discard_instruction;
         let reservation_instruction;
         let (stage, instruction) = match &self.pending_choice {
-            Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
-                CostComponent::Mana { help, .. } if *help != Help::default() => {
-                    let timing = if help.delve.is_some() {
+            Some(PendingChoice::Pay { player, payment }) => match &payment.owed[0] {
+                CostComponent::Mana { .. } if !self.payment_help(*player, payment).is_empty() => {
+                    let timing = if self.payment_help(*player, payment).delve.is_some() {
                         "Taps commit immediately. Cards chosen for delve are exiled together when payment completes."
                     } else {
                         "Each such payment commits immediately."

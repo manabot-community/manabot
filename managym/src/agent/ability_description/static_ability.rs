@@ -438,14 +438,15 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             "{} you cast have casualty {power}",
             capitalized(predicate_description(predicate, "spells"))
         ),
-        StaticAbility::SpellsHaveAssist { predicate, assist } => {
+        StaticAbility::SpellsHaveAssist { predicate, origin, assist } => {
+            let origin = cast_origin_text(*origin, "your");
             let assist = match assist {
                 ManaPaymentAssist::Convoke => "convoke",
                 ManaPaymentAssist::Improvise => "improvise",
                 ManaPaymentAssist::Delve => "delve",
             };
             format!(
-                "{} you cast have {assist}",
+                "{} you cast{origin} have {assist}",
                 capitalized(predicate_description(predicate, "spells"))
             )
         }
@@ -605,12 +606,7 @@ fn static_cost_description(modifier: &CostModification) -> String {
         CostSubject::This => ("this spell or ability".to_owned(), "costs", "used"),
         CostSubject::Spells { predicate, origin } => {
             let possessive = actor_possessive(*who);
-            let origin = match origin {
-                CastOrigin::Any => String::new(),
-                CastOrigin::OutsideHand => format!(" from anywhere other than {possessive} hand"),
-                CastOrigin::Graveyard => format!(" from {possessive} graveyard"),
-                CastOrigin::GraveyardOrExile => " from graveyards or exile".into(),
-            };
+            let origin = cast_origin_text(*origin, possessive);
             let spells = predicate_description(predicate, "spells");
             let cast = agree(*who, "cast", "casts");
             (format!("{spells} {actor} {cast}{origin}"), "cost", "cast")
