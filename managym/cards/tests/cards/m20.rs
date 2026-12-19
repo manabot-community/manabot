@@ -2054,6 +2054,7 @@ fn manifold_key_makes_a_creature_unblockable_before_blockers_only() {
     let (mut s, key, attacker, _) = setup();
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
     s.declare_block();
     while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
         s.decline_block();

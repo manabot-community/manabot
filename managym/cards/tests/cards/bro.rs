@@ -1405,23 +1405,20 @@ fn portal_to_phyrexia_upkeep_reanimates_an_opponents_creature_as_a_phyrexian() {
 /// an artifact spell but never a nonartifact spell.
 #[test]
 fn the_mightstone_and_weakstone_mana_pays_only_for_artifact_spells() {
-    use crate::support::{
-        game::move_to_hand,
-        play::{castable, tap_for_mana},
-    };
+    use crate::support::game::move_to_hand;
 
-    let mut s = five_color_setup(&[
+    let mut s = five_color_unfunded_setup(&[
         "The Mightstone and Weakstone",
         "Lightning Greaves",
         "Gray Ogre",
     ]);
-    let stone = s.force_permanent_on_battlefield(0, "The Mightstone and Weakstone");
+    s.force_permanent_on_battlefield(0, "The Mightstone and Weakstone");
     let greaves = move_to_hand(&mut s, "Lightning Greaves");
     let ogre = move_to_hand(&mut s, "Gray Ogre");
     s.set_player_mana_pool(0, "R");
-    tap_for_mana(&mut s, stone);
-    assert!(castable(&mut s, greaves));
-    assert!(!castable(&mut s, ogre));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, greaves));
+    assert!(!can_cast(&s, ogre));
 }
 
 /// The Mightstone and Weakstone: choosing the draw mode draws two cards and
