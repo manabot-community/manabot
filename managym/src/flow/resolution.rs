@@ -384,6 +384,7 @@ impl<'a> GameValueEnv<'a> {
             of,
             &|predicate| {
                 predicate.matches_printing_with_source(
+                    None,
                     |_| false,
                     printing,
                     ObjectKind::Card,
@@ -3064,6 +3065,12 @@ impl Game {
             .live(object)
             .map(|object| self.state[object].owner)
             .or_else(|| self.object_lki(object).map(|lki| lki.owner))
+            .or_else(|| {
+                self.state
+                    .objects
+                    .provenance(object)
+                    .map(|(_, owner, _)| owner)
+            })
     }
 
     /// A spell or permanent's controller, using last known information after it leaves.

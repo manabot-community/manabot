@@ -375,6 +375,7 @@ impl CastChoices {
                 &prohibition.spells,
                 |source| {
                     prohibition.spells.matches_printing_with_source(
+                        Some(object),
                         |_| false,
                         face,
                         card.kind(),

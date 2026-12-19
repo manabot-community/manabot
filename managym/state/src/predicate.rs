@@ -910,6 +910,7 @@ impl CardPredicate {
         added_colors: u8,
     ) -> bool {
         self.matches_printing_with_source(
+            None,
             |_| false,
             spell,
             kind,
@@ -927,6 +928,7 @@ impl CardPredicate {
     /// caller has them.
     pub fn matches_printing_with_source(
         &self,
+        candidate: Option<ObjectId>,
         has_counter: impl Fn(CounterKind) -> bool,
         object: &PrintedCharacteristics,
         kind: ObjectKind,
@@ -1001,7 +1003,7 @@ impl CardPredicate {
                     has_type,
                     || mana_value,
                     || power,
-                    None,
+                    candidate,
                 )
         })
     }
@@ -1143,6 +1145,7 @@ mod tests {
         });
         let matches = |held| {
             predicate.matches_printing_with_source(
+                None,
                 |kind| Some(kind) == held,
                 &PrintedCharacteristics::default(),
                 ObjectKind::Card,
@@ -1176,6 +1179,7 @@ mod tests {
         let printing = PrintedCharacteristics::default();
         let matches = |arrival| {
             predicate.matches_printing_with_source(
+                None,
                 |_| false,
                 &printing,
                 ObjectKind::Card,

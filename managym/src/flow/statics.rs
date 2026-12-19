@@ -2199,6 +2199,7 @@ impl Game {
         move |id| {
             let object = &self.state[id];
             predicate.matches_printing_with_source(
+                Some(id),
                 |kind| {
                     self.state
                         .object_counters
@@ -2366,6 +2367,7 @@ impl Game {
         };
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printing_with_source(
+                Some(object),
                 |_| false,
                 printing,
                 kind,

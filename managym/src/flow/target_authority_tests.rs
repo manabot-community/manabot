@@ -4808,3 +4808,44 @@ fn splice_picks_stay_private_until_finish_and_charge_each_physical_card() {
     }
     assert_eq!(game.state.players[player.0].mana_pool, Mana::default());
 }
+
+#[test]
+fn graveyard_arrival_matches_only_the_exact_source() {
+    use crate::state::predicate::SourceRelation;
+    let (mut game, _, _, Target::Permanent(ogre), _) = fixture() else {
+        unreachable!()
+    };
+    let library = game
+        .state
+        .latest_objects()
+        .find(|(id, o)| {
+            o.name == "Gray Ogre" && game.state.zones.zone_of(*id) == Some(ZoneType::Library)
+        })
+        .unwrap()
+        .0;
+    let owner = game.state[library].owner;
+    let milled = game.move_object(library, ZoneType::Graveyard);
+    let dead = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Graveyard);
+    for (relation, expected) in [
+        (SourceRelation::This, [true, true, false]),
+        (SourceRelation::Other, [false, false, true]),
+    ] {
+        let predicate = CardPredicate {
+            source_relation: Some(relation),
+            ..Default::default()
+        };
+        let matches = |source, candidate| {
+            game.object_matches_predicate(candidate, &predicate, Asker::Source(source))
+        };
+        assert_eq!(
+            [
+                matches(milled, milled),
+                matches(dead, dead),
+                matches(milled, dead)
+            ],
+            expected
+        );
+    }
+    game.move_object(milled, ZoneType::Exile);
+    assert_eq!(game.object_owner(milled), Some(owner));
+}
