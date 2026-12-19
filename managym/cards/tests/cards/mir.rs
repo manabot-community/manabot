@@ -844,3 +844,111 @@ fn tutors_shuffle_and_place_in_one_action_under_a_revealed_library_top() {
         }
     }
 }
+
+#[test]
+fn shallow_grave_and_corpse_dance_exile_only_the_returned_appearance() {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard},
+        inspect::{keywords, permanent_of, zone_of},
+        play::{cast, pay_or_decline, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, zone::ZoneType},
+    };
+
+    for spell in ["Shallow Grave", "Corpse Dance"] {
+        let mut s = five_color_setup(&[spell, "Gray Ogre", "Hill Giant"]);
+        let other = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let older = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let newer = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let land = plant_in_graveyard(&mut s, 0, "Swamp");
+        for card in [newer, older] {
+            cast(&mut s, spell);
+            if spell == "Corpse Dance" {
+                pay_or_decline(&mut s, false);
+            }
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert!(keywords(&s, permanent_of(&s, card).unwrap()).has(Keyword::Haste));
+        }
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
+        let gone = move_card(&mut s, newer, ZoneType::Exile);
+        move_card(&mut s, gone, ZoneType::Battlefield);
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(zone_of(&s, newer), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, older), Some(ZoneType::Exile));
+    }
+}
+
+#[test]
+fn shallow_grave_ignores_opposing_creatures() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Shallow Grave", "Gray Ogre"]);
+    let other = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Swamp");
+    let spell = cast(&mut s, "Shallow Grave");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn shallow_grave_returns_the_owner_choice_after_traumatize_or_lethal_damage() {
+    use crate::support::{
+        game::{five_color_setup, move_card, move_to_hand, pin_top},
+        inspect::{card_of, library, zone_of},
+        play::{cast, cast_card, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    for effect in ["Traumatize", "Pyroclasm", "Wrath of God"] {
+        let names = ["Gray Ogre", "Llanowar Elves"];
+        let mut s = five_color_setup(&["Shallow Grave", effect, names[0], names[1]]);
+        let grave = move_to_hand(&mut s, "Shallow Grave");
+        let cards = if effect == "Traumatize" {
+            let spell = move_to_hand(&mut s, effect);
+            let cards = pin_top(&mut s, &[names[0], names[1], "Forest", "Forest"]);
+            for id in library(&s, 0) {
+                if !cards.contains(&id) {
+                    move_card(&mut s, id, ZoneType::Exile);
+                }
+            }
+            cast_card(&mut s, spell);
+            assert!(s.choose_target(Target::Player(PlayerId(0))));
+            spend_colorless(&mut s);
+            [cards[0], cards[1]]
+        } else {
+            let cards = names.map(|name| {
+                let id = s.force_permanent_on_battlefield(0, name);
+                card_of(&s, id)
+            });
+            cast(&mut s, effect);
+            spend_colorless(&mut s);
+            cards
+        };
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert_eq!(s.action_space().actions.len(), 2);
+        s.assert_exact_restore(|s| {
+            select_card(s, cards[1]);
+            select_card(s, cards[0]);
+            settle(s);
+            cast_card(s, grave);
+            spend_colorless(s);
+            settle(s);
+            assert_eq!(zone_of(s, cards[1]), Some(ZoneType::Battlefield));
+            assert_eq!(zone_of(s, cards[0]), Some(ZoneType::Graveyard));
+        });
+    }
+}

@@ -13116,61 +13116,87 @@ fn madness_offers_only_the_discarded_appearance_during_trigger_resolution() {
 #[test]
 fn graveyard_order_is_chosen_top_first_by_each_owner_before_resolution_resumes() {
     use crate::flow::{
-        decision::{EffectFrame, SuspendedResolution},
-        history_reads::HistoryReads,
-        proposed_event::{EventBinding, ZoneEntry},
+        decision::EffectFrame,
+        proposed_event::{DiscardCause, EventBinding},
     };
-    use crate::state::ability::PlayerSelector;
-    let mut game = preparation_position(&["Gray Ogre", "Llanowar Elves"]);
-    let seats = [game.active_player(), game.non_active_player()];
-    let selector = ObjectSelector::GraveyardTopMatching {
-        owner: PlayerSelector::You,
-        predicate: Box::new(CardPredicate::creature()),
+    use crate::state::{
+        ability::PlayerSelector,
+        player::{DecklistMode, GameSetup},
     };
-    assert!(HistoryReads::program(&selector).reads(HistoryReads::GRAVEYARD_ORDER));
-    assert!(!game.history_reads().reads(HistoryReads::GRAVEYARD_ORDER));
-    let mut events = vec![];
-    for player in seats.into_iter().rev() {
-        game.scenario_clear_hand(player);
-        for name in ["Gray Ogre", "Llanowar Elves", "Plains"] {
-            game.scenario_force_card_in_hand(player, name).unwrap();
-            let id = *game
-                .state
-                .zones
-                .zone_objects(ZoneType::Hand, player)
-                .last()
-                .unwrap();
-            events.push(game.zone_move_proposal(id, ZoneType::Graveyard, ZoneEntry::default()));
+    for (mode, extra, ordered) in [
+        (DecklistMode::Open, "Plains", false),
+        (DecklistMode::Open, "Corpse Dance", true),
+        (DecklistMode::Closed, "Plains", true),
+        (DecklistMode::Closed, "Shallow Grave", true),
+    ] {
+        let deck = BTreeMap::from([
+            ("Plains".into(), 24),
+            ("Gray Ogre".into(), 4),
+            ("Llanowar Elves".into(), 4),
+        ]);
+        let mut hidden = deck.clone();
+        *hidden.entry(extra.into()).or_default() += 1;
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("a", deck),
+            PlayerConfig::new("b", hidden),
+        ]);
+        setup.decklists = mode;
+        let mut game = Game::new(setup, 419, false);
+        game.keep_opening_hands();
+        let seats = [game.active_player(), game.non_active_player()];
+        let selector = ObjectSelector::GraveyardTopMatching {
+            owner: PlayerSelector::You,
+            predicate: Box::new(CardPredicate::creature()),
+        };
+        let mut cards = vec![];
+        for player in seats.into_iter().rev() {
+            game.scenario_clear_hand(player);
+            for name in ["Gray Ogre", "Llanowar Elves", "Plains"] {
+                game.scenario_force_card_in_hand(player, name).unwrap();
+            }
+            cards.extend(
+                game.state
+                    .zones
+                    .zone_objects(ZoneType::Hand, player)
+                    .iter()
+                    .copied(),
+            );
         }
-    }
-    let batch = game.event_batch(EventBinding::None, events);
-    let results = game.complete_immediate_batch(batch);
-    let decision = game
-        .graveyard_order(&results, &[CardPredicate::creature()])
-        .unwrap();
-    *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-        frame: EffectFrame::new(seats[0], vec![]),
-        decision,
-    });
-    for player in seats {
-        let frame = EffectFrame::new(player, vec![]);
-        assert_eq!(
-            game.state[game.select(&selector, &frame)[0]].name,
-            "Llanowar Elves"
-        );
-        for name in ["Gray Ogre", "Llanowar Elves"] {
-            let space = game.suspended_decision_action_space().unwrap();
-            assert_eq!(space.player, Some(player));
-            let action=space.actions.iter().find(|a| matches!(a,Action::SelectCard {object,..} if game.state[*object].name==name)).unwrap();
-            game.execute_decision_action(action).unwrap();
+        let mut frame = EffectFrame::new(seats[0], vec![]);
+        frame.batch =
+            Some(game.discard_batch(EventBinding::None, DiscardCause::effect(&frame), cards));
+        game.run_frame(frame);
+        if !ordered {
+            assert!(game.state.suspended_decision.is_none());
+            continue;
         }
-        let top = game.select(&selector, &frame)[0];
-        assert_eq!(game.state[top].name, "Gray Ogre");
-        game.move_object(top, ZoneType::Exile);
-        assert_eq!(
-            game.state[game.select(&selector, &frame)[0]].name,
-            "Llanowar Elves"
-        );
+        for player in seats {
+            let frame = EffectFrame::new(player, vec![]);
+            assert_eq!(
+                game.state[game.select(&selector, &frame)[0]].name,
+                "Llanowar Elves"
+            );
+            for name in ["Gray Ogre", "Llanowar Elves"] {
+                let space = game.suspended_decision_action_space().unwrap();
+                assert_eq!(space.player, Some(player));
+                let action = space
+                    .actions
+                    .iter()
+                    .find(|action| match action {
+                        Action::SelectCard { object, .. } => game.state[*object].name == name,
+                        _ => false,
+                    })
+                    .unwrap();
+                game.execute_decision_action(action).unwrap();
+            }
+            let top = game.select(&selector, &frame)[0];
+            assert_eq!(game.state[top].name, "Gray Ogre");
+            game.move_object(top, ZoneType::Exile);
+            assert_eq!(
+                game.state[game.select(&selector, &frame)[0]].name,
+                "Llanowar Elves"
+            );
+        }
+        assert!(game.state.suspended_decision.is_none());
     }
-    assert!(game.state.suspended_decision.is_none());
 }

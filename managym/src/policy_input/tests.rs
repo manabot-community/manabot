@@ -5988,34 +5988,27 @@ fn input_binds_each_graveyard_grant_to_its_own_program() {
 
 #[test]
 fn buyback_is_public_in_both_layouts_only_when_paid() {
-    use crate::{
-        flow::game::CastChoices,
-        state::{ability::PaymentCost, card::AdditionalCost, stack_object::AnnouncedPrintedCost},
-    };
+    use crate::state::stack_object::AnnouncedPrintedCost;
     let player = PlayerId(0);
     let buyback = fact(
         TextTerm::CastWith,
         program(&AnnouncedPrintedCost::Buyback).unwrap(),
     );
     for paid in [false, true] {
-        let mut game = priority_fixture(&["Opt"]);
-        let card = hand_card(&mut game, player, "Opt");
-        let mut cast = CastChoices::default();
-        if paid {
-            cast.announced_costs.record_additional(
-                0,
-                &AdditionalCost::Buyback(PaymentCost::Life(1)),
-                1,
-            );
-        }
-        game.push_spell_to_stack(
-            game.latest_appearance(card).unwrap(),
-            player,
-            Default::default(),
-            &cast,
-        )
-        .unwrap();
+        let mut game = priority_fixture(&["Corpse Dance"]);
+        let card = hand_card(&mut game, player, "Corpse Dance");
+        *game.state.mana_pool_mut(player) = Mana::parse("4B").into();
         game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+        );
+        step_offer(&mut game, |a| {
+            matches!(
+                (paid, a),
+                (true, Action::PayCost { .. }) | (false, Action::Decline { .. })
+            )
+        });
         check_views(&game, |input| {
             let json = Observation::for_player(&game, input.viewer).to_json();
             assert_eq!(json.contains("\"buyback\""), paid);
@@ -11377,25 +11370,16 @@ fn phyrexian_revoker_publishes_the_nonland_choice_in_both_layouts() {
 #[test]
 fn graveyard_order_ranks_are_public_only_when_order_can_matter() {
     for mode in [DecklistMode::Open, DecklistMode::Closed] {
-        let mut game = priority_fixture_with_decklists(&["Gray Ogre", "Llanowar Elves"], mode);
-        let definitions = ["Gray Ogre", "Llanowar Elves"].map(|name| {
-            let id = hand_card(&mut game, PlayerId(1), name);
-            let card = game.move_object(id, ZoneType::Graveyard);
-            game.state[card].definition_id
-        });
-        game.publish_action_space(game.priority_action_space(PlayerId(0)));
-        for reader in [false, true] {
-            game.pool_history_reads = if mode == DecklistMode::Closed {
-                HistoryReads::closed(reader)
-            } else if reader {
-                HistoryReads::GRAVEYARD_ORDER
-            } else {
-                HistoryReads::EMPTY
-            };
-            let ranked = match mode {
-                DecklistMode::Open => reader,
-                _ => HistoryReads::closed(reader).reads(HistoryReads::GRAVEYARD_ORDER),
-            };
+        for extra in ["Forest", "Shallow Grave"] {
+            let mut game =
+                priority_fixture_with_decklists(&["Gray Ogre", "Llanowar Elves", extra], mode);
+            let definitions = ["Gray Ogre", "Llanowar Elves"].map(|name| {
+                let id = hand_card(&mut game, PlayerId(1), name);
+                let card = game.move_object(id, ZoneType::Graveyard);
+                game.state[card].definition_id
+            });
+            game.publish_action_space(game.priority_action_space(PlayerId(0)));
+            let ranked = mode == DecklistMode::Closed || extra == "Shallow Grave";
             for frames in [false, true] {
                 let input = admitted_input(&game, frames);
                 let ranks = definitions.map(|definition| {

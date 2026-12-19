@@ -1020,3 +1020,133 @@ fn grindstone_stops_when_both_milled_cards_are_colorless() {
     assert_eq!(s.zone_size(1, ZoneType::Library), before - 2);
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 2);
 }
+
+#[test]
+fn corpse_dance_buyback_returns_the_resolving_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{keywords, permanent_of, top_spell, zone_of},
+        play::{cast, pay_or_decline, pay_rest, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, player::ManaPayment, zone::ZoneType},
+    };
+
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        for (mana, paid) in [("4B", true), ("4B", false), ("2B", false)] {
+            let mut s = five_color_unfunded_setup(&["Corpse Dance", "Gray Ogre"]);
+            s.game_mut().mana_payment = [mode; 2];
+            let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            s.set_player_mana_pool(0, mana);
+            let dance = cast(&mut s, "Corpse Dance");
+            if mana == "4B" {
+                pay_or_decline(&mut s, paid);
+            }
+            pay_rest(&mut s);
+            let costs = &top_spell(&s).announced_costs;
+            assert_eq!(costs.was_buyback_paid(), paid);
+            assert!(!costs.was_kicked());
+            s.assert_exact_restore(|s| {
+                settle(s);
+                assert_eq!(
+                    zone_of(s, dance),
+                    Some(if paid {
+                        ZoneType::Hand
+                    } else {
+                        ZoneType::Graveyard
+                    })
+                );
+                assert!(keywords(s, permanent_of(s, ogre).unwrap()).has(Keyword::Haste));
+                s.advance_to_active_step(1, StepKind::Main);
+                assert_eq!(zone_of(s, ogre), Some(ZoneType::Exile));
+            });
+        }
+    }
+}
+
+#[test]
+fn corpse_dance_counter_and_fork_only_return_a_resolving_card() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{hand, top_spell, zone_of},
+        play::{cast, pay_or_decline, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    for response in ["Fork", "Counterspell"] {
+        let mut s = five_color_setup(&["Corpse Dance", response, "Gray Ogre", "Hill Giant"]);
+        let older = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let newer = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        cast(&mut s, "Corpse Dance");
+        pay_or_decline(&mut s, true);
+        spend_colorless(&mut s);
+        let dance = top_spell(&s).object;
+        cast(&mut s, response);
+        assert!(s.choose_target(Target::StackSpell(dance)));
+        resolve_top(&mut s);
+        if response == "Fork" {
+            assert_ne!(top_spell(&s).object, dance);
+            assert!(top_spell(&s).announced_costs.was_buyback_paid());
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, newer), Some(ZoneType::Battlefield));
+            assert!(hand(&s, 0).is_empty());
+            settle(&mut s);
+            assert_eq!(zone_of(&s, older), Some(ZoneType::Battlefield));
+            assert_eq!(zone_of(&s, dance), Some(ZoneType::Hand));
+            assert_eq!(hand(&s, 0).len(), 1);
+        } else {
+            assert_eq!(zone_of(&s, dance), Some(ZoneType::Graveyard));
+            assert_eq!(zone_of(&s, newer), Some(ZoneType::Graveyard));
+        }
+    }
+}
+
+#[test]
+fn corpse_dance_competes_with_rest_in_peace_even_on_an_empty_graveyard() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, choose_replacement, pay_or_decline, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let destinations = [0, 1].map(|pick| {
+        let mut s = five_color_setup(&["Corpse Dance", "Rest in Peace"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let dance = cast(&mut s, "Corpse Dance");
+        pay_or_decline(&mut s, true);
+        spend_colorless(&mut s);
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        zone_of(&s, dance).unwrap()
+    });
+    assert!(destinations.contains(&ZoneType::Hand));
+    assert!(destinations.contains(&ZoneType::Exile));
+}
+
+#[test]
+fn corpse_dance_cast_during_end_step_loses_haste_before_next_exile() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{keywords, permanent_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Corpse Dance", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::End);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Corpse Dance");
+    settle(&mut s);
+    let permanent = permanent_of(&s, ogre).unwrap();
+    assert!(keywords(&s, permanent).has(Keyword::Haste));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, permanent).has(Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+}

@@ -3186,6 +3186,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Gift(GiftKind::Card),
         AdditionalCost::Gift(GiftKind::TappedFish),
+        AdditionalCost::Buyback(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Offspring(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),
