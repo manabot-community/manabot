@@ -225,7 +225,7 @@ mod the_fantasticar {
     use crate::support::{
         game::{five_color_setup, Scenario},
         inspect::permanent_named,
-        play::{cast, choose_mode, settle},
+        play::{cast, choose_mode, pass_until, settle},
     };
     use managym::agent::action::ActionSpaceKind;
 
@@ -236,34 +236,31 @@ mod the_fantasticar {
         s.game().characteristics(id).types.is_creature()
     }
 
-    /// Cast Dark Ritual (a noncreature spell), then answer every "you may"
-    /// with `accept`.
-    fn cast_noncreature(s: &mut Scenario, accept: bool) {
-        cast_spell(s, "Dark Ritual", "B", accept);
+    fn cast_ritual(s: &mut Scenario, choices: &[usize]) {
+        s.set_player_mana_pool(0, "B");
+        cast(s, "Dark Ritual");
+        resolve_choices(s, choices);
     }
 
-    fn cast_spell(s: &mut Scenario, name: &str, pool: &str, accept: bool) {
-        s.set_player_mana_pool(0, pool);
-        cast(s, name);
-        for _ in 0..8 {
-            match s.action_space().kind {
-                ActionSpaceKind::OrderTriggers => s.step_action(0),
-                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
-                ActionSpaceKind::Modal => choose_mode(s, if accept { 0 } else { 1 }),
-                _ => s.step_action(0),
-            }
+    fn resolve_choices(s: &mut Scenario, choices: &[usize]) {
+        for &mode in choices {
+            pass_until(s, ActionSpaceKind::Modal);
+            choose_mode(s, mode);
         }
         settle(s);
     }
 
+    const ACCEPT: usize = 0;
+    const DECLINE: usize = 1;
+
     #[test]
     fn the_fantasticar_animates_on_a_noncreature_cast_only_when_accepted() {
-        for accept in [true, false] {
-            let mut s = five_color_setup(&[NAME, "Dark Ritual", "Gray Ogre"]);
+        for mode in [ACCEPT, DECLINE] {
+            let mut s = five_color_setup(&[NAME, "Dark Ritual"]);
             s.force_permanent_on_battlefield(0, NAME);
             assert!(!is_creature(&s));
-            cast_noncreature(&mut s, accept);
-            assert_eq!(is_creature(&s), accept);
+            cast_ritual(&mut s, &[mode]);
+            assert_eq!(is_creature(&s), mode == ACCEPT);
         }
     }
 
@@ -273,16 +270,16 @@ mod the_fantasticar {
     fn the_fantasticar_trades_itself_for_four_constructs_on_the_fourth_noncreature_spell() {
         let mut s = five_color_setup(&[NAME, "Dark Ritual", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, NAME);
-        cast_spell(&mut s, "Gray Ogre", "2R", false);
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        settle(&mut s);
         for _ in 0..3 {
-            cast_noncreature(&mut s, false);
+            cast_ritual(&mut s, &[DECLINE]);
         }
         assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 1);
-        assert_eq!(
-            s.battlefield_permanents_named(0, "Construct Token").len(),
-            0
-        );
-        cast_noncreature(&mut s, true);
+        assert_eq!(constructs(&s), 0);
+        cast_ritual(&mut s, &[ACCEPT, ACCEPT]);
         assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 0);
         let constructs = s.battlefield_permanents_named(0, "Construct Token");
         assert_eq!(constructs.len(), 4);
@@ -296,25 +293,25 @@ mod the_fantasticar {
     }
 
     #[test]
-    fn declining_the_sacrifice_keeps_the_fantasticar_and_makes_no_constructs() {
-        let mut s = five_color_setup(&[NAME, "Dark Ritual"]);
-        s.force_permanent_on_battlefield(0, NAME);
-        for _ in 0..4 {
-            cast_noncreature(&mut s, false);
-        }
-        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 1);
-        assert_eq!(constructs(&s), 0);
-    }
-
-    #[test]
-    fn a_fifth_noncreature_spell_does_not_offer_the_sacrifice_again() {
+    fn declining_the_fourth_spell_sacrifice_keeps_the_car_without_a_fifth_spell_offer() {
         let mut s = five_color_setup(&[NAME, "Dark Ritual", "Cabal Ritual"]);
         s.force_permanent_on_battlefield(0, NAME);
-        for _ in 0..4 {
-            cast_noncreature(&mut s, false);
+        for _ in 0..3 {
+            cast_ritual(&mut s, &[DECLINE]);
         }
-        cast_spell(&mut s, "Cabal Ritual", "1B", true);
+        cast_ritual(&mut s, &[DECLINE, DECLINE]);
         assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 1);
+        assert_eq!(constructs(&s), 0);
+
+        s.set_player_mana_pool(0, "1B");
+        cast(&mut s, "Cabal Ritual");
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            2,
+            "only animation triggers"
+        );
+        resolve_choices(&mut s, &[ACCEPT]);
+        assert!(is_creature(&s));
         assert_eq!(constructs(&s), 0);
     }
 
@@ -323,25 +320,13 @@ mod the_fantasticar {
         let mut s = five_color_setup(&[NAME, "Dark Ritual"]);
         let car = s.force_permanent_on_battlefield(0, NAME);
         for _ in 0..3 {
-            cast_noncreature(&mut s, false);
+            cast_ritual(&mut s, &[DECLINE]);
         }
         s.set_player_mana_pool(0, "B");
         cast(&mut s, "Dark Ritual");
-        while s.action_space().kind == ActionSpaceKind::OrderTriggers {
-            s.step_action(0);
-        }
+        pass_until(&mut s, ActionSpaceKind::Priority);
         let card = crate::support::inspect::card_of(&s, car);
         crate::support::game::move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
-        for _ in 0..8 {
-            if s.action_space().kind == ActionSpaceKind::Modal {
-                choose_mode(&mut s, 0);
-            } else {
-                s.step_action(0);
-            }
-            if s.game().state.stack_objects.is_empty() {
-                break;
-            }
-        }
         settle(&mut s);
         assert_eq!(constructs(&s), 0);
     }
@@ -350,10 +335,11 @@ mod the_fantasticar {
     fn entering_after_three_noncreature_spells_still_counts_the_fourth() {
         let mut s = five_color_setup(&[NAME, "Dark Ritual"]);
         for _ in 0..3 {
-            cast_noncreature(&mut s, false);
+            cast(&mut s, "Dark Ritual");
+            settle(&mut s);
         }
         s.force_permanent_on_battlefield(0, NAME);
-        cast_noncreature(&mut s, true);
+        cast_ritual(&mut s, &[ACCEPT, ACCEPT]);
         assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 0);
         assert_eq!(constructs(&s), 4);
     }

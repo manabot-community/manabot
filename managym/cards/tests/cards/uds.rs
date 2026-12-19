@@ -334,114 +334,47 @@ fn splinter_exiles_a_temporary_artifact_and_searches_by_name_not_type() {
     );
 }
 
-fn tap_every_land(s: &mut crate::support::game::Scenario) {
-    for player in 0..2 {
-        for land in [
-            "Plains",
-            "Island",
-            "Swamp",
-            "Mountain",
-            "Forest",
-            "Lotus Field",
-        ] {
-            for id in s.battlefield_permanents_named(player, land) {
-                s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
-            }
-        }
-    }
-}
-
-fn untapped_lands(s: &crate::support::game::Scenario) -> usize {
-    (0..2)
-        .flat_map(|p| {
-            [
-                "Plains",
-                "Island",
-                "Swamp",
-                "Mountain",
-                "Forest",
-                "Lotus Field",
-            ]
-            .into_iter()
-            .map(move |l| (p, l))
-        })
-        .map(|(p, l)| s.untapped_permanents_named(p, l))
-        .sum()
-}
-
-/// Treachery steals the enchanted creature for as long as the Aura stays
-/// and returns it the moment the Aura leaves; the untap picks any lands at
-/// resolution (CR 303.4e, CR 608.2d).
+/// Treachery chooses lands on resolution, including an opponent's hexproof land.
 #[test]
 fn treachery_steals_the_creature_untaps_up_to_five_lands_and_returns_it_when_it_leaves() {
     use crate::support::{
         game::move_card,
-        inspect::{card_of, permanent, permanent_named},
+        inspect::{offered_cards, permanent_named, tapped},
         play::select_card,
     };
     use managym::state::game_object::PlayerId;
-    for (untap, expected) in [(0usize, 0usize), (2, 2), (5, 5), (7, 5)] {
-        let mut s = five_color_setup(&[
-            "Treachery",
-            "Gray Ogre",
-            "Plains",
-            "Island",
-            "Swamp",
-            "Mountain",
-            "Forest",
-            "Lotus Field",
-        ]);
+
+    for count in [0, 2, 5] {
+        let mut s = five_color_setup(&["Treachery", "Gray Ogre", "Lotus Field"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        // Hexproof does not matter: the ETB selection does not target (ruling 1b7c5eba0556).
-        let opposing_land = s.force_permanent_on_battlefield(1, "Lotus Field");
-        for player in 0..2 {
-            for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
-                s.force_permanent_on_battlefield(player, land);
-            }
+        let mut lands = vec![s.force_permanent_on_battlefield(1, "Lotus Field")];
+        for name in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            lands.push(s.force_permanent_on_battlefield(0, name));
         }
-        tap_every_land(&mut s);
+        for &land in &lands {
+            s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+        }
+
         s.set_player_mana_pool(0, "3UU");
         cast(&mut s, "Treachery");
         assert!(s.choose_target(Target::Permanent(ogre)));
-        crate::support::play::resolve_top(&mut s);
+        resolve_top(&mut s);
         assert_eq!(permanent(&s, ogre).controller, PlayerId(0));
-        for _ in 0..4 {
-            let choosing = s
-                .action_space()
-                .actions
-                .iter()
-                .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }));
-            if choosing {
-                break;
-            }
-            s.step_action(0);
+        resolve_top(&mut s);
+        assert!(lands.iter().all(|&land| tapped(&s, land)));
+        assert!(!offered_cards(&s).is_empty());
+        for &land in &lands[..count] {
+            let card = card_of(&s, land);
+            select_card(&mut s, card);
         }
-        assert_eq!(untapped_lands(&s), 0, "nothing untaps before the choice");
-        // Pick opposing lands first: the choice is not limited to the caster.
-        for picked in 0..untap {
-            let first = s
-                .action_space()
-                .actions
-                .iter()
-                .position(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }));
-            let Some(first) = first else { break };
-            if picked == 0 {
-                let object = card_of(&s, opposing_land);
-                select_card(&mut s, object);
-            } else {
-                s.step_action(first);
-            }
+        if count == 5 {
+            assert!(offered_cards(&s).is_empty(), "cannot select a sixth land");
         }
         settle(&mut s);
-        assert_eq!(untapped_lands(&s), expected, "{untap} lands chosen");
-        if untap > 0 {
-            assert!(
-                !s.game().state.permanents[opposing_land]
-                    .as_ref()
-                    .unwrap()
-                    .tapped
-            );
+        for (i, &land) in lands.iter().enumerate() {
+            assert_eq!(tapped(&s, land), i >= count);
         }
+
         let aura = card_of(&s, permanent_named(&s, "Treachery"));
         move_card(&mut s, aura, ZoneType::Graveyard);
         assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
