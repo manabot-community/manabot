@@ -1,9 +1,10 @@
-"""Final-epoch loss means split by curriculum cohort.
+"""Final-epoch loss means split by curriculum cohort or arbitrary deck group.
 
 Per-row losses are summed on the device across execution chunks and
 minibatches and read back once. Nothing here touches gradients or generators.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -17,13 +18,14 @@ from manabot.training.deck_schedule import COHORTS
 class CohortSums:
     """Running sums over one update's rows, changed in place by `add_cohort_rows`.
 
-    `cohorts` holds each batch row's `COHORTS` index (-1 for none);
+    `cohorts` holds each batch row's group index (-1 for none);
     `normalized` is `batch_weights`' [rows,2] actor and critic coefficients.
     """
 
     cohorts: np.ndarray
     normalized: np.ndarray | None
-    # [cohorts, 8]; see the column order in `add_cohort_rows`.
+    num_cohorts: int = len(COHORTS)
+    # [num_cohorts, 8]; see the column order in `add_cohort_rows`.
     totals: Tensor | None = None
 
 
@@ -64,22 +66,29 @@ def add_cohort_rows(
             policy * actor,
             actor,
             selected,
-        )
+        ),
+        dim=1,
     )
-    codes = sums.cohorts[rows]
-    members = place(
-        torch.from_numpy(np.stack([codes == index for index in range(len(COHORTS))]))
+    if sums.totals is None:
+        sums.totals = torch.zeros((sums.num_cohorts, 8), dtype=dtype, device=device)
+    codes = torch.from_numpy(sums.cohorts[rows].astype(np.int64, copy=False)).to(
+        device=device, dtype=torch.long
     )
-    added = members @ columns.T
-    sums.totals = added if sums.totals is None else sums.totals + added
+    valid = (codes >= 0) & (codes < sums.num_cohorts)
+    if valid.any():
+        sums.totals.index_add_(0, codes[valid], columns[valid])
 
 
-def cohort_diagnostics(sums: CohortSums) -> dict[str, dict[str, float | int]]:
+def cohort_diagnostics(
+    sums: CohortSums,
+    *,
+    names: Sequence[str] = COHORTS,
+) -> dict[str, dict[str, float | int]]:
     """Per-cohort means; empty cohorts and actorless policy losses stay absent."""
     if sums.totals is None:
         return {}
     result: dict[str, dict[str, float | int]] = {}
-    for name, totals in zip(COHORTS, sums.totals.tolist(), strict=True):
+    for name, totals in zip(names, sums.totals.tolist(), strict=True):
         value, critic, entropy, kl, rows, policy, actor, actor_rows = totals
         if not rows:
             continue
@@ -94,4 +103,27 @@ def cohort_diagnostics(sums: CohortSums) -> dict[str, dict[str, float | int]]:
         if actor:
             cohort["policy_loss"] = policy / actor
         result[name] = cohort
+    return result
+
+
+def group_diagnostics(sums: CohortSums) -> dict[int, dict[str, float | int]]:
+    """Per-group-index means; empty groups stay absent."""
+    if sums.totals is None:
+        return {}
+    result: dict[int, dict[str, float | int]] = {}
+    for index, totals in enumerate(sums.totals.tolist()):
+        value, critic, entropy, kl, rows, policy, actor, actor_rows = totals
+        if not rows:
+            continue
+        entry: dict[str, float | int] = {
+            "rows": int(rows),
+            "actor_rows": int(actor_rows),
+            "entropy": entropy / rows,
+            "collection_kl": kl / rows,
+        }
+        if critic:
+            entry["value_loss"] = value / critic
+        if actor:
+            entry["policy_loss"] = policy / actor
+        result[index] = entry
     return result

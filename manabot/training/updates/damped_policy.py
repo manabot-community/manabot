@@ -33,6 +33,7 @@ from manabot.training.updates.cohort_telemetry import (
     CohortSums,
     add_cohort_rows,
     cohort_diagnostics,
+    group_diagnostics,
 )
 from manabot.training.updates.decision_weights import (
     actor_term,
@@ -159,6 +160,9 @@ def update_damped_iteration(
     learner_transitions: int | None = None,
     targets: BatchTargets | None = None,
     row_cohorts: np.ndarray | None = None,
+    row_groups: np.ndarray | None = None,
+    num_groups: int = 0,
+    group_metrics_out: dict[int, dict[str, float | int]] | None = None,
 ) -> UpdateDiagnostics:
     """`learning.epochs` passes (default 1) grouped by native stream count, with frozen targets.
 
@@ -195,6 +199,9 @@ def update_damped_iteration(
         trained = actor_rows
     training_rows = np.flatnonzero(trained)
     rate, tau = learning.rates(iteration, learner_transitions=learner_transitions)
+    collection_kl = learning.effective_collection_kl(
+        learner_transitions=learner_transitions
+    )
     teacher_policy_weight = 0.0
     teacher_value_weight = 0.0
     if learning.kickstart is not None:
@@ -230,6 +237,8 @@ def update_damped_iteration(
         "advantage_scale": learning.advantage_scale,
         "bootstrapped_tail_fraction": targets.boundaries.bootstrapped_tail_fraction,
     }
+    if learning.exploration_reset is not None:
+        diagnostics["collection_kl_coefficient"] = collection_kl
     if learning.kickstart is not None:
         diagnostics["teacher_policy_weight"] = teacher_policy_weight
         diagnostics["teacher_value_weight"] = teacher_value_weight
@@ -308,6 +317,11 @@ def update_damped_iteration(
         batch, training_rows, actor_rows, learning.root_actor_weight
     )
     cohort_sums = None if row_cohorts is None else CohortSums(row_cohorts, normalized)
+    group_sums = (
+        None
+        if row_groups is None or num_groups <= 0
+        else CohortSums(row_groups, normalized, num_cohorts=num_groups)
+    )
     teacher_admitted = (
         AdmittedRollout(teacher, batch)
         if teacher_active and teacher is not None
@@ -446,7 +460,7 @@ def update_damped_iteration(
                             actor_mask=actor_mask,
                             categorical=categorical,
                             clip=learning.clip,
-                            collection_kl=learning.collection_kl,
+                            collection_kl=collection_kl,
                             tau=tau,
                             reference_forward_kl=learning.reference_forward_kl,
                             logit_z_loss=learning.logit_z_loss,
@@ -527,17 +541,30 @@ def update_damped_iteration(
                         magnet_logs = rl.reference_logs(reference, valid)
                         row_entropy = rl.entropy(logs, valid)
                         row_collection_kl = rl.reverse_kl(logs, behavior_logs, valid)
-                        if cohort_sums is not None and epoch == learning.epochs - 1:
+                        if (
+                            cohort_sums is not None or group_sums is not None
+                        ) and epoch == learning.epochs - 1:
                             policy_rows, value_rows = row_losses
-                            add_cohort_rows(
-                                cohort_sums,
-                                rows_host,
-                                actor_mask=actor_mask,
-                                policy=policy_rows,
-                                value=value_rows,
-                                entropy=row_entropy,
-                                collection_kl=row_collection_kl,
-                            )
+                            if cohort_sums is not None:
+                                add_cohort_rows(
+                                    cohort_sums,
+                                    rows_host,
+                                    actor_mask=actor_mask,
+                                    policy=policy_rows,
+                                    value=value_rows,
+                                    entropy=row_entropy,
+                                    collection_kl=row_collection_kl,
+                                )
+                            if group_sums is not None:
+                                add_cohort_rows(
+                                    group_sums,
+                                    rows_host,
+                                    actor_mask=actor_mask,
+                                    policy=policy_rows,
+                                    value=value_rows,
+                                    entropy=row_entropy,
+                                    collection_kl=row_collection_kl,
+                                )
                         metrics = dict(
                             loss=loss,
                             value_loss=value_loss,
@@ -633,4 +660,7 @@ def update_damped_iteration(
                 diagnostics["critic_exposures"] += len(logical_rows)
     if cohort_sums is not None:
         diagnostics["cohort"] = cohort_diagnostics(cohort_sums)
+    if group_sums is not None and group_metrics_out is not None:
+        group_metrics_out.clear()
+        group_metrics_out.update(group_diagnostics(group_sums))
     return diagnostics

@@ -1,5 +1,7 @@
-# Experiment data is fetched by digest, never shipped in source archives.
+# Experiment data and non-runtime media/research archives stay out of Etude source archives.
 experiments/data/** export-ignore
+website/** export-ignore
+.lf/wave/coverage/research/** export-ignore
 
 # Local card-branch integration keeps independent record and cohort additions.
 managym/cards/src/printings/*.tsv merge=union

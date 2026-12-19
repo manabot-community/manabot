@@ -1396,7 +1396,11 @@ type BranchRoot = tuple[managym.GameSnapshot, managym.RestoreOptions]
 
 
 def _group_sampling(
-    weights: Sequence[float], same_group_prob: float
+    weights: Sequence[float],
+    same_group_prob: float,
+    *,
+    group_families: Sequence[int] = (),
+    same_family_prob: float = 0.0,
 ) -> dict[str, object]:
     # Native has already admitted the weights. Use its scaled sum and order.
     scale = max(weights)
@@ -1404,11 +1408,16 @@ def _group_sampling(
     total = 0.0
     for weight in scaled:
         total += weight
-    return {
+    result: dict[str, object] = {
         "sampling_policy": "group-weighted-v1",
         "group_weights": [weight / total for weight in scaled],
         "same_group_prob": same_group_prob,
     }
+    if group_families:
+        result["group_families"] = list(group_families)
+    if same_family_prob > 0.0:
+        result["same_family_prob"] = same_family_prob
+    return result
 
 
 class RecordedVectorEnv(_Capture):
@@ -1736,16 +1745,22 @@ class RecordedVectorEnv(_Capture):
         *,
         group_weights: Sequence[float] | None = None,
         same_group_prob: float = 0.0,
+        group_families: Sequence[int] | None = None,
+        same_family_prob: float = 0.0,
     ) -> None:
         """Replace decks for later roots; evidence keeps each game's actual setup."""
         weights = [] if group_weights is None else list(map(float, group_weights))
         same_group_prob = float(same_group_prob)
+        families = [] if group_families is None else list(map(int, group_families))
+        same_family_prob = float(same_family_prob)
         self.native.set_training_decks(
             decks,
             distinct=sampling == "uniform-distinct-v1",
             group_sizes=group_sizes,
             group_weights=weights,
             same_group_prob=same_group_prob,
+            group_families=families or None,
+            same_family_prob=same_family_prob,
         )
         self._sampled_roots = True
         source = {
@@ -1754,9 +1769,14 @@ class RecordedVectorEnv(_Capture):
             **({"group_sizes": list(group_sizes)} if group_sizes else {}),
             "deck_ids": [player.name for player in decks],
         }
-        if weights or same_group_prob > 0.0:
+        if weights or same_group_prob > 0.0 or families or same_family_prob > 0.0:
             source.update(
-                _group_sampling(weights or [1.0] * len(group_sizes), same_group_prob)
+                _group_sampling(
+                    weights or [1.0] * len(group_sizes),
+                    same_group_prob,
+                    group_families=families,
+                    same_family_prob=same_family_prob,
+                )
             )
         self._deck_source = source
         self.identities["deck_source"] = source
@@ -1772,7 +1792,10 @@ class RecordedVectorEnv(_Capture):
         source = {
             **source,
             **_group_sampling(
-                normalized_input, float(source.get("same_group_prob", 0.0))
+                normalized_input,
+                float(source.get("same_group_prob", 0.0)),
+                group_families=source.get("group_families", ()),
+                same_family_prob=float(source.get("same_family_prob", 0.0)),
             ),
         }
         self._deck_source = source

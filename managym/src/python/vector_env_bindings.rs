@@ -490,7 +490,8 @@ impl PyVectorEnv {
         self.inner.set_uniform_roster(roster).map_err(map_agent_err)
     }
 
-    #[pyo3(signature = (decks, distinct=true, *, group_sizes=None, group_weights=None, same_group_prob=0.0))]
+    #[pyo3(signature = (decks, distinct=true, *, group_sizes=None, group_weights=None, same_group_prob=0.0, group_families=None, same_family_prob=0.0))]
+    #[allow(clippy::too_many_arguments)]
     fn set_training_decks(
         &mut self,
         decks: Vec<PlayerConfig>,
@@ -498,14 +499,18 @@ impl PyVectorEnv {
         group_sizes: Option<Vec<usize>>,
         group_weights: Option<Vec<f64>>,
         same_group_prob: f64,
+        group_families: Option<Vec<usize>>,
+        same_family_prob: f64,
     ) -> PyResult<()> {
         self.inner
-            .set_training_decks_with_groups(
+            .set_training_decks_with_families(
                 decks,
                 distinct,
                 group_sizes.as_deref().unwrap_or_default(),
                 group_weights.as_deref().unwrap_or_default(),
                 same_group_prob,
+                group_families.as_deref().unwrap_or_default(),
+                same_family_prob,
             )
             .map_err(map_agent_err)
     }
