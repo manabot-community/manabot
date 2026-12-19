@@ -2288,3 +2288,32 @@ fn jace_wielder_of_mysteries_minus_eight_wins_only_with_an_empty_library() {
         assert_eq!(s.game().is_game_over(), wins, "library={library_size}");
     }
 }
+
+/// Each player may control a Jace; with both libraries empty, a symmetric draw
+/// is performed in turn order, so the active player wins first (WAR release
+/// notes, Jace).
+#[test]
+fn jace_wielder_of_mysteries_active_player_wins_first_when_both_draw_empty() {
+    use crate::support::{
+        game::{clear_summoning_sickness, shorten_library},
+        play::{activate, settle},
+    };
+    let mut s = five_color_setup(&[JACE, "Faerie Mastermind"]);
+    shorten_library(&mut s, 0, 0);
+    shorten_library(&mut s, 1, 0);
+    jace_for(&mut s, 4);
+    let theirs = s.force_permanent_on_battlefield(1, JACE);
+    crate::support::game::set_counters(
+        &mut s,
+        theirs,
+        managym::state::permanent::CounterKind::Loyalty,
+        4,
+    );
+    let mastermind = s.force_permanent_on_battlefield(0, "Faerie Mastermind");
+    clear_summoning_sickness(&mut s, mastermind);
+    s.set_player_mana_pool(0, "3U");
+    activate(&mut s, mastermind, 0);
+    settle(&mut s);
+    assert!(s.game().is_game_over());
+    s.assert_winner(0);
+}

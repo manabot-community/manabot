@@ -3672,3 +3672,55 @@ fn oko_minus_five_exchanges_for_a_small_creature_only() {
     assert_eq!(controller(&s, mine), PlayerId(1));
     assert_eq!(controller(&s, small), PlayerId(0));
 }
+
+/// Oko's +1 lasts indefinitely: it survives Oko leaving and the turn ending
+/// (Oko rulings 2019-10-04).
+#[test]
+fn oko_effect_outlasts_oko_and_the_turn() {
+    let mut s = five_color_setup(&[OKO, "Serra Angel"]);
+    let walker = oko_for(&mut s, 5);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    let card = crate::support::inspect::card_of(&s, walker);
+    crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Main);
+    let c = s.game().characteristics(angel);
+    assert_eq!((c.power, c.toughness), (3, 3));
+    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+}
+
+/// Damage stays marked until end of turn, so lowering toughness with Oko's +1
+/// makes nonlethal damage lethal (Oko ruling 2019-10-04).
+#[test]
+fn oko_toughness_change_makes_marked_damage_lethal() {
+    let mut s = five_color_setup(&[OKO, "Serra Angel"]);
+    let walker = oko_for(&mut s, 4);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    s.game_mut().state.permanents[angel].as_mut().unwrap().damage = 3;
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    s.assert_zone_size(1, ZoneType::Graveyard, 1);
+}
+
+/// Oko may target a land that is only temporarily a creature; the Elk effect
+/// outlasts the animation (Oko ruling 2019-10-04).
+#[test]
+fn oko_makes_a_temporarily_animated_land_a_permanent_elk() {
+    use crate::support::{game::clear_summoning_sickness, play::animate_land};
+    let mut s = five_color_setup(&[OKO, "Mishra's Factory"]);
+    let walker = oko_for(&mut s, 4);
+    let factory = s.force_permanent_on_battlefield(0, "Mishra's Factory");
+    clear_summoning_sickness(&mut s, factory);
+    animate_land(&mut s, factory, 0, "1");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(factory)));
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    let c = s.game().characteristics(factory);
+    assert!(c.types.is_creature());
+    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+    assert_eq!((c.power, c.toughness), (3, 3));
+}

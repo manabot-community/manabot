@@ -5016,3 +5016,24 @@ fn amped_raptor_stack_copy_gains_energy_without_exiling() {
     assert_eq!(energy_of(&s, 0), 4);
     assert_eq!(zone_of(&s, hit), Some(ZoneType::Exile));
 }
+
+/// Extort doesn't target: it still drains an opponent who has protection from
+/// everything (Sorin ruling 2024-06-07, The One Ring).
+#[test]
+fn sorin_of_house_markov_extort_drains_a_protected_opponent() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV, "The One Ring", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, SORIN_HOUSE_MARKOV);
+    cast(&mut s, "The One Ring");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    s.set_player_mana_pool(1, "2RWWB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (19, 21));
+}
