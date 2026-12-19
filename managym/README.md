@@ -1303,9 +1303,20 @@ waterbend taps; uncoupled boards keep waterbend spaces without extra fixed-land
 taps. A creature can still tap toward a cost before being
 sacrificed for another part of it. `PrintedCharacteristics.mana_assists`
 (`ManaPaymentAssists` over `ManaPaymentAssist::{Convoke, Improvise, Delve}`)
-gives a spell those keywords and `StaticAbility::SpellsHaveAssist` gives them
-to other spells; per CR 601.2f–h and 702.51b, payment assists apply only after
-the spell's total cost is determined.
+gives a spell those keywords and
+`StaticAbility::SpellsHaveAssist { predicate, origin, assist }` gives them
+to matching spells — using the same `CastOrigin` and `Game::spell_subject_matches`
+check as `CostSubject::Spells` (for example, Party Thrasher's `CastOrigin::Exile`
+for noncreature spells cast from exile). Per CR 601.2f–h and 702.51b, payment
+assists apply only after the spell's total cost is determined, and `Help` splits
+its two lifetimes through `HelpSource::live` (`Game::payment_help`): announced
+`waterbend` stays fixed from CR 601.2f, while spell `convoke`, `improvise`, and
+`delve` are re-derived from the live board on every payment and `CoupledPayment`
+step (`advance_payment` writes the refreshed `Help` back to the stored `Mana`
+component). Sacrificing or exiling Party Thrasher to a mana ability such as
+Phyrexian Tower during CR 601.2g immediately drops its convoke grant in both
+live payment and feasibility search, while an independent grant (printed convoke
+or a second Thrasher) remains available.
 The same witness reserves a creature tapped for a colored pip, including
 while a nested mana ability is being paid. For example, Airship Engine Room
 can supply generic mana while a white creature remains available to convoke
@@ -1346,7 +1357,8 @@ layers:
   `Replicate`, `Bargain`, `Gift`) that still compose with any chosen
   alternative (CR 118.9d).
 - **`mana_assists: ManaPaymentAssists` (CR 601.2h)** — 1-byte bitset
-  (`Convoke`, `Improvise`, `Delve`), plus `StaticAbility::SpellsHaveAssist`.
+  (`Convoke`, `Improvise`, `Delve`), plus `StaticAbility::SpellsHaveAssist`
+  (scoped by predicate and optional `CastOrigin`, evaluated live at CR 601.2h).
 
 Casting Goblin Bushwhacker under World War Hulk's `NextSpellFree` opens
 `PendingChoice::FreeCastChoice` before X and optional cast costs: choosing the
