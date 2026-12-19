@@ -1,5 +1,54 @@
 [
   {
+    "key": "msc.batroc_the_leaper",
+    "scryfall_id": "e34e33ea-042e-409c-b304-52644ec5b1f5",
+    "name": "Batroc the Leaper",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Villain"],
+    "power": 2,
+    "toughness": 2,
+    "additional_costs": [{"Multikicker": {"Mana": "{2}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "players": "AnyPlayer",
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                },
+                "max": 2147483647,
+                "max_value": "TimesKicked"
+              },
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": {"value": "Property", "of": "This", "property": "Power"},
+                  "what": "Targets"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": "TimesKicked"
+      }
+    ],
+    "text_box": "Multikicker {2} (You may pay an additional {2} any number of times as you cast this spell.)\nBatroc enters with a +1/+1 counter on him for each time he was kicked.\nWhen Batroc enters, he deals damage equal to his power to each of up to X targets, where X is the number of times he was kicked."
+  },
+  {
     "key": "msc.okoye_mighty_and_adored",
     "scryfall_id": "18ee486e-dc25-4de7-a71f-f11fdf100176",
     "name": "Okoye, Mighty and Adored",
@@ -59,49 +108,5 @@
       }
     ],
     "text_box": "When Okoye enters, you become the monarch.\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature. Whenever that creature attacks the monarch this turn, it gains double strike and trample until end of turn."
-  },
-  {
-    "key": "msc.batroc_the_leaper",
-    "scryfall_id": "e34e33ea-042e-409c-b304-52644ec5b1f5",
-    "name": "Batroc the Leaper",
-    "mana_cost": "{1}{R}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Human", "Villain"],
-    "power": 2,
-    "toughness": 2,
-    "additional_costs": [{"Multikicker": {"Mana": "{2}"}}],
-    "replacement_effects": [
-      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "TimesKicked"}
-    ],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [
-            {
-              "effect": "TargetClause",
-              "requirement": {
-                "spec": {
-                  "players": "AnyPlayer",
-                  "zones": ["Battlefield"],
-                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
-                },
-                "max": 2147483647,
-                "max_value": "TimesKicked"
-              },
-              "effects": [
-                {
-                  "effect": "DealDamage",
-                  "amount": {"value": "Property", "of": "This", "property": "Power"},
-                  "what": "Targets"
-                }
-              ]
-            }
-          ]
-        }
-      }
-    ],
-    "text_box": "Multikicker {2} (You may pay an additional {2} any number of times as you cast this spell.)\nBatroc enters with a +1/+1 counter on him for each time he was kicked.\nWhen Batroc enters, he deals damage equal to his power to each of up to X targets, where X is the number of times he was kicked."
   }
 ]
