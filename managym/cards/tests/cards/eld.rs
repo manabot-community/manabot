@@ -3698,7 +3698,10 @@ fn oko_toughness_change_makes_marked_damage_lethal() {
     let mut s = five_color_setup(&[OKO, "Serra Angel"]);
     let walker = oko_for(&mut s, 4);
     let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
-    s.game_mut().state.permanents[angel].as_mut().unwrap().damage = 3;
+    s.game_mut().state.permanents[angel]
+        .as_mut()
+        .unwrap()
+        .damage = 3;
     activate(&mut s, walker, 1);
     assert!(s.choose_target(Target::Permanent(angel)));
     settle(&mut s);

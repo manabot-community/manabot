@@ -2040,7 +2040,9 @@ fn manifold_key_makes_a_creature_unblockable_before_blockers_only() {
 
     let (mut s, _, attacker, blocker) = setup();
     let asked = blocks_against(&mut s, attacker);
-    assert!(asked.iter().any(|(b, a)| *b == blocker && a.contains(&attacker)));
+    assert!(asked
+        .iter()
+        .any(|(b, a)| *b == blocker && a.contains(&attacker)));
 
     let (mut s, key, attacker, _) = setup();
     s.set_player_mana_pool(0, "3");

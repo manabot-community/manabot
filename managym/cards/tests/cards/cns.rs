@@ -530,3 +530,31 @@ fn dack_fayden_emblem_gains_control_of_targeted_permanents() {
     settle_choosing(&mut s);
     assert_eq!(controller(&s), PlayerId(0));
 }
+
+/// Dack's −2 lasts indefinitely: the artifact stays yours after Dack leaves
+/// and the turn passes (Dack ruling 2016-06-08).
+#[test]
+fn dack_fayden_stolen_artifact_outlasts_dack_and_the_turn() {
+    use crate::support::{
+        inspect::card_of,
+        play::{activate, move_and_settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    let mut s = crate::support::game::five_color_setup(&[DACK, "Sol Ring"]);
+    let walker = dack_for(&mut s, 3);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle_choosing(&mut s);
+    let card = card_of(&s, walker);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(
+        s.game().state.permanents[ring].as_ref().unwrap().controller,
+        PlayerId(0)
+    );
+}

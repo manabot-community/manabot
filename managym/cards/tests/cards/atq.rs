@@ -342,7 +342,10 @@ fn candelabra_of_tawnos_may_target_an_untapped_land_through_the_stack() {
     let candelabra = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
     let untapped = s.force_permanent_on_battlefield(0, "Forest");
     let spent = s.force_permanent_on_battlefield(0, "Forest");
-    s.game_mut().state.permanents[spent].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[spent]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, candelabra, 0);
     crate::support::play::choose_mode(&mut s, 2);
