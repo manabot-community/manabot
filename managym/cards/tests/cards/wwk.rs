@@ -1347,3 +1347,26 @@ fn everflowing_chalice_prices_the_total_and_taps_for_each_counter() {
         }
     }
 }
+
+#[test]
+fn everflowing_chalice_from_lurrus_can_be_kicked_beyond_the_mana_value_limit() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{counters_of, permanent_named},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+    const NAME: &str = "Everflowing Chalice";
+    const LURRUS: &str = "Lurrus of the Dream-Den";
+    let mut s = five_color_setup(&[NAME, LURRUS]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, LURRUS);
+    let card = plant_in_graveyard(&mut s, 0, NAME);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    assert_eq!(
+        counters_of(&s, permanent_named(&s, NAME), CounterKind::Charge),
+        3
+    );
+}

@@ -38,39 +38,44 @@ fn securitron_squadron_tokens_see_each_other() {
         play::{choose_mode, flicker_permanent, resolve_top},
     };
     use managym::{agent::observation::Observation, state::game_object::PlayerId};
-    for payment in [ManaPayment::Auto, ManaPayment::Manual] {
+    for (payment, count) in [(ManaPayment::Auto, 3), (ManaPayment::Manual, 2)] {
         let mut s = five_color_unfunded_setup(&[SQUADRON, "Unsummon"]);
         s.game_mut().mana_payment[0] = payment;
         let card = move_to_hand(&mut s, SQUADRON);
-        s.set_player_mana_pool(0, "7W");
+        let generic = 1 + 3 * count;
+        s.set_player_mana_pool(0, &format!("{generic}W"));
         cast_card(&mut s, card);
-        choose_mode(&mut s, 2);
-        assert_eq!(top_spell(&s).spent.total(), 8);
+        choose_mode(&mut s, count);
+        assert_eq!(top_spell(&s).spent.total() as usize, generic + 1);
         assert_eq!(s.game().state[top_spell(&s).object].mana_value_with_x(0), 2);
         for _ in 0..2 {
             let obs = Observation::for_player(s.game(), PlayerId(1));
             assert_eq!(obs.stack_objects.len(), 1);
             let item = &obs.stack_objects[0];
-            assert_eq!(item.additional_cost_count, 2);
+            assert_eq!(item.additional_cost_count as usize, count);
             assert!(!item.kicked);
             resolve_top(&mut s);
         }
         settle(&mut s);
+        assert_eq!(s.game().state.turn.spells_cast_so_far(), 1);
         let bodies = s.battlefield_permanents_named(0, SQUADRON);
-        assert_eq!(bodies.len(), 3);
+        assert_eq!(bodies.len(), count + 1);
         let original = *bodies
             .iter()
             .find(|&&id| permanent(&s, id).spell_entry.is_some())
             .unwrap();
         for id in bodies {
-            assert_eq!(counters(&s, id), if id == original { 0 } else { 3 });
+            assert_eq!(
+                counters(&s, id),
+                if id == original { 0 } else { count as i32 + 1 }
+            );
             assert_eq!(permanent(&s, id).spell_entry.is_some(), id == original);
         }
         s.set_player_mana_pool(0, "U");
         flicker_permanent(&mut s, original);
         settle(&mut s);
         let after = s.battlefield_permanents_named(0, SQUADRON);
-        assert_eq!(after.len(), 3);
+        assert_eq!(after.len(), count + 1);
         assert!(after
             .iter()
             .all(|&id| permanent(&s, id).spell_entry.is_none()));
@@ -106,5 +111,34 @@ fn securitron_squadron_free_cast_checks_abilities_only_on_entry() {
             s.battlefield_permanents_named(0, SQUADRON).len(),
             if before { 1 } else { 2 }
         );
+    }
+}
+
+#[test]
+fn securitron_squadron_must_enter_but_can_leave_before_squad_resolves() {
+    use crate::support::play::{cast, choose_mode, resolve_top};
+    use managym::state::target::Target;
+
+    const NAME: &str = "Securitron Squadron";
+    for counter in [true, false] {
+        let mut s = five_color_setup(&[NAME, "Unsummon", "Counterspell"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let spell = cast(&mut s, NAME);
+        choose_mode(&mut s, 2);
+        if counter {
+            crate::counter_pending_spell(&mut s, spell, 1);
+        } else {
+            resolve_top(&mut s);
+            let original = permanent_named(&s, NAME);
+            s.set_player_mana_pool(0, "U");
+            cast(&mut s, "Unsummon");
+            assert!(s.choose_target(Target::Permanent(original)));
+        }
+        settle(&mut s);
+        let tokens = s.battlefield_permanents_named(0, NAME);
+        assert_eq!(tokens.len(), if counter { 0 } else { 2 });
+        for id in tokens {
+            assert_eq!(crate::support::inspect::counters(&s, id), 2);
+        }
     }
 }
