@@ -587,6 +587,52 @@ fn hero_of_bladehold_trigger_order_decides_whether_tokens_get_battle_cry() {
     assert_eq!(powers, vec![1, 2], "exactly one order pumps the tokens");
 }
 
+/// Answer every pending prompt (trigger order, targets) with the first
+/// option, preferring the opposing player as a target, until priority returns.
+fn answer_prompts_then_settle(s: &mut crate::support::game::Scenario) {
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::{PlayerId, Target},
+    };
+    for _ in 0..16 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        let pick = s.action_space().actions.iter().position(|a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(1)),
+                    ..
+                }
+            )
+        });
+        s.step_action(pick.unwrap_or(0));
+    }
+    crate::support::play::settle(s);
+}
+
+/// CR 508.4: Hero's Soldier tokens enter attacking without ever being
+/// declared as attackers, so "whenever a creature you control attacks" fires
+/// once for Hero alone.
+#[test]
+fn hero_of_bladehold_tokens_do_not_trigger_attack_watchers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&["Hero of Bladehold", "Ingris Stingerquill"]);
+    let hero = s.force_permanent_on_battlefield(0, "Hero of Bladehold");
+    s.force_permanent_on_battlefield(0, "Ingris Stingerquill");
+    clear_summoning_sickness(&mut s, hero);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hero);
+    answer_prompts_then_settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
+    s.assert_life(1, 19);
+}
+
 /// Ruling 2011-06-01 (CR 508.4): each token chooses the defending player
 /// or an opponent's planeswalker as it enters, and they may differ.
 #[test]

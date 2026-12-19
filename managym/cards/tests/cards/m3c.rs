@@ -369,6 +369,103 @@ mod goyfs {
     }
 }
 
+/// Cast Bloodbraid Challenger (already castable) and pass until cascade's
+/// reveal offers its hit above the Challenger on the stack.
+fn cast_challenger_into_cascade(
+    s: &mut crate::support::game::Scenario,
+    challenger: managym::state::game_object::ObjectId,
+    top: &[&str],
+) -> Vec<managym::state::game_object::ObjectId> {
+    use crate::support::{
+        game::pin_top,
+        play::{cast_card, pay_rest},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let pinned = pin_top(s, top);
+    cast_card(s, challenger);
+    pay_rest(s);
+    while s.action_space().kind == ActionSpaceKind::Priority
+        && s.game().state.stack_objects.len() > 1
+    {
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    pinned
+}
+
+/// Cascade (CR 702.85a): the hit is cast free above the Challenger and
+/// resolves first; the Challenger then enters with haste.
+fn resolve_cascade_hit_then_challenger(
+    s: &mut crate::support::game::Scenario,
+    hit: managym::state::game_object::ObjectId,
+) {
+    use crate::support::{inspect::now, play::select_card};
+    select_card(s, hit);
+    assert_eq!(zone_of(s, now(s, hit)), Some(ZoneType::Stack));
+    settle(s);
+    assert_eq!(zone_of(s, now(s, hit)), Some(ZoneType::Battlefield));
+    let on_battlefield = permanent_named(s, "Bloodbraid Challenger");
+    assert!(s
+        .game()
+        .characteristics(on_battlefield)
+        .keywords
+        .has(managym::state::card::Keyword::Haste));
+}
+
+/// Cast from hand, Bloodbraid Challenger cascades past a land and a
+/// mana-value-5 card to the first cheaper nonland card.
+#[test]
+fn bloodbraid_challenger_cascades_when_cast_from_hand() {
+    use crate::support::game::move_to_hand;
+    let mut s = five_color_setup(&["Bloodbraid Challenger", "Gray Ogre", "Forest"]);
+    let challenger = move_to_hand(&mut s, "Bloodbraid Challenger");
+    let pinned = cast_challenger_into_cascade(
+        &mut s,
+        challenger,
+        &["Forest", "Bloodbraid Challenger", "Gray Ogre"],
+    );
+    for object in &pinned {
+        assert_eq!(zone_of(&s, *object), Some(ZoneType::Exile));
+    }
+    resolve_cascade_hit_then_challenger(&mut s, pinned[2]);
+}
+
+/// Escape casts the Challenger from the graveyard, and it still cascades
+/// (CR 702.85a: "when you cast this spell").
+#[test]
+fn bloodbraid_challenger_cascades_when_cast_with_escape() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{castable, select_cost_cards},
+    };
+    let mut s = five_color_setup(&[
+        "Bloodbraid Challenger",
+        "Gray Ogre",
+        "Hill Giant",
+        "Llanowar Elves",
+        "Forest",
+    ]);
+    let challenger = plant_in_graveyard(&mut s, 0, "Bloodbraid Challenger");
+    for name in ["Gray Ogre", "Hill Giant", "Llanowar Elves"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    assert!(castable(&mut s, challenger));
+    let pinned = crate::support::game::pin_top(&mut s, &["Forest", "Gray Ogre"]);
+    crate::support::play::cast_card(&mut s, challenger);
+    select_cost_cards(&mut s);
+    crate::support::play::pay_rest(&mut s);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority
+        && s.game().state.stack_objects.len() > 1
+    {
+        s.pass_priority();
+    }
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::LookAndSelect
+    );
+    resolve_cascade_hit_then_challenger(&mut s, pinned[1]);
+}
+
 /// Bloodbraid Challenger has haste and escape: it needs three other cards to
 /// exile from the graveyard, and casting it that way exiles them.
 #[test]
@@ -397,10 +494,4 @@ fn bloodbraid_challenger_escapes_by_exiling_three_other_cards() {
     for card in fodder.into_iter().chain([third]) {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
-    let on_battlefield = s.force_permanent_on_battlefield(0, "Bloodbraid Challenger");
-    assert!(s
-        .game()
-        .characteristics(on_battlefield)
-        .keywords
-        .has(managym::state::card::Keyword::Haste));
 }

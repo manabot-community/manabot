@@ -224,6 +224,54 @@ fn goblin_rabblemaster_forces_goblins_and_grows_with_attacking_goblins() {
     assert_eq!(s.game().characteristics(master).power, 3);
 }
 
+/// Rabblemaster's bonus counts the other attacking Goblins as its trigger
+/// resolves: removing one in response shrinks it, removing one afterwards
+/// does not.
+#[test]
+fn goblin_rabblemaster_counts_attacking_goblins_as_the_trigger_resolves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::{bolt, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+    };
+
+    let mut s = combat_priority_setup(&["Goblin Rabblemaster", "Lightning Bolt"]);
+    let master = s.force_permanent_on_battlefield(0, "Goblin Rabblemaster");
+    clear_summoning_sickness(&mut s, master);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Goblin Token")[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        let attack = s.action_space().actions.iter().position(|a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. }
+                if *permanent == master || *permanent == token)
+        });
+        match attack {
+            Some(i) => s.step_action(i),
+            None => s.decline_attack(),
+        }
+    }
+
+    let mut in_response = s.clone();
+    bolt(&mut in_response, token);
+    settle(&mut in_response);
+    assert!(in_response
+        .battlefield_permanents_named(0, "Goblin Token")
+        .is_empty());
+    assert_eq!(in_response.game().characteristics(master).power, 2);
+
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(master).power, 3);
+    bolt(&mut s, token);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Goblin Token").is_empty());
+    assert_eq!(s.game().characteristics(master).power, 3);
+}
+
 /// Two Goblin Rabblemasters are Goblins, so each forces the other to attack
 /// while neither is forced by itself.
 #[test]

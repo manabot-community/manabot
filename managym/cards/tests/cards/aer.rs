@@ -1336,6 +1336,50 @@ fn kari_attacking(
     (s, kari)
 }
 
+/// Answer every pending prompt (trigger order, targets) with the first
+/// option, preferring the opposing player as a target, until priority returns.
+fn answer_prompts_then_settle(s: &mut crate::support::game::Scenario) {
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::{PlayerId, Target},
+    };
+    for _ in 0..16 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        let pick = s.action_space().actions.iter().position(|a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(1)),
+                    ..
+                }
+            )
+        });
+        s.step_action(pick.unwrap_or(0));
+    }
+    crate::support::play::settle(s);
+}
+
+/// CR 508.4: Ragavan enters attacking without being declared as an attacker,
+/// so "whenever a creature you control attacks" fires once for Kari Zev alone.
+#[test]
+fn kari_zev_ragavan_does_not_trigger_attack_watchers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::attack_with,
+    };
+    let mut s = combat_priority_setup(&["Kari Zev, Skyship Raider", "Ingris Stingerquill"]);
+    let kari = s.force_permanent_on_battlefield(0, "Kari Zev, Skyship Raider");
+    s.force_permanent_on_battlefield(0, "Ingris Stingerquill");
+    clear_summoning_sickness(&mut s, kari);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, kari);
+    answer_prompts_then_settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Ragavan").len(), 1);
+    s.assert_life(1, 19);
+}
+
 /// Ruling 2017-02-09: Ragavan is exiled at end of combat even when Kari Zev
 /// has already left the battlefield.
 #[test]

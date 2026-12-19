@@ -447,6 +447,35 @@ fn anjes_ravager_discards_its_hand_then_draws_three() {
     }
 }
 
+/// Anje's Ravager's own attack trigger discards a madness card: the three
+/// cards are drawn before the madness cast is offered (CR 702.35a, 117.3).
+#[test]
+fn anjes_ravager_draws_three_before_the_madness_cast_is_offered() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, offer_labels},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Anje's Ravager", "Fiery Temper", "Gray Ogre"]);
+    let ravager = s.force_permanent_on_battlefield(0, "Anje's Ravager");
+    clear_summoning_sickness(&mut s, ravager);
+    let temper = force_new_card_in_hand(&mut s, 0, "Fiery Temper");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.set_player_mana_pool(0, "R");
+    attack_with(&mut s, ravager);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), 3, "three cards drawn before the offer");
+    assert_eq!(zone_of(&s, temper), Some(ZoneType::Exile));
+    resolve_top(&mut s);
+    assert!(
+        offer_labels(&s)
+            .iter()
+            .any(|l| l.contains("Fiery Temper") && l.contains("madness")),
+        "{:?}",
+        offer_labels(&s)
+    );
+}
+
 /// Anje's Ravager attacks each combat if able; a summoning-sick or tapped
 /// Ravager cannot attack, so the requirement is ignored and no attack is offered.
 #[test]

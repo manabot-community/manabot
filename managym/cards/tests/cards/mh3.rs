@@ -4263,6 +4263,74 @@ fn sowing_mycospawn_search_resolves_even_if_the_spell_is_countered() {
     assert_eq!(lands, 1, "the search resolved after Counterspell");
 }
 
+/// Rulings 2024-06-07: countering a kicked Sowing Mycospawn still resolves
+/// both cast triggers, the land search and the opponent's land exile.
+#[test]
+fn sowing_mycospawn_kicked_triggers_resolve_even_if_the_spell_is_countered() {
+    use crate::support::{inspect::offered_cards, play::select_card};
+    let mut s = five_color_unfunded_setup(&["Sowing Mycospawn", "Counterspell"]);
+    let mana = managym::state::mana::Mana::parse;
+    for _ in 0..4 {
+        s.game_mut().state.players[0]
+            .mana_pool
+            .add(&mana("G"), None);
+    }
+    for _ in 0..2 {
+        s.game_mut().state.players[0]
+            .mana_pool
+            .add(&mana("C"), None);
+    }
+    s.set_player_mana_pool(1, "UU");
+    let victim = s.force_permanent_on_battlefield(1, "Forest");
+    let spell = force_new_card_in_hand(&mut s, 0, "Sowing Mycospawn");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    s.force_card_in_hand(1, "Counterspell");
+    let mut countered = false;
+    for _ in 0..80 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                assert!(
+                    s.choose_target(Target::Permanent(victim))
+                        || s.choose_target(Target::StackSpell(spell))
+                );
+            }
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                break;
+            }
+            ActionSpaceKind::Priority if !countered && s.game().state.stack_objects.len() >= 3 => {
+                countered = true;
+                s.game_mut().scenario_refresh_priority().unwrap();
+                s.pass_priority();
+                crate::support::play::cast_only(&mut s);
+                pay_rest(&mut s);
+            }
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => {
+                let land = *offered_cards(&s).first().expect("a land to fetch");
+                select_card(&mut s, land);
+            }
+        }
+    }
+    assert!(
+        countered,
+        "Counterspell was cast with both triggers on the stack"
+    );
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    let lands = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+        .iter()
+        .map(|name| s.battlefield_permanents_named(0, name).len())
+        .sum::<usize>();
+    assert_eq!(lands, 1, "the search resolved after Counterspell");
+}
+
 /// Sowing Mycospawn's kicker is {1}{C}: colored mana cannot pay the {C}
 /// (CR 107.4c), so only a pool with colorless mana yields a kicked spell.
 #[test]
