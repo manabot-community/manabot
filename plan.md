@@ -133,21 +133,9 @@ Pass 1b complete in 3f5a17baa — X-dependent target probing, menu and acceptanc
 
 Pass 1c complete in a0ae45efa — AnyNumber announcement/pricing, projections, both NEO definitions and first casts passed five focused checks. Native lock waits resumed without deadline expiry or duplicate builds. Initial prebuild found two missing CastChoices bindings (fixed). Wretched Sorrow passed, Light initially offered one interchangeable pair of Lions and passed with distinguishable white cards on retry along with three engine tests.
 
-### Pass 1d — Directed rules, projections, and privacy verification
-Canonicalize neo.json and run the new catalog and observability witnesses. Extend existing March tests rather than duplicating the first two casts. 
-5. Add directed Rust tests in `managym/cards/tests/cards/neo.rs` (plus unit tests in `play.rs` / `policy_input/tests.rs`) covering:
-   - Both Marches: zero exiles, 1 exile, multi-exile (2+ distinct eligible cards, non-matching colors rejected, March cannot exile itself, already-picked card cannot be re-picked), legitimate over-exile, `{W}`/`{B}` colored mana floor, stack mana value `X + 1` (e.g., Disdainful Stroke / Spell Snare check).
-   - Post-addition cost + Thalia tax (`+{1}` reduced by exiling) + free cast with Thalia tax + `CostModification::reduce_with_floor` cost floor interaction.
-   - Replacement effect on hand->exile move during CR 601.2h cost payment (proving `announced_cost_batch` runs replacements!).
-   - Exact reachable X and targets for March of Otherworldly Light (MV 0 token, MV 4 permanent uncastable at X<4 and castable at X=4 via 2 white cards + 1 Plains, X > target MV allowed, rejects land/planeswalker/MV>X, target appearance flicker/loss fizzles).
-   - March of Wretched Sorrow: targets creature or planeswalker (rejects player/noncreature artifact), damage prevention still grants full X life, illegal/flickered target stops BOTH damage and life gain.
-   - Both payment modes (automatic and manual), atomic cancellation/rejection (illegal count, illegal exile card, atomic command rejection leaves state digest unchanged), privacy (opponent sees no hand card / reserved pick across `Observation`, `DecisionContext`, `PolicyInput` before commit), deterministic replay, and both `card_frames=false` and `card_frames=true` `PolicyInput` projections.
-   - Stress check on white-rich hand ($W = 20$ white cards + mana) confirming fast, bounded X/count calculation without subset blowup.
-6. **Pass 1 verification (under both locks + `CARGO_BUILD_JOBS=1` + `perl -e 'alarm 290; ...'`):**
-   - `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features`
-   - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test n_r -- neo::march_of_`
-   - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test a_c --test m --test s_z -- force_of_ pyrokinesis solitude` (verify existing `ExileFromHand` cards unaffected!)
-   - `cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib -- record_vocabulary policy_input::tests::input_projects_force`
+Pass 1d complete in f4ac4a19d and 2a3e25ae9 — canonical March definitions, 5 March card tests, 3 catalog checks, 2 March policy tests and Force privacy passed under both locks. Both modes, floor/tax/free cast, 20 identical cards, prevention vs blink, cold replay, illegal atomic choices and both layouts covered.
+
+Carry into Pass 2: check hand-exile replacement support and cancellation, remaining target boundaries (MV 0, planeswalker, Light blink) and waiting DecisionContext in managym/cards/tests/cards/neo.rs and managym/src/policy_input/tests.rs. Observability, existing pitch regressions, fmt and broader gates deferred. Bare uv run --no-sync python scripts/repo_index.py lacked yaml in this checkout.
 
 ### Pass 2 — Catalog printings, Scryfall fixture, Oracle rulings, Judge Q&A & full verification gates
 1. Rebuild checkout extension under both locks: `uv run python scripts/build_managym_extension.py`.
