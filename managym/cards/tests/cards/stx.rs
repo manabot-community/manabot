@@ -2281,7 +2281,7 @@ mod baleful_mastery {
             five_color_unfunded_setup, planeswalker_with_loyalty, plant_in_graveyard, player_effect,
         },
         inspect::{card_of, top_spell},
-        play::{cast_card, pay_rest, resolve_top},
+        play::{cast_card, pay_or_decline, pay_rest, resolve_top},
     };
     use managym::state::{
         ability::{Actor, PaymentCost},
@@ -2330,11 +2330,7 @@ mod baleful_mastery {
                 s.set_player_mana_pool(0, pool);
                 cast(&mut s, SPELL);
                 if let Some(yes) = choice {
-                    assert!(s.take_action_by_type(if yes {
-                        ActionType::PayCost
-                    } else {
-                        ActionType::DeclineChoice
-                    }));
+                    pay_or_decline(&mut s, yes);
                 }
                 assert!(s.choose_target(Target::Permanent(target)));
                 pay_rest(&mut s);
@@ -2402,11 +2398,7 @@ mod baleful_mastery {
                 assert!(crate::support::inspect::offer_labels(&s)
                     .iter()
                     .any(|label| label == "Pay the printed alternative cost {1}{B}"));
-                assert!(s.take_action_by_type(if draw {
-                    ActionType::PayCost
-                } else {
-                    ActionType::DeclineChoice
-                }));
+                pay_or_decline(&mut s, draw);
             }
             assert!(s.choose_target(Target::Permanent(source)));
             pay_rest(&mut s);
@@ -2476,11 +2468,7 @@ mod baleful_mastery {
             settle(&mut s);
             s.set_player_mana_pool(0, "3B");
             cast(&mut s, SPELL);
-            assert!(s.take_action_by_type(if alternative {
-                ActionType::PayCost
-            } else {
-                ActionType::DeclineChoice
-            }));
+            pay_or_decline(&mut s, alternative);
             assert!(s.choose_target(Target::Permanent(ogre)));
             resolve_top(&mut s);
             assert!(s.choose_target(Target::Permanent(walker)));

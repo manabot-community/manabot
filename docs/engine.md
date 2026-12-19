@@ -3661,41 +3661,6 @@ its trigger active — including on stack copies.
 }
 ```
 
-Baleful Mastery uses an unkeyworded printed `AlternativeCost::Pay` (`{1}{B}`
-rather than `{3}{B}`) and checks
-`Condition::CastWithKeyword(PlayKeyword::AlternativeCost)` at resolution.
-Choosing this marked `AlternativeCost::Pay` records
-`PlayKeyword::AlternativeCost` on `spent.cast_with` (leaving `kicked = 0`)
-regardless of cost reductions, taxes, or whether the alternative was prompted or
-auto-settled. On the stack (and on any permanent it becomes), `cast_with`
-projects as `"AlternativeCost"` in `Observation` and `Experience`,
-`[CastWith, AlternativeCost]` in both `PolicyInput` layouts, `"cast with its
-alternative cost"` in `text_observation`, and `alternative cost` in Academy.
-Stack copies retain `AlternativeCost` (CR 707.10). A normal cast, a free
-cast, Flashback and an unmarked grant leave this condition false. The
-optional `cast_with` distinguishes this offer from an equally priced grant.
-Unmarked alternatives such as Force of Negation keep their existing receipts.
-
-```jsonc
-// Baleful Mastery (unkeyworded printed alternative + CastWithKeyword)
-{
-  "mana_cost": "{3}{B}",
-  "alternative_costs": [{"Pay": {"cost": {"Mana": "{1}{B}"}, "cast_with": "AlternativeCost"}}],
-  "spell_effects": [
-    {
-      "effect": "If",
-      "condition": {"CastWithKeyword": "AlternativeCost"},
-      "then": [{"effect": "DrawCards", "who": "EachOpponent", "count": 1}]
-    },
-    {
-      "effect": "Move",
-      "what": {"select": "Target", "zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
-      "to": "Exile"
-    }
-  ]
-}
-```
-
 - **Alternative costs (`alternative_costs: Vec<AlternativeCost>`, CR 118.9).**
   Mutually exclusive replacements for the mana cost:
   `Pay { cost, condition, cast_with }` (Force of Negation,
@@ -3714,6 +3679,12 @@ Unmarked alternatives such as Force of Negation keep their existing receipts.
   alternative is chosen — printed, granted, permission (`PlayCost`), `Warp`,
   `Cleave`, `Overload`, `Bestow`, or `Free` — no second alternative is offered
   (CR 118.9a).
+  When an effect checks the printed alternative, set `"cast_with": "AlternativeCost"`
+  on that `Pay` entry. [Baleful Mastery](../managym/cards/data/stx.json) checks
+  `{"CastWithKeyword": "AlternativeCost"}` to decide whether the opponent draws.
+  The receipt records the choice even if a tax or reduction changes the price.
+  Stack copies keep it (CR 707.10). An equally priced unmarked grant stays a
+  separate offer and leaves the receipt unmarked.
 - **Mode costs (`Modes.costs`, CR 700.2h).** One additional cost per bullet,
   paid even on a free cast. Tiered chooses exactly one (CR 702.183); spree is
   `min: 1` with `up_to` the bullet count (CR 702.172a). A bullet is offered only
