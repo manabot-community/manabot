@@ -354,7 +354,7 @@
             {
               "effect": "GainControl",
               "player": "You",
-              "what": {"select": "Matching", "of": "TriggeringSpellTargets"},
+              "what": "TriggeringSpellTargets",
               "duration": "Indefinite"
             }
           ]

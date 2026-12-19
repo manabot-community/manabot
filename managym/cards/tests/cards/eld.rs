@@ -3649,6 +3649,47 @@ fn oko_plus_one_strips_a_creatures_abilities_and_types() {
     assert!(!c.keywords.has(managym::state::card::Keyword::Flying));
 }
 
+/// Oko's +1 overwrites colors with green and leaves supertypes alone, so a
+/// Legendary creature stays Legendary (Oko ruling 2019-10-04).
+#[test]
+fn oko_plus_one_makes_a_legendary_creature_green_and_keeps_legendary() {
+    use managym::state::mana::{Color, Colors};
+    let mut s = five_color_setup(&[OKO, "Griselbrand"]);
+    let walker = oko_for(&mut s, 4);
+    let demon = s.force_permanent_on_battlefield(1, "Griselbrand");
+    assert!(s.game().characteristics(demon).is_legendary);
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(demon)));
+    settle(&mut s);
+    let c = s.game().characteristics(demon);
+    assert_eq!(c.colors, Colors::from_iter([Color::Green]));
+    assert!(c.is_legendary);
+    assert_eq!((c.power, c.toughness), (3, 3));
+}
+
+/// Oko's -5 exchange lasts indefinitely: it survives the turn ending, and
+/// pumping the stolen creature above power 3 afterward does not undo it
+/// (Oko ruling 2019-10-04).
+#[test]
+fn oko_minus_five_exchange_persists_past_cleanup_and_a_pump_above_three() {
+    let mut s = five_color_setup(&[OKO, "Gray Ogre", "Hill Giant"]);
+    let walker = oko_for(&mut s, 5);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(small)));
+    settle(&mut s);
+    crate::support::game::set_counters(&mut s, small, CounterKind::PlusOnePlusOne, 3);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(s.game().characteristics(small).power > 3);
+    let controller = |s: &Scenario, id: managym::state::game_object::PermanentId| {
+        s.game().state.permanents[id].as_ref().unwrap().controller
+    };
+    assert_eq!(controller(&s, mine), PlayerId(1));
+    assert_eq!(controller(&s, small), PlayerId(0));
+}
+
 /// −5 exchanges an artifact or creature you control with an opponent's
 /// creature of power 3 or less; a bigger creature isn't a legal target.
 #[test]
