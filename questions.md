@@ -19,3 +19,5 @@
 9. Before the extension rebuild, generated only the two printing and snapshot additions with refresh_printings.refresh using authored IDs and the repository snapshot_printing function on local Paper rows. Verify native parity in the next pass.
 
 10. Use the atomic extension installer with maturin's debug profile for local verification. The normal build helper forces release, excluded by the implement step.
+
+11. Policy projects directly from Game. Share Game::graveyard_ranks with Observation instead of materializing CardData in the policy path. Academy lists ranked cards top first.

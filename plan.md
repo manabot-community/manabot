@@ -145,9 +145,7 @@ Checked against `main` at `e8c8f24f1`; no code on the branch yet. Applied above:
 
 ## Review targets
 
-Built concept review, 2026-12-19, at `b487a8c95`. Same mini-heart lock prefix and bounds as every pass.
-
-1. **Graveyard depth reaches the text and Academy viewers.** Today only `ObjectNode.rank` (`policy_input/objects.rs:130`) states it; text prints `zone graveyard` per card and Academy's tray shows `player.graveyard` unlabeled, and `visit_visible_cards` can list a graveyard card ahead of its zone position while a decision is open. Add `CardData.graveyard_rank` (1 = top, written under the `GRAVEYARD_ORDER` gate, omitted from JSON at 0, `#[serde(default)]` on read; `observation.rs`, `observation_json.rs`, `python/bindings.rs`, `__init__.pyi`), have the policy projection read it instead of walking the zone again, add the depth to the card line in `manabot/semantic/text_observation.py`, and mark the top card in Academy's graveyard tray (`academy/ui/src/lib/board/view.ts` `zoneCards` and its tray). Checks: with Gray Ogre under Llanowar Elves and Shallow Grave in the match, text and both seats' Academy views name Llanowar Elves as top; with no reader, observation JSON and text are byte-identical to `main`; `graveyard_order_ranks_are_public_only_when_order_can_matter` still passes.
+Pass 5 done in 0f118220b. Shared zone depth reaches public and viewer observations, text and Academy. Two Rust checks, four Python cases, one Academy test, Rustfmt and Ruff lint passed. No-reader JSON and text identical to pre-slice, main renderer text identical on the same capture. Native main byte comparison deferred.
 
 ## Deferred findings
 
