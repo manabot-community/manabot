@@ -1,0 +1,5 @@
+# Closed games before authoring
+
+Actual 65c996b4a engine with current public catalog and temporary test only (closed-probe.rs appended to src/flow/resolution_tests.rs, removed after build). Both main fixtures in tests/fixtures/emrakul-exile-cast-replays.json replayed all 190 and 214 indexed actions respectively to a single Emrakul, the Exigent Doom on stack. No frozen receipt changed. No digests in those fixtures. Closed seed 419 Forest, Llanowar Elves, Runeclaw Bear and Giant Spider mirror completed 382 heuristic actions with zero graveyard prompts. Two graveyard cards in both layouts remain ranks [0,0] without readers, and open reader witness gives [2,1]. Six other targeted tests passed. No claim for post-authoring catalog yet.
+
+Separate forced-predicate diagnostic (temporary creature predicate at batch hook before catalog readers exist): joint-4set@40901 first new order at zero-based action 82, recorded slot 2 invalid among two choices. joint-4set@40902 still reached Emrakul. Suppressing order restored both. A discarded closed-roster gate also restored both but leaked hidden information. No private gate or forced predicate remains.
