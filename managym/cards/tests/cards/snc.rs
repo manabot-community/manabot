@@ -945,6 +945,35 @@ mod unlicensed_hearse {
         );
     }
 
+    /// CR 613.6, 604.3: a crewed Hearse that loses all abilities loses its
+    /// characteristic-defining ability too, so it is a 0/0 and dies.
+    #[test]
+    fn losing_all_abilities_removes_the_power_toughness_ability() {
+        use crate::support::{game::until_end_of_turn, inspect::card_of, play::select_card};
+        use managym::state::effect::Modification;
+        let mut s = five_color_setup(&["Unlicensed Hearse", "Lightning Bolt", "Gray Ogre"]);
+        let hearse = s.force_permanent_on_battlefield(0, "Unlicensed Hearse");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let (a, b) = (
+            bear(&mut s, 0, ZoneType::Graveyard),
+            bear(&mut s, 0, ZoneType::Graveyard),
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, hearse, 0);
+        assert!(s.choose_target(Target::GraveyardCard(a)));
+        assert!(s.choose_target(Target::GraveyardCard(b)));
+        settle(&mut s);
+        activate(&mut s, hearse, 1);
+        let ogre_card = card_of(&s, ogre);
+        select_card(&mut s, ogre_card);
+        settle(&mut s);
+        assert_eq!(pt(&s, hearse), (2, 2));
+
+        until_end_of_turn(&mut s, hearse, Modification::LoseAllAbilities);
+        assert_eq!(pt(&s, hearse), (0, 0));
+        assert!(s.game().characteristics(hearse).is_creature());
+    }
+
     /// CR 400.7, 607.2a: a Hearse that leaves and re-enters the battlefield is a
     /// new object that remembers none of the cards its old self exiled.
     #[test]
