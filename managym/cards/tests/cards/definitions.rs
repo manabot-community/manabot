@@ -3246,6 +3246,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Mana Sculpt",
             "Mysterio, Master of Illusion",
             "Necromancy",
+            "Okoye, Mighty and Adored",
             "Pit Automaton",
             "Roads Go Ever, Ever On",
             "Stolen Uniform",
