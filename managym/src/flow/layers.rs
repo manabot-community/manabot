@@ -1192,7 +1192,7 @@ impl ReadSet {
                 PlayerQuantity::TotalCounters | PlayerQuantity::Counters(_) => {
                     self.state.counters = true
                 }
-                PlayerQuantity::Speed => self.state.speed = true,
+                PlayerQuantity::Speed | PlayerQuantity::RingTemptations => self.state.speed = true,
                 PlayerQuantity::PartySize => {
                     self.fields |= CONTROL | CARD_TYPES | SUBTYPES;
                 }
@@ -5012,6 +5012,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::GraveyardCardsHaveScavenge
         | StaticAbility::PlayPermission(_)
         | StaticAbility::CastSpellsAsThoughFlash { .. }
+        | StaticAbility::ScopedBlockRestriction { .. }
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
         | StaticAbility::CantBeCountered

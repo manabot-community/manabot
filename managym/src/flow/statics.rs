@@ -680,6 +680,14 @@ impl StaticKinds {
 }
 
 #[derive(Debug, PartialEq)]
+pub(super) struct ScopedBlockRestriction {
+    pub source: ObjectId,
+    pub controller: PlayerId,
+    pub scope: StaticScope,
+    pub restriction: crate::state::card::BlockRestriction,
+}
+
+#[derive(Debug, PartialEq)]
 pub(super) struct LayerBoard {
     pub(super) player_modifications: [Vec<PlayerRule>; 2],
     /// A continuous effect (not a static) reveals a hand (CR 701.20a): the
@@ -690,6 +698,7 @@ pub(super) struct LayerBoard {
     objects: Vec<Option<Arc<Characteristics>>>,
     /// Static play rules indexed by the player they affect.
     pub play_rules: [PlayerPlayRules; 2],
+    pub(super) scoped_block_restrictions: Vec<ScopedBlockRestriction>,
     restrictions: Vec<(PermanentId, PlayerId, StaticRestriction)>,
     restriction_bits: u32,
     /// Filtered functioning static generators (`O(|generators|)` downstream
@@ -1024,6 +1033,7 @@ impl Game {
         let use_seed_summaries = sources.is_some();
         evaluate_board(self, sources, |mut evaluated| {
             let mut objects = Vec::with_capacity(evaluated.len());
+            let mut scoped_block_restrictions = Vec::new();
             let mut restrictions = Vec::new();
             let mut restriction_bits = 0;
             let mut control_changes = Vec::new();
@@ -1065,13 +1075,21 @@ impl Game {
                         });
                 }
             }
-            let mut apply_play_static = |ability: &StaticAbility,
+            let mut apply_static_rule = |ability: &StaticAbility,
                                          controller: PlayerId,
                                          object_id: ObjectId,
                                          public_id: crate::state::game_object::PublicId,
                                          slot: usize| {
                 let permissions = &mut play_rules[controller.0];
                 match ability {
+                    StaticAbility::ScopedBlockRestriction { scope, restriction } => {
+                        scoped_block_restrictions.push(ScopedBlockRestriction {
+                            source: object_id,
+                            controller,
+                            scope: scope.clone(),
+                            restriction: restriction.as_ref().clone(),
+                        });
+                    }
                     StaticAbility::PlayerHas {
                         who,
                         modification,
@@ -1179,7 +1197,7 @@ impl Game {
                 // Keep the granting appearance's public ID across departure (CR 611.2a).
                 if let Some(reference) = self.object_event_ref(source) {
                     // Slot 255 never names a printed static.
-                    apply_play_static(ability, player, source, reference.entity, 255);
+                    apply_static_rule(ability, player, source, reference.entity, 255);
                 }
             }
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
@@ -1239,7 +1257,7 @@ impl Game {
                             restriction_bits |= rule.kind.bit();
                             restrictions.push((id, controller, rule.clone()));
                         } else {
-                            apply_play_static(
+                            apply_static_rule(
                                 ability,
                                 controller,
                                 permanent.object,
@@ -1296,7 +1314,7 @@ impl Game {
                 for (slot, ability) in self.functioning_object_statics_indexed(object) {
                     arithmetic.add_static(ability);
                     static_kinds.note(ability);
-                    apply_play_static(ability, controller, object, record_id, slot);
+                    apply_static_rule(ability, controller, object, record_id, slot);
                 }
             }
             for (_, object) in self.functioning_command_objects(None) {
@@ -1365,6 +1383,7 @@ impl Game {
                 replacement_sources,
                 priority_sources,
                 mana_trigger_sources,
+                scoped_block_restrictions,
                 restrictions,
                 restriction_bits,
                 static_sources,

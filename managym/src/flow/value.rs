@@ -235,6 +235,9 @@ impl Game {
             PlayerQuantity::Counters(kind) => self.state.players[player.0].counters.get(kind),
             PlayerQuantity::PartySize => self.party_size(player),
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
+            PlayerQuantity::RingTemptations => self.state.players[player.0]
+                .ring_temptations
+                .min(i32::MAX as u32) as i32,
             PlayerQuantity::Speed => self.state.players[player.0].speed as i32,
             PlayerQuantity::StartingLife => self.state.players[player.0].starting_life,
             PlayerQuantity::CardsInHand => self.hand_size(player),

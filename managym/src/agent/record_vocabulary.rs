@@ -559,6 +559,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             player: crate::state::ability::PlayerSelector::TriggeringController,
         },
     );
+    register_rules(
+        out,
+        &Effect::ChooseRingBearer {
+            what: ObjectSelector::Selected,
+        },
+    );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
@@ -1198,6 +1204,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::FacedDilemma { player });
     register_rules(out, &GameEvent::Surveilled { player });
     register_rules(out, &GameEvent::Connived { player });
+    register_rules(
+        out,
+        &GameEvent::RingTempted {
+            player,
+            bearer: None,
+        },
+    );
     register_rules(out, &GameEvent::Investigated { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &Condition::Always);

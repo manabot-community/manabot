@@ -1262,6 +1262,7 @@ impl TargetAudit {
                 | Effect::Unprepare { .. }
                 | Effect::Unattach { .. }
                 | Effect::SetClassLevel(_)
+                | Effect::ChooseRingBearer { .. }
                 | Effect::Harness { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
@@ -1316,6 +1317,7 @@ impl TargetAudit {
                 | Effect::Fabricate { .. }
                 | Effect::Incubate { .. }
                 | Effect::LoseLife { .. }
+                | Effect::RingTemptsYou
                 | Effect::CreateEmblem { .. }
                 | Effect::CreateToken { .. }
                 | Effect::Amass { .. }
@@ -2311,7 +2313,13 @@ fn block_restrictions<'a>(value: &'a Value, path: &str, found: &mut Vec<(String,
         Value::Object(map) => {
             for (key, child) in map {
                 let path = format!("{path}/{key}");
-                if let ("BlockRestriction", Value::Object(restriction)) = (key.as_str(), child) {
+                if let ("BlockRestriction" | "ScopedBlockRestriction", Value::Object(restriction)) =
+                    (key.as_str(), child)
+                {
+                    let restriction = restriction
+                        .get("restriction")
+                        .and_then(Value::as_object)
+                        .unwrap_or(restriction);
                     for (kind, predicate) in restriction {
                         found.push((format!("{path}/{kind}"), predicate));
                     }

@@ -1906,3 +1906,208 @@ fn the_one_ring_draw_uses_last_known_burden_counters() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     assert_eq!(hand(&s, 0).len(), before + 2);
 }
+
+mod samwise {
+    use super::*;
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, enter_battlefield, move_card, move_from_library,
+            until_end_of_turn,
+        },
+        inspect::{card_of, offered_targets, permanent, permanent_of},
+        play::{
+            attack_with, cast_owned, choose, enter_until_target, pass_until, resolve_top,
+            select_card,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{effect::Modification, game_object::PlayerId, permanent::Designation},
+    };
+
+    const SAM: &str = "Samwise the Stouthearted";
+
+    #[test]
+    fn only_this_turns_battlefield_departure_is_optional_and_must_stay_legal() {
+        let mut s = crate::support::game::response_priority_setup(&[SAM, "Gray Ogre"]);
+        let old = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let old = card_of(&s, old);
+        move_card(&mut s, old, ZoneType::Graveyard);
+        s.advance_to_active_step(1, StepKind::Main);
+        move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let object = card_of(&s, ogre);
+        let died = move_card(&mut s, object, ZoneType::Graveyard);
+        enter_until_target(&mut s, SAM);
+        assert_eq!(offered_targets(&s), vec![Target::GraveyardCard(died)]);
+        let mut skip = s.clone();
+        choose(&mut skip, |a| matches!(a, Action::Decline { .. }));
+        resolve_top(&mut skip);
+        assert_eq!(zone_of(&skip, died), Some(ZoneType::Graveyard));
+        assert_eq!(skip.game().state.players[0].ring_temptations, 1);
+        assert!(s.choose_target(Target::GraveyardCard(died)));
+        let mut illegal = s.clone();
+        move_card(&mut illegal, died, ZoneType::Exile);
+        settle(&mut illegal);
+        assert_eq!(illegal.game().state.players[0].ring_temptations, 0);
+        assert_eq!(illegal.zone_size(0, ZoneType::Command), 0);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, died), Some(ZoneType::Hand));
+        let sam = s.battlefield_permanents_named(0, SAM)[0];
+        assert!(permanent(&s, sam).has_designation(Designation::RingBearer));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    }
+
+    #[test]
+    fn repeated_temptation_without_creatures_keeps_one_emblem() {
+        let mut s = five_color_setup(&[SAM]);
+        for n in 1..=5 {
+            s.set_player_mana_pool(0, "WW");
+            cast_owned(&mut s, SAM);
+            resolve_top(&mut s);
+            let sam = s.battlefield_permanents_named(0, SAM)[0];
+            let object = card_of(&s, sam);
+            move_card(&mut s, object, ZoneType::Hand);
+            settle(&mut s);
+            assert_eq!(s.game().state.players[0].ring_temptations, n);
+            assert_eq!(s.zone_size(0, ZoneType::Command), 1);
+        }
+    }
+
+    #[test]
+    fn samwise_bearer_cannot_be_blocked_by_greater_power() {
+        let mut s = five_color_setup(&[SAM, "Gray Ogre", "Craw Wurm"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let large = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let equal = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_battlefield(&mut s, SAM);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let object = card_of(&s, ogre);
+        select_card(&mut s, object);
+        let ring = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Command, PlayerId(0))[0];
+        assert_eq!(
+            s.game().state[ring].definition_id,
+            managym::cards::content_pack::default_content_pack()
+                .emblem_id("emblem.the_ring")
+                .unwrap()
+        );
+        settle(&mut s);
+        assert!(s.game().characteristics(ogre).is_legendary);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        let offered = |id| {
+            s.action_space().actions.iter().any(|a| matches!(a,
+            Action::DeclareBlocker { blocker, attacker: Some(target), .. } if *target == ogre && *blocker == id))
+        };
+        assert!(offered(equal));
+        assert!(!offered(large));
+    }
+
+    #[test]
+    fn combat_abilities_accumulate_and_remember_each_blocker() {
+        for tier in 1..=4 {
+            let mut s = five_color_setup(&[SAM, "Gray Ogre", "Wall of Stone"]);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            let object = card_of(&s, ogre);
+            for _ in 0..tier {
+                let sam = enter_battlefield(&mut s, SAM);
+                pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+                select_card(&mut s, object);
+                settle(&mut s);
+                assert!(permanent(&s, ogre).has_designation(Designation::RingBearer));
+                let source = card_of(&s, sam);
+                move_card(&mut s, source, ZoneType::Exile);
+            }
+            until_end_of_turn(&mut s, ogre, Modification::LoseAllAbilities);
+            assert!(s.game().characteristics(ogre).is_legendary);
+            let walls = [0, 1].map(|_| {
+                let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
+                card_of(&s, wall)
+            });
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            let library = s.zone_size(0, ZoneType::Library);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+            attack_with(&mut s, ogre);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+                "no blockers".into(),
+            );
+            assert_eq!(
+                library - s.zone_size(0, ZoneType::Library),
+                usize::from(tier >= 2)
+            );
+            assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+            let mut open = s.clone();
+            let life = open.life(1);
+            open.advance_to_active_step(0, StepKind::CombatDamage);
+            assert_eq!(open.life(1), life - 2);
+            open.advance_to_active_step(0, StepKind::PostcombatMain);
+            assert_eq!(open.life(1), life - 2 - if tier >= 4 { 3 } else { 0 });
+
+            s.declare_block();
+            s.declare_block();
+            s.advance_to_active_step(0, StepKind::CombatDamage);
+            assert_eq!(
+                s.game().state.delayed_triggers.len(),
+                if tier >= 3 { 2 } else { 0 }
+            );
+            if tier == 3 {
+                let mut changed = s.clone();
+                let stolen = permanent_of(&changed, walls[0]).unwrap();
+                until_end_of_turn(&mut changed, stolen, Modification::Control);
+                let gone = move_card(&mut changed, walls[1], ZoneType::Exile);
+                let returned = move_card(&mut changed, gone, ZoneType::Battlefield);
+                changed.advance_to_active_step(0, StepKind::EndOfCombat);
+                assert_eq!(permanent(&changed, stolen).controller, PlayerId(0));
+                changed.advance_to_active_step(0, StepKind::PostcombatMain);
+                assert_eq!(zone_of(&changed, walls[0]), Some(ZoneType::Graveyard));
+                assert_eq!(zone_of(&changed, returned), Some(ZoneType::Battlefield));
+                assert_eq!(zone_of(&changed, object), Some(ZoneType::Battlefield));
+            }
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            assert_eq!(s.life(1), life);
+            for wall in walls {
+                assert_eq!(
+                    zone_of(&s, wall),
+                    Some(if tier >= 3 {
+                        ZoneType::Graveyard
+                    } else {
+                        ZoneType::Battlefield
+                    })
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn switching_bearers_releases_the_previous_one_and_flicker_resets_the_next() {
+        let mut s = five_color_setup(&[SAM, "Gray Ogre", "Craw Wurm"]);
+        let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        for id in [first, second] {
+            let sam = enter_battlefield(&mut s, SAM);
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let chosen = card_of(&s, id);
+            select_card(&mut s, chosen);
+            settle(&mut s);
+            assert!(s.game().characteristics(id).is_legendary);
+            let source = card_of(&s, sam);
+            move_card(&mut s, source, ZoneType::Exile);
+        }
+        assert!(!s.game().characteristics(first).is_legendary);
+        let chosen = card_of(&s, second);
+        let gone = move_card(&mut s, chosen, ZoneType::Exile);
+        let returned = move_card(&mut s, gone, ZoneType::Battlefield);
+        let returned = permanent_of(&s, returned).unwrap();
+        assert!(!permanent(&s, returned).has_designation(Designation::RingBearer));
+        assert!(!s.game().characteristics(returned).is_legendary);
+    }
+}

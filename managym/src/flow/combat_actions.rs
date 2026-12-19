@@ -1242,6 +1242,34 @@ impl Game {
         {
             return false;
         }
+        for rule in &board.scoped_block_restrictions {
+            let holder = match &rule.restriction {
+                crate::state::card::BlockRestriction::CantBeBlockedBy(_) => attacker_id,
+                crate::state::card::BlockRestriction::CantBlock(_) => blocker_id,
+            };
+            if self.matches_static_scope(
+                &rule.scope,
+                self.state.permanent_of(rule.source),
+                rule.controller,
+                holder,
+                self.live_permanent(holder).controller,
+                |predicate| {
+                    self.permanent_matches_predicate_on_board(
+                        holder,
+                        predicate,
+                        Asker::Source(rule.source),
+                        board,
+                    )
+                },
+            ) && self.restriction_forbids_block(
+                &rule.restriction,
+                holder,
+                attacker_id,
+                blocker_id,
+            ) {
+                return false;
+            }
+        }
         if self.effect_forbids_block(attacker_id, blocker_id) {
             return false;
         }

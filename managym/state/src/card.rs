@@ -4300,6 +4300,11 @@ pub enum StaticAbility {
     Madness(ManaCost),
     /// CR 702.94a. Reveal on the first draw to trigger a cast at this cost.
     Miracle(ManaCost),
+    /// A blocking restriction imposed on other combatants (CR 509.1b).
+    ScopedBlockRestriction {
+        scope: StaticScope,
+        restriction: Box<BlockRestriction>,
+    },
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4509,6 +4514,7 @@ impl StaticAbility {
             | Self::PlayPermission(_)
             | Self::GraveyardCardsHaveScavenge
             | Self::CastSpellsAsThoughFlash { .. }
+            | Self::ScopedBlockRestriction { .. }
             | Self::BlockRestriction(_)
             | Self::CostModification(_)
             | Self::CantBeCountered
