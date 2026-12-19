@@ -2011,6 +2011,43 @@ mod samwise {
     }
 
     #[test]
+    fn restriction_reads_live_power_and_only_binds_the_bearer() {
+        for (pump, wurm_blocks, bearer_chosen) in
+            [(0, false, true), (4, true, true), (0, true, false)]
+        {
+            let mut s = five_color_setup(&[SAM, "Gray Ogre", "Craw Wurm"]);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            enter_battlefield(&mut s, SAM);
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let chosen = if bearer_chosen { ogre } else { other };
+            let object = card_of(&s, chosen);
+            select_card(&mut s, object);
+            settle(&mut s);
+            if pump > 0 {
+                until_end_of_turn(
+                    &mut s,
+                    ogre,
+                    Modification::ModifyPt {
+                        power: pump,
+                        toughness: 0,
+                    },
+                );
+            }
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, ogre);
+            pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+            let offered = s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::DeclareBlocker { blocker, attacker: Some(target), .. }
+                    if *target == ogre && *blocker == wurm)
+            });
+            assert_eq!(offered, wurm_blocks, "pump {pump}, bearer {bearer_chosen}");
+        }
+    }
+
+    #[test]
     fn combat_abilities_accumulate_and_remember_each_blocker() {
         for tier in 1..=4 {
             let mut s = five_color_setup(&[SAM, "Gray Ogre", "Wall of Stone"]);
