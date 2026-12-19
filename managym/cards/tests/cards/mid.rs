@@ -904,8 +904,31 @@ fn the_meathook_massacre_not_cast_triggers_with_x_zero() {
     let mut s = five_color_setup(&["The Meathook Massacre", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     enters_battlefield_with_triggers(&mut s, 0, "The Meathook Massacre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.game().state.pending_triggers.len(), 1);
     settle(&mut s);
     assert!(s.game().state.permanents[ogre].is_some());
     s.assert_life(0, 20);
     s.assert_life(1, 20);
+}
+
+/// CR 603.10a: a creature owned by the opponent but controlled by you as it
+/// dies counts as yours, so the opponent loses 1 life and you gain none.
+#[test]
+fn the_meathook_massacre_pays_out_by_last_controller_for_a_stolen_creature() {
+    use crate::support::play::choose_mode;
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["The Meathook Massacre", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(0);
+    s.set_player_mana_pool(0, "2BB");
+    cast(&mut s, "The Meathook Massacre");
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    s.assert_life(0, 20);
+    s.assert_life(1, 19);
 }

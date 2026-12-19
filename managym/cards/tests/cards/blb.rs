@@ -3468,6 +3468,8 @@ mod heartfire_hero {
             "Fork",
             "Lightning Bolt",
             "Gray Ogre",
+            "Stab",
+            "Sheltered by Ghosts",
         ]);
         let hero = s.force_permanent_on_battlefield(0, NAME);
         (s, hero)
@@ -3586,6 +3588,36 @@ mod heartfire_hero {
         assert_eq!(zone_now(&s, card), Some(ZoneType::Graveyard));
         s.assert_life(1, 15);
         s.assert_life(0, 20);
+    }
+
+    /// Ruling `6775331d2a70`: negative last known power deals no damage.
+    #[test]
+    fn heartfire_hero_death_trigger_with_negative_power_deals_no_damage() {
+        let (mut s, hero) = setup();
+        let card = card_of(&s, hero);
+        cast(&mut s, "Stab"); // 1/1 -> -1/-1, dies as a state-based action
+        assert!(s.choose_target(Target::Permanent(hero)));
+        settle(&mut s);
+        assert_eq!(zone_now(&s, card), Some(ZoneType::Graveyard));
+        s.assert_life(1, 20);
+        s.assert_life(0, 20);
+    }
+
+    /// Ruling `6775331d2a70`: the damage keeps the lifelink the Hero had as it
+    /// died (CR 702.15b, CR 608.2h).
+    #[test]
+    fn heartfire_hero_death_trigger_gains_life_from_last_known_lifelink() {
+        let (mut s, hero) = setup();
+        s.set_player_mana_pool(0, "2W");
+        cast(&mut s, "Sheltered by Ghosts");
+        assert!(s.choose_target(Target::Permanent(hero)));
+        settle(&mut s);
+        let card = card_of(&s, hero);
+        crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        // 1/1 + Valiant counter + Sheltered by Ghosts' +1/+0 = 3 damage.
+        s.assert_life(1, 17);
+        s.assert_life(0, 23);
     }
 
     fn zone_now(

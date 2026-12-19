@@ -336,7 +336,14 @@ fn splinter_exiles_a_temporary_artifact_and_searches_by_name_not_type() {
 
 fn tap_every_land(s: &mut crate::support::game::Scenario) {
     for player in 0..2 {
-        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        for land in [
+            "Plains",
+            "Island",
+            "Swamp",
+            "Mountain",
+            "Forest",
+            "Lotus Field",
+        ] {
             for id in s.battlefield_permanents_named(player, land) {
                 s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
             }
@@ -347,9 +354,16 @@ fn tap_every_land(s: &mut crate::support::game::Scenario) {
 fn untapped_lands(s: &crate::support::game::Scenario) -> usize {
     (0..2)
         .flat_map(|p| {
-            ["Plains", "Island", "Swamp", "Mountain", "Forest"]
-                .into_iter()
-                .map(move |l| (p, l))
+            [
+                "Plains",
+                "Island",
+                "Swamp",
+                "Mountain",
+                "Forest",
+                "Lotus Field",
+            ]
+            .into_iter()
+            .map(move |l| (p, l))
         })
         .map(|(p, l)| s.untapped_permanents_named(p, l))
         .sum()
@@ -375,9 +389,11 @@ fn treachery_steals_the_creature_untaps_up_to_five_lands_and_returns_it_when_it_
             "Swamp",
             "Mountain",
             "Forest",
+            "Lotus Field",
         ]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let opposing_land = s.force_permanent_on_battlefield(1, "Island");
+        // Hexproof does not matter: the ETB selection does not target (ruling 1b7c5eba0556).
+        let opposing_land = s.force_permanent_on_battlefield(1, "Lotus Field");
         for player in 0..2 {
             for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
                 s.force_permanent_on_battlefield(player, land);

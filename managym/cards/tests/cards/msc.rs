@@ -290,4 +290,71 @@ mod the_fantasticar {
         assert!(kw.has(managym::state::card::Keyword::Flying));
         assert!(kw.has(managym::state::card::Keyword::Haste));
     }
+
+    fn constructs(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Construct Token").len()
+    }
+
+    #[test]
+    fn declining_the_sacrifice_keeps_the_fantasticar_and_makes_no_constructs() {
+        let mut s = five_color_setup(&[NAME, "Dark Ritual"]);
+        s.force_permanent_on_battlefield(0, NAME);
+        for _ in 0..4 {
+            cast_noncreature(&mut s, false);
+        }
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 1);
+        assert_eq!(constructs(&s), 0);
+    }
+
+    #[test]
+    fn a_fifth_noncreature_spell_does_not_offer_the_sacrifice_again() {
+        let mut s = five_color_setup(&[NAME, "Dark Ritual", "Cabal Ritual"]);
+        s.force_permanent_on_battlefield(0, NAME);
+        for _ in 0..4 {
+            cast_noncreature(&mut s, false);
+        }
+        cast_spell(&mut s, "Cabal Ritual", "1B", true);
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 1);
+        assert_eq!(constructs(&s), 0);
+    }
+
+    #[test]
+    fn losing_the_fantasticar_before_the_trigger_resolves_makes_no_constructs() {
+        let mut s = five_color_setup(&[NAME, "Dark Ritual"]);
+        let car = s.force_permanent_on_battlefield(0, NAME);
+        for _ in 0..3 {
+            cast_noncreature(&mut s, false);
+        }
+        s.set_player_mana_pool(0, "B");
+        cast(&mut s, "Dark Ritual");
+        while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+        let card = crate::support::inspect::card_of(&s, car);
+        crate::support::game::move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
+        for _ in 0..8 {
+            if s.action_space().kind == ActionSpaceKind::Modal {
+                choose_mode(&mut s, 0);
+            } else {
+                s.step_action(0);
+            }
+            if s.game().state.stack_objects.is_empty() {
+                break;
+            }
+        }
+        settle(&mut s);
+        assert_eq!(constructs(&s), 0);
+    }
+
+    #[test]
+    fn entering_after_three_noncreature_spells_still_counts_the_fourth() {
+        let mut s = five_color_setup(&[NAME, "Dark Ritual"]);
+        for _ in 0..3 {
+            cast_noncreature(&mut s, false);
+        }
+        s.force_permanent_on_battlefield(0, NAME);
+        cast_noncreature(&mut s, true);
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 0);
+        assert_eq!(constructs(&s), 4);
+    }
 }

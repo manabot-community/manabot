@@ -2669,6 +2669,19 @@ fn collector_ouphe_blocks_artifact_ability_that_would_sacrifice_it() {
     assert!(!can_activate(&s, lantern));
 }
 
+/// Ruling `538000d30633`: with Collector Ouphe as the only creature, Witch's
+/// Oven cannot be activated by sacrificing the Ouphe to its own cost.
+#[test]
+fn collector_ouphe_blocks_oven_even_when_sacrificing_ouphe_would_pay() {
+    use crate::support::inspect::can_activate;
+    let mut s = five_color_unfunded_setup(&["Collector Ouphe", "Witch's Oven"]);
+    let oven = s.force_permanent_on_battlefield(0, "Witch's Oven");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.force_permanent_on_battlefield(0, "Collector Ouphe");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, oven));
+}
+
 /// Ruling `e06a5f90db0d`: only artifacts on the battlefield are stopped, so
 /// an artifact card in hand still cycles.
 #[test]
