@@ -647,3 +647,28 @@ fn lightning_greaves_on_the_only_creature_blocks_other_equip_targets() {
         "shroud leaves no legal equip target"
     );
 }
+
+/// Haste from Greaves ends when Greaves moves, so one Greaves can't let two
+/// new creatures attack (Lightning Greaves ruling 2020-08-07).
+#[test]
+fn lightning_greaves_moving_away_removes_haste_from_the_first_creature() {
+    use crate::support::play::{activate, settle};
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = crate::support::game::five_color_setup(&[
+        "Lightning Greaves",
+        "Llanowar Elves",
+        "Gray Ogre",
+    ]);
+    let greaves = s.force_permanent_on_battlefield(0, "Lightning Greaves");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, greaves, 0);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    settle(&mut s);
+    activate(&mut s, greaves, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!s.game().characteristics(elves).keywords.has(Keyword::Haste));
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Haste));
+}

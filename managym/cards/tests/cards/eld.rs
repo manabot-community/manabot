@@ -3727,3 +3727,53 @@ fn oko_makes_a_temporarily_animated_land_a_permanent_elk() {
     assert_eq!(c.subtypes, vec!["Elk".to_string()]);
     assert_eq!((c.power, c.toughness), (3, 3));
 }
+
+/// Counters and gained abilities apply to the Elk whenever they arrive, and
+/// the effect never expires at cleanup (Oko rulings 2019-10-04).
+#[test]
+fn oko_elk_keeps_later_abilities_and_counters_across_turns() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&[OKO, "Serra Angel", "Lightning Greaves"]);
+    let walker = oko_for(&mut s, 4);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    let greaves = s.force_permanent_on_battlefield(0, "Lightning Greaves");
+    activate(&mut s, greaves, 0);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    crate::support::game::set_counters(&mut s, angel, CounterKind::PlusOnePlusOne, 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    let c = s.game().characteristics(angel);
+    assert!(c.keywords.has(Keyword::Haste));
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+}
+
+/// Taking a creature leaves its Equipment with its old controller, still
+/// attached (Oko ruling 2019-10-04).
+#[test]
+fn oko_exchange_does_not_take_equipment_attached_to_the_creature() {
+    let mut s = five_color_setup(&[OKO, "Gray Ogre", "Hill Giant", "Skullclamp"]);
+    let walker = oko_for(&mut s, 5);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let greaves = s.force_permanent_on_battlefield(1, "Skullclamp");
+    let ogre_card = crate::support::inspect::card_of(&s, small);
+    s.game_mut().state.permanents[greaves]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        ogre_card,
+    ));
+    activate(&mut s, walker, 2);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(small)));
+    settle(&mut s);
+    let g = s.game().state.permanents[greaves].as_ref().unwrap();
+    assert_eq!(g.controller, PlayerId(1));
+    assert_eq!(g.attached_object(), Some(ogre_card));
+    let o = s.game().state.permanents[small].as_ref().unwrap();
+    assert_eq!(o.controller, PlayerId(0));
+}
