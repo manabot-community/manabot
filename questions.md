@@ -1,0 +1,13 @@
+# Assumptions & passed-over alternatives (`0ae3cc`)
+
+1. **Hand-exile payment timing (`CostComponent::ExileFromHand` reservation vs eager move)**
+   - **Chosen:** Upgrade `CostComponent::ExileFromHand` to `{ predicate: Box<CardPredicate>, remaining: u8, toward: Toward }`, reserve chosen hand cards on `payment.receipt` during `pay_with_object`, execute all reserved hand exiles simultaneously via `ProposedEvent::ZoneMove` in `chosen_card_events` / `announced_cost_batch` at `complete_announced_payment` (CR 601.2h), and rebind `How::Exiled` receipt entries to arrival `ObjectId`s in `commit_spell_payment`.
+   - **Passed over:** Keeping eager `move_appearance` per pick in `pay_with_object`. That would prematurely reveal and exile card #1 before card #2 or CR 601.2g manual mana abilities, bypass replacement effects on moving from hand to exile, and make partial payment rollback harder to reason about.
+
+2. **Announcement step placement & trivial folding (`PendingChoice::AnnounceAdditionalCount`)**
+   - **Chosen:** Announce the optional exile count via a dedicated `PendingChoice::AnnounceAdditionalCount` at the start of `begin_mode_selection` (after `AnnounceX`, `CastCostChoice`, and `Splice`, before `EmergeSacrifice` / `HarmonizeTap` / `AdditionalCost` / `AnnounceHybrid` / `SpellMode` / `ChooseTargets` / `Pay`), folding single-option counts (`options.len() == 1`, e.g., 0 eligible cards in hand or forced max exile) directly like `HarmonizeTap` and `EmergeSacrifice`.
+   - **Passed over:** Overloading `AnnounceX` (cannot represent spells with both `{X}` and an independent variable count like the NEO March cycle) or announcing the exile count before `AnnounceX` (would prevent pruning unpayable counts against the announced X).
+
+3. **Cost floor test scope**
+   - **Chosen:** Test cost increases (`Thalia, Guardian of Thraben`, `+{1}`), floored reductions (`CostModification::reduce_with_floor`), and the colored mana floor (`{W}`/`{B}`) using the existing `CostModification` vocabulary.
+   - **Passed over:** Speculatively adding a Trinisphere-style global minimum-total-cost static outside the task scope.
