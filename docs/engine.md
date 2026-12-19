@@ -4258,10 +4258,10 @@ the missing `{1}`.
   never `{B/G}`). Paying 2 life through `Modification::PayLifeForMana`
   (K'rrik, Son of Yawgmoth) is a life payment rather than spending mana, so 2
   life can pay a `{B/G}` pip while pooled mana still pays nothing.
-- **Cost modifications, alternatives, and free casts.** Cost increases (Thalia,
-  Trinisphere), cost reductions, and alternative mana costs (Fist of Suns) keep
-  the prohibition on the total cost (CR 601.2f). Free casts (`{0}`, such as
-  Omniscience) remain legal because zero mana is spent (CR 101.2).
+- **Cost modifications, alternatives, and free casts.** Apply the prohibition
+  to the total cost after increases, reductions, and alternative costs
+  (CR 601.2f). Heartless Summoning leaves Hogaak at `{3}{B/G}{B/G}`.
+  Omniscience lets you cast it for free from hand (CR 101.2).
 - **Spending permissions.** CR 609.4b mana-spending permissions
   (`SpendAnyColorToCast`, `SpendAnyManaToCast`) only change how mana is spent,
   so they have no effect on a no-mana spell and leave hybrid `{B/G}` symbols
