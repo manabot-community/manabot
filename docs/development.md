@@ -1371,6 +1371,11 @@ During a `0.Y.x` release cycle, `main` stays patch-compatible with `0.Y.0` so a
 - **Next-minor removals** wait in their own PRs and merge together immediately
   before cutting `0.(Y+1).0`. Do not merge un-shimmed removals of published APIs
   onto `main` while it is still on `0.Y.x`.
+- **Serialized shapes.** `scripts/public_api.py` checks only Python exports and
+  `.pyi` stubs; passing it does not license breaking published `0.Y.x` wire or
+  catalog shapes. Append new enum variants and omit-empty fields; hold
+  cleanups that delete or migrate shipped JSON, positional catalog fields, card
+  tokens, or replay shapes for `0.(Y+1).0`.
 
 `scripts/public_api.py` and `tests/test_public_api_contract.py` enforce this
 against [`tests/public_api.json`](../tests/public_api.json) for

@@ -3587,6 +3587,8 @@ pub enum PaymentCost {
     /// with total mana value N or greater, chosen one at a time; the payer
     /// may add more once N is reached. All are exiled together.
     CollectEvidence(u16),
+    /// Generic mana evaluated when a resolution payment is offered (CR 608.2h).
+    GenericMana(Box<EffectValue>),
 }
 
 impl PaymentCost {
@@ -3614,6 +3616,7 @@ impl PaymentCost {
             | Self::GetCounters { .. }
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
+            | Self::GenericMana(_)
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
@@ -3813,6 +3816,7 @@ impl PaymentCost {
             | Self::GetCounters { .. }
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
+            | Self::GenericMana(_)
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
@@ -7244,7 +7248,7 @@ impl Except {
 impl PaymentCost {
     pub(crate) fn reads(&self, read: ContextRead) -> bool {
         match self {
-            Self::LifeValue(value) => value.reads(read),
+            Self::LifeValue(value) | Self::GenericMana(value) => value.reads(read),
             Self::ObjectManaCost { of, .. } => of.reads(read),
             Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(|part| part.reads(read)),
             Self::RemoveCounters { from: what, .. }
@@ -7303,6 +7307,7 @@ impl PaymentCost {
             | Self::GetCounters { .. }
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
+            | Self::GenericMana(_)
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
@@ -10682,6 +10687,13 @@ mod tests {
         use crate::card::{LoyaltyCost, SacrificeCost};
         use crate::payment::Toward;
         use crate::predicate::CardPredicate;
+
+        let cost = PaymentCost::GenericMana(Box::new(
+            ObjectSelector::This.property(super::ObjectProperty::Power, super::Aggregate::Sum),
+        ));
+        assert!(cost.reads(R::SourcePower));
+        assert!(cost.mana().is_none());
+        assert!(!cost.moves_library_card());
 
         let chosen = |except| ObjectSelector::Chosen {
             clause: Box::new(ObjectClause::default()),

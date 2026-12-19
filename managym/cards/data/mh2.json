@@ -364,6 +364,44 @@
     "text_box": "Flash\nReach\nWhen this creature enters, up to one target player puts all the cards from their graveyard on the bottom of their library in a random order.\nEvoke—Exile a green card from your hand."
   },
   {
+    "key": "mh2.esper_sentinel",
+    "scryfall_id": "f3537373-ef54-4578-9d05-6216420ee349",
+    "name": "Esper Sentinel",
+    "mana_cost": "{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {"none_of": [{"card_type": "Creature"}]},
+            "nth": 1
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"GenericMana": {"value": "Property", "of": "This", "property": "Power"}},
+                  "if_declined": [
+                    {"effect": "DrawCards", "who": "ResolvingController", "count": 1}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power."
+  },
+  {
     "key": "mh2.fury",
     "scryfall_id": "bd281158-8180-40b9-a5b7-03cfc712d81a",
     "name": "Fury",
