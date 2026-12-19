@@ -2451,6 +2451,7 @@ impl Game {
         let spell = self.recorded_spell_printing(object, profile);
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printed_spell(
+                Some(object),
                 spell,
                 kind,
                 source.as_ref(),

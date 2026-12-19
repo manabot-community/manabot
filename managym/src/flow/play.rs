@@ -335,6 +335,7 @@ impl CastChoices {
         let spell = self.spell(card);
         game.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printed_spell(
+                Some(object),
                 spell,
                 card.kind(),
                 source.as_ref(),

@@ -1261,7 +1261,7 @@ fn characteristic_prop(
         let printed = pack.definition(id).unwrap();
         id != front
             && fits_route(printed)
-            && predicate.matches_printed_spell(printed, ObjectKind::Card, None, 0)
+            && predicate.matches_printed_spell(None, printed, ObjectKind::Card, None, 0)
     })
 }
 
@@ -1275,7 +1275,7 @@ fn crew_with_source(front: CardDefId, attack: Option<&CardPredicate>) -> Option<
     let printed = pack.definition(id).unwrap();
     (id != front
         && attack.is_none_or(|predicate| {
-            predicate.matches_printed_spell(printed, ObjectKind::Card, None, 0)
+            predicate.matches_printed_spell(None, printed, ObjectKind::Card, None, 0)
         }))
     .then_some(need)
 }
