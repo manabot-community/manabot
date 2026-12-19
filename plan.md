@@ -129,9 +129,11 @@ Proves both March spells cast cleanly from hand through `AnnounceX` -> independe
 
 Pass 1a complete in 6a489e0ca — counted hand-exile reservation, batching, arrival receipts, policy remaining count and single-card wire preservation passed six focused engine checks. Printed reservations use Toward::HandExile until commit to preserve battlefield exile LKI.
 
-### Pass 1b — Core shared mechanism + both NEO March definitions & directed rules suite (riskiest slice first)
+Pass 1b complete in 3f5a17baa — X-dependent target probing, menu and acceptance passed 3 focused engine tests. TargetClauseRef::mana_value_depends_on_x uses ContextRead::AnnouncedX, including nested values.
+
+### Pass 1c — Core shared mechanism + both NEO March definitions & directed rules suite (riskiest slice first)
 1. Add `AdditionalCost::AnyNumber`, `AnnouncedPrintedCost::AnyNumber`, `EffectValue::TimesAdditionalCostPaid`, `PrintedCharacteristics::any_number_cost`, in `managym-state`.
-2. Add `CastChoices.count_announced`, `PendingChoice::AnnounceAdditionalCount`, `announced_costs` on the pricing value environment (no new pricing stage), and exact reachable `X`/targets + $O(\log W)$ `additional_count_options` in `play.rs` and `action.rs`.
+2. Add `CastChoices.count_announced`, `PendingChoice::AnnounceAdditionalCount`, `announced_costs` on the pricing value environment (no new pricing stage), and  $O(\log W)$ `additional_count_options` in `play.rs` and `action.rs`.
 3. Wire every consumer surface: `decision_context.rs`, `decision_view.rs`, `observation.rs`, `ability_description.rs`, `effect_execution.rs`, `execution_note.rs`, `interchangeable.rs`, `mana/preview.rs`, `policy_input/{choices,mod}.rs`, `record_vocabulary.rs`, `observability.rs`.
 4. Author `neo.march_of_otherworldly_light` and `neo.march_of_wretched_sorrow` in `managym/cards/data/neo.json` and canonicalize JSON (`MANAGYM_CARDS_FORMAT=write`).
 5. Add directed Rust tests in `managym/cards/tests/cards/neo.rs` (plus unit tests in `play.rs` / `policy_input/tests.rs`) covering:
