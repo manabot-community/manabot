@@ -1,0 +1,13 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0ae3cc-announce-variable-hand/managym)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0ae3cc-announce-variable-hand/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1.47s
+     Running unittests src/lib.rs (target/debug/deps/managym_cards-3e7a719cb0a7f5f0)
+
+running 4 tests
+test printings::tests::printing_records_accept_union_merge_order ... ok
+test printings::tests::printing_records_reject_duplicate_definition_keys - should panic ... ok
+test printings::tests::printing_records_reject_duplicate_oracle_ids_across_sets - should panic ... ok
+test printings::tests::printing_records_cover_the_catalog_and_all_shards ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

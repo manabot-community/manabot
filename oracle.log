@@ -1,0 +1,6 @@
+rulings snapshot: 2026-12-19T10:00:32.287+00:00
+scope: neo (38 cards: 16 with 51 rulings, 22 with none)
+ledger rows: 51 tested, 0 ignored, 0 needs, 0 out-of-scope
+missing rulings: 0
+missing zero-ruling cards: 0
+stale rows: 0

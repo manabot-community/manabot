@@ -25,3 +25,9 @@
 
 7. Enforce one AnyNumber hand-exile payment per face in the catalog. Probe counts linearly for any alternative or multiple additional costs because those costs may compete for cards. Ordinary March casts use one maximum probe and binary search for the menu.
 8. Use the extension installer with maturin in debug mode for fixture refresh because implement excludes release builds.
+
+9. **`Toward::HandExile` (irreversible once shipped: append-only token on 0.4.x)**
+   - **Built:** reserved printed hand exiles carry `Toward::HandExile` and are rewritten to `Toward::Printed` at commit.
+   - **For a person, before merge:** keep the marker after commit like `Toward::GraveyardExile`, remove the variant and tell reserved cards by zone, or ship as built. The Marches play the same in all three.
+
+10. Keep the HandExile reservation marker and existing commit semantics for this behavior-preserving pass. Merge after compound costs expand so all matching adjacent components still share the remaining count. Use the Task's one-job limit on mini and cached uv dependencies for the empty checkout venv.

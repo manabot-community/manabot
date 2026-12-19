@@ -150,17 +150,13 @@ Run remaining bounded verification gates (under both locks + `CARGO_BUILD_JOBS=1
 
 ## Review targets
 
-Set by the concept review of this plan (no code yet). Each is checkable in the diff.
-
-1. `managym/cards/data/neo.json` authors each March as two parts: an `AnyNumber` additional cost holding the existing `PaymentCost::ExileFromHand`, and a `CostModification` static with `subject: This`. No type in `managym/state/src` names both hand exile and a discount.
-2. `managym/src/flow/cost_modification.rs` gains no stage or branch that names the March cost; the reduction is applied by the existing own-modifier loop.
-3. `PendingChoice::AnnounceAdditionalCount` and `CastChoices.count_announced` carry nothing exile-specific (slot-addressed, so Replicate could use them).
-4. Hand cards chosen for the cost stay in hand until `complete_announced_payment` and leave together through `announced_cost_batch`, the way reserved discards already do (`payment.rs:4412`).
+None open. The built concept review (pass 1, `59733e40b`, by reading the diff) found all four plan-review targets met: the Marches compose `AnyNumber(ExileFromHand)` with their own `CostModification`; `cost_modification.rs` only passes announced costs through; the count choice is slot-addressed; reserved hand cards leave in the chosen-cost batch.
 
 ## Deferred findings
 
-- **Replicate still announces its count through `PendingChoice::AnnounceX`** (`Game::announced`, `play.rs:2635`), so "how many times to pay a printed additional cost" has two announcement choices once `AnnounceAdditionalCount` lands. Moving Replicate changes the serialized pending choice and prompt for six shipped cards (`gpt`, `mh2`, `mh3`), a 0.4.x wire change: hold for `0.5.0` or a person's call. Cost: small once the slot-addressed choice exists.
-- **Note:** `PaymentReceipt::rebind_exiled` exists to keep `spent` holding arrival `ObjectId`s. Before adding it, check what reads `spent.contributed(How::Exiled, ..)` after the cast; reserved discards do not rebind.
+- **`Toward::HandExile` is appended vocabulary that is erased at commit** (`managym/state/src/payment.rs:135`, `finish_hand_exiles` at `:389`). It marks a reserved printed hand exile, then is rewritten to `Toward::Printed`; `Toward::GraveyardExile` is the same kind of marker and persists, and pitch exiles stay `Alternative`. Decide before merge, since the token is append-only on 0.4.x: (A) keep `HandExile` after commit like `GraveyardExile` (delete the rewrite; check readers of `contributed(How::Exiled, Toward::Printed)`), (B) drop the variant and tell reserved cards by zone, rebinding right after the batch, or (C) ship as built. Under an hour either way. `questions.md` #9.
+- **Note:** the `AnnounceAdditionalCount` instruction in `decision_context.rs` and `mode_description` in `action.rs` assume a hand exile. Unreachable otherwise while `any_number_costs_have_one_supported_payment_per_face` holds.
+- **Replicate still announces its count through `PendingChoice::AnnounceX`**, so "how many times to pay a printed additional cost" has two announcement choices. Moving it changes the serialized pending choice for six shipped cards (`gpt`, `mh2`, `mh3`), a 0.4.x wire change: hold for `0.5.0` or a person's call. Small now that the choice is slot-addressed.
 
 ## Docs edited
 
@@ -169,5 +165,15 @@ Set by the concept review of this plan (no code yet). Each is checkable in the d
 
 ## Open questions from docs
 
-- **Catalog validation of unsupported `AdditionalCost::AnyNumber` shapes:** `AdditionalCost::AnyNumber(PaymentCost)` accepts any `PaymentCost` in the state type, while this Task supports at most one `AnyNumber` entry per face and only `PaymentCost::ExileFromHand` payloads. Should `managym/cards/tests/cards/definitions.rs` reject multiple `AnyNumber` entries on one face and non-`ExileFromHand` payloads in `--test catalog` so card authors fail fast instead of hitting a silent no-op or runtime error?
 - **Catalog vocabulary naming (carrying over from `questions.md` #4):** Documenting `EffectValue::TimesAdditionalCostPaid` beside `EffectValue::TimesKicked` highlighted that `TimesAdditionalCostPaid` counts only the spell's `AnyNumber` additional cost (not Kicker, Entwine, Optional, Bargain, Gift, or Replicate). Confirm `AnyNumber` and `TimesAdditionalCostPaid` before merge, since card JSON tokens are append-only on `0.4.x`.
+
+## Compression handoff at 1340bcc68
+
+Shared the spell pricing evaluator and separated SPELL_PRICING bindings from CAST_SPELL needs. Kept merging after compound cost expansion and retained the printed reservation marker. Linked the live NEO definitions from the casting example.
+
+Rebuilt the checkout extension with debug maturin and the atomic installer. Printings and fixtures unchanged from 59733e40b. Both locks, one Cargo job, prebuild then 285-second test alarms. All passed.
+
+- Rust engine 38 (state_edit, pitch_evoke, march_, spell_x_menu, additional_count_reduces, effect_value_respects_resolution, input_binds_each_force), n_r neo::march_of_ 7, conformance 6, printings 4, catalog 63, observability 116, rules 6 (oracle_rulings, mechanic_rulings, cr_citations).
+- Python Scryfall and coverage audit 87, text observation label or every_observed_field 20, input readings 5. Empty checkout venv required cached uv --with packages including etude-sdk, FastAPI and torch for collection. All affected targets reran successfully.
+- Coverage report without batch found no problems. NEO rulings snapshot 2026-12-19T10:00:32.287+00:00 covered 38 cards, 16 with 51 tested rulings, 22 with none, zero ignored, missing, stale or divergent. Judge census 55 tested, 3 blocked, 3 out of scope, zero missing or stale.
+- Sync forecast from comment 88fc7a6a. If Nightmare #1230 lands first, combine hand_slots distinct discard/exile matching with departures matching and joint variable/fixed counter checks. Preserve both test sets in definitions.rs, flow/payment.rs and policy_input/tests.rs and run combined focused checks after sync.

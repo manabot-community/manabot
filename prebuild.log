@@ -1,0 +1,18 @@
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0ae3cc-announce-variable-hand/managym/state)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0ae3cc-announce-variable-hand/managym/cards)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0ae3cc-announce-variable-hand/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0ae3cc-announce-variable-hand/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0ae3cc-announce-variable-hand/managym/tests/support)
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.46
+   Compiling syn v2.0.119
+    Finished `test` profile [optimized + debuginfo] target(s) in 4m 24s
+  Executable unittests src/extension.rs (target/debug/deps/managym-6f0fcc84a4611bf7)
+  Executable tests/conformance_tests.rs (target/debug/deps/conformance_tests-1386b61dcf607c56)
+  Executable tests/rules_tests.rs (target/debug/deps/rules_tests-b8977fc28c3ca450)
+  Executable unittests src/lib.rs (target/debug/deps/managym_cards-1a440353b8cd79cf)
+  Executable tests/catalog.rs (target/debug/deps/catalog-b1dd82c1538d3fef)
+  Executable tests/n_r.rs (target/debug/deps/n_r-5c802af0715cc26c)
+  Executable tests/observability.rs (target/debug/deps/observability-930e31197fdb1347)
+  Executable unittests lib.rs (target/debug/deps/managym_engine-9aa6cc29fd45dd48)

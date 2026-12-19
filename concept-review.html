@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: the March additional cost (plan, before code)</title>
+<title>Concept review: the March additional cost (built, pass 1)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1077,107 +1077,160 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: the March additional cost (plan, before code)</h1>
-<p>Area: casting announcement, cost pricing and cost payment in <code>managym</code>, as one player casts March of Otherworldly Light or March of Wretched Sorrow from hand in a two-player game. The branch has no code yet, so this reviews <code>.lf/scratch/plan.md</code> against the engine at the base commit.</p>
+<h1>Concept review: the March additional cost (built, pass 1)</h1>
+<p>Area: casting announcement, cost pricing and cost payment in <code>managym</code>, as one player casts March of Otherworldly Light or March of Wretched Sorrow from hand in a two-player game. This reviews the branch at <code>59733e40b</code> against <code>origin/main</code> by reading the diff. No builds or tests were run in this pass.</p>
 
 <h2>Domain concepts and where the code holds them</h2>
 <table>
-<tr><th>Domain concept</th><th>Engine today</th><th>Plan as written</th><th>Verdict</th></tr>
-<tr><td>Exile a matching card from hand as a cost</td><td><code>PaymentCost::ExileFromHand(predicate)</code></td><td>Not used; the predicate is copied into a new variant</td><td>Mismatch</td></tr>
-<tr><td>An additional cost paid a chosen number of times (CR 601.2b)</td><td><code>AnnouncedCost::Printed { count }</code>; <code>printed_payments</code> repeats a payment <code>count</code> times; only Replicate uses it</td><td>A March-only kind beside it, with <code>payment() -> None</code> and a hand-written component push</td><td>Mismatch</td></tr>
-<tr><td>"This spell costs {2} less for each…" (CR 601.2f)</td><td><code>CostModification</code> with <code>subject: This</code> and a computed generic amount</td><td>A new reduction stage inside <code>price_spell_cost</code></td><td>Mismatch</td></tr>
-<tr><td>Announcing the count separately from X</td><td>Replicate borrows <code>AnnounceX</code>; a spell cannot have both</td><td><code>PendingChoice::AnnounceAdditionalCount { slot }</code></td><td>Right; keep it slot-addressed</td></tr>
-<tr><td>Chosen cost cards leave together at CR 601.2h</td><td>Reserved discards and graveyard exiles wait on the receipt; hand exile alone moves eagerly</td><td>Reserve, then exile in <code>announced_cost_batch</code></td><td>Right; closes an existing inconsistency</td></tr>
-<tr><td>X bounded by what can be targeted</td><td>Not probed for X &gt; 0</td><td><code>spell_targets_depend_on_x</code></td><td>Right; a shared rule, not March-specific</td></tr>
+<tr><th>Domain concept</th><th>Code on this branch</th><th>Verdict</th></tr>
+<tr><td>Exile a matching card from hand as a cost</td><td><code>PaymentCost::ExileFromHand(predicate)</code>, reused unchanged inside <code>AdditionalCost::AnyNumber</code></td><td>Aligned</td></tr>
+<tr><td>An additional cost paid a chosen number of times (CR 601.2b)</td><td><code>AdditionalCost::AnyNumber(PaymentCost)</code>; count recorded as <code>AnnouncedPrintedCost::AnyNumber</code>; owed through the existing <code>printed_payments</code> chain, then adjacent equal hand exiles coalesce into one counted component</td><td>Aligned</td></tr>
+<tr><td>"This spell costs {2} less for each…" (CR 601.2f)</td><td>Each March's own <code>CostModification</code> static reading <code>EffectValue::TimesAdditionalCostPaid</code>; <code>cost_modification.rs</code> only passes the cast's announced costs into the value environment</td><td>Aligned</td></tr>
+<tr><td>Announcing the count separately from X</td><td><code>PendingChoice::AnnounceAdditionalCount { player, card, cast, slot }</code> plus <code>CastChoices.count_announced</code></td><td>Aligned in the types; two prose strings assume exile (finding 3)</td></tr>
+<tr><td>Chosen cost cards leave together at CR 601.2h</td><td>Picks are reserved on the receipt and exiled in <code>chosen_card_events</code> with the discards</td><td>Aligned</td></tr>
+<tr><td>Which cost a contribution paid toward</td><td><code>Toward::HandExile</code> marks a printed hand exile while reserved, then is rewritten to <code>Toward::Printed</code> at commit</td><td>Mismatch (finding 1)</td></tr>
+<tr><td>X bounded by what can be targeted</td><td><code>TargetClauseRef::mana_value_depends_on_x</code>, used by <code>legal_x_values</code> and <code>nonzero_x_can_help</code></td><td>Aligned; a shared rule, not March-specific</td></tr>
 </table>
 
-<h2>Biggest mismatch: one fused variant for two printed sentences</h2>
-<p>The card says two things: "you may exile any number of white cards from your hand" and "this spell costs {2} less to cast for each card exiled this way". The plan put both, plus the count, into <code>AdditionalCost::ExileFromHandDiscount { predicate, generic_reduction }</code>. Only the five Marches could ever use it, and it needs its own pricing stage, count accessor and cost-component push. The engine already has each half.</p>
+<h2>Review targets</h2>
+<table>
+<tr><th>Target</th><th>Status</th><th>Evidence</th></tr>
+<tr><td>1. Each March is an <code>AnyNumber</code> cost plus a <code>CostModification</code> with <code>subject: This</code>; no state type names both hand exile and a discount</td><td>Met</td><td><code>neo.json</code> below. The <code>managym/state/src</code> diff adds <code>AnyNumber</code>, <code>TimesAdditionalCostPaid</code>, <code>AnnouncedPrintedCost::AnyNumber</code> and <code>Toward::HandExile</code>; none carries a reduction.</td></tr>
+<tr><td>2. <code>cost_modification.rs</code> gains no stage or branch naming the March cost</td><td>Met</td><td>The diff there is four call sites passing <code>&amp;cast.announced_costs</code> to <code>spell_cost_value</code>.</td></tr>
+<tr><td>3. The count choice and <code>count_announced</code> carry nothing exile-specific</td><td>Met</td><td>The choice holds a slot index; the flag is a bool. Exile knowledge sits in <code>additional_count_limit</code>, which matches on the payment.</td></tr>
+<tr><td>4. Chosen hand cards stay in hand until <code>complete_announced_payment</code> and leave in one batch</td><td>Met</td><td><code>pay_with_object</code> now only contributes to the receipt; the move is proposed beside the reserved discards.</td></tr>
+</table>
+<div class="lf-codeblock" data-path="managym/cards/data/neo.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/neo.json</span><span class="lf-codeblock-range">:526-566</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="526"><td class="lf-ln lf-ln-single">526</td><td>    &quot;key&quot;: &quot;neo.march_of_otherworldly_light&quot;,</td></tr>
+<tr class="lf-code-row" data-line="527"><td class="lf-ln lf-ln-single">527</td><td>    &quot;scryfall_id&quot;: &quot;553fb946-2706-475b-89f9-e4355ec9ea2b&quot;,</td></tr>
+<tr class="lf-code-row" data-line="528"><td class="lf-ln lf-ln-single">528</td><td>    &quot;name&quot;: &quot;March of Otherworldly Light&quot;,</td></tr>
+<tr class="lf-code-row" data-line="529"><td class="lf-ln lf-ln-single">529</td><td>    &quot;mana_cost&quot;: &quot;{X}{W}&quot;,</td></tr>
+<tr class="lf-code-row" data-line="530"><td class="lf-ln lf-ln-single">530</td><td>    &quot;types&quot;: [&quot;Instant&quot;],</td></tr>
+<tr class="lf-code-row" data-line="531"><td class="lf-ln lf-ln-single">531</td><td>    &quot;additional_costs&quot;: [{&quot;AnyNumber&quot;: {&quot;cost&quot;: &quot;ExileFromHand&quot;, &quot;colors_any&quot;: [&quot;White&quot;]}}],</td></tr>
+<tr class="lf-code-row" data-line="532"><td class="lf-ln lf-ln-single">532</td><td>    &quot;spell_effects&quot;: [</td></tr>
+<tr class="lf-code-row" data-line="533"><td class="lf-ln lf-ln-single">533</td><td>      {</td></tr>
+<tr class="lf-code-row" data-line="534"><td class="lf-ln lf-ln-single">534</td><td>        &quot;effect&quot;: &quot;TargetClause&quot;,</td></tr>
+<tr class="lf-code-row" data-line="535"><td class="lf-ln lf-ln-single">535</td><td>        &quot;requirement&quot;: {</td></tr>
+<tr class="lf-code-row" data-line="536"><td class="lf-ln lf-ln-single">536</td><td>          &quot;spec&quot;: {</td></tr>
+<tr class="lf-code-row" data-line="537"><td class="lf-ln lf-ln-single">537</td><td>            &quot;zones&quot;: [&quot;Battlefield&quot;],</td></tr>
+<tr class="lf-code-row" data-line="538"><td class="lf-ln lf-ln-single">538</td><td>            &quot;card_types_any&quot;: [&quot;Artifact&quot;, &quot;Creature&quot;, &quot;Enchantment&quot;]</td></tr>
+<tr class="lf-code-row" data-line="539"><td class="lf-ln lf-ln-single">539</td><td>          },</td></tr>
+<tr class="lf-code-row" data-line="540"><td class="lf-ln lf-ln-single">540</td><td>          &quot;min&quot;: 1,</td></tr>
+<tr class="lf-code-row" data-line="541"><td class="lf-ln lf-ln-single">541</td><td>          &quot;max&quot;: 1,</td></tr>
+<tr class="lf-code-row" data-line="542"><td class="lf-ln lf-ln-single">542</td><td>          &quot;max_mana_value&quot;: &quot;X&quot;</td></tr>
+<tr class="lf-code-row" data-line="543"><td class="lf-ln lf-ln-single">543</td><td>        },</td></tr>
+<tr class="lf-code-row" data-line="544"><td class="lf-ln lf-ln-single">544</td><td>        &quot;effects&quot;: [{&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: &quot;Target&quot;, &quot;to&quot;: &quot;Exile&quot;}]</td></tr>
+<tr class="lf-code-row" data-line="545"><td class="lf-ln lf-ln-single">545</td><td>      }</td></tr>
+<tr class="lf-code-row" data-line="546"><td class="lf-ln lf-ln-single">546</td><td>    ],</td></tr>
+<tr class="lf-code-row" data-line="547"><td class="lf-ln lf-ln-single">547</td><td>    &quot;statics&quot;: [</td></tr>
+<tr class="lf-code-row" data-line="548"><td class="lf-ln lf-ln-single">548</td><td>      {</td></tr>
+<tr class="lf-code-row" data-line="549"><td class="lf-ln lf-ln-single">549</td><td>        &quot;static&quot;: &quot;CostModification&quot;,</td></tr>
+<tr class="lf-code-row" data-line="550"><td class="lf-ln lf-ln-single">550</td><td>        &quot;subject&quot;: &quot;This&quot;,</td></tr>
+<tr class="lf-code-row" data-line="551"><td class="lf-ln lf-ln-single">551</td><td>        &quot;change&quot;: {</td></tr>
+<tr class="lf-code-row" data-line="552"><td class="lf-ln lf-ln-single">552</td><td>          &quot;Reduce&quot;: {</td></tr>
+<tr class="lf-code-row" data-line="553"><td class="lf-ln lf-ln-single">553</td><td>            &quot;amount&quot;: {</td></tr>
+<tr class="lf-code-row" data-line="554"><td class="lf-ln lf-ln-single">554</td><td>              &quot;Generic&quot;: {</td></tr>
+<tr class="lf-code-row" data-line="555"><td class="lf-ln lf-ln-single">555</td><td>                &quot;value&quot;: &quot;Arithmetic&quot;,</td></tr>
+<tr class="lf-code-row" data-line="556"><td class="lf-ln lf-ln-single">556</td><td>                &quot;op&quot;: &quot;Mul&quot;,</td></tr>
+<tr class="lf-code-row" data-line="557"><td class="lf-ln lf-ln-single">557</td><td>                &quot;left&quot;: 2,</td></tr>
+<tr class="lf-code-row" data-line="558"><td class="lf-ln lf-ln-single">558</td><td>                &quot;right&quot;: &quot;TimesAdditionalCostPaid&quot;</td></tr>
+<tr class="lf-code-row" data-line="559"><td class="lf-ln lf-ln-single">559</td><td>              }</td></tr>
+<tr class="lf-code-row" data-line="560"><td class="lf-ln lf-ln-single">560</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="561"><td class="lf-ln lf-ln-single">561</td><td>          }</td></tr>
+<tr class="lf-code-row" data-line="562"><td class="lf-ln lf-ln-single">562</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="563"><td class="lf-ln lf-ln-single">563</td><td>      }</td></tr>
+<tr class="lf-code-row" data-line="564"><td class="lf-ln lf-ln-single">564</td><td>    ],</td></tr>
+<tr class="lf-code-row" data-line="565"><td class="lf-ln lf-ln-single">565</td><td>    &quot;text_box&quot;: &quot;As an additional cost to cast this spell, you may exile any number of white cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nExile target artifact, creature, or enchantment with mana value X or less.&quot;</td></tr>
+<tr class="lf-code-row" data-line="566"><td class="lf-ln lf-ln-single">566</td><td>  },</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:4466-4484</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4466"><td class="lf-ln lf-ln-single">4466</td><td>        for object in payment.receipt.reserved_hand_exiles() {</td></tr>
+<tr class="lf-code-row" data-line="4467"><td class="lf-ln lf-ln-single">4467</td><td>            if !self.state.zones.contains(object, ZoneType::Hand, player) {</td></tr>
+<tr class="lf-code-row" data-line="4468"><td class="lf-ln lf-ln-single">4468</td><td>                return Err(AgentError(</td></tr>
+<tr class="lf-code-row" data-line="4469"><td class="lf-ln lf-ln-single">4469</td><td>                    &quot;a card chosen for exile has left the hand&quot;.into(),</td></tr>
+<tr class="lf-code-row" data-line="4470"><td class="lf-ln lf-ln-single">4470</td><td>                ));</td></tr>
+<tr class="lf-code-row" data-line="4471"><td class="lf-ln lf-ln-single">4471</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="4472"><td class="lf-ln lf-ln-single">4472</td><td>            events.push(self.zone_move_proposal(object, ZoneType::Exile, Default::default()));</td></tr>
+<tr class="lf-code-row" data-line="4473"><td class="lf-ln lf-ln-single">4473</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="4474"><td class="lf-ln lf-ln-single">4474</td><td>        for object in payment.receipt.paid_as(How::Discarded) {</td></tr>
+<tr class="lf-code-row" data-line="4475"><td class="lf-ln lf-ln-single">4475</td><td>            if !self.state.zones.is_latest(object)</td></tr>
+<tr class="lf-code-row" data-line="4476"><td class="lf-ln lf-ln-single">4476</td><td>                || self.state.zones.zone_of(object) != Some(ZoneType::Hand)</td></tr>
+<tr class="lf-code-row" data-line="4477"><td class="lf-ln lf-ln-single">4477</td><td>            {</td></tr>
+<tr class="lf-code-row" data-line="4478"><td class="lf-ln lf-ln-single">4478</td><td>                return Err(AgentError(</td></tr>
+<tr class="lf-code-row" data-line="4479"><td class="lf-ln lf-ln-single">4479</td><td>                    &quot;a card chosen for discard has left the hand&quot;.into(),</td></tr>
+<tr class="lf-code-row" data-line="4480"><td class="lf-ln lf-ln-single">4480</td><td>                ));</td></tr>
+<tr class="lf-code-row" data-line="4481"><td class="lf-ln lf-ln-single">4481</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="4482"><td class="lf-ln lf-ln-single">4482</td><td>            events.push(self.discard_proposal(object, DiscardCause::Cost(player)));</td></tr>
+<tr class="lf-code-row" data-line="4483"><td class="lf-ln lf-ln-single">4483</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="4484"><td class="lf-ln lf-ln-single">4484</td><td>        Ok(events)</td></tr>
+</tbody></table></div></div>
 
+<h2>Biggest remaining mismatch: a <code>Toward</code> value that exists only mid-payment</h2>
+<p><code>Toward</code> answers "which cost did this object pay for". The branch adds <code>HandExile</code> to tell reserved hand cards apart from battlefield permanents exiled for a printed cost, because the two need different receipt identities after the move. At commit the value is rewritten back to <code>Printed</code>, so no finished spell ever carries it.</p>
+<div class="lf-codeblock" data-path="managym/state/src/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/payment.rs</span><span class="lf-codeblock-range">:387-405</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="387"><td class="lf-ln lf-ln-single">387</td><td>    /// Hand-exile receipts name the arrival. Permanent exile costs keep</td></tr>
+<tr class="lf-code-row" data-line="388"><td class="lf-ln lf-ln-single">388</td><td>    /// their departed identity for last known information.</td></tr>
+<tr class="lf-code-row" data-line="389"><td class="lf-ln lf-ln-single">389</td><td>    pub fn finish_hand_exiles(&amp;mut self, successor: impl Fn(ObjectId) -&gt; Option&lt;ObjectId&gt;) {</td></tr>
+<tr class="lf-code-row" data-line="390"><td class="lf-ln lf-ln-single">390</td><td>        if self.reserved_hand_exiles().next().is_none() {</td></tr>
+<tr class="lf-code-row" data-line="391"><td class="lf-ln lf-ln-single">391</td><td>            return;</td></tr>
+<tr class="lf-code-row" data-line="392"><td class="lf-ln lf-ln-single">392</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="393"><td class="lf-ln lf-ln-single">393</td><td>        if let Some(data) = &amp;mut self.0 {</td></tr>
+<tr class="lf-code-row" data-line="394"><td class="lf-ln lf-ln-single">394</td><td>            for paid in &amp;mut Arc::make_mut(data).contributions {</td></tr>
+<tr class="lf-code-row" data-line="395"><td class="lf-ln lf-ln-single">395</td><td>                if paid.is_hand_exile() {</td></tr>
+<tr class="lf-code-row" data-line="396"><td class="lf-ln lf-ln-single">396</td><td>                    if let Some(arrival) = successor(paid.object) {</td></tr>
+<tr class="lf-code-row" data-line="397"><td class="lf-ln lf-ln-single">397</td><td>                        paid.object = arrival;</td></tr>
+<tr class="lf-code-row" data-line="398"><td class="lf-ln lf-ln-single">398</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="399"><td class="lf-ln lf-ln-single">399</td><td>                    if paid.toward == Toward::HandExile {</td></tr>
+<tr class="lf-code-row" data-line="400"><td class="lf-ln lf-ln-single">400</td><td>                        paid.toward = Toward::Printed;</td></tr>
+<tr class="lf-code-row" data-line="401"><td class="lf-ln lf-ln-single">401</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="402"><td class="lf-ln lf-ln-single">402</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="403"><td class="lf-ln lf-ln-single">403</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="404"><td class="lf-ln lf-ln-single">404</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="405"><td class="lf-ln lf-ln-single">405</td><td>    }</td></tr>
+</tbody></table></div></div>
+<p>Two things are uneven about that:</p>
+<ul>
+<li><code>Toward::GraveyardExile</code> is the same kind of origin marker and it stays on the receipt for good. <code>HandExile</code> is erased. A pitch spell's hand exile stays <code>Alternative</code> throughout. That is three behaviors for one kind of fact.</li>
+<li>The name still enters the record vocabulary and prose (<code>"hand exile"</code>, <code>" from hand"</code>), and state saved mid-payment serializes it. On the 0.4.x line an appended variant cannot be removed.</li>
+</ul>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Plan as written (proposed, not in the tree)</strong></p>
-<pre>"additional_costs": [
-  {"ExileFromHandDiscount": {
-     "colors_any": ["White"],
-     "generic_reduction": 2}}
-]
-// + new stage in price_spell_cost
-// + exile_from_hand_discount_count()
-// + bespoke CostComponent push</pre>
+<p><strong>On the branch</strong></p>
+<pre>reserve:  (card, Exiled, HandExile)
+commit:   object -> arrival id
+          HandExile -> Printed</pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Plan after this review (proposed)</strong></p>
-<pre>"additional_costs": [
-  {"AnyNumber": {"cost": "ExileFromHand",
-                 "colors_any": ["White"]}}
-],
-"statics": [
-  {"static": "CostModification", "subject": "This",
-   "change": {"Reduce": {"amount": {"Generic": {
-     "value": "Arithmetic", "op": "Mul", "left": 2,
-     "right": "TimesAdditionalCostPaid"}}}}}
-]</pre>
+<p><strong>Either consistent form (proposed)</strong></p>
+<pre>A. keep the marker, like GraveyardExile
+   reserve:  (card, Exiled, HandExile)
+   commit:   object -> arrival id
+
+B. no marker
+   reserved = Exiled entries still in hand
+   rebind them right after the batch</pre>
 
   </div>
 </div>
 
-
-<p>The existing pieces this rests on:</p>
-<p>The count already multiplies a payment. Replicate is the only user because it is the only counted cost.</p>
-<div class="lf-codeblock" data-path="managym/state/src/stack_object.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/stack_object.rs</span><span class="lf-codeblock-range">:87-99</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>    pub fn printed_payments&lt;&#39;a&gt;(</td></tr>
-<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>        &amp;&#39;a self,</td></tr>
-<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>        spell: &amp;&#39;a PrintedCharacteristics,</td></tr>
-<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td>    ) -&gt; impl Iterator&lt;Item = &amp;&#39;a crate::ability::PaymentCost&gt; {</td></tr>
-<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td>        self.printed().flat_map(|(slot, _, count)| {</td></tr>
-<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>            spell</td></tr>
-<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>                .additional_costs</td></tr>
-<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>                .get(slot)</td></tr>
-<tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td>                .and_then(AdditionalCost::payment)</td></tr>
-<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>                .into_iter()</td></tr>
-<tr class="lf-code-row" data-line="97"><td class="lf-ln lf-ln-single">97</td><td>                .flat_map(move |cost| std::iter::repeat_n(cost, usize::from(count)))</td></tr>
-<tr class="lf-code-row" data-line="98"><td class="lf-ln lf-ln-single">98</td><td>        })</td></tr>
-<tr class="lf-code-row" data-line="99"><td class="lf-ln lf-ln-single">99</td><td>    }</td></tr>
-</tbody></table></div></div>
-<p>A spell's own reduction with a computed amount is already authored this way, and priced by one loop after all increases.</p>
-<div class="lf-codeblock" data-path="managym/cards/data/mh2.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/mh2.json</span><span class="lf-codeblock-range">:1072-1081</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1072"><td class="lf-ln lf-ln-single">1072</td><td>        &quot;static&quot;: &quot;CostModification&quot;,</td></tr>
-<tr class="lf-code-row" data-line="1073"><td class="lf-ln lf-ln-single">1073</td><td>        &quot;subject&quot;: &quot;This&quot;,</td></tr>
-<tr class="lf-code-row" data-line="1074"><td class="lf-ln lf-ln-single">1074</td><td>        &quot;change&quot;: {</td></tr>
-<tr class="lf-code-row" data-line="1075"><td class="lf-ln lf-ln-single">1075</td><td>          &quot;Reduce&quot;: {</td></tr>
-<tr class="lf-code-row" data-line="1076"><td class="lf-ln lf-ln-single">1076</td><td>            &quot;amount&quot;: {</td></tr>
-<tr class="lf-code-row" data-line="1077"><td class="lf-ln lf-ln-single">1077</td><td>              &quot;Generic&quot;: {</td></tr>
-<tr class="lf-code-row" data-line="1078"><td class="lf-ln lf-ln-single">1078</td><td>                &quot;value&quot;: &quot;Arithmetic&quot;,</td></tr>
-<tr class="lf-code-row" data-line="1079"><td class="lf-ln lf-ln-single">1079</td><td>                &quot;op&quot;: &quot;Mul&quot;,</td></tr>
-<tr class="lf-code-row" data-line="1080"><td class="lf-ln lf-ln-single">1080</td><td>                &quot;left&quot;: 2,</td></tr>
-<tr class="lf-code-row" data-line="1081"><td class="lf-ln lf-ln-single">1081</td><td>                &quot;right&quot;: {</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/cost_modification.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/cost_modification.rs</span><span class="lf-codeblock-range">:511-513</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="511"><td class="lf-ln lf-ln-single">511</td><td>        for modifier in untargeted() {</td></tr>
-<tr class="lf-code-row" data-line="512"><td class="lf-ln lf-ln-single">512</td><td>            cost = reduce_spell_cost(cost, modifier, || 1, bound);</td></tr>
-<tr class="lf-code-row" data-line="513"><td class="lf-ln lf-ln-single">513</td><td>        }</td></tr>
-</tbody></table></div></div>
-
-<p>What the composed form costs: one appended <code>EffectValue</code> read for the count, and passing the cast's announced costs into the pricing value environment, which today has no stack frame to read them from. What it removes: the March pricing stage, the early-exit guard, the bespoke accessor, and a second answer to "in what order do reductions apply". The Thalia and floor tests then exercise the path every self-reducing spell uses.</p>
-<p>One consequence to accept: against a battlefield reduction with a floor, the March reduction applies first, as every own-spell reduction does. The plan had placed it after. The floor test's expected totals should come from the existing order.</p>
+<p>Form A is a two-line deletion but changes what a finished March's receipt says, so anything reading <code>contributed(How::Exiled, Toward::Printed)</code> after a cast needs a look. Form B removes the variant but moves the rebind out of <code>commit_spell_payment</code>. Neither changes how the Marches play. This is why it is deferred and not a target: the outcome holds either way, and the choice between A and B is a vocabulary decision for a person before merge.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Compose AnyNumber cost + own CostModification instead of ExileFromHandDiscount</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">1. Toward::HandExile is appended vocabulary that is erased at commit</span>
+    <span class="lf-decision-rec">Recommended: Decide before merge</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Applied to <code>plan.md</code>. Irreversible once merged: <code>AnyNumber</code> and <code>TimesAdditionalCostPaid</code> become catalog vocabulary on the 0.4.x line, where variants are append-only. Rename before merge if the names read wrong.</p>
+<p><em>This work, small (under an hour either form).</em> Irreversible once merged: the variant becomes a permanent token on 0.4.x. Recorded in <code>questions.md</code> #9 and under Deferred findings for <code>ship-review</code>.</p>
 </div>
-  <div data-choice="f1" data-label="1. Compose AnyNumber cost + own CostModification instead of ExileFromHandDiscount">
+  <div data-choice="f1" data-label="1. Toward::HandExile is appended vocabulary that is erased at commit">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1187,13 +1240,24 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. The &#39;count chosen&#39; flag is named for exile</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">2. ValueNeeds::CAST_SPELL now also means &#39;announced costs are bound&#39;</span>
+    <span class="lf-decision-rec">Recommended: Defer</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> <code>exile_discount_chosen</code> became <code>count_announced</code>. The flag is still needed: an unannounced count must price at the best case, an announced zero must price exactly, and <code>AnnouncedCosts::record</code> drops zero counts.</p>
+<p><em>This work, small.</em> The constant gained <code>announced_costs: true</code>. It is used as a need by <code>SharedCardTypesWithExiledWithSource</code>, which reads no announced cost. It works today because the one environment that binds a cast spell, <code>spell_cost_value</code>, also binds its announced costs. A second pricing environment that binds only the spell would silently read that value as unavailable.</p>
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/ability.rs</span><span class="lf-codeblock-range">:3207-3215</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="3207"><td class="lf-ln lf-ln-single">3207</td><td>    pub const ANNOUNCED_COSTS: Self = Self {</td></tr>
+<tr class="lf-code-row" data-line="3208"><td class="lf-ln lf-ln-single">3208</td><td>        announced_costs: true,</td></tr>
+<tr class="lf-code-row" data-line="3209"><td class="lf-ln lf-ln-single">3209</td><td>        ..Self::NONE</td></tr>
+<tr class="lf-code-row" data-line="3210"><td class="lf-ln lf-ln-single">3210</td><td>    };</td></tr>
+<tr class="lf-code-row" data-line="3211"><td class="lf-ln lf-ln-single">3211</td><td>    pub const CAST_SPELL: Self = Self {</td></tr>
+<tr class="lf-code-row" data-line="3212"><td class="lf-ln lf-ln-single">3212</td><td>        announced_costs: true,</td></tr>
+<tr class="lf-code-row" data-line="3213"><td class="lf-ln lf-ln-single">3213</td><td>        cast_spell: true,</td></tr>
+<tr class="lf-code-row" data-line="3214"><td class="lf-ln lf-ln-single">3214</td><td>        ..Self::NONE</td></tr>
+<tr class="lf-code-row" data-line="3215"><td class="lf-ln lf-ln-single">3215</td><td>    };</td></tr>
+</tbody></table></div></div>
 </div>
-  <div data-choice="f2" data-label="2. The &#39;count chosen&#39; flag is named for exile">
+  <div data-choice="f2" data-label="2. ValueNeeds::CAST_SPELL now also means &#39;announced costs are bound&#39;">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1203,33 +1267,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Replicate announces its count through AnnounceX</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">3. Two prose strings assume the counted cost is a hand exile</span>
+    <span class="lf-decision-rec">Recommended: Defer</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Separate outcome, small.</em> After this lands there are two choices for "how many times to pay a printed additional cost".</p>
-<div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/play.rs</span><span class="lf-codeblock-range">:2633-2649</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2633"><td class="lf-ln lf-ln-single">2633</td><td>    /// `cast` with the announced number `n` recorded where the spell reads</td></tr>
-<tr class="lf-code-row" data-line="2634"><td class="lf-ln lf-ln-single">2634</td><td>    /// it: a replicate count for a replicate spell, X otherwise.</td></tr>
-<tr class="lf-code-row" data-line="2635"><td class="lf-ln lf-ln-single">2635</td><td>    fn announced(&amp;self, object: ObjectId, cast: CastChoices, n: u8) -&gt; CastChoices {</td></tr>
-<tr class="lf-code-row" data-line="2636"><td class="lf-ln lf-ln-single">2636</td><td>        let mut cast = cast;</td></tr>
-<tr class="lf-code-row" data-line="2637"><td class="lf-ln lf-ln-single">2637</td><td>        if let Some((slot, cost)) = cast</td></tr>
-<tr class="lf-code-row" data-line="2638"><td class="lf-ln lf-ln-single">2638</td><td>            .spell(&amp;self.state[object])</td></tr>
-<tr class="lf-code-row" data-line="2639"><td class="lf-ln lf-ln-single">2639</td><td>            .additional_costs</td></tr>
-<tr class="lf-code-row" data-line="2640"><td class="lf-ln lf-ln-single">2640</td><td>            .iter()</td></tr>
-<tr class="lf-code-row" data-line="2641"><td class="lf-ln lf-ln-single">2641</td><td>            .enumerate()</td></tr>
-<tr class="lf-code-row" data-line="2642"><td class="lf-ln lf-ln-single">2642</td><td>            .find(|(_, cost)| matches!(cost, AdditionalCost::Replicate(_)))</td></tr>
-<tr class="lf-code-row" data-line="2643"><td class="lf-ln lf-ln-single">2643</td><td>        {</td></tr>
-<tr class="lf-code-row" data-line="2644"><td class="lf-ln lf-ln-single">2644</td><td>            cast.announced_costs.record_additional(slot, cost, n);</td></tr>
-<tr class="lf-code-row" data-line="2645"><td class="lf-ln lf-ln-single">2645</td><td>        } else {</td></tr>
-<tr class="lf-code-row" data-line="2646"><td class="lf-ln lf-ln-single">2646</td><td>            cast.x = n;</td></tr>
-<tr class="lf-code-row" data-line="2647"><td class="lf-ln lf-ln-single">2647</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="2648"><td class="lf-ln lf-ln-single">2648</td><td>        cast</td></tr>
-<tr class="lf-code-row" data-line="2649"><td class="lf-ln lf-ln-single">2649</td><td>    }</td></tr>
-</tbody></table></div></div>
-<p>Moving Replicate changes the serialized pending choice and prompt for six shipped cards, a 0.4.x wire change. Hold for 0.5.0 or decide to break. The new choice is slot-addressed so the move is mechanical.</p>
+<p><em>Note.</em> The instruction for the count choice is a fixed sentence about exiling cards from hand, and <code>mode_description</code> returns no label for any other payment. The catalog test <code>any_number_costs_have_one_supported_payment_per_face</code> keeps every authored <code>AnyNumber</code> a hand exile, so nothing reachable is wrong. Whoever adds a second payment kind meets that test first.</p>
 </div>
-  <div data-choice="f3" data-label="3. Replicate announces its count through AnnounceX">
+  <div data-choice="f3" data-label="3. Two prose strings assume the counted cost is a hand exile">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1239,39 +1283,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Reserving hand exiles matches how discards already wait</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">4. Replicate still announces its count through AnnounceX</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p><em>No change.</em> The plan's reservation is the engine's existing rule; the eager move below is the outlier and goes.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:3945-3967</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3945"><td class="lf-ln lf-ln-single">3945</td><td>            CostComponent::ExileFromHand(_) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="3946"><td class="lf-ln lf-ln-single">3946</td><td>                if !self</td></tr>
-<tr class="lf-code-row" data-line="3947"><td class="lf-ln lf-ln-single">3947</td><td>                    .exile_payment_objects(player, &amp;payment)</td></tr>
-<tr class="lf-code-row" data-line="3948"><td class="lf-ln lf-ln-single">3948</td><td>                    .contains(&amp;object)</td></tr>
-<tr class="lf-code-row" data-line="3949"><td class="lf-ln lf-ln-single">3949</td><td>                {</td></tr>
-<tr class="lf-code-row" data-line="3950"><td class="lf-ln lf-ln-single">3950</td><td>                    return Err(AgentError(</td></tr>
-<tr class="lf-code-row" data-line="3951"><td class="lf-ln lf-ln-single">3951</td><td>                        &quot;not a card this alternative cost can exile&quot;.into(),</td></tr>
-<tr class="lf-code-row" data-line="3952"><td class="lf-ln lf-ln-single">3952</td><td>                    ));</td></tr>
-<tr class="lf-code-row" data-line="3953"><td class="lf-ln lf-ln-single">3953</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="3954"><td class="lf-ln lf-ln-single">3954</td><td>                let pending = self.pending_choice.take();</td></tr>
-<tr class="lf-code-row" data-line="3955"><td class="lf-ln lf-ln-single">3955</td><td>                let Some(exiled) = self</td></tr>
-<tr class="lf-code-row" data-line="3956"><td class="lf-ln lf-ln-single">3956</td><td>                    .latest_appearance(object)</td></tr>
-<tr class="lf-code-row" data-line="3957"><td class="lf-ln lf-ln-single">3957</td><td>                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))</td></tr>
-<tr class="lf-code-row" data-line="3958"><td class="lf-ln lf-ln-single">3958</td><td>                else {</td></tr>
-<tr class="lf-code-row" data-line="3959"><td class="lf-ln lf-ln-single">3959</td><td>                    self.pending_choice = pending;</td></tr>
-<tr class="lf-code-row" data-line="3960"><td class="lf-ln lf-ln-single">3960</td><td>                    return Err(AgentError(&quot;exile payment did not move the card&quot;.into()));</td></tr>
-<tr class="lf-code-row" data-line="3961"><td class="lf-ln lf-ln-single">3961</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="3962"><td class="lf-ln lf-ln-single">3962</td><td>                payment.receipt.contribute(</td></tr>
-<tr class="lf-code-row" data-line="3963"><td class="lf-ln lf-ln-single">3963</td><td>                    exiled.arrival.into_id(),</td></tr>
-<tr class="lf-code-row" data-line="3964"><td class="lf-ln lf-ln-single">3964</td><td>                    How::Exiled,</td></tr>
-<tr class="lf-code-row" data-line="3965"><td class="lf-ln lf-ln-single">3965</td><td>                    Toward::Alternative,</td></tr>
-<tr class="lf-code-row" data-line="3966"><td class="lf-ln lf-ln-single">3966</td><td>                );</td></tr>
-<tr class="lf-code-row" data-line="3967"><td class="lf-ln lf-ln-single">3967</td><td>                payment.owed.remove(0);</td></tr>
-</tbody></table></div></div>
-<p>Note: reserved discards do not rebind receipt ids after the move. Check who reads <code>spent.contributed(How::Exiled, ..)</code> before adding <code>rebind_exiled</code>.</p>
+<p><em>Separate outcome, small.</em> Unchanged from the plan review. There are now two choices for "how many times to pay a printed additional cost". Moving Replicate changes the serialized pending choice for six shipped cards, a 0.4.x wire change, so it waits for 0.5.0 or a person's call.</p>
 </div>
-  <div data-choice="f4" data-label="4. Reserving hand exiles matches how discards already wait">
+  <div data-choice="f4" data-label="4. Replicate still announces its count through AnnounceX">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1280,19 +1298,25 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 
 <h2>Open questions</h2>
-<div data-choice="q1" data-label="1. Names for the new catalog vocabulary">
-<p>1. These names ship in card data and learning tokens. Keep or rename?</p>
-<button data-value="a">1a. Keep AnyNumber / TimesAdditionalCostPaid</button>
-<button data-value="b">1b. Rename (say what)</button>
+<div data-choice="q1" data-label="1. Toward::HandExile">
+<p>1. What should a printed hand exile say on the receipt?</p>
+<button data-value="a">1a. Keep HandExile after commit, like GraveyardExile</button>
+<button data-value="b">1b. Remove the variant; tell reserved cards by zone</button>
+<button data-value="c">1c. Ship as built</button>
 </div>
-<div data-choice="q2" data-label="2. Replicate's announcement">
-<p>2. Move Replicate onto the new count choice?</p>
-<button data-value="a">2a. Hold for 0.5.0</button>
-<button data-value="b">2b. Break on 0.4.x in a follow-up Task</button>
-<button data-value="c">2c. Leave on AnnounceX for good</button>
+<div data-choice="q2" data-label="2. Names for the new catalog vocabulary">
+<p>2. <code>AnyNumber</code> and <code>TimesAdditionalCostPaid</code> ship in card data and learning tokens. Keep or rename?</p>
+<button data-value="a">2a. Keep</button>
+<button data-value="b">2b. Rename (say what)</button>
+</div>
+<div data-choice="q3" data-label="3. Replicate's announcement">
+<p>3. Move Replicate onto the new count choice?</p>
+<button data-value="a">3a. Hold for 0.5.0</button>
+<button data-value="b">3b. Break on 0.4.x in a follow-up Task</button>
+<button data-value="c">3c. Leave on AnnounceX for good</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/0ae3cc-announce-variable-hand","work":{"kind":"task","issue":"0ae3cc"},"steer":{"kind":"work","work_id":"0ae3ccbf-0af4-803d-851e-80a16c667700"},"operations":[],"base":"ef746e0c579268698ab7847ec21c020e6b2eac67","head":"ef746e0c5","path":".lf/scratch/concept-review.html","build_id":"eda8dc345143ba06","controls":[{"kind":"choice","id":"f1","label":"1. Compose AnyNumber cost + own CostModification instead of ExileFromHandDiscount","reference":"`.lf/scratch/concept-review.html` § 1. Compose AnyNumber cost + own CostModification instead of ExileFromHandDiscount: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"2. The 'count chosen' flag is named for exile","reference":"`.lf/scratch/concept-review.html` § 2. The 'count chosen' flag is named for exile: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. Replicate announces its count through AnnounceX","reference":"`.lf/scratch/concept-review.html` § 3. Replicate announces its count through AnnounceX: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"4. Reserving hand exiles matches how discards already wait","reference":"`.lf/scratch/concept-review.html` § 4. Reserving hand exiles matches how discards already wait: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"q1","label":"1. Names for the new catalog vocabulary","reference":"`.lf/scratch/concept-review.html` § 1. Names for the new catalog vocabulary: ","options":[{"value":"a","label":"1a. Keep AnyNumber / TimesAdditionalCostPaid","reply":"a"},{"value":"b","label":"1b. Rename (say what)","reply":"b"}]},{"kind":"choice","id":"q2","label":"2. Replicate's announcement","reference":"`.lf/scratch/concept-review.html` § 2. Replicate's announcement: ","options":[{"value":"a","label":"2a. Hold for 0.5.0","reply":"a"},{"value":"b","label":"2b. Break on 0.4.x in a follow-up Task","reply":"b"},{"value":"c","label":"2c. Leave on AnnounceX for good","reply":"c"}]}],"protocol":{"revision":36,"min_revision":36}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/0ae3cc-announce-variable-hand","work":{"kind":"task","issue":"0ae3cc"},"steer":{"kind":"work","work_id":"0ae3ccbf-0af4-803d-851e-80a16c667700"},"operations":[],"base":"08baaed1c5a3690f8e5426477c1358ee012ec316","head":"59733e40b","path":".lf/scratch/concept-review.html","build_id":"23dc7d6fdeabf48e","controls":[{"kind":"choice","id":"f1","label":"1. Toward::HandExile is appended vocabulary that is erased at commit","reference":"`.lf/scratch/concept-review.html` § 1. Toward::HandExile is appended vocabulary that is erased at commit: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"2. ValueNeeds::CAST_SPELL now also means 'announced costs are bound'","reference":"`.lf/scratch/concept-review.html` § 2. ValueNeeds::CAST_SPELL now also means 'announced costs are bound': ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. Two prose strings assume the counted cost is a hand exile","reference":"`.lf/scratch/concept-review.html` § 3. Two prose strings assume the counted cost is a hand exile: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"4. Replicate still announces its count through AnnounceX","reference":"`.lf/scratch/concept-review.html` § 4. Replicate still announces its count through AnnounceX: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"q1","label":"1. Toward::HandExile","reference":"`.lf/scratch/concept-review.html` § 1. Toward::HandExile: ","options":[{"value":"a","label":"1a. Keep HandExile after commit, like GraveyardExile","reply":"a"},{"value":"b","label":"1b. Remove the variant; tell reserved cards by zone","reply":"b"},{"value":"c","label":"1c. Ship as built","reply":"c"}]},{"kind":"choice","id":"q2","label":"2. Names for the new catalog vocabulary","reference":"`.lf/scratch/concept-review.html` § 2. Names for the new catalog vocabulary: ","options":[{"value":"a","label":"2a. Keep","reply":"a"},{"value":"b","label":"2b. Rename (say what)","reply":"b"}]},{"kind":"choice","id":"q3","label":"3. Replicate's announcement","reference":"`.lf/scratch/concept-review.html` § 3. Replicate's announcement: ","options":[{"value":"a","label":"3a. Hold for 0.5.0","reply":"a"},{"value":"b","label":"3b. Break on 0.4.x in a follow-up Task","reply":"b"},{"value":"c","label":"3c. Leave on AnnounceX for good","reply":"c"}]}],"protocol":{"revision":36,"min_revision":36}}</script>
 <script>
 (function () {
   "use strict";

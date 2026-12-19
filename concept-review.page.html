@@ -1,88 +1,91 @@
-<h1>Concept review: the March additional cost (plan, before code)</h1>
-<p>Area: casting announcement, cost pricing and cost payment in <code>managym</code>, as one player casts March of Otherworldly Light or March of Wretched Sorrow from hand in a two-player game. The branch has no code yet, so this reviews <code>.lf/scratch/plan.md</code> against the engine at the base commit.</p>
+<h1>Concept review: the March additional cost (built, pass 1)</h1>
+<p>Area: casting announcement, cost pricing and cost payment in <code>managym</code>, as one player casts March of Otherworldly Light or March of Wretched Sorrow from hand in a two-player game. This reviews the branch at <code>59733e40b</code> against <code>origin/main</code> by reading the diff. No builds or tests were run in this pass.</p>
 
 <h2>Domain concepts and where the code holds them</h2>
 <table>
-<tr><th>Domain concept</th><th>Engine today</th><th>Plan as written</th><th>Verdict</th></tr>
-<tr><td>Exile a matching card from hand as a cost</td><td><code>PaymentCost::ExileFromHand(predicate)</code></td><td>Not used; the predicate is copied into a new variant</td><td>Mismatch</td></tr>
-<tr><td>An additional cost paid a chosen number of times (CR 601.2b)</td><td><code>AnnouncedCost::Printed { count }</code>; <code>printed_payments</code> repeats a payment <code>count</code> times; only Replicate uses it</td><td>A March-only kind beside it, with <code>payment() -> None</code> and a hand-written component push</td><td>Mismatch</td></tr>
-<tr><td>"This spell costs {2} less for each…" (CR 601.2f)</td><td><code>CostModification</code> with <code>subject: This</code> and a computed generic amount</td><td>A new reduction stage inside <code>price_spell_cost</code></td><td>Mismatch</td></tr>
-<tr><td>Announcing the count separately from X</td><td>Replicate borrows <code>AnnounceX</code>; a spell cannot have both</td><td><code>PendingChoice::AnnounceAdditionalCount { slot }</code></td><td>Right; keep it slot-addressed</td></tr>
-<tr><td>Chosen cost cards leave together at CR 601.2h</td><td>Reserved discards and graveyard exiles wait on the receipt; hand exile alone moves eagerly</td><td>Reserve, then exile in <code>announced_cost_batch</code></td><td>Right; closes an existing inconsistency</td></tr>
-<tr><td>X bounded by what can be targeted</td><td>Not probed for X &gt; 0</td><td><code>spell_targets_depend_on_x</code></td><td>Right; a shared rule, not March-specific</td></tr>
+<tr><th>Domain concept</th><th>Code on this branch</th><th>Verdict</th></tr>
+<tr><td>Exile a matching card from hand as a cost</td><td><code>PaymentCost::ExileFromHand(predicate)</code>, reused unchanged inside <code>AdditionalCost::AnyNumber</code></td><td>Aligned</td></tr>
+<tr><td>An additional cost paid a chosen number of times (CR 601.2b)</td><td><code>AdditionalCost::AnyNumber(PaymentCost)</code>; count recorded as <code>AnnouncedPrintedCost::AnyNumber</code>; owed through the existing <code>printed_payments</code> chain, then adjacent equal hand exiles coalesce into one counted component</td><td>Aligned</td></tr>
+<tr><td>"This spell costs {2} less for each…" (CR 601.2f)</td><td>Each March's own <code>CostModification</code> static reading <code>EffectValue::TimesAdditionalCostPaid</code>; <code>cost_modification.rs</code> only passes the cast's announced costs into the value environment</td><td>Aligned</td></tr>
+<tr><td>Announcing the count separately from X</td><td><code>PendingChoice::AnnounceAdditionalCount { player, card, cast, slot }</code> plus <code>CastChoices.count_announced</code></td><td>Aligned in the types; two prose strings assume exile (finding 3)</td></tr>
+<tr><td>Chosen cost cards leave together at CR 601.2h</td><td>Picks are reserved on the receipt and exiled in <code>chosen_card_events</code> with the discards</td><td>Aligned</td></tr>
+<tr><td>Which cost a contribution paid toward</td><td><code>Toward::HandExile</code> marks a printed hand exile while reserved, then is rewritten to <code>Toward::Printed</code> at commit</td><td>Mismatch (finding 1)</td></tr>
+<tr><td>X bounded by what can be targeted</td><td><code>TargetClauseRef::mana_value_depends_on_x</code>, used by <code>legal_x_values</code> and <code>nonzero_x_can_help</code></td><td>Aligned; a shared rule, not March-specific</td></tr>
 </table>
 
-<h2>Biggest mismatch: one fused variant for two printed sentences</h2>
-<p>The card says two things: "you may exile any number of white cards from your hand" and "this spell costs {2} less to cast for each card exiled this way". The plan put both, plus the count, into <code>AdditionalCost::ExileFromHandDiscount { predicate, generic_reduction }</code>. Only the five Marches could ever use it, and it needs its own pricing stage, count accessor and cost-component push. The engine already has each half.</p>
+<h2>Review targets</h2>
+<table>
+<tr><th>Target</th><th>Status</th><th>Evidence</th></tr>
+<tr><td>1. Each March is an <code>AnyNumber</code> cost plus a <code>CostModification</code> with <code>subject: This</code>; no state type names both hand exile and a discount</td><td>Met</td><td><code>neo.json</code> below. The <code>managym/state/src</code> diff adds <code>AnyNumber</code>, <code>TimesAdditionalCostPaid</code>, <code>AnnouncedPrintedCost::AnyNumber</code> and <code>Toward::HandExile</code>; none carries a reduction.</td></tr>
+<tr><td>2. <code>cost_modification.rs</code> gains no stage or branch naming the March cost</td><td>Met</td><td>The diff there is four call sites passing <code>&amp;cast.announced_costs</code> to <code>spell_cost_value</code>.</td></tr>
+<tr><td>3. The count choice and <code>count_announced</code> carry nothing exile-specific</td><td>Met</td><td>The choice holds a slot index; the flag is a bool. Exile knowledge sits in <code>additional_count_limit</code>, which matches on the payment.</td></tr>
+<tr><td>4. Chosen hand cards stay in hand until <code>complete_announced_payment</code> and leave in one batch</td><td>Met</td><td><code>pay_with_object</code> now only contributes to the receipt; the move is proposed beside the reserved discards.</td></tr>
+</table>
+<lf-file path="managym/cards/data/neo.json" lines="526-566"></lf-file>
+<lf-file path="managym/src/flow/payment.rs" lines="4466-4484"></lf-file>
 
+<h2>Biggest remaining mismatch: a <code>Toward</code> value that exists only mid-payment</h2>
+<p><code>Toward</code> answers "which cost did this object pay for". The branch adds <code>HandExile</code> to tell reserved hand cards apart from battlefield permanents exiled for a printed cost, because the two need different receipt identities after the move. At commit the value is rewritten back to <code>Printed</code>, so no finished spell ever carries it.</p>
+<lf-file path="managym/state/src/payment.rs" lines="387-405"></lf-file>
+<p>Two things are uneven about that:</p>
+<ul>
+<li><code>Toward::GraveyardExile</code> is the same kind of origin marker and it stays on the receipt for good. <code>HandExile</code> is erased. A pitch spell's hand exile stays <code>Alternative</code> throughout. That is three behaviors for one kind of fact.</li>
+<li>The name still enters the record vocabulary and prose (<code>"hand exile"</code>, <code>" from hand"</code>), and state saved mid-payment serializes it. On the 0.4.x line an appended variant cannot be removed.</li>
+</ul>
 <lf-component name="before-after">
 <div slot="before">
-<p><strong>Plan as written (proposed, not in the tree)</strong></p>
-<pre>"additional_costs": [
-  {"ExileFromHandDiscount": {
-     "colors_any": ["White"],
-     "generic_reduction": 2}}
-]
-// + new stage in price_spell_cost
-// + exile_from_hand_discount_count()
-// + bespoke CostComponent push</pre>
+<p><strong>On the branch</strong></p>
+<pre>reserve:  (card, Exiled, HandExile)
+commit:   object -> arrival id
+          HandExile -> Printed</pre>
 </div>
 <div slot="after">
-<p><strong>Plan after this review (proposed)</strong></p>
-<pre>"additional_costs": [
-  {"AnyNumber": {"cost": "ExileFromHand",
-                 "colors_any": ["White"]}}
-],
-"statics": [
-  {"static": "CostModification", "subject": "This",
-   "change": {"Reduce": {"amount": {"Generic": {
-     "value": "Arithmetic", "op": "Mul", "left": 2,
-     "right": "TimesAdditionalCostPaid"}}}}}
-]</pre>
+<p><strong>Either consistent form (proposed)</strong></p>
+<pre>A. keep the marker, like GraveyardExile
+   reserve:  (card, Exiled, HandExile)
+   commit:   object -> arrival id
+
+B. no marker
+   reserved = Exiled entries still in hand
+   rebind them right after the batch</pre>
 </div>
 </lf-component>
-
-<p>The existing pieces this rests on:</p>
-<p>The count already multiplies a payment. Replicate is the only user because it is the only counted cost.</p>
-<lf-file path="managym/state/src/stack_object.rs" lines="87-99"></lf-file>
-<p>A spell's own reduction with a computed amount is already authored this way, and priced by one loop after all increases.</p>
-<lf-file path="managym/cards/data/mh2.json" lines="1072-1081"></lf-file>
-<lf-file path="managym/src/flow/cost_modification.rs" lines="511-513"></lf-file>
-
-<p>What the composed form costs: one appended <code>EffectValue</code> read for the count, and passing the cast's announced costs into the pricing value environment, which today has no stack frame to read them from. What it removes: the March pricing stage, the early-exit guard, the bespoke accessor, and a second answer to "in what order do reductions apply". The Thalia and floor tests then exercise the path every self-reducing spell uses.</p>
-<p>One consequence to accept: against a battlefield reduction with a floor, the March reduction applies first, as every own-spell reduction does. The plan had placed it after. The floor test's expected totals should come from the existing order.</p>
+<p>Form A is a two-line deletion but changes what a finished March's receipt says, so anything reading <code>contributed(How::Exiled, Toward::Printed)</code> after a cast needs a look. Form B removes the variant but moves the rebind out of <code>commit_spell_payment</code>. Neither changes how the Marches play. This is why it is deferred and not a target: the outcome holds either way, and the choice between A and B is a vocabulary decision for a person before merge.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Compose AnyNumber cost + own CostModification instead of ExileFromHandDiscount" recommendation="Fix here">
-<p><em>This work.</em> Applied to <code>plan.md</code>. Irreversible once merged: <code>AnyNumber</code> and <code>TimesAdditionalCostPaid</code> become catalog vocabulary on the 0.4.x line, where variants are append-only. Rename before merge if the names read wrong.</p>
+<lf-component name="decision" id="f1" title="1. Toward::HandExile is appended vocabulary that is erased at commit" recommendation="Decide before merge">
+<p><em>This work, small (under an hour either form).</em> Irreversible once merged: the variant becomes a permanent token on 0.4.x. Recorded in <code>questions.md</code> #9 and under Deferred findings for <code>ship-review</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. The 'count chosen' flag is named for exile" recommendation="Fix here">
-<p><em>This work.</em> <code>exile_discount_chosen</code> became <code>count_announced</code>. The flag is still needed: an unannounced count must price at the best case, an announced zero must price exactly, and <code>AnnouncedCosts::record</code> drops zero counts.</p>
+<lf-component name="decision" id="f2" title="2. ValueNeeds::CAST_SPELL now also means 'announced costs are bound'" recommendation="Defer">
+<p><em>This work, small.</em> The constant gained <code>announced_costs: true</code>. It is used as a need by <code>SharedCardTypesWithExiledWithSource</code>, which reads no announced cost. It works today because the one environment that binds a cast spell, <code>spell_cost_value</code>, also binds its announced costs. A second pricing environment that binds only the spell would silently read that value as unavailable.</p>
+<lf-file path="managym/state/src/ability.rs" lines="3207-3215"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Replicate announces its count through AnnounceX" recommendation="File Task">
-<p><em>Separate outcome, small.</em> After this lands there are two choices for "how many times to pay a printed additional cost".</p>
-<lf-file path="managym/src/flow/play.rs" lines="2633-2649"></lf-file>
-<p>Moving Replicate changes the serialized pending choice and prompt for six shipped cards, a 0.4.x wire change. Hold for 0.5.0 or decide to break. The new choice is slot-addressed so the move is mechanical.</p>
+<lf-component name="decision" id="f3" title="3. Two prose strings assume the counted cost is a hand exile" recommendation="Defer">
+<p><em>Note.</em> The instruction for the count choice is a fixed sentence about exiling cards from hand, and <code>mode_description</code> returns no label for any other payment. The catalog test <code>any_number_costs_have_one_supported_payment_per_face</code> keeps every authored <code>AnyNumber</code> a hand exile, so nothing reachable is wrong. Whoever adds a second payment kind meets that test first.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Reserving hand exiles matches how discards already wait" recommendation="Drop">
-<p><em>No change.</em> The plan's reservation is the engine's existing rule; the eager move below is the outlier and goes.</p>
-<lf-file path="managym/src/flow/payment.rs" lines="3945-3967"></lf-file>
-<p>Note: reserved discards do not rebind receipt ids after the move. Check who reads <code>spent.contributed(How::Exiled, ..)</code> before adding <code>rebind_exiled</code>.</p>
+<lf-component name="decision" id="f4" title="4. Replicate still announces its count through AnnounceX" recommendation="File Task">
+<p><em>Separate outcome, small.</em> Unchanged from the plan review. There are now two choices for "how many times to pay a printed additional cost". Moving Replicate changes the serialized pending choice for six shipped cards, a 0.4.x wire change, so it waits for 0.5.0 or a person's call.</p>
 </lf-component>
 
 <h2>Open questions</h2>
-<div data-choice="q1" data-label="1. Names for the new catalog vocabulary">
-<p>1. These names ship in card data and learning tokens. Keep or rename?</p>
-<button data-value="a">1a. Keep AnyNumber / TimesAdditionalCostPaid</button>
-<button data-value="b">1b. Rename (say what)</button>
+<div data-choice="q1" data-label="1. Toward::HandExile">
+<p>1. What should a printed hand exile say on the receipt?</p>
+<button data-value="a">1a. Keep HandExile after commit, like GraveyardExile</button>
+<button data-value="b">1b. Remove the variant; tell reserved cards by zone</button>
+<button data-value="c">1c. Ship as built</button>
 </div>
-<div data-choice="q2" data-label="2. Replicate's announcement">
-<p>2. Move Replicate onto the new count choice?</p>
-<button data-value="a">2a. Hold for 0.5.0</button>
-<button data-value="b">2b. Break on 0.4.x in a follow-up Task</button>
-<button data-value="c">2c. Leave on AnnounceX for good</button>
+<div data-choice="q2" data-label="2. Names for the new catalog vocabulary">
+<p>2. <code>AnyNumber</code> and <code>TimesAdditionalCostPaid</code> ship in card data and learning tokens. Keep or rename?</p>
+<button data-value="a">2a. Keep</button>
+<button data-value="b">2b. Rename (say what)</button>
+</div>
+<div data-choice="q3" data-label="3. Replicate's announcement">
+<p>3. Move Replicate onto the new count choice?</p>
+<button data-value="a">3a. Hold for 0.5.0</button>
+<button data-value="b">3b. Break on 0.4.x in a follow-up Task</button>
+<button data-value="c">3c. Leave on AnnounceX for good</button>
 </div>

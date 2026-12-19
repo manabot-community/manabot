@@ -1,0 +1,18 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0ae3cc-announce-variable-hand/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0ae3cc-announce-variable-hand/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0ae3cc-announce-variable-hand/managym/tests/support)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/0ae3cc-announce-variable-hand/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 33s
+     Running tests/n_r.rs (target/debug/deps/n_r-7fa198bc75228665)
+
+running 7 tests
+test neo::march_of_otherworldly_light_announces_exiles_before_targeting ... ok
+test neo::march_of_otherworldly_light_at_zero_checks_the_target_appearance ... ok
+test neo::march_of_otherworldly_light_counts_identical_cards_but_still_requires_white ... ok
+test neo::march_of_wretched_sorrow_gains_life_through_prevention_but_not_a_lost_target ... ok
+test neo::march_of_wretched_sorrow_gains_the_announced_x ... ok
+test neo::march_of_wretched_sorrow_overpays_for_a_planeswalker_without_changing_x ... ok
+test neo::march_of_otherworldly_light_prices_tax_before_exiles_and_preserves_stack_value ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 625 filtered out; finished in 0.18s
+
