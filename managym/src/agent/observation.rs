@@ -3296,6 +3296,7 @@ impl Observation {
             | GameEvent::Connived { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::AttackersDeclared { .. }
+            | GameEvent::AttackersUnblocked { .. }
             | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }
             | GameEvent::CrewsOrSaddles { .. }

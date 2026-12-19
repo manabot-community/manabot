@@ -300,6 +300,37 @@ impl Scenario {
     }
 }
 
+/// Attack whenever possible, recording forced and optional attackers once
+/// per creature, regardless of how many defenders it can attack.
+pub fn attack_requirements(s: &mut Scenario) -> (Vec<PermanentId>, Vec<PermanentId>) {
+    let (mut forced, mut optional) = (Vec::new(), Vec::new());
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        let actions = &s.action_space().actions;
+        let attacker = actions.iter().find_map(|action| match action {
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(_),
+                ..
+            } => Some(*permanent),
+            _ => None,
+        });
+        let Some(attacker) = attacker else {
+            s.decline_attack();
+            continue;
+        };
+        if actions
+            .iter()
+            .any(|action| matches!(action, Action::DeclareAttacker { attack: None, .. }))
+        {
+            optional.push(attacker);
+        } else {
+            forced.push(attacker);
+        }
+        s.declare_attack();
+    }
+    (forced, optional)
+}
+
 /// Attack with `attacker` and decline every other offered attacker.
 pub fn attack_with(s: &mut Scenario, attacker: PermanentId) {
     attack_with_group(s, &[attacker]);

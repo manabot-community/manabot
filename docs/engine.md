@@ -1380,6 +1380,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   damage, graveyard and connive replacements.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
+  `AttacksUnblocked { subject, per, attacked, attacked_kind }`
+  ([unblocked attack triggers](#unblocked-attack-triggers)),
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
   `DealsCombatDamage { subject, to, per }` and
   `DealsDamage { kind, source, to, per, min_amount }`, where `per` says whether
@@ -4417,6 +4419,28 @@ Observation and Academy expose `PermanentData.blocked` and the live attacker
 in `PermanentData.blocking`. The graph shows the same links. When an attacker
 leaves, the graph and decision memory retain its blocker's blocking status.
 `BlockersDeclared` records only the declaration.
+
+### Unblocked attack triggers
+
+Use `{"when": "AttacksUnblocked", "subject": "This"}` for “whenever this
+creature attacks and isn't blocked” (CR 508.3f, 509.3g). Check once as
+blocker declaration ends, even if no blockers were declared. Creatures that
+entered attacking before declaration count. Later entries (including
+ninjutsu) and block effects cannot trigger it again. A blocked attacker
+stays blocked if its blocker leaves (CR 509.1h).
+
+- By default each matching attacker binds to `ObjectSelector::Triggering`.
+  With `"per": "Batch"`, a nonempty group triggers once and supplies
+  `ObjectSelector::Remembered` and `EffectValue::TriggeringAmount`.
+- `attacked` and `attacked_kind` work as in `Attacks`. If the defending
+  planeswalker left combat (CR 506.4c), both filters must be unrestricted.
+- `PlayerSelector::TriggeringPlayer` remains the attacking player even if
+  every attacker leaves before resolution.
+
+[Coveted Jewel](../managym/cards/data/c18.json) uses a batch with
+`"attacked": "You"` and `"attacked_kind": "Player"`. One unblocked direct
+attacker suffices. On resolution the opponent draws three, gains control
+of the Jewel and untaps it. They can tap it for mana before combat damage.
 
 ### Creature rules
 

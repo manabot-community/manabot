@@ -1702,6 +1702,59 @@
     }
   },
   {
+    "key": "mh3.sowing_mycospawn",
+    "scryfall_id": "cdfadb17-76ad-4d4d-9fa7-33c4b88b4c0a",
+    "notes": [
+      "Devoid (CR 702.114a): colorless in every zone. Kicker {1}{C} is a real colorless-mana cost; the second cast trigger's intervening if (CR 603.4) checks that the spell was kicked."
+    ],
+    "name": "Sowing Mycospawn",
+    "mana_cost": "{3}{G}",
+    "color_override": [],
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi", "Fungus"],
+    "power": 3,
+    "toughness": 3,
+    "additional_costs": [{"Kicker": {"Mana": "{1}{C}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "intervening_if": "Kicked",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Land"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Devoid (This card has no color.)\nKicker {1}{C} (You may pay an additional {1}{C} as you cast this spell.)\nWhen you cast this spell, search your library for a land card, put it onto the battlefield, then shuffle.\nWhen you cast this spell, if it was kicked, exile target land."
+  },
+  {
     "key": "mh3.springheart_nantuko",
     "scryfall_id": "54a3ea87-005e-4985-b2a5-21711d0b71c0",
     "name": "Springheart Nantuko",
@@ -2043,6 +2096,74 @@
       }
     ],
     "text_box": "Pay 1 life, Sacrifice another creature: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "mh3.wight_of_the_reliquary",
+    "scryfall_id": "915715f7-5487-47aa-ada5-de1bce282164",
+    "name": "Wight of the Reliquary",
+    "mana_cost": "{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["vigilance"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}, "another": true}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance\nThis creature gets +1/+1 for each creature card in your graveyard.\n{T}, Sacrifice another creature: Search your library for a land card, put it onto the battlefield tapped, then shuffle."
   },
   {
     "key": "mh3.witch_enchanter",

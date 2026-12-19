@@ -1780,6 +1780,141 @@ fn lavaspur_boots_grant_power_haste_and_ward() {
     }
 }
 
+/// Forsaken Miner can't block, and when its controller commits a crime it may
+/// pay {B} to return itself from the graveyard to the battlefield.
+#[test]
+fn forsaken_miner_returns_from_the_graveyard_for_b_when_you_commit_a_crime() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{pass_until, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Forsaken Miner", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let miner = plant_in_graveyard(&mut s, 0, "Forsaken Miner");
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert_eq!(zone_of(&declined, miner), Some(ZoneType::Graveyard));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(
+        zone_of(&s, miner),
+        Some(ZoneType::Battlefield),
+        "payment and return happen inside resolution, before anyone can respond"
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, miner), Some(ZoneType::Battlefield));
+}
+
+/// Duelist of the Mind's power is the number of cards its controller has drawn
+/// this turn; its first crime each turn may loot, and only the first.
+#[test]
+fn duelist_of_the_mind_loots_once_per_turn_on_a_crime_and_grows_with_draws() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::{choose_mode, pass_until, select_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Duelist of the Mind", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let duelist = s.force_permanent_on_battlefield(0, "Duelist of the Mind");
+    let power = |s: &Scenario| s.game().characteristics(duelist).power;
+    let base = power(&s);
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    if s.action_space().kind == ActionSpaceKind::Discard {
+        let card = hand(&s, 0)[0];
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert_eq!(power(&s), base + 1, "one card drawn this turn");
+    assert_eq!(hand(&s, 0).len(), 0, "the drawn card was discarded");
+    let second_bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
+    let library_before = library(&s, 0).len();
+    cast_card(&mut s, second_bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        library(&s, 0).len(),
+        library_before,
+        "no second loot this turn"
+    );
+    assert_eq!(power(&s), base + 1);
+}
+
+/// CR 208.2a, 613.1g: Duelist of the Mind's toughness is printed, so losing
+/// all abilities removes only its power-setting characteristic-defining
+/// ability and leaves a 0/3 rather than a 0/0 that dies.
+#[test]
+fn duelist_of_the_mind_losing_abilities_keeps_its_printed_toughness() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Duelist of the Mind"]);
+    let duelist = s.force_permanent_on_battlefield(0, "Duelist of the Mind");
+    until_end_of_turn(&mut s, duelist, Modification::LoseAllAbilities);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(duelist).pt(), (0, 3));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Duelist of the Mind")
+            .len(),
+        1
+    );
+}
+
+/// CR 604.3: Duelist of the Mind's power-defining ability works in every zone,
+/// so a copy in hand or the graveyard reads the controller's draws this turn.
+#[test]
+fn duelist_of_the_mind_power_counts_draws_in_hand_and_graveyard() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    let mut s = five_color_setup(&["Duelist of the Mind", "Gray Ogre"]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Duelist of the Mind");
+    let in_graveyard = plant_in_graveyard(&mut s, 0, "Duelist of the Mind");
+    let base = s.game().object_pt(in_hand).0;
+    assert_eq!(s.game().object_pt(in_graveyard), (base, 3));
+    s.game_mut().draw_cards(PlayerId(0), 2);
+    assert_eq!(s.game().object_pt(in_hand), (base + 2, 3));
+    assert_eq!(s.game().object_pt(in_graveyard), (base + 2, 3));
+}
+
+/// Declining the optional loot on the first crime still consumes the
+/// once-each-turn trigger, so a second crime does not offer it again.
+#[test]
+fn duelist_of_the_mind_declining_the_loot_still_spends_the_once_each_turn_trigger() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::{choose_mode, pass_until, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Duelist of the Mind", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Duelist of the Mind");
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let second_bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
+    let library_before = library(&s, 0).len();
+    let hand_before = hand(&s, 0).len() - 1;
+    cast_card(&mut s, second_bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        library(&s, 0).len(),
+        library_before,
+        "declined the first loot"
+    );
+    assert_eq!(hand(&s, 0).len(), hand_before, "second crime does not loot");
+}
+
 #[test]
 fn pillage_the_bog_looks_at_twice_the_lands_and_bottoms_the_rest() {
     use crate::support::{
@@ -1812,4 +1947,24 @@ fn pillage_the_bog_looks_at_twice_the_lands_and_bottoms_the_rest() {
         assert_eq!(zone_of(&s, now(&s, unchosen)), Some(ZoneType::Library));
     }
     assert!(![top[0], top[1], top[3]].contains(&library_top(&s, 0)));
+}
+
+/// Forsaken Miner can't block, and its crime trigger works only from the
+/// graveyard: committing a crime while it is on the battlefield offers no payment.
+#[test]
+fn forsaken_miner_cannot_block_and_its_trigger_ignores_the_battlefield() {
+    use crate::support::{cards, play::spend_colorless};
+    let mut s = five_color_setup(&["Forsaken Miner", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let miner = s.force_permanent_on_battlefield(0, "Forsaken Miner");
+    assert_eq!(cards::cant_block_sources(&s, miner), [None]);
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::PayOrNot,
+        "no payment is offered for a Miner on the battlefield"
+    );
 }

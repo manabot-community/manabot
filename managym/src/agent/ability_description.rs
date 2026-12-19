@@ -603,6 +603,14 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 None => format!("Whenever {subject} becomes blocked"),
             }
         }
+        TriggerCondition::AttacksUnblocked { subject, per, attacked, attacked_kind } => {
+            let (attack, verb) = match per {
+                Per::Object => (format!("{} attacks", subject_description(subject, attached)), "isn't"),
+                Per::Batch => (format!("{} attack", one_or_more(subject, "creatures", attached)), "aren't"),
+            };
+            let attack = attack_with_defender(attack, *attacked, *attacked_kind);
+            format!("Whenever {attack} and {verb} blocked")
+        }
         TriggerCondition::Attacks {
             subject,
             per,
@@ -7298,6 +7306,10 @@ mod tests {
                     nth: None,
                 },
                 "Whenever a creature you control attacks alone",
+            ),
+            (
+                TriggerCondition::AttacksUnblocked { subject: TriggerSubject::This, per: Per::Object, attacked: Actor::AnyPlayer, attacked_kind: Default::default() },
+                "Whenever this attacks and isn't blocked",
             ),
             (
                 TriggerCondition::Sacrificed {

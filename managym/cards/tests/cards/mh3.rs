@@ -4109,6 +4109,183 @@ fn landscape_cycling_rejects_generic_mana_and_works_on_the_opponents_turn() {
     s.assert_zone_size(0, ZoneType::Hand, hand);
 }
 
+/// Wight of the Reliquary gets +1/+1 for each creature card in its controller's
+/// graveyard (other card types don't count), and its tap-and-sacrifice ability
+/// fetches a land onto the battlefield tapped; sacrificing grows it further.
+#[test]
+fn wight_of_the_reliquary_counts_graveyard_creatures_and_fetches_a_tapped_land() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{offered_cards, permanent_of},
+        play::{activate, resolve_top, select_card},
+    };
+    let mut s = five_color_setup(&[
+        "Wight of the Reliquary",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let wight = s.force_permanent_on_battlefield(0, "Wight of the Reliquary");
+    clear_summoning_sickness(&mut s, wight);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let pt = |s: &Scenario| {
+        let view = s.game().characteristics(wight);
+        (view.power, view.toughness)
+    };
+    assert_eq!(pt(&s), (3, 3), "one creature card in the graveyard");
+    activate(&mut s, wight, 0);
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { .. }))
+    {
+        select_card(&mut s, ogre_card);
+    }
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    assert!(tapped(&s, wight));
+    resolve_top(&mut s);
+    let land = *offered_cards(&s).first().expect("a land is offered");
+    select_card(&mut s, land);
+    settle(&mut s);
+    let fetched = permanent_of(&s, land).expect("the land entered the battlefield");
+    assert!(tapped(&s, fetched));
+    assert_eq!(
+        pt(&s),
+        (4, 4),
+        "the sacrificed creature joined the graveyard"
+    );
+}
+
+fn place_mycospawn_triggers(s: &mut Scenario, target: Option<PermanentId>) {
+    use crate::support::play::pass_until;
+    pay_rest(s);
+    if let Some(land) = target {
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(land)));
+    }
+    pass_until(s, ActionSpaceKind::Priority);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2 + usize::from(target.is_some())
+    );
+}
+
+fn resolve_mycospawn_search(s: &mut Scenario) {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{pass_until, select_card},
+    };
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+    let land = *offered_cards(s).first().expect("a land to fetch");
+    select_card(s, land);
+    settle(s);
+    assert_eq!(zone_of(s, land), Some(ZoneType::Battlefield));
+    let lands: usize = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+        .iter()
+        .map(|name| s.battlefield_permanents_named(0, name).len())
+        .sum();
+    assert_eq!(lands, 1);
+}
+
+/// Sowing Mycospawn searches for a land when cast; kicked, a second cast
+/// trigger exiles target land. Devoid makes it colorless.
+#[test]
+fn sowing_mycospawn_searches_when_cast_and_exiles_a_land_only_when_kicked() {
+    use crate::support::{game::move_to_hand, inspect::permanent_of};
+    for kicked in [false, true] {
+        let mut s = five_color_setup(&["Sowing Mycospawn"]);
+        let card = move_to_hand(&mut s, "Sowing Mycospawn");
+        let victim = s.force_permanent_on_battlefield(1, "Forest");
+        let victim_card = card_of(&s, victim);
+        cast_card(&mut s, card);
+        choose(&mut s, |a| match a {
+            Action::PayCost { .. } => kicked,
+            Action::Decline { .. } => !kicked,
+            _ => false,
+        });
+        place_mycospawn_triggers(&mut s, kicked.then_some(victim));
+        resolve_mycospawn_search(&mut s);
+        let spawn = permanent_of(&s, card).expect("Mycospawn resolved");
+        assert!(s.game().characteristics(spawn).colors.is_empty(), "devoid");
+        let expected = if kicked {
+            ZoneType::Exile
+        } else {
+            ZoneType::Battlefield
+        };
+        assert_eq!(zone_of(&s, victim_card), Some(expected));
+    }
+}
+
+fn counter_mycospawn(s: &mut Scenario, spell: ObjectId) {
+    s.force_card_in_hand(1, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    crate::support::play::cast_only(s);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(s);
+    resolve_mycospawn_search(s);
+    assert_eq!(zone_of(s, spell), Some(ZoneType::Graveyard));
+}
+
+/// Rulings 2024-06-07: a cast trigger still resolves when its spell is
+/// countered first (CR 603.3, 608.2b).
+#[test]
+fn sowing_mycospawn_search_resolves_even_if_the_spell_is_countered() {
+    let mut s = five_color_unfunded_setup(&["Sowing Mycospawn", "Counterspell"]);
+    s.set_player_mana_pool(0, "3G");
+    s.set_player_mana_pool(1, "UU");
+    let spell = cast(&mut s, "Sowing Mycospawn");
+    place_mycospawn_triggers(&mut s, None);
+    counter_mycospawn(&mut s, spell);
+}
+
+/// Rulings 2024-06-07: countering a kicked Sowing Mycospawn still resolves
+/// both cast triggers, the land search and the opponent's land exile.
+#[test]
+fn sowing_mycospawn_kicked_triggers_resolve_even_if_the_spell_is_countered() {
+    let mut s = five_color_unfunded_setup(&["Sowing Mycospawn", "Counterspell"]);
+    s.set_player_mana_pool(0, "GGGGCC");
+    s.set_player_mana_pool(1, "UU");
+    let victim = s.force_permanent_on_battlefield(1, "Forest");
+    let victim_card = card_of(&s, victim);
+    let spell = cast(&mut s, "Sowing Mycospawn");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    place_mycospawn_triggers(&mut s, Some(victim));
+    counter_mycospawn(&mut s, spell);
+    assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Exile));
+}
+
+/// Sowing Mycospawn's kicker is {1}{C}: colored mana cannot pay the {C}
+/// (CR 107.4c), so only a pool with colorless mana yields a kicked spell.
+#[test]
+fn sowing_mycospawn_kicker_needs_colorless_mana() {
+    for (mana, kicked) in [("GGGGGG", false), ("GGGGCC", true)] {
+        let mut s = five_color_unfunded_setup(&["Sowing Mycospawn"]);
+        s.set_player_mana_pool(0, mana);
+        let victim = s.force_permanent_on_battlefield(1, "Forest");
+        cast(&mut s, "Sowing Mycospawn");
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }));
+        assert_eq!(offered, kicked, "{mana}: kicker offer");
+        if offered {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        place_mycospawn_triggers(&mut s, kicked.then_some(victim));
+        resolve_mycospawn_search(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Forest").len(),
+            usize::from(!kicked),
+            "{mana}"
+        );
+    }
+}
+
 /// CR 603.1, 608.2b: Witch Enchanter destroys target artifact or enchantment
 /// an opponent controls, and cannot target its controller's own.
 #[test]

@@ -728,6 +728,7 @@ impl Game {
                     if !assignments.is_empty() {
                         self.emit_trigger_event(GameEvent::BlocksAssigned(assignments));
                     }
+                    self.emit_attackers_unblocked();
                     if !visible_assignments.is_empty() {
                         self.emit_observation_event(GameEvent::BlockersDeclared {
                             assignments: visible_assignments,
