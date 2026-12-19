@@ -4157,234 +4157,129 @@ fn wight_of_the_reliquary_counts_graveyard_creatures_and_fetches_a_tapped_land()
     );
 }
 
+fn place_mycospawn_triggers(s: &mut Scenario, target: Option<PermanentId>) {
+    use crate::support::play::pass_until;
+    pay_rest(s);
+    if let Some(land) = target {
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(land)));
+    }
+    pass_until(s, ActionSpaceKind::Priority);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2 + usize::from(target.is_some())
+    );
+}
+
+fn resolve_mycospawn_search(s: &mut Scenario) {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{pass_until, select_card},
+    };
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+    let land = *offered_cards(s).first().expect("a land to fetch");
+    select_card(s, land);
+    settle(s);
+    assert_eq!(zone_of(s, land), Some(ZoneType::Battlefield));
+    let lands: usize = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+        .iter()
+        .map(|name| s.battlefield_permanents_named(0, name).len())
+        .sum();
+    assert_eq!(lands, 1);
+}
+
 /// Sowing Mycospawn searches for a land when cast; kicked, a second cast
 /// trigger exiles target land. Devoid makes it colorless.
 #[test]
 fn sowing_mycospawn_searches_when_cast_and_exiles_a_land_only_when_kicked() {
-    use crate::support::{
-        game::move_to_hand,
-        inspect::{offered_cards, permanent_of},
-        play::{pay_rest, select_card},
-    };
+    use crate::support::{game::move_to_hand, inspect::permanent_of};
     for kicked in [false, true] {
         let mut s = five_color_setup(&["Sowing Mycospawn"]);
         let card = move_to_hand(&mut s, "Sowing Mycospawn");
         let victim = s.force_permanent_on_battlefield(1, "Forest");
         let victim_card = card_of(&s, victim);
-        let lands = |s: &Scenario| {
-            ["Plains", "Island", "Swamp", "Mountain", "Forest"]
-                .iter()
-                .map(|name| s.battlefield_permanents_named(0, name).len())
-                .sum::<usize>()
-        };
         cast_card(&mut s, card);
-        choose(&mut s, |a| {
-            if kicked {
-                matches!(a, Action::PayCost { .. })
-            } else {
-                matches!(a, Action::Decline { .. })
-            }
+        choose(&mut s, |a| match a {
+            Action::PayCost { .. } => kicked,
+            Action::Decline { .. } => !kicked,
+            _ => false,
         });
-        pay_rest(&mut s);
-        for _ in 0..60 {
-            match s.action_space().kind {
-                ActionSpaceKind::ChooseTarget => {
-                    assert!(kicked, "only the kicked trigger has a target");
-                    assert!(s.choose_target(Target::Permanent(victim)));
-                }
-                ActionSpaceKind::OrderTriggers => s.step_action(0),
-                ActionSpaceKind::Priority
-                    if s.game().state.stack_objects.is_empty()
-                        && s.game().state.pending_triggers.is_empty() =>
-                {
-                    break;
-                }
-                ActionSpaceKind::Priority => s.pass_priority(),
-                _ => {
-                    let land = *offered_cards(&s).first().expect("a land to fetch");
-                    select_card(&mut s, land);
-                }
-            }
-        }
-        assert!(permanent_of(&s, card).is_some(), "Mycospawn resolved");
-        assert_eq!(
-            lands(&s),
-            1,
-            "kicked={kicked}: the search put a land onto the battlefield"
-        );
-        let view = s.game().characteristics(permanent_of(&s, card).unwrap());
-        assert!(view.colors.is_empty(), "devoid");
-        let _ = victim_card;
-        assert_eq!(
-            s.battlefield_permanents_named(1, "Forest").len(),
-            usize::from(!kicked),
-            "kicked={kicked}"
-        );
+        place_mycospawn_triggers(&mut s, kicked.then_some(victim));
+        resolve_mycospawn_search(&mut s);
+        let spawn = permanent_of(&s, card).expect("Mycospawn resolved");
+        assert!(s.game().characteristics(spawn).colors.is_empty(), "devoid");
+        let expected = if kicked {
+            ZoneType::Exile
+        } else {
+            ZoneType::Battlefield
+        };
+        assert_eq!(zone_of(&s, victim_card), Some(expected));
     }
+}
+
+fn counter_mycospawn(s: &mut Scenario, spell: ObjectId) {
+    s.force_card_in_hand(1, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    crate::support::play::cast_only(s);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(s);
+    resolve_mycospawn_search(s);
+    assert_eq!(zone_of(s, spell), Some(ZoneType::Graveyard));
 }
 
 /// Rulings 2024-06-07: a cast trigger still resolves when its spell is
 /// countered first (CR 603.3, 608.2b).
 #[test]
 fn sowing_mycospawn_search_resolves_even_if_the_spell_is_countered() {
-    use crate::support::{inspect::offered_cards, play::select_card};
     let mut s = five_color_unfunded_setup(&["Sowing Mycospawn", "Counterspell"]);
     s.set_player_mana_pool(0, "3G");
     s.set_player_mana_pool(1, "UU");
     let spell = cast(&mut s, "Sowing Mycospawn");
-    pay_rest(&mut s);
-    s.force_card_in_hand(1, "Counterspell");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    s.pass_priority();
-    crate::support::play::cast_only(&mut s);
-    assert!(s.choose_target(Target::StackSpell(spell)));
-    pay_rest(&mut s);
-    for _ in 0..60 {
-        match s.action_space().kind {
-            ActionSpaceKind::OrderTriggers => s.step_action(0),
-            ActionSpaceKind::Priority
-                if s.game().state.stack_objects.is_empty()
-                    && s.game().state.pending_triggers.is_empty() =>
-            {
-                break;
-            }
-            ActionSpaceKind::Priority => s.pass_priority(),
-            _ => {
-                let land = *offered_cards(&s).first().expect("a land to fetch");
-                select_card(&mut s, land);
-            }
-        }
-    }
-    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
-    let lands = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
-        .iter()
-        .map(|name| s.battlefield_permanents_named(0, name).len())
-        .sum::<usize>();
-    assert_eq!(lands, 1, "the search resolved after Counterspell");
+    place_mycospawn_triggers(&mut s, None);
+    counter_mycospawn(&mut s, spell);
 }
 
 /// Rulings 2024-06-07: countering a kicked Sowing Mycospawn still resolves
 /// both cast triggers, the land search and the opponent's land exile.
 #[test]
 fn sowing_mycospawn_kicked_triggers_resolve_even_if_the_spell_is_countered() {
-    use crate::support::{inspect::offered_cards, play::select_card};
     let mut s = five_color_unfunded_setup(&["Sowing Mycospawn", "Counterspell"]);
-    let mana = managym::state::mana::Mana::parse;
-    for _ in 0..4 {
-        s.game_mut().state.players[0]
-            .mana_pool
-            .add(&mana("G"), None);
-    }
-    for _ in 0..2 {
-        s.game_mut().state.players[0]
-            .mana_pool
-            .add(&mana("C"), None);
-    }
+    s.set_player_mana_pool(0, "GGGGCC");
     s.set_player_mana_pool(1, "UU");
     let victim = s.force_permanent_on_battlefield(1, "Forest");
-    let spell = force_new_card_in_hand(&mut s, 0, "Sowing Mycospawn");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    cast_card(&mut s, spell);
+    let victim_card = card_of(&s, victim);
+    let spell = cast(&mut s, "Sowing Mycospawn");
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    pay_rest(&mut s);
-    s.force_card_in_hand(1, "Counterspell");
-    let mut countered = false;
-    for _ in 0..80 {
-        match s.action_space().kind {
-            ActionSpaceKind::ChooseTarget => {
-                assert!(
-                    s.choose_target(Target::Permanent(victim))
-                        || s.choose_target(Target::StackSpell(spell))
-                );
-            }
-            ActionSpaceKind::OrderTriggers => s.step_action(0),
-            ActionSpaceKind::Priority
-                if s.game().state.stack_objects.is_empty()
-                    && s.game().state.pending_triggers.is_empty() =>
-            {
-                break;
-            }
-            ActionSpaceKind::Priority if !countered && s.game().state.stack_objects.len() >= 3 => {
-                countered = true;
-                s.game_mut().scenario_refresh_priority().unwrap();
-                s.pass_priority();
-                crate::support::play::cast_only(&mut s);
-                pay_rest(&mut s);
-            }
-            ActionSpaceKind::Priority => s.pass_priority(),
-            _ => {
-                let land = *offered_cards(&s).first().expect("a land to fetch");
-                select_card(&mut s, land);
-            }
-        }
-    }
-    assert!(
-        countered,
-        "Counterspell was cast with both triggers on the stack"
-    );
-    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
-    assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
-    let lands = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
-        .iter()
-        .map(|name| s.battlefield_permanents_named(0, name).len())
-        .sum::<usize>();
-    assert_eq!(lands, 1, "the search resolved after Counterspell");
+    place_mycospawn_triggers(&mut s, Some(victim));
+    counter_mycospawn(&mut s, spell);
+    assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Exile));
 }
 
 /// Sowing Mycospawn's kicker is {1}{C}: colored mana cannot pay the {C}
 /// (CR 107.4c), so only a pool with colorless mana yields a kicked spell.
 #[test]
 fn sowing_mycospawn_kicker_needs_colorless_mana() {
-    use crate::support::{
-        inspect::offered_cards,
-        play::{pay_rest, select_card},
-    };
-    for (g, gs, c, cs, kicked) in [("G", 6, "C", 0, false), ("G", 4, "C", 2, true)] {
+    for (mana, kicked) in [("GGGGGG", false), ("GGGGCC", true)] {
         let mut s = five_color_unfunded_setup(&["Sowing Mycospawn"]);
-        let mana = managym::state::mana::Mana::parse;
-        for _ in 0..gs {
-            s.game_mut().state.players[0].mana_pool.add(&mana(g), None);
-        }
-        for _ in 0..cs {
-            s.game_mut().state.players[0].mana_pool.add(&mana(c), None);
-        }
+        s.set_player_mana_pool(0, mana);
         let victim = s.force_permanent_on_battlefield(1, "Forest");
-        let spell = force_new_card_in_hand(&mut s, 0, "Sowing Mycospawn");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        cast_card(&mut s, spell);
+        cast(&mut s, "Sowing Mycospawn");
         let offered = s
             .action_space()
             .actions
             .iter()
             .any(|a| matches!(a, Action::PayCost { .. }));
-        assert_eq!(offered, kicked, "{gs} {g} + {cs} {c}: kicker offer");
+        assert_eq!(offered, kicked, "{mana}: kicker offer");
         if offered {
             choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
         }
-        pay_rest(&mut s);
-        for _ in 0..60 {
-            match s.action_space().kind {
-                ActionSpaceKind::ChooseTarget => {
-                    assert!(s.choose_target(Target::Permanent(victim)));
-                }
-                ActionSpaceKind::OrderTriggers => s.step_action(0),
-                ActionSpaceKind::Priority
-                    if s.game().state.stack_objects.is_empty()
-                        && s.game().state.pending_triggers.is_empty() =>
-                {
-                    break;
-                }
-                ActionSpaceKind::Priority => s.pass_priority(),
-                _ => {
-                    let land = *offered_cards(&s).first().expect("a land to fetch");
-                    select_card(&mut s, land);
-                }
-            }
-        }
+        place_mycospawn_triggers(&mut s, kicked.then_some(victim));
+        resolve_mycospawn_search(&mut s);
         assert_eq!(
             s.battlefield_permanents_named(1, "Forest").len(),
             usize::from(!kicked),
-            "{gs} {g} + {cs} {c}"
+            "{mana}"
         );
     }
 }

@@ -3,7 +3,7 @@
 use crate::support::{
     game::{five_color_setup, five_color_setup_counts, set_counters},
     inspect::keywords,
-    play::{cast_owned, settle},
+    play::{cast_owned, settle, settle_targeting_opponent},
 };
 use managym::state::{card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType};
 
@@ -1336,31 +1336,6 @@ fn kari_attacking(
     (s, kari)
 }
 
-/// Answer every pending prompt (trigger order, targets) with the first
-/// option, preferring the opposing player as a target, until priority returns.
-fn answer_prompts_then_settle(s: &mut crate::support::game::Scenario) {
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::game_object::{PlayerId, Target},
-    };
-    for _ in 0..16 {
-        if s.action_space().kind == ActionSpaceKind::Priority {
-            break;
-        }
-        let pick = s.action_space().actions.iter().position(|a| {
-            matches!(
-                a,
-                Action::ChooseTarget {
-                    target: Target::Player(PlayerId(1)),
-                    ..
-                }
-            )
-        });
-        s.step_action(pick.unwrap_or(0));
-    }
-    crate::support::play::settle(s);
-}
-
 /// CR 508.4: Ragavan enters attacking without being declared as an attacker,
 /// so "whenever a creature you control attacks" fires once for Kari Zev alone.
 #[test]
@@ -1375,7 +1350,7 @@ fn kari_zev_ragavan_does_not_trigger_attack_watchers() {
     clear_summoning_sickness(&mut s, kari);
     s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
     attack_with(&mut s, kari);
-    answer_prompts_then_settle(&mut s);
+    settle_targeting_opponent(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Ragavan").len(), 1);
     s.assert_life(1, 19);
 }

@@ -300,7 +300,12 @@ fn goblin_rabblemaster_does_not_force_a_summoning_sick_goblin() {
     use crate::support::game::clear_summoning_sickness;
     use managym::flow::turn::StepKind;
 
-    let mut s = five_color_setup(&["Goblin Rabblemaster", "Goblin Glasswright"]);
+    let mut s = five_color_setup(&[
+        "Goblin Rabblemaster",
+        "Goblin Glasswright",
+        "Ajani Resolute",
+    ]);
+    crate::support::game::put_onto_battlefield(&mut s, 1, "Ajani Resolute");
     let master = s.force_permanent_on_battlefield(0, "Goblin Rabblemaster");
     clear_summoning_sickness(&mut s, master);
     let sick = s.force_permanent_on_battlefield(0, "Goblin Glasswright");
@@ -309,5 +314,6 @@ fn goblin_rabblemaster_does_not_force_a_summoning_sick_goblin() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     let (forced, optional) = crate::support::play::attack_requirements(&mut s);
     assert!(!forced.contains(&sick) && !optional.contains(&sick));
-    assert!(forced.len() == 1, "only the hasty Goblin token is forced");
+    assert_eq!(forced, s.battlefield_permanents_named(0, "Goblin Token"));
+    assert_eq!(optional, [master]);
 }

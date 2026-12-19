@@ -3,7 +3,7 @@
 use crate::support::{
     game::{five_color_setup, set_counters},
     inspect::{counters_of, owned_card, zone_of},
-    play::{cast, choose_mode, settle},
+    play::{cast, choose_mode, settle, settle_targeting_opponent},
 };
 use managym::state::{permanent::CounterKind, zone::ZoneType};
 
@@ -547,30 +547,6 @@ fn hero_attacking_with_walker() -> (
     (s, walker)
 }
 
-/// Resolve the ordering prompt with trigger `first` chosen first, then
-/// answer each token's defender choice with the player.
-fn order_and_settle(s: &mut crate::support::game::Scenario, first: usize) {
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::game_object::{PlayerId, Target},
-    };
-    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
-    s.step_action(first);
-    while s.action_space().kind != ActionSpaceKind::Priority {
-        let pick = s.action_space().actions.iter().position(|a| {
-            matches!(
-                a,
-                Action::ChooseTarget {
-                    target: Target::Player(PlayerId(1)),
-                    ..
-                }
-            )
-        });
-        s.step_action(pick.unwrap_or(0));
-    }
-    crate::support::play::settle(s);
-}
-
 /// Ruling 2011-06-01: ordering Hero's triggers so the tokens exist before
 /// battle cry resolves pumps them; the other order leaves them 1/1.
 #[test]
@@ -578,38 +554,18 @@ fn hero_of_bladehold_trigger_order_decides_whether_tokens_get_battle_cry() {
     let mut powers = Vec::new();
     for first in [0, 1] {
         let (mut s, _) = hero_attacking_with_walker();
-        order_and_settle(&mut s, first);
+        assert_eq!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::OrderTriggers
+        );
+        s.step_action(first);
+        settle_targeting_opponent(&mut s);
         let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
         assert_eq!(soldiers.len(), 2);
         powers.push(s.game().characteristics(soldiers[0]).power);
     }
     powers.sort();
     assert_eq!(powers, vec![1, 2], "exactly one order pumps the tokens");
-}
-
-/// Answer every pending prompt (trigger order, targets) with the first
-/// option, preferring the opposing player as a target, until priority returns.
-fn answer_prompts_then_settle(s: &mut crate::support::game::Scenario) {
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::game_object::{PlayerId, Target},
-    };
-    for _ in 0..16 {
-        if s.action_space().kind == ActionSpaceKind::Priority {
-            break;
-        }
-        let pick = s.action_space().actions.iter().position(|a| {
-            matches!(
-                a,
-                Action::ChooseTarget {
-                    target: Target::Player(PlayerId(1)),
-                    ..
-                }
-            )
-        });
-        s.step_action(pick.unwrap_or(0));
-    }
-    crate::support::play::settle(s);
 }
 
 /// CR 508.4: Hero's Soldier tokens enter attacking without ever being
@@ -628,7 +584,7 @@ fn hero_of_bladehold_tokens_do_not_trigger_attack_watchers() {
     clear_summoning_sickness(&mut s, hero);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, hero);
-    answer_prompts_then_settle(&mut s);
+    settle_targeting_opponent(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
     s.assert_life(1, 19);
 }
