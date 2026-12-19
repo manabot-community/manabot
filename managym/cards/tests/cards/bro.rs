@@ -1319,6 +1319,25 @@ fn haywire_mite_exiles_a_noncreature_artifact_and_gains_life_on_death() {
     assert_eq!(s.life(0), life + 2);
 }
 
+/// Haywire Mite: only noncreature artifacts and enchantments are offered, so
+/// neither itself nor another artifact creature appears.
+#[test]
+fn haywire_mite_offers_only_noncreature_artifacts_and_enchantments() {
+    use crate::support::{inspect::offered_targets, play::activate};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Haywire Mite", "Zuran Orb"]);
+    let mite = s.force_permanent_on_battlefield(0, "Haywire Mite");
+    let other = s.force_permanent_on_battlefield(1, "Haywire Mite");
+    let orb = s.force_permanent_on_battlefield(1, "Zuran Orb");
+    s.set_player_mana_pool(0, "G");
+    activate(&mut s, mite, 0);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(orb)));
+    assert!(!offered.contains(&Target::Permanent(mite)));
+    assert!(!offered.contains(&Target::Permanent(other)));
+}
+
 /// Portal to Phyrexia: entering makes each opponent sacrifice three
 /// creatures; each upkeep reanimates a creature card as a Phyrexian.
 #[test]
