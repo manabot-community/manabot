@@ -10152,6 +10152,76 @@ fn booster_tutor_projects_only_the_open_pack_to_both_viewers() {
 }
 
 #[test]
+fn esper_sentinel_projects_and_replays_the_bound_payment() {
+    use crate::{
+        agent::env::Env,
+        state::{ability::PaymentCost, effect::Modification},
+    };
+    let [caster, controller] = [PlayerId(0), PlayerId(1)];
+    for amount in [0, 3] {
+        let mut game = priority_fixture(&["Esper Sentinel", "Swiftfoot Boots"]);
+        let sentinel = game
+            .scenario_force_battlefield(controller, "Esper Sentinel", true)
+            .unwrap();
+        game.apply_continuous(
+            None,
+            controller,
+            [game.affected_permanent(sentinel).unwrap()],
+            Modification::ModifyPt {
+                power: i32::from(amount) - 1,
+                toughness: 0,
+            },
+            EffectDuration::EndOfTurn,
+        );
+        hand_card(&mut game, caster, "Swiftfoot Boots");
+        game.state
+            .mana_pool_mut(caster)
+            .add(&Mana::parse(if amount == 0 { "2" } else { "5" }), None);
+        game.scenario_refresh_priority().unwrap();
+        step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+        step_offer(&mut game, pass_priority);
+        step_offer(&mut game, pass_priority);
+
+        let mut cost =
+            program(&[PaymentCost::Mana(ManaCost::default().with_generic(amount))]).unwrap();
+        cost.insert(0, AskTerm::MayPay.word());
+        assert_eq!(game.action_space().unwrap().player, Some(caster));
+        check_views(&game, |input| {
+            if input.viewer == caster {
+                assert_eq!(offers(input).count(), 2);
+                assert_eq!(ask_text(input), cost);
+            } else {
+                assert!(ask_text(input).is_empty());
+            }
+        });
+        let mut env = Env::new(161, false, false);
+        env.game = Some(game.clone());
+        let snapshot = env.snapshot().unwrap();
+        for pay in [true, false] {
+            let mut branch = game.clone();
+            let mut cold = snapshot.restore(Default::default()).unwrap();
+            let replay = cold.fixture_game_mut();
+            for frames in [false, true] {
+                assert_eq!(
+                    admitted_input(replay, frames),
+                    admitted_input(&branch, frames)
+                );
+            }
+            replay_choice(&mut branch, replay, |action| {
+                matches!(
+                    (pay, action),
+                    (true, Action::PayCost { .. }) | (false, Action::Decline { .. })
+                )
+            });
+            assert_eq!(
+                branch.state_digest_over(default_content_pack()),
+                cold.state_digest().unwrap()
+            );
+        }
+    }
+}
+
+#[test]
 fn variable_kicker_requires_a_payable_positive_x_and_quotes_the_open_pip() {
     use crate::state::stack_object::StackObject;
     let player = PlayerId(0);
