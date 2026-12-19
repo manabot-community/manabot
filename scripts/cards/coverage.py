@@ -13,6 +13,10 @@ from pathlib import Path
 import re
 import sys
 
+ROOT = Path(__file__).resolve().parents[2]
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+
 if __package__:
     from . import coverage_records
     from .limited_sheets import collation_cards
@@ -24,7 +28,6 @@ else:
     from printing_records import read_printings
     from seventeen_lands import trophy_corpus_paths, trophy_pool_cards_path
 
-ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / ".lf/wave/coverage"
 DATA_MANIFEST = ROOT / "experiments/data.manifest.json"
 LIMITED_SCOPES = {

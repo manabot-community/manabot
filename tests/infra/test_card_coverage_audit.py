@@ -5,6 +5,7 @@ from itertools import combinations
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 from types import SimpleNamespace
 from uuid import UUID
@@ -1199,3 +1200,19 @@ def test_refresh_printings_resolve_bulk_downloads_caches_and_reuses(
         refresh_printings.resolve_bulk(None, refresh_cache=True, cache=cache) == cache
     )
     assert len(downloads) == 2
+
+
+def test_coverage_script_prepends_repo_root_without_pythonpath() -> None:
+    script = coverage.ROOT / "scripts/cards/coverage.py"
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    probe = (
+        "import importlib.util, runpy, sys\n"
+        f"sys.path[0] = {str(script.parent)!r}\n"
+        f"runpy.run_path({str(script)!r}, run_name='coverage_script')\n"
+        f"assert sys.path[0] == {str(coverage.ROOT)!r}, sys.path[:3]\n"
+        "spec = importlib.util.find_spec('managym')\n"
+        f"assert spec is not None and spec.origin == {str(coverage.ROOT / 'managym/__init__.py')!r}, spec\n"
+    )
+    subprocess.run(
+        [sys.executable, "-c", probe], cwd=coverage.ROOT, env=env, check=True
+    )
