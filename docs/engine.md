@@ -4018,7 +4018,7 @@ symbols (CR 702.150a). Nissa, Ascended Animist
 
 ```json
 {
-  "mana_cost": "{3}{G}{G}{G/P}{G/P}",
+  "mana_cost": "{3}{G/P}{G/P}{G}{G}",
   "loyalty": 7,
   "keywords": ["compleated"]
 }

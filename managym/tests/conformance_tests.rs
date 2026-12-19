@@ -197,6 +197,7 @@ fn check_face(
         .any(|a| matches!(a, StaticAbility::HexproofFrom(_)));
     let checks = [
         ("Changeling", def.keywords.has(Keyword::Changeling)),
+        ("Compleated", def.keywords.has(Keyword::Compleated)),
         ("Flying", def.keywords.has(Keyword::Flying)),
         ("Reach", def.keywords.has(Keyword::Reach)),
         ("Fear", def.keywords.has(Keyword::Fear)),

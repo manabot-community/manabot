@@ -852,3 +852,69 @@ fn gleeful_demolition_cannot_destroy_an_indestructible_artifact() {
         3
     );
 }
+
+const NISSA: &str = "Nissa, Ascended Animist";
+
+#[test]
+fn nissa_ascended_animist_compleated_orders_with_doubling_season() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{counters_of, permanent, top_spell},
+        play::{cast_card, choose_replacement, pay_rest, settle, spend_colorless},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        for (paid, mana, normal, doubled) in [
+            (0, "3GGGG", 7, &[14][..]),
+            (1, "3GGG", 5, &[10, 12][..]),
+            (2, "3GG", 3, &[6, 10][..]),
+        ] {
+            for season in [false, true] {
+                let mut s = five_color_setup(&[NISSA, "Doubling Season"]);
+                s.game_mut().mana_payment[0] = mode;
+                if season {
+                    s.force_permanent_on_battlefield(0, "Doubling Season");
+                }
+                let card = move_to_hand(&mut s, NISSA);
+                assert_eq!(s.game().state[card].mana_value_with_x(0), 7);
+                s.set_player_mana_pool(0, mana);
+                cast_card(&mut s, card);
+                spend_colorless(&mut s);
+                pay_rest(&mut s);
+                let spell = top_spell(&s);
+                assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 7);
+                assert_eq!(spell.spent.phyrexian_paid_with_life(), paid);
+                assert_eq!(spell.spent.life(), 2 * u32::from(paid));
+                assert_eq!(spell.spent.without_mana().phyrexian_paid_with_life(), 0);
+                let json = serde_json::to_value(&spell.spent).unwrap();
+                assert_eq!(
+                    json.get("phyrexian_paid_with_life")
+                        .and_then(|v| v.as_u64()),
+                    (paid > 0).then_some(u64::from(paid))
+                );
+                let expected = if season {
+                    doubled
+                } else {
+                    std::slice::from_ref(&normal)
+                };
+                let mut results = Vec::new();
+                for pick in 0..expected.len() {
+                    let mut fork = s.clone();
+                    if expected.len() > 1 {
+                        choose_replacement(&mut fork, pick);
+                    }
+                    settle(&mut fork);
+                    let walker = fork.battlefield_permanents_named(0, NISSA)[0];
+                    assert_eq!(
+                        fork.game().state[permanent(&fork, walker).object].mana_value_with_x(0),
+                        7
+                    );
+                    results.push(counters_of(&fork, walker, CounterKind::Loyalty));
+                }
+                results.sort();
+                assert_eq!(results, expected);
+            }
+        }
+    }
+}
