@@ -2991,7 +2991,8 @@ can skip. After cleanup and expiring player control end, a tapped Vault offers i
 controller a choice before each ordinary or extra turn (`ProposedEvent::BeginTurn`).
 Declining starts the turn with the Vault tapped. Accepting skips the turn
 without advancing turn counters, running `ExtraTurn.during`, or starting
-`PlayerControlDuration::NextTurn` (CR 614.10a).
+`PlayerControlDuration::NextTurn` (or queueing its `extra_turn_after`
+compensating turn; CR 614.10a, [Player control](#player-control)).
 
 The next turn that actually begins runs queued `then` actions in skip order,
 before extra-turn instructions or untap step actions (CR 614.10b). Each untap
@@ -3401,6 +3402,87 @@ gets no counters and triggers nothing.
   announced `X` from `BecomesMonstrous`, regardless of counters placed.
   At zero there are no targets. Each legal target takes its original share
   and deals damage equal to its own power back to Polukranos.
+
+### Player control
+
+`Effect::ControlPlayer { player, duration, extra_turn_after }` schedules
+control of `player`'s decisions during their next combat phase (`"NextCombat"`)
+or next turn (`"NextTurn"`), without changing turn ownership or resource
+ownership (CR 720). `extra_turn_after` defaults to `false` and is omitted from
+JSON unless `true`. When `true`, after the turn in which the controlled
+interval begins, the controlled player takes an extra turn (CR 500.7).
+
+```jsonc
+// Emrakul, the Promised End: cast trigger that controls target opponent's next
+// turn and gives them a compensating extra turn afterward (CR 500.7, 720).
+{
+  "Triggered": {
+    "condition": "YouCastThis",
+    "program": [
+      {
+        "effect": "ControlPlayer",
+        "player": {"Target": {"players": "Opponent"}},
+        "duration": "NextTurn",
+        "extra_turn_after": true
+      }
+    ]
+  }
+}
+```
+
+Casting [Emrakul, the Promised End](../managym/cards/data/emn.json) with four
+distinct card types in your graveyard reduces its `{13}` cost to `{9}` and puts
+its `YouCastThis` trigger above it on the stack; countering Emrakul still lets
+the trigger resolve. On resolution, a pending `PlayerControl` with
+`extra_turn_after: true` is recorded. When the target opponent's next turn
+actually begins (at the untap step), that control activates and moves the
+promised turn into the ordinary `extra_turns` stack, clearing
+`extra_turn_after` on the active control. Throughout that turn, the opponent
+remains the active player while you make their choices using their mana, hand,
+and cards—and your own decisions still use your resources. You see everything
+the controlled player may see (hand, face-down permanents, looked-at cards)
+except their outside-game sideboard, while they receive zero offers and no
+opponent private information. At cleanup, control and private hand inspection
+end (retaining public card definitions learned), and the opponent immediately
+takes their uncontrolled compensating extra turn before normal turn order
+resumes.
+
+- **Single owner for the promised turn.** `extra_turn_after` belongs only to a
+  pending `PlayerControl`. Starting the interval moves it into `extra_turns`
+  (`ExtraTurn::plain(player)`) and clears the flag, so an active control never
+  carries `extra_turn_after: true`. From then on, the compensating turn is a
+  plain scheduled extra turn—skippable by `Skipped::ExtraTurn`, counted by the
+  existing schedule, and indistinguishable in canonical state hashes from an
+  active legacy control paired with an independently scheduled extra turn.
+- **Turn order and skips (CR 500.7, 614.10a).** Because `extra_turns` is LIFO,
+  pushing at untap places the compensating turn directly after the controlled
+  turn—ahead of extra turns queued *before* the controlled turn (such as an
+  earlier Time Warp) and underneath any extra turn created *during* the
+  controlled turn. If the target's next turn (ordinary or extra) is skipped,
+  neither control nor its compensating turn triggers; both wait for the next
+  turn that actually begins. Casting a control effect during the target's turn
+  (including a controlled turn) appends a pending record that survives cleanup
+  and fires on their next actual turn (including the compensating extra turn).
+- **Overlapping controls.** Later-created active controls override earlier ones
+  for `decision_controller`, while every activating control with
+  `extra_turn_after` still pushes its own compensating extra turn—so two
+  Emrakul triggers targeting the same opponent grant two extra turns afterward,
+  and an Emrakul trigger overridden by [Secret of Bloodbending](../managym/cards/data/tla.json)
+  or [The Dominion Bracelet](../managym/cards/data/eoe.json) still grants its
+  one compensating extra turn.
+- **Projections and wire compatibility.** `PlayerControlView.extra_turn_after`
+  is optional (default `false`, omitted on the wire when `false`, and never
+  `true` alongside `active: true`); historical frames without the field read as
+  `false`. `ContinuationFrame` (`kind::PLAYER_CONTROL` = `13`) keeps duration
+  in the low two bits (`1` = `NextCombat`, `2` = `NextTurn`) and packs
+  `extra_turn_after` into bit 2 (`<< 2`, emitting `6` while pending and plain
+  `2` once active). `text_observation` appends
+  `"; after that turn, that player takes an extra turn"` while pending and
+  drops it once the turn appears in the schedule. `PolicyInput` keeps both
+  `card_frames` layouts unchanged (zero new columns), projecting the
+  compensating turn through `TextTerm::ExtraTurn` once the controlled turn
+  begins. Legacy `ControlPlayer` cards omit `extra_turn_after` and keep
+  identical JSON, learning tokens, and state hashes.
 
 ### Play permissions
 
@@ -5799,7 +5881,11 @@ permanent's effective abilities.
 previous-turn ownership, extra turns, additional combats and additional end
 steps. Scheduled
 turns and combats appear in play order per player, with consecutive identical
-entries counted together. Permanents carry transform count, first-strike
+entries counted together; a pending `ControlPlayer` with `extra_turn_after`
+carries that flag only on `PlayerControlView` and continuation frame kind 13
+(bit 2) until the controlled turn begins and hands the compensating turn off
+into `extra_turns` (`TextTerm::ExtraTurn`), adding no new `PolicyInput` columns
+in either `card_frames` layout. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
 phased-out status, designations (`harnessed`, `suspected`, `prepared`,
 `monstrous`), Class
