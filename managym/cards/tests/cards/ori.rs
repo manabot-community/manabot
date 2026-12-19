@@ -1537,3 +1537,38 @@ fn days_undoing_wheels_both_players_then_ends_the_turn() {
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
     assert_eq!(s.active_player(), 1);
 }
+
+/// Cast on the opponent's turn through High Fae Trickster, Day's Undoing
+/// wheels both players but leaves that turn running (Cranial Insertion
+/// 4328 Q9).
+#[test]
+fn days_undoing_cast_on_an_opponents_turn_does_not_end_it() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Day's Undoing", "High Fae Trickster"]);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    s.advance_until(
+        |s| {
+            s.active_player() == 1
+                && s.current_step() == StepKind::Main
+                && s.action_space().kind == ActionSpaceKind::Priority
+                && s.action_space().player == Some(PlayerId(0))
+        },
+        "player 0 never got priority in the opponent's main phase".into(),
+    );
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, undoing);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, undoing), Some(ZoneType::Graveyard));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
+    assert_eq!(s.active_player(), 1);
+    assert_eq!(s.current_step(), StepKind::Main);
+}
