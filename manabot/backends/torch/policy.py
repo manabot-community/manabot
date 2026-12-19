@@ -29,6 +29,7 @@ from manabot.backends.torch.arrays import from_numpy, on_device, to_numpy
 from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
 from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.precision import forward_precision
+from manabot.backends.torch.rl import expected_value
 from manabot.infra.profiler import Profiler
 from manabot.policy.config import Backbone, Encoder, PolicyConfig
 from manabot.policy.input import (
@@ -47,6 +48,7 @@ from manabot.policy.input import (
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
 from manabot.policy.rows import PolicyRow, PolicyRows, PolicySpace
+from manabot.policy.value_head import SCALAR_VALUE_HEAD, ValueHeadConfig
 from manabot.sim.registration import EvalPrecision
 from managym._managym import _PolicyInput
 
@@ -737,10 +739,38 @@ class Policy(BoardEncoder):
         )
         self.value_node = layer_init(nn.Linear(width, width))
         self.value_node_activation = activation()
-        self.value = nn.Sequential(
+        self._value_head: ValueHeadConfig = SCALAR_VALUE_HEAD
+        self.register_buffer("_hl_gauss_centers", None, persistent=False)
+        self.value = self._build_value_mlp(1)
+
+    def _build_value_mlp(self, output_dim: int) -> nn.Sequential:
+        width = self.config.width
+        activation = nn.SiLU if self.config.uses_swiglu else nn.ReLU
+        return nn.Sequential(
             layer_init(nn.Linear(3 * width, width)),
             activation(),
-            layer_init(nn.Linear(width, 1), gain=0.01),
+            layer_init(nn.Linear(width, output_dim), gain=0.01),
+        )
+
+    def _configure_value_head(self, value_head: ValueHeadConfig) -> None:
+        self._value_head = value_head
+        device = self.words.weight.device
+        dtype = self.words.weight.dtype
+        self.value = self._build_value_mlp(value_head.output_dim).to(
+            device=device, dtype=dtype
+        )
+        if value_head.kind == "hl_gauss":
+            self.register_buffer(
+                "_hl_gauss_centers",
+                torch.from_numpy(value_head.hl_gauss_centers()).to(device),
+                persistent=False,
+            )
+        else:
+            self.register_buffer("_hl_gauss_centers", None, persistent=False)
+
+    def _expected_value(self, values: Tensor) -> Tensor:
+        return expected_value(
+            values.float(), self._value_head.kind, centers=self._hl_gauss_centers
         )
 
     @property
@@ -786,7 +816,7 @@ class Policy(BoardEncoder):
         inputs = on_device(batch, self.words.weight.device)
         logits, values = self.forward_distribution(inputs)
         logits = logits.masked_fill(~inputs.legal, -1e8)
-        return to_numpy(logits), to_numpy(values[:, 0])
+        return to_numpy(logits), to_numpy(self._expected_value(values))
 
     def check_observation(self, rows: PolicyRows) -> None:
         if not isinstance(rows, PolicyRows):
@@ -845,7 +875,9 @@ class Policy(BoardEncoder):
         scores = logits.new_zeros(obs.legal.numel()).index_copy(
             0, obs.offer_slots, logits
         )
-        return scores.view_as(obs.legal), values[:, None]
+        return scores.view_as(obs.legal), (
+            values[:, None] if values.ndim == 1 else values
+        )
 
     def _score_batch(
         self,
@@ -904,7 +936,9 @@ class Policy(BoardEncoder):
         # differences between card-rules batches in the rollout targets.
         with torch.autocast(value_input.device.type, enabled=False):
             value = self.value(value_input)
-        return logits.squeeze(-1), value.squeeze(-1)
+        return logits.squeeze(-1), (
+            value.squeeze(-1) if self._value_head.kind == "scalar" else value
+        )
 
 
 class CardRulesCache[P: BoardEncoder]:
@@ -967,7 +1001,7 @@ class Inference(CardRulesCache[Policy]):
         )
         logits, values = self.forward_distribution(inputs)
         logits = logits.float().masked_fill(~inputs.legal, -torch.inf)
-        return logits, values[:, 0].float()
+        return logits, self.policy._expected_value(values)
 
     @torch.inference_mode()
     def evaluate_rows(self, rows: PolicyRows) -> tuple[np.ndarray, np.ndarray]:

@@ -27,6 +27,7 @@ from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.rows import ACTION_TYPE_DIM, PolicyRows
+from manabot.policy.value_head import value_head_of
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.cohort_telemetry import (
@@ -171,7 +172,13 @@ def update_damped_iteration(
     checks, target and diagnostic floats, the objective and gradient checks).
     """
     device = learner.device
-    categorical = learner.agent.config.value_kind == "categorical_wdl"
+    value_head = value_head_of(learner.agent)
+    categorical = value_head.kind == "categorical_wdl"
+    hl_gauss_edges = (
+        torch.from_numpy(value_head.hl_gauss_edges()).to(device)
+        if value_head.kind == "hl_gauss"
+        else None
+    )
     track = learner.profiler.track
     with track("Batch transfer and behavior checks"):
         batch.check_behavior(rollout)
@@ -206,7 +213,7 @@ def update_damped_iteration(
         raise ValueError("active kickstarting schedule requires a teacher policy")
     diagnostics: UpdateDiagnostics = {
         "gradient": learning.gradient,
-        "value_kind": learner.agent.config.value_kind,
+        "value_kind": value_head.kind,
         "rows": batch.actions.size,
         "retained": int(actor_rows.sum()),
         "source_selection": source_diagnostics(
@@ -460,6 +467,8 @@ def update_damped_iteration(
                             weights=coefficients,
                             logs=logs,
                             log_partition=log_partition,
+                            value_head=value_head,
+                            hl_gauss_edges=hl_gauss_edges,
                             check_numerics=False,
                             observe_rows=lambda *rows: row_losses.extend(rows),
                         )
@@ -563,15 +572,22 @@ def update_damped_iteration(
                                 coefficients,
                             )
                         if teacher_value_targets is not None:
-                            teacher_value_rows = (
-                                rl.categorical_value_loss(
+                            if value_head.kind == "categorical_wdl":
+                                teacher_value_rows = rl.categorical_value_loss(
                                     value_logits, teacher_value_targets
                                 )
-                                if categorical
-                                else rl.squared_value_loss(
+                            elif value_head.kind == "hl_gauss":
+                                assert hl_gauss_edges is not None
+                                teacher_value_rows = rl.hl_gauss_value_loss(
+                                    value_logits,
+                                    teacher_value_targets,
+                                    edges=hl_gauss_edges,
+                                    sigma=value_head.sigma,
+                                )
+                            else:
+                                teacher_value_rows = rl.squared_value_loss(
                                     value_logits, teacher_value_targets
                                 )
-                            )
                             metrics["teacher_value_loss"] = critic_term(
                                 teacher_value_rows, value_weight, coefficients
                             )

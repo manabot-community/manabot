@@ -240,6 +240,8 @@ def resolved_settings(settings: SelfPlay) -> dict[str, object]:
     sources = {"match", "deck_source", "pretrained", "teacher"}
     excluded = {name for name in sources if getattr(settings, name) is not None}
     values = settings.model_dump(mode="json", by_alias=True, exclude=excluded)
+    if settings.value_head.kind == "scalar":
+        values.pop("value_head", None)
     values["learning"] = explicit_fields(settings.learning)
     values["run_settings"] = explicit_fields(settings.run_settings)
     if settings.game_errors is not None:

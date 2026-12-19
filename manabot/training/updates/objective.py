@@ -15,6 +15,11 @@ import torch
 from torch import Tensor
 
 from manabot.backends.torch import rl
+from manabot.policy.value_head import (
+    SCALAR_VALUE_HEAD,
+    WDL_VALUE_HEAD,
+    ValueHeadConfig,
+)
 from manabot.training.updates.decision_weights import actor_term, critic_term
 from manabot.training.updates.health import Require
 
@@ -174,6 +179,8 @@ def minibatch_objective(
     weights: Tensor | None = None,
     logs: Tensor | None = None,
     log_partition: Tensor | None = None,
+    value_head: ValueHeadConfig | None = None,
+    hl_gauss_edges: Tensor | None = None,
     check_numerics: bool = True,
     observe_rows: Callable[[Tensor, Tensor], None] | None = None,
 ) -> tuple[Tensor, Tensor, Tensor]:
@@ -210,7 +217,30 @@ def minibatch_objective(
         check_numerics=check_numerics,
     )
     policy_loss = actor_term(policy_rows, actor_mask, policy_weight, weights)
-    value_error = rl.categorical_value_loss if categorical else rl.squared_value_loss
+    resolved_head = (
+        value_head
+        if value_head is not None
+        else (WDL_VALUE_HEAD if categorical else SCALAR_VALUE_HEAD)
+    )
+    if resolved_head.kind == "categorical_wdl":
+        value_error = rl.categorical_value_loss
+    elif resolved_head.kind == "hl_gauss":
+        edges = (
+            hl_gauss_edges
+            if hl_gauss_edges is not None
+            else torch.from_numpy(resolved_head.hl_gauss_edges()).to(
+                value_logits.device
+            )
+        )
+        sigma = resolved_head.sigma
+
+        def value_error(logits_in: Tensor, targets_in: Tensor) -> Tensor:
+            return rl.hl_gauss_value_loss(
+                logits_in, targets_in, edges=edges, sigma=sigma
+            )
+
+    else:
+        value_error = rl.squared_value_loss
     value_rows = value_error(value_logits, value_targets)
     if teacher_value_weight:
         if teacher_value_targets is None:
