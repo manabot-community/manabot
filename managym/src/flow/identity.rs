@@ -6,7 +6,7 @@ use super::statics::BoardFeature;
 use std::collections::BTreeMap;
 
 #[cfg(any(test, feature = "python"))]
-use crate::agent::observation::visit_visible_cards;
+use crate::{agent::observation::visit_visible_cards, state::stack_object::StackObject};
 
 use crate::{
     agent::action::ActionSpace,
@@ -19,7 +19,7 @@ use crate::{
             BattlefieldFacts, ObjectId, ObjectLookupError, PermanentId, PermanentLki, PlayerId,
             PublicId,
         },
-        stack_object::{SpellLki, StackObject},
+        stack_object::{SpellLki, TriggerOccurrence},
         zone::ZoneType,
     },
 };
@@ -281,14 +281,11 @@ impl Game {
         default_content_pack().definition(self.observed_source_definition(object)?)
     }
 
-    /// CR 702.94a keeps this exact appearance revealed. Known hand counts
+    /// CR 702.94b keeps this exact appearance revealed. Known hand counts
     /// alone cannot distinguish it from another copy leaving in response.
-    pub(crate) fn miracle_source(&self, stacked: &StackObject) -> Option<ObjectId> {
-        let StackObject::TriggeredAbility(trigger) = stacked else {
-            return None;
-        };
+    pub(crate) fn miracle_source(&self, trigger: &TriggerOccurrence) -> Option<ObjectId> {
         super::payment::miracle_cast_cost(&trigger.inline.as_ref()?.body.program)?;
-        let object = stacked.source_object()?;
+        let object = trigger.source_object()?;
         self.state.live(object)?;
         (self.state.zones.zone_of(object) == Some(ZoneType::Hand)).then_some(object)
     }

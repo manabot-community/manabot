@@ -459,9 +459,7 @@ fn flashback_nodes(input: &PolicyInput) -> impl Iterator<Item = &Node> {
         .filter(move |node| node.programs.contains(&exile))
 }
 
-/// CR 702.94a: the ask is about the miracle cost, and accepting is not a payment.
-#[test]
-fn miracle_reveals_only_the_drawn_copy_until_it_leaves_hand() {
+fn miracle_bolt(printed: bool) -> (Game, ObjectId) {
     let player = PlayerId(0);
     let mut names = vec!["Lorehold, the Historian"];
     names.extend(["Lightning Bolt"; 20]);
@@ -483,10 +481,67 @@ fn miracle_reveals_only_the_drawn_copy_until_it_leaves_hand() {
     game.state
         .zones
         .reposition(ZoneType::Library, player, bolt, usize::MAX);
+    if printed {
+        game.state[bolt]
+            .statics
+            .push(StaticAbility::Miracle(ManaCost::parse("{1}{B}")));
+    }
     game.state.turn.history[player.0].cards_drawn = 0;
     game.draw_cards(player, 1);
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
 
+    (game, second)
+}
+
+#[test]
+fn miracle_printed_then_granted_names_each_price_and_pins_only_the_reveal() {
+    let (game, second) = miracle_bolt(true);
+    let definition = game.state[second].definition_id.catalog_id().unwrap().0;
+    let check_prompt = |game: &Game, cost: &str, public: bool| {
+        let price = program(&ManaCost::parse(cost)).unwrap();
+        for frames in [false, true] {
+            let input = admitted_input(game, frames);
+            let ask = ask_text(&input);
+            assert!(ask.contains(&AskTerm::Miracle.word()));
+            assert!(ask.windows(price.len()).any(|part| part == price));
+            let waiting = project_for_player(game, PlayerId(1), 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(offers(&waiting).count(), 0);
+            assert_eq!(
+                zone_definitions(&waiting, ZoneType::Hand).contains(&definition),
+                public
+            );
+        }
+    };
+
+    check_prompt(&game, "{1}{B}", false);
+    for reveal in [false, true] {
+        let mut game = game.clone();
+        step_offer(&mut game, |action| {
+            matches!(
+                (reveal, action),
+                (true, Action::PayCost { .. }) | (false, Action::Decline { .. })
+            )
+        });
+        check_prompt(&game, "{2}", reveal);
+        let pinned = game.pending_public_objects();
+        assert!(!pinned.contains(&second));
+        assert_eq!(
+            pinned
+                .iter()
+                .filter(|&&id| game.state.zones.zone_of(id) == Some(ZoneType::Hand))
+                .count(),
+            usize::from(reveal)
+        );
+    }
+}
+
+/// CR 702.94a: the ask is about the miracle cost, and accepting is not a payment.
+#[test]
+fn miracle_reveals_only_the_drawn_copy_until_it_leaves_hand() {
+    let (mut game, second) = miracle_bolt(false);
     let input = project(&game).unwrap().admit().unwrap();
     let ask = ask_text(&input);
     assert!(ask.contains(&AskTerm::Miracle.word()));

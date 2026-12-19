@@ -4273,6 +4273,8 @@ pub enum StaticAbility {
     Fading(u8),
     /// CR 702.35a. Discard into exile and offer this cost on resolution.
     Madness(ManaCost),
+    /// CR 702.94a. Reveal on the first draw to trigger a cast at this cost.
+    Miracle(ManaCost),
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4490,6 +4492,7 @@ impl StaticAbility {
             | Self::CastOnlyIf(_)
             | Self::Foretell(_)
             | Self::Madness(_)
+            | Self::Miracle(_)
             | Self::Suspend { .. }
             | Self::LookAtLibraryTop
             | Self::RevealLibraryTop
@@ -6167,6 +6170,13 @@ impl PrintedCharacteristics {
     pub fn plot(&self) -> Option<&ManaCost> {
         self.statics.iter().find_map(|ability| match ability {
             StaticAbility::Plot(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    pub fn miracle_costs(&self) -> impl Iterator<Item = &ManaCost> {
+        self.statics.iter().filter_map(|ability| match ability {
+            StaticAbility::Miracle(cost) => Some(cost),
             _ => None,
         })
     }

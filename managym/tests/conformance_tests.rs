@@ -244,6 +244,7 @@ fn check_face(
         ),
         ("Ward", def.ward().is_some()),
         ("Madness", def.madness_cost().is_some()),
+        ("Miracle", def.miracle_costs().next().is_some()),
         (
             "Kicker",
             def.additional_costs

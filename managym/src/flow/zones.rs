@@ -599,36 +599,42 @@ impl Game {
     /// trigger then offers the cast at that miracle's cost. The returned frame
     /// asks before any further draw.
     pub(crate) fn miracle_reveals(&self, player: PlayerId, card: ObjectId) -> Option<EffectFrame> {
-        if !self.with_layer_board(|board| board.static_kinds.cards_in_hand_have_miracle) {
-            return None;
-        }
         let mut reveals = Vec::new();
-        self.for_each_functioning_static(Some(player), |source, ability| {
-            if let StaticAbility::CardsInHandHaveMiracle { predicate, cost } = ability {
-                if self.object_matches_predicate(card, predicate, Asker::Source(source.object)) {
-                    let cast = CastWindow {
-                        cost: PlayCost::Miracle(cost.clone()),
-                        ..CastWindow::new(CastFrom::Objects(ObjectSelector::This))
-                    };
-                    reveals.push(Effect::OptionalPayment {
-                        cost: Box::new(PaymentCost::Mana(ManaCost::default())),
-                        repeat: false,
-                        if_paid: vec![
-                            Effect::Reveal {
-                                what: ObjectSelector::This,
-                            },
-                            Effect::WhenYouDo {
-                                per_created_token: None,
-                                intervening_if: None,
-                                x: None,
-                                program: vec![Effect::MayCast(Box::new(cast))].into(),
-                            },
-                        ],
-                        if_declined: Vec::new(),
-                    });
+        let mut offer = |cost: &ManaCost| {
+            let cast = CastWindow {
+                cost: PlayCost::Miracle(cost.clone()),
+                ..CastWindow::new(CastFrom::Objects(ObjectSelector::This))
+            };
+            reveals.push(Effect::OptionalPayment {
+                cost: Box::new(PaymentCost::Mana(ManaCost::default())),
+                repeat: false,
+                if_paid: vec![
+                    Effect::Reveal {
+                        what: ObjectSelector::This,
+                    },
+                    Effect::WhenYouDo {
+                        per_created_token: None,
+                        intervening_if: None,
+                        x: None,
+                        program: vec![Effect::MayCast(Box::new(cast))].into(),
+                    },
+                ],
+                if_declined: Vec::new(),
+            });
+        };
+        for cost in self.state[card].miracle_costs() {
+            offer(cost);
+        }
+        if self.with_layer_board(|board| board.static_kinds.cards_in_hand_have_miracle) {
+            self.for_each_functioning_static(Some(player), |source, ability| {
+                if let StaticAbility::CardsInHandHaveMiracle { predicate, cost } = ability {
+                    if self.object_matches_predicate(card, predicate, Asker::Source(source.object))
+                    {
+                        offer(cost);
+                    }
                 }
-            }
-        });
+            });
+        }
         if reveals.is_empty() {
             return None;
         }

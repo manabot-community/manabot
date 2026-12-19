@@ -3469,6 +3469,21 @@ plays. Cycling and suspend still require a card in hand.
 
   [Blazing Rootwalla](../managym/cards/data/mh2.json) ·
   [Basking Rootwalla and Fiery Temper](../managym/cards/data/tor.json)
+- **Miracle** (CR 702.94). [Metamorphosis Fanatic](../managym/cards/data/dsc.json)
+  prints `"statics": [{"Miracle": "{1}{B}"}]`.
+  [Lorehold, the Historian](../managym/cards/data/sos.json) grants miracle
+  with `CardsInHandHaveMiracle`, a hand-card predicate and a cost.
+
+  On each player's first actual draw each turn, ask privately about each
+  printed miracle in order, then each matching grant, before the next draw.
+  Replaced draws and other moves into hand don't count. Each accepted reveal
+  queues a separate trigger, even if the card is already revealed (CR 701.20c).
+  Only that hand appearance stays revealed, until it leaves hand or the last
+  linked trigger resolves or otherwise leaves the stack.
+
+  Only the resolving trigger offers `PlayCost::Miracle` through `Effect::MayCast`.
+  It ignores normal timing and preserves mana value, targeting, restrictions
+  and cost adjustments. Alternative costs can't be combined (CR 118.9a).
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Catalog validation limits `CastWindow.cost` to the costs available during
