@@ -1924,29 +1924,32 @@ mod emrakul_the_aeons_torn {
 
     #[test]
     fn annihilator_precedes_blocks_and_allows_a_surviving_colored_flyer_to_block() {
+        use crate::support::game::set_counters;
+        use managym::flow::combat::AttackTarget;
+
         for count in [3, 6] {
-            let mut s = five_color_setup(&[EMRAKUL, "Serra Angel", "Gray Ogre"]);
+            let mut s = five_color_setup(&[EMRAKUL, "Serra Angel", "Ajani Resolute"]);
             let attacker = s.force_permanent_on_battlefield(0, EMRAKUL);
             assert!(keywords(&s, attacker).has(Keyword::Flying));
             clear_summoning_sickness(&mut s, attacker);
             let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
-            let mut victims = vec![];
-            for name in [
-                "Gray Ogre",
-                "Plains",
-                "Island",
-                "Swamp",
-                "Mountain",
-                "Forest",
-            ]
-            .into_iter()
-            .take(count)
+            let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+            set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+            let defender = s.game().permanent_object(walker).unwrap();
+            let life = s.life(1);
+            let mut victims = vec![card_of(&s, walker)];
+            for name in ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+                .into_iter()
+                .take(count - 1)
             {
                 let id = s.force_permanent_on_battlefield(1, name);
                 victims.push(card_of(&s, id));
             }
             s.advance_to_active_step(0, StepKind::DeclareAttackers);
-            attack_with(&mut s, attacker);
+            choose(
+                &mut s,
+                |a| matches!(a, Action::DeclareAttacker { attack: Some(AttackTarget::Permanent(id)), .. } if *id == defender),
+            );
             pass_until(&mut s, ActionSpaceKind::LookAndSelect);
             assert_eq!(s.current_step(), StepKind::DeclareAttackers);
             assert_eq!(s.action_space().player, Some(PlayerId(1)));
@@ -1959,6 +1962,8 @@ mod emrakul_the_aeons_torn {
                 .all(|&id| zone_of(&s, id) == Some(ZoneType::Graveyard)));
             if count < 6 {
                 assert!(s.game().state.permanents[angel].is_none());
+                s.advance_to_active_step(0, StepKind::EndOfCombat);
+                assert_eq!(s.life(1), life);
             } else {
                 pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
                 choose(
