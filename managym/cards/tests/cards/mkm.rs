@@ -1159,3 +1159,30 @@ fn steamcore_scholar_must_discard_both_draws_without_a_qualifying_card() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
 }
+
+/// Forensic Gadgeteer: casting an artifact spell investigates, and artifact
+/// activations cost {1} less but never drop below one mana.
+#[test]
+fn forensic_gadgeteer_investigates_and_discounts_artifact_abilities() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, cast, settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Forensic Gadgeteer", "Skullclamp", "Manifold Key"]);
+    let gadgeteer = s.force_permanent_on_battlefield(0, "Forensic Gadgeteer");
+    s.set_player_mana_pool(0, "1");
+    cast(&mut s, "Skullclamp");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    // Manifold Key's {3} ability now costs {2}.
+    let key = s.force_permanent_on_battlefield(0, "Manifold Key");
+    let mut s2 = s;
+    s2.set_player_mana_pool(0, "11");
+    activate(&mut s2, key, 1);
+    assert!(s2.choose_target(managym::state::game_object::Target::Permanent(gadgeteer)));
+    spend_colorless(&mut s2);
+    settle(&mut s2);
+    assert_eq!(s2.game().state.players[0].mana_pool.total(), 9);
+}

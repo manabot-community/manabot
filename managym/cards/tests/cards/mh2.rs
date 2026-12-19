@@ -3121,3 +3121,33 @@ fn blazing_rootwalla_casts_during_cleanup_and_pumps_once() {
     s.advance_to_active_step(1, StepKind::Main);
     assert_eq!(s.game().characteristics(lizard).power, 1);
 }
+
+/// Archon of Cruelty: entering makes the targeted opponent sacrifice a
+/// creature, discard and lose 3 life while its controller draws and gains 3.
+#[test]
+fn archon_of_cruelty_drains_the_targeted_opponent_when_it_enters() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, settle, target_opponent},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Archon of Cruelty", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let (mine, theirs) = (s.life(0), s.life(1));
+    let (hand0, hand1) = (
+        s.zone_size(0, ZoneType::Hand),
+        s.zone_size(1, ZoneType::Hand),
+    );
+    enter_and_settle(&mut s, "Archon of Cruelty");
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        target_opponent(&mut s);
+    }
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.life(1), theirs - 3);
+    assert_eq!(s.life(0), mine + 3);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), hand1 - 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand0 + 1);
+}

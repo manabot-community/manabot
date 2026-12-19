@@ -1318,3 +1318,41 @@ fn haywire_mite_exiles_a_noncreature_artifact_and_gains_life_on_death() {
     assert!(s.battlefield_permanents_named(1, "Zuran Orb").is_empty());
     assert_eq!(s.life(0), life + 2);
 }
+
+/// Portal to Phyrexia: entering makes each opponent sacrifice three
+/// creatures; each upkeep reanimates a creature card as a Phyrexian.
+#[test]
+fn portal_to_phyrexia_makes_opponents_sacrifice_three_creatures() {
+    use crate::support::play::{enter_and_settle, settle};
+
+    let mut s = five_color_setup(&["Portal to Phyrexia", "Gray Ogre"]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    enter_and_settle(&mut s, "Portal to Phyrexia");
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// The Mightstone and Weakstone: its enter trigger can shrink a creature by
+/// 5, and its {C}{C} cannot pay for a nonartifact spell.
+#[test]
+fn the_mightstone_and_weakstone_kills_a_creature_on_entering() {
+    use crate::support::{
+        game::enters_battlefield_with_triggers,
+        play::{choose_mode, pass_until, settle},
+    };
+
+    let mut s = five_color_setup(&["The Mightstone and Weakstone", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enters_battlefield_with_triggers(&mut s, 0, "The Mightstone and Weakstone");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}

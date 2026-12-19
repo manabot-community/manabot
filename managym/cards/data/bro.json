@@ -528,6 +528,111 @@
     "text_box": "Prototype {1}{B}{B} — 3/3 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nMenace, lifelink\nWard—Pay life equal to this creature's power."
   },
   {
+    "key": "bro.portal_to_phyrexia",
+    "scryfall_id": "5f608efc-0dbc-4cc3-aadd-ed473bfc29ab",
+    "name": "Portal to Phyrexia",
+    "mana_cost": "{9}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "predicate": {"card_type": "Creature"},
+                  "min": 3,
+                  "max": 3,
+                  "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {"select": "Target", "zones": ["Graveyard"], "card_type": "Creature"},
+              "to": "Battlefield",
+              "entry_modifications": [{"AddSubtypes": ["Phyrexian"]}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this artifact enters, each opponent sacrifices three creatures of their choice.\nAt the beginning of your upkeep, put target creature card from a graveyard onto the battlefield under your control. It's a Phyrexian in addition to its other types."
+  },
+  {
+    "key": "bro.the_mightstone_and_weakstone",
+    "scryfall_id": "02aea379-b444-46a3-82f4-3038f698d4f4",
+    "name": "The Mightstone and Weakstone",
+    "mana_cost": "{5}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Powerstone"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "DrawCards", "count": 2}],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"ModifyPt": {"power": -5, "toughness": -5}},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {"mana": "", "classes": [[{"restriction": "ExceptNonartifactSpells"}, "{C}{C}"]]}
+          }
+        ]
+      }
+    ],
+    "text_box": "When The Mightstone and Weakstone enters, choose one —\n• Draw two cards.\n• Target creature gets -5/-5 until end of turn.\n{T}: Add {C}{C}. This mana can't be spent to cast nonartifact spells.\n(Melds with Urza, Lord Protector.)"
+  },
+  {
     "key": "bro.third_path_iconoclast",
     "scryfall_id": "f1a21287-e244-4960-84fb-c4f6e5c346d9",
     "name": "Third Path Iconoclast",
