@@ -859,13 +859,18 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::Draws { who, nth, player_condition } => {
+        TriggerCondition::Draws { who, nth, player_condition, except_first_in_draw_step } => {
+            let exception = match (*except_first_in_draw_step, who) {
+                (false, _) => "",
+                (true, Actor::You) => " except the first one you draw in each of your draw steps",
+                (true, _) => " except the first one they draw in each of their draw steps",
+            };
             let draws = actor_does(*who, "draw", "draws");
             let restriction = event_player_condition_text(player_condition.as_deref());
             match nth {
-                None => format!("Whenever {draws} a card{restriction}"),
+                None => format!("Whenever {draws} a card{exception}{restriction}"),
                 Some(n) => format!(
-                    "Whenever {draws} {} {} card each turn{restriction}",
+                    "Whenever {draws} {} {} card each turn{exception}{restriction}",
                     actor_possessive(*who),
                     ordinal(*n)
                 ),
@@ -3649,6 +3654,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "the mana cost of {}, reduced by {{{reduce_generic}}}",
             object_selector_description(of)
         ),
+        PaymentCost::GenericMana(value) => format!("{{X}}, where X is {}", describe_value(value)),
         PaymentCost::LifeValue(value) => format!("life equal to {}", describe_value(value)),
         PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
@@ -3734,7 +3740,7 @@ fn counted_description(count: usize, another: bool, predicate: &CardPredicate) -
 }
 
 /// "a +1/+1 counter", "3 charge counters".
-fn counters_description(count: u16, kind: Option<CounterKind>) -> String {
+pub(crate) fn counters_description(count: u16, kind: Option<CounterKind>) -> String {
     let kind = kind
         .map(|kind| format!("{} ", counter_description(kind)))
         .unwrap_or_default();
@@ -3775,7 +3781,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         PaymentCost::GetCounters { kind, count } => {
             format!("Get {}", counters_description(*count, Some(*kind)))
         }
-        PaymentCost::ObjectManaCost { .. } => format!("Pay {}", payment_description(cost)),
+        PaymentCost::GenericMana(_) | PaymentCost::ObjectManaCost { .. } => format!("Pay {}", payment_description(cost)),
         PaymentCost::LifeValue(value) => {
             format!("Pay life equal to {}", describe_value(value))
         }
@@ -3827,6 +3833,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
                 "their owners'"
             }
         ),
+        PaymentCost::RemoveCounters { from, kind: Some(kind), count } if from.is_you() => format!("Pay {}", counters_description(*count, Some(*kind))),
         PaymentCost::RemoveCounters { from, kind, count } => format!(
             "Remove {} from {}",
             counters_description(*count, *kind),
@@ -4245,6 +4252,10 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
         None => String::new(),
     };
     let free = match (&window.cost, window.any_number) {
+        (PlayCost::PayCountersManaValue(kind), _) => format!(
+            " by paying {} counters equal to the spell’s mana value instead of its mana cost",
+            counter_description(*kind)
+        ),
         (PlayCost::WithoutPayingManaCost, false) => " without paying its mana cost".into(),
         (PlayCost::WithoutPayingManaCost, true) => " without paying their mana costs".into(),
         (PlayCost::Mana(cost) | PlayCost::Miracle(cost), false) => {
@@ -7197,11 +7208,16 @@ mod tests {
             ),
             (
                 TriggerCondition::Draws {
+                    except_first_in_draw_step: false,
                     who: Actor::You,
                     nth: Some(2),
                     player_condition: None,
                 },
                 "Whenever you draw your second card each turn",
+            ),
+            (
+                TriggerCondition::Draws { who: Actor::Opponent, nth: None, player_condition: None, except_first_in_draw_step: true },
+                "Whenever an opponent draws a card except the first one they draw in each of their draw steps",
             ),
             (
                 TriggerCondition::beginning_of(TurnStep::Draw, Actor::AnyPlayer),

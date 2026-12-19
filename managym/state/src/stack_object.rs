@@ -84,6 +84,31 @@ impl AnnouncedCosts {
         })
     }
 
+    pub fn printed_payments<'a>(
+        &'a self,
+        spell: &'a PrintedCharacteristics,
+    ) -> impl Iterator<Item = &'a crate::ability::PaymentCost> {
+        self.printed().flat_map(|(slot, _, count)| {
+            spell
+                .additional_costs
+                .get(slot)
+                .and_then(AdditionalCost::payment)
+                .into_iter()
+                .flat_map(move |cost| std::iter::repeat_n(cost, usize::from(count)))
+        })
+    }
+
+    pub fn has_announced_x(&self, spell: &PrintedCharacteristics) -> bool {
+        spell.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
+            || spell.replicate().is_some()
+            || spell
+                .payment_costs()
+                .any(crate::ability::PaymentCost::announces_x)
+            || self
+                .printed_payments(spell)
+                .any(crate::ability::PaymentCost::announces_x)
+    }
+
     pub fn record_additional(&mut self, slot: usize, cost: &AdditionalCost, count: u8) {
         use AnnouncedPrintedCost as Kind;
         let kind = match cost {

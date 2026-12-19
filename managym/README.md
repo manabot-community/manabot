@@ -422,7 +422,10 @@ life-gain or life-loss trigger, or a counter-placement trigger,
 `EffectValue::TriggeringAmount` reads the amount of the event that fired it:
 the damage dealt, the life gained or lost, or the counters placed — leaving
 `EffectValue::X` strictly for CR 107.3 X and explicit delayed-trigger `x`
-captures. The player ordering
+captures. `ValueNeeds::ANNOUNCED_X` also binds `EffectValue::X` in
+`intervening_if` on `YouCastThis` and self-ETB triggers (such as Ravenous),
+reading the entering spell's announced X while keeping static abilities and
+`While { holds }` unable to read `EffectValue::X` (CR 107.3m, 603.4). The player ordering
 simultaneous triggers sees each amount in its offer, and both players see it
 on the stack. Quilled Greatwurm counts all combat damage each creature dealt
 in that step, including trample damage split across recipients. Drake Hatcher
@@ -1348,14 +1351,16 @@ waiver records `CastAlternative::Free`, still asks kicker (recording a printed
 offers a second alternative such as cleave, web-slinging, or sneak on spells
 that have one (CR 118.9a). `CastChoices` enforces that exclusivity with one
 `alternative: Option<CastAlternative>` field (`Free`, `Permission`, `Warp`,
-`Cost(usize)`, `TextSwap(Cleave | Overload | Bestow)`), written only through
-`CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
+`PayCountersManaValue(CounterKind)`, `Cost(usize)`, `TextSwap(Cleave | Overload | Bestow)`),
+written only through `CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
 alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
 announcement order, deduplicated by value (CR 118.9a, 601.2b). Accepting an
 alternative skips the rest. Printed choices follow in `(tail_choice_rank, slot)`
-order, then Casualty and Conspire, and then Splice choices (CR 702.47a) when
-any eligible card in hand can be spliced onto the spell. For indexed choices,
+order, then Casualty and Conspire. If a chosen optional additional cost
+introduces X, offer `AnnounceX` before Splice (CR 702.47a). The branch must admit a payable X
+at or above `PrintedCharacteristics.x_min`. Stack `has_announced_x` follows
+the costs even when the announced value is zero. For indexed choices,
 `Game::cast_cost_prompt` resolves the current index once. Both the policy input
 and casting use `CastCostPrompt::answer` to get the updated choices and next
 step. Splice uses a separate `PendingChoice::Splice` to collect physical cards
@@ -1373,7 +1378,9 @@ with `revealed: None` (CR 707.10).
 
 `Game::chosen_alternative` resolves indexed costs and text swaps to an
 `AlternativeCost`, which supplies `mana()`, `nonmana()`, `condition()`, and
-`keyword()`. `Game::spell_cost_branches` compiles cost components including
+`keyword()`. `PlayCost::nonmana()` supplies fixed non-mana costs for play
+permissions, and `PlayCost::mana_value_payment()` prices life or counters
+equal to the chosen spell's mana value. `Game::spell_cost_branches` compiles cost components including
 chosen alternative non-mana costs (`PaymentCost::ExileFromHand`,
 `PaymentCost::CollectEvidence`, `web_slinging_return()`, `sneak_return()`),
 permission extras, mandatory `AdditionalCost::Pay`, announced printed
@@ -1529,7 +1536,9 @@ including temporary bonuses.
 
 Resolving optional costs use `Effect::OptionalPayment` and `PaymentProgress`.
 Their [ownership and authoring contract](../docs/engine.md#resolution-contracts)
-covers mana, life and waterbend. For [repeatable mana costs and X](#manual-mana-sources),
+covers mana, life, player counters and waterbend. Esper Sentinel uses `PaymentCost::GenericMana`
+to read its power as the trigger resolves.
+For [repeatable mana costs and X](#manual-mana-sources),
 the payer chooses an affordable count or declines. A `WhenYouDo` trigger
 retains `TimesPaid` or X. `TargetRequirement.total_mana_value_at_most` bounds
 the whole chosen clause, including retargeting. Named searches retain native
@@ -2690,8 +2699,9 @@ choice-of-output mana abilities (CR 605.3b) use
 announced CR 700.2 modes on `Program::Modes`, while keeping the wire action
 `Action::ChooseMode` / `ActionSpaceKind::Modal`), emitting stage
 `"optional_effect"` for binary take-or-decline choices and `"resolution_mode"`
-for multi-branch choices. `Effect::OptionalPayment` is reserved for nonzero
-costs (`{0}` mana costs are rejected by `--test catalog`).
+for multi-branch choices. `--test catalog` rejects a printed `{0}` cost for
+`Effect::OptionalPayment`. A dynamic cost that resolves to `{0}` still offers
+both payment and decline.
 
 Proliferate offers each permanent and player with counters and a finish action.
 Finishing puts one counter of each existing kind on every chosen recipient as

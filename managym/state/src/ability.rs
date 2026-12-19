@@ -53,6 +53,7 @@ impl Ability {
     pub fn on_second_draw(effects: Vec<Effect>) -> Self {
         Self::Triggered {
             condition: TriggerCondition::Draws {
+                except_first_in_draw_step: false,
                 who: Actor::You,
                 nth: Some(2),
                 player_condition: None,
@@ -929,6 +930,9 @@ pub enum TriggerCondition {
     /// "that player".
     Draws {
         who: Actor,
+        /// Exclude the first card drawn in each of that player's draw steps.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        except_first_in_draw_step: bool,
         nth: Option<u32>,
         /// Event-time restriction on the player who performed the action (CR 603.2).
         /// "You" within this condition refers to that player.
@@ -1730,6 +1734,8 @@ pub enum ContextRead {
     PaidCost,
     /// What was paid to cast the trigger's source, including kicker.
     SourceCastPayment,
+    /// Zone the source spell was cast from (CR 400.7d).
+    SourceCastOrigin,
     /// The value of X supplied when the ability was put on the stack.
     AnnouncedX,
     /// Object or player attached to the ability's source.
@@ -1760,6 +1766,7 @@ impl ContextRead {
             | Self::SpellManaSources
             | Self::TriggeringSpellManaSources
             | Self::PaidCost
+            | Self::SourceCastOrigin
             | Self::SourceCastPayment
             | Self::AnnouncedX
             | Self::Remembered => false,
@@ -1921,7 +1928,11 @@ impl Condition {
                 ContextRead::TriggeringObject | ContextRead::TriggeringSpellManaSources
             ),
             Self::Not(inner) => inner.reads(read),
-            Self::PaidToward(_) | Self::CastWithKeyword(_) | Self::CastFrom { .. } => {
+            Self::CastFrom { .. } => matches!(
+                read,
+                ContextRead::SourceCastOrigin | ContextRead::SourceCastPayment
+            ),
+            Self::PaidToward(_) | Self::CastWithKeyword(_) => {
                 read == ContextRead::SourceCastPayment
             }
             Self::SourceTapped | Self::SourceOnBattlefield | Self::SourceMatches(_) => {
@@ -3165,6 +3176,7 @@ pub struct ValueNeeds {
     pub triggering: bool,
     pub affected: bool,
     pub frame: bool,
+    pub announced_x: bool,
 }
 
 impl ValueNeeds {
@@ -3174,6 +3186,7 @@ impl ValueNeeds {
         triggering: false,
         affected: false,
         frame: false,
+        announced_x: false,
     };
     pub const SOURCE: Self = Self {
         source: true,
@@ -3195,7 +3208,14 @@ impl ValueNeeds {
         frame: true,
         ..Self::NONE
     };
-    pub const RESOLUTION: Self = Self::SOURCE.union(Self::TRIGGERING).union(Self::FRAME);
+    pub const ANNOUNCED_X: Self = Self {
+        announced_x: true,
+        ..Self::NONE
+    };
+    pub const RESOLUTION: Self = Self::SOURCE
+        .union(Self::TRIGGERING)
+        .union(Self::FRAME)
+        .union(Self::ANNOUNCED_X);
 
     pub const fn union(self, other: Self) -> Self {
         Self {
@@ -3204,6 +3224,7 @@ impl ValueNeeds {
             triggering: self.triggering || other.triggering,
             affected: self.affected || other.affected,
             frame: self.frame || other.frame,
+            announced_x: self.announced_x || other.announced_x,
         }
     }
 
@@ -3213,6 +3234,7 @@ impl ValueNeeds {
             && (!self.triggering || bindings.triggering)
             && (!self.affected || bindings.affected)
             && (!self.frame || bindings.frame)
+            && (!self.announced_x || bindings.announced_x)
     }
 
     fn predicate(predicate: &CardPredicate) -> Self {
@@ -3430,6 +3452,7 @@ pub enum PaymentCost {
     /// "Return [predicate] you control to its owner's hand" (CR 118.3):
     /// chosen like a sacrifice, moved to hand instead.
     ReturnToHand(crate::card::SacrificeCost),
+    /// With Players(You) and a named kind, pay counters from yourself (CR 107.14).
     RemoveCounters {
         from: ObjectSelector,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -3572,9 +3595,22 @@ pub enum PaymentCost {
     /// with total mana value N or greater, chosen one at a time; the payer
     /// may add more once N is reached. All are exiled together.
     CollectEvidence(u16),
+    /// Generic mana evaluated when a resolution payment is offered (CR 608.2h).
+    GenericMana(Box<EffectValue>),
 }
 
 impl PaymentCost {
+    pub fn announces_x(&self) -> bool {
+        match self {
+            Self::Mana(cost) => cost.x > 0,
+            Self::Waterbend { x, .. } => *x > 0,
+            Self::LifeValue(value) => matches!(**value, EffectValue::X),
+            Self::BlightX { .. } | Self::SacrificeX(_) => true,
+            Self::AnyOf(parts) | Self::All(parts) => parts.iter().any(Self::announces_x),
+            _ => false,
+        }
+    }
+
     /// Whether paying this could move a card to or from a library (CR 605.1a).
     /// Exhaustive so a new cost must be classified.
     pub(crate) fn moves_library_card(&self) -> bool {
@@ -3588,6 +3624,7 @@ impl PaymentCost {
             | Self::GetCounters { .. }
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
+            | Self::GenericMana(_)
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
@@ -3787,6 +3824,7 @@ impl PaymentCost {
             | Self::GetCounters { .. }
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
+            | Self::GenericMana(_)
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
@@ -7218,7 +7256,7 @@ impl Except {
 impl PaymentCost {
     pub(crate) fn reads(&self, read: ContextRead) -> bool {
         match self {
-            Self::LifeValue(value) => value.reads(read),
+            Self::LifeValue(value) | Self::GenericMana(value) => value.reads(read),
             Self::ObjectManaCost { of, .. } => of.reads(read),
             Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(|part| part.reads(read)),
             Self::RemoveCounters { from: what, .. }
@@ -7277,6 +7315,7 @@ impl PaymentCost {
             | Self::GetCounters { .. }
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
+            | Self::GenericMana(_)
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
@@ -9691,8 +9730,8 @@ impl EffectValue {
             }
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::CardTypesAmongExiledWithSource => Needs::SOURCE,
-            Self::X
-            | Self::TimesKicked
+            Self::X => Needs::ANNOUNCED_X,
+            Self::TimesKicked
             | Self::TimesPaid
             | Self::ChosenNumber
             | Self::TargetDivision
@@ -10656,6 +10695,13 @@ mod tests {
         use crate::card::{LoyaltyCost, SacrificeCost};
         use crate::payment::Toward;
         use crate::predicate::CardPredicate;
+
+        let cost = PaymentCost::GenericMana(Box::new(
+            ObjectSelector::This.property(super::ObjectProperty::Power, super::Aggregate::Sum),
+        ));
+        assert!(cost.reads(R::SourcePower));
+        assert!(cost.mana().is_none());
+        assert!(!cost.moves_library_card());
 
         let chosen = |except| ObjectSelector::Chosen {
             clause: Box::new(ObjectClause::default()),

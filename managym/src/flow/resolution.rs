@@ -352,7 +352,10 @@ impl<'a> GameValueEnv<'a> {
             game,
             controller: frame.controller,
             source: frame.source_ref(),
-            triggering: Some(TriggeringContext(frame.context)),
+            triggering: Some(TriggeringContext {
+                target: frame.context,
+                announced_x: Some(frame.x),
+            }),
             frame: Some(frame),
             slot: None,
             asker: Asker::Frame(frame),
@@ -500,7 +503,7 @@ impl<'a> GameValueEnv<'a> {
                     .for_each(|object| visit(object, None));
             }
             ObjectSelector::Triggering if frame.is_none() => {
-                game.select_triggering(self.triggering.and_then(|context| context.0))
+                game.select_triggering(self.triggering.and_then(|context| context.target))
                     .into_iter()
                     .for_each(|object| visit(object, None));
             }
@@ -554,7 +557,7 @@ impl<'a> GameValueEnv<'a> {
                 let excluded_triggering = match except {
                     Some(Except::Triggering) if frame.is_none() => self
                         .triggering
-                        .and_then(|context| context.0)
+                        .and_then(|context| context.target)
                         .and_then(|target| game.target_object(target)),
                     _ => None,
                 };
@@ -696,6 +699,9 @@ impl ValueEnv for GameValueEnv<'_> {
             affected: self.affected_printing.is_some() || self.affected_object.is_some(),
             cast_spell: self.cast_spell.is_some(),
             frame: false,
+            announced_x: self
+                .triggering
+                .is_some_and(|context| context.announced_x.is_some()),
         }
     }
 
@@ -791,7 +797,7 @@ impl ValueEnv for GameValueEnv<'_> {
             ObjectSelector::Triggering => Some(
                 aggregate.properties(
                     self.triggering
-                        .and_then(|context| context.0)
+                        .and_then(|context| context.target)
                         .and_then(target)
                         .into_iter(),
                 ),
@@ -985,9 +991,11 @@ impl ValueEnv for GameValueEnv<'_> {
                 None => self.game.source_spent_to_cast(self.source?, value),
             });
         }
+        if matches!(value, EffectValue::X) {
+            return self.triggering?.announced_x;
+        }
         let frame = self.frame?;
         Some(match value {
-            EffectValue::X => frame.x,
             EffectValue::TimesKicked => i32::from(frame.announced_costs.kicker_count()),
             EffectValue::TimesPaid => frame.times_paid,
             EffectValue::ChosenNumber => match frame.chosen_value.as_deref().or(match self.asker {
@@ -5969,6 +5977,7 @@ impl Game {
                         frame.controller,
                         source.reference()?,
                         frame.context,
+                        None,
                     ) {
                         return None;
                     }
@@ -7074,7 +7083,7 @@ impl Game {
                 let index = self.stack_index_of(target)?;
                 let spell_controller = self.state.stack_objects[index].controller();
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
-                let x = u8::try_from(x.max(0)).unwrap_or(u8::MAX);
+                let x = super::cost_modification::generic_amount(x);
                 let cost = self.bind_resolution_cost(cost, frame);
                 let mut payment = PaymentProgress::new(
                     spell_controller,
@@ -8175,6 +8184,9 @@ impl Game {
     /// Bind costs that read the resolving effect's context before offering payment.
     fn bind_resolution_cost(&self, cost: &PaymentCost, frame: &EffectFrame) -> PaymentCost {
         match cost {
+            PaymentCost::GenericMana(value) => PaymentCost::Mana(ManaCost::default().with_generic(
+                super::cost_modification::generic_amount(self.effect_value(value, frame)),
+            )),
             PaymentCost::LifeValue(value) => {
                 PaymentCost::Life(self.effect_value(value, frame).max(0) as u32)
             }

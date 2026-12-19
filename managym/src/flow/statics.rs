@@ -3016,11 +3016,13 @@ impl Game {
         controller: PlayerId,
         source: ObjectId,
         triggering: Option<Target>,
+        announced_x: Option<i32>,
     ) -> bool {
         debug_assert!(
-            condition
-                .needs()
-                .fits(ValueNeeds::SOURCE.union(ValueNeeds::TRIGGERING)),
+            condition.needs().fits(ValueNeeds {
+                announced_x: announced_x.is_some(),
+                ..ValueNeeds::SOURCE.union(ValueNeeds::TRIGGERING)
+            }),
             "intervening-if condition needs more than its source and event: {condition:?}"
         );
         self.condition_holds(
@@ -3028,7 +3030,10 @@ impl Game {
             controller,
             None,
             Some(source),
-            Some(super::value::TriggeringContext(triggering)),
+            Some(super::value::TriggeringContext {
+                target: triggering,
+                announced_x,
+            }),
         )
     }
 
@@ -3045,7 +3050,10 @@ impl Game {
             controller,
             frame,
             frame.and_then(|frame| frame.source_ref()),
-            frame.map(|frame| super::value::TriggeringContext(frame.context)),
+            frame.map(|frame| super::value::TriggeringContext {
+                target: frame.context,
+                announced_x: Some(frame.x),
+            }),
         )
     }
 
@@ -3060,7 +3068,7 @@ impl Game {
         source: Option<ObjectId>,
         triggering: Option<super::value::TriggeringContext>,
     ) -> bool {
-        let triggering_target = triggering.and_then(|context| context.0);
+        let triggering_target = triggering.and_then(|context| context.target);
         let source_id = || source.and_then(|source| self.lookup_current_permanent(source).ok());
         let source_permanent = || source_id().and_then(|id| self.state.permanents[id].as_ref());
         let announced_costs = || match frame {
@@ -3269,10 +3277,9 @@ impl Game {
                                 *owner,
                             )
                     }
-                    None => self
-                        .state
-                        .spell_entry(object)
-                        .and_then(|entry| entry.cast_origin())
+                    None => frame
+                        .and_then(|frame| frame.spent.cast_origin())
+                        .or_else(|| self.state.spell_entry(object).and_then(|entry| entry.cast_origin()))
                         .is_some_and(|from| {
                             self.cast_from_matches(object, controller, from, *zone, *owner)
                         }),
@@ -3549,8 +3556,13 @@ impl Game {
         owner: Option<crate::state::ability::Actor>,
     ) -> bool {
         required.is_none_or(|zone| Some(zone) == from)
-            && owner
-                .is_none_or(|who| who.includes(controller, self.state.entry_object(object).owner))
+            && owner.is_none_or(|who| {
+                who.includes(
+                    controller,
+                    self.object_lki(object)
+                        .map_or_else(|| self.state.entry_object(object).owner, |lki| lki.owner),
+                )
+            })
     }
 
     pub(crate) fn permanent_matches_predicate(
@@ -4494,6 +4506,7 @@ mod cache_tests {
         game.state[card].abilities = vec![Ability::Triggered {
             condition: TriggerCondition::InGraveyard {
                 condition: Box::new(TriggerCondition::Draws {
+                    except_first_in_draw_step: false,
                     who: Actor::You,
                     nth: None,
                     player_condition: None,

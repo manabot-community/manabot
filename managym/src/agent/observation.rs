@@ -2186,8 +2186,7 @@ impl Observation {
             .filter(|&viewer| game.shares_information(viewer, spell.controller))
             .filter(|_| object.is_face_down())
             .and_then(|_| object.retained_base().0.catalog_id());
-        let has_x = object.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
-            || object.replicate().is_some();
+        let has_x = spell.announced_costs.has_announced_x(object);
         SpellData {
             object_id: game.observed_object_id(spell.object).0 as i32,
             owner_id: game.state.players[object.owner.0].id.0 as i32,

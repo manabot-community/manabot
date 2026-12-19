@@ -929,6 +929,7 @@ mod tests {
         // 2. CardDrawn event.
         let mut drew = base.clone();
         drew.state.events.push(GameEvent::CardDrawn {
+            first_in_draw_step: false,
             player: viewer,
             nth_this_turn: 1,
         });

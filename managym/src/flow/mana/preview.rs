@@ -192,7 +192,7 @@ impl Game {
                         "Choose whether to cast without paying the mana cost before previewing payment.",
                     ));
                 };
-                if self.cast_needs_x_announcement(*object, &cast) {
+                if self.cast_needs_x_before_costs(*object, &cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose X or replicate count before previewing payment.",

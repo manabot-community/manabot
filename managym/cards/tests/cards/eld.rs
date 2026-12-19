@@ -2407,6 +2407,22 @@ fn feasting_troll_king_makes_foods_only_when_cast_from_hand_and_recurs_with_thre
 }
 
 #[test]
+fn feasting_troll_king_makes_foods_even_if_removed_before_trigger_resolves() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        play::{cast, pay_rest, resolve_top, settle},
+    };
+
+    let mut s = five_color_setup(&["Feasting Troll King"]);
+    let king = cast(&mut s, "Feasting Troll King");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    move_card(&mut s, king, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 3);
+}
+
+#[test]
 fn feasting_troll_king_does_not_recur_with_only_two_foods() {
     use crate::support::game::{five_color_setup, plant_in_graveyard};
     use crate::support::play::{cast, pay_rest, settle};

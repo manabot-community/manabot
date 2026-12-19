@@ -1667,3 +1667,15 @@ fn horizon_land_cost_edges(name: &str) {
         "{name} with another source"
     );
 }
+
+/// Copy the creature spell on top with Choreographed Sparks' second mode.
+pub fn copy_creature_spell(s: &mut Scenario, spell: ObjectId) {
+    cast(s, "Choreographed Sparks");
+    choose_mode(s, 1);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose(s, |action| matches!(action, Action::Decline { .. }));
+    }
+    assert!(s.choose_target(Target::StackSpell(now(s, spell))));
+    spend_colorless(s);
+    resolve_top(s);
+}

@@ -1271,6 +1271,9 @@ a strict JSON serialization of `managym-state`'s types:
     selection's `effects`, `Condition::Moved` and `ObjectSelector::Moved` are
     rejected after `DiscardCards` unless an intervening `Effect::Move` writes
     `Moved`.
+  - Use `PaymentCost::Mana` for fixed costs. Only `OptionalPayment`,
+    `CounterUnlessPays`, and `Ward` accept `GenericMana`, including inside
+    `All` and `AnyOf`.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -1357,12 +1360,21 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   the cast event and accepts a matching player or permanent. Danitha, Sword
   of Hope uses `AnyOf` for its Equipment and creature-targeting conditions.
   One cast can satisfy both alternatives and still count as one occurrence.
-  The same actor and count vocabulary applies to draws (`Draws { who, nth }`), steps
+  The same actor and count vocabulary applies to draws
+  (`Draws { who, nth, except_first_in_draw_step }`), steps
   (`BeginningOf { step, whose }`), keyword actions such as searching, scrying,
   investigating or bending (`Performs { who, any_of }`), cards reaching a graveyard
   (`PutIntoGraveyard { whose, predicate }`) and putting counters
-  (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
-  instead. `{"Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"card_type": "Creature"}}}`
+  (`PutsCounters { who, kind, on }`).
+
+  [Orcish Bowmasters](../managym/cards/data/ltr.json) uses
+  `{"when": "Draws", "who": "Opponent", "except_first_in_draw_step": true}`.
+  Like `DrawInstead`, this skips only the active player's first actual draw
+  in their draw step. An upkeep draw still triggers Bowmasters. If exile
+  replaces the turn-based draw, the next draw that step is the first. If two
+  draws replace it, only the second triggers Bowmasters (CR 504.1, 614.6).
+
+  Object events name a `TriggerSubject`. `{"Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"card_type": "Creature"}}}`
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as `ObjectClause`, static and entry scopes, and
   damage, graveyard and connive replacements.
@@ -2026,8 +2038,10 @@ cannot match that restriction.
 ### Player selectors in object slots
 
 Use `ObjectSelector::Players(who)` for non-targeted players in
-`AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, and
-`PutCounters`. Painlands use `{"Players": "You"}` in their mana abilities.
+`AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, `PutCounters`, and
+player-counter `PaymentCost::RemoveCounters` (`from: {"Players": "You"}` with
+an explicit `kind`, CR 107.14). Painlands use `{"Players": "You"}` in their
+mana abilities.
 Lightning, Army of One uses `Players(TriggeringPlayer)` for its damage
 replacement. Fynn, the Fangbearer uses the same selector to put two poison
 counters on the player dealt combat damage by a deathtouch creature. An empty
@@ -2236,6 +2250,7 @@ card or gained the life. The ability still belongs to its source controller.
 | `Compare` over `EffectValue::PermanentsEnteredThisTurn` | Use `{"if": "Compare", "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}}, "op": "Ge", "right": 1}` for a land entering under your control this turn. Set `"another": true` on the value to exclude the source, or raise `"right"` for thresholds such as Spider-UK’s two creatures. |
 | `PermanentLeftThisTurn` and `WarpedThisTurn` | For Void, use `AnyPlayer` on both reads and require a nonland departure or a committed Warp cast. Use last battlefield characteristics for the departure. Phasing doesn't count, and countering a warped spell doesn't undo the cast. Use an intervening condition on end-step triggers a price-lock condition on cost reductions, and a resolution condition on spell effects. |
 | `Compare` over `EffectValue::AttackedThisTurn` | Use `{"if": "Compare", "left": {"value": "AttackedThisTurn"}, "op": "Ge", "right": 1}` for unrestricted Raid (“you attacked this turn”). Add predicate fields such as `"subtype": "Spacecraft"` to the value to filter attackers. |
+| `Compare` over `EffectValue::X` (cast / ETB `intervening_if`) | Available in `intervening_if` on `YouCastThis` and `EntersTheBattlefield { subject: This }` triggers (`ValueNeeds::ANNOUNCED_X`), reading the spell's announced X when the trigger fires and again from the trigger's recorded X at resolution (CR 107.3m, 603.4). Static abilities and `While { holds }` conditions still reject `EffectValue::X`. |
 | `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Omit `"whose"` or `"predicate"` when only one restriction applies. |
 
 [Condition definitions](../managym/state/src/ability.rs) · [Checkpoint token mappings](../managym/src/cards/token_renames.rs)
@@ -2596,6 +2611,13 @@ Slumbering Trudge uses `EntersWithCounters.tapped_if` to set tap state in the
 same replacement, before any later counter modifier. A counter modifier checks
 who controls the recipient (`controlled_by`, default `You`) separately from who
 places the counters.
+
+[Jacked Rabbit](../managym/cards/data/blc.json) implements Ravenous with
+`EntersWithCounters(X)` and a self-entry draw trigger (CR 702.156a).
+The trigger checks `X >= 5` on entry and again at resolution. Doubling four
+counters to eight still leaves X at four. A spell copy keeps X, while a
+battlefield copy or reanimated Rabbit enters with X equal to zero.
+
 [Orb of Dreams](../managym/cards/data/bok.json) ·
 [Authority of the Consuls](../managym/cards/data/kld.json) ·
 [Radiant Restraints](../managym/cards/data/vow.json) ·
@@ -3266,9 +3288,16 @@ plays. Cycling and suspend still require a card in hand.
   card types among the linked cards. Use `max_mana_value` for a dynamic
   mana-value cap and `condition` for a condition on the controller.
 - **Alternative costs.** `PlayCost` names what replaces the mana cost.
-  `PayLifeManaValue` (Inside Information) charges life equal to the face's
-  mana value and no mana, so X is zero; additional costs and taxes such as
-  Thalia's still apply. Observations mark such a grant `pay_life`.
+  `PayLifeManaValue` (Inside Information) and `PayCountersManaValue(kind)`
+  (Amped Raptor) share one mana-value pricing rule (`PlayCost::mana_value_payment`):
+  both replace the printed mana cost with `{0}` and charge life or counters on
+  yourself equal to the chosen face's mana value, so `{X}` is zero and a
+  no-mana-cost spell costs zero (CR 118.6a, 118.9, 202.3a); additional costs
+  and taxes such as Thalia's still apply, while cost reductions affect mana
+  only (CR 118.9d). `PayLifeManaValue` applies to play permissions and grants
+  (where observations mark the grant `pay_life`), while
+  `PayCountersManaValue` applies to resolution `CastWindow`s and is rejected on
+  static play permissions and `GrantPlay`.
   Warp uses a separate alternative-cost choice with the ordinary timing rules.
   Timeline Culler adds a life payment to its Warp price and opens that route
   from its graveyard. Tannuk supplies a hand-only choice, which can coexist
@@ -3378,7 +3407,21 @@ plays. Cycling and suspend still require a card in hand.
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Catalog validation limits `CastWindow.cost` to the costs available during
-  resolution (`Normal`, `OwnManaCost`, `WithoutPayingManaCost`, `Mana`, `Miracle`).
+  resolution (`Normal`, `OwnManaCost`, `WithoutPayingManaCost`, `Mana`,
+  `Miracle`, `PayCountersManaValue`).
+
+  [Amped Raptor](../managym/cards/data/mh3.json) gives its controller
+  `{E}{E}` on entry. The trigger remembers where the spell was cast even
+  if Raptor leaves. Only a cast from its controller's hand runs
+  `ExileUntil` and offers the first nonland card via `MayCast` with
+  `"cost": {"PayCountersManaValue": "energy"}`. Lands and uncast cards stay exiled.
+
+  Each affordable spell face gets its own energy price, including adventures,
+  modal back faces, split halves and prototypes (CR 719.3b). A second
+  alternative cost is unavailable (CR 118.9a). Kicker remains optional.
+  Text names the face and price. The policy prompt records the pricing rule
+  and each offer includes any fixed mana tax alongside the counter payment.
+
   Use `CastFrom::Objects` for exact cards in exile or a graveyard. The graph and
   execution text read each card's live zone. For linked exile (CR 607),
   `CastFrom::ExiledWithSource { owner }` filters by owner relative to the
@@ -3517,6 +3560,15 @@ its trigger active — including on stack copies.
   costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
   those payments from the spell's announcement, including when a copy of that
   spell becomes a permanent (CR 707.10).
+  If a chosen optional additional cost introduces X, announce it after
+  cost choices and before splice. Printed X, mandatory X, text-swap X
+  (such as Cleave), and Replicate still prompt before cost choices. Set `x_min` on a face with an X cost to require
+  a minimum announcement (default zero, incompatible with Replicate).
+  [Thieving Skydiver](../managym/cards/data/znr.json) pairs
+  `{"Kicker": {"Mana": "{X}"}}` with `"x_min": 1`. Offer kicker only if at
+  least one legal X is payable after reductions or a base-cost waiver. The
+  spell's mana value stays two. Its entry trigger checks the artifact's mana
+  value against X at target selection and resolution (CR 608.2b).
   `StaticAbility::SpellsHaveCasualty { predicate, power }` grants Casualty
   to matching spells (Silverquill, the Disputant). Like Conspire, each paid
   instance triggers only if the same granting object and static ability
@@ -5728,22 +5780,40 @@ equivalent routes for Revenge of the Rats appear as one offer. A payment that
 exiles a card from hand points to each eligible payment card for the chooser.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
-with a `PaymentCost` (mana, waterbend taps against a generic
-obligation, or life) and `if_paid` / `if_declined` effect lists. Free "you
-may" instructions are not optional payments (`--test catalog` rejects a `{0}`
-mana cost): use `Effect::May` for a single optional branch or a two-branch
-`Effect::ChooseOne` when declining runs its own effects. `PaymentProgress` owns the payer, the
+with a `PaymentCost` (fixed or resolution-evaluated generic mana, an object's
+mana cost, waterbend taps against a generic obligation, life, or player counters) and `if_paid`
+/ `if_declined` effect lists. Free "you may" instructions are not optional
+payments (`--test catalog` rejects a printed `{0}` mana cost): use `Effect::May`
+for a single optional branch or a two-branch `Effect::ChooseOne` when declining
+runs its own effects. `PaymentProgress` owns the payer, the
 `CostComponent` still owed and a `PaymentReceipt` of what has paid, the same
 two records a cast or activation keeps. `CostComponent::resolving` converts a
-fixed resolution cost into obligations. Waterbend taps and life payments use
-the same steps as announced costs. Completion
+resolution cost into obligations. Waterbend taps, life, and player-counter
+payments use the same steps as announced costs. Completion
 prepends exactly one branch to the effect frame; counter-unless-paid uses the
 same progress with the spell's controller as payer. A mana ability activated
 during payment stays committed if the payment is then declined, and waterbend
 taps are cost payment, never tapping for mana. A life cost ("Ward—Pay 7
 life.") is one action: Pay is offered only to a player whose life total is at
 least the amount (CR 119.4) and loses the life at once, under manual and
-automatic payment alike; no mana ability is offered for it. People and policies see the same
+automatic payment alike; no mana ability is offered for it.
+
+Paying counters from yourself (such as `{E}`, CR 107.14, 118.3, 122.1b) uses
+`PaymentCost::RemoveCounters` with `from: {"Players": "You"}` and an explicit
+`kind` (`--test catalog` rejects any other player selector or `kind: null`).
+[Guide of Souls](../managym/cards/data/mh3.json) offers one payment per
+attack batch with `"kind": "energy", "count": 3`. In either mana payment
+mode, Pay requires all three counters and offers no mana abilities. With
+fewer counters only Decline is legal, so trivial-choice skipping can
+resolve it automatically.
+
+Pay removes the counters before `WhenYouDo` puts the reflexive trigger on
+the stack and asks for an attacking creature. If no legal target remains,
+the trigger leaves the stack without a refund (CR 603.3d). Both graph
+layouts and text show the payer the counter kind and count. The waiting
+seat sees public events and balances without the payment choices.
+
+People and policies see the same
 native offers (pay or not, waterbend, modal colors, discard), with no
 human-only payment flow.
 
@@ -5766,9 +5836,22 @@ sets X to zero (CR 107.3g), and reduces only generic mana. The resulting
 unpayable cost (CR 118.6). Flash sacrifices the creature during the same
 resolution if the cost goes unpaid.
 
+`PaymentCost::GenericMana` evaluates an `EffectValue` when the payment is
+offered. [Esper Sentinel](../managym/cards/data/mh2.json) uses
+`{"GenericMana": {"value": "Property", "of": "This", "property": "Power"}}`.
+`Game::bind_resolution_cost` reads the Sentinel's current power or its last
+known power if it left the battlefield (CR 608.2h), then clamps the result
+to `{0}`–`{255}`. At zero or negative power (CR 107.1b), the caster can
+still pay `{0}` even tapped out or decline in either mana payment mode.
+Only declining makes the ability's controller (`ResolvingController`) draw.
+
 The graph prices each offer using the same `CastCostPrompt::answer` transition
 as casting. With five Mountains and no modifiers, Burst Lightning shows
 `{4}{R}` for paying kicker and `{R}` for declining before targets are chosen.
+When an optional additional cost introduces an unannounced `{X}` (such as
+variable kicker `Kicker {X}`), the Pay offer retains the `{X}` pip (for
+example, `{1}{U}{X}` vs `{1}{U}` for Decline) instead of collapsing `{X}` to
+zero.
 The stack shows the choice so an opponent can distinguish four damage from two.
 When a temporary free-cast grant covers a spell with kicker (such as World War
 Hulk with Goblin Bushwhacker), the graph first shows the free-cast choice pricing
@@ -5848,7 +5931,7 @@ hidden cards in hand are not linked on the stack.
 
 <a id="counter-removal-costs"></a>
 
-Counter-removal costs reserve chosen counters on `PaymentReceipt` the same way
+Counter-removal costs on objects reserve chosen counters on `PaymentReceipt` the same way
 until chosen costs commit (`CostStage::ChosenCostsMade`, or when a resolution
 payment finishes). When activating Lieutenant Commander Data with H.M.S.
 Bounty, Unlikely Timeship at eight charge counters, each picked counter is
@@ -5865,6 +5948,15 @@ payment is pending (announced or resolving), the graph links each reserved count
 from the payment subject to its permanent with `counter_removed` carrying the
 `CounterKind` token as the edge literal, and text and observation views report
 each reserved counter with its kind.
+
+Player counter-removal costs (`PaymentCost::RemoveCounters` with
+`from: {"Players": "You"}` and an explicit `kind`) require no object choice:
+they lower to `CostComponent::RemovePlayerCounters`, sum required counts per
+`CounterKind` across composite payments so multiple counter costs cannot
+over-offer, and emit `PlayerCounterChange` in the announced cost batch
+(CR 601.2h) or immediately on resolution payment — sharing the same check and
+removal helpers with variable player-counter payments such as Galvanic
+Discharge (`PlayerCountersToPay`).
 
 <a id="delve-exile-batching"></a>
 

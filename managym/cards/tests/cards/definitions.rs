@@ -50,6 +50,7 @@ fn cast_window_accepts_only_costs_available_during_resolution() {
         card.validate()
     };
     for cost in [
+        PlayCost::PayCountersManaValue(CounterKind::Energy),
         PlayCost::Normal,
         PlayCost::OwnManaCost,
         PlayCost::WithoutPayingManaCost,
@@ -70,6 +71,38 @@ fn cast_window_accepts_only_costs_available_during_resolution() {
             validate(cost.clone()).unwrap_err(),
             "unsupported CastWindow cost",
             "{cost:?}"
+        );
+    }
+}
+
+#[test]
+fn counter_prices_require_a_window_and_player_costs_name_your_counters() {
+    use managym::state::{
+        authoring::Definition,
+        permission::{PlayCost, PlayScope, PlayTerms, StaticPlay},
+    };
+    let mut card = catalog_definition("Divination").unwrap().clone();
+    let play = StaticPlay::new(
+        PlayScope::ThisCard(ZoneType::Graveyard),
+        PlayTerms::flashback(PlayCost::PayCountersManaValue(CounterKind::Energy)),
+    );
+    card.printed.statics = vec![StaticAbility::PlayPermission(play.into())];
+    assert_eq!(
+        card.validate().unwrap_err(),
+        "counter pricing requires a CastWindow"
+    );
+    for (payer, kind) in [
+        (PlayerSelector::EachOpponent, Some(CounterKind::Energy)),
+        (PlayerSelector::You, None),
+    ] {
+        card.printed.statics = vec![StaticAbility::Ward(PaymentCost::RemoveCounters {
+            from: ObjectSelector::Players(payer),
+            kind,
+            count: 1,
+        })];
+        assert_eq!(
+            card.validate().unwrap_err(),
+            "player counter costs require You and a counter kind"
         );
     }
 }
@@ -97,6 +130,19 @@ fn misplaced_value_reads(definition: &PrintedCharacteristics) -> Vec<String> {
     let mut found = Vec::new();
     walk_values(&value, "", "", ValueNeeds::default(), &mut found);
     found
+}
+
+fn binds_announced_x(mut condition: &Value) -> bool {
+    while let Some(inner) = condition
+        .get("While")
+        .or_else(|| condition.get("OnceEachTurn"))
+    {
+        condition = &inner["condition"];
+    }
+    condition == "YouCastThis"
+        || condition
+            .pointer("/EntersTheBattlefield/subject")
+            .is_some_and(|subject| subject == "This")
 }
 
 fn walk_values(
@@ -159,6 +205,11 @@ fn walk_values(
                     // A delayed trigger checks its condition with the frame
                     // that created it (`EffectFrame::for_delayed_check`).
                     ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,
+                    ("Triggered", "intervening_if") if binds_announced_x(&fields["condition"]) => {
+                        Needs::SOURCE
+                            .union(Needs::TRIGGERING)
+                            .union(Needs::ANNOUNCED_X)
+                    }
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "CastOnlyIf") => Needs::SOURCE,
                     (_, "FlashIf") | ("AlternativeMana", "condition") => Needs::default(),
@@ -234,6 +285,25 @@ fn walk_values(
                     "Generic" if parent == "amount" || parent == "Increase" => {
                         (value_needs(field), "")
                     }
+                    "GenericMana" => {
+                        let amount = serde_json::from_value::<EffectValue>(field.clone()).unwrap();
+                        // Only these slots call bind_resolution_cost, including nested costs.
+                        let mut slot = path.rsplit('/').skip_while(|part| {
+                            matches!(*part, "All" | "AnyOf") || part.parse::<usize>().is_ok()
+                        });
+                        let resolves = matches!(
+                            (slot.next(), slot.next()),
+                            (Some("Ward"), _)
+                                | (Some("cost"), Some("OptionalPayment" | "CounterUnlessPays"))
+                        );
+                        if !resolves
+                            || matches!(amount, EffectValue::Fixed(_))
+                            || !amount.needs().fits(bindings)
+                        {
+                            found.push(child);
+                        }
+                        continue;
+                    }
                     "LifeValue"
                         if path.rsplit_once("/additional_costs/").is_some_and(
                             |(_, cost_path)| {
@@ -265,7 +335,7 @@ fn walk_values(
                         let available = if that_much {
                             bindings
                         } else {
-                            ValueNeeds::FRAME
+                            ValueNeeds::FRAME.union(Needs::ANNOUNCED_X)
                         };
                         if value_needs(field).is_some_and(|needs| !needs.fits(available)) {
                             found.push(child);
@@ -1827,6 +1897,42 @@ fn values_and_conditions_read_only_the_context_available_to_them() {
 }
 
 #[test]
+fn announced_x_is_bound_only_for_cast_and_self_entry_checks() {
+    let Ability::Triggered {
+        condition: enters, ..
+    } = Ability::enters(vec![]);
+    for (condition, allowed) in [
+        (TriggerCondition::YouCastThis, true),
+        (
+            TriggerCondition::While {
+                holds: Condition::Always,
+                condition: Box::new(enters),
+            },
+            true,
+        ),
+        (
+            TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+            false,
+        ),
+    ] {
+        let definition = PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition,
+                intervening_if: Some(Condition::at_least(EffectValue::X, 5)),
+                program: vec![Effect::discard()].into(),
+            }],
+            ..Default::default()
+        };
+        assert_eq!(
+            misplaced_value_reads(&definition).is_empty(),
+            allowed,
+            "{:?}",
+            definition.abilities
+        );
+    }
+}
+
+#[test]
 fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
     let compares_x = Condition::at_least(EffectValue::X.plus(1), 2);
     let allowed = PrintedCharacteristics {
@@ -1944,6 +2050,32 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
         ..Default::default()
     };
     assert!(misplaced_value_reads(&source_cast).is_empty());
+}
+
+#[test]
+fn generic_mana_requires_a_dynamic_resolution_value() {
+    use managym::state::card::{AdditionalCost, EntryUnless};
+
+    let power = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
+    let generic = |value| PaymentCost::GenericMana(Box::new(value));
+    let mut definition = PrintedCharacteristics {
+        statics: vec![StaticAbility::Ward(generic(power.clone()))],
+        ..Default::default()
+    };
+    assert!(misplaced_value_reads(&definition).is_empty());
+    definition.additional_costs = vec![AdditionalCost::Pay(generic(EffectValue::X))];
+    definition.replacement_effects = vec![ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(
+        PaymentCost::All(vec![generic(power)]),
+    ))];
+    definition.statics = vec![StaticAbility::Ward(generic(1.into()))];
+    assert_eq!(
+        misplaced_value_reads(&definition),
+        [
+            "/additional_costs/0/Pay/GenericMana",
+            "/replacement_effects/0/EntersTappedUnless/Pay/All/0/GenericMana",
+            "/statics/0/Ward/GenericMana",
+        ]
+    );
 }
 
 #[test]

@@ -978,6 +978,7 @@ impl Game {
                 | CostComponent::OpponentGainsLife(_)
                 | CostComponent::RemoveSourceCounters(..)
                 | CostComponent::AddCounters(..)
+                | CostComponent::RemovePlayerCounters(..)
                 | CostComponent::GetCounters(..)
                 | CostComponent::Loyalty(_)
                 | CostComponent::Source(_)
@@ -1278,6 +1279,14 @@ impl Game {
                         "Get the stated counters for the resolving effect, or decline. The counters are put on you at once.",
                     )
                 }
+                Decision::Payment(progress)
+                    if matches!(progress.owed.first(), Some(CostComponent::RemovePlayerCounters(..))) =>
+                {
+                    (
+                        "resolution_payment",
+                        "Pay the stated counters from your own supply, or decline when offered.",
+                    )
+                }
                 Decision::Payment(_) => (
                     "resolution_payment",
                     "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed.",
@@ -1399,6 +1408,10 @@ impl Game {
                 (
                     "free_cast",
                     "Choose a spell to cast without paying its mana cost, or decline.",
+                ),
+                Decision::CastDuringResolution { offer, .. } if matches!(offer.cost, PlayCost::PayCountersManaValue(_)) => (
+                    "resolution_cast",
+                    "Choose a spell and pay counters equal to its mana value plus any additional costs, or decline.",
                 ),
                 Decision::CastDuringResolution { .. } => (
                     "resolution_cast",
