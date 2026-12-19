@@ -320,6 +320,11 @@ pub enum GameEvent {
     /// Block changes from a declaration, an effect, or a simultaneous entry batch.
     /// Trigger-only (CR 509.3).
     BlocksAssigned(Vec<BlockAssignment>),
+    /// CR 509.1h, 509.3g. Trigger-only, once at the end of declaration.
+    AttackersUnblocked {
+        player: PlayerId,
+        attackers: Vec<(PermanentId, Option<super::combat::AttackTarget>)>,
+    },
     /// Viewer-safe assignments after the complete blocker declaration loop.
     BlockersDeclared {
         assignments: Vec<(ObjectEventRef, Vec<ObjectEventRef>)>,
@@ -596,6 +601,7 @@ pub enum EventKind {
     CardsPutIntoLibrary,
     PermanentTurnedFaceUp,
     Investigated,
+    AttackersUnblocked,
 
     // The explicit discriminant makes Rust reject indexed kinds that reach bit 60.
     CardRevealed = FIRST_RESERVED_TRIGGER_BIT as isize,
@@ -669,6 +675,7 @@ impl GameEvent {
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,
             GameEvent::BlocksAssigned(_) => EventKind::BlocksAssigned,
+            GameEvent::AttackersUnblocked { .. } => EventKind::AttackersUnblocked,
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,
             GameEvent::CombatDamageDealt { .. } => EventKind::CombatDamageDealt,
             GameEvent::CountersPut { .. } => EventKind::CountersPut,

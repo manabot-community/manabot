@@ -1131,6 +1131,17 @@ pub enum TriggerCondition {
     },
     /// Match the face now showing (CR 708.8, 603.2).
     TurnedFaceUp { subject: TriggerSubject },
+    /// CR 508.3f, 509.3g: unblocked when blocker declaration finishes.
+    AttacksUnblocked {
+        subject: TriggerSubject,
+        #[author(default = Per::Object)]
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
+        #[serde(skip_serializing_if = "Actor::is_any")]
+        attacked: Actor,
+        #[serde(skip_serializing_if = "AttackedKind::is_any")]
+        attacked_kind: AttackedKind,
+    },
 }
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked
@@ -10182,6 +10193,7 @@ impl TriggerCondition {
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }
             | Self::Attacks { .. }
+            | Self::AttacksUnblocked { .. }
             | Self::CrewsOrSaddles { .. }
             | Self::Blocks { .. }
             | Self::BecomesBlocked { .. }

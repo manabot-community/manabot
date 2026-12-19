@@ -1223,6 +1223,14 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_target(Target::StackSpell(*spell));
                 self.mark_target(*by);
             }
+            GameEvent::AttackersUnblocked { attackers, .. } => {
+                for &(id, target) in attackers {
+                    self.mark_permanent(id);
+                    if let Some(target) = target {
+                        self.mark_attack_target(target);
+                    }
+                }
+            }
             GameEvent::AttackersDeclared {
                 player: _,
                 attackers,

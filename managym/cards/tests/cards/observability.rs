@@ -1758,6 +1758,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::ControlChanged { .. } => "TriggerCondition::ControlChanged",
         TriggerCondition::Dies { .. } => "TriggerCondition::Dies",
         TriggerCondition::Attacks { .. } => "TriggerCondition::Attacks",
+        TriggerCondition::AttacksUnblocked { .. } => "TriggerCondition::AttacksUnblocked",
         TriggerCondition::CrewsOrSaddles { .. } => "TriggerCondition::CrewsOrSaddles",
         TriggerCondition::Blocks { .. } => "TriggerCondition::Blocks",
         TriggerCondition::BecomesBlocked { .. } => "TriggerCondition::BecomesBlocked",
@@ -2039,6 +2040,12 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::dies(this()),
         TriggerCondition::attacks(this(), Per::Object),
+        TriggerCondition::AttacksUnblocked {
+            subject: this(),
+            per: Per::Object,
+            attacked: Actor::AnyPlayer,
+            attacked_kind: Default::default(),
+        },
         TriggerCondition::Blocks {
             subject: TriggerSubject::matching(
                 Actor::Opponent,

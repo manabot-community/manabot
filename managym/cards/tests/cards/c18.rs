@@ -14,6 +14,38 @@ use managym::{
     state::{game_object::AttackTarget, permanent::CounterKind, zone::ZoneType},
 };
 
+#[test]
+fn coveted_jewel_changes_hands_once_before_damage() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::hand, play::attack_with_group};
+
+    const JEWEL: &str = "Coveted Jewel";
+    let mut s = five_color_unfunded_setup(&[JEWEL, "Bear Cub", "Hill Giant"]);
+    let jewel = s.force_permanent_on_battlefield(1, JEWEL);
+    s.game_mut().state.permanents[jewel]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let attackers = ["Bear Cub", "Hill Giant"].map(|name| {
+        let id = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(&mut s, id);
+        id
+    });
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    s.advance_to_step(StepKind::DeclareBlockers);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(tapped(&s, jewel));
+    assert_eq!(s.battlefield_permanents_named(1, JEWEL), [jewel]);
+    let before = [0, 1].map(|player| hand(&s, player).len());
+    settle(&mut s);
+    assert_eq!(s.current_step(), StepKind::DeclareBlockers);
+    assert_eq!(hand(&s, 0).len(), before[0] + 3);
+    assert_eq!(hand(&s, 1).len(), before[1]);
+    assert_eq!(s.battlefield_permanents_named(0, JEWEL), [jewel]);
+    assert!(!tapped(&s, jewel));
+    s.assert_life(1, 20);
+}
+
 const YURIKO: &str = "Yuriko, the Tiger's Shadow";
 
 /// Put Yuriko in hand with {U}{B} up and an unblocked Serra Angel attacking.
