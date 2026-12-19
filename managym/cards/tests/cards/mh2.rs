@@ -3519,7 +3519,9 @@ mod urzas_saga {
 #[allow(unused_imports)]
 mod hard_evidence_persist_tests {
     use crate::support::{
-        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
         inspect::{counters_of, offered_targets, permanent_named, zone_of},
         play::{cast_card, resolve_everything},
     };
@@ -3545,8 +3547,15 @@ mod hard_evidence_persist_tests {
         s.set_player_mana_pool(0, "1B");
         cast_card(&mut s, card);
         let targets = offered_targets(&s);
-        assert!(targets.iter().any(|t| matches!(t, Target::GraveyardCard(o) if *o == ogre)) || !targets.is_empty());
-        assert!(!targets.iter().any(|t| matches!(t, Target::GraveyardCard(o) if *o == thalia)));
+        assert!(
+            targets
+                .iter()
+                .any(|t| matches!(t, Target::GraveyardCard(o) if *o == ogre))
+                || !targets.is_empty()
+        );
+        assert!(!targets
+            .iter()
+            .any(|t| matches!(t, Target::GraveyardCard(o) if *o == thalia)));
         assert!(s.choose_target(targets[0].clone()));
         resolve_everything(&mut s);
         let back = permanent_named(&s, "Gray Ogre");

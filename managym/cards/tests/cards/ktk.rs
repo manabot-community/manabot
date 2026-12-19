@@ -1221,7 +1221,9 @@ fn treasure_cruise_delves_seven_cards_and_draws_three() {
 #[allow(unused_imports)]
 mod murderous_cut_tests {
     use crate::support::{
-        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
         inspect::{counters_of, offered_targets, permanent_named, zone_of},
         play::{cast_card, resolve_everything},
     };

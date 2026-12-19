@@ -1190,7 +1190,13 @@ mod exhume_tests {
 
     #[test]
     fn exhume_returns_one_creature_per_player_to_their_owners_battlefield() {
-        let mut s = five_color_setup(&["Exhume", "Savannah Lions", "Llanowar Elves", "Siege Rhino", "Lightning Bolt"]);
+        let mut s = five_color_setup(&[
+            "Exhume",
+            "Savannah Lions",
+            "Llanowar Elves",
+            "Siege Rhino",
+            "Lightning Bolt",
+        ]);
         let card = force_new_card_in_hand(&mut s, 0, "Exhume");
         let bears = plant_in_graveyard(&mut s, 0, "Savannah Lions");
         let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");

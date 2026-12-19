@@ -2690,7 +2690,9 @@ fn ghost_vacuum_hunter_draws_preserve_spirits_and_update_maro() {
 #[allow(unused_imports)]
 mod exorcise_tests {
     use crate::support::{
-        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
         inspect::{counters_of, offered_targets, permanent_named, zone_of},
         play::{cast_card, resolve_everything},
     };

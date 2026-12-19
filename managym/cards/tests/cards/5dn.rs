@@ -709,7 +709,9 @@ fn pentad_prism_counter_removal_replays_across_cold_restore_and_fork() {
 #[allow(unused_imports)]
 mod nights_whisper_tests {
     use crate::support::{
-        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
         inspect::{counters_of, offered_targets, permanent_named, zone_of},
         play::{cast_card, resolve_everything},
     };

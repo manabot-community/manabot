@@ -615,13 +615,19 @@ fn mana_drain_targeting_an_uncounterable_spell_still_adds_mana_later() {
 #[allow(unused_imports)]
 mod force_spike_tests {
     use crate::support::{
-        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
         inspect::{counters_of, offered_targets, permanent_named, zone_of},
         play::{cast_card, resolve_everything},
     };
     use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
 
-    use crate::support::{game::move_to_hand, inspect::top_spell, play::{pay_rest, settle, spend_colorless}};
+    use crate::support::{
+        game::move_to_hand,
+        inspect::top_spell,
+        play::{pay_rest, settle, spend_colorless},
+    };
     use managym::agent::action::{ActionSpaceKind, ActionType};
 
     fn spike(spare: &str) -> crate::support::game::Scenario {
