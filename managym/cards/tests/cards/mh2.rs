@@ -3790,3 +3790,159 @@ mod hard_evidence_persist_tests {
         assert_eq!(counters_of(&s, back, CounterKind::MinusOneMinusOne), 1);
     }
 }
+
+/// Murktide Regent delves five cards, but only the instant and sorcery cards
+/// it exiled become counters; later an instant leaving the graveyard grows it
+/// once per card.
+#[test]
+fn murktide_regent_counts_exiled_instants_and_sorceries_and_grows_when_they_leave() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{can_cast, counters_of, now, permanent_named, top_spell, zone_of},
+        play::{cast_card, select_card, settle},
+    };
+    use managym::state::{
+        payment::{How, Toward},
+        permanent::CounterKind,
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    let names = [
+        "Lightning Bolt",
+        "Counterspell",
+        "Divination",
+        "Hill Giant",
+        "Gray Ogre",
+        "Giant Growth",
+        "Shock",
+    ];
+    let mut deck = vec!["Murktide Regent"];
+    deck.extend(names);
+    let mut s = five_color_unfunded_setup(&deck);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "UU");
+    let murktide = force_new_card_in_hand(&mut s, 0, "Murktide Regent");
+    let graveyard: Vec<_> = names
+        .into_iter()
+        .map(|name| {
+            let card = plant_in_graveyard(&mut s, 0, name);
+            now(&s, card)
+        })
+        .collect();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, murktide));
+    cast_card(&mut s, murktide);
+    for card in &graveyard[..5] {
+        select_card(&mut s, *card);
+    }
+    let spell = top_spell(&s);
+    assert_eq!(
+        spell.spent.contributed(How::Exiled, Toward::Delve).count(),
+        5
+    );
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 7);
+    settle(&mut s);
+    let regent = permanent_named(&s, "Murktide Regent");
+    // Bolt, Counterspell and Divination count; the two creatures do not.
+    assert_eq!(counters_of(&s, regent, CounterKind::PlusOnePlusOne), 3);
+    assert_eq!(s.game().characteristics(regent).pt(), (6, 6));
+
+    for (i, card) in graveyard[5..].iter().enumerate() {
+        let object = now(&s, *card);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+        crate::support::play::move_and_settle(&mut s, object, ZoneType::Exile);
+        assert_eq!(
+            counters_of(&s, regent, CounterKind::PlusOnePlusOne),
+            3 + (i as i32 + 1)
+        );
+    }
+}
+
+/// Timeless Dragon plainscycles for a Plains without drawing, and
+/// eternalizes from the graveyard into a 4/4 black Zombie Dragon token with no
+/// mana cost.
+#[test]
+fn timeless_dragon_plainscycles_and_eternalizes() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{card_of, hand, now, zone_of},
+        play::{activate_card, choose, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Timeless Dragon", "Plains", "Hill Giant"]);
+    let dragon = force_new_card_in_hand(&mut s, 0, "Timeless Dragon");
+    s.set_player_mana_pool(0, "2");
+    let hand_before = hand(&s, 0).len();
+    activate_card(&mut s, dragon, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, dragon)), Some(ZoneType::Graveyard));
+    assert_eq!(
+        hand(&s, 0).len(),
+        hand_before,
+        "dragon out, Plains in, no draw"
+    );
+    assert!(hand(&s, 0)
+        .iter()
+        .any(|c| s.game().state[*c].name == "Plains"));
+
+    let mut s = five_color_setup(&["Timeless Dragon"]);
+    let card = plant_in_graveyard(&mut s, 0, "Timeless Dragon");
+    s.set_player_mana_pool(0, "2WW");
+    activate_card(&mut s, card, 1);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Timeless Dragon");
+    assert_eq!(copies.len(), 1);
+    let copy = &s.game().state[card_of(&s, copies[0])];
+    assert_eq!(
+        copy.colors(),
+        [managym::state::mana::Color::Black].into_iter().collect()
+    );
+    assert!(copy.has_subtype("Zombie") && copy.has_subtype("Dragon"));
+    assert!(copy.mana_cost.is_none());
+    assert_eq!(s.game().characteristics(copies[0]).pt(), (4, 4));
+}
+
+/// Priest of Fell Rites reanimates by sacrificing itself (it cannot target
+/// itself), and unearths from the graveyard with haste, to be exiled at end
+/// of turn.
+#[test]
+fn priest_of_fell_rites_reanimates_and_unearths() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        play::{activate, activate_card, pay_rest, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Priest of Fell Rites", "Hill Giant"]);
+    let priest = s.force_permanent_on_battlefield(0, "Priest of Fell Rites");
+    clear_summoning_sickness(&mut s, priest);
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let life = s.life(0);
+    activate(&mut s, priest, 0);
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Priest of Fell Rites")
+        .is_empty());
+
+    let card = plant_in_graveyard(&mut s, 0, "Priest of Fell Rites");
+    s.set_player_mana_pool(0, "3WB");
+    activate_card(&mut s, card, 1);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let [back] = s.battlefield_permanents_named(0, "Priest of Fell Rites")[..] else {
+        panic!("unearthed");
+    };
+    assert!(s.game().characteristics(back).keywords.has(Keyword::Haste));
+}

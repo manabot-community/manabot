@@ -587,3 +587,35 @@ fn soul_manipulation_can_do_both_modes() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, angel), Some(ZoneType::Hand));
 }
+
+/// Bloodbraid Elf's cascade exiles to the first cheaper nonland card and
+/// casts it free; the rest go to the bottom.
+#[test]
+fn bloodbraid_elf_cascades_into_a_cheaper_spell() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, pin_top},
+        inspect::zone_of,
+        play::{cast_card, choose, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Bloodbraid Elf", "Forest", "Gray Ogre", "Hill Giant"]);
+    let elf = move_to_hand(&mut s, "Bloodbraid Elf");
+    let pinned = pin_top(&mut s, &["Forest", "Hill Giant", "Gray Ogre"]);
+    cast_card(&mut s, elf);
+    spend_colorless(&mut s);
+    while s.action_space().kind == ActionSpaceKind::Priority
+        && s.game().state.stack_objects.len() > 1
+    {
+        s.pass_priority();
+    }
+    // Hill Giant costs as much as the Elf, so cascade passes it for the Ogre.
+    let ogre = crate::support::inspect::now(&s, pinned[2]);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    assert!(!s
+        .battlefield_permanents_named(0, "Bloodbraid Elf")
+        .is_empty());
+}

@@ -2058,3 +2058,29 @@ fn getaway_glamer_returns_a_stolen_creature_under_its_owners_control() {
         PlayerId(1)
     );
 }
+
+/// Outcaster Trailblazer adds a mana when it enters, and draws when another
+/// creature with power 4 or greater enters under its controller.
+#[test]
+fn outcaster_trailblazer_adds_mana_and_draws_for_big_creatures() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{enter_and_settle, settle},
+    };
+    let mut s = five_color_setup(&[
+        "Outcaster Trailblazer",
+        "Gray Ogre",
+        "Serra Angel",
+        "Forest",
+    ]);
+    let pool = s.game().state.players[0].mana_pool.mana().total();
+    enter_and_settle(&mut s, "Outcaster Trailblazer");
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), pool + 1);
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(hand(&s, 0).len(), before, "2-power Ogre draws nothing");
+    enter_and_settle(&mut s, "Serra Angel");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "4-power Angel draws");
+}

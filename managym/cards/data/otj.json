@@ -588,6 +588,52 @@
     "text_box": "Flying\nWhen this creature enters, return up to one target non-Faerie, nonland permanent you control to its owner's hand. If a permanent was returned this way, put a +1/+1 counter on this creature."
   },
   {
+    "key": "otj.outcaster_trailblazer",
+    "scryfall_id": "33b9cd6c-d75c-4905-aa38-ff03a9c4b398",
+    "name": "Outcaster Trailblazer",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 4,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [{"effect": "AddMana", "mana": "{W}"}],
+                [{"effect": "AddMana", "mana": "{U}"}],
+                [{"effect": "AddMana", "mana": "{B}"}],
+                [{"effect": "AddMana", "mana": "{R}"}],
+                [{"effect": "AddMana", "mana": "{G}"}]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"min_power": 4, "card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [{"Plot": "{2}{G}"}],
+    "text_box": "When this creature enters, add one mana of any color.\nWhenever another creature you control with power 4 or greater enters, draw a card.\nPlot {2}{G} (You may pay {2}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
     "key": "otj.pillage_the_bog",
     "scryfall_id": "fa3b415f-7901-4ab4-84fe-60b90d40ac90",
     "name": "Pillage the Bog",

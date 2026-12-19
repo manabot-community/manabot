@@ -1,5 +1,25 @@
 [
   {
+    "key": "arb.bloodbraid_elf",
+    "scryfall_id": "7ef67487-c8e5-49bb-b0f7-e073ff2e31f1",
+    "name": "Bloodbraid Elf",
+    "mana_cost": "{2}{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Berserker"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [{"effect": "MayCast", "from": "Cascade", "cost": "WithoutPayingManaCost"}]
+        }
+      }
+    ],
+    "text_box": "Haste\nCascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)"
+  },
+  {
     "key": "arb.fight_to_the_death",
     "scryfall_id": "5552ca9b-0245-4f91-9646-a5b5443863a2",
     "name": "Fight to the Death",
