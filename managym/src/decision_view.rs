@@ -1179,6 +1179,7 @@ impl Game {
             | PendingChoice::EmergeSacrifice { object, cast, .. }
             | PendingChoice::FreeCastChoice { object, cast, .. }
             | PendingChoice::CastCostChoice { object, cast, .. }
+            | PendingChoice::AnnounceAdditionalCount { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
                 program.source = self.object_reference(*object, viewer);
                 program.spell_profile = spell_profile_code(cast.profile);

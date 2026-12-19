@@ -831,7 +831,7 @@ impl Game {
                 }
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
-                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::AnyNumber(_) | AdditionalCost::Replicate(_))) => String::new(),
             }
         } else {
             String::new()
@@ -891,6 +891,11 @@ impl Game {
                     "Choose a creature type to behold. Many types are offered in groups first.",
                 ),
                 CostComponent::AnyOf(_) => ("additional_cost", "Choose how to pay the cost."),
+                CostComponent::ExileFromHand { predicate, remaining, toward: Toward::Printed } => {
+                    let card = predicate_description(predicate, "card");
+                    reservation_instruction = format!("Choose a {card} to exile from your hand. {remaining} remaining.");
+                    ("additional_cost", reservation_instruction.as_str())
+                }
                 CostComponent::ExileFromHand { .. } => (
                     "additional_cost",
                     "Choose a card in hand to exile to pay this cost.",
@@ -1035,6 +1040,7 @@ impl Game {
                 "Choose whether to cast this spell without paying its mana cost. Decline to continue with the other available costs.",
             ),
             Some(PendingChoice::CastCostChoice { .. }) => ("additional_cost", cast_option.as_str()),
+            Some(PendingChoice::AnnounceAdditionalCount { .. }) => ("additional_cost", "Choose how many cards to exile from your hand to reduce the cost."),
             Some(PendingChoice::AdditionalCost { .. }) => {
                 ("additional_cost", "Choose how to pay the additional cost.")
             }

@@ -1,4 +1,4 @@
-//! Entry choices of the Kamigawa: Neon Dynasty lands.
+//! Kamigawa: Neon Dynasty lands and March spells.
 
 use crate::support::{
     game::{
@@ -1816,4 +1816,69 @@ mod junji_the_midnight_sky {
         assert_eq!(s.life(0), life - 2);
         assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
     }
+}
+
+fn march_modes(s: &mut Scenario) -> Vec<usize> {
+    s.action_space()
+        .actions
+        .iter()
+        .map(|action| match action {
+            Action::ChooseMode { mode, .. } => *mode,
+            other => panic!("expected count, got {other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn march_of_otherworldly_light_announces_exiles_before_targeting() {
+    use crate::support::{inspect::zone_of, play::cast};
+    let name = "March of Otherworldly Light";
+    let mut s = five_color_setup(&[
+        name,
+        "Savannah Lions",
+        "Swords to Plowshares",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let first = move_to_hand(&mut s, "Savannah Lions");
+    let second = move_to_hand(&mut s, "Swords to Plowshares");
+    let wrong = move_to_hand(&mut s, "Lightning Bolt");
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, name);
+    assert_eq!(march_modes(&mut s), vec![3, 4, 5, 6]);
+    choose_mode(&mut s, 3);
+    assert_eq!(march_modes(&mut s), vec![1, 2]);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    s.step_action(0);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Hand));
+    assert_eq!(s.action_space().actions.len(), 1);
+    s.step_action(0);
+    settle(&mut s);
+    for card in [first, second] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert_eq!(zone_of(&s, wrong), Some(ZoneType::Hand));
+    s.assert_zone_size(1, ZoneType::Exile, 1);
+}
+
+#[test]
+fn march_of_wretched_sorrow_gains_the_announced_x() {
+    use crate::support::{inspect::zone_of, play::cast};
+    let name = "March of Wretched Sorrow";
+    let mut s = five_color_setup(&[name, "Dark Ritual", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = move_to_hand(&mut s, "Dark Ritual");
+    s.set_player_mana_pool(0, "B");
+    cast(&mut s, name);
+    assert_eq!(march_modes(&mut s), vec![0, 1, 2]);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.assert_life(0, 22);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }

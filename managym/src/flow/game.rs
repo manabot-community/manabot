@@ -564,6 +564,8 @@ pub struct CastChoices {
     /// Cast from a prepared copy: a prepared spell (Codie), regardless of
     /// which permission supplies its casting cost.
     pub from_prepared: bool,
+    /// An explicit zero leaves no entry in announced_costs.
+    pub count_announced: bool,
     pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// The alternative cost that replaces the mana cost, if any. One slot,
     /// so a second alternative is refused by construction (CR 118.9a); it
@@ -610,6 +612,7 @@ impl serde::Serialize for CastChoices {
             limited_route,
             flash_cleanup_sacrifice,
             from_prepared,
+            count_announced,
             announced_costs,
             alternative,
             x,
@@ -641,6 +644,9 @@ impl serde::Serialize for CastChoices {
         }
         if *from_prepared {
             fields.serialize_field("from_prepared", from_prepared)?;
+        }
+        if *count_announced {
+            fields.serialize_field("count_announced", count_announced)?;
         }
         if announced_costs.is_empty() {
             fields.serialize_field("kicked", &false)?;
@@ -1089,6 +1095,15 @@ pub enum PendingChoice {
         remaining: i32,
         parent: Box<DivisionParent>,
     },
+    /// Number of payments for a printed additional cost (CR 601.2b).
+    AnnounceAdditionalCount {
+        player: PlayerId,
+        #[serde(rename = "card")]
+        object: ObjectId,
+        #[serde(flatten)]
+        cast: CastChoices,
+        slot: usize,
+    },
 }
 
 impl PendingChoice {
@@ -1112,6 +1127,7 @@ impl PendingChoice {
     pub(crate) fn player(&self) -> PlayerId {
         match self {
             Self::Pay { player, .. }
+            | Self::AnnounceAdditionalCount { player, .. }
             | Self::AnnounceX { player, .. }
             | Self::AnnounceHybrid { player, .. }
             | Self::FreeCastChoice { player, .. }

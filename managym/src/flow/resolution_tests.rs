@@ -10929,6 +10929,7 @@ fn effect_value_respects_resolution_and_static_bindings() {
     assert_read_availability(&cost, ValueNeeds::SOURCE);
     let pricing = GameValueEnv {
         cast_spell: Some(&game.state[source]),
+        announced_costs: Some(&frame.announced_costs),
         ..cost
     };
     assert_read_availability(&pricing, ValueNeeds::SOURCE.union(ValueNeeds::CAST_SPELL));

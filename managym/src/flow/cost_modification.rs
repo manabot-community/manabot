@@ -441,8 +441,9 @@ impl Game {
                 .copied()
                 .filter(|modifier| modifier.target.is_none())
         };
-        let bound =
-            |value: &EffectValue| self.spell_cost_value(value, player, Some(object), card_ref);
+        let bound = |value: &EffectValue| {
+            self.spell_cost_value(value, player, Some(object), card_ref, &cast.announced_costs)
+        };
         let recorded = || {
             self.player_spell_modifiers(player)
                 .map(|(effect, modifier)| (modifier, effect.controller, effect.source_object))
@@ -466,7 +467,15 @@ impl Game {
                 cost,
                 modifier,
                 || self.spell_modifier_applies(modifier, controller, source, object, cast),
-                |value| self.spell_cost_value(value, controller, source, card_ref),
+                |value| {
+                    self.spell_cost_value(
+                        value,
+                        controller,
+                        source,
+                        card_ref,
+                        &cast.announced_costs,
+                    )
+                },
             );
         }
 
@@ -522,7 +531,15 @@ impl Game {
                             self.spell_modifier_applies(modifier, controller, source, object, cast),
                         )
                     },
-                    |value| self.spell_cost_value(value, controller, source, card_ref),
+                    |value| {
+                        self.spell_cost_value(
+                            value,
+                            controller,
+                            source,
+                            card_ref,
+                            &cast.announced_costs,
+                        )
+                    },
                 );
                 if cost.generic() == 0 && !mana_reduction {
                     break;
@@ -538,7 +555,15 @@ impl Game {
                         self.spell_modifier_applies(modifier, controller, source, object, cast),
                     )
                 },
-                |value| self.spell_cost_value(value, controller, source, card_ref),
+                |value| {
+                    self.spell_cost_value(
+                        value,
+                        controller,
+                        source,
+                        card_ref,
+                        &cast.announced_costs,
+                    )
+                },
             );
         }
         // CR 702.180a: a generic reduction, after increases (CR 601.2f).

@@ -388,9 +388,16 @@ impl ExecutionNote for CastChoices {
             resolving,
             // Where the card was cast from; its reference says that.
             origin: _,
+            count_announced,
             window_keyword,
         } = self;
         let mut facts = Vec::new();
+        if *count_announced {
+            facts.push(format!(
+                "additional cost count {}",
+                announced_costs.any_number_count()
+            ));
+        }
         if let Some(keyword) = window_keyword {
             if *keyword == PlayKeyword::Plot {
                 facts.push("cast from exile as a plotted card".into());

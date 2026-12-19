@@ -3429,3 +3429,21 @@ fn any_zone_restrictions_target_activations_of_matching_sources() {
         definition.walk(&mut check);
     }
 }
+
+#[test]
+fn any_number_costs_have_one_supported_payment_per_face() {
+    use managym::state::card::AdditionalCost;
+    for face in authored_definitions() {
+        let mut seen = false;
+        for cost in &face.additional_costs {
+            if let AdditionalCost::AnyNumber(payment) = cost {
+                assert!(
+                    !seen && matches!(payment, PaymentCost::ExileFromHand(_)),
+                    "unsupported repeated cost on {}",
+                    face.name
+                );
+                seen = true;
+            }
+        }
+    }
+}
