@@ -2002,6 +2002,26 @@ impl Game {
         });
     }
 
+    /// CR 702.152a: "Sacrifice it at the beginning of the next end step."
+    pub(super) fn schedule_blitz_sacrifice(&mut self, entered: ObjectId, controller: PlayerId) {
+        use crate::state::ability::{DelayedExpiry, DelayedFrequency};
+        self.add_delayed_trigger(DelayedTrigger {
+            departed: None,
+            remembered: Vec::new(),
+            event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
+            controller,
+            source_identity: AbilitySource::new(entered, Some(entered)),
+            effects: DelayedEffects::new(vec![Effect::sacrifice_this()]),
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::Never,
+            x: 0,
+            source_transforms: None,
+        });
+    }
+
     fn resolve_spell_object(
         &mut self,
         spell: SpellOnStack,

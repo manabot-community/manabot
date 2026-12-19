@@ -809,6 +809,7 @@ impl Game {
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Emerge { cost, from })) => format!("Choose whether to emerge: pay {} and sacrifice {} rather than pay the mana cost; its mana value reduces the generic cost.", cost_description(cost), crate::agent::ability_description::with_indefinite_article(
                     &crate::agent::ability_description::predicate_description(from, "permanent"),
                 )),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Blitz(cost))) => format!("Choose whether to blitz. Blitz cost: {}. If blitzed, the creature has haste and \"When this creature dies, draw a card,\" and is sacrificed at the beginning of the next end step.", payment_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Dash(cost))) => format!("Choose whether to dash: pay {} rather than the mana cost; the creature has haste and returns to its owner's hand at the next end step.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_,

@@ -872,3 +872,47 @@ fn ledger_shredder_counts_spells_cast_before_it_entered() {
         assert_eq!(counters(&s, shredder), 1);
     }
 }
+
+/// Tenacious Underdog: blitz from the graveyard (CR 702.152a).
+mod tenacious_underdog {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::zone_of,
+        play::{cast_card, castable, choose, resolve_everything, spend_colorless},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+
+    /// The graveyard cast costs {2}{B}{B} and 2 life, and the creature
+    /// returns to the graveyard at the end step.
+    #[test]
+    fn graveyard_blitz_pays_life_and_is_sacrificed() {
+        let mut s = five_color_setup(&["Tenacious Underdog"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Tenacious Underdog");
+        let card = move_card(&mut s, card, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::Main);
+        let life = s.game().state.players[0].life;
+        assert!(castable(&mut s, card));
+        cast_card(&mut s, card);
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Tenacious Underdog")
+                .len(),
+            1
+        );
+        assert_eq!(s.game().state.players[0].life, life - 2);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Tenacious Underdog")
+            .is_empty());
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}

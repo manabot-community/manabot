@@ -599,6 +599,9 @@ impl Game {
                         AlternativeCost::Evoke(cost) => {
                             format!("Evoke {}", payment_description(cost))
                         }
+                        AlternativeCost::Blitz(cost) => {
+                            format!("Blitz {}", payment_description(cost))
+                        }
                         AlternativeCost::Dash(cost) => {
                             format!("Dash {}", cost_description(cost))
                         }

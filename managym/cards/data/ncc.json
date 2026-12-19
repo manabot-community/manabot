@@ -1,5 +1,36 @@
 [
   {
+    "key": "ncc.caldaia_guardian",
+    "scryfall_id": "f20015ad-8fda-498f-ac28-1ffb824ab480",
+    "name": "Caldaia Guardian",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 4,
+    "toughness": 3,
+    "alternative_costs": [{"Blitz": {"Mana": "{2}{G}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature", "min_mana_value": 4},
+                  "another": true
+                }
+              }
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.citizen_1_1_gw", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature or another creature you control with mana value 4 or greater dies, create two 1/1 green and white Citizen creature tokens.\nBlitz {2}{G} (If you cast this spell for its blitz cost, it gains haste and \"When this creature dies, draw a card.\" Sacrifice it at the beginning of the next end step.)"
+  },
+  {
     "key": "ncc.currency_converter",
     "scryfall_id": "06ab6802-da97-4ad8-95ee-2362b2c03975",
     "name": "Currency Converter",

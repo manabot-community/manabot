@@ -327,10 +327,14 @@ pub enum PlayKeyword {
     Madness,
     /// Cast for the spell's own unkeyworded alternative cost (CR 118.9).
     AlternativeCost,
+    /// Blitz (CR 702.152a): the spell was cast for its blitz cost, so a
+    /// creature has haste, draws a card when it dies, and is sacrificed at the
+    /// next end step.
+    Blitz,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -354,6 +358,7 @@ impl PlayKeyword {
         Self::Retrace,
         Self::Madness,
         Self::AlternativeCost,
+        Self::Blitz,
     ];
 }
 

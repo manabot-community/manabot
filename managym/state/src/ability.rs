@@ -151,6 +151,16 @@ impl Ability {
         }
     }
 
+    /// The triggered ability a blitzed creature gains (CR 702.152a): "When
+    /// this creature dies, draw a card."
+    pub fn blitz_dies() -> Self {
+        Self::Triggered {
+            condition: TriggerCondition::dies(TriggerSubject::This),
+            intervening_if: None,
+            program: vec![Effect::draw_cards(1.into())].into(),
+        }
+    }
+
     /// CR 702.32a checks whether removal succeeded, even if it took the last counter.
     pub fn fading() -> Self {
         Self::Triggered {
