@@ -5140,6 +5140,8 @@ mod brainsurge_ghostfire_tests {
     fn ghostfire_slice_deals_four_and_is_cheaper_against_a_multicolored_permanent() {
         let mut s = five_color_unfunded_setup(&["Ghostfire Slice", "Siege Rhino"]);
         let card = force_new_card_in_hand(&mut s, 0, "Ghostfire Slice");
+        // Devoid (CR 702.114a): colorless despite the {R} in its cost.
+        assert!(s.game().state[card].colors().is_empty());
         assert!(!castable_with_pool(&mut s, "R", card));
         s.force_permanent_on_battlefield(1, "Siege Rhino");
         assert!(castable_with_pool(&mut s, "R", card));

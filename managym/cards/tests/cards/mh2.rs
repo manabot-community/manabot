@@ -3539,6 +3539,19 @@ mod hard_evidence_persist_tests {
     }
 
     #[test]
+    fn persist_returns_a_one_toughness_creature_only_to_die_to_state_based_actions() {
+        let mut s = five_color_setup(&["Persist", "Savannah Lions"]);
+        let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+        let card = force_new_card_in_hand(&mut s, 0, "Persist");
+        s.set_player_mana_pool(0, "1B");
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::GraveyardCard(lions)));
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Savannah Lions").is_empty());
+        assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
     fn persist_returns_a_nonlegendary_creature_with_a_minus_counter() {
         let mut s = five_color_setup(&["Persist", "Gray Ogre", "Thalia, Guardian of Thraben"]);
         let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");

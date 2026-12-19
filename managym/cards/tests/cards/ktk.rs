@@ -1234,6 +1234,8 @@ mod murderous_cut_tests {
         let mut s = five_color_unfunded_setup(&["Murderous Cut", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let card = force_new_card_in_hand(&mut s, 0, "Murderous Cut");
+        // Delve (CR 702.66) pays costs, it never lowers the mana value.
+        assert_eq!(s.game().state[card].mana_value_with_x(0), 5);
         for _ in 0..3 {
             plant_in_graveyard(&mut s, 0, "Gray Ogre");
         }
