@@ -304,10 +304,9 @@ fn survival_of_the_fittest_may_decline_a_creature_that_is_present() {
     select_cost_cards(&mut s);
     let offered = search_select(&mut s, |_| false);
     assert!(!offered.is_empty(), "the library holds a creature to find");
-    let in_hand = s
-        .game()
-        .state
-        .zones
-        .size(managym::state::zone::ZoneType::Hand, managym::state::game_object::PlayerId(0));
+    let in_hand = s.game().state.zones.size(
+        managym::state::zone::ZoneType::Hand,
+        managym::state::game_object::PlayerId(0),
+    );
     assert_eq!(in_hand, 0, "nothing was fetched");
 }
