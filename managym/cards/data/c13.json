@@ -51,7 +51,6 @@
                 "clause": {
                   "zones": ["Battlefield"],
                   "whose": {"controlled_by": "You"},
-                  "card_type": "Creature",
                   "subtype": "Snake"
                 }
               }

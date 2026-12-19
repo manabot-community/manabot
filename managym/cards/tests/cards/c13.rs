@@ -386,3 +386,18 @@ fn ophiomancer_makes_one_snake_at_a_time_on_every_upkeep() {
     resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Snake Token").len(), 1);
 }
+
+/// CR 109.2: a noncreature Snake permanent (Firdoch Core, an Artifact Kindred
+/// with changeling) still counts as a Snake and suppresses Ophiomancer.
+#[test]
+fn ophiomancer_is_suppressed_by_noncreature_snake_permanent() {
+    use crate::support::{game::five_color_setup, play::resolve_everything};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Ophiomancer", "Firdoch Core"]);
+    s.force_permanent_on_battlefield(0, "Ophiomancer");
+    s.force_permanent_on_battlefield(0, "Firdoch Core");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Snake Token").len(), 0);
+}
