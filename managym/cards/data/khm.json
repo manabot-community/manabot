@@ -48,7 +48,7 @@
       }
     ],
     "statics": [{"static": "PlayerHas", "modification": "ExtraBoastActivation"}],
-    "text_box": "Whenever you cast a spell, add {R}. Until end of turn, you don't lose this mana as steps and phases end.\nCreatures you control can activate their boast abilities twice during each of your turns rather than once.",
+    "text_box": "Whenever you cast a spell, add {R}. Until end of turn, you don't lose this mana as steps and phases end.\nCreatures you control can boast twice during each of your turns rather than once.",
     "modal_back": true,
     "back_face": {
       "name": "Harnfel, Horn of Bounty",
@@ -70,7 +70,7 @@
           ]
         }
       ],
-      "text_box": "Discard a card: Exile the top two cards of your library. You may play them this turn."
+      "text_box": "Discard a card: Exile the top two cards of your library. You may play those cards this turn."
     }
   },
   {
