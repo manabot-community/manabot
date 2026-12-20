@@ -419,3 +419,28 @@ mod pre_war_formalwear {
         assert_eq!(observed(&s, ogre).power, 2);
     }
 }
+
+/// A land exiled with Synth Eradicator's attack trigger is played under the
+/// normal timing rules: not during combat, only in a main phase with an empty
+/// stack.
+#[test]
+fn synth_eradicator_land_played_from_exile_follows_normal_timing() {
+    use crate::support::game::{clear_summoning_sickness, pin_top};
+    use crate::support::inspect::{can_play_land, now, zone_of};
+    use crate::support::play::{attack_with, choose_mode};
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Synth Eradicator", "Mountain"]);
+    let synth = s.force_permanent_on_battlefield(0, "Synth Eradicator");
+    clear_summoning_sickness(&mut s, synth);
+    let top = pin_top(&mut s, &["Mountain"])[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, synth);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    assert!(!can_play_land(&s, now(&s, top)), "not during combat");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(can_play_land(&s, now(&s, top)), "in a main phase");
+}

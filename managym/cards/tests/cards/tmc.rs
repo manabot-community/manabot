@@ -21,3 +21,28 @@ fn roadkill_rodney_squad_makes_a_copy_per_payment_and_has_deathtouch() {
         .keywords
         .has(Keyword::Deathtouch));
 }
+
+/// Squad's token copies are created even if Rodney leaves the battlefield
+/// before the squad trigger resolves (it uses last known information).
+#[test]
+fn roadkill_rodney_squad_trigger_still_copies_after_rodney_leaves() {
+    use crate::support::game::{five_color_unfunded_setup, move_card, move_to_hand};
+    use crate::support::inspect::card_of;
+    use crate::support::play::{cast_card, choose_mode, resolve_top, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Roadkill Rodney"]);
+    let card = move_to_hand(&mut s, "Roadkill Rodney");
+    s.set_player_mana_pool(0, "8");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 2);
+    resolve_top(&mut s);
+    let rodney = s.battlefield_permanents_named(0, "Roadkill Rodney")[0];
+    let rodney_card = card_of(&s, rodney);
+    move_card(&mut s, rodney_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Roadkill Rodney").len(),
+        2
+    );
+}

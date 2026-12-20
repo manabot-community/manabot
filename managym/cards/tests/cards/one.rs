@@ -1433,6 +1433,38 @@ fn skrelv_defector_mite_ability_stacks_toxic_and_restricts_blockers_by_chosen_co
     }
 }
 
+/// Toxic is an extra result of combat damage, not a replacement: a lifelinking
+/// creature given toxic by Skrelv still gains life from the same damage.
+#[test]
+fn skrelv_defector_mite_toxic_leaves_lifelink_life_gain_intact() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, attack_with, choose_entry_value, pay_rest, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Vampire Nighthawk"]);
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    let hawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+    clear_summoning_sickness(&mut s, hawk);
+    activate(&mut s, skrelv, 0);
+    s.choose_target_named("Vampire Nighthawk");
+    pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hawk);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        1
+    );
+    s.assert_life(1, 18);
+    s.assert_life(0, 22);
+}
+
 /// Ossification: enchants a basic land you control and exiles a creature or
 /// planeswalker; it can't enchant a nonbasic land.
 #[test]

@@ -3352,3 +3352,50 @@ fn dissection_tools_sacrificing_the_equipped_creature_or_the_target() {
     assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
     assert_eq!(permanent(&s, tools).attached_object(), Some(ogre_object));
 }
+
+/// Unidentified Hovership's third ability exiles nothing and manifests no
+/// dread when no card was exiled with it.
+#[test]
+fn unidentified_hovership_leaving_with_nothing_exiled_manifests_no_dread() {
+    use crate::support::game::{five_color_setup, move_card};
+    use crate::support::inspect::card_of;
+    use crate::support::play::settle;
+
+    let mut s = five_color_setup(&["Unidentified Hovership"]);
+    let ship = s.force_permanent_on_battlefield(0, "Unidentified Hovership");
+    let ship_card = card_of(&s, ship);
+    move_card(&mut s, ship_card, ZoneType::Graveyard);
+    settle(&mut s);
+    for player in [0, 1] {
+        assert_eq!(
+            s.zone_size(player, ZoneType::Battlefield),
+            0,
+            "player {player}"
+        );
+    }
+}
+
+/// If Hovership leaves before its second ability resolves, that ability still
+/// exiles the target, and the leave trigger (already resolved) did nothing.
+#[test]
+fn unidentified_hovership_still_exiles_the_target_after_leaving_first() {
+    use crate::support::game::{five_color_setup, move_card};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{cast, resolve_top, settle, spend_colorless};
+    use managym::{agent::action::ActionSpaceKind, state::target::Target};
+
+    let mut s = five_color_setup(&["Unidentified Hovership", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "1WW");
+    cast(&mut s, "Unidentified Hovership");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    let ship = s.battlefield_permanents_named(0, "Unidentified Hovership")[0];
+    let ship_card = card_of(&s, ship);
+    move_card(&mut s, ship_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}

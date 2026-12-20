@@ -261,3 +261,41 @@ fn relic_of_progenitus_second_ability_exiles_all_graveyards_and_draws_even_when_
     assert_eq!(zone_of(&s, a), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, b), Some(ZoneType::Exile));
 }
+
+/// Relic of Progenitus: with two or more cards in the targeted graveyard, the
+/// targeted player (not Relic's controller) picks which one is exiled as the
+/// ability resolves.
+#[test]
+fn relic_of_progenitus_targeted_player_chooses_among_several_graveyard_cards() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{activate, select_card, settle, target_opponent};
+    use managym::state::game_object::PlayerId;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Relic of Progenitus", "Gray Ogre", "Hill Giant"]);
+    let relic = s.force_permanent_on_battlefield(0, "Relic of Progenitus");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 1, "Hill Giant");
+    activate(&mut s, relic, 0);
+    target_opponent(&mut s);
+    for _ in 0..6 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(
+        s.action_space().player,
+        Some(PlayerId(1)),
+        "the targeted player chooses"
+    );
+    select_card(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}

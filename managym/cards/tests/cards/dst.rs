@@ -705,3 +705,51 @@ fn sword_of_light_and_shadow_targets_a_creature_killed_by_the_same_combat_damage
     s.assert_life(0, 23);
     assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Hand));
 }
+
+/// Sundering Titan chooses and destroys in one resolution: no player gets
+/// priority, and no mana ability is offered, between the choices.
+#[test]
+fn sundering_titan_offers_no_actions_between_choosing_and_destroying_lands() {
+    let mut s = five_color_setup(&["Sundering Titan"]);
+    let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.force_permanent_on_battlefield(1, "Forest");
+    let [mountain, forest] = [mountain, forest].map(|id| card_of(&s, id));
+    cast(&mut s, "Sundering Titan");
+    spend_colorless(&mut s);
+    for _ in 0..6 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(
+        s.action_space()
+            .actions
+            .iter()
+            .all(|a| matches!(a, Action::SelectCard { .. })),
+        "{:?}",
+        s.action_space()
+    );
+    select_card(&mut s, mountain);
+    assert!(
+        on_battlefield(&s, forest),
+        "the destruction waits for every choice"
+    );
+    assert!(
+        s.action_space()
+            .actions
+            .iter()
+            .all(|a| matches!(a, Action::SelectCard { .. })),
+        "{:?}",
+        s.action_space()
+    );
+    select_card(&mut s, forest);
+    settle(&mut s);
+    assert!(!on_battlefield(&s, mountain) && !on_battlefield(&s, forest));
+}
