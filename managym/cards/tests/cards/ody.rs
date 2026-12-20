@@ -1064,3 +1064,41 @@ mod tainted_pact_tests {
         assert_eq!(zone_len(&s, ZoneType::Hand), hand);
     }
 }
+
+/// Reckless Charge: +3/+0 and haste; flashback exiles it afterward.
+mod reckless_charge {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{card_of, keywords, pt_modifications, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::{game_object::Target, keyword::Keyword, zone::ZoneType};
+
+    #[test]
+    fn grants_power_and_haste() {
+        let mut s = five_color_setup(&["Reckless Charge", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Reckless Charge");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (3, 0));
+        assert!(keywords(&s, ogre).contains(Keyword::Haste));
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn flashback_exiles_it_on_resolution() {
+        let mut s = five_color_setup(&["Reckless Charge", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let charge = plant_in_graveyard(&mut s, 0, "Reckless Charge");
+        cast_card(&mut s, charge);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (3, 0));
+        assert_eq!(zone_of(&s, charge), Some(ZoneType::Exile));
+        let _ = card_of(&s, ogre);
+    }
+}

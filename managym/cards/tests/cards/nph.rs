@@ -798,3 +798,26 @@ mod gitaxian_probe_tests {
             .any(|event| matches!(event, GameEvent::CardRevealed { .. })));
     }
 }
+
+/// Mutagenic Growth: a {G/P} instant that gives +2/+2 (CR 107.4f).
+mod mutagenic_growth {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::pt_modifications,
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    #[test]
+    fn gives_plus_two_plus_two() {
+        let mut s = five_color_setup(&["Mutagenic Growth", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Mutagenic Growth");
+        assert_eq!(s.game().state[spell].mana_value, 1);
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (2, 2));
+    }
+}

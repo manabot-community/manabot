@@ -2058,3 +2058,31 @@ fn getaway_glamer_returns_a_stolen_creature_under_its_owners_control() {
         PlayerId(1)
     );
 }
+
+mod this_town_ain_t_big_enough {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Targeting a permanent you control makes it cost {1}{U}; two targets
+    /// return both to their owners' hands.
+    #[test]
+    fn costs_three_less_when_targeting_your_own_permanent() {
+        let mut s = five_color_unfunded_setup(&["This Town Ain't Big Enough", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (mine_card, theirs_card) = (card_of(&s, mine), card_of(&s, theirs));
+        s.set_player_mana_pool(0, "UU");
+        let spell = force_new_card_in_hand(&mut s, 0, "This Town Ain't Big Enough");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Hand));
+    }
+}

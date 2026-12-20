@@ -1004,3 +1004,42 @@ fn remand_exiles_a_flashback_spell_instead_of_returning_it() {
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
     assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
 }
+
+/// Lightning Helix: 3 damage to any target and the caster gains 3 life.
+mod lightning_helix {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    #[test]
+    fn damages_a_player_and_gains_three_life() {
+        let mut s = five_color_setup(&["Lightning Helix"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        s.assert_life(1, 17);
+        s.assert_life(0, 23);
+    }
+
+    #[test]
+    fn kills_a_creature_and_still_gains_life() {
+        let mut s = five_color_setup(&["Lightning Helix", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+        s.assert_life(0, 23);
+    }
+}

@@ -1247,3 +1247,25 @@ mod murderous_cut_tests {
         assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     }
 }
+
+mod become_immense {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::pt_modifications,
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    #[test]
+    fn gives_plus_six_plus_six_and_keeps_its_mana_value() {
+        let mut s = five_color_setup(&["Become Immense", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Become Immense");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        assert_eq!(s.game().state[spell].mana_value, 6);
+        resolve_top(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (6, 6));
+    }
+}

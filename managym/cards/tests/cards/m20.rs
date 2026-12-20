@@ -2109,3 +2109,31 @@ fn elvish_reclaimer_grows_with_graveyard_lands_and_fetches_tapped() {
     assert_eq!(fetched.len(), 1);
     assert!(tapped(&s, fetched[0]));
 }
+
+mod aether_gust {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, offered_targets, zone_of},
+        play::{cast_card, choose, pay_rest, resolve_top},
+    };
+    use managym::{agent::action::Action, state::{game_object::Target, zone::ZoneType}};
+
+    /// Only red or green objects are legal; the owner picks top or bottom.
+    #[test]
+    fn puts_a_red_permanent_into_its_owners_library() {
+        let mut s = five_color_setup(&["Aether Gust", "Gray Ogre", "Serra Angel"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Aether Gust");
+        cast_card(&mut s, spell);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(ogre)));
+        assert!(!offered.contains(&Target::Permanent(angel)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        choose(&mut s, |_: &Action| true);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Library));
+    }
+}

@@ -110,6 +110,47 @@
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Return target land card from your graveyard to your hand."
   },
   {
+    "key": "ody.reckless_charge",
+    "scryfall_id": "0938e686-345e-4411-b564-cf9324ec6b9d",
+    "name": "Reckless Charge",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 3, "toughness": 0}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{2}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Target creature gets +3/+0 and gains haste until end of turn.\nFlashback {2}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "ody.recoup",
     "scryfall_id": "431145f8-64e9-4e7d-998a-21fe55f49e01",
     "name": "Recoup",

@@ -2513,3 +2513,34 @@ mod baleful_mastery {
         assert_eq!(hand(&s, 1).len(), 1);
     }
 }
+
+mod witherbloom_command {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, choose_mode, pay_rest, resolve_top},
+    };
+    use managym::state::game_object::PlayerId;
+
+    /// Modes 3 and 4 together: -3/-1 kills a 3/1-or-smaller creature and the
+    /// drain resolves in printed order (CR 700.2d).
+    #[test]
+    fn drains_two_and_shrinks_a_creature() {
+        let mut s = five_color_setup(&["Witherbloom Command", "Savannah Lions"]);
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let lions_card = crate::support::inspect::card_of(&s, lions);
+        let spell = force_new_card_in_hand(&mut s, 0, "Witherbloom Command");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 2);
+        choose_mode(&mut s, 3);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(lions)));
+        assert!(s.choose_target(managym::state::game_object::Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        s.assert_life(1, 18);
+        s.assert_life(0, 22);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, lions_card),
+            Some(managym::state::zone::ZoneType::Graveyard)
+        );
+    }
+}

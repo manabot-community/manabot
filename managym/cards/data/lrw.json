@@ -420,6 +420,27 @@
     "text_box": "{T}, Tap an untapped creature you control: Add one mana of any color."
   },
   {
+    "key": "lrw.tarfire",
+    "scryfall_id": "d13a898e-6a97-4fd9-980e-3bfd8d755386",
+    "name": "Tarfire",
+    "mana_cost": "{R}",
+    "types": ["Instant", "Kindred"],
+    "subtypes": ["Goblin"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "Tarfire deals 2 damage to any target."
+  },
+  {
     "key": "lrw.thoughtseize",
     "scryfall_id": "3df8c148-e87d-4043-9d8b-ec72bf8b6d5d",
     "name": "Thoughtseize",

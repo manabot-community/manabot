@@ -1437,3 +1437,27 @@ mod analyze_the_pollen {
         assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
     }
 }
+
+mod repulsive_mutation {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::counters,
+        play::{cast_card, choose_mode, pay_rest, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    /// Counters land first, so the greatest power the spell reads includes
+    /// them (CR 608.2c); with no spell target the counters are still put.
+    #[test]
+    fn puts_x_counters_on_the_creature() {
+        let mut s = five_color_setup(&["Repulsive Mutation", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Repulsive Mutation");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(counters(&s, ogre), 2);
+    }
+}
