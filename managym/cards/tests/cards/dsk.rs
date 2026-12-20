@@ -3068,6 +3068,10 @@ fn unable_to_scream_stops_a_manifest_from_turning_face_up_and_ends_with_the_aura
     assert!(!can_turn(&mut s));
     let view = s.game().characteristics(id);
     assert_eq!((view.power, view.toughness), (0, 2));
+    // Base 0/2 sets in layer 7b; a later +1/+1 counter (7d) still applies on top.
+    crate::support::game::set_counters(&mut s, id, CounterKind::PlusOnePlusOne, 1);
+    let view = s.game().characteristics(id);
+    assert_eq!((view.power, view.toughness), (1, 3));
 }
 
 /// Dissection Tools leaving before its entry trigger resolves still manifests dread.
