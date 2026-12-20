@@ -1,0 +1,1 @@
+{"card":"trc.voq_torchbearer","published_at":"2026-10-07","ruling_hash":"b6f5c05f464f","status":"tested","summary":"X in the copied card's mana cost is zero.","test":"cards::fin::ardyn_and_sin_copy_x_cards_without_their_prior_x_or_counters"}
