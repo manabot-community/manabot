@@ -3253,7 +3253,11 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
-            ("yorion-blink", "first" | "last", "step:choice") => actions(&mut probe)
+            ("ruins-mine", "x", "step:choice") => actions(&mut probe).iter().position(
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size + 1),
+            ),
+            ("field-wave", "last-land", "step:choice")
+            | ("yorion-blink", "first" | "last", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),
             (

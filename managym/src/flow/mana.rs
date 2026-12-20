@@ -112,6 +112,64 @@ pub(super) fn is_payment_inert_mana_suffix(suffix: &[Effect]) -> bool {
         )
 }
 
+/// CR 605.3b. The sole trailing instruction tests this source after
+/// removal. The source scan can price that departure from its own counters.
+pub(super) fn last_counter_sacrifice(suffix: &[Effect]) -> Option<CounterKind> {
+    use crate::state::ability::{CompareOp, Condition, ObjectProperty};
+    let [Effect::If {
+        condition,
+        then,
+        otherwise,
+    }] = suffix
+    else {
+        return None;
+    };
+    let Condition::Compare {
+        left,
+        op: CompareOp::Eq,
+        right,
+    } = condition.as_ref()
+    else {
+        return None;
+    };
+    let EffectValue::Property {
+        of,
+        property: ObjectProperty::Counters(kind),
+        ..
+    } = left.as_ref()
+    else {
+        return None;
+    };
+    (matches!(of.as_ref(), ObjectSelector::This)
+        && matches!(right.as_ref(), EffectValue::Fixed(0))
+        && otherwise.is_empty()
+        && matches!(
+            then.as_slice(),
+            [Effect::Sacrifice {
+                who: PlayerSelector::You,
+                what: ObjectSelector::This,
+                optional: false,
+                exploit: false,
+            }]
+        ))
+    .then_some(*kind)
+}
+
+/// Whether a mana suffix sacrifices its own source, including inside an
+/// `Effect::If` branch (Gemstone Mine's "if there are no mining counters").
+fn suffix_sacrifices_source(suffix: &[Effect]) -> bool {
+    suffix.iter().any(|effect| match effect {
+        Effect::Sacrifice {
+            what: ObjectSelector::This,
+            ..
+        } => true,
+        Effect::If {
+            then, otherwise, ..
+        } => suffix_sacrifices_source(then) || suffix_sacrifices_source(otherwise),
+        _ => false,
+    })
+}
+
 /// Bitset of which reachable `SpendingContext`s allow a `ManaRestriction`.
 /// Inline `u64` covers up to 64 distinct reachable purposes without heap work;
 /// `Wide` handles larger sets with no upper cap.
@@ -2459,6 +2517,10 @@ impl PaymentModel<'_> {
                     .filter(|cost| cost.kind == kind)
                 {
                     cost.available -= amount;
+                    if ability.facts.counter_tap && cost.available == i32::from(cost.amount) {
+                        ability.source_departure = Some(How::Sacrificed);
+                        return !source.owed;
+                    }
                     return i32::from(cost.amount) <= cost.available;
                 }
             }
@@ -3567,9 +3629,10 @@ impl PaymentModel<'_> {
                     // mode can enter after the fee, even for a non-tapping
                     // filter. Any further non-tapping activations are omitted
                     // supply and prevent an unconditional NO.
-                    ability.source_departure.is_none()
-                        && ability.counter_cost.is_none()
-                        && !ability.facts.sacrifices
+                    (ability.facts.counter_tap && query.reservations.iter().all(Option::is_none)
+                        || ability.source_departure.is_none()
+                            && ability.counter_cost.is_none()
+                            && !ability.facts.sacrifices)
                         && !ability.facts.counters
                         && !ability.facts.exhaust_closes_reuse
                         && !ability.facts.unverified_suffix
@@ -3587,6 +3650,34 @@ impl PaymentModel<'_> {
                         .is_some_and(|ceiling| demand.exceeds_taps(query.pool, ceiling))
                     {
                         return Some(false);
+                    }
+                    // The gross ceiling counts both units of a filter.
+                    // Life substitutions can also pay a filter's fee.
+                    if let [Obligation::Pay {
+                        cost,
+                        taps: Taps::None,
+                    }] = obligations.as_ref()
+                    {
+                        if self.life_colors == 0
+                            && self.unmodified_scan().is_some_and(|scan| {
+                                scan.activation_facts.counter_tap && scan.tap_ceiling.is_some()
+                            })
+                            && CoupledPayment::net_shortfall(&self.sources, query.pool, cost)
+                        {
+                            return Some(false);
+                        }
+                    }
+                    // The index can exclude a tap, but a reservation may remove
+                    // only the mining ability and leave a granted Swamp tap.
+                    for reservation in query.reservations.into_iter().flatten() {
+                        if !reservation.taps()
+                            && self.sources.iter().any(|source| {
+                                source.permanent == reservation.permanent()
+                                    && source.abilities.iter().any(|a| a.facts.counter_tap)
+                            })
+                        {
+                            return None;
+                        }
                     }
                     let [first, second] = query
                         .reservations
@@ -5146,7 +5237,7 @@ impl Game {
         object: ObjectId,
         suffix: &[Effect],
     ) -> Option<i32> {
-        if is_payment_inert_mana_suffix(suffix) {
+        if is_payment_inert_mana_suffix(suffix) || last_counter_sacrifice(suffix).is_some() {
             return Some(0);
         }
         if !matches!(
@@ -5387,6 +5478,26 @@ impl Game {
                 }
                 let life_cost = ability.life_cost();
                 let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
+                let suffix_departure = suffix_sacrifices_source(suffix);
+                // Keep the counter cost for reservations. Once tapped, this
+                // source has no further mana use, even if it survives.
+                let counter_tap = remove_counters.filter(|&(kind, _)| {
+                    tap_source
+                        && ability.add_counters().is_none()
+                        && ability.mana_cost.mana_value == 0
+                        && ability.mana_cost.x == 0
+                        && ability.costs.len() == 2
+                        && kind.keyword().is_none()
+                        && last_counter_sacrifice(suffix) == Some(kind)
+                        && characteristics
+                            .activated_abilities
+                            .iter()
+                            .all(|a| !a.pays_inline() || a.taps_source())
+                });
+                let source_departure = source_departure.or_else(|| {
+                    let (kind, amount) = counter_tap?;
+                    (source.counter_count(kind) == i32::from(amount)).then_some(How::Sacrificed)
+                });
                 // A departing permanent takes the rules it supplies.
                 let rule_source = self.supplies_payment_rules(source.object, raw)
                     || chosen.as_ref().is_some_and(|chosen| {
@@ -5421,23 +5532,27 @@ impl Game {
                         funded_tap_cost: ability.tap_cost().is_some()
                             && ability.mana_cost.mana_value > 0,
                         exhaust_closes_reuse: ability.restrictions.exhaust && limits.reuse_exhaust,
-                        counters: remove_counters.is_some() || ability.add_counters().is_some(),
+                        counters: counter_tap.is_none()
+                            && (remove_counters.is_some() || ability.add_counters().is_some()),
+                        counter_tap: counter_tap.is_some(),
                         life: life_cost > 0
                             || LifePayment::available(
                                 &ability.mana_cost,
                                 self.life_payment_colors_on(&board, player),
                             )
-                            || !is_payment_inert_mana_suffix(suffix),
+                            || !is_payment_inert_mana_suffix(suffix) && counter_tap.is_none(),
                         sacrifices: source_departure.is_some()
+                            || suffix_departure
                             || ability.sacrifice().is_some()
                             || ability.mana_exile().is_some(),
                         announces_x: ability.mana_cost.x > 0,
                         chosen_exile: ability.mana_exile().is_some(),
                         rule_source,
-                        read_source: source_departure.is_some()
+                        read_source: (source_departure.is_some() || suffix_departure)
                             && self.mana_departure_reads(&board, player, permanent),
                         discards_hand: ability.discards_hand(),
-                        unverified_suffix: life_delta.is_none(),
+                        unverified_suffix: life_delta.is_none()
+                            || suffix_departure && counter_tap.is_none(),
                         reads: board.arithmetic.mana_ability_reads_board(
                             raw.activated_abilities.get(index).unwrap_or(ability),
                         ),
@@ -9191,7 +9306,12 @@ impl Game {
                 let source = permanent.object;
                 for (index, ability) in board.view(id).triggered_mana_abilities.iter().enumerate() {
                     let only_for = if ability.enchanted {
-                        let Some(host) = self.attached_permanent(id) else {
+                        // Last known host: a trigger source outlives its host's
+                        // removal until state-based actions detach it (CR 303.4).
+                        let Some(host) = self.state.permanents[id]
+                            .as_ref()
+                            .and_then(|aura| aura.attached_object())
+                        else {
                             continue;
                         };
                         Some(host)
@@ -9271,7 +9391,9 @@ impl Game {
             .iter()
             .filter(|trigger| {
                 trigger.who.includes(trigger.controller, producer)
-                    && trigger.only_for.is_none_or(|host| host == tapped)
+                    && trigger
+                        .only_for
+                        .is_none_or(|host| self.permanent_object(tapped) == Some(host))
                     && {
                         let predicate = trigger.predicate;
                         let source =
@@ -9288,9 +9410,10 @@ impl Game {
     fn tapped_for_mana(&self, producer: PlayerId, permanent: PermanentId) -> TappedForMana {
         let mut matched = Vec::new();
         let mut attached = false;
+        let object = self.permanent_object(permanent);
         let board = self.layer_board();
         for trigger in self.mana_triggers(&board) {
-            if trigger.only_for.is_some_and(|host| host != permanent) {
+            if trigger.only_for.is_some_and(|host| Some(host) != object) {
                 continue;
             }
             let predicate = trigger.predicate;
@@ -9302,12 +9425,12 @@ impl Game {
                 if !already_matched {
                     matched.push(predicate.clone());
                 }
-                attached |= trigger.only_for == Some(permanent);
+                attached |= trigger.only_for == object;
             }
         }
         TappedForMana {
             matched,
-            permanent: attached.then_some(permanent),
+            permanent: attached.then_some(object).flatten(),
             multiplier: self.tap_multiplier(producer, permanent),
         }
     }
@@ -10236,7 +10359,7 @@ struct ManaTrigger<'a> {
     controller: PlayerId,
     who: crate::state::ability::Actor,
     /// The permanent this trigger is attached to, when only its taps trigger it.
-    only_for: Option<PermanentId>,
+    only_for: Option<ObjectId>,
     predicate: &'a CardPredicate,
     output: Cow<'a, TriggeredManaOutput>,
     printed_index: Option<usize>,
