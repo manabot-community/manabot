@@ -4180,6 +4180,8 @@ mod azure_beastbinder {
         let c = s.game().characteristics(victim);
         assert!(c.types.is_artifact());
         assert!(!c.types.is_creature(), "base 2/2 applies only to creatures");
+        assert!(c.abilities_lost, "Sol Ring loses its abilities");
+        assert_eq!(c.pt(), (0, 0));
     }
 
     /// "Up to one": declining the target changes nothing.

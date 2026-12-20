@@ -1375,6 +1375,13 @@ fn axebane_ferox_ward_collect_evidence_counters_unless_four_is_exiled() {
             for card in &cards {
                 select_card(&mut s, *card);
             }
+            let prompt = s.game().decision_context(PlayerId(1)).unwrap();
+            assert!(
+                prompt.instruction.contains("exiled together")
+                    && !prompt.instruction.contains("Submitted costs remain"),
+                "{}",
+                prompt.instruction
+            );
             choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
             for card in &cards {
                 assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));

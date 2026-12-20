@@ -1103,4 +1103,9 @@ fn woe_strider_escapes_with_counters_only_when_escaped_and_cannot_sacrifice_itse
     let escaped = permanent_named(&s, "Woe Strider");
     assert_eq!(counters_of(&s, escaped, CounterKind::PlusOnePlusOne), 2);
     assert_eq!(s.game().characteristics(escaped).pt(), (5, 4));
+    // The Goat is the only "another creature": the cost never takes Strider.
+    crate::support::play::activate_named(&mut s, "Woe Strider", 0);
+    crate::support::play::settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Goat Token").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Woe Strider").len(), 1);
 }
