@@ -334,6 +334,7 @@ fn carth_modifiers_stack_and_the_combined_payment_is_replaced_once() {
                     multiplier: 2,
                     additional: 1,
                     who: managym::state::ability::Actor::AnyPlayer,
+                    players: false,
                 },
             );
         }

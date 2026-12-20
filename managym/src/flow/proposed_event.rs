@@ -2054,7 +2054,7 @@ fn duplicate_fold_key(
             ReplacementEffect::MultiplyTokens { multiplier, .. },
         ) => Some(DuplicateFoldKey::Tokens((*multiplier).max(0))),
         (
-            ProposedEvent::CounterChange { .. },
+            ProposedEvent::CounterChange { .. } | ProposedEvent::PlayerCounterChange { .. },
             ReplacementEffect::ModifyCounters {
                 multiplier,
                 additional,
@@ -2153,6 +2153,7 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
             )
         }),
         ProposedEvent::CounterChange { .. }
+        | ProposedEvent::PlayerCounterChange { .. }
         | ProposedEvent::ZoneMove {
             to: ZoneType::Battlefield,
             ..
@@ -5007,6 +5008,22 @@ impl Game {
                 )
                 .collect()
             }
+            ProposedEvent::PlayerCounterChange {
+                player,
+                kind,
+                delta,
+                by,
+            } if *delta > 0 => {
+                let (player, kind, by) = (*player, *kind, *by);
+                let matches = move |_: ObjectId, you: PlayerId, effect: &ReplacementEffect| {
+                    matches!(effect, ReplacementEffect::ModifyCounters { controlled_by, kind: affected, who, players: true, .. }
+                        if controlled_by.includes(you, player)
+                            && affected.is_none_or(|k| k == kind)
+                            && (who.is_any() || by.is_some_and(|by| who.includes(you, by))))
+                };
+                self.replacements_with_players(self.functioning_replacements(None), [player], matches)
+                    .collect()
+            }
             ProposedEvent::Draw { player, .. } => self.draw_replacements(*player).collect(),
             ProposedEvent::Connive {
                 conniver,
@@ -5501,6 +5518,7 @@ impl Game {
                             multiplier: 1,
                             additional: -2 * paid,
                             who: Actor::AnyPlayer,
+                            players: false,
                         },
                     ));
                 }
@@ -6227,6 +6245,19 @@ impl Game {
                 },
             ) => {
                 provenance.replaced = true;
+                *delta = delta
+                    .saturating_mul(*multiplier)
+                    .saturating_add(*additional)
+                    .max(0);
+            }
+            (
+                ProposedEvent::PlayerCounterChange { delta, .. },
+                ReplacementEffect::ModifyCounters {
+                    multiplier,
+                    additional,
+                    ..
+                },
+            ) => {
                 *delta = delta
                     .saturating_mul(*multiplier)
                     .saturating_add(*additional)
@@ -7040,6 +7071,7 @@ mod tests {
                             multiplier,
                             additional,
                             who: crate::state::ability::Actor::AnyPlayer,
+                            players: false,
                         }];
                 }
                 let mut batch = game.event_batch(
@@ -7120,6 +7152,7 @@ mod tests {
                 multiplier: 1,
                 additional: 1,
                 who: Actor::You,
+                players: false,
             }];
             let mut batch = game.event_batch(
                 EventBinding::None,
@@ -8154,6 +8187,7 @@ mod tests {
                     controlled_by: Actor::You,
                     effects_only: true,
                     who: Actor::You,
+                    players: false,
                     kind: Some(kind),
                     predicate: Default::default(),
                     multiplier: 2,
@@ -8566,6 +8600,7 @@ mod tests {
                     multiplier,
                     additional,
                     who: Actor::AnyPlayer,
+                    players: false,
                 },
             )
             .collect();
@@ -8648,6 +8683,7 @@ mod tests {
             multiplier: 1,
             additional: 1,
             who: Actor::AnyPlayer,
+            players: false,
         };
         let entering = |kinds: &[CounterKind]| {
             let mut entry = ZoneEntry::default();

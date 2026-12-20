@@ -1355,6 +1355,8 @@ pub enum Condition {
     SourceUnprepared,
     /// "∞ —": the source is harnessed (CR 702.186a).
     SourceHarnessed,
+    /// The source Case is solved (CR 719.3b).
+    SourceSolved,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
     /// "This Class is level N" exactly (CR 717.2d); a Class with no level
@@ -1973,6 +1975,7 @@ impl Condition {
             | Self::SourceAttacking => read == ContextRead::SourceObject,
             Self::SourceUnprepared
             | Self::SourceHarnessed
+            | Self::SourceSolved
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
@@ -2043,6 +2046,7 @@ impl Condition {
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
             | Self::SourceHarnessed
+            | Self::SourceSolved
             | Self::SourceTapped
             | Self::SourceOnBattlefield
             | Self::SourceSuspended
@@ -5110,6 +5114,10 @@ pub enum Effect {
     Harness {
         what: ObjectSelector,
     },
+    /// Solve each Case `what` names (CR 719.3b); one already solved stays so.
+    Solve {
+        what: ObjectSelector,
+    },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
     Suspect {
@@ -7791,6 +7799,7 @@ impl Effect {
             | Self::Unattach { .. }
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -7980,6 +7989,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8171,6 +8181,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8341,6 +8352,7 @@ impl Effect {
             | Effect::Unprepare { what: selector }
             | Effect::ChooseRingBearer { what: selector }
             | Effect::Harness { what: selector }
+            | Effect::Solve { what: selector }
             | Effect::Suspect { what: selector }
             | Effect::Monstrosity { what: selector, .. }
             | Effect::PhaseOut { what: selector }
@@ -8533,6 +8545,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8838,6 +8851,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }

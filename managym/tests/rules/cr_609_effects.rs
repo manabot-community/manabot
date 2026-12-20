@@ -515,6 +515,7 @@ fn cr_122_5_and_609_3_move_counters() {
             additional: 0,
             effects_only: true,
             who: Actor::AnyPlayer,
+            players: false,
         },
     );
     let spell = move_to_hand(&mut clamped, "Day of Judgment");

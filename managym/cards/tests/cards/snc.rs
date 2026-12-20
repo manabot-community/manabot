@@ -1019,7 +1019,10 @@ fn cast_ob_nixilis(s: &mut Scenario, casualty_x: Option<usize>) {
         None => choose(s, |a| matches!(a, Action::Decline { .. })),
         Some(x) => {
             choose(s, |a| matches!(a, Action::PayCost { .. }));
-            choose(s, |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x));
+            choose(
+                s,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
+            );
             let wurm = s.battlefield_permanents_named(0, "Craw Wurm")[0];
             crate::support::play::select_card(s, card_of(s, wurm));
         }
@@ -1048,9 +1051,17 @@ fn ob_nixilis_casualty_x_copies_with_that_starting_loyalty_and_no_legend_rule() 
     s.force_permanent_on_battlefield(0, "Craw Wurm");
     cast_ob_nixilis(&mut s, Some(6));
     assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
-    assert_eq!(s.game().state.stack_objects.len(), 2, "spell and casualty trigger");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "spell and casualty trigger"
+    );
     resolve_top(&mut s);
-    assert_eq!(s.game().state.stack_objects.len(), 2, "copy above the original");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "copy above the original"
+    );
     settle(&mut s);
     assert_eq!(loyalties(&s), [3, 6]);
 }

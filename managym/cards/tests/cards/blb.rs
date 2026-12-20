@@ -3676,3 +3676,192 @@ mod kitsa_otterball_elite {
         assert_eq!(s.life(1), 14);
     }
 }
+
+fn energy(s: &Scenario, player: usize) -> i32 {
+    s.game().state.players[player]
+        .counters
+        .get(managym::state::permanent::CounterKind::Energy)
+}
+
+/// Level 1 puts a counter at the beginning of combat; level 3 doubles every
+/// counter its controller puts anywhere: on creatures, on entering
+/// planeswalkers (CR 122.6) and on players, but not an opponent's.
+#[test]
+fn innkeepers_talent_levels_one_and_three_double_counters_you_put_on_permanents_and_players() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::counters_of,
+        play::{enter_and_settle, pass_until},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::permanent::CounterKind,
+    };
+    for (level, doubled) in [(1, false), (3, true)] {
+        let mut s = five_color_setup(&[
+            "Innkeeper's Talent",
+            "Gray Ogre",
+            "Amped Raptor",
+            "Sorin, Imperious Bloodlord",
+        ]);
+        let talent = s.force_permanent_on_battlefield(0, "Innkeeper's Talent");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        if level == 3 {
+            level_up(&mut s, talent, "G");
+            level_up(&mut s, talent, "3G");
+            assert_eq!(class_level(&s, talent), 3);
+        }
+        let factor = if doubled { 2 } else { 1 };
+        enter_and_settle(&mut s, "Amped Raptor");
+        assert_eq!(energy(&s, 0), 2 * factor, "level {level}: your energy");
+        let theirs = crate::support::inspect::library_card(&s, 1, "Amped Raptor");
+        crate::support::play::move_and_settle(&mut s, theirs, ZoneType::Battlefield);
+        assert_eq!(energy(&s, 1), 2, "level {level}: an opponent's energy");
+        enter_and_settle(&mut s, "Sorin, Imperious Bloodlord");
+        let sorin = permanent_named(&s, "Sorin, Imperious Bloodlord");
+        assert_eq!(
+            counters_of(&s, sorin, CounterKind::Loyalty),
+            4 * factor,
+            "level {level}: entering loyalty"
+        );
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre), factor, "level {level}: combat counter");
+    }
+}
+
+/// Level 2: permanents with counters have ward {1}; the grant follows the counters.
+#[test]
+fn innkeepers_talent_level_two_grants_ward_to_permanents_with_counters() {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Innkeeper's Talent", "Gray Ogre"]);
+    let talent = s.force_permanent_on_battlefield(0, "Innkeeper's Talent");
+    let bare = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let marked = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, marked, CounterKind::PlusOnePlusOne, 1);
+    let has_ward = |s: &Scenario, id| s.game().characteristics(id).ward.is_some();
+    assert!(!has_ward(&s, marked), "level 1 grants nothing");
+    level_up(&mut s, talent, "G");
+    assert!(has_ward(&s, marked));
+    assert!(!has_ward(&s, bare));
+    set_counters(&mut s, marked, CounterKind::PlusOnePlusOne, 0);
+    assert!(!has_ward(&s, marked), "no counters, no ward");
+}
+
+/// Let the cast trigger resolve up to its "you may discard" choice.
+fn rummage_prompt(s: &mut Scenario) {
+    for _ in 0..4 {
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            return;
+        }
+        s.pass_priority();
+    }
+}
+
+/// Level 1: a noncreature cast offers a discard and draws only if you do.
+/// Level 2 trims one generic mana; level 3 adds two to noncombat damage an
+/// opponent takes, and nothing else.
+#[test]
+fn artists_talent_rummages_on_noncreature_casts_and_levels_reduce_and_add_damage() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        play::resolve_top,
+    };
+    let mut s = five_color_setup(&["Artist's Talent", "Lightning Bolt", "Mountain"]);
+    s.force_permanent_on_battlefield(0, "Artist's Talent");
+    clear_hand(&mut s, 0);
+    let spare = force_new_card_in_hand(&mut s, 0, "Mountain");
+    let before = hand_size(&s, 0);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    rummage_prompt(&mut s);
+    choose_mode(&mut s, 0);
+    select_card(&mut s, spare);
+    settle(&mut s);
+    assert_eq!(hand_size(&s, 0), before, "discarded one, drew one");
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn artists_talent_level_three_adds_two_noncombat_damage_to_opponents_only() {
+    let mut s = five_color_setup(&["Artist's Talent", "Lightning Bolt", "Gray Ogre"]);
+    let talent = s.force_permanent_on_battlefield(0, "Artist's Talent");
+    level_up(&mut s, talent, "2R");
+    level_up(&mut s, talent, "2R");
+    assert_eq!(class_level(&s, talent), 3);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    rummage_prompt(&mut s);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    s.assert_life(1, 15);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    rummage_prompt(&mut s);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    s.assert_life(0, 17);
+}
+
+#[test]
+fn artists_talent_level_two_makes_noncreature_spells_cost_one_generic_less() {
+    use crate::support::game::move_to_hand;
+    let mut s = five_color_unfunded_setup(&["Artist's Talent", "Divination"]);
+    let talent = s.force_permanent_on_battlefield(0, "Artist's Talent");
+    level_up(&mut s, talent, "2R");
+    let card = move_to_hand(&mut s, "Divination");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, card);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, card),
+        Some(ZoneType::Graveyard),
+        "{{1}}{{U}} paid for {{2}}{{U}}"
+    );
+}
+
+/// Level 1 draws once per turn however many tokens arrive; level 2 copies a
+/// token as the Class reaches it; level 3 pumps creature tokens only.
+#[test]
+fn caretakers_talent_draws_once_each_turn_copies_a_token_and_pumps_creature_tokens() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&[
+        "Caretaker's Talent",
+        "Stormchaser's Talent",
+        "Savor",
+        "Gray Ogre",
+    ]);
+    let talent = s.force_permanent_on_battlefield(0, "Caretaker's Talent");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let before = hand_size(&s, 0);
+    enter_and_settle(&mut s, "Stormchaser's Talent");
+    assert_eq!(s.battlefield_permanents_named(0, "Otter Token").len(), 1);
+    assert_eq!(hand_size(&s, 0), before + 1);
+    s.force_permanent_on_battlefield(0, "Stormchaser's Talent");
+    let tokens = hand_size(&s, 0);
+    cast(&mut s, "Savor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert_eq!(
+        hand_size(&s, 0),
+        tokens,
+        "the second token entry draws nothing"
+    );
+
+    level_up(&mut s, talent, "W");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Otter Token").len(), 2);
+    // The first Otter still carries Savor's prowess pump; the copy does not.
+    let otter = s.battlefield_permanents_named(0, "Otter Token")[1];
+    assert_eq!(s.game().characteristics(otter).pt(), (1, 1));
+    level_up(&mut s, talent, "3W");
+    assert_eq!(s.game().characteristics(otter).pt(), (3, 3));
+    let food = permanent_named(&s, "Food Token");
+    assert_eq!(s.game().characteristics(food).pt(), (0, 0));
+}

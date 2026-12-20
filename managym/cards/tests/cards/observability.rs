@@ -446,6 +446,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 multiplier: 1,
                 additional: 1,
                 who: Actor::AnyPlayer,
+                players: false,
             }),
         ),
         (true, Modification::DamageCantBePrevented(DamageKind::Any)),
@@ -1064,6 +1065,7 @@ effect_variants! {
     RingTemptsYou,
     ChooseRingBearer,
     Harness,
+    Solve,
     Monstrosity,
     Suspect,
     PhaseOut,
@@ -1224,6 +1226,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Selected,
         },
         Effect::Harness {
+            what: ObjectSelector::This,
+        },
+        Effect::Solve {
             what: ObjectSelector::This,
         },
         Effect::Monstrosity {
@@ -2246,6 +2251,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceMatches(_) => "Condition::SourceMatches",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceHarnessed => "Condition::SourceHarnessed",
+        Condition::SourceSolved => "Condition::SourceSolved",
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceAttackingAlone => "Condition::SourceAttackingAlone",
         Condition::SourceAttacking => "Condition::SourceAttacking",
@@ -2354,6 +2360,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::AllTargetsLegal,
         Condition::target_matches(CardPredicate::creature()),
         Condition::SourceHarnessed,
+        Condition::SourceSolved,
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
         },

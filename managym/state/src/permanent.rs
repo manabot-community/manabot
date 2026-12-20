@@ -692,7 +692,7 @@ impl serde::Serialize for PermanentHistory {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PermanentDesignations(u8);
 
-/// A designation a permanent can carry (CR 701.37b, 701.54, 701.60, 701.64, 723.3).
+/// A designation a permanent can carry (CR 701.37b, 701.54, 701.60, 701.64, 720.3b, 723.3).
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -715,16 +715,18 @@ pub enum Designation {
     Prepared,
     Monstrous,
     RingBearer,
+    Solved,
 }
 
 impl Designation {
     /// Every designation, in the order projections list them.
-    pub const ALL: [Designation; 5] = [
+    pub const ALL: [Designation; 6] = [
         Designation::Harnessed,
         Designation::Suspected,
         Designation::Prepared,
         Designation::Monstrous,
         Designation::RingBearer,
+        Designation::Solved,
     ];
 
     pub fn name(self) -> &'static str {
@@ -734,6 +736,7 @@ impl Designation {
             Designation::Prepared => "prepared",
             Designation::Monstrous => "monstrous",
             Designation::RingBearer => "ring_bearer",
+            Designation::Solved => "solved",
         }
     }
 
@@ -746,7 +749,7 @@ impl PermanentDesignations {
     /// Earlier designations were absent from departure digests. Keep their
     /// representation stable for appearances without the new designation.
     pub(crate) fn omit_from_departure(&self) -> bool {
-        !self.has(Designation::RingBearer)
+        !self.has(Designation::RingBearer) && !self.has(Designation::Solved)
     }
 
     pub fn has(self, designation: Designation) -> bool {

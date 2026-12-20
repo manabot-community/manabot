@@ -1265,6 +1265,7 @@ impl TargetAudit {
                 | Effect::SetClassLevel(_)
                 | Effect::ChooseRingBearer { .. }
                 | Effect::Harness { .. }
+                | Effect::Solve { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
                 | Effect::PhaseOut { .. }
@@ -2718,6 +2719,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                     matches!(
                         **effect,
                         ReplacementEffect::ModifyDamage { .. }
+                            | ReplacementEffect::ModifyCounters { .. }
                             | ReplacementEffect::Skip { .. }
                             | ReplacementEffect::EntersAttacking { .. }
                             | ReplacementEffect::DrawInstead { .. }

@@ -4311,6 +4311,12 @@ impl Game {
                 }
                 None
             }
+            Effect::Solve { what } => {
+                for id in self.selected_permanents(what, frame) {
+                    self.solve(id);
+                }
+                None
+            }
             Effect::Tap { what } => {
                 self.break_simultaneous_batch();
                 for id in self.selected_permanents(what, frame) {
