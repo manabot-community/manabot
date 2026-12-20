@@ -38,6 +38,76 @@
     "text_box": "Each player mills ten cards. For each player, choose a creature or planeswalker card in that player's graveyard. Put those cards onto the battlefield under your control. Then each creature you control becomes a Phyrexian in addition to its other types."
   },
   {
+    "key": "mom.chandra_hopes_beacon",
+    "scryfall_id": "a146ea07-ec1c-448d-b67a-dd9f9e27c2e0",
+    "name": "Chandra, Hope's Beacon",
+    "mana_cost": "{4}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Chandra"],
+    "loyalty": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "Casts",
+              "who": "You",
+              "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+            }
+          },
+          "program": [{"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddManaCombination",
+            "amount": 2,
+            "colors": ["White", "Blue", "Black", "Red", "Green"]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "Move", "what": {"LibraryTop": 5}, "to": "Exile"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "ThroughYourNextTurn",
+            "terms": {"predicate": {"card_types_any": ["Instant", "Sorcery"]}, "one_of": true}
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": "MinusX"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              },
+              "max": 2
+            },
+            "effects": [{"effect": "DealDamage", "amount": "X", "what": "Targets"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast an instant or sorcery spell, copy it. You may choose new targets for the copy. This ability triggers only once each turn.\n+2: Add two mana in any combination of colors.\n+1: Exile the top five cards of your library. Until the end of your next turn, you may cast an instant or sorcery spell from among those exiled cards.\n−X: Chandra deals X damage to each of up to two targets."
+  },
+  {
     "key": "mom.chrome_host_seedshark",
     "scryfall_id": "febaaeae-5c0d-45fa-8169-b27b4996f18e",
     "name": "Chrome Host Seedshark",

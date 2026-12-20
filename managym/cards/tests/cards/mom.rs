@@ -1212,3 +1212,50 @@ fn breach_the_multiverse_takes_milled_cards_and_phyrexian_follows_creature_statu
     assert!(s.game().characteristics(factory).is_creature());
     assert!(s.game().characteristics(factory).has_subtype("Phyrexian"));
 }
+
+/// Chandra, Hope's Beacon: `-X` deals X damage to each of up to two targets
+/// (creatures, planeswalkers, or players); `+1` exiles five and lets you cast
+/// only one instant or sorcery from among them.
+#[test]
+fn chandra_hopes_beacon_minus_x_hits_two_targets_and_plus_one_exiles_five() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{activate, enter_and_settle, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Chandra, Hope's Beacon", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Chandra, Hope's Beacon");
+    let chandra = crate::support::inspect::permanent_named(&s, "Chandra, Hope's Beacon");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+
+    // +1: five cards leave the library for exile.
+    let library = s.zone_size(0, ZoneType::Library);
+    activate(&mut s, chandra, 1);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 5);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 5);
+
+    // -X with X = 2: one creature and one player.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    set_counters(&mut s, chandra, CounterKind::Loyalty, 5);
+    activate(&mut s, chandra, 2);
+    crate::support::play::choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 18);
+    assert_ne!(
+        crate::support::inspect::zone_of(&s, ogre_card),
+        Some(ZoneType::Battlefield)
+    );
+}
