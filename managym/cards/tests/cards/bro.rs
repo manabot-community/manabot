@@ -1643,3 +1643,95 @@ fn phyrexian_dragon_engine_draws_three_only_when_entering_from_your_graveyard() 
     assert_eq!(hand(&s, 0).len(), 3);
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
 }
+
+mod gixs_command_tests {
+    use super::*;
+    use crate::support::{
+        inspect::{hand, now, zone_of},
+        play::{choose_mode, resolve_top, settle},
+    };
+
+    fn cast_modes(s: &mut Scenario, modes: [usize; 2]) {
+        cast(s, "Gix's Command");
+        for mode in modes {
+            choose_mode(s, mode);
+        }
+        spend_colorless(s);
+        resolve_top(s);
+    }
+
+    /// Modes resolve in printed order: pumping a 2/2 before "destroy power 2
+    /// or less" saves it, and the opposing 2/2 dies.
+    #[test]
+    fn counters_then_destroy_saves_the_pumped_creature() {
+        let mut s = five_color_setup(&["Gix's Command", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_modes(&mut s, [0, 1]);
+        let object = s.game().state.permanents[mine].as_ref().unwrap().object;
+        select_card(&mut s, object);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s.game().state.permanents[mine].is_some());
+        assert!(s.game().state.permanents[foe].is_none());
+    }
+
+    /// Destroy first, then return up to two creature cards from the graveyard,
+    /// including the ones just destroyed.
+    #[test]
+    fn destroyed_creatures_can_be_returned_by_a_later_mode() {
+        let mut s = five_color_setup(&["Gix's Command", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let object = s.game().state.permanents[mine].as_ref().unwrap().object;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_modes(&mut s, [1, 2]);
+        let object = now(&s, object);
+        select_card(&mut s, object);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Hand));
+        assert!(hand(&s, 0).contains(&now(&s, object)));
+    }
+
+    /// Each opponent sacrifices their greatest-power creature.
+    #[test]
+    fn opponent_sacrifices_the_greatest_power_creature() {
+        let mut s = five_color_setup(&["Gix's Command", "Gray Ogre", "Hill Giant"]);
+        let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let big = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_modes(&mut s, [2, 3]);
+        settle(&mut s);
+        assert!(s.game().state.permanents[small].is_some());
+        assert!(s.game().state.permanents[big].is_none());
+    }
+
+    /// CR 701.21a + ruling: with tied greatest power the opponent chooses
+    /// which of the tied creatures to sacrifice; the smaller one is never
+    /// offered.
+    #[test]
+    fn tied_greatest_power_lets_the_opponent_choose_and_excludes_smaller() {
+        let mut s =
+            five_color_setup(&["Gix's Command", "Gray Ogre", "Hill Giant", "Llanowar Elves"]);
+        let a = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let b = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let small = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_modes(&mut s, [2, 3]);
+        let space = s.action_space();
+        assert_eq!(
+            space.player,
+            Some(PlayerId(1)),
+            "the opponent makes the choice"
+        );
+        let offered = crate::support::inspect::offered_cards_with_aliases(&s);
+        assert_eq!(offered.len(), 2, "only the tied creatures are offered");
+        let picked = offered[1];
+        select_card(&mut s, picked);
+        settle(&mut s);
+        let alive = [a, b]
+            .iter()
+            .filter(|p| s.game().state.permanents[**p].is_some())
+            .count();
+        assert_eq!(alive, 1);
+        assert!(s.game().state.permanents[small].is_some());
+    }
+}

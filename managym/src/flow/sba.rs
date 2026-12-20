@@ -1092,6 +1092,14 @@ mod tests {
             None,
             player,
             [affected],
+            Modification::AddTypes(vec![CardType::Enchantment]),
+            EffectDuration::EndOfTurn,
+        );
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
             Modification::AddSubtypes(vec!["Aura".into()]),
             EffectDuration::EndOfTurn,
         );

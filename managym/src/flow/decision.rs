@@ -668,7 +668,11 @@ impl EffectFrame {
     /// Give the current instruction an isolated scope and retain its suffix.
     /// Completing the scope emits its fact exactly once through `run_frame`.
     pub(crate) fn complete_with_event(&mut self, event: GameEvent) {
-        let child = self.child_scope(Vec::new());
+        let mut child = self.child_scope(Vec::new());
+        // The search the event announces is part of this scope's instruction,
+        // so what the resolution last moved stays readable inside it.
+        child.moved = self.moved.clone();
+        child.moved_from = self.moved_from.clone();
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Event {
             event,
@@ -841,6 +845,10 @@ impl EffectFrame {
         child.iterating_colors = self.iterating_colors;
         child.counters_put = self.counters_put;
         child.counters_put_on = self.counters_put_on.clone();
+        // A selection moves nothing itself, so what the resolution last moved
+        // stays readable inside it (CR 608.2h).
+        child.moved = self.moved.clone();
+        child.moved_from = self.moved_from.clone();
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Selection(Box::new(parent));
     }

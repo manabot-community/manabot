@@ -254,6 +254,97 @@
     "text_box": "This land enters tapped unless you control a Mountain.\n{T}: Add {R}.\n{R}, {T}, Exert this land: Add {R}{R}. If any of that mana is spent on a creature spell, it gains haste until end of turn. (An exerted permanent won't untap during your next untap step.)"
   },
   {
+    "key": "mh3.birthing_ritual",
+    "scryfall_id": "4820d223-4ea1-4850-931c-3d2ab5eb003b",
+    "name": "Birthing Ritual",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {"effect": "LookAt", "what": {"LibraryTop": 7}},
+            {"effect": "Remember", "what": {"LibraryTop": 7}},
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "optional": true
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
+                {
+                  "effect": "SelectCards",
+                  "from": "Remembered",
+                  "predicate": {"card_type": "Creature"},
+                  "max_mana_value": {
+                    "value": "Arithmetic",
+                    "op": "Add",
+                    "left": {"value": "Property", "of": "Moved", "property": "ManaValue"},
+                    "right": 1
+                  },
+                  "max": 1,
+                  "may": true,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                    {
+                      "effect": "Move",
+                      "library_end": "BottomRandom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ],
+                  "if_declined": [
+                    {
+                      "effect": "Move",
+                      "library_end": "BottomRandom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ]
+                }
+              ],
+              "otherwise": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Remembered",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, if you control a creature, look at the top seven cards of your library. Then you may sacrifice a creature. If you do, you may put a creature card with mana value X or less from among those cards onto the battlefield, where X is 1 plus the sacrificed creature's mana value. Put the rest on the bottom of your library in a random order."
+  },
+  {
     "key": "mh3.bountiful_landscape",
     "scryfall_id": "b277752b-430a-4f09-8a98-b72f813dd52e",
     "name": "Bountiful Landscape",
