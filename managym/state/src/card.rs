@@ -2134,6 +2134,13 @@ pub enum ReplacementEffect {
         on: super::ability::ObjectClause,
         kind: CounterKind,
     },
+    /// "As this enters, you get an emblem with ..." (CR 114.1, 614.1c): the
+    /// emblem names this permanent, so its abilities can keep reading the
+    /// cards the permanent exiled after it leaves (CR 114.4).
+    AsEntersCreateEmblem {
+        #[serde(rename = "emblem_key")]
+        emblem: String,
+    },
     /// "If this would enter, [pay `cost`] instead. If you do, put it onto the
     /// battlefield. If you don't, put it into [`otherwise`]" (CR 614.1a,
     /// 614.6; Lake of the Dead). Declining, or being unable to pay, never

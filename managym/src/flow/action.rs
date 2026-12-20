@@ -323,7 +323,7 @@ impl Game {
                             (_, PlayScope::LibraryTop { .. }, _) => "from library".into(),
                             (
                                 PlayRoute::Static { source, .. },
-                                PlayScope::ExiledWithSource { .. },
+                                PlayScope::ExiledWithSource { .. } | PlayScope::ExiledWithChosen,
                                 _,
                             ) => {
                                 format!(

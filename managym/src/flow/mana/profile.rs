@@ -524,6 +524,7 @@ impl BoardArithmeticProfile {
             ReplacementEffect::AsEntersChoose { .. }
             | ReplacementEffect::AsEntersMove { .. }
             | ReplacementEffect::AsEntersPutCounter { .. }
+            | ReplacementEffect::AsEntersCreateEmblem { .. }
             | ReplacementEffect::EnterOrZone { .. }
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }

@@ -2167,6 +2167,28 @@ impl TrackedState {
         &mut self.state.cast_permissions
     }
 
+    /// The objects a command-zone object (an emblem) was created naming
+    /// (CR 114.4), across every seat's command zone.
+    pub(crate) fn emblem_named_objects(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        use crate::state::permanent::ValueChoice;
+        (0..self.players.len())
+            .flat_map(|seat| {
+                self.zones
+                    .zone_objects(ZoneType::Command, PlayerId(seat))
+                    .iter()
+            })
+            .filter_map(|&emblem| match self[emblem].chosen_value() {
+                Some(ValueChoice::Objects(named)) => Some(named.as_slice()),
+                _ => None,
+            })
+            .flatten()
+            .copied()
+    }
+
+    fn emblem_names(&self, source: ObjectId) -> bool {
+        self.emblem_named_objects().any(|named| named == source)
+    }
+
     /// Link `exiled_object` to `source` (CR 607.2a), stamped with this turn.
     pub(crate) fn link_exile(
         &mut self,
@@ -2176,6 +2198,12 @@ impl TrackedState {
         returns: crate::flow::trigger::ExileReturn,
     ) {
         let turn = self.turn.turn_number;
+        let returns = match returns {
+            crate::flow::trigger::ExileReturn::Never if self.emblem_names(source) => {
+                crate::flow::trigger::ExileReturn::Retained
+            }
+            returns => returns,
+        };
         self.exile_links_mut()
             .push(crate::flow::trigger::ExileLink {
                 source,

@@ -1551,3 +1551,81 @@ fn usher_of_the_fallen_boasts_once_after_attacking() {
     );
     assert!(!can_activate(&s, usher));
 }
+
+/// Valki: its enter trigger reveals the opponent's hand and exiles a creature
+/// card from it until Valki leaves; {X} then turns Valki into a copy of the
+/// exiled creature card with mana value X.
+#[test]
+fn valki_exiles_a_creature_card_and_x_makes_it_a_copy() {
+    use crate::support::{
+        game::{move_card, move_to_hand},
+        inspect::{hand, permanent_of, zone_of},
+        play::{cast_card, choose_mode},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant"]);
+    let valki = move_to_hand(&mut s, "Valki, God of Lies");
+    let giant = crate::support::game::force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    assert_eq!(hand(&s, 1), vec![giant]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, valki);
+    settle(&mut s);
+    let giant = crate::support::inspect::now(&s, giant);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+
+    let valki_permanent = permanent_of(&s, valki).expect("Valki on the battlefield");
+    s.set_player_mana_pool(0, "WWWW");
+    activate(&mut s, valki_permanent, 0);
+    choose_mode(&mut s, 4);
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(valki_permanent).name,
+        "Hill Giant"
+    );
+
+    // Leaving the battlefield returns the exiled card to its owner's hand.
+    let _ = move_card(&mut s, valki, ZoneType::Graveyard);
+    settle(&mut s);
+    let giant = crate::support::inspect::now(&s, giant);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+}
+
+/// Tibalt, Cosmic Impostor: the emblem made as it enters keeps the cards its
+/// +2 exiled playable, with mana of any color, after Tibalt has left.
+#[test]
+fn tibalt_emblem_keeps_exiled_cards_playable_after_tibalt_leaves() {
+    use crate::support::{
+        game::{move_card, move_to_hand, pin_library_top},
+        inspect::{can_cast, permanent_of, zone_of},
+        play::{cast_profiles, command},
+    };
+    use managym::{agent::action::Action, state::card::SpellProfile, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant"]);
+    let tibalt = move_to_hand(&mut s, "Valki, God of Lies");
+    let top = pin_library_top(&mut s, 0, &["Hill Giant"])[0];
+    s.set_player_mana_pool(0, "BBBBBBR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(cast_profiles(&mut s, tibalt).contains(&SpellProfile::BackFace));
+    command(&mut s, |action| {
+        matches!(action, Action::CastSpell { object, profile, .. }
+            if *object == tibalt && *profile == SpellProfile::BackFace)
+    });
+    settle(&mut s);
+    let walker = permanent_of(&s, tibalt).expect("Tibalt on the battlefield");
+    assert_eq!(s.game().characteristics(walker).name, "Tibalt, Cosmic Impostor");
+    assert_eq!(s.zone_size(0, ZoneType::Command), 1);
+
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    let top = crate::support::inspect::now(&s, top);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+
+    let _ = move_card(&mut s, tibalt, ZoneType::Graveyard);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "WWWW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, crate::support::inspect::now(&s, top)));
+}

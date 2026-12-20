@@ -1280,6 +1280,7 @@ impl ReplacementCandidate {
                 _ => "Exile cards as this enters".into(),
             },
             ReplacementEffect::AsEntersPutCounter { .. } => "Put a counter as this enters".into(),
+            ReplacementEffect::AsEntersCreateEmblem { .. } => "Get an emblem as this enters".into(),
             ReplacementEffect::EnterOrZone { .. } => "Pay or do not enter".into(),
             ReplacementEffect::EntersAsCopy { .. } => "Enter as a copy".into(),
         }

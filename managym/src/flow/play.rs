@@ -893,6 +893,12 @@ impl Game {
                 {
                     Some(0)
                 }
+                PlayScope::ExiledWithChosen
+                    if zone == Some(ZoneType::Exile)
+                        && self.is_exiled_with_emblem_named(object, entry.source) =>
+                {
+                    Some(0)
+                }
                 PlayScope::ExiledWithCounter {
                     counter,
                     owner: who,
@@ -1300,6 +1306,19 @@ impl Game {
             .cast_permissions
             .spent_types
             .contains(&(player, route))
+    }
+
+    /// CR 114.4: `object` is exiled with an object the emblem `emblem` names.
+    fn is_exiled_with_emblem_named(&self, object: ObjectId, emblem: ObjectId) -> bool {
+        let Some(crate::state::permanent::ValueChoice::Objects(named)) =
+            self.state[emblem].chosen_value()
+        else {
+            return false;
+        };
+        self.state
+            .exile_links
+            .iter()
+            .any(|link| link.exiled_object == object && named.contains(&link.source))
     }
 
     fn is_exiled_with(&self, object: ObjectId, source: ObjectId, this_turn: bool) -> bool {

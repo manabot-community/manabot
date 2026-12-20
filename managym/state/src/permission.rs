@@ -198,6 +198,9 @@ pub enum PlayScope {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         this_turn: bool,
     },
+    /// Cards exiled with the objects this emblem names (CR 114.4, 607.2a),
+    /// which stay linked after those objects leave the battlefield.
+    ExiledWithChosen,
     ExiledWithCounter {
         counter: CounterKind,
         owner: Actor,

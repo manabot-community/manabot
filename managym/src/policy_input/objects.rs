@@ -106,7 +106,9 @@ impl Projection<'_> {
                         .push(program(&LinkedExile::UntilOpponentBecomesMonarch)?);
                     self.targets[&Target::Player(holder)]
                 }
-                ExileReturn::Never | ExileReturn::UntilSourceLeaves { .. } => {
+                ExileReturn::Never
+                | ExileReturn::Retained
+                | ExileReturn::UntilSourceLeaves { .. } => {
                     let Some(&node) = self.cards.get(&link.source) else {
                         continue;
                     };

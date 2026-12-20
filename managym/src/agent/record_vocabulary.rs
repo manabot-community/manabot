@@ -988,6 +988,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         EnterOrZone { cost: PaymentCost::Life(1), otherwise: ZoneType::Graveyard },
         AsEntersPutCounter { on: ObjectClause::default(), kind: CounterKind::Phylactery },
+        AsEntersCreateEmblem { emblem: "emblem.tibalt_cosmic_impostor".into() },
         ExileIfWouldDie {
             whose,
             predicate: creature(),

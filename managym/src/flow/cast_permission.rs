@@ -245,6 +245,7 @@ fn static_play_code(play: &StaticPlay) -> u8 {
         }
         PlayScope::ExiledWithCounter { .. } => 8,
         PlayScope::ExiledWithSource { .. }
+        | PlayScope::ExiledWithChosen
         | PlayScope::Zone { .. }
         | PlayScope::OutsideGame
         | PlayScope::AnyOf(_) => 12,
@@ -994,6 +995,16 @@ impl Game {
                 .iter()
                 .flat_map(|entry| entry.ability.from.places())
         };
+        let chosen_play = places().any(|place| matches!(place, PlayScope::ExiledWithChosen));
+        let chosen = chosen_play
+            .then(|| self.state.exile_links.iter())
+            .into_iter()
+            .flatten()
+            .filter(move |link| {
+                self.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
+                    && self.state.emblem_named_objects().any(|named| named == link.source)
+            })
+            .map(|link| link.exiled_object);
         let marked_play =
             places().any(|place| matches!(place, PlayScope::ExiledWithCounter { .. }));
         let exile_play = places().any(|place| {
@@ -1054,6 +1065,7 @@ impl Game {
             .map(|grant| grant.object)
             .chain(marked)
             .chain(linked)
+            .chain(chosen)
             .chain(exile)
             .chain(own)
             .filter(move |object| seen.insert(*object))
@@ -1145,7 +1157,13 @@ mod tests {
                             _,
                         ) => 10,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::OnceEachTurn) => 11,
-                        (PlayScope::ExiledWithSource { .. } | PlayScope::AnyOf(_), None, _) => 12,
+                        (
+                            PlayScope::ExiledWithSource { .. }
+                            | PlayScope::ExiledWithChosen
+                            | PlayScope::AnyOf(_),
+                            None,
+                            _,
+                        ) => 12,
                         shape => panic!("unclassified play permission on {}: {shape:?}", face.name),
                     };
                     assert_eq!(code, expected, "{}", face.name);
