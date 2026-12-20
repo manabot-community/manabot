@@ -3940,6 +3940,137 @@ fn fires_of_invention_caps_the_turn_at_two_spells() {
     assert!(!can_cast(&s, ids[2]));
 }
 
+fn cast_free(s: &mut Scenario, id: ObjectId) {
+    cast_card(s, id);
+    choose(s, |a| !matches!(a, Action::PassPriority { .. }));
+}
+
+/// Oracle ruling (2019-10-04): Fires beats any permission to cast on another
+/// player's turn, and a third spell can't be cast on your own.
+#[test]
+fn fires_of_invention_denies_casting_on_an_opponents_turn() {
+    let mut s = five_color_setup(&["Fires of Invention", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Fires of Invention");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, bolt));
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, bolt));
+}
+
+/// Oracle ruling (2019-10-04): Fires restricts neither land plays nor
+/// activated abilities, even after the second spell.
+#[test]
+fn fires_of_invention_leaves_lands_and_abilities_alone() {
+    use crate::support::inspect::can_play_land;
+    let (mut s, ids) = fires_with_lands(4, &["Gray Ogre", "Gray Ogre", "Forest", "Gingerbrute"]);
+    let brute = s.force_permanent_on_battlefield(0, "Gingerbrute");
+    crate::support::game::clear_summoning_sickness(&mut s, brute);
+    for id in &ids[..2] {
+        cast_free(&mut s, *id);
+        settle(&mut s);
+    }
+    assert!(can_play_land(&s, ids[2]));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(has_action(&s, |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == brute)));
+}
+
+/// Oracle ruling (2019-10-04): the whole turn counts, including spells cast
+/// before Fires arrived, and Fires itself.
+#[test]
+fn fires_of_invention_counts_spells_cast_before_it_arrived() {
+    let mut s = five_color_setup(&["Fires of Invention", "Gray Ogre", "Mountain"]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    let ogres = [
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre"),
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre"),
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre"),
+    ];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for id in &ogres[..2] {
+        cast_card(&mut s, *id);
+        choose(&mut s, |a| !matches!(a, Action::PassPriority { .. }));
+        settle(&mut s);
+    }
+    s.force_permanent_on_battlefield(0, "Fires of Invention");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ogres[2]), "two spells were already cast");
+}
+
+/// Oracle ruling (2019-10-04): a countered spell still counts as cast.
+#[test]
+fn fires_of_invention_counts_a_countered_spell() {
+    use crate::support::game::move_card;
+    use crate::support::inspect::now;
+    let (mut s, ids) = fires_with_lands(4, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+    cast_free(&mut s, ids[0]);
+    let first = now(&s, ids[0]);
+    move_card(&mut s, first, ZoneType::Graveyard);
+    settle(&mut s);
+    cast_free(&mut s, ids[1]);
+    settle(&mut s);
+    assert!(!can_cast(&s, ids[2]));
+}
+
+/// Oracle ruling (2019-10-04): casting a card from exile after its Adventure
+/// is a second spell.
+#[test]
+fn fires_of_invention_counts_an_adventure_and_its_creature_as_two_spells() {
+    use crate::support::play::cast_profile;
+    use managym::state::card::SpellProfile;
+    let (mut s, ids) = fires_with_lands(4, &["Bonecrusher Giant", "Gray Ogre"]);
+    cast_profile(&mut s, ids[0], SpellProfile::Adventure);
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        if !s.choose_target(Target::Player(PlayerId(1))) {
+            choose(&mut s, |a| !matches!(a, Action::PassPriority { .. }));
+        }
+    }
+    settle(&mut s);
+    cast_free(&mut s, ids[0]);
+    settle(&mut s);
+    assert!(!can_cast(&s, ids[1]));
+}
+
+/// Oracle ruling (2019-10-04): a flashback permission still costs its
+/// flashback cost under Fires; it can't be cast for free.
+#[test]
+fn fires_of_invention_does_not_make_flashback_free() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_unfunded_setup(&["Fires of Invention", "Mountain", "Faithless Looting"]);
+    s.force_permanent_on_battlefield(0, "Fires of Invention");
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    let looting = plant_in_graveyard(&mut s, 0, "Faithless Looting");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, looting), "{:?}", s.action_space());
+}
+
+/// Oracle rulings (2019-10-04): a free cast still pays mandatory additional
+/// costs (Fling's sacrifice), and the mana cost may be paid instead.
+#[test]
+fn fires_of_invention_free_cast_keeps_additional_costs_and_normal_payment() {
+    let mut s = five_color_unfunded_setup(&["Fires of Invention", "Mountain", "Fling", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Fires of Invention");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    let fling = force_new_card_in_hand(&mut s, 0, "Fling");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, fling), "no creature to sacrifice");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, fling));
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, fling);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(has_action(&s, |a| matches!(a, Action::Decline { .. })), "mana may be paid instead");
+}
+
 /// `{1}`: can't be blocked this turn except by creatures with haste; once
 /// blocked, the ability does not unblock (ruling 2019-10-04).
 #[test]

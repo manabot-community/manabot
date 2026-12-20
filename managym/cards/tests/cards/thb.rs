@@ -1072,3 +1072,35 @@ fn aphemia_the_cacophony_trades_graveyard_enchantments_for_zombies() {
     assert_eq!(zone_of(&s, other), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
+
+/// Oracle rulings (2020-01-24): at most one enchantment card is exiled, and
+/// Aphemia dying in response may exile itself.
+#[test]
+fn aphemia_exiles_at_most_one_card_and_may_exile_itself_after_dying() {
+    use crate::support::game::{five_color_setup, move_card, plant_in_graveyard};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{resolve_top, select_card, settle};
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Aphemia, the Cacophony"]);
+    let aphemia = s.force_permanent_on_battlefield(0, "Aphemia, the Cacophony");
+    let a = plant_in_graveyard(&mut s, 0, "Aphemia, the Cacophony");
+    let b = plant_in_graveyard(&mut s, 0, "Aphemia, the Cacophony");
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, a);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+    assert_eq!(zone_of(&s, b), Some(ZoneType::Graveyard));
+
+    let mut s = five_color_setup(&["Aphemia, the Cacophony"]);
+    let aphemia_perm = s.force_permanent_on_battlefield(0, "Aphemia, the Cacophony");
+    let card = card_of(&s, aphemia_perm);
+    s.advance_to_active_step(0, StepKind::End);
+    let dead = move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    select_card(&mut s, dead);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, dead), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+    let _ = aphemia;
+}

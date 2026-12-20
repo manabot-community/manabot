@@ -5976,3 +5976,20 @@ fn static_prison_exiles_then_costs_energy_each_turn() {
     assert!(s.battlefield_permanents_named(0, "Static Prison").is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+/// Oracle ruling (2024-06-07): if Static Prison leaves before its enters
+/// trigger resolves, the target is not exiled.
+#[test]
+fn static_prison_leaving_before_its_trigger_resolves_exiles_nothing() {
+    use crate::support::{game::move_card, play::enter_until_target};
+
+    let mut s = five_color_setup(&["Static Prison", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let prison = enter_until_target(&mut s, "Static Prison");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let prison = crate::support::inspect::now(&s, prison);
+    move_card(&mut s, prison, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}

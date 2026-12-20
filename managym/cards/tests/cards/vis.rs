@@ -541,3 +541,25 @@ fn squandered_resources_pays_with_the_sacrificed_lands_types() {
         }
     }
 }
+
+/// Oracle ruling (2004-10-04): a land that can't produce mana may still be
+/// sacrificed, and the ability adds nothing.
+#[test]
+fn squandered_resources_sacrifices_a_land_that_makes_no_mana_for_nothing() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate_first, choose, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_unfunded_setup(&["Squandered Resources", "Strip Mine"]);
+    let squandered = s.force_permanent_on_battlefield(0, "Squandered Resources");
+    s.force_permanent_on_battlefield(0, "Strip Mine");
+    s.set_player_mana_pool(0, "0");
+    activate_first(&mut s, squandered);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        choose(&mut s, |a| !matches!(a, Action::PassPriority { .. }));
+    }
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Strip Mine").is_empty());
+    assert_eq!(s.game().state.players[0].mana_pool.mana(), &managym::state::mana::Mana::parse("0"));
+}

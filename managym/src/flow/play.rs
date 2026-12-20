@@ -3552,6 +3552,14 @@ impl Game {
             if !self.alternative_open(player, &costs[index], cast, spell) {
                 return None;
             }
+            // A permission with its own cost (flashback, "without paying")
+            // is already an alternative cost (CR 118.9a).
+            if self
+                .cast_play_permission(object, cast)
+                .is_some_and(|permission| permission.terms().cost != PlayCost::Normal)
+            {
+                return None;
+            }
             let accepted = cast
                 .clone()
                 .choose_alternative(CastAlternative::Cost(index))?;

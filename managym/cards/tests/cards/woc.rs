@@ -98,3 +98,32 @@ fn court_of_garenbrig_may_target_an_opponents_creature() {
     assert_eq!(counters(&s, theirs), 2);
     assert_eq!(counters(&s, ogre), 0);
 }
+
+/// Oracle ruling (2023-09-01): the game starts with no monarch, and a new
+/// monarch replaces the old one (CR 724.1, 724.2).
+#[test]
+fn the_game_starts_without_a_monarch_and_the_crown_moves() {
+    let mut s = five_color_setup(&[COURT]);
+    assert_eq!(s.game().state.monarch, None);
+    s.game_mut().state.monarch = Some(PlayerId(1));
+    crate::support::play::enter_and_settle(&mut s, COURT);
+    assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+}
+
+/// Oracle ruling (2023-09-01): a target that is illegal on resolution loses
+/// its share; the others keep theirs.
+#[test]
+fn court_of_garenbrig_illegal_target_loses_its_share() {
+    use crate::support::{game::move_card, inspect::card_of};
+    use managym::state::zone::ZoneType;
+    let (mut s, ogre, giant) = at_upkeep(false);
+    target(&mut s, ogre);
+    target(&mut s, giant);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    let giant_card = card_of(&s, giant);
+    move_card(&mut s, giant_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+}

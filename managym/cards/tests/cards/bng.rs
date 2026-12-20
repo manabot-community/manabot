@@ -312,3 +312,21 @@ fn courser_of_kruphix_plays_lands_from_the_top_for_the_land_drop() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_play_land(&s, next), "the land drop is spent");
 }
+
+/// Oracle ruling (2021-03-19): Courser adds no land-play timing; the top land
+/// is playable only in your main phase with an empty stack.
+#[test]
+fn courser_of_kruphix_top_land_waits_for_the_main_phase() {
+    use crate::support::{game::pin_top, inspect::can_play_land};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Courser of Kruphix", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Courser of Kruphix");
+    let top = pin_top(&mut s, &["Forest"])[0];
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, top));
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, top));
+}
