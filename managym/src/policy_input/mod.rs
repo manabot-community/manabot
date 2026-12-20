@@ -50,7 +50,8 @@ use crate::{
     state::{
         ability::Effect,
         card::{
-            CardDefId, DamageSource, PrintedCharacteristics, ReplacementEffect, Restriction,
+            CardDefId, DamageSource, DamageTransform, PrintedCharacteristics, RedirectTarget,
+            ReplacementEffect, Restriction,
             SpellProfile, StaticAbility,
         },
         effect::{Affected, EffectDuration, Modification},
@@ -1791,13 +1792,23 @@ fn append_term(text: &mut Program, part: Program) {
     text.extend(part);
 }
 
-/// The object a "source of your choice" replacement was pinned to (CR 609.7a).
+/// The object a "source of your choice" replacement was pinned to (CR 609.7a)
+/// or a redirection sends damage to.
 fn chosen_damage_source(replacement: &ReplacementEffect) -> Option<ObjectId> {
     match replacement {
         ReplacementEffect::ModifyDamage {
             source: DamageSource::Exact(chosen),
             ..
         } => Some(*chosen),
+        // A redirection's destination is as public as a chosen source (CR 614.9).
+        ReplacementEffect::ModifyDamage {
+            transform:
+                DamageTransform::RedirectNext {
+                    to: RedirectTarget::Exact(dest),
+                    ..
+                },
+            ..
+        } => Some(*dest),
         _ => None,
     }
 }

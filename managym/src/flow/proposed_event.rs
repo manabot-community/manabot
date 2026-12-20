@@ -23,7 +23,7 @@ use crate::state::{
     card::{
         CardType, DamageRecipient, DamageSource, DamageTransform, EntryCopyScope, EntryScope,
         EntryUnless, GraveyardMover, PreventionCounterAmount, PreventionCounterRecipient,
-        ReplacementZone, Skipped, SpellProfile, TokenReplacement,
+        RedirectTarget, ReplacementZone, Skipped, SpellProfile, TokenReplacement,
     },
 };
 use crate::{
@@ -1191,6 +1191,9 @@ impl ReplacementCandidate {
                 DamageTransform::RedirectToAttached => {
                     "Redirect the damage to the enchanted creature".into()
                 }
+                DamageTransform::RedirectNext { .. } => {
+                    "Redirect the next damage to the chosen permanent".into()
+                }
                 DamageTransform::ReplaceWithCounters(kind) => format!(
                     "Put that many {} counters on it instead", counter_description(*kind)
                 ),
@@ -1358,6 +1361,10 @@ pub(crate) struct PendingEvent {
     /// batch (CR 615.5).
     #[serde(skip_serializing_if = "Option::is_none")]
     retaliate_damage: Option<Box<ProposedEvent>>,
+    /// Portions of this damage a depleting redirection moved to another
+    /// permanent (CR 614.9, 615.7), committed with the batch.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    redirected_damage: Vec<ProposedEvent>,
     /// The permanent healed by this replacement, even if a later replacement
     /// redirects the damage to a different recipient.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2001,6 +2008,7 @@ enum DuplicateFoldKey {
     Double,
     Triple,
     Prevent(u32),
+    RedirectNext(ObjectId, u32),
     AddFixed(i32),
     LifeGain {
         multiplier: i32,
@@ -2047,7 +2055,12 @@ fn duplicate_fold_key(
                     EffectValue::Fixed(n) => Some(DuplicateFoldKey::AddFixed(n.max(0))),
                     _ => None,
                 },
-                RedirectToSource
+                RedirectNext {
+                    amount,
+                    to: RedirectTarget::Exact(dest),
+                } => Some(DuplicateFoldKey::RedirectNext(*dest, *amount)),
+                RedirectNext { .. }
+                | RedirectToSource
                 | RedirectToAttached
                 | HealPriorDamage
                 | ReplaceWithCounters(_)
@@ -2146,6 +2159,7 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
                     | PreventAndAddCounters { .. }
                     | PreventAndRemoveCounters { .. }
                     | PreventAndRetaliate
+                    | RedirectNext { .. }
                     | PreventNext { .. },
                 ) => true,
             }
@@ -2409,6 +2423,7 @@ impl Game {
             regeneration: None,
             counter_gain: Vec::new(),
             retaliate_damage: None,
+            redirected_damage: Vec::new(),
             heal_prior: None,
             instead: None,
             reflexive: None,
@@ -3120,6 +3135,7 @@ impl Game {
                     .counter_gain
                     .iter()
                     .chain(pending.retaliate_damage.as_deref())
+                    .chain(&pending.redirected_damage)
                     .cloned(),
             );
             if pending.suppressed {
@@ -5402,6 +5418,19 @@ impl Game {
         .filter(|&object| self.lookup_current_permanent(object).is_ok())
     }
 
+    /// The permanent a redirection sends damage to, while it is still a
+    /// creature, planeswalker, or battle on the battlefield (CR 120.1a, 400.7).
+    fn redirect_destination(&self, to: RedirectTarget) -> Option<ObjectId> {
+        let RedirectTarget::Exact(dest) = to else {
+            return None;
+        };
+        let types = self
+            .characteristics(self.lookup_current_permanent(dest).ok()?)
+            .types
+            .clone();
+        (types.is_creature() || types.is_planeswalker() || types.is_battle()).then_some(dest)
+    }
+
     /// A counter-removal prevention applies only while the damaged permanent
     /// has such a counter, read before anything in the batch commits.
     fn damage_transform_applies(
@@ -5417,6 +5446,9 @@ impl Game {
             }
             DamageTransform::RedirectToAttached => {
                 return self.attached_host(replacement_source).is_some();
+            }
+            DamageTransform::RedirectNext { amount, to } => {
+                return *amount > 0 && self.redirect_destination(*to).is_some();
             }
             DamageTransform::PreventAndAddCounters { recipient, .. } => {
                 return self
@@ -6064,6 +6096,28 @@ impl Game {
                 DamageTransform::RedirectToAttached => {
                     if let Some(host) = self.attached_host(candidate.identity.source) {
                         *target = ProposedDamageTarget::Object(host);
+                    }
+                }
+                DamageTransform::RedirectNext { amount: shield, to } => {
+                    if let (true, Some(dest), Some(timestamp)) = (
+                        *amount > 0,
+                        self.redirect_destination(*to),
+                        identity.effect,
+                    ) {
+                        let moved = (*shield).min(*amount as u32);
+                        self.state.effects.deplete_redirection(timestamp, moved);
+                        if moved as i32 == *amount {
+                            *target = ProposedDamageTarget::Object(dest);
+                        } else {
+                            *amount -= moved as i32;
+                            pending.redirected_damage.push(ProposedEvent::Damage {
+                                source: *dealer,
+                                amount: moved as i32,
+                                target: ProposedDamageTarget::Object(dest),
+                                combat: *combat,
+                                cant_be_prevented: *cant_be_prevented,
+                            });
+                        }
                     }
                 }
                 DamageTransform::PreventAndAddCounters {

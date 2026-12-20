@@ -23,7 +23,7 @@ use super::{
     ability::{Ability, DamageKind, EffectValue},
     card::{
         AbilityRating, ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType,
-        DamageSource, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
+        DamageSource, DamageTransform, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
         StaticAbility,
     },
     cost_modification::{CostChange, ManaAmount},
@@ -1700,6 +1700,32 @@ impl EffectRecords {
                 }
             }
         }
+    }
+
+    /// Spend `moved` of the redirection `timestamp` names (CR 615.7), dropping
+    /// the record once nothing is left.
+    pub fn deplete_redirection(&mut self, timestamp: Timestamp, moved: u32) {
+        for record in &mut self.write().records {
+            if record.timestamp != timestamp {
+                continue;
+            }
+            if let Modification::Replacement(effect) = &mut record.modification {
+                if let ReplacementEffect::ModifyDamage {
+                    transform: DamageTransform::RedirectNext { amount, .. },
+                    ..
+                } = &mut **effect
+                {
+                    *amount = amount.saturating_sub(moved);
+                }
+            }
+        }
+        self.retain(|record| {
+            !matches!(&record.modification, Modification::Replacement(effect)
+                if record.timestamp == timestamp
+                    && matches!(&**effect, ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { amount: 0, .. }, ..
+                    }))
+        });
     }
 
     /// Keep the records `keep` accepts, in order. Edits a uniquely owned table

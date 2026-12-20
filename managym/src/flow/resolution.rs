@@ -45,8 +45,9 @@ use crate::{
         },
         binding::ZoneSelection,
         card::{
-            CardDefId, CardType, CardTypes, DamageSource, Keyword, PrintedCharacteristics,
-            ReplacementEffect, SourceQuality, StaticAbility,
+            CardDefId, CardType, CardTypes, DamageSource, DamageTransform, Keyword,
+            PrintedCharacteristics, RedirectTarget, ReplacementEffect, SourceQuality,
+            StaticAbility,
         },
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
@@ -3575,6 +3576,32 @@ impl Game {
                         let mut effect = effect.clone();
                         if let ReplacementEffect::ModifyDamage { source, .. } = &mut *effect {
                             *source = DamageSource::Exact(pinned);
+                        }
+                        Modification::Replacement(effect)
+                    }
+                    (Modification::Replacement(effect), _)
+                        if matches!(
+                            **effect,
+                            ReplacementEffect::ModifyDamage {
+                                transform: DamageTransform::RedirectNext {
+                                    to: RedirectTarget::Selected,
+                                    ..
+                                },
+                                ..
+                            }
+                        ) =>
+                    {
+                        let Target::Permanent(id) = frame.primary_target()? else {
+                            return None;
+                        };
+                        let dest = self.permanent_object(id)?;
+                        let mut effect = effect.clone();
+                        if let ReplacementEffect::ModifyDamage {
+                            transform: DamageTransform::RedirectNext { to, .. },
+                            ..
+                        } = &mut *effect
+                        {
+                            *to = RedirectTarget::Exact(dest);
                         }
                         Modification::Replacement(effect)
                     }

@@ -359,7 +359,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             binding::ZoneSelection,
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
-                DamageTransform, EntryCopyScope, EntryScope, EntryUnless, GraveyardMover, Keywords,
+                DamageTransform, EntryCopyScope, RedirectTarget, EntryScope, EntryUnless, GraveyardMover, Keywords,
                 LoyaltyCost, PreventionCounterAmount, PreventionCounterRecipient,
                 ReplacementEffect, ReplacementZone, Restriction, SacrificeCost, SpellProfile,
                 StateBasedAction, StaticAbility, StaticScope, TapCost, TransformAction,
@@ -721,7 +721,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         PreventNext { then: vec![] },
         PreventAndRetaliate,
         ReplaceWithCounters(counter),
+        RedirectNext { amount: 1, to: RedirectTarget::Selected },
     );
+    witnesses!(out, RedirectTarget; Selected, ; omit Exact);
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
         WhileControllingSource, WhileSourceOnBattlefield, WhileSourceFunctions, WhileInExileAfterThisTurn,

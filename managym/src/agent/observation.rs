@@ -26,7 +26,7 @@ use crate::{
     state::{
         ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
         card::{
-            CardDefId, CardType, CardTypes, DamageSource, DamageTransform, ReplacementEffect,
+            CardDefId, CardType, CardTypes, DamageSource, DamageTransform, RedirectTarget, ReplacementEffect,
             Restriction,
         },
         effect::{
@@ -1238,6 +1238,21 @@ impl ContinuousEffectData {
         let Modification::Replacement(replacement) = &effect.modification else {
             return;
         };
+        if let ReplacementEffect::ModifyDamage {
+            transform:
+                DamageTransform::RedirectNext {
+                    to: RedirectTarget::Exact(dest),
+                    ..
+                },
+            ..
+        } = **replacement
+        {
+            let name = game.observed_object_name(dest);
+            self.description = self
+                .description
+                .take()
+                .map(|text| text.replace("the chosen permanent", &name));
+        }
         if let ReplacementEffect::ModifyDamage {
             source: DamageSource::Exact(source),
             ..

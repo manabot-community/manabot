@@ -167,7 +167,7 @@ pub(crate) fn public_activation(
 pub(crate) fn public_modification(value: &Modification) -> Cow<'_, Modification> {
     use crate::state::{
         ability::{ObjectSelector, PlayerSelector},
-        card::{DamageSource, ReplacementEffect},
+        card::{DamageSource, DamageTransform, RedirectTarget, ReplacementEffect},
         effect::{EnchantCreature, RequiredDefender},
     };
 
@@ -190,6 +190,26 @@ pub(crate) fn public_modification(value: &Modification) -> Cow<'_, Modification>
                     recipient: recipient.clone(),
                     kind: *kind,
                     transform: transform.clone(),
+                },
+            ))),
+            ReplacementEffect::ModifyDamage {
+                source,
+                recipient,
+                kind,
+                transform:
+                    DamageTransform::RedirectNext {
+                        amount,
+                        to: RedirectTarget::Exact(_),
+                    },
+            } => Cow::Owned(Modification::Replacement(Box::new(
+                ReplacementEffect::ModifyDamage {
+                    source: source.clone(),
+                    recipient: recipient.clone(),
+                    kind: *kind,
+                    transform: DamageTransform::RedirectNext {
+                        amount: *amount,
+                        to: RedirectTarget::Selected,
+                    },
                 },
             ))),
             _ => Cow::Borrowed(value),

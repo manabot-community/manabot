@@ -2,8 +2,8 @@
 
 use crate::support::{
     game::five_color_setup,
-    inspect::{card_of, tapped, zone_of},
-    play::{cast, enter_and_settle, select_card, settle, spend_colorless},
+    inspect::{card_of, permanent, permanent_named, tapped, zone_of},
+    play::{activate, cast, enter_and_settle, select_card, settle, spend_colorless},
 };
 use managym::{
     flow::turn::StepKind,
@@ -542,4 +542,72 @@ fn hermit_druid_reveals_to_the_first_basic_land() {
     assert_eq!(empty.zone_size(0, Library), 0);
     assert_eq!(empty.zone_size(0, Graveyard), graveyard + before);
     assert!(hand(&empty, 0).is_empty());
+}
+
+mod nomads_en_kor {
+    use super::*;
+    use crate::support::game::Scenario;
+    use managym::state::game_object::PermanentId;
+
+    /// Nomads en-Kor and Wall of Tears (0/4) in play; the shield is armed
+    /// at `to` and Shock then hits Nomads.
+    fn shocked(arm: impl Fn(PermanentId, PermanentId) -> Vec<PermanentId>) -> (Scenario, PermanentId, PermanentId) {
+        let mut s = five_color_setup(&["Nomads en-Kor", "Wall of Tears", "Shock", "Shock"]);
+        enter_and_settle(&mut s, "Nomads en-Kor");
+        enter_and_settle(&mut s, "Wall of Tears");
+        let nomads = permanent_named(&s, "Nomads en-Kor");
+        let wall = permanent_named(&s, "Wall of Tears");
+        for to in arm(nomads, wall) {
+            activate(&mut s, nomads, 0);
+            let target = Target::Permanent(to);
+            assert!(s.choose_target(target));
+            settle(&mut s);
+        }
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Permanent(nomads)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        (s, nomads, wall)
+    }
+
+    #[test]
+    fn redirects_one_damage_and_keeps_the_rest() {
+        let (s, _, wall) = shocked(|_, wall| vec![wall]);
+        assert_eq!(permanent(&s, wall).damage, 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
+    }
+
+    #[test]
+    fn two_shields_redirect_both_points() {
+        let (s, _, wall) = shocked(|_, wall| vec![wall, wall]);
+        assert_eq!(permanent(&s, wall).damage, 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 1);
+    }
+
+    /// 2004-10-04 ruling: redirecting to itself consumes the shield without looping.
+    #[test]
+    fn redirecting_to_itself_does_not_loop() {
+        let (s, ..) = shocked(|nomads, _| vec![nomads]);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
+    }
+
+    /// CR 614.9: a destination that left the battlefield fails closed and
+    /// the shield stays unspent.
+    #[test]
+    fn departed_destination_leaves_the_damage_on_the_source() {
+        let mut s = five_color_setup(&["Nomads en-Kor", "Wall of Tears", "Shock"]);
+        enter_and_settle(&mut s, "Nomads en-Kor");
+        let wall = enter_and_settle(&mut s, "Wall of Tears");
+        let nomads = permanent_named(&s, "Nomads en-Kor");
+        activate(&mut s, nomads, 0);
+        assert!(s.choose_target(Target::Permanent(permanent_named(&s, "Wall of Tears"))));
+        settle(&mut s);
+        let wall = crate::support::inspect::now(&s, wall);
+        crate::support::game::move_card(&mut s, wall, ZoneType::Graveyard);
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Permanent(nomads)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
+    }
 }
