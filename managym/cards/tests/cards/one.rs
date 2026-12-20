@@ -1503,6 +1503,27 @@ fn skrelv_defector_mite_grants_hexproof_only_from_the_chosen_color() {
     }
 }
 
+/// Skrelv's ability targets "another creature you control": Skrelv itself is
+/// never offered.
+#[test]
+fn skrelv_defector_mite_ability_cannot_target_itself() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::offered_targets,
+        play::activate,
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, skrelv, 0);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(ogre)));
+    assert!(!targets.contains(&Target::Permanent(skrelv)));
+}
+
 /// Toxic is an extra result of combat damage, not a replacement: a lifelinking
 /// creature given toxic by Skrelv still gains life from the same damage.
 #[test]
