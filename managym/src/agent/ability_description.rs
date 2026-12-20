@@ -3725,6 +3725,10 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "{} with mana value X sacrificed",
             predicate_description(&cost.predicate, "permanent")
         ),
+        PaymentCost::SacrificePowerX(cost) => format!(
+            "{} with power X or greater sacrificed",
+            predicate_description(&cost.predicate, "permanent")
+        ),
         PaymentCost::ExileFromGraveyardX { predicate } => format!(
             "X {} exiled from your graveyard",
             predicate_description(predicate, "cards")
@@ -3870,6 +3874,12 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         ),
         PaymentCost::SacrificeManaValueX(cost) => format!(
             "Sacrifice {}{} with mana value X{}",
+            if cost.another { "another " } else { "a " },
+            predicate_description(&cost.predicate, "permanent"),
+            attached(cost.attached_to_source)
+        ),
+        PaymentCost::SacrificePowerX(cost) => format!(
+            "Sacrifice {}{} with power X or greater{}",
             if cost.another { "another " } else { "a " },
             predicate_description(&cost.predicate, "permanent"),
             attached(cost.attached_to_source)
@@ -5718,6 +5728,9 @@ fn modification_sentence(
         }
         Modification::LoseAllAbilities => format!("{subject} {loses} all abilities{until}"),
         Modification::Firebending(n) => format!("{subject} {gains} firebending {n}{until}"),
+        Modification::SetLoyalty(loyalty) => {
+            format!("{subject} {has} starting loyalty {}{until}", base(loyalty))
+        }
         Modification::SetBasePt { power, toughness } => {
             let stats = match (power, toughness) {
                 (Some(EffectValue::Fixed(p)), Some(EffectValue::Fixed(t))) => {

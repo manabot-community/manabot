@@ -863,6 +863,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Sacrifice(sacrifice()),
         SacrificeX(sacrifice()),
         SacrificeManaValueX(sacrifice()),
+        SacrificePowerX(sacrifice()),
         TapX(tap()),
         ExileFromGraveyardX { predicate: creature() },
         DiscardX,
@@ -915,6 +916,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Legendary,
         AddKeywords(Keywords::of(&[Keyword::Haste])),
         SetBasePt { power: Some(1), toughness: Some(1) },
+        SetLoyalty(3),
     );
     witnesses!(out, Modification;
         SetName("Mountain".into()),
@@ -957,7 +959,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
-            Firebending, SetBasePt, ModifyPt, Saddled, LoseKeywords,
+            Firebending, SetBasePt, SetLoyalty, ModifyPt, Saddled, LoseKeywords,
             KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, SourcesDamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
             AdditionalLandPlay,

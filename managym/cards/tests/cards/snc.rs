@@ -1006,3 +1006,118 @@ mod unlicensed_hearse {
         assert_eq!(s.game().object_pt(card), (0, 0));
     }
 }
+
+const OB_NIXILIS: &str = "Ob Nixilis, the Adversary";
+
+/// Cast Ob Nixilis with 1BR, declining casualty or paying it by sacrificing
+/// Craw Wurm (power 6) for `x`.
+fn cast_ob_nixilis(s: &mut Scenario, casualty_x: Option<usize>) {
+    use crate::support::play::{cast_owned, choose};
+    s.set_player_mana_pool(0, "1BR");
+    cast_owned(s, OB_NIXILIS);
+    match casualty_x {
+        None => choose(s, |a| matches!(a, Action::Decline { .. })),
+        Some(x) => {
+            choose(s, |a| matches!(a, Action::PayCost { .. }));
+            choose(s, |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x));
+            let wurm = s.battlefield_permanents_named(0, "Craw Wurm")[0];
+            crate::support::play::select_card(s, card_of(s, wurm));
+        }
+    }
+}
+
+fn loyalties(s: &Scenario) -> Vec<i32> {
+    use managym::state::permanent::CounterKind;
+    let mut found: Vec<_> = s
+        .battlefield_permanents_named(0, OB_NIXILIS)
+        .into_iter()
+        .map(|id| crate::support::inspect::counters_of(s, id, CounterKind::Loyalty))
+        .collect();
+    found.sort();
+    found
+}
+
+/// CR 702.153a, 707.9b: casualty X offers X up to the sacrificed creature's
+/// power; the copy is cast-copied as a token with starting loyalty X and
+/// isn't legendary, so it and the original coexist (XMage
+/// `testVariableCasualtyOnCreature`).
+#[test]
+fn ob_nixilis_casualty_x_copies_with_that_starting_loyalty_and_no_legend_rule() {
+    use crate::support::play::{resolve_top, settle};
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_ob_nixilis(&mut s, Some(6));
+    assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
+    assert_eq!(s.game().state.stack_objects.len(), 2, "spell and casualty trigger");
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "copy above the original");
+    settle(&mut s);
+    assert_eq!(loyalties(&s), [3, 6]);
+}
+
+#[test]
+fn ob_nixilis_declined_casualty_makes_one_legendary_walker() {
+    use crate::support::play::settle;
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_ob_nixilis(&mut s, None);
+    settle(&mut s);
+    assert_eq!(loyalties(&s), [3]);
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+}
+
+/// X may be less than the sacrificed creature's power (CR 702.153a), down to
+/// zero: a zero-loyalty copy dies to state-based actions.
+#[test]
+fn ob_nixilis_casualty_x_can_underpay_down_to_a_zero_loyalty_copy() {
+    use crate::support::play::settle;
+    for (x, expected) in [(0, vec![3]), (2, vec![2, 3])] {
+        let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        cast_ob_nixilis(&mut s, Some(x));
+        settle(&mut s);
+        assert_eq!(loyalties(&s), expected);
+    }
+}
+
+/// +1: the opponent loses 2 life unless they discard; a Devil or Demon you
+/// control gains you 2. -2 makes the Devil; -7 draws seven and loses seven.
+#[test]
+fn ob_nixilis_loyalty_abilities_compose_with_the_devil_it_makes() {
+    use crate::support::{
+        game::planeswalker_with_loyalty,
+        play::{activate, choose, resolve_top, settle},
+    };
+    for discard in [false, true] {
+        let mut s = five_color_setup(&[OB_NIXILIS, "Gray Ogre"]);
+        let walker = planeswalker_with_loyalty(&mut s, OB_NIXILIS, 3);
+        crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        activate(&mut s, walker, 0);
+        resolve_top(&mut s);
+        choose(&mut s, |a| {
+            if discard {
+                matches!(a, Action::SelectCard { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (20, if discard { 20 } else { 18 }));
+    }
+    let mut s = five_color_setup(&[OB_NIXILIS]);
+    let walker = planeswalker_with_loyalty(&mut s, OB_NIXILIS, 7);
+    activate(&mut s, walker, 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Devil Token").len(), 1);
+    // Next turn's +1 with the Devil out gains 2 life even when the
+    // opponent pays the discard.
+    s.game_mut().state.permanents[walker]
+        .as_mut()
+        .unwrap()
+        .loyalty_activated_this_turn = false;
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (22, 18));
+}

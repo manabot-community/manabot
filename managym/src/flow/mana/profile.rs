@@ -404,6 +404,7 @@ impl BoardArithmeticProfile {
             | GrantEmbalm
             | TriggersAdditionalTime
             | NoManaCost
+            | SetLoyalty(_)
             | GrantActivated(_)
             | AddSubtypes(_)
             | LoseLandTypes

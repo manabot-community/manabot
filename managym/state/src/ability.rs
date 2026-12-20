@@ -3555,6 +3555,11 @@ pub enum PaymentCost {
     /// `Sacrifice` once X is announced. Unlike a count, the payable values of
     /// X can have gaps.
     SacrificeManaValueX(crate::card::SacrificeCost),
+    /// "Sacrifice a creature with power X or greater" (CR 702.153a casualty,
+    /// 107.3): the announced X is the least power the sacrificed creature
+    /// may have, so the cost is a `Sacrifice` with that `min_power` once X
+    /// is announced.
+    SacrificePowerX(crate::card::SacrificeCost),
     /// "Tap X untapped [predicate] you control" (CR 107.1c, 602.2b): the
     /// announced X is the number tapped, so the cost is a fixed `Tap` once X
     /// is announced. X may be zero.
@@ -3684,7 +3689,7 @@ impl PaymentCost {
             Self::Mana(cost) => cost.x > 0,
             Self::Waterbend { x, .. } => *x > 0,
             Self::LifeValue(value) => matches!(**value, EffectValue::X),
-            Self::BlightX { .. } | Self::SacrificeX(_) => true,
+            Self::BlightX { .. } | Self::SacrificeX(_) | Self::SacrificePowerX(_) => true,
             Self::AnyOf(parts) | Self::All(parts) => parts.iter().any(Self::announces_x),
             _ => false,
         }
@@ -3716,6 +3721,7 @@ impl PaymentCost {
             | Self::RemoveCountersX { .. }
             | Self::SacrificeX(_)
             | Self::SacrificeManaValueX(_)
+            | Self::SacrificePowerX(_)
             | Self::TapX(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
@@ -3920,6 +3926,7 @@ impl PaymentCost {
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)
             | Self::SacrificeManaValueX(_)
+            | Self::SacrificePowerX(_)
             | Self::TapX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
@@ -7386,6 +7393,7 @@ impl PaymentCost {
             Self::Sacrifice(cost)
             | Self::SacrificeX(cost)
             | Self::SacrificeManaValueX(cost)
+            | Self::SacrificePowerX(cost)
             | Self::ReturnToHand(cost) => {
                 (cost.another || cost.attached_to_source) && read == ContextRead::SourceObject
             }
@@ -7444,6 +7452,7 @@ impl PaymentCost {
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)
             | Self::SacrificeManaValueX(_)
+            | Self::SacrificePowerX(_)
             | Self::TapX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }

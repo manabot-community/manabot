@@ -192,6 +192,10 @@ pub enum Modification<N = i32> {
         power: Option<N>,
         toughness: Option<N>,
     },
+    /// "Except its starting loyalty is N" (CR 306.5b, 707.9b): the copiable
+    /// loyalty a copy exception sets. Only `CopyException::SetLoyalty`
+    /// projects as this; no layer applies it to a permanent.
+    SetLoyalty(N),
     /// Layer 7c: gets +power/+toughness.
     ModifyPt {
         power: N,
@@ -417,6 +421,7 @@ impl<N> Modification<N> {
             | Self::LoseAllAbilities
             | Self::LoseNonManaAbilities
             | Self::SetBasePt { .. }
+            | Self::SetLoyalty(_)
             | Self::ModifyPt { .. }
             | Self::Restriction(_)
             | Self::Replacement(_)
@@ -491,6 +496,7 @@ impl<N> Modification<N> {
                 [power, toughness].into_iter().flatten().find_map(f)
             }
             Self::ModifyPt { power, toughness } => f(power).or_else(|| f(toughness)),
+            Self::SetLoyalty(loyalty) => f(loyalty),
             Self::Copy(_)
             | Self::StateBasedActionDoesntApply(_)
             | Self::SetName(_)
@@ -664,6 +670,7 @@ impl<N> Modification<N> {
                 power: amount(power),
                 toughness: amount(toughness),
             },
+            Self::SetLoyalty(loyalty) => Modification::SetLoyalty(amount(loyalty)),
             Self::Restriction(kind) => Modification::Restriction(*kind),
             Self::Replacement(effect) => Modification::Replacement(effect.clone()),
             Self::Saddled => Modification::Saddled,
@@ -776,15 +783,19 @@ pub enum CopyException<N = i32> {
         power: Option<N>,
         toughness: Option<N>,
     },
+    /// "Except its starting loyalty is N" (CR 306.5b, 707.9b): part of the
+    /// copiable values, so a copy of the copy keeps it.
+    SetLoyalty(N),
 }
 
 impl<N> CopyException<N> {
     /// The first `Some` among this exception's amounts, in field order.
-    pub fn find_amount<'a, T>(&'a self, f: impl FnMut(&'a N) -> Option<T>) -> Option<T> {
+    pub fn find_amount<'a, T>(&'a self, mut f: impl FnMut(&'a N) -> Option<T>) -> Option<T> {
         match self {
             Self::SetBasePt { power, toughness } => {
                 [power, toughness].into_iter().flatten().find_map(f)
             }
+            Self::SetLoyalty(loyalty) => f(loyalty),
             Self::AddSubtypes(_)
             | Self::SetCreatureTypes(_)
             | Self::AddTypes(_)
@@ -812,6 +823,7 @@ impl<N> CopyException<N> {
                 power: power.as_ref().map(&mut amount),
                 toughness: toughness.as_ref().map(amount),
             },
+            Self::SetLoyalty(loyalty) => CopyException::SetLoyalty(amount(loyalty)),
             Self::AddSubtypes(types) => CopyException::AddSubtypes(types.clone()),
             Self::SetCreatureTypes(types) => CopyException::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => CopyException::AddTypes(types.clone()),
@@ -863,6 +875,7 @@ impl<N: Clone> CopyException<N> {
             Self::SetName(name) => Modification::SetName(name.clone()),
             Self::Legendary => Modification::Legendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
+            Self::SetLoyalty(loyalty) => Modification::SetLoyalty(loyalty.clone()),
         }
     }
 }
@@ -1004,6 +1017,7 @@ impl CopyException {
                 definition.power = power.or(definition.power);
                 definition.toughness = toughness.or(definition.toughness);
             }
+            Self::SetLoyalty(loyalty) => definition.loyalty = Some(*loyalty),
         }
     }
 }
