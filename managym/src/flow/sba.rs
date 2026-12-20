@@ -12,7 +12,7 @@ use crate::{
         statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
-        ability::{Ability, TargetSpec, TriggerCondition},
+        ability::{Ability, TargetSpec, TriggerCondition, TriggerSubject},
         card::StateBasedAction,
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
@@ -323,8 +323,9 @@ impl Game {
                         StateBasedAction::ZeroLoyalty,
                     ))
                     || (characteristics.types.is_battle()
-                        && permanent.counter_count(CounterKind::Defense) == 0);
-                // CR 704.5f/i/v. No supported battle has a pending defeat trigger.
+                        && permanent.counter_count(CounterKind::Defense) == 0
+                        && !self.defeat_trigger_pending(permanent.object));
+                // CR 704.5f/i/v.
                 let rule = if creature && characteristics.toughness <= 0 {
                     PresentationRule::ZeroToughness
                 } else if zero_counters && planeswalker {
@@ -599,6 +600,28 @@ impl Game {
     /// Whether a chapter ability of this Saga has triggered and not yet left
     /// the stack: waiting to be put on it, or on it.
     fn chapter_ability_pending(&self, saga: ObjectId) -> bool {
+        self.ability_pending(saga, |condition| {
+            matches!(condition, TriggerCondition::Chapter { .. })
+        })
+    }
+
+    /// CR 704.5v: whether this battle's defeat trigger has triggered and not
+    /// yet left the stack, which keeps it from being put into a graveyard.
+    fn defeat_trigger_pending(&self, battle: ObjectId) -> bool {
+        self.ability_pending(battle, |condition| {
+            matches!(
+                condition,
+                TriggerCondition::LastCounterRemoved {
+                    subject: TriggerSubject::This,
+                    kind: CounterKind::Defense,
+                }
+            )
+        })
+    }
+
+    /// Whether an ability of `saga` whose condition satisfies `wanted` has
+    /// triggered and not yet left the stack: waiting to be put on it, or on it.
+    fn ability_pending(&self, saga: ObjectId, wanted: fn(&TriggerCondition) -> bool) -> bool {
         let object = self.state.live(saga);
         let is_chapter = |object_id, source_ref, inline: &Option<_>, index: usize| {
             object_id == Some(saga)
@@ -606,10 +629,7 @@ impl Game {
                 && inline.is_none()
                 && matches!(
                     self.state[saga].abilities.get(index),
-                    Some(Ability::Triggered {
-                        condition: TriggerCondition::Chapter { .. },
-                        ..
-                    })
+                    Some(Ability::Triggered { condition, .. }) if wanted(condition)
                 )
         };
         self.state.pending_triggers.iter().any(|trigger| {
