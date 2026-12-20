@@ -336,6 +336,27 @@ impl Ability {
         }
     }
 
+    /// A Siege's defeat trigger (CR 310.11b, 704.5v): "When the last defense
+    /// counter is removed from this permanent, exile it, then you may cast it
+    /// transformed without paying its mana cost."
+    pub fn siege_defeat() -> Self {
+        Self::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::LastCounterRemoved {
+                subject: TriggerSubject::This,
+                kind: CounterKind::Defense,
+            },
+            program: vec![
+                Effect::move_to(ObjectSelector::This, ZoneType::Exile),
+                Effect::MayCast(Box::new(CastWindow {
+                    transformed: true,
+                    ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved)).free()
+                })),
+            ]
+            .into(),
+        }
+    }
+
     pub fn trigger_rule(&self) -> TriggerRule<'_> {
         let Self::Triggered {
             program,

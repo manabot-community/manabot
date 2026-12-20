@@ -608,15 +608,29 @@ impl Game {
     /// CR 704.5v: whether this battle's defeat trigger has triggered and not
     /// yet left the stack, which keeps it from being put into a graveyard.
     fn defeat_trigger_pending(&self, battle: ObjectId) -> bool {
-        self.ability_pending(battle, |condition| {
-            matches!(
-                condition,
-                TriggerCondition::LastCounterRemoved {
-                    subject: TriggerSubject::This,
-                    kind: CounterKind::Defense,
-                }
-            )
-        })
+        let object = self.state.live(battle);
+        let defeat = |source: Option<ObjectId>, source_ref, inline: &Option<Box<_>>| {
+            source == Some(battle)
+                && source_ref == object
+                && matches!(
+                    inline.as_deref(),
+                    Some(crate::state::ability::InlineTrigger {
+                        event: crate::state::ability::TriggerCarrier::Condition(TriggerCondition::LastCounterRemoved {
+                            subject: TriggerSubject::This,
+                            kind: CounterKind::Defense,
+                        }),
+                        ..
+                    })
+                )
+        };
+        self.state
+            .pending_triggers
+            .iter()
+            .any(|t| defeat(t.source_object(), t.source_ref(), &t.inline))
+            || self.state.stack_objects.iter().any(|item| {
+                matches!(item, StackObject::TriggeredAbility(a)
+                    if defeat(a.source_object(), a.source_ref(), &a.inline))
+            })
     }
 
     /// Whether an ability of `saga` whose condition satisfies `wanted` has

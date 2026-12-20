@@ -1636,6 +1636,7 @@ impl Game {
                     self.speed_triggers(event);
                     self.monarch_triggers(event);
                     self.decayed_triggers(event);
+                    self.siege_triggers(event);
                     self.presentation_triggers(event, waiting);
                 }
             }
@@ -3652,6 +3653,41 @@ impl Game {
             crate::state::ability::Condition::HasMaxSpeed,
         ));
         self.enqueue_inline_trigger(None, active, speed_trigger, None);
+    }
+
+    /// CR 310.11b: a Siege that loses its last defense counter has the
+    /// defeat trigger, whatever its printed abilities.
+    fn siege_triggers(&mut self, event: &GameEvent) {
+        let &GameEvent::LastCounterRemoved {
+            permanent,
+            kind: CounterKind::Defense,
+        } = event
+        else {
+            return;
+        };
+        if !self.characteristics(permanent).has_subtype("Siege") {
+            return;
+        }
+        let Some(lki) = self
+            .permanent_object(permanent)
+            .and_then(|object| self.snapshot_current_permanent(object))
+        else {
+            return;
+        };
+        let object = lki.object;
+        let controller = lki.controller;
+        let Ability::Triggered {
+            condition, program, ..
+        } = Ability::siege_defeat();
+        self.enqueue_inline_trigger(
+            AbilitySource::exact(object),
+            controller,
+            InlineTrigger::new(
+                TriggerCarrier::Condition(condition),
+                program.selected(&[]).into_owned(),
+            ),
+            None,
+        );
     }
 
     /// CR 702.147a: each declared attacker with decayed triggers. A creature

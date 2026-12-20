@@ -327,20 +327,6 @@
             }
           ]
         }
-      },
-      {
-        "Triggered": {
-          "condition": {"when": "LastCounterRemoved", "subject": "This", "kind": "defense"},
-          "program": [
-            {"effect": "Move", "what": "This", "to": "Exile"},
-            {
-              "effect": "MayCast",
-              "from": {"Objects": "Moved"},
-              "cost": "WithoutPayingManaCost",
-              "transformed": true
-            }
-          ]
-        }
       }
     ],
     "text_box": "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nWhen Invasion of Gobakhan enters, look at target opponent's hand. You may exile a nonland card from it. For as long as that card remains exiled, its owner may play it. A spell cast this way costs {2} more to cast.",
