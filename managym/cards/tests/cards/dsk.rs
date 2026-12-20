@@ -3119,6 +3119,22 @@ mod rooms {
         assert!(!permanent.has_designation(Designation::LeftDoorUnlocked));
     }
 
+    /// Starfield Vocalist repeats triggers caused by a permanent entering;
+    /// unlocking a door is not entering, so the unlock trigger fires once.
+    #[test]
+    fn starfield_vocalist_does_not_repeat_a_rooms_unlock_trigger() {
+        let mut s = five_color_setup(&[ANNEX, "Starfield Vocalist"]);
+        s.force_permanent_on_battlefield(0, "Starfield Vocalist");
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert_eq!(demons(&s), 0);
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(demons(&s), 1, "one unlock, one Demon");
+    }
+
     #[test]
     fn a_fork_keeps_the_door_face_while_the_original_unlocks() {
         let mut s = five_color_setup(&[ANNEX]);
