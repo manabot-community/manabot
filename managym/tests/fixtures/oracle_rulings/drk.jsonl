@@ -1,1 +1,2 @@
 {"card":"drk.ball_lightning","published_at":"2007-02-01","ruling_hash":"ce3702d16b87","status":"tested","summary":"Ball Lightning's sacrifice is mandatory at the beginning of either player's end step.","test":"cards::drk::foundations_5f_ball_lightning"}
+{"card":"drk.blood_moon","published_at":"2020-08-07","ruling_hash":"a1b062b96b5b","status":"tested","summary":"A nonbasic land loses its enters trigger before it can trigger.","test":"cards::fut::magus_of_the_moon_strips_entry_abilities_before_they_apply"}
