@@ -6112,11 +6112,21 @@ fn continuous_replacement_description(
         ReplacementEffect::Riot { .. } => format!(
             "{subject} enters with your choice of a +1/+1 counter or haste"
         ),
-        ReplacementEffect::ExileOnResolve { counter } => format!(
-            "As {} resolves, exile it with a {} counter on it instead of putting it into its owner's graveyard",
-            subject.to_lowercase(),
-            counter.name()
-        ),
+        ReplacementEffect::ExileOnResolve { counter, yours, returns } => {
+            let with = counter
+                .map(|counter| format!(" with a {} counter on it", counter.name()))
+                .unwrap_or_default();
+            let whose = if *yours { "your" } else { "its owner's" };
+            let back = if *returns {
+                ". If you do, return it to your hand at the beginning of the next end step"
+            } else {
+                ""
+            };
+            format!(
+                "As {} resolves, exile it{with} instead of putting it into {whose} graveyard{back}",
+                subject.to_lowercase(),
+            )
+        }
         ReplacementEffect::ExileInstead => format!(
             "If {} would leave the battlefield{until}, exile it instead",
             subject.to_lowercase()

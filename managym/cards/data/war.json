@@ -822,5 +822,38 @@
     ],
     "statics": [{"static": "PlayerHas", "who": "Opponent", "modification": "CastOnlyAsSorcery"}],
     "text_box": "Each opponent can cast spells only any time they could cast a sorcery.\n+1: Until your next turn, you may cast sorcery spells as though they had flash.\n−3: Return up to one target artifact, creature, or enchantment to its owner's hand. Draw a card."
+  },
+  {
+    "key": "war.feather_the_redeemed",
+    "scryfall_id": "e4a2d2c6-8eaa-4760-b620-921b807baa2e",
+    "name": "Feather, the Redeemed",
+    "mana_cost": "{W}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+            "targets": {"Matches": {"quantifier": "Any", "permanent": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_types_any": ["Creature"]}, "another": false}}}}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {"Replacement": {"replace": "ExileOnResolve", "yours": true, "returns": true}},
+              "duration": "Indefinite"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever you cast an instant or sorcery spell that targets a creature you control, exile that card instead of putting it into your graveyard as it resolves. If you do, return it to your hand at the beginning of the next end step."
   }
 ]

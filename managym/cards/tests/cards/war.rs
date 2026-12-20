@@ -2,16 +2,19 @@
 
 use crate::support::game::planeswalker_with_loyalty;
 use crate::support::{
-    game::{five_color_setup, until_end_of_turn},
-    inspect::permanent_named,
+    game::{five_color_setup, force_new_card_in_hand, move_card, until_end_of_turn},
+    inspect::{now, permanent_named, top_spell, zone_of},
     play::{
-        activate_first, play_and_settle, select_card, settle, settle_targeting_opponent,
-        spend_colorless, target_opponent,
+        activate_first, cast_card, pay_rest, play_and_settle, resolve_everything, resolve_top,
+        select_card, settle, settle_targeting_opponent, spend_colorless, target_opponent,
     },
 };
+use managym::flow::turn::StepKind;
 use managym::state::{
     card::{Keyword, Keywords},
     effect::Modification,
+    game_object::Target,
+    zone::ZoneType,
 };
 
 #[test]
@@ -2381,4 +2384,71 @@ fn jace_wielder_of_mysteries_plus_one_does_nothing_if_the_target_gains_protectio
     settle(&mut s);
     assert_eq!(library(&s, 1).len(), lib1, "nothing milled");
     assert_eq!(hand(&s, 0).len(), hand0, "nothing drawn");
+}
+
+/// Cast Lightning Bolt from player 0's hand at `target`, leaving it on the stack.
+fn bolt_at(
+    s: &mut crate::support::game::Scenario,
+    target: Target,
+) -> managym::state::game_object::ObjectId {
+    let bolt = force_new_card_in_hand(s, 0, "Lightning Bolt");
+    cast_card(s, bolt);
+    assert!(s.choose_target(target));
+    pay_rest(s);
+    bolt
+}
+
+/// A spell that targets your creature is exiled as it resolves and returns
+/// to your hand at the next end step (CR 608.2n, 603.7a), even after
+/// Feather has left the battlefield.
+#[test]
+fn feather_exiles_a_spell_on_your_creature_and_returns_it_at_end_step() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = bolt_at(&mut s, Target::Permanent(feather));
+    resolve_everything(&mut s);
+    let exiled = now(&s, bolt);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    let feather_object = s.game().state.permanents[feather].as_ref().unwrap().object;
+    move_card(&mut s, feather_object, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Hand));
+}
+
+/// Only a spell that targets one of your creatures is exiled; a bolt at the
+/// opponent goes to the graveyard and stays there.
+#[test]
+fn feather_ignores_a_spell_that_targets_only_the_opponent() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+}
+
+/// A countered spell never resolves, so Feather neither exiles nor returns it.
+#[test]
+fn feather_leaves_a_countered_spell_in_the_graveyard() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt", "Counterspell"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = bolt_at(&mut s, Target::Permanent(feather));
+    resolve_top(&mut s);
+    let bolt_spell = top_spell(&s).object;
+    let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(bolt_spell)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
 }

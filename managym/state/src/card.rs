@@ -1864,9 +1864,20 @@ pub enum ReplacementEffect {
     ExileInstead,
     /// "Exile that card with a [counter] on it instead of putting it into
     /// your graveyard as it resolves" (CR 608.2n, 614.1a): only the resolved
-    /// spell's own move, never a counter or a fizzle.
+    /// spell's own move, never a counter or a fizzle. `yours` limits it to
+    /// cards its controller owns ("into your graveyard"). `returns` adds
+    /// "If you do, return it to your hand at the beginning of the next end
+    /// step" (CR 603.7a), a delayed trigger made only when the exile happens.
     ExileOnResolve {
-        counter: CounterKind,
+        #[author(default = None)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        counter: Option<CounterKind>,
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        yours: bool,
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        returns: bool,
     },
     /// A discard goes to `to` instead of the graveyard (CR 701.9c, 614.1a)
     /// when an effect `by` this player causes it.

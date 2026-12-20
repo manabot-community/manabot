@@ -1910,6 +1910,9 @@ impl Game {
         {
             self.schedule_rebound(object_id);
         }
+        if entry.exile_return && to_zone == ZoneType::Exile && self.state[object_id].is_card() {
+            self.schedule_exile_return(object_id);
+        }
         let entered_definition = self.state[object_id].definition_id;
         // A copied or transformed source can restore a different printing.
         let public_printing = shown_printing

@@ -111,6 +111,10 @@ pub(crate) struct ZoneEntry {
     /// (CR 608.2n).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub resolved_spell: bool,
+    /// The resolved spell is exiled with "return it to your hand at the
+    /// beginning of the next end step" (CR 603.7a).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exile_return: bool,
     /// Rebound (CR 702.88a) progress of the spell's own move.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rebound: Option<Rebound>,
@@ -413,6 +417,7 @@ impl ZoneEntry {
             ZoneType::Exile => Self {
                 adventure_player: self.adventure_player,
                 rebound: self.rebound,
+                exile_return: self.exile_return,
                 face_down: self.face_down,
                 counters: self.counters.clone(),
                 ..Self::default()
@@ -1065,9 +1070,14 @@ impl ReplacementCandidate {
             CandidateEffect::ReboundExile => return "Exile with rebound".into(),
         };
         match effect {
-            ReplacementEffect::ExileOnResolve { counter } => {
-                format!("Exile with a {} counter", counter_description(*counter))
+            ReplacementEffect::ExileOnResolve {
+                counter: Some(counter),
+                ..
+            } => format!("Exile with a {} counter", counter_description(*counter)),
+            ReplacementEffect::ExileOnResolve { returns: true, .. } => {
+                "Exile, then return to hand at end step".into()
             }
+            ReplacementEffect::ExileOnResolve { .. } => "Exile instead".into(),
             ReplacementEffect::ExileInstead
             | ReplacementEffect::GraveyardInstead {
                 to: ReplacementZone::Exile,
@@ -4683,7 +4693,11 @@ impl Game {
                 out.extend(self.state.effects.on(object).filter_map(|record| {
                     match &record.modification {
                         Modification::Replacement(effect)
-                            if matches!(**effect, ReplacementEffect::ExileOnResolve { .. }) =>
+                            if matches!(
+                                **effect,
+                                ReplacementEffect::ExileOnResolve { yours, .. }
+                                    if !yours || self.state[object].owner == record.controller
+                            ) =>
                         {
                             Some(ReplacementCandidate::effect_replacement(
                                 object,
@@ -5880,11 +5894,16 @@ impl Game {
             }
             (
                 ProposedEvent::ZoneMove { to, entry, .. },
-                ReplacementEffect::ExileOnResolve { counter },
+                ReplacementEffect::ExileOnResolve {
+                    counter, returns, ..
+                },
             ) => {
                 *to = ZoneType::Exile;
                 *entry = entry.for_zone(*to);
-                entry.counters.change(*counter, 1);
+                if let Some(counter) = counter {
+                    entry.counters.change(*counter, 1);
+                }
+                entry.exile_return = *returns;
             }
             (
                 ProposedEvent::ZoneMove { to, entry, .. },

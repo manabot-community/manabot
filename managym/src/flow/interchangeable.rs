@@ -1909,6 +1909,7 @@ impl<'a> ReferenceCensus<'a> {
             resolved_spell: _,
             adventure_player: _,
             rebound: _,
+            exile_return: _,
             profile: _,
             prepared: _,
             shuffle_library: _,

@@ -1967,6 +1967,31 @@ impl Game {
         });
     }
 
+    /// CR 603.7a: "return it to your hand at the beginning of the next end
+    /// step", for the exact card just exiled in place of the graveyard. A
+    /// card that has since left exile is a new object (CR 400.7) and stays.
+    pub(super) fn schedule_exile_return(&mut self, exiled: ObjectId) {
+        use crate::state::ability::{DelayedExpiry, DelayedFrequency};
+        self.add_delayed_trigger(DelayedTrigger {
+            departed: None,
+            remembered: Vec::new(),
+            event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
+            controller: self.state[exiled].owner,
+            source_identity: AbilitySource::new(exiled, Some(exiled)),
+            effects: DelayedEffects::new(vec![Effect::move_to(
+                ObjectSelector::This,
+                ZoneType::Hand,
+            )]),
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::Never,
+            x: 0,
+            source_transforms: None,
+        });
+    }
+
     /// CR 603.7a/g, 514.3a: sacrifice the permanent this spell became at the
     /// next cleanup, independent of its later abilities and controller.
     pub(super) fn schedule_cleanup_sacrifice(&mut self, entered: ObjectId, controller: PlayerId) {
