@@ -1261,10 +1261,10 @@ mod become_immense {
         let mut s = five_color_setup(&["Become Immense", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let spell = force_new_card_in_hand(&mut s, 0, "Become Immense");
+        assert_eq!(s.game().state[spell].mana_value_with_x(0), 6);
         cast_card(&mut s, spell);
         assert!(s.choose_target(Target::Permanent(ogre)));
         pay_rest(&mut s);
-        assert_eq!(s.game().state[spell].mana_value, 6);
         resolve_top(&mut s);
         assert_eq!(pt_modifications(&s, ogre), (6, 6));
     }

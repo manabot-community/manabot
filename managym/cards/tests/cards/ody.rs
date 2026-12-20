@@ -1072,7 +1072,7 @@ mod reckless_charge {
         inspect::{card_of, keywords, pt_modifications, zone_of},
         play::{cast_card, pay_rest, resolve_top},
     };
-    use managym::state::{game_object::Target, keyword::Keyword, zone::ZoneType};
+    use managym::state::{game_object::Target, card::Keyword, zone::ZoneType};
 
     #[test]
     fn grants_power_and_haste() {
@@ -1084,7 +1084,7 @@ mod reckless_charge {
         pay_rest(&mut s);
         resolve_top(&mut s);
         assert_eq!(pt_modifications(&s, ogre), (3, 0));
-        assert!(keywords(&s, ogre).contains(Keyword::Haste));
+        assert!(keywords(&s, ogre).has(Keyword::Haste));
         assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
     }
 

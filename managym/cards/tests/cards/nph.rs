@@ -813,7 +813,7 @@ mod mutagenic_growth {
         let mut s = five_color_setup(&["Mutagenic Growth", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let spell = force_new_card_in_hand(&mut s, 0, "Mutagenic Growth");
-        assert_eq!(s.game().state[spell].mana_value, 1);
+        assert_eq!(s.game().state[spell].mana_value_with_x(0), 1);
         cast_card(&mut s, spell);
         assert!(s.choose_target(Target::Permanent(ogre)));
         pay_rest(&mut s);
