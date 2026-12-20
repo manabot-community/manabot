@@ -166,6 +166,184 @@ mod yuffie {
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
     }
+
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand, move_card,
+            Scenario,
+        },
+        inspect::{tapped, zone_of},
+        play::{activate_card, attack_with, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{game_object::{AttackTarget, ObjectId, PermanentId}, zone::ZoneType},
+    };
+
+    /// `attacker` is attacking player 1, who controls `opposing`; Yuffie is
+    /// in hand with {1}{R} available, priority held at `step`.
+    fn ninjutsu_at(
+        attacker: &str,
+        opposing: &[&str],
+        step: StepKind,
+    ) -> (Scenario, PermanentId, ObjectId) {
+        let mut names = vec![YUFFIE, attacker];
+        names.extend_from_slice(opposing);
+        let mut s = combat_priority_setup(&names);
+        let creature = s.force_permanent_on_battlefield(0, attacker);
+        clear_summoning_sickness(&mut s, creature);
+        for name in opposing {
+            s.force_permanent_on_battlefield(1, name);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, creature);
+        s.advance_to_active_step(0, step);
+        let yuffie = force_new_card_in_hand(&mut s, 0, YUFFIE);
+        s.set_player_mana_pool(0, "1R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, creature, yuffie)
+    }
+
+    fn offered(s: &Scenario, yuffie: ObjectId) -> bool {
+        s.action_space().actions.iter().any(
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == yuffie),
+        )
+    }
+
+    fn start_ninjutsu(s: &mut Scenario, yuffie: ObjectId) {
+        activate_card(s, yuffie, 0);
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
+
+    /// Ruling: Yuffie enters attacking whatever the returned creature attacked.
+    #[test]
+    fn ninjutsu_attacks_the_planeswalker_the_returned_creature_attacked() {
+        let mut s = combat_priority_setup(&[YUFFIE, "Serra Angel", "Ajani Resolute"]);
+        let walker = crate::support::game::put_onto_battlefield(&mut s, 1, "Ajani Resolute");
+        let walker_object = s.game().permanent_object(walker).unwrap();
+        let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+        clear_summoning_sickness(&mut s, angel);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. }
+                if *permanent == angel && *obj == walker_object)
+        });
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        let yuffie = force_new_card_in_hand(&mut s, 0, YUFFIE);
+        s.set_player_mana_pool(0, "1R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        start_ninjutsu(&mut s, yuffie);
+        settle(&mut s);
+        let entered = s.battlefield_permanents_named(0, YUFFIE)[0];
+        assert_eq!(
+            s.game().state.combat.as_ref().unwrap().defender(entered),
+            Some(AttackTarget::Permanent(walker_object))
+        );
+    }
+
+    /// Ruling: ninjutsu is available through blockers, combat damage and end
+    /// of combat; waiting until end of combat means Yuffie deals no damage.
+    #[test]
+    fn ninjutsu_is_offered_through_end_of_combat_but_late_yuffie_deals_no_damage() {
+        for step in [
+            StepKind::DeclareBlockers,
+            StepKind::CombatDamage,
+            StepKind::EndOfCombat,
+        ] {
+            let (s, _, yuffie) = ninjutsu_at("Gray Ogre", &[], step);
+            assert!(offered(&s, yuffie), "offered during {step:?}");
+        }
+        let (mut s, _, yuffie) = ninjutsu_at("Gray Ogre", &[], StepKind::EndOfCombat);
+        let life = s.life(1);
+        start_ninjutsu(&mut s, yuffie);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, YUFFIE).len(), 1);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(s.life(1), life);
+    }
+
+    /// Ruling: activated after first-strike damage, Yuffie deals regular damage.
+    #[test]
+    fn ninjutsu_after_first_strike_damage_hits_in_the_regular_step() {
+        let (mut s, _, yuffie) = ninjutsu_at("Fencing Ace", &[], StepKind::CombatDamage);
+        assert_eq!(s.life(1), 19, "the double striker's first hit landed");
+        start_ninjutsu(&mut s, yuffie);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        assert_eq!(s.life(1), 19 - 3, "Yuffie deals her 3 power");
+    }
+
+    /// Ruling: Yuffie enters attacking but was never declared as an attacker.
+    #[test]
+    fn ninjutsu_does_not_trigger_attack_abilities() {
+        let mut s = combat_priority_setup(&[YUFFIE, "Serra Angel", "Adeline, Resplendent Cathar"]);
+        s.force_permanent_on_battlefield(0, "Adeline, Resplendent Cathar");
+        let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+        clear_summoning_sickness(&mut s, angel);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, angel);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Human Token").len(), 1);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        let yuffie = force_new_card_in_hand(&mut s, 0, YUFFIE);
+        s.set_player_mana_pool(0, "1R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_card(&mut s, yuffie, 0);
+        let returned = s.game().permanent_object(angel).unwrap();
+        crate::support::play::select_card(&mut s, returned);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, YUFFIE).len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Human Token").len(),
+            1,
+            "no attack trigger fired for the ninja"
+        );
+    }
+
+    /// Ruling: Yuffie stays in hand until the ability resolves.
+    #[test]
+    fn ninjutsu_yuffie_that_left_hand_does_not_enter() {
+        let (mut s, ogre, yuffie) = ninjutsu_at("Gray Ogre", &[], StepKind::DeclareBlockers);
+        start_ninjutsu(&mut s, yuffie);
+        assert_eq!(zone_of(&s, yuffie), Some(ZoneType::Hand));
+        move_card(&mut s, yuffie, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, YUFFIE).is_empty());
+        assert!(s.game().state.permanents[ogre].is_none());
+    }
+
+    fn yuffie_entered_with_trigger_on_stack() -> (Scenario, ObjectId, ObjectId) {
+        let (mut s, _, yuffie) = ninjutsu_at("Gray Ogre", &["Sol Ring"], StepKind::DeclareBlockers);
+        let ring = s.battlefield_permanents_named(1, "Sol Ring")[0];
+        let ring_object = s.game().permanent_object(ring).unwrap();
+        start_ninjutsu(&mut s, yuffie);
+        resolve_top(&mut s);
+        assert!(tapped(&s, s.battlefield_permanents_named(0, YUFFIE)[0]));
+        (s, yuffie, ring_object)
+    }
+
+    /// Ruling: if Yuffie leaves before the ability resolves, no control change.
+    #[test]
+    fn yuffie_leaving_before_the_trigger_resolves_steals_nothing() {
+        let (mut s, yuffie, _) = yuffie_entered_with_trigger_on_stack();
+        move_card(&mut s, yuffie, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Sol Ring").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+    }
+
+    /// Ruling: an illegal target means the ability does nothing.
+    #[test]
+    fn yuffie_trigger_with_an_illegal_target_does_nothing() {
+        let (mut s, yuffie, ring) = yuffie_entered_with_trigger_on_stack();
+        move_card(&mut s, ring, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, yuffie), Some(ZoneType::Battlefield));
+        assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+    }
 }
 
 mod celes_rune_knight {
