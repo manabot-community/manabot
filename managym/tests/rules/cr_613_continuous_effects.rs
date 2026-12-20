@@ -2968,3 +2968,63 @@ fn cr_205_3d_613_8a_a_creature_subtype_grant_depends_on_the_creature_type() {
     assert!(phyrexian(&s, ogre));
     assert!(!phyrexian(&s, mountain));
 }
+
+/// CR 613.8a, 205.3d: a static subtype grant depends on a later static that
+/// makes the permanent a creature, however the two are timestamped.
+#[test]
+fn cr_613_8a_static_creature_subtype_waits_for_a_later_static_creature_type() {
+    use managym::state::card::{CardType, StaticScope};
+
+    let mut s = response_priority_setup(&["Candelabra of Tawnos"]);
+    let candelabra = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let card = card_of(&s, candelabra);
+    s.game_mut().state[card].statics = vec![continuous(
+        StaticScope::This,
+        vec![Modification::AddSubtypes(vec!["Bear".into()])],
+    )];
+    assert!(!s.game().characteristics(candelabra).has_subtype("Bear"));
+
+    s.game_mut().state[card].statics.push(continuous(
+        StaticScope::This,
+        vec![Modification::AddTypes(
+            vec![CardType::Creature].into_iter().collect(),
+        )],
+    ));
+    let view = s.game().characteristics(candelabra);
+    assert!(view.is_creature() && view.has_subtype("Bear"));
+}
+
+/// One static that grants a creature type and a creature subtype in order
+/// (`StaticTypeGrant`) leaves a noncreature with both.
+#[test]
+fn cr_613_8a_one_static_granting_creature_and_its_subtype_applies_both() {
+    use managym::state::card::StaticScope;
+
+    let mut s = response_priority_setup(&["Candelabra of Tawnos"]);
+    let candelabra = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let card = card_of(&s, candelabra);
+    s.game_mut().state[card].statics = vec![continuous(
+        StaticScope::This,
+        vec![
+            Modification::BecomeCreature,
+            Modification::AddSubtypes(vec!["Bear".into()]),
+        ],
+    )];
+    let view = s.game().characteristics(candelabra);
+    assert!(view.is_creature() && view.has_subtype("Bear"));
+}
+
+/// CR 205.3d: setting creature types on a noncreature gives it none.
+#[test]
+fn cr_205_3d_set_creature_types_gives_a_noncreature_no_creature_subtypes() {
+    use managym::state::card::StaticScope;
+
+    let mut s = response_priority_setup(&["Candelabra of Tawnos"]);
+    let candelabra = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let card = card_of(&s, candelabra);
+    s.game_mut().state[card].statics = vec![continuous(
+        StaticScope::This,
+        vec![Modification::SetCreatureTypes(vec!["Bear".into()])],
+    )];
+    assert!(!s.game().characteristics(candelabra).has_subtype("Bear"));
+}

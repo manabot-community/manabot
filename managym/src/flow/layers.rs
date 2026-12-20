@@ -1411,6 +1411,8 @@ impl ReadSet {
                 self.value(power);
                 self.value(toughness);
             }
+            // CR 613.8a: whether the subtypes apply depends on the card types.
+            Modification::AddSubtypes(_) => self.fields |= CARD_TYPES,
             Modification::GrantActivated(ability) => self
                 .state
                 .merge(mana_ability_reads(ability).unwrap_or_default()),
@@ -3815,6 +3817,27 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 PlanLayerParts::from_plan(plan, layer, &env)
             });
             for &(part, value) in parts.as_slice() {
+                // CR 613.8a: a subtype grant has no instruction until the
+                // target has, or this plan earlier gives it, a matching type.
+                if let Operation::Modify(Modification::AddSubtypes(types)) = &plan.parts[part].1 {
+                    let mut have = self.view(id).types.types;
+                    for (granted_layer, op) in &plan.parts[..part] {
+                        if *granted_layer == layer {
+                            match op {
+                                Operation::Modify(Modification::AddTypes(added)) => {
+                                    have.extend(added.iter().copied());
+                                }
+                                Operation::Modify(Modification::BecomeCreature) => {
+                                    have.insert(CardType::Creature);
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    if !types.iter().any(|s| subtype_fits_types(s, &have)) {
+                        continue;
+                    }
+                }
                 let value = value.unwrap_or_else(|| {
                     let env = LayerValueEnv {
                         eval: self,
@@ -4647,10 +4670,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::SetCreatureTypes(types) => {
                     let view = self.view_mut(id);
                     view.creature_types_set = true;
+                    // CR 205.3d: a noncreature keeps no creature subtypes.
+                    let creature = view.types.has_creature_subtypes();
                     let details = view.details_mut();
                     details.creature_types = CreatureTypes::default();
                     details.subtypes.retain(|s| !is_creature_type(s));
-                    details.subtypes.extend(types.iter().cloned());
+                    if creature {
+                        details.subtypes.extend(types.iter().cloned());
+                    }
                     details.added_subtypes.retain(|s| !is_creature_type(s));
                     self.object_mut(id).dirty |= DIRTY_TYPES;
                 }
@@ -4665,27 +4692,26 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::AddSubtypes(types) => {
                     let view = self.view(id);
                     // CR 205.3d: only subtypes of a type the object has.
-                    let kept: Vec<String> = types
-                        .iter()
-                        .filter(|s| subtype_fits_types(s, &view.types.types))
-                        .cloned()
-                        .collect();
-                    let types = &kept;
+                    let fits = |s: &&String| subtype_fits_types(s, &view.types.types);
                     let gained = if view.is_land() {
                         intrinsic_mana_ability(|name| {
-                            types.iter().any(|subtype| subtype == name)
+                            types.iter().filter(fits).any(|subtype| subtype == name)
                                 && !view.subtypes.iter().any(|subtype| subtype == name)
                         })
                         .map(|ability| acquire(EffectiveActivation::printed(0, ability)))
                     } else {
                         None
                     };
-                    let any_new = types.iter().any(|subtype| !view.subtypes.contains(subtype));
+                    let any_new = types
+                        .iter()
+                        .filter(fits)
+                        .any(|subtype| !view.subtypes.contains(subtype));
                     if gained.is_some() || any_new {
+                        let have = view.types.types;
                         let details = self.view_mut(id).details_mut();
                         let gained_mana_ability = gained.is_some();
                         details.activated_abilities.extend(gained);
-                        for subtype in types {
+                        for subtype in types.iter().filter(|s| subtype_fits_types(s, &have)) {
                             if !details.subtypes.contains(subtype) {
                                 details.subtypes.push(subtype.clone());
                                 details.added_subtypes.push(subtype.clone());
