@@ -167,3 +167,49 @@ mod yuffie {
         assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
     }
 }
+
+mod celes_rune_knight {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{counters, hand},
+        play::{cast, enter_and_settle, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+
+    const CELES: &str = "Celes, Rune Knight";
+
+    #[test]
+    fn entering_with_nothing_discarded_draws_one() {
+        let mut s = five_color_setup(&[CELES, "Gray Ogre"]);
+        let before = hand(&s, 0).len();
+        enter_and_settle(&mut s, CELES);
+        assert_eq!(hand(&s, 0).len(), before + 1);
+    }
+
+    #[test]
+    fn a_creature_returned_from_the_graveyard_adds_a_counter_to_every_creature() {
+        let mut s = five_color_setup(&[CELES, "Gray Ogre", "Hill Giant", "Zombify"]);
+        let celes = s.force_permanent_on_battlefield(0, CELES);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.set_player_mana_pool(0, "3B");
+        cast(&mut s, "Zombify");
+        assert!(s.choose_target(Target::GraveyardCard(giant)));
+        settle(&mut s);
+        assert_eq!(counters(&s, celes), 1);
+        assert_eq!(counters(&s, ogre), 1);
+        let giants = s.battlefield_permanents_named(0, "Hill Giant");
+        assert_eq!(counters(&s, giants[0]), 1, "the creature that entered gets one too");
+    }
+
+    #[test]
+    fn a_creature_cast_from_hand_and_celes_itself_add_nothing() {
+        let mut s = five_color_setup(&[CELES, "Gray Ogre"]);
+        let celes = s.force_permanent_on_battlefield(0, CELES);
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(counters(&s, celes), 0);
+    }
+}

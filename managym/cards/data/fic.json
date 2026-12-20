@@ -1,5 +1,78 @@
 [
   {
+    "key": "fic.celes_rune_knight",
+    "scryfall_id": "30584c53-533b-4dc7-b07c-8600164a99b3",
+    "name": "Celes, Rune Knight",
+    "mana_cost": "{1}{W}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard", "Knight"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "max": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+              "effects": [
+                {"effect": "DiscardCards", "what": "Selected"},
+                {
+                  "effect": "DrawCards",
+                  "count": {
+                    "value": "Arithmetic",
+                    "op": "Add",
+                    "left": {"value": "Objects", "of": "CardsThisWay"},
+                    "right": 1
+                  }
+                }
+              ],
+              "if_declined": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EnteredOrCastFrom",
+            "zone": "Graveyard",
+            "condition": {
+              "when": "EntersTheBattlefield",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"},
+                  "another": true
+                }
+              },
+              "per": "Batch"
+            }
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Celes enters, discard any number of cards, then draw that many cards plus one.\nWhenever one or more other creatures you control enter, if one or more of them entered from a graveyard or was cast from a graveyard, put a +1/+1 counter on each creature you control."
+  },
+  {
     "key": "fic.the_destined_white_mage",
     "scryfall_id": "8b52f14c-e6b9-4ad0-8515-6644b201e2ea",
     "name": "The Destined White Mage",
