@@ -1186,7 +1186,9 @@ impl Game {
         let view = self.characteristics(permanent_id);
         let defender_applies = view.keywords.has(Keyword::Defender)
             && !self.attacks_despite_defender(permanent_id, &view, permanent.controller);
+        // CR 310.10: a battle that is also a creature can't attack.
         view.is_creature()
+            && !view.types.is_battle()
             && self.permanent_can_tap(permanent_id)
             && !defender_applies
             && !self.has_restriction(permanent_id, Restriction::CantAttackOrBlock)
@@ -1222,6 +1224,8 @@ impl Game {
         let view = board.view(id);
         !permanent.tapped
             && view.is_creature()
+            // CR 310.10: a battle that is also a creature can't block.
+            && !view.types.is_battle()
             && !self.has_restriction_on(board, id, Restriction::CantAttackOrBlock)
             && !self.has_restriction_on(board, id, Restriction::CantBlock)
             // CR 702.147a.
