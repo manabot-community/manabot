@@ -742,6 +742,7 @@ struct LayerPredicate<'a> {
     reads_abilities: bool,
     reads_modified: bool,
     reads_equipped: bool,
+    reads_enchanted: bool,
 }
 
 /// Definition-derived static node owned inline by a [`SourceSeed`].
@@ -968,7 +969,7 @@ impl ReadSet {
             fields |= SUPERTYPES;
         }
         // "Equipped" reads the Equipment subtype of each attachment.
-        if p.equipped || p.modified {
+        if p.equipped || p.enchanted || p.modified {
             fields |= SUBTYPES;
         }
         // "Modified" counts only Auras its controller controls (CR 700.9).
@@ -989,6 +990,7 @@ impl ReadSet {
             || p.min_toughness.is_some()
             || p.max_toughness.is_some()
             || p.toughness_greater_than_power
+            || p.power_greater_than_base_power
             || p.max_power_plus_toughness.is_some()
         {
             fields |= POWER;
@@ -2762,6 +2764,7 @@ fn build_seed(
         types: source.types,
         keywords: source.keywords,
         power: source.power.unwrap_or(0),
+        base_power: source.power.unwrap_or(0),
         toughness: source.toughness.unwrap_or(0),
         details: Arc::new(CharacteristicDetails {
             name: source.name.clone(),
@@ -4404,6 +4407,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             reads_abilities: predicate.reads_abilities(),
             reads_modified: predicate.reads_modified(),
             reads_equipped: predicate.reads_equipped(),
+            reads_enchanted: predicate.reads_enchanted(),
         }
     }
 
@@ -4442,6 +4446,15 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                                 .subtypes
                                 .iter()
                                 .any(|s| s == "Equipment")
+                        }),
+                );
+            }
+            if query.reads_enchanted {
+                let game = self.input.game();
+                view.enchanted = Some(
+                    self.has_attachments
+                        && game.attachments(id).any(|attachment| {
+                            self.view(attachment).subtypes.iter().any(|s| s == "Aura")
                         }),
                 );
             }
@@ -5060,6 +5073,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     if new_power != view.power || new_toughness != view.toughness {
                         let view = self.view_mut(id);
                         view.power = new_power;
+                        view.base_power = new_power;
                         view.toughness = new_toughness;
                     }
                 }
@@ -5512,8 +5526,10 @@ fn permanent_predicate_view<'a>(
         keywords: view.keywords,
         statics_present: None,
         equipped: None,
+        enchanted: None,
         modified: None,
         power: view.power,
+        base_power: view.base_power,
         toughness: view.toughness,
         is_legendary: view.is_legendary,
         token: object.kind() == ObjectKind::Token,
@@ -5540,9 +5556,13 @@ struct CharacteristicView<'a> {
     statics_present: Option<bool>,
     /// At intermediate layers, attachments' subtypes live beside the view.
     equipped: Option<bool>,
+    /// At intermediate layers, attachments' subtypes live beside the view.
+    enchanted: Option<bool>,
     /// At intermediate layers, counters and attachments live beside the view.
     modified: Option<bool>,
     power: i32,
+    /// Power after layers 7a and 7b (CR 208.4).
+    base_power: i32,
     toughness: i32,
     is_legendary: bool,
     token: bool,
@@ -5631,6 +5651,14 @@ impl DerivedStatus<'_> {
             Self::Live { game, id, .. } => game.permanent_equipped(*id),
             // No departed reader needs attachments; LKI omits them.
             Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
+    fn enchanted(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.permanent_enchanted(*id),
+            Self::Departed { facts, .. } => facts.enchanted,
+            Self::Entering { .. } => false,
         }
     }
 
@@ -5738,8 +5766,10 @@ pub(super) fn matches_departure(
         keywords: lki.keywords,
         statics_present: None,
         equipped: None,
+        enchanted: None,
         modified: None,
         power: lki.power,
+        base_power: facts.base_power,
         toughness: lki.toughness,
         is_legendary: facts.is_legendary,
         token: facts.token,
@@ -5783,6 +5813,8 @@ impl CharacteristicView<'_> {
                 && (!p.blocking || self.derived.blocking())
                 && (!p.blocked || self.derived.blocked())
                 && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
+                && (!p.enchanted || self.enchanted.unwrap_or_else(|| self.derived.enchanted()))
+                && (!p.power_greater_than_base_power || self.power > self.base_power)
                 && (!p.modified || self.modified.unwrap_or_else(|| self.derived.modified()))
                 && p.with_counter
                     .is_none_or(|kind| self.counters.get(kind) > 0)

@@ -2577,6 +2577,7 @@ fn same_characteristics_ignoring_own_grantor(
         abilities_lost: l_abilities_lost,
         exempt_sbas: l_exempt_sbas,
         power: l_power,
+        base_power: l_base_power,
         toughness: l_toughness,
         source_history_reads: l_history_reads,
         details: l_details,
@@ -2593,6 +2594,7 @@ fn same_characteristics_ignoring_own_grantor(
         abilities_lost: r_abilities_lost,
         exempt_sbas: r_exempt_sbas,
         power: r_power,
+        base_power: r_base_power,
         toughness: r_toughness,
         source_history_reads: r_history_reads,
         details: r_details,
@@ -2608,6 +2610,7 @@ fn same_characteristics_ignoring_own_grantor(
         || l_abilities_lost != r_abilities_lost
         || l_exempt_sbas != r_exempt_sbas
         || l_power != r_power
+        || l_base_power != r_base_power
         || l_toughness != r_toughness
         || l_history_reads != r_history_reads
     {

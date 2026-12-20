@@ -1759,3 +1759,78 @@ fn souls_of_the_lost_can_be_cast_by_discarding_a_card() {
         1
     );
 }
+
+fn kutzil_hand_after_attack(s: &mut Scenario, attackers: &[PermanentId]) -> usize {
+    use crate::support::play::attack_with_group;
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let before = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(s, attackers);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.zone_size(0, ZoneType::Hand) - before
+}
+
+fn kutzil_board() -> (Scenario, PermanentId, PermanentId) {
+    use crate::support::game::clear_summoning_sickness;
+    let mut s = five_color_setup(&["Kutzil, Malamet Exemplar", "Gray Ogre"]);
+    let kutzil = s.force_permanent_on_battlefield(0, "Kutzil, Malamet Exemplar");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, kutzil);
+    clear_summoning_sickness(&mut s, ogre);
+    (s, kutzil, ogre)
+}
+
+/// Kutzil draws only for a creature whose power exceeds its base power
+/// (CR 208.4): a counter counts, an unbuffed attacker does not, and two
+/// buffed attackers dealing damage together draw once.
+#[test]
+fn kutzil_draws_once_when_creatures_with_power_above_base_power_hit_a_player() {
+    use crate::support::game::set_counters;
+
+    let (mut s, kutzil, ogre) = kutzil_board();
+    assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, ogre]), 0);
+
+    let (mut s, kutzil, ogre) = kutzil_board();
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, ogre]), 1);
+
+    let (mut s, kutzil, ogre) = kutzil_board();
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, kutzil, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(
+        kutzil_hand_after_attack(&mut s, &[kutzil, ogre]),
+        1,
+        "one batched trigger"
+    );
+}
+
+/// Layer 7b sets base power and layer 7c does not (CR 613.4): a creature set
+/// to base 5 with no buffs does not draw, but a +1/+0 pump on a base 1 does.
+#[test]
+fn kutzil_reads_base_power_after_layer_7b_but_before_layer_7c() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
+    let set_base = |power| Modification::SetBasePt {
+        power: Some(power),
+        toughness: Some(power),
+    };
+    let (mut s, kutzil, ogre) = kutzil_board();
+    until_end_of_turn(&mut s, ogre, set_base(5));
+    assert_eq!(s.game().characteristics(ogre).power, 5);
+    assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, ogre]), 0);
+
+    let (mut s, kutzil, ogre) = kutzil_board();
+    until_end_of_turn(&mut s, ogre, set_base(1));
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::ModifyPt {
+            power: 1,
+            toughness: 0,
+        },
+    );
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+    assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, ogre]), 1);
+}

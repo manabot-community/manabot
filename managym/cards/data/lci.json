@@ -296,6 +296,44 @@
     "text_box": "Whenever you attack, you may discard a card. When you do, put a +1/+1 counter on target attacking creature. It gains trample until end of turn.\nWhenever you discard one or more cards, exile the top card of your library. You may play that card until your next end step."
   },
   {
+    "key": "lci.kutzil_malamet_exemplar",
+    "scryfall_id": "12fede45-8c95-45eb-915c-c3ee5101dfcc",
+    "name": "Kutzil, Malamet Exemplar",
+    "mana_cost": "{1}{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature", "power_greater_than_base_power": true}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Batch"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "who": "Opponent",
+        "modification": {"CantCast": {}},
+        "condition": "YourTurn"
+      }
+    ],
+    "text_box": "Your opponents can't cast spells during your turn.\nWhenever one or more creatures you control each with power greater than its base power deals combat damage to a player, draw a card."
+  },
+  {
     "key": "lci.malcolm_alluring_scoundrel",
     "scryfall_id": "19d6834d-afa3-4747-a62d-0654f4d9729f",
     "name": "Malcolm, Alluring Scoundrel",

@@ -2985,9 +2985,9 @@ const _: () = {
     assert!(size_of::<DerivedCache>() <= cache_limit);
     // Cloned on every stack object, event, and departure; box rare fields.
     assert!(size_of::<crate::state::ability::Effect>() <= 216);
-    assert!(size_of::<crate::state::ability::TargetRequirement>() <= 400);
+    assert!(size_of::<crate::state::ability::TargetRequirement>() <= 408);
     assert!(size_of::<crate::state::card::ActivatedAbilityDefinition>() <= 160);
-    assert!(size_of::<crate::state::card::AlternativeCost>() <= 272);
+    assert!(size_of::<crate::state::card::AlternativeCost>() <= 280);
     assert!(size_of::<super::proposed_event::ProposedEvent>() <= 248);
     assert!(size_of::<super::proposed_event::PendingEvent>() <= 496);
     assert!(size_of::<crate::state::game_object::PermanentLki>() <= 192);

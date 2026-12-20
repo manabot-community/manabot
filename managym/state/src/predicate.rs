@@ -539,6 +539,14 @@ pub struct CardPredicate {
     /// attached to it. Only battlefield permanents carry attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub equipped: bool,
+    /// "Enchanted" (CR 303.4): a battlefield permanent with an Aura attached
+    /// to it, whoever controls that Aura.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enchanted: bool,
+    /// "With power greater than its base power" (CR 208.4, 613.4): current
+    /// power exceeds the power left by layers 7a and 7b alone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub power_greater_than_base_power: bool,
     /// "Modified" (CR 700.9): a battlefield permanent with a counter, an
     /// attached Equipment, or an attached Aura its controller controls.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -557,7 +565,7 @@ pub struct CardPredicate {
 // Every selector, target, trigger and effect frame embeds predicates, so a
 // wider one slows search. Box a rare field, or pack a narrow one, instead.
 #[cfg(target_pointer_width = "64")]
-const _: () = assert!(std::mem::size_of::<CardPredicate>() <= 240);
+const _: () = assert!(std::mem::size_of::<CardPredicate>() <= 248);
 
 impl CardPredicate {
     pub fn is_default(&self) -> bool {
@@ -650,6 +658,8 @@ impl CardPredicate {
                 counter_put_by_you_this_turn: None,
                 crewed_source_this_turn: false,
                 equipped: false,
+                enchanted: false,
+                power_greater_than_base_power: false,
                 modified: false,
                 min_mana_value: None,
                 max_mana_value: None,
@@ -895,6 +905,12 @@ impl CardPredicate {
         self.equipped || self.any_child(Self::reads_equipped)
     }
 
+    /// Whether matching reads the Auras attached to the permanent.
+    #[inline]
+    pub fn reads_enchanted(&self) -> bool {
+        self.enchanted || self.any_child(Self::reads_enchanted)
+    }
+
     /// Whether matching reads counters and attachments (CR 700.9).
     #[inline]
     pub fn reads_modified(&self) -> bool {
@@ -1065,6 +1081,8 @@ impl CardPredicate {
                 && p.counter_put_by_you_this_turn.is_none()
                 && !p.crewed_source_this_turn
                 && !p.equipped
+                && !p.enchanted
+                && !p.power_greater_than_base_power
                 && !p.modified
                 && p.designation.is_none()
                 && !p.tapped
