@@ -843,3 +843,40 @@ fn batterskull_with_doubling_season_equips_one_germ_and_the_other_dies() {
     };
     assert_eq!(observed(&s, germ).power, 4);
 }
+
+/// Batterskull rulings: killing the Germ leaves the Equipment on the
+/// battlefield, and moving the Equipment off the Germ (equip {5} onto another
+/// creature) leaves the 0/0 Germ to die while the new creature gets +4/+4.
+#[test]
+fn batterskull_survives_its_germ_and_equipping_elsewhere_kills_the_germ() {
+    use crate::support::{
+        inspect::observed,
+        play::{activate, enter_and_settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Batterskull", "Dismember", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Batterskull");
+    cast_owned(&mut s, "Dismember");
+    s.choose_target_named("Phyrexian Germ Token");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Phyrexian Germ Token")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Batterskull").len(), 1);
+
+    let mut s = five_color_setup(&["Batterskull", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Batterskull");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let skull = s.battlefield_permanents_named(0, "Batterskull")[0];
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "5");
+    activate(&mut s, skull, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Phyrexian Germ Token")
+        .is_empty());
+    assert_eq!(observed(&s, ogre).power, 6);
+}

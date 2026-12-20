@@ -1309,4 +1309,46 @@ mod sword_of_the_meek {
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(s.game().state.pending_triggers.is_empty());
     }
+
+    /// Any creature can be equipped, not just 1/1s; and pumping the entering
+    /// 1/1 after the trigger is on the stack does not stop the return/attach.
+    #[test]
+    fn equips_any_creature_and_a_pumped_one_one_still_gets_the_sword() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::{effect::Modification, game_object::Target};
+        let mut s = five_color_setup(&["Sword of the Meek", "Gray Ogre"]);
+        let sword = put_onto_battlefield(&mut s, 0, "Sword of the Meek");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, "2");
+        crate::support::play::activate(&mut s, sword, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(
+            (observed(&s, ogre).power, observed(&s, ogre).toughness),
+            (3, 4)
+        );
+
+        let mut s = five_color_setup(&["Sword of the Meek", "Llanowar Elves"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Sword of the Meek");
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let elves = s.battlefield_permanents_named(0, "Llanowar Elves")[0];
+        until_end_of_turn(
+            &mut s,
+            elves,
+            Modification::ModifyPt {
+                power: 2,
+                toughness: 2,
+            },
+        );
+        settle_answering_may(&mut s, true);
+        let sword = permanent_of(&s, crate::support::inspect::now(&s, sword))
+            .expect("sword returned");
+        assert_eq!(
+            permanent(&s, sword).attached_object(),
+            Some(permanent(&s, elves).object)
+        );
+    }
 }

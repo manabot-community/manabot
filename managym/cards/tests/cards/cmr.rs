@@ -1238,3 +1238,22 @@ mod emberwilde_captain {
         assert_eq!(s.life(1), 20 - hand);
     }
 }
+
+/// CR 608.2b: Fall from Favor whose creature left before resolution is
+/// countered on resolution, so it never enters and nobody becomes the monarch.
+#[test]
+fn fall_from_favor_with_an_illegal_target_never_enters_or_crowns() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Fall from Favor", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Fall from Favor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    let object = s.game().permanent_object(ogre).expect("ogre object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Fall from Favor").is_empty());
+    assert_eq!(s.game().state.monarch, None);
+}
