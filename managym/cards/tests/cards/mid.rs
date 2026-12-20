@@ -975,3 +975,29 @@ fn cr_611_2c_sungold_sentinel_binds_each_named_color_when_it_resolves() {
         2
     );
 }
+
+#[test]
+fn cr_702_11d_sungold_sentinel_hexproof_from_red_still_allows_its_controllers_red_spell() {
+    use crate::support::play::{activate, choose_entry_value, pay_rest, resolve_top};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&[
+        "Sungold Sentinel",
+        "Llanowar Elves",
+        "Runeclaw Bear",
+        "Lightning Bolt",
+    ]);
+    let sentinel = s.force_permanent_on_battlefield(0, "Sungold Sentinel");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    s.set_player_mana_pool(0, "1W");
+    activate(&mut s, sentinel, 0);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "R");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(sentinel)));
+}
