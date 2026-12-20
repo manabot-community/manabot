@@ -1551,3 +1551,29 @@ fn usher_of_the_fallen_boasts_once_after_attacking() {
     );
     assert!(!can_activate(&s, usher));
 }
+
+/// Clarion Spirit triggers on exactly your second spell each turn, even when
+/// the first was countered, and not when it is itself the second spell.
+#[test]
+fn clarion_spirit_triggers_on_the_second_spell_only() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+    for (order, spirits) in [
+        (["Clarion Spirit", "Brainstorm", "Brainstorm"], 1),
+        (["Brainstorm", "Clarion Spirit", "Brainstorm"], 0),
+        (["Brainstorm", "Brainstorm", "Clarion Spirit"], 0),
+    ] {
+        let mut s = five_color_setup(&["Clarion Spirit", "Brainstorm"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        for name in order {
+            let card = force_new_card_in_hand(&mut s, 0, name);
+            cast_card(&mut s, card);
+            settle(&mut s);
+        }
+        let tokens = s.battlefield_permanents_named(0, "Spirit Token").len();
+        assert_eq!(tokens, spirits, "order {order:?}");
+    }
+}

@@ -884,6 +884,7 @@ fn continuous(
         scope,
         condition: None,
         characteristic_defining: false,
+        in_zone: None,
         modifications,
     })
 }
@@ -1254,6 +1255,7 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
                 scope: StaticScope::This,
                 condition: None,
                 characteristic_defining: true,
+                in_zone: None,
                 modifications: vec![Modification::SetBasePt {
                     power: Some(
                         ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())
@@ -1623,6 +1625,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
             scope: StaticScope::all(CardPredicate::creature()),
             condition: Some(Condition::SourceTapped),
             characteristic_defining: false,
+            in_zone: None,
             modifications: vec![Modification::ModifyPt {
                 power: EffectValue::Fixed(2),
                 toughness: EffectValue::Fixed(2),
@@ -2901,6 +2904,7 @@ fn cr_613_pt_only_level_symbol_never_starts_if_removed_in_layer_six() {
             1,
         )),
         characteristic_defining: false,
+        in_zone: None,
         modifications: vec![Modification::SetBasePt {
             power: Some(EffectValue::Fixed(4)),
             toughness: Some(EffectValue::Fixed(4)),

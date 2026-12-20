@@ -627,3 +627,53 @@ fn zealous_conscripts_steals_untaps_and_hastes_any_permanent() {
     assert!(!crate::support::inspect::tapped(&s, ogre));
     assert!(s.game().characteristics(ogre).keywords.has(Keyword::Haste));
 }
+
+/// Blood Artist triggers once for each creature that dies, itself and
+/// opposing creatures included, in one simultaneous wipe; each trigger
+/// targets a player (2012 ruling: it sees the creatures dying together).
+#[test]
+fn blood_artist_drains_once_for_each_simultaneous_death() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle_targeting_opponent, spend_colorless},
+    };
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_setup(&[
+        "Blood Artist",
+        "Gray Ogre",
+        "Savannah Lions",
+        "Day of Judgment",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Blood Artist");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Savannah Lions");
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle_targeting_opponent(&mut s);
+    // Blood Artist, Gray Ogre and the Lions all died: three drains.
+    s.assert_life(0, 23);
+    s.assert_life(1, 17);
+}
+
+/// The trigger's target is any player, so its controller may drain themselves.
+#[test]
+fn blood_artist_offers_both_players_as_targets() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{bolt, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Blood Artist", "Lightning Bolt"]);
+    let artist = s.force_permanent_on_battlefield(0, "Blood Artist");
+    bolt(&mut s, artist);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Player(PlayerId(0))));
+    assert!(targets.contains(&Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.assert_life(0, 21);
+}

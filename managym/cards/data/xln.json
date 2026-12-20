@@ -203,6 +203,52 @@
     "text_box": "When this creature enters, exile another target creature or artifact until this creature leaves the battlefield. You may cast that card for as long as it remains exiled, and mana of any type can be spent to cast that spell."
   },
   {
+    "key": "xln.kitesail_freebooter",
+    "scryfall_id": "f62fd592-4910-417d-a500-e7029f3d119f",
+    "name": "Kitesail Freebooter",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "Reveal",
+                  "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+                },
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+                  "predicate": {"none_of": [{"card_type": "Land"}, {"card_type": "Creature"}]},
+                  "min": 1,
+                  "max": 1,
+                  "effects": [
+                    {
+                      "effect": "Move",
+                      "what": "Selected",
+                      "to": "Exile",
+                      "linked": "UntilSourceLeaves"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, target opponent reveals their hand. You choose a noncreature, nonland card from it. Exile that card until this creature leaves the battlefield."
+  },
+  {
     "key": "xln.new_horizons",
     "scryfall_id": "15b12c75-1248-4c81-90cf-28e341a885cf",
     "name": "New Horizons",
