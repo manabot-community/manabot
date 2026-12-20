@@ -216,7 +216,11 @@
           {
             "effect": "TargetClause",
             "requirement": {
-              "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Creature"},
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
               "min": 1,
               "max": 1
             },
