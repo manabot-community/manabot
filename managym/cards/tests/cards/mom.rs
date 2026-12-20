@@ -1219,7 +1219,11 @@ mod voldaren_thrillseeker {
         inspect::{card_of, counters_of, permanent_of, zone_of},
         play::{activate, enter_until_target, offers_ability, resolve_top, settle},
     };
-    use managym::state::{game_object::{PlayerId, Target}, permanent::CounterKind, zone::ZoneType};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
 
     fn setup() -> Scenario {
         five_color_setup(&["Voldaren Thrillseeker", "Hill Giant"])

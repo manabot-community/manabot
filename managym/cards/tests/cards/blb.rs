@@ -4125,3 +4125,72 @@ mod kitsa_otterball_elite {
         assert_eq!(s.life(1), 14);
     }
 }
+
+mod azure_beastbinder {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, Scenario},
+        inspect::keywords,
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PermanentId, Target},
+        },
+    };
+
+    fn attack(target_creature: &str) -> (Scenario, PermanentId, PermanentId) {
+        let mut s = five_color_setup(&["Azure Beastbinder", target_creature]);
+        let binder = s.force_permanent_on_battlefield(0, "Azure Beastbinder");
+        clear_summoning_sickness(&mut s, binder);
+        let victim = s.force_permanent_on_battlefield(1, target_creature);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, binder);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        (s, binder, victim)
+    }
+
+    /// The target loses all abilities and, as a creature, has base 2/2,
+    /// both until the controller's next turn.
+    #[test]
+    fn attack_trigger_strips_abilities_and_sets_base_two_two() {
+        let (mut s, _, victim) = attack("Vengevine");
+        assert!(s
+            .game()
+            .characteristics(victim)
+            .keywords
+            .has(Keyword::Haste));
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert!(!keywords(&s, victim).has(Keyword::Haste));
+        assert_eq!(s.game().characteristics(victim).pt(), (2, 2));
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(keywords(&s, victim).has(Keyword::Haste));
+        assert_eq!(s.game().characteristics(victim).pt(), (4, 3));
+    }
+
+    /// "Up to one": declining the target changes nothing.
+    #[test]
+    fn the_target_is_optional() {
+        let (mut s, _, victim) = attack("Vengevine");
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(victim).pt(), (4, 3));
+    }
+
+    /// CR 509.1b: creatures with power 2 or greater can't block it, so the
+    /// opposing Hill Giant (3 power) leaves it unblocked.
+    #[test]
+    fn creatures_with_power_two_or_more_cannot_block_it() {
+        let (mut s, _, _) = attack("Hill Giant");
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(s.life(1), 19);
+    }
+}

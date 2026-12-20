@@ -2556,3 +2556,40 @@ mod sedgemoor_witch {
         s.assert_life(0, 21);
     }
 }
+
+mod blade_historian {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, keywords},
+        play::attack_with,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, zone::ZoneType},
+    };
+
+    /// Only attacking creatures you control have double strike; it ends
+    /// with the Historian.
+    #[test]
+    fn attacking_creatures_you_control_have_double_strike() {
+        let mut s = five_color_setup(&["Blade Historian", "Hill Giant", "Gray Ogre"]);
+        let historian = s.force_permanent_on_battlefield(0, "Blade Historian");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for p in [historian, giant, ogre] {
+            clear_summoning_sickness(&mut s, p);
+        }
+        assert!(!keywords(&s, giant).has(Keyword::DoubleStrike));
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        assert!(keywords(&s, giant).has(Keyword::DoubleStrike));
+        assert!(
+            !keywords(&s, ogre).has(Keyword::DoubleStrike),
+            "not attacking"
+        );
+        assert!(!keywords(&s, historian).has(Keyword::DoubleStrike));
+        let card = card_of(&s, historian);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        assert!(!keywords(&s, giant).has(Keyword::DoubleStrike));
+    }
+}

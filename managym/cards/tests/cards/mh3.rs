@@ -6098,7 +6098,10 @@ mod accursed_marauder {
         settle(&mut s);
         assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
         assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
-        assert_eq!(s.battlefield_permanents_named(0, "Accursed Marauder").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Accursed Marauder").len(),
+            1
+        );
     }
 
     /// Alone on the battlefield with no other nontoken creature, the
@@ -6111,6 +6114,8 @@ mod accursed_marauder {
         s.game_mut().scenario_refresh_priority().unwrap();
         s.pass_priority();
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Accursed Marauder").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Accursed Marauder")
+            .is_empty());
     }
 }
