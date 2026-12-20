@@ -58,6 +58,22 @@ mod oracle_of_the_alpha {
         assert_eq!(zone_of(&s, lotus), Some(ZoneType::Hand));
     }
 
+    /// Whenever Oracle attacks, its controller scries 1.
+    #[test]
+    fn attacking_scries_one() {
+        use crate::support::{
+            game::clear_summoning_sickness,
+            play::{attack_with, pass_until},
+        };
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+        let mut s = five_color_setup(&["Oracle of the Alpha"]);
+        let oracle = s.force_permanent_on_battlefield(0, "Oracle of the Alpha");
+        clear_summoning_sickness(&mut s, oracle);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, oracle);
+        pass_until(&mut s, ActionSpaceKind::Scry);
+    }
+
     /// Each entry conjures another set, so duplicates beyond four copies exist.
     #[test]
     fn entering_again_conjures_another_set() {
