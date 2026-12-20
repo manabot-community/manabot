@@ -2390,15 +2390,8 @@ pub(super) fn evaluate_board<T>(
     }
     // CR 113.6m: a static ability that works in a graveyard. Its timestamp is
     // when the card entered the graveyard (CR 613.7d).
-    for seat in [PlayerId(0), PlayerId(1)] {
-        for source in game
-            .state
-            .zones
-            .zone_objects(ZoneType::Graveyard, seat)
-            .iter()
-            .copied()
-        {
-            let object_id = game.state[source].id;
+    if let Some(entries) = game.state.graveyard_static_entries.as_deref() {
+        for (&source, &stamp) in entries {
             for (index, ability) in game.functioning_object_statics_indexed(source) {
                 let StaticAbility::Continuous(effect) = ability else {
                     continue;
@@ -2417,10 +2410,7 @@ pub(super) fn evaluate_board<T>(
                     &game.state[source],
                     None,
                     &entry,
-                    EffectTimestamp::new(
-                        Timestamp::entered_at(object_id),
-                        Timestamp::entered_at(object_id),
-                    ),
+                    EffectTimestamp::new(stamp, stamp),
                 ) {
                     reads.merge(node.reads().state);
                     active_layers |= node.layers();

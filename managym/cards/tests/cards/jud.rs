@@ -448,7 +448,12 @@ fn anger_in_the_graveyard_gives_your_creatures_haste_only_with_a_mountain() {
     let mut s = five_color_unfunded_setup(&["Anger", "Gray Ogre", "Mountain"]);
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    plant_in_graveyard(&mut s, 0, "Anger");
+    crate::support::game::move_from_library(
+        &mut s,
+        0,
+        "Anger",
+        managym::state::zone::ZoneType::Graveyard,
+    );
     assert!(!has_haste(&s, mine), "no Mountain yet");
     let mountain = s.force_permanent_on_battlefield(0, "Mountain");
     assert!(has_haste(&s, mine));
@@ -470,11 +475,26 @@ fn anger_on_the_battlefield_gives_haste_to_nobody_else() {
     assert!(!has_haste(&s, ogre));
 }
 
+/// A layer read before Anger arrives must not outlive the arrival.
+#[test]
+fn anger_entering_the_graveyard_after_a_layer_read_grants_haste() {
+    let mut s = five_color_unfunded_setup(&["Anger", "Gray Ogre", "Mountain"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert!(!has_haste(&s, ogre));
+    crate::support::game::move_from_library(
+        &mut s,
+        0,
+        "Anger",
+        managym::state::zone::ZoneType::Graveyard,
+    );
+    assert!(has_haste(&s, ogre));
+}
+
 /// CR 613.7d: the graveyard ability's timestamp is when Anger arrives there,
 /// even without a Mountain. Dress Down's "lose all abilities" is a layer 6
 /// effect, so whichever arrived later wins.
 #[test]
-#[ignore = "jud.anger: graveyard statics stamp the card's stable id, not its graveyard entry (layers.rs CR 613.7d)"]
 fn anger_timestamp_is_set_when_it_enters_the_graveyard() {
     for anger_first in [false, true] {
         let mut s = five_color_unfunded_setup(&["Anger", "Gray Ogre", "Mountain", "Dress Down"]);

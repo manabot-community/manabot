@@ -173,6 +173,11 @@ pub struct GameState {
     pub exile_links: Vec<ExileLink>,
     /// CR 400.7k. Only live public arrivals of a declined or impossible madness cast.
     pub(crate) madness_fallbacks: Option<Box<BTreeSet<ObjectId>>>,
+    /// CR 613.7d: when each graveyard card with a static ability that works
+    /// there entered it, by exact appearance. `None` while no such card is in
+    /// a graveyard, which keeps the layer pass and state hashes unchanged.
+    pub(crate) graveyard_static_entries:
+        Option<Box<BTreeMap<ObjectId, crate::state::game_object::Timestamp>>>,
     /// Counters on objects off the battlefield (CR 122.1: "exile it with a
     /// stash counter on it"), by exact appearance; a permanent's are on its
     /// `Permanent`. A zone change ends the appearance and its counters (CR
@@ -232,6 +237,7 @@ impl GameState {
             delayed_triggers,
             exile_links,
             madness_fallbacks,
+            graveyard_static_entries,
             object_counters,
             effects,
             cast_permissions,
@@ -275,6 +281,7 @@ impl GameState {
             delayed_triggers: delayed_triggers.clone(),
             exile_links: exile_links.clone(),
             madness_fallbacks: madness_fallbacks.clone(),
+            graveyard_static_entries: graveyard_static_entries.clone(),
             object_counters: object_counters.clone(),
             effects: effects.clone(),
             cast_permissions: cast_permissions.clone(),
@@ -2695,7 +2702,56 @@ impl TrackedState {
             .state
             .zones
             .move_object(&self.state.objects, object, holder, to_zone);
+        self.track_graveyard_static_entry(object, arrival, from_zone, to_zone);
         Transition::minted(appearance, arrival)
+    }
+
+    /// CR 613.7d: a graveyard static's timestamp is when its card entered the
+    /// graveyard. Immutable fast path when no graveyard static is in play.
+    fn track_graveyard_static_entry(
+        &mut self,
+        departed: ObjectId,
+        arrival: ObjectId,
+        from_zone: Option<ZoneType>,
+        to_zone: ZoneType,
+    ) {
+        let left = from_zone == Some(ZoneType::Graveyard)
+            && self
+                .state
+                .graveyard_static_entries
+                .as_ref()
+                .is_some_and(|entries| entries.contains_key(&departed));
+        let entered = to_zone == ZoneType::Graveyard
+            && self.state.objects[arrival.slot()]
+                .statics
+                .iter()
+                .any(|ability| {
+                    matches!(
+                        ability,
+                        crate::state::card::StaticAbility::Continuous(effect)
+                            if effect.in_zone == Some(ZoneType::Graveyard)
+                    )
+                });
+        if !left && !entered {
+            return;
+        }
+        self.note_write();
+        self.revisions.characteristics += 1;
+        if left {
+            if let Some(entries) = self.state.graveyard_static_entries.as_mut() {
+                entries.remove(&departed);
+                if entries.is_empty() {
+                    self.state.graveyard_static_entries = None;
+                }
+            }
+        }
+        if entered {
+            let stamp = self.state.id_gen.next_timestamp();
+            self.state
+                .graveyard_static_entries
+                .get_or_insert_default()
+                .insert(arrival, stamp);
+        }
     }
 }
 

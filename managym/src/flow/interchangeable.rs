@@ -332,6 +332,7 @@ impl<'a> ReferenceCensus<'a> {
             delayed_triggers,
             exile_links,
             madness_fallbacks,
+            graveyard_static_entries,
             object_counters,
             effects,
             cast_permissions,
@@ -503,6 +504,12 @@ impl<'a> ReferenceCensus<'a> {
             for &object in arrivals.iter() {
                 self.mark_object(object);
             }
+        }
+        for &object in graveyard_static_entries
+            .iter()
+            .flat_map(|entries| entries.keys())
+        {
+            self.mark_object(object);
         }
         for &object in object_counters.keys() {
             self.mark_object(object);
