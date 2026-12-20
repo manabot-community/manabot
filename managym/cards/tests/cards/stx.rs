@@ -2592,6 +2592,30 @@ mod blade_historian {
         crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
         assert!(!keywords(&s, giant).has(Keyword::DoubleStrike));
     }
+
+    /// CR 510.4: an attacker that already dealt first-strike damage and then
+    /// loses double strike deals no regular combat damage.
+    #[test]
+    fn leaving_after_first_strike_damage_means_no_regular_damage() {
+        let mut s = five_color_setup(&["Blade Historian", "Hill Giant"]);
+        let historian = s.force_permanent_on_battlefield(0, "Blade Historian");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        for p in [historian, giant] {
+            clear_summoning_sickness(&mut s, p);
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        assert_eq!(s.life(1), 17, "first-strike damage dealt");
+        let card = card_of(&s, historian);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(
+            s.life(1),
+            17,
+            "no regular damage after losing double strike"
+        );
+    }
 }
 
 mod bookwurm {
@@ -2623,6 +2647,20 @@ mod bookwurm {
         let wurm = now(&s, wurm);
         let lib = library(&s, 0);
         assert_eq!(lib.iter().position(|o| *o == wurm), Some(lib.len() - 3));
+    }
+
+    /// 2021-04-16: if it is removed from the graveyard in response, it is
+    /// not put into the library.
+    #[test]
+    fn removed_in_response_is_not_put_into_the_library() {
+        let mut s = five_color_setup(&["Bookwurm"]);
+        let wurm = plant_in_graveyard(&mut s, 0, "Bookwurm");
+        s.set_player_mana_pool(0, "2G");
+        activate_card(&mut s, wurm, 0);
+        let exiled = crate::support::game::move_card(&mut s, wurm, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        assert!(!library(&s, 0).contains(&now(&s, exiled)));
     }
 
     /// With fewer than two cards in the library it goes on the bottom.

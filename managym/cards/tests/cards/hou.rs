@@ -562,3 +562,103 @@ fn earthshaker_khenra_eternalized_token_uses_power_four() {
     let token = s.battlefield_permanents_named(0, "Earthshaker Khenra")[0];
     assert_eq!(s.game().characteristics(token).pt(), (4, 4));
 }
+
+/// Eternalize Khenra from the graveyard (ability 0) and answer its entry
+/// trigger by targeting `target`, if any is given.
+fn eternalize_khenra(
+    s: &mut crate::support::game::Scenario,
+    card: managym::state::game_object::ObjectId,
+) {
+    use crate::support::play::{activate_card, pay_rest};
+    activate_card(s, card, 0);
+    pay_rest(s);
+}
+
+/// 2017-07-14: the eternalize cost exiles the card at once, and the token
+/// copy's own "enters" trigger fires and can target.
+#[test]
+fn earthshaker_khenra_eternalize_exiles_immediately_and_the_token_triggers() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{resolve_top, settle};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Earthshaker Khenra", "Gray Ogre"]);
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = plant_in_graveyard(&mut s, 0, "Earthshaker Khenra");
+    eternalize_khenra(&mut s, card);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile), "exiled as a cost");
+    resolve_top(&mut s);
+    assert!(
+        s.choose_target(Target::Permanent(target)),
+        "the token's enter trigger asks for a target"
+    );
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Earthshaker Khenra")[0];
+    assert_eq!(s.game().characteristics(token).pt(), (4, 4));
+}
+
+/// 2017-07-14: a creature card with eternalize put into the graveyard in a
+/// main phase leaves its owner priority to eternalize before anything can
+/// exile it.
+#[test]
+fn earthshaker_khenra_can_eternalize_with_priority_right_after_dying() {
+    use crate::support::game::{five_color_setup, move_card};
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Earthshaker Khenra"]);
+    let khenra = s.force_permanent_on_battlefield(0, "Earthshaker Khenra");
+    let card = crate::support::inspect::card_of(&s, khenra);
+    let grave = move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    eternalize_khenra(&mut s, grave);
+    assert_eq!(zone_of(&s, grave), Some(ZoneType::Exile));
+}
+
+/// 2017-07-14: static abilities raise the Khenra's power in time to target a
+/// larger creature.
+#[test]
+fn earthshaker_khenra_counts_static_power_boosts_when_targeting() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, pay_rest, resolve_top};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Earthshaker Khenra", "Hill Giant", "Wedding Festivity"]);
+    let big = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Wedding Festivity");
+    cast(&mut s, "Earthshaker Khenra");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(big)), "power 3 <= 3");
+}
+
+/// 2017-07-14: power is checked when targeting and on resolution; growth
+/// after resolution doesn't let the creature block.
+#[test]
+fn earthshaker_khenra_target_still_cannot_block_after_it_grows() {
+    use crate::support::game::{clear_summoning_sickness, set_counters};
+    use managym::state::permanent::CounterKind;
+    let blocks_after = |grow: bool| {
+        use crate::support::game::five_color_setup;
+        use crate::support::play::{attack_with, cast, pay_rest, resolve_top, settle};
+        use managym::{flow::turn::StepKind, state::game_object::Target};
+        let mut s = five_color_setup(&["Earthshaker Khenra", "Gray Ogre", "Hill Giant"]);
+        let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let attacker = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, attacker);
+        cast(&mut s, "Earthshaker Khenra");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        if grow {
+            set_counters(&mut s, target, CounterKind::PlusOnePlusOne, 2);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        crate::walk_block_declaration(&mut s)
+    };
+    assert!(blocks_after(false).is_empty());
+    assert!(blocks_after(true).is_empty());
+}

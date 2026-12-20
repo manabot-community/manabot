@@ -1290,6 +1290,110 @@ mod augur_of_autumn {
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(can_cast(&s, top), "powers 1, 2, 3 are three values");
     }
+
+    fn coven(names: &[&str]) -> Scenario {
+        let mut all = vec![
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+            "Forest",
+        ];
+        all.extend_from_slice(names);
+        let mut s = five_color_setup(&all);
+        for n in [
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+        ] {
+            s.force_permanent_on_battlefield(0, n);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s
+    }
+
+    /// 2021-09-24: a creature from the top is cast only in a main phase with
+    /// an empty stack, unless it has flash.
+    #[test]
+    fn a_flash_creature_from_the_top_is_castable_outside_main_phases() {
+        use managym::flow::turn::StepKind;
+        let mut s = crate::support::game::combat_priority_setup(&[
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+            "Brineborn Cutthroat",
+        ]);
+        for n in [
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+        ] {
+            s.force_permanent_on_battlefield(0, n);
+        }
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        let flash = pin_top(&mut s, &["Brineborn Cutthroat"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, "1U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, flash), "flash creature on top, combat step");
+        let plain = pin_top(&mut s, &["Hill Giant"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, plain), "no flash outside a main phase");
+    }
+
+    /// 2021-09-24: playing a land from the top is the turn's land play.
+    #[test]
+    fn a_land_from_the_top_counts_as_the_land_play() {
+        use crate::support::play::play_land;
+        let mut s = coven(&[]);
+        let land = pin_top(&mut s, &["Forest"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, land));
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::PlayLand { object, .. } if *object == land))
+            .unwrap();
+        s.step_action(i);
+        let next = pin_top(&mut s, &["Forest"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, next), "land play already used");
+        let _ = play_land;
+    }
+
+    /// 2021-09-24: casting from the top pays every cost, including an
+    /// optional additional one such as kicker.
+    #[test]
+    fn a_creature_from_the_top_still_pays_additional_costs() {
+        use crate::support::{game::five_color_unfunded_setup, play::cast_card};
+        use managym::agent::action::{ActionSpaceKind, ActionType};
+        let mut s = five_color_unfunded_setup(&[
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+            "Goblin Bushwhacker",
+        ]);
+        for n in [
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+        ] {
+            s.force_permanent_on_battlefield(0, n);
+        }
+        let top = pin_top(&mut s, &["Goblin Bushwhacker"])[0];
+        s.set_player_mana_pool(0, "RR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, top);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
 }
 
 mod briarbridge_tracker {

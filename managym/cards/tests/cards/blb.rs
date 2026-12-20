@@ -4193,4 +4193,79 @@ mod azure_beastbinder {
         s.advance_to_step(StepKind::EndOfCombat);
         assert_eq!(s.life(1), 19);
     }
+    /// 2024-07-26: pump, counters, and later base-P/T and ability effects
+    /// all combine with the debuff by timestamp, regardless of start time.
+    #[test]
+    fn later_effects_layer_over_the_debuff() {
+        use crate::support::game::{set_counters, until_end_of_turn};
+        use managym::state::{card::Keywords, effect::Modification, permanent::CounterKind};
+        let (mut s, _, victim) = attack("Vengevine");
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(victim).pt(), (2, 2));
+        until_end_of_turn(
+            &mut s,
+            victim,
+            Modification::ModifyPt {
+                power: 2,
+                toughness: 0,
+            },
+        );
+        assert_eq!(s.game().characteristics(victim).pt(), (4, 2));
+        set_counters(&mut s, victim, CounterKind::PlusOnePlusOne, 1);
+        assert_eq!(s.game().characteristics(victim).pt(), (5, 3));
+        // It may gain abilities after losing them.
+        until_end_of_turn(
+            &mut s,
+            victim,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+        );
+        assert!(keywords(&s, victim).has(Keyword::Hexproof));
+        assert!(!keywords(&s, victim).has(Keyword::Haste));
+        // A base-P/T setting that starts later overwrites the 2/2.
+        until_end_of_turn(
+            &mut s,
+            victim,
+            Modification::SetBasePt {
+                power: Some(6),
+                toughness: Some(6),
+            },
+        );
+        assert_eq!(s.game().characteristics(victim).pt(), (9, 7));
+    }
+
+    /// 2024-07-26: once blocked, raising the blocker's power to 2 does not
+    /// unblock it.
+    #[test]
+    fn a_blocked_binder_stays_blocked_when_the_blocker_grows() {
+        use crate::support::game::set_counters;
+        use managym::{agent::action::Action, state::permanent::CounterKind};
+        let mut s = five_color_setup(&["Azure Beastbinder", "Llanowar Elves"]);
+        let binder = s.force_permanent_on_battlefield(0, "Azure Beastbinder");
+        clear_summoning_sickness(&mut s, binder);
+        let elf = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, binder);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        s.advance_until(
+            |s| {
+                s.action_space().actions.iter().any(|a| {
+                    matches!(
+                        a,
+                        Action::DeclareBlocker {
+                            attacker: Some(_),
+                            ..
+                        }
+                    )
+                })
+            },
+            "opponent offered a block".into(),
+        );
+        s.declare_block();
+        set_counters(&mut s, elf, CounterKind::PlusOnePlusOne, 1);
+        assert_eq!(s.game().characteristics(elf).pt().0, 2);
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(s.life(1), 20, "still blocked, no damage to the player");
+    }
 }

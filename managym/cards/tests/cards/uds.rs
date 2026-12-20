@@ -427,6 +427,37 @@ mod academy_rector {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
 
+    /// 2004-10-04: the search may find nothing even with an enchantment in the
+    /// library.
+    #[test]
+    fn the_search_may_be_declined() {
+        let (mut s, card) = rector_dies();
+        choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Fastbond").is_empty());
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// 2005-08-01: an Aura card is an enchantment card the search may find.
+    #[test]
+    fn an_aura_is_an_enchantment_card() {
+        let mut s = five_color_setup(&["Academy Rector", "Pacifism"]);
+        let rector = s.force_permanent_on_battlefield(0, "Academy Rector");
+        let card = card_of(&s, rector);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let found = offered_cards(&s);
+        assert!(!found.is_empty());
+        assert!(found.iter().all(|c| s.game().state[*c].name == "Pacifism"));
+    }
+
     /// CR 608.2b: if the Rector left the graveyard before the trigger
     /// resolves, the exile fails and no search happens.
     #[test]

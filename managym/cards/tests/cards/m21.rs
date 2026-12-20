@@ -1225,6 +1225,24 @@ mod conclave_mentor {
         assert_eq!(counters_of(&s, mentor, CounterKind::PlusOnePlusOne), 0);
     }
 
+    /// CR 614.1c: the Mentor does not add to itself, so entering with
+    /// Metallic Mimic's counter it keeps exactly that one.
+    #[test]
+    fn does_not_add_to_itself_entering_with_a_counter() {
+        use crate::support::{
+            game::five_color_setup,
+            play::{cast, choose_entry_value, enter_and_settle, resolve_top, spend_colorless},
+        };
+        let mut s = five_color_setup(&["Metallic Mimic", "Conclave Mentor"]);
+        cast(&mut s, "Metallic Mimic");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Centaur");
+        enter_and_settle(&mut s, "Conclave Mentor");
+        let mentor = s.battlefield_permanents_named(0, "Conclave Mentor")[0];
+        assert_eq!(counters_of(&s, mentor, CounterKind::PlusOnePlusOne), 1);
+    }
+
     /// Two Mentors add two extra counters.
     #[test]
     fn two_mentors_stack() {
