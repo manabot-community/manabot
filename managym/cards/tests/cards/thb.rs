@@ -1070,6 +1070,20 @@ mod the_akroan_war {
         );
     }
 
+    /// CR 601.2c / 115.1: a mandatory target can't be declined while a legal one exists.
+    #[test]
+    fn chapter_one_offers_only_targets_and_no_decline() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        reach_chapter(&mut s, war, 1);
+        let actions = &s.action_space().actions;
+        assert!(!actions.is_empty());
+        assert!(actions
+            .iter()
+            .all(|a| matches!(a, managym::agent::action::Action::ChooseTarget { .. })));
+    }
+
     #[test]
     fn chapter_two_forces_the_opponents_creatures_including_later_arrivals_until_my_next_turn() {
         let mut s = five_color_unfunded_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);

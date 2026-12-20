@@ -172,6 +172,19 @@ mod summon_sagas {
     };
 
     #[test]
+    fn yojimbo_chapter_one_offers_only_targets_and_no_decline() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Summon: Yojimbo", "Sol Ring"]);
+        let saga = s.force_permanent_on_battlefield(0, "Summon: Yojimbo");
+        s.force_permanent_on_battlefield(1, "Sol Ring");
+        reach_chapter(&mut s, saga, 1);
+        let actions = &s.action_space().actions;
+        assert!(!actions.is_empty());
+        assert!(actions
+            .iter()
+            .all(|a| matches!(a, managym::agent::action::Action::ChooseTarget { .. })));
+    }
+
+    #[test]
     fn yojimbo_exiles_an_artifact_enchantment_or_tapped_creature_but_not_an_untapped_one() {
         let mut s = five_color_setup(&[
             "Lightning Bolt",

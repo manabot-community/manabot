@@ -1589,3 +1589,38 @@ fn ossification_leaving_before_its_trigger_resolves_exiles_nothing() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
 }
+
+#[test]
+fn the_eternal_wanderer_plus_one_with_no_creature_to_exile_still_adds_loyalty_and_returns_nothing()
+{
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["The Eternal Wanderer", "Gray Ogre"]);
+    let wanderer = enter_battlefield(&mut s, "The Eternal Wanderer");
+    activate(&mut s, wanderer, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[wanderer]
+            .as_ref()
+            .unwrap()
+            .counters
+            .get(CounterKind::Loyalty),
+        6
+    );
+    // A creature exiled later is not swept back by a delayed trigger from the empty +1.
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let object = s.game().permanent_object(ogre).unwrap();
+    crate::support::game::move_card(&mut s, object, ZoneType::Exile);
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}
