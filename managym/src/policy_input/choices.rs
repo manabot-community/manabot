@@ -1712,6 +1712,9 @@ impl<'game> Projection<'game> {
                     if let Some(card_type) = walk.as_ref().and_then(|walk| walk.card_type) {
                         self.ask_text.extend(program(&card_type)?);
                     }
+                    if let Some(subtype) = walk.as_ref().and_then(|walk| walk.subtype.as_ref()) {
+                        self.ask_text.extend(program(subtype)?);
+                    }
                     for (index, from) in zones.iter().enumerate() {
                         if zones[..index].iter().any(|s| s.owner == from.owner) {
                             continue;

@@ -1405,6 +1405,13 @@ impl Game {
                     "as_enters_exile",
                     "Choose cards to exile as this enters, then finish selection.",
                 ),
+                Decision::SelectObjects {
+                    origin: crate::flow::decision::SelectionOrigin::UntapLimit,
+                    ..
+                } => (
+                    "untap_limit",
+                    "Choose which permanents untap during your untap step, then finish selection.",
+                ),
                 Decision::SelectObjects { .. } => (
                     "select_cards",
                     "Choose from the eligible cards, then finish selection when offered.",

@@ -1296,6 +1296,9 @@ pub enum SelectionOrigin {
     Library,
     Hand,
     Other,
+    /// CR 502.3: the active player chooses which permanents stay tapped
+    /// under an untap limit (Winter Orb).
+    UntapLimit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]

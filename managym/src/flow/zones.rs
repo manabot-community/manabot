@@ -613,7 +613,7 @@ impl Game {
             *self.state.suspended_decision_mut() = Some(SuspendedResolution {
                 frame,
                 decision: Decision::SelectObjects {
-                    origin: crate::flow::decision::SelectionOrigin::Other,
+                    origin: crate::flow::decision::SelectionOrigin::UntapLimit,
                     player,
                     from: None,
                     pool: eligible.clone(),

@@ -170,6 +170,7 @@ _STAGES = frozenset(
         "name_card",
         "choose_creature_type",
         "as_enters_counter",
+        "untap_limit",
         "discard",
         "select_milled",
         "select_cards",
