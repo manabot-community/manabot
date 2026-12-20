@@ -1090,7 +1090,7 @@ impl Game {
             .edit_permanent(id, |p| p.set_designation(Designation::Harnessed, true));
     }
 
-    /// CR 719.3b: solving an already solved Case does nothing.
+    /// CR 720.3b: solving an already solved Case does nothing.
     pub(crate) fn solve(&mut self, id: PermanentId) {
         self.state
             .edit_permanent(id, |p| p.set_designation(Designation::Solved, true));

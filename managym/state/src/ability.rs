@@ -1387,7 +1387,7 @@ pub enum Condition {
     SourceUnprepared,
     /// "∞ —": the source is harnessed (CR 702.186a).
     SourceHarnessed,
-    /// The source Case is solved (CR 719.3b).
+    /// The source Case is solved (CR 720.3b).
     SourceSolved,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
@@ -5176,7 +5176,7 @@ pub enum Effect {
     Harness {
         what: ObjectSelector,
     },
-    /// Solve each Case `what` names (CR 719.3b); one already solved stays so.
+    /// Solve each Case `what` names (CR 720.3b); one already solved stays so.
     Solve {
         what: ObjectSelector,
     },

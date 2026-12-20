@@ -6217,10 +6217,10 @@ fn continuous_replacement_description(
             multiplier: 1,
             additional,
             who: Actor::AnyPlayer,
-            players: false,
+            players,
         } => during(format!(
             "if one or more counters would be put on {} {control}, each gets that many plus {additional} of each of those kinds of counters instead",
-            predicate_description(predicate, "permanents")
+            predicate_description(predicate, if *players { "permanents or players" } else { "permanents" })
         )),
         ReplacementEffect::MultiplyTokens {
             multiplier,

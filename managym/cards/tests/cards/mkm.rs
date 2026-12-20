@@ -1386,8 +1386,8 @@ fn attack_then_end_step(
     (s, case)
 }
 
-/// CR 719.3a: "To solve" is an intervening-if end-step trigger counting
-/// attackers declared this turn; CR 719.3b: solved is a designation and the
+/// CR 720.3a: "To solve" is an intervening-if end-step trigger counting
+/// attackers declared this turn; CR 720.3b: solved is a designation and the
 /// static ability reads it.
 #[test]
 fn case_of_the_gateway_express_solves_with_three_attackers_and_pumps_the_team() {
@@ -1427,7 +1427,7 @@ fn permanent_of_card(s: &Scenario, id: managym::state::game_object::PermanentId)
     crate::support::inspect::card_of(s, id)
 }
 
-/// The designation is not copiable and ends with the object (CR 719.3b,
+/// The designation is not copiable and ends with the object (CR 720.3b,
 /// 400.7); an opponent's end step never solves it.
 #[test]
 fn case_of_the_gateway_express_is_unsolved_after_leaving_the_battlefield() {

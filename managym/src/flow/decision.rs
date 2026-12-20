@@ -2439,7 +2439,10 @@ impl Game {
         match (property, self.state.permanent_of(object)) {
             (GreatestProperty::Power, Some(id)) => self.characteristics(id).power,
             (GreatestProperty::ManaValue, Some(id)) => self.permanent_mana_value(id),
-            (_, None) => 0,
+            (GreatestProperty::ManaValue, None) => {
+                i32::from(self.state[object].mana_value_with_x(0))
+            }
+            (GreatestProperty::Power, None) => 0,
         }
     }
 
