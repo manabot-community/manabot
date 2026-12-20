@@ -4151,3 +4151,44 @@ mod lumra_bellow_of_the_woods {
         assert_eq!((c.power, c.toughness), (7, 7));
     }
 }
+
+mod dragonhawk_fates_tempest {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::zone_of,
+        play::{cast_card, enter_and_settle, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    const DRAGONHAWK: &str = "Dragonhawk, Fate's Tempest";
+
+    /// Dragonhawk and a Craw Wurm are the two creatures with power 4 or
+    /// greater, so two cards are exiled; one is cast, the other burns for 2.
+    #[test]
+    fn exiles_one_card_per_big_creature_and_burns_for_each_still_exiled() {
+        let mut s = five_color_setup(&[DRAGONHAWK, "Craw Wurm", "Gray Ogre", "Hill Giant", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Gray Ogre", "Hill Giant", "Forest"]);
+        enter_and_settle(&mut s, DRAGONHAWK);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library), "Gray Ogre is too small to count");
+        s.set_player_mana_pool(0, "2R");
+        cast_card(&mut s, top[0]);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        s.assert_life(1, 20 - 2);
+    }
+
+    #[test]
+    fn cards_left_exiled_at_the_end_step_each_deal_two() {
+        let mut s = five_color_setup(&[DRAGONHAWK, "Gray Ogre", "Hill Giant"]);
+        pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+        enter_and_settle(&mut s, DRAGONHAWK);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        s.assert_life(1, 20 - 2);
+    }
+}
