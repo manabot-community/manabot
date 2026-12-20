@@ -1274,15 +1274,14 @@ mod invasion_of_gobakhan {
     }
 
     /// Lightshield Array puts a +1/+1 counter on each creature you control
-    /// at your end step, and sacrificing it grants hexproof (CR 702.11).
+    /// at your end step.
     #[test]
-    fn lightshield_array_counters_and_sacrifice_hexproof() {
+    fn lightshield_array_counters_each_creature_at_end_step() {
         let mut s = combat_priority_setup(&[ARRAY, "Gray Ogre"]);
-        let array = s.force_permanent_on_battlefield(0, ARRAY);
+        s.force_permanent_on_battlefield(0, ARRAY);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
         assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
-        let _ = array;
     }
 }
