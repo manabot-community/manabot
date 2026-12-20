@@ -1161,6 +1161,23 @@ mod invasion_of_gobakhan {
         assert_eq!(counters_of(&s, siege, CounterKind::Defense), 1);
     }
 
+    /// CR 310.10: a battle that is also a creature can't attack.
+    #[test]
+    fn an_animated_battle_cannot_attack() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::effect::Modification;
+        let mut s = combat_priority_setup(&[SIEGE]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        let siege = s.game().state.permanent_of(siege_object).unwrap();
+        clear_summoning_sickness(&mut s, siege);
+        until_end_of_turn(&mut s, siege, Modification::BecomeCreature);
+        assert!(s.game().characteristics(siege).is_creature());
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert!(!s.action_space().actions.iter().any(
+            |a| matches!(a, Action::DeclareAttacker { permanent, .. } if *permanent == siege)
+        ));
+    }
+
     /// A defeated Siege (CR 310.11): exiled, then offered cast transformed.
     fn defeated_siege_offer() -> crate::support::game::Scenario {
         let mut s = combat_priority_setup(&[SIEGE, "Serra Angel"]);
