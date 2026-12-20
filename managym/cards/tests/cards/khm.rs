@@ -1774,6 +1774,92 @@ fn harnfel_discards_to_exile_two_cards_playable_this_turn() {
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
 }
 
+/// Harnfel: the exiled cards that go unplayed stay exiled once the turn ends
+/// and can no longer be cast; the discarded card is not among them.
+#[test]
+fn harnfel_unplayed_cards_stay_exiled_and_unplayable_next_turn() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::{can_cast, now, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Birgi, God of Storytelling", "Hill Giant", "Gray Ogre"]);
+    let harnfel = cast_back_face(&mut s, "Birgi, God of Storytelling", "4R");
+    let top = pin_library_top(&mut s, 0, &["Hill Giant", "Gray Ogre"]);
+    let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    activate(&mut s, harnfel, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "RRRRRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !crate::support::inspect::stack_text(&s).is_empty() {
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    let discarded = now(&s, discarded);
+    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
+    assert!(!can_cast(&s, discarded));
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "WWWWWW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for card in top {
+        let card = now(&s, card);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert!(!can_cast(&s, card));
+    }
+}
+
+/// Tibalt's −8 adds {R}{R}{R} even when every graveyard is already empty.
+#[test]
+fn tibalt_minus_eight_adds_mana_with_no_cards_to_exile() {
+    use crate::support::{
+        game::set_counters,
+        play::{activate, resolve_top},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Valki, God of Lies"]);
+    let tibalt = cast_back_face(&mut s, "Valki, God of Lies", "BBBBBBR");
+    set_counters(&mut s, tibalt, CounterKind::Loyalty, 8);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, tibalt, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+}
+
+/// Valki: with no exiled creature card of mana value X, activating for that X
+/// changes nothing.
+#[test]
+fn valki_with_no_creature_card_of_that_mana_value_does_nothing() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_to_hand},
+        inspect::permanent_of,
+        play::{cast_card, choose_mode},
+    };
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant"]);
+    let valki = move_to_hand(&mut s, "Valki, God of Lies");
+    force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, valki);
+    settle(&mut s);
+    let valki_permanent = permanent_of(&s, valki).expect("Valki on the battlefield");
+    s.set_player_mana_pool(0, "WW");
+    activate(&mut s, valki_permanent, 0);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(valki_permanent).name,
+        "Valki, God of Lies"
+    );
+}
+
 /// Clarion Spirit triggers on exactly your second spell each turn, even when
 /// the first was countered, and not when it is itself the second spell.
 #[test]
