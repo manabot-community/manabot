@@ -35,7 +35,7 @@
         "modifications": [{"AddKeywords": ["haste"]}]
       }
     ],
-    "text_box": "Haste\nAs long as Anger is in your graveyard and you control a Mountain, creatures you control have haste."
+    "text_box": "Haste\nAs long as this card is in your graveyard and you control a Mountain, creatures you control have haste."
   },
   {
     "key": "jud.cunning_wish",
