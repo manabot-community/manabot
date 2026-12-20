@@ -6266,6 +6266,120 @@ fn birthing_ritual_needs_a_creature_to_trigger_and_to_resolve_and_counts_x_as_ze
     );
 }
 
+mod eladamri_korvecdal {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::{now, zone_of},
+        play::{activate, cast_card, castable, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    const ELADAMRI: &str = "Eladamri, Korvecdal";
+
+    #[test]
+    fn casts_creature_spells_but_not_lands_from_the_top_of_the_library() {
+        let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Forest"]);
+        s.force_permanent_on_battlefield(0, ELADAMRI);
+        let top = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+        s.set_player_mana_pool(0, "2R");
+        assert!(!castable(&mut s, top[0]), "a land is not a creature spell");
+        let ogre = pin_top(&mut s, &["Gray Ogre", "Forest"])[0];
+        s.set_player_mana_pool(0, "2R");
+        assert!(castable(&mut s, ogre));
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// CR 305.9: a land creature is played, never cast, so Eladamri's
+    /// "cast creature spells" permission does not reach it.
+    #[test]
+    fn a_land_creature_on_top_cannot_be_played_with_eladamri() {
+        let mut s = five_color_setup(&[ELADAMRI, "Dryad Arbor"]);
+        s.force_permanent_on_battlefield(0, ELADAMRI);
+        let top = pin_top(&mut s, &["Dryad Arbor"]);
+        s.set_player_mana_pool(0, "G");
+        assert!(!castable(&mut s, top[0]));
+        assert!(!crate::support::inspect::can_play_land(&s, top[0]));
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    }
+
+    fn reveal(card: &str, from: ZoneType) -> Option<ZoneType> {
+        use crate::support::{
+            game::move_card,
+            play::{choose_mode, resolve_top, select_card},
+        };
+        let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Runeclaw Bear", card]);
+        let eladamri = s.force_permanent_on_battlefield(0, ELADAMRI);
+        clear_summoning_sickness(&mut s, eladamri);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let revealed = pin_top(&mut s, &[card])[0];
+        if from == ZoneType::Hand {
+            move_card(&mut s, revealed, from);
+        }
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, eladamri, 0);
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            s.step_action(0);
+        }
+        resolve_top(&mut s);
+        // CR 608.2d: only the library option survives with an empty hand.
+        let choices = if from == ZoneType::Hand { 2 } else { 1 };
+        assert_eq!(s.action_space().actions.len(), choices);
+        choose_mode(&mut s, 0);
+        if from == ZoneType::Hand {
+            select_card(&mut s, revealed);
+        }
+        settle(&mut s);
+        assert_eq!(s.untapped_permanents_named(0, ELADAMRI), 0);
+        zone_of(&s, now(&s, revealed))
+    }
+
+    #[test]
+    fn an_empty_hand_leaves_only_the_library_reveal() {
+        assert_eq!(
+            reveal("Hill Giant", ZoneType::Library),
+            Some(ZoneType::Battlefield)
+        );
+    }
+
+    #[test]
+    fn revealing_a_noncreature_from_the_top_leaves_it_there() {
+        assert_eq!(reveal("Forest", ZoneType::Library), Some(ZoneType::Library));
+    }
+
+    #[test]
+    fn revealing_a_creature_from_hand_puts_it_onto_the_battlefield() {
+        assert_eq!(
+            reveal("Hill Giant", ZoneType::Hand),
+            Some(ZoneType::Battlefield)
+        );
+    }
+
+    #[test]
+    fn revealing_a_noncreature_from_hand_leaves_it_there() {
+        assert_eq!(reveal("Forest", ZoneType::Hand), Some(ZoneType::Hand));
+    }
+
+    /// "Activate only during your turn": the ability is not offered on the
+    /// opponent's turn.
+    #[test]
+    fn can_only_be_activated_during_your_turn() {
+        use crate::support::play::offers_ability;
+        let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Runeclaw Bear"]);
+        let eladamri = s.force_permanent_on_battlefield(0, ELADAMRI);
+        clear_summoning_sickness(&mut s, eladamri);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        s.set_player_mana_pool(0, "G");
+        assert!(offers_ability(&mut s, eladamri, 0), "offered on your turn");
+        crate::support::play::next_precombat_main_of(&mut s, 1);
+        s.set_player_mana_pool(0, "G");
+        assert!(!offers_ability(&mut s, eladamri, 0), "not on their turn");
+    }
+}
+
 mod accursed_marauder {
     use crate::support::{
         game::{five_color_setup, move_card},

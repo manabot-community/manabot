@@ -19,7 +19,7 @@ use crate::{
         identity::{DepartedObject, LatestAppearance, Transition},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, MadnessMove,
-            MoveKnowledge, PendingEvent, ProposedEvent, ReplacementId, ZoneEntry,
+            MoveContext, PendingEvent, ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{Asker, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
@@ -1753,6 +1753,7 @@ impl Game {
         entry: ZoneEntry,
         entry_turn: u32,
         without_continuous_control: bool,
+        known_creature: bool,
     ) -> PermanentId {
         let id = PermanentId(self.state.permanents.len());
         let target = entry.attack_target;
@@ -1772,7 +1773,10 @@ impl Game {
         // Only a creature enters attacking (CR 506.3, 508.4): a noncreature
         // copy of an animated permanent stays out of combat.
         if let Some(target) = target {
-            if self.state.combat.is_some() && self.characteristics(id).types.is_creature() {
+            debug_assert!(!known_creature || self.characteristics(id).types.is_creature());
+            if self.state.combat.is_some()
+                && (known_creature || self.characteristics(id).types.is_creature())
+            {
                 let combat = self.state.combat.as_mut().expect("combat");
                 combat.attack_targets.push((id, Some(target)));
                 combat.attacker_to_blockers.entry(id).or_default();
@@ -1830,7 +1834,7 @@ impl Game {
         prior: LatestAppearance,
         to_zone: ZoneType,
         mut entry: ZoneEntry,
-        knowledge: MoveKnowledge,
+        context: MoveContext,
         departing_lki: Option<PermanentLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> Option<Transition> {
@@ -1881,10 +1885,11 @@ impl Game {
                 );
             }
         }
-        let MoveKnowledge {
+        let MoveContext {
+            known_creature,
             shown_printing,
             decklist_recorded,
-        } = knowledge;
+        } = context;
         let known_top =
             self.forget_zone_departure(prior_object, old_zone, to_zone, &entry, decklist_recorded);
         let holder = match (to_zone, entry.controller) {
@@ -2005,6 +2010,11 @@ impl Game {
             && self.state[object_id].is_card()
         {
             self.schedule_rebound(object_id);
+        }
+        if let Some(source) = entry.exile_return {
+            if to_zone == ZoneType::Exile && self.state[object_id].is_card() {
+                self.schedule_exile_return(object_id, source);
+            }
         }
         let entered_definition = self.state[object_id].definition_id;
         // A copied or transformed source can restore a different printing.
@@ -2162,8 +2172,14 @@ impl Game {
                         )
                 });
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
-            let permanent_id =
-                self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
+            let permanent_id = self.install_permanent(
+                object_id,
+                holder,
+                entry,
+                self.state.turn.turn_number,
+                true,
+                known_creature,
+            );
             // CR 709.5g: a face-down Room is a 2/2 until turned face up.
             if is_room && !self.state[object_id].is_face_down() {
                 // CR 709.5a: cast as a half enters with that door unlocked;

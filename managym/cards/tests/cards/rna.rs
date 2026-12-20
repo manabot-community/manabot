@@ -855,3 +855,74 @@ mod priest_of_forgotten_gods {
         assert_eq!(s.game().state.players[1].life, life - 2);
     }
 }
+
+mod judith {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+
+    const JUDITH: &str = "Judith, the Scourge Diva";
+
+    #[test]
+    fn other_creatures_get_plus_one_power_only() {
+        let mut s = five_color_setup(&[JUDITH, "Gray Ogre"]);
+        let judith = s.force_permanent_on_battlefield(0, JUDITH);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let rival = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let pt = |s: &crate::support::game::Scenario, id| {
+            let view = s.game().characteristics(id);
+            (view.power, view.toughness)
+        };
+        assert_eq!(pt(&s, judith), (2, 2));
+        assert_eq!(pt(&s, ogre), (3, 2));
+        assert_eq!(pt(&s, rival), (2, 2));
+    }
+
+    #[test]
+    fn a_nontoken_creature_dying_pings_any_target() {
+        let mut s = five_color_setup(&[JUDITH, "Gray Ogre", "Explosive Shot"]);
+        s.force_permanent_on_battlefield(0, JUDITH);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Explosive Shot");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(
+            s.life(0) + s.life(1),
+            39,
+            "one point of damage reached a player"
+        );
+    }
+
+    #[test]
+    fn judith_dying_with_another_nontoken_creature_triggers_for_each() {
+        let mut s = five_color_setup(&[JUDITH, "Gray Ogre", "Wrath of God"]);
+        s.force_permanent_on_battlefield(0, JUDITH);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Wrath of God");
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.life(0) + s.life(1),
+            38,
+            "one ping each for Judith and the Ogre"
+        );
+    }
+    /// CR 704.3: state-based actions are checked together before any trigger is
+    /// put on the stack, so the player at 0 life loses before Judith triggers.
+    #[test]
+    fn losing_at_zero_life_happens_before_judiths_trigger_goes_on_the_stack() {
+        let mut s = five_color_setup(&[JUDITH, "Gray Ogre", "Arc Trail"]);
+        s.force_permanent_on_battlefield(0, JUDITH);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().state.players[0].life = 1;
+        cast(&mut s, "Arc Trail");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+        settle(&mut s);
+        assert!(s.game().is_game_over());
+        assert_eq!(s.life(1), 20, "Judith's ping never happened");
+    }
+}

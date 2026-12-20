@@ -1923,6 +1923,7 @@ impl<'a> ReferenceCensus<'a> {
             resolved_spell: _,
             adventure_player: _,
             rebound: _,
+            exile_return,
             profile: _,
             prepared: _,
             shuffle_library: _,
@@ -1974,6 +1975,7 @@ impl<'a> ReferenceCensus<'a> {
         self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
         self.mark_opt_attack_target(*attack_target);
         self.mark_opt_object(*blocked_attacker);
+        self.mark_opt_object(*exile_return);
     }
 
     fn walk_decision(&mut self, decision: &Decision, is_current: bool) {
@@ -2592,6 +2594,7 @@ fn same_characteristics_ignoring_own_grantor(
         abilities_lost: l_abilities_lost,
         exempt_sbas: l_exempt_sbas,
         power: l_power,
+        base_power: l_base_power,
         toughness: l_toughness,
         source_history_reads: l_history_reads,
         details: l_details,
@@ -2608,6 +2611,7 @@ fn same_characteristics_ignoring_own_grantor(
         abilities_lost: r_abilities_lost,
         exempt_sbas: r_exempt_sbas,
         power: r_power,
+        base_power: r_base_power,
         toughness: r_toughness,
         source_history_reads: r_history_reads,
         details: r_details,
@@ -2623,6 +2627,7 @@ fn same_characteristics_ignoring_own_grantor(
         || l_abilities_lost != r_abilities_lost
         || l_exempt_sbas != r_exempt_sbas
         || l_power != r_power
+        || l_base_power != r_base_power
         || l_toughness != r_toughness
         || l_history_reads != r_history_reads
     {

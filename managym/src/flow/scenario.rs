@@ -71,7 +71,7 @@ impl Game {
     ) -> PermanentId {
         self.state
             .place_object(object, controller, ZoneType::Battlefield);
-        self.install_permanent(object, controller, entry, turn, sick)
+        self.install_permanent(object, controller, entry, turn, sick, false)
     }
 
     /// Replace only a pending naming decision with the validated large fixture.

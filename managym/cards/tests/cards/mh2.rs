@@ -1732,7 +1732,7 @@ fn mine_collapse_sacrifices_a_mountain_on_your_turn_instead_of_paying() {
         inspect::zone_of,
         play::{cast, settle},
     };
-    use managym::state::{game_object::Target, zone::ZoneType};
+    use managym::state::game_object::Target;
     let mut s = five_color_unfunded_setup(&["Mine Collapse", "Hill Giant"]);
     let mountain = s.force_permanent_on_battlefield(0, "Mountain");
     let mountain_card = s.game().state.permanents[mountain].as_ref().unwrap().object;
@@ -4377,5 +4377,81 @@ mod master_of_death {
         let (s, master) = upkeep_with_master_in_graveyard(false);
         assert_eq!(zone_of(&s, now(&s, master)), Some(ZoneType::Graveyard));
         s.assert_life(0, 20);
+    }
+}
+
+mod asmoranomardicadaistinaculdacar {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{activate, cast, castable_with_pool, enter_and_settle, select_card, settle},
+    };
+    use managym::state::game_object::Target;
+
+    const ASMO: &str = "Asmoranomardicadaistinaculdacar";
+
+    /// No mana cost makes it uncastable until a card has been discarded this
+    /// turn; then {B/R} (either color) casts it.
+    #[test]
+    fn casts_for_one_black_or_red_only_after_a_discard_this_turn() {
+        let mut s = five_color_setup(&[ASMO, "Faithless Looting", "Gray Ogre"]);
+        let asmo = force_new_card_in_hand(&mut s, 0, ASMO);
+        for pool in ["R", "B", "BBBBBBBB"] {
+            assert!(
+                !castable_with_pool(&mut s, pool, asmo),
+                "no discard yet: {pool}"
+            );
+        }
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Faithless Looting");
+        settle(&mut s);
+        let asmo = force_new_card_in_hand(&mut s, 0, ASMO);
+        assert!(
+            !castable_with_pool(&mut s, "G", asmo),
+            "green cannot pay {{B/R}}"
+        );
+        assert!(castable_with_pool(&mut s, "B", asmo));
+        assert!(castable_with_pool(&mut s, "R", asmo));
+    }
+
+    #[test]
+    fn sacrificing_two_foods_makes_the_target_creature_hit_itself_for_six() {
+        let mut s = five_color_setup(&[ASMO, "Unlucky Cabbage Merchant", "Gray Ogre"]);
+        let asmo = s.force_permanent_on_battlefield(0, ASMO);
+        crate::support::game::clear_summoning_sickness(&mut s, asmo);
+        enter_and_settle(&mut s, "Unlucky Cabbage Merchant");
+        enter_and_settle(&mut s, "Unlucky Cabbage Merchant");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+        activate(&mut s, asmo, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        for food in s.battlefield_permanents_named(0, "Food Token") {
+            let card = s.game().state.permanents[food].as_ref().unwrap().object;
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+    /// The target creature is the damage source, so its lifelink applies to the
+    /// damage it deals itself (CR 120.3f).
+    #[test]
+    fn the_targeted_creature_is_the_source_so_its_lifelink_applies() {
+        let mut s = five_color_setup(&[ASMO, "Unlucky Cabbage Merchant", "Vampire Nighthawk"]);
+        let asmo = s.force_permanent_on_battlefield(0, ASMO);
+        crate::support::game::clear_summoning_sickness(&mut s, asmo);
+        enter_and_settle(&mut s, "Unlucky Cabbage Merchant");
+        enter_and_settle(&mut s, "Unlucky Cabbage Merchant");
+        let nighthawk = s.force_permanent_on_battlefield(1, "Vampire Nighthawk");
+        activate(&mut s, asmo, 0);
+        assert!(s.choose_target(Target::Permanent(nighthawk)));
+        for food in s.battlefield_permanents_named(0, "Food Token") {
+            let card = s.game().state.permanents[food].as_ref().unwrap().object;
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(1, "Vampire Nighthawk")
+            .is_empty());
+        s.assert_life(1, 20 + 6);
     }
 }

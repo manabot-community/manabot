@@ -71,6 +71,69 @@
     "text_box": "Flying\nWhenever this creature enters or attacks, target opponent sacrifices a creature or planeswalker of their choice, discards a card, and loses 3 life. You draw a card and gain 3 life."
   },
   {
+    "key": "mh2.asmoranomardicadaistinaculdacar",
+    "scryfall_id": "d99a9a7d-d9ca-4c11-80ab-e39d5943a315",
+    "name": "Asmoranomardicadaistinaculdacar",
+    "color_override": ["Black", "Red"],
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 3,
+    "toughness": 3,
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"Mana": "{B/R}"},
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "CardsDiscarded"},
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"named": "The Underworld Cookbook"},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "count": 2, "predicate": {"subtype": "Food"}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "DealDamage", "amount": 6, "what": "Target", "by": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "As long as you've discarded a card this turn, you may pay {B/R} to cast this spell.\nWhen Asmoranomardicadaistinaculdacar enters, you may search your library for a card named The Underworld Cookbook, reveal it, put it into your hand, then shuffle.\nSacrifice two Foods: Target creature deals 6 damage to itself."
+  },
+  {
     "key": "mh2.barbed_spike",
     "scryfall_id": "c75c8631-e630-402b-a559-f1b1aa49763c",
     "name": "Barbed Spike",

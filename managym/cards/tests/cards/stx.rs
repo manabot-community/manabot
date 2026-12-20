@@ -2557,6 +2557,136 @@ mod sedgemoor_witch {
     }
 }
 
+mod killian_ink_duelist {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::castable_with_pool,
+    };
+    use managym::state::game_object::Target;
+
+    const KILLIAN: &str = "Killian, Ink Duelist";
+
+    #[test]
+    fn spells_that_target_a_creature_cost_two_less() {
+        for (killian, pacifism_with_w, divination_with_u) in
+            [(false, false, false), (true, true, false)]
+        {
+            let mut s = five_color_setup(&[KILLIAN, "Pacifism", "Divination", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            if killian {
+                s.force_permanent_on_battlefield(0, KILLIAN);
+            }
+            let pacifism = move_to_hand(&mut s, "Pacifism");
+            let divination = move_to_hand(&mut s, "Divination");
+            assert_eq!(
+                castable_with_pool(&mut s, "W", pacifism),
+                pacifism_with_w,
+                "killian={killian}"
+            );
+            assert_eq!(
+                castable_with_pool(&mut s, "U", divination),
+                divination_with_u,
+                "killian={killian}: a spell without a creature target is not reduced"
+            );
+        }
+    }
+
+    #[test]
+    fn the_reduction_never_removes_a_colored_requirement() {
+        let mut s = five_color_setup(&[KILLIAN, "Pacifism", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, KILLIAN);
+        let pacifism = move_to_hand(&mut s, "Pacifism");
+        assert!(!castable_with_pool(&mut s, "2", pacifism));
+    }
+
+    #[test]
+    fn the_reduction_applies_to_the_alternative_cost() {
+        for (killian, castable) in [(false, false), (true, true)] {
+            let mut s = five_color_setup(&[KILLIAN, "Baleful Mastery", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            if killian {
+                s.force_permanent_on_battlefield(0, KILLIAN);
+            }
+            let mastery = move_to_hand(&mut s, "Baleful Mastery");
+            assert_eq!(
+                castable_with_pool(&mut s, "B", mastery),
+                castable,
+                "killian={killian}"
+            );
+        }
+    }
+
+    #[test]
+    fn cost_increases_apply_before_the_reduction() {
+        let mut s = five_color_setup(&[
+            KILLIAN,
+            "Pacifism",
+            "Gray Ogre",
+            "Thalia, Guardian of Thraben",
+        ]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, KILLIAN);
+        s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+        let pacifism = move_to_hand(&mut s, "Pacifism");
+        // {1}{W} + {1} (Thalia) - {2} (Killian) = {W}; reducing first would leave {1}{W}.
+        assert!(castable_with_pool(&mut s, "W", pacifism));
+    }
+
+    /// An any-target spell is reduced by a creature target only: `{R}` pays
+    /// for Lightning Strike under Killian, `{1}{R}` is needed without, and
+    /// the reduced cast offers creature targets while a player target would
+    /// not have been reduced.
+    #[test]
+    fn an_any_target_spell_is_reduced_when_it_can_target_a_creature() {
+        use crate::support::{inspect::offered_targets, play::cast_card};
+        for (killian, with_r) in [(false, false), (true, true)] {
+            let mut s = five_color_setup(&[KILLIAN, "Lightning Strike", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            if killian {
+                s.force_permanent_on_battlefield(0, KILLIAN);
+            }
+            let strike = move_to_hand(&mut s, "Lightning Strike");
+            assert_eq!(castable_with_pool(&mut s, "R", strike), with_r);
+            assert!(castable_with_pool(&mut s, "RR", strike));
+            if killian {
+                s.set_player_mana_pool(0, "R");
+                cast_card(&mut s, strike);
+                let targets = offered_targets(&s);
+                assert!(targets.contains(&Target::Permanent(ogre)));
+                assert!(
+                    targets.iter().all(|t| matches!(t, Target::Permanent(_))),
+                    "only creature targets are offered at the reduced price: {targets:?}"
+                );
+            }
+        }
+    }
+
+    /// Two creature targets reduce the cost by {2} once (the multi-target
+    /// spell has {3} generic, so a doubled reduction would leave {W}).
+    #[test]
+    fn two_creature_targets_reduce_the_cost_by_only_two() {
+        use crate::support::play::{cast_card, settle};
+        let mut s = five_color_setup(&[KILLIAN, "Morningtide's Light", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, KILLIAN);
+        let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let light = move_to_hand(&mut s, "Morningtide's Light");
+        assert!(castable_with_pool(&mut s, "1W", light));
+        assert!(!castable_with_pool(&mut s, "W", light));
+        s.set_player_mana_pool(0, "1W");
+        cast_card(&mut s, light);
+        assert!(s.choose_target(Target::Permanent(first)));
+        assert!(s.choose_target(Target::Permanent(second)));
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            0,
+            "both targets together cost {{1}}{{W}}, not {{W}}"
+        );
+    }
+}
+
 mod blade_historian {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},

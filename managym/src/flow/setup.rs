@@ -168,7 +168,7 @@ impl Game {
                 .ok_or_else(|| AgentError(format!("missing starting permanent {name}")))?;
             self.state
                 .place_object(object, player, ZoneType::Battlefield);
-            self.install_permanent(object, player, Default::default(), 0, false);
+            self.install_permanent(object, player, Default::default(), 0, false, false);
         }
         for key in &start.tokens {
             if default_content_pack().token_id(key).is_none() {
@@ -179,7 +179,7 @@ impl Game {
                 .ok_or_else(|| AgentError(format!("cannot create starting token {key}")))?;
             self.state
                 .place_object(object, player, ZoneType::Battlefield);
-            self.install_permanent(object, player, Default::default(), 0, false);
+            self.install_permanent(object, player, Default::default(), 0, false, false);
         }
         while let Some(object) = self.state.zones.top(ZoneType::Library, player) {
             self.state.place_object(object, player, ZoneType::Hand);

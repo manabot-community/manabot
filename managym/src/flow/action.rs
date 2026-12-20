@@ -1464,6 +1464,8 @@ impl Game {
                     tapped_and_attacking,
                     base_pt: None,
                     attach_to: None,
+                    attacking: false,
+                    blocking: None,
                 }] => Some(token_creation_description(
                     "a",
                     false,
@@ -4264,6 +4266,8 @@ mod identity_tests {
                         tapped: true,
                         base_pt: None,
                         attach_to: None,
+                        attacking: false,
+                        blocking: None,
                     }],
                     vec![Effect::CreateToken {
                         token: "token.goblin_1_1_r".into(),
@@ -4272,6 +4276,8 @@ mod identity_tests {
                         tapped: false,
                         base_pt: None,
                         attach_to: None,
+                        attacking: false,
+                        blocking: None,
                     }],
                     vec![Effect::create_tokens("token.food", 1)],
                 ],
