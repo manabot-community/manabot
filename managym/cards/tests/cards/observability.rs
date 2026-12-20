@@ -4862,7 +4862,7 @@ fn layered_card_fields_read_characteristics_on_the_battlefield() {
         .statics
         .push(StaticAbility::TypeGrant(StaticTypeGrant {
             scope: StaticScope::This,
-            types: vec![CardType::Artifact],
+            types: vec![CardType::Artifact, CardType::Sorcery],
             subtypes: Vec::new(),
             condition: None,
         }));
@@ -5368,7 +5368,7 @@ fn entry_choice_is_public_in_permanent_facts_and_printed_rules() {
 
 #[test]
 fn each_added_subtype_reaches_the_permanent() {
-    for subtype in ["Plains", "Construct", "Citizen"] {
+    for subtype in ["Elf", "Construct", "Citizen"] {
         let (mut changed, ogre) = ogre_state();
         let affected = on_permanent(&changed, ogre);
         apply(

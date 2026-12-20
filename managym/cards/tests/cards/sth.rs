@@ -496,3 +496,50 @@ fn mox_diamond_entry_trigger_and_five_colors() {
         );
     }
 }
+
+/// Hermit Druid reveals to the first *basic* land: a nonbasic land with
+/// basic land types is milled with the rest, and with no basic in the
+/// library the whole library is revealed and milled.
+#[test]
+fn hermit_druid_reveals_to_the_first_basic_land() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, pin_top},
+        inspect::{hand, library, now, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::zone::ZoneType::{Exile, Graveyard, Hand, Library};
+
+    let mut s = five_color_setup(&["Hermit Druid", "Steam Vents", "Gray Ogre"]);
+    let druid = s.force_permanent_on_battlefield(0, "Hermit Druid");
+    clear_summoning_sickness(&mut s, druid);
+    let cards = pin_top(&mut s, &["Gray Ogre", "Steam Vents", "Island", "Gray Ogre"]);
+    let mut empty = s.clone();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, druid, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let zones: Vec<_> = cards.iter().map(|c| zone_of(&s, now(&s, *c))).collect();
+    assert_eq!(
+        zones,
+        [Some(Graveyard), Some(Graveyard), Some(Hand), Some(Library)]
+    );
+
+    for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        let named: Vec<_> = library(&empty, 0)
+            .into_iter()
+            .filter(|c| empty.game().state[*c].name == land)
+            .collect();
+        for card in named {
+            move_card(&mut empty, card, Exile);
+        }
+    }
+    empty.game_mut().scenario_refresh_priority().unwrap();
+    let before = empty.zone_size(0, Library);
+    let graveyard = empty.zone_size(0, Graveyard);
+    activate(&mut empty, druid, 0);
+    resolve_top(&mut empty);
+    settle(&mut empty);
+    assert_eq!(empty.zone_size(0, Library), 0);
+    assert_eq!(empty.zone_size(0, Graveyard), graveyard + before);
+    assert!(hand(&empty, 0).is_empty());
+}

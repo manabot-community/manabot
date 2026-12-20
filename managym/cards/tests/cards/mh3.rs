@@ -5896,3 +5896,170 @@ fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
         assert_eq!(zone_of(&s, chosen), Some(ZoneType::Battlefield));
     }
 }
+
+/// Birthing Ritual looks at seven cards, then sacrifices a creature to put a
+/// creature card with mana value at most 1 plus the sacrificed creature's from
+/// among them onto the battlefield; the rest go to the bottom. The limit reads
+/// the sacrificed creature's mana value (CR 608.2h) from inside the selection.
+#[test]
+fn birthing_ritual_puts_a_creature_up_to_one_more_than_the_sacrificed_value() {
+    use crate::support::play::select_card;
+    let mut s =
+        five_color_unfunded_setup(&["Birthing Ritual", "Savannah Lions", "Bear Cub", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let top = pin_top(&mut s, &["Gray Ogre", "Bear Cub"]);
+    let (ogre, cub) = (top[0], top[1]);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, lions);
+    select_card(&mut s, cub);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, cub), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
+}
+
+/// While Birthing Ritual waits on the optional sacrifice, the seven looked-at
+/// cards stay hidden from the opponent (CR 401.5), and the owner's observation
+/// round-trips through its serialized form.
+#[test]
+fn birthing_ritual_suspended_on_the_sacrifice_hides_the_looked_at_cards() {
+    let mut s =
+        five_color_unfunded_setup(&["Birthing Ritual", "Savannah Lions", "Bear Cub", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let top = pin_top(&mut s, &["Gray Ogre", "Bear Cub"]);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert!(s.game().state.suspended_decision.is_some());
+    let ids: Vec<i32> = top
+        .iter()
+        .map(|card| s.game().state[*card].id.0 as i32)
+        .collect();
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    assert!(opponent
+        .opponent_cards
+        .iter()
+        .all(|card| !ids.contains(&card.id)));
+    assert!(opponent
+        .agent_cards
+        .iter()
+        .all(|card| !ids.contains(&card.id)));
+    let owner = Observation::for_player(s.game(), PlayerId(0));
+    let restored: Observation = serde_json::from_str(&owner.to_json()).unwrap();
+    assert_eq!(restored.to_json(), owner.to_json());
+}
+
+/// Declining the optional sacrifice ("you may sacrifice a creature. If you
+/// do ...", CR 608.2c) offers no creature even one of mana value 0, and the
+/// whole seven go to the bottom; a sacrifice whose limit excludes everything
+/// or a declined put also bottoms all of them (XMage `BirthingRitualTest`).
+#[test]
+fn birthing_ritual_declining_the_sacrifice_or_the_put_bottoms_all_seven() {
+    use crate::support::play::select_card;
+    let decline = |s: &mut Scenario| {
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::Decline { .. }))
+            .expect("decline offered");
+        s.step_action(i);
+    };
+    let names = [
+        "Birthing Ritual",
+        "Savannah Lions",
+        "Walking Ballista",
+        "Bear Cub",
+        "Gray Ogre",
+    ];
+
+    // Declined sacrifice: the 0-value creature is not put onto the battlefield.
+    let mut s = five_color_unfunded_setup(&names);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let top = pin_top(&mut s, &["Walking Ballista", "Bear Cub"]);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    decline(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
+    for card in &top {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Library));
+    }
+
+    // Declined put after a sacrifice: all seven still go to the bottom.
+    let mut s = five_color_unfunded_setup(&names);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let top = pin_top(&mut s, &["Bear Cub", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, lions);
+    decline(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    for card in &top {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Library));
+    }
+
+    // A creature over the limit (Gray Ogre, value 3 > 1 + 1) is not offered.
+    let mut s = five_color_unfunded_setup(&names);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, lions);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
+}
+
+/// Birthing Ritual's trigger needs a creature as the end step begins, and its
+/// resolution does nothing if that creature is gone; X in a revealed card's
+/// cost is 0 for the mana value limit.
+#[test]
+fn birthing_ritual_needs_a_creature_to_trigger_and_to_resolve_and_counts_x_as_zero() {
+    use crate::support::play::select_card;
+
+    // No creature at the beginning of the end step: nothing triggers.
+    let mut s = five_color_unfunded_setup(&["Birthing Ritual", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(crate::support::inspect::stack_text(&s).is_empty());
+
+    // The creature leaves with the trigger on the stack: it resolves to nothing.
+    let mut s = five_color_unfunded_setup(&["Birthing Ritual", "Savannah Lions", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let cub = pin_top(&mut s, &["Bear Cub"])[0];
+    s.advance_to_active_step(0, StepKind::End);
+    move_card(&mut s, lions, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cub), Some(ZoneType::Library));
+
+    // A revealed X creature has mana value 0, within the limit of 1.
+    let mut s =
+        five_color_unfunded_setup(&["Birthing Ritual", "Walking Ballista", "Savannah Lions"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let sacrificed = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let sacrificed = card_of(&s, sacrificed);
+    let ballista = pin_top(&mut s, &["Walking Ballista"])[0];
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, sacrificed);
+    select_card(&mut s, ballista);
+    settle(&mut s);
+    assert_ne!(
+        zone_of(&s, ballista),
+        Some(ZoneType::Library),
+        "entered, then died as a 0/0"
+    );
+}
