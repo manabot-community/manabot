@@ -3,9 +3,7 @@
     "key": "afr.cave_of_the_frost_dragon",
     "scryfall_id": "bdb41396-5008-4a5f-92ca-54ecac42e926",
     "name": "Cave of the Frost Dragon",
-    "types": [
-      "Land"
-    ],
+    "types": ["Land"],
     "activated_abilities": [
       {
         "mana_cost": "{4}{W}",
@@ -19,52 +17,31 @@
           {
             "effect": "ApplyContinuous",
             "affected": "This",
-            "modification": {
-              "AddSubtypes": [
-                "Dragon"
-              ]
-            },
+            "modification": {"AddSubtypes": ["Dragon"]},
             "duration": "EndOfTurn"
           },
           {
             "effect": "ApplyContinuous",
             "affected": "This",
-            "modification": {
-              "SetColors": [
-                "White"
-              ]
-            },
+            "modification": {"SetColors": ["White"]},
             "duration": "EndOfTurn"
           },
           {
             "effect": "ApplyContinuous",
             "affected": "This",
-            "modification": {
-              "SetBasePt": {
-                "power": 3,
-                "toughness": 4
-              }
-            },
+            "modification": {"SetBasePt": {"power": 3, "toughness": 4}},
             "duration": "EndOfTurn"
           },
           {
             "effect": "ApplyContinuous",
             "affected": "This",
-            "modification": {
-              "AddKeywords": [
-                "flying"
-              ]
-            },
+            "modification": {"AddKeywords": ["flying"]},
             "duration": "EndOfTurn"
           }
         ]
       }
     ],
-    "mana_abilities": [
-      {
-        "mana": "{W}"
-      }
-    ],
+    "mana_abilities": [{"mana": "{W}"}],
     "replacement_effects": [
       {
         "EntersTappedUnless": {
@@ -75,12 +52,8 @@
               "of": {
                 "select": "Each",
                 "clause": {
-                  "zones": [
-                    "Battlefield"
-                  ],
-                  "whose": {
-                    "controlled_by": "You"
-                  },
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
                   "card_type": "Land"
                 }
               }
@@ -112,9 +85,7 @@
     "key": "afr.den_of_the_bugbear",
     "scryfall_id": "f231caf8-56c0-4719-a90d-5e5efbee3148",
     "name": "Den of the Bugbear",
-    "types": [
-      "Land"
-    ],
+    "types": ["Land"],
     "activated_abilities": [
       {
         "mana_cost": "{3}{R}",
@@ -128,32 +99,19 @@
           {
             "effect": "ApplyContinuous",
             "affected": "This",
-            "modification": {
-              "AddSubtypes": [
-                "Goblin"
-              ]
-            },
+            "modification": {"AddSubtypes": ["Goblin"]},
             "duration": "EndOfTurn"
           },
           {
             "effect": "ApplyContinuous",
             "affected": "This",
-            "modification": {
-              "SetColors": [
-                "Red"
-              ]
-            },
+            "modification": {"SetColors": ["Red"]},
             "duration": "EndOfTurn"
           },
           {
             "effect": "ApplyContinuous",
             "affected": "This",
-            "modification": {
-              "SetBasePt": {
-                "power": 3,
-                "toughness": 2
-              }
-            },
+            "modification": {"SetBasePt": {"power": 3, "toughness": 2}},
             "duration": "EndOfTurn"
           },
           {
@@ -184,11 +142,7 @@
         ]
       }
     ],
-    "mana_abilities": [
-      {
-        "mana": "{R}"
-      }
-    ],
+    "mana_abilities": [{"mana": "{R}"}],
     "replacement_effects": [
       {
         "EntersTappedUnless": {
@@ -199,12 +153,8 @@
               "of": {
                 "select": "Each",
                 "clause": {
-                  "zones": [
-                    "Battlefield"
-                  ],
-                  "whose": {
-                    "controlled_by": "You"
-                  },
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
                   "card_type": "Land"
                 }
               }
@@ -243,9 +193,7 @@
     "key": "afr.hall_of_storm_giants",
     "scryfall_id": "bf8f052d-8840-4905-a807-9a305f4fd8f7",
     "name": "Hall of Storm Giants",
-    "types": [
-      "Land"
-    ],
+    "types": ["Land"],
     "activated_abilities": [
       {
         "mana_cost": "{5}{U}",
@@ -259,54 +207,31 @@
           {
             "effect": "ApplyContinuous",
             "affected": "This",
-            "modification": {
-              "AddSubtypes": [
-                "Giant"
-              ]
-            },
+            "modification": {"AddSubtypes": ["Giant"]},
             "duration": "EndOfTurn"
           },
           {
             "effect": "ApplyContinuous",
             "affected": "This",
-            "modification": {
-              "SetColors": [
-                "Blue"
-              ]
-            },
+            "modification": {"SetColors": ["Blue"]},
             "duration": "EndOfTurn"
           },
           {
             "effect": "ApplyContinuous",
             "affected": "This",
-            "modification": {
-              "SetBasePt": {
-                "power": 7,
-                "toughness": 7
-              }
-            },
+            "modification": {"SetBasePt": {"power": 7, "toughness": 7}},
             "duration": "EndOfTurn"
           },
           {
             "effect": "ApplyContinuous",
             "affected": "This",
-            "modification": {
-              "GrantStatic": {
-                "Ward": {
-                  "Mana": "{3}"
-                }
-              }
-            },
+            "modification": {"GrantStatic": {"Ward": {"Mana": "{3}"}}},
             "duration": "EndOfTurn"
           }
         ]
       }
     ],
-    "mana_abilities": [
-      {
-        "mana": "{U}"
-      }
-    ],
+    "mana_abilities": [{"mana": "{U}"}],
     "replacement_effects": [
       {
         "EntersTappedUnless": {
@@ -317,12 +242,8 @@
               "of": {
                 "select": "Each",
                 "clause": {
-                  "zones": [
-                    "Battlefield"
-                  ],
-                  "whose": {
-                    "controlled_by": "You"
-                  },
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
                   "card_type": "Land"
                 }
               }

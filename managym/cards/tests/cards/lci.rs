@@ -1670,3 +1670,117 @@ fn trumpeting_carnosaur_discover_bottoms_split_and_casts_only_adventure_front() 
     assert_eq!(library(&s, 0).first().copied(), Some(now(&s, top[0])));
     assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Battlefield));
 }
+
+/// Restless Prairie, Ridgeline and Vents enter tapped, tap for either of
+/// two colors and catch summoning sickness when animated the turn they
+/// enter (ruling 2023-11-10).
+#[test]
+fn restless_lci_lands_tap_for_either_color_and_catch_summoning_sickness() {
+    use crate::support::play::{manland_summoning_sickness, tapped_dual_land_pays_either_color};
+
+    tapped_dual_land_pays_either_color("Restless Prairie", "GW", |_, _| {});
+    tapped_dual_land_pays_either_color("Restless Ridgeline", "RG", |_, _| {});
+    tapped_dual_land_pays_either_color("Restless Vents", "BR", |_, _| {});
+    manland_summoning_sickness("Restless Prairie", 0, "2WG");
+    manland_summoning_sickness("Restless Ridgeline", 0, "2RG");
+    manland_summoning_sickness("Restless Vents", 0, "1BR");
+}
+
+/// Prairie is a 3/3 Llama that pumps every other creature you control and
+/// not itself (or the opponent's creatures).
+#[test]
+fn restless_prairie_pumps_other_creatures_you_control_when_it_attacks() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{animate_land, attack_with, settle},
+    };
+
+    let mut s = five_color_setup(&["Restless Prairie", "Gray Ogre", "Savannah Lions"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Prairie");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "2GW");
+    let view = s.game().characteristics(land);
+    assert!(view.is_land() && view.has_subtype("Llama"));
+    assert_eq!(view.pt(), (3, 3));
+    drop(view);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(land).pt(), (3, 3), "not itself");
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    assert_eq!(s.game().characteristics(lions).pt(), (2, 1), "not theirs");
+}
+
+/// Ridgeline: another attacking creature gets +2/+0 and untaps; the land
+/// itself is never a legal target.
+#[test]
+fn restless_ridgeline_pumps_and_untaps_another_attacker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{animate_land, attack_with_group, settle},
+    };
+
+    let mut s = five_color_setup(&["Restless Ridgeline", "Gray Ogre"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Ridgeline");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, land);
+    clear_summoning_sickness(&mut s, ogre);
+    animate_land(&mut s, land, 0, "2RG");
+    let view = s.game().characteristics(land);
+    assert!(view.has_subtype("Dinosaur") && view.pt() == (3, 4));
+    drop(view);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[land, ogre]);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(!s.choose_target(Target::Permanent(land)), "another");
+    assert!(tapped(&s, ogre));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+    assert!(!tapped(&s, ogre), "untapped while attacking");
+}
+
+/// Vents: a 2/3 menace Insect; attacking may discard a card to draw one.
+#[test]
+fn restless_vents_loots_on_attack_only_when_it_discards() {
+    use crate::support::{
+        game::{clear_hand, clear_summoning_sickness, force_new_card_in_hand},
+        inspect::hand,
+        play::{animate_land, attack_with, select_cost_cards, settle},
+    };
+
+    for (pay, hand_size) in [(false, 1), (true, 1), (true, 0)] {
+        let mut s = five_color_setup(&["Restless Vents", "Gray Ogre"]);
+        let land = s.force_permanent_on_battlefield(0, "Restless Vents");
+        clear_summoning_sickness(&mut s, land);
+        animate_land(&mut s, land, 0, "1BR");
+        let view = s.game().characteristics(land);
+        assert!(view.has_subtype("Insect") && view.keywords.has(Keyword::Menace));
+        assert_eq!(view.pt(), (2, 3));
+        drop(view);
+        clear_hand(&mut s, 0);
+        for _ in 0..hand_size {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        let library = crate::support::inspect::library(&s, 0).len();
+        attack_with(&mut s, land);
+        if hand_size > 0 {
+            pass_until(&mut s, ActionSpaceKind::Discard);
+            if pay {
+                select_cost_cards(&mut s);
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+        }
+        settle(&mut s);
+        let drew = pay && hand_size > 0;
+        assert_eq!(hand(&s, 0).len(), if drew { 1 } else { hand_size });
+        assert_eq!(
+            crate::support::inspect::library(&s, 0).len(),
+            library - usize::from(drew)
+        );
+    }
+}
