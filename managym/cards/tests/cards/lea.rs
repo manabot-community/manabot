@@ -3403,6 +3403,73 @@ fn winter_orb_asks_nothing_for_one_tapped_land() {
     assert!(!tapped(&s, land));
 }
 
+/// Position the untap step with Winter Orb asking about tapped lands.
+fn winter_orb_untap_choice(s: &mut Scenario) {
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_until(
+        |s| {
+            s.active_player() == 0
+                && s.current_step() == StepKind::Untap
+                && s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "Winter Orb should ask which land untaps".to_string(),
+    );
+}
+
+/// CR 502.3, 101.2, 122.1d: a land that can't untap (frozen) isn't a choice,
+/// so the one remaining tapped land untaps without a question.
+#[test]
+fn winter_orb_excludes_frozen_lands_from_its_choice() {
+    use managym::state::{
+        card::Restriction,
+        effect::{Affected, EffectDuration, Modification},
+    };
+
+    let mut s = five_color_setup(&["Winter Orb"]);
+    s.force_permanent_on_battlefield(0, "Winter Orb");
+    let frozen = s.force_permanent_on_battlefield(0, "Mountain");
+    let free = s.force_permanent_on_battlefield(0, "Island");
+    for id in [frozen, free] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    let frozen_object = s.game().permanent_object(frozen).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [Affected::Object(frozen_object)],
+        Modification::Restriction(Restriction::DoesntUntap),
+        EffectDuration::YourNextUntapStep,
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, frozen));
+    assert!(!tapped(&s, free), "no choice was needed");
+}
+
+/// CR 122.1d, 502.3: untapping a stunned land removes a stun counter
+/// instead, so choosing it leaves it tapped and the other land tapped too.
+/// Replay from the suspended choice reproduces the same position.
+#[test]
+fn winter_orb_choosing_a_stunned_land_removes_its_stun_counter() {
+    let mut s = five_color_setup(&["Winter Orb"]);
+    s.force_permanent_on_battlefield(0, "Winter Orb");
+    let stunned = s.force_permanent_on_battlefield(0, "Mountain");
+    let free = s.force_permanent_on_battlefield(0, "Island");
+    for id in [stunned, free] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    crate::support::game::set_counters(&mut s, stunned, CounterKind::Stun, 1);
+    winter_orb_untap_choice(&mut s);
+    let chosen = s.game().permanent_object(stunned).unwrap();
+    s.assert_exact_restore(|s| select_card(s, chosen));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, stunned) && tapped(&s, free));
+    assert_eq!(counters_of(&s, stunned, CounterKind::Stun), 0);
+}
+
 /// CR 502.3, 101.2: an untap limit of zero asks nothing (there is nothing to
 /// choose), keeps every covered tapped land tapped, and untaps the rest.
 #[test]
