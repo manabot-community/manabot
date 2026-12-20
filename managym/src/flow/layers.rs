@@ -950,9 +950,11 @@ impl ReadSet {
             )
             | None => 0,
             // Candidate power is read below; the source's is not layered here.
-            Some(SourceRelation::PowerGreaterThanSource | SourceRelation::PowerLessThanSource) => {
-                POWER
-            }
+            Some(
+                SourceRelation::PowerGreaterThanSource
+                | SourceRelation::PowerLessThanSource
+                | SourceRelation::PowerAtMostSource,
+            ) => POWER,
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
             Some(SourceRelation::Other | SourceRelation::This) => 0,
         };

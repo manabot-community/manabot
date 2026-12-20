@@ -173,6 +173,10 @@ pub enum SourceRelation {
     /// The asking source itself ("her", "this permanent", CR 109.1): the
     /// exact appearance that carries the ability.
     This,
+    /// Power at most the asking source's current power (Earthshaker Khenra:
+    /// "power less than or equal to Earthshaker Khenra's power"; CR 608.2b
+    /// rechecks it on resolution). Read like `PowerGreaterThanSource`.
+    PowerAtMostSource,
 }
 
 #[derive(Clone, Copy)]
@@ -258,6 +262,9 @@ impl SourceRelation {
             Self::PowerLessThanSource => source
                 .power
                 .is_some_and(|source_power| power() < source_power),
+            Self::PowerAtMostSource => source
+                .power
+                .is_some_and(|source_power| power() <= source_power),
             Self::ManaValueEqualsSourcePower => source
                 .power
                 .is_some_and(|source_power| i32::from(mana_value()) == source_power),
@@ -889,7 +896,11 @@ impl CardPredicate {
             || self.max_power_plus_toughness.is_some()
             || matches!(
                 self.source_relation,
-                Some(SourceRelation::PowerGreaterThanSource | SourceRelation::PowerLessThanSource)
+                Some(
+                    SourceRelation::PowerGreaterThanSource
+                        | SourceRelation::PowerLessThanSource
+                        | SourceRelation::PowerAtMostSource
+                )
             )
             || self.any_child(Self::reads_pt)
     }

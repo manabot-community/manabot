@@ -1304,6 +1304,14 @@ impl Game {
                         "Pay the stated counters from your own supply, or decline when offered.",
                     )
                 }
+                Decision::Payment(progress)
+                    if matches!(progress.owed.first(), Some(CostComponent::CollectEvidence { .. })) =>
+                {
+                    (
+                        "resolution_payment",
+                        "Choose cards from your graveyard one at a time; once their total mana value reaches the required amount, finish or choose more. Chosen cards are reserved and exiled together when payment completes, or decline when offered.",
+                    )
+                }
                 Decision::Payment(_) => (
                     "resolution_payment",
                     "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed.",

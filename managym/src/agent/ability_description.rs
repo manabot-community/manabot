@@ -2185,6 +2185,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::PowerLessThanSource => {
                     "with power less than this permanent's power"
                 }
+                SourceRelation::PowerAtMostSource => {
+                    "with power less than or equal to this permanent's power"
+                }
                 SourceRelation::Other => "other than this permanent",
                 SourceRelation::This => "that is this permanent",
                 SourceRelation::NamesakeOfLegendaryYouControl => {

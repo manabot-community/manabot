@@ -1303,3 +1303,77 @@ mod jolrael_mwonvuli_recluse {
         assert_eq!((c.power, c.toughness), (8, 7), "later set overwrites 3/3");
     }
 }
+
+mod conclave_mentor {
+    use crate::support::{
+        game::{five_color_setup, move_card, set_counters, Scenario},
+        inspect::{card_of, counters_of, permanent_of},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    fn setup() -> Scenario {
+        five_color_setup(&["Conclave Mentor", "Voldaren Thrillseeker"])
+    }
+
+    /// CR 614.1c: each +1/+1 counter placement gets one more; Backup 2 puts
+    /// three on the entering creature, and the Mentor does not boost itself
+    /// entering with none.
+    #[test]
+    fn adds_one_counter_to_each_placement() {
+        let mut s = setup();
+        let mentor = s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        let id = enter_until_target(&mut s, "Voldaren Thrillseeker");
+        let thrill = permanent_of(&s, id).unwrap();
+        assert!(s.choose_target(Target::Permanent(thrill)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, thrill, CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(counters_of(&s, mentor, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// CR 614.1c: the Mentor does not add to itself, so entering with
+    /// Metallic Mimic's counter it keeps exactly that one.
+    #[test]
+    fn does_not_add_to_itself_entering_with_a_counter() {
+        use crate::support::{
+            game::five_color_setup,
+            play::{cast, choose_entry_value, enter_and_settle, resolve_top, spend_colorless},
+        };
+        let mut s = five_color_setup(&["Metallic Mimic", "Conclave Mentor"]);
+        cast(&mut s, "Metallic Mimic");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Centaur");
+        enter_and_settle(&mut s, "Conclave Mentor");
+        let mentor = s.battlefield_permanents_named(0, "Conclave Mentor")[0];
+        assert_eq!(counters_of(&s, mentor, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Two Mentors add two extra counters.
+    #[test]
+    fn two_mentors_stack() {
+        let mut s = setup();
+        s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        let id = enter_until_target(&mut s, "Voldaren Thrillseeker");
+        let thrill = permanent_of(&s, id).unwrap();
+        assert!(s.choose_target(Target::Permanent(thrill)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, thrill, CounterKind::PlusOnePlusOne), 4);
+    }
+
+    /// CR 608.2h: the dies trigger gains life equal to last known power.
+    #[test]
+    fn dies_gains_life_equal_to_last_known_power() {
+        let mut s = setup();
+        let mentor = s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        set_counters(&mut s, mentor, CounterKind::PlusOnePlusOne, 3);
+        let card = card_of(&s, mentor);
+        let before = s.life(0);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.life(0), before + 5);
+    }
+}

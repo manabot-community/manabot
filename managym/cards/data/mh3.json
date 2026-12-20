@@ -1,5 +1,41 @@
 [
   {
+    "key": "mh3.accursed_marauder",
+    "scryfall_id": "5da14d86-0780-4821-a799-96f64b377df4",
+    "name": "Accursed Marauder",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Warrior"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"token": true}],
+                  "card_type": "Creature"
+                }
+              },
+              "own": true,
+              "chooser": "EachPlayer",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, each player sacrifices a nontoken creature of their choice."
+  },
+  {
     "key": "mh3.ajani_nacatl_pariah",
     "scryfall_id": "0d16e8e0-31b2-4389-afd6-783c501f6fa0",
     "name": "Ajani, Nacatl Pariah",
